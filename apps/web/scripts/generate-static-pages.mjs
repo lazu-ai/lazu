@@ -110,6 +110,8 @@ const organizationNode = {
   name: brandName,
   alternateName: brandName.toLowerCase(),
   legalName: 'DUBRIO LLC',
+  description:
+    'Open-source model account for coding agents, video, and pipelines.',
   url: `${env.siteOrigin}/`,
   logo: {
     '@type': 'ImageObject',
@@ -131,6 +133,7 @@ const organizationNode = {
     availableLanguage: ['en', 'zh', 'ja'],
   },
   sameAs: [
+    env.repoUrl,
     'https://x.com/try_lazu',
     ...(env.communityUrl ? [env.communityUrl] : []),
   ],
@@ -142,6 +145,14 @@ const websiteNode = {
   name: brandName,
   url: `${env.siteOrigin}/`,
   publisher: { '@id': organizationId },
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: {
+      '@type': 'EntryPoint',
+      urlTemplate: `${env.siteOrigin}/models?q={search_term_string}`,
+    },
+    'query-input': 'required name=search_term_string',
+  },
 };
 
 const softwareApplicationFor = (locale) => ({
@@ -149,8 +160,22 @@ const softwareApplicationFor = (locale) => ({
   '@id': `${env.siteOrigin}/#software`,
   name: brandName,
   applicationCategory: 'DeveloperApplication',
-  operatingSystem: 'Web',
+  operatingSystem: 'Web, Linux, macOS, Docker',
   url: env.siteOrigin,
+  license: 'https://www.gnu.org/licenses/agpl-3.0.html',
+  codeRepository: env.repoUrl,
+  isAccessibleForFree: true,
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'USD',
+    description:
+      'Pay-as-you-go prepaid model usage with $0 monthly platform fee, or self-host free under AGPL-3.0.',
+  },
+  softwareHelp: {
+    '@type': 'CreativeWork',
+    url: env.docsOrigin,
+  },
   description: contentByLocale[locale].landing.meta.description,
   // Feature titles from the live landing schema. The previous shape
   // (stats values + string features + a license line) no longer exists —
@@ -194,7 +219,25 @@ const jsonLdFor = (route) => {
     breadcrumb: breadcrumbFor(route),
   };
   const graph = [organizationNode, websiteNode, webpageNode];
-  if (route.barePath === '/') graph.push(softwareApplicationFor(route.locale));
+  if (route.barePath === '/') {
+    graph.push(softwareApplicationFor(route.locale));
+    const landingFaqItems = contentByLocale[route.locale].landing?.faq?.items;
+    if (Array.isArray(landingFaqItems) && landingFaqItems.length > 0) {
+      graph.push({
+        '@type': 'FAQPage',
+        '@id': `${canonical}#faq`,
+        inLanguage: route.locale,
+        mainEntity: landingFaqItems.map((item) => ({
+          '@type': 'Question',
+          name: item.q,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: item.a,
+          },
+        })),
+      });
+    }
+  }
   if (route.barePath === '/faq') {
     graph.push({
       '@type': 'FAQPage',
@@ -235,9 +278,27 @@ const OG_IMAGE_PATH = '/og-image.png?v=ec7552132e';
 const OG_IMAGE_ALT =
   'The model account for coding agents, video, and pipelines.';
 
+const markdownSiblingFor = (route) => {
+  const bare = route.barePath === '/' ? '/index' : route.barePath;
+  return `${env.siteOrigin}${localizedPath(bare, route.locale)}.md`;
+};
+
+const renderOgLocaleAlternates = (currentLocale) =>
+  marketingLocales
+    .filter((locale) => locale !== currentLocale)
+    .map(
+      (locale) =>
+        `<meta property="og:locale:alternate" content="${htmlEscape(ogLocaleFor(locale))}" />`,
+    )
+    .join('\n    ');
+
 const renderHead = (route) => {
   const canonical = `${env.siteOrigin}${route.path}`;
   const robots = env.publicIndexing ? 'index, follow' : 'noindex, follow';
+  const llmsLink =
+    route.barePath === '/'
+      ? `\n    <link rel="alternate" type="text/plain" title="LLMs.txt" href="${htmlEscape(env.siteOrigin)}/llms.txt" />`
+      : '';
   return `<!-- Primary Meta Tags -->
     <title>${htmlEscape(route.title)}</title>
     <meta name="title" content="${htmlEscape(route.title)}" />
@@ -246,6 +307,7 @@ const renderHead = (route) => {
     <meta name="robots" content="${robots}" />
     <link rel="canonical" href="${htmlEscape(canonical)}" />
     ${renderAlternates(route)}
+    <link rel="alternate" type="text/markdown" href="${htmlEscape(markdownSiblingFor(route))}" />${llmsLink}
 
     <meta property="og:type" content="website" />
     <meta property="og:url" content="${htmlEscape(canonical)}" />
@@ -257,6 +319,7 @@ const renderHead = (route) => {
     <meta property="og:image:alt" content="${htmlEscape(OG_IMAGE_ALT)}" />
     <meta property="og:site_name" content="${htmlEscape(brandName)}" />
     <meta property="og:locale" content="${htmlEscape(ogLocaleFor(route.locale))}" />
+    ${renderOgLocaleAlternates(route.locale)}
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@try_lazu" />

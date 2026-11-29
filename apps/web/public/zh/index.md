@@ -28,4 +28,41 @@
 - [Goose](https://lazu.ai/docs/zh/integrations/goose) (自定义 JSON) — 复制一份自定义 Provider JSON 即可导入，自动通过 /v1/models 拉取目录。
 - [更多客户端与 SDK](https://lazu.ai/docs/zh/integrations/overview) (免 Key 发现) — Cursor、Cline、Cherry Studio、Chatbox 与任意 OpenAI SDK 通用接入。
 
-OpenAI-compatible endpoint: https://api.lazu.ai/v1 · Docs: https://lazu.ai/docs
+## 原生协议与硬预算契约
+
+- Anthropic Messages: `https://api.lazu.ai/v1/messages`
+- OpenAI Responses: `https://api.lazu.ai/v1/responses`
+- OpenAI Chat Completions: `https://api.lazu.ai/v1/chat/completions`
+- Google Gemini Native: `https://api.lazu.ai/v1beta/*`
+- Async Video & Image: `https://api.lazu.ai/v1/videos` · `https://api.lazu.ai/v1/images`
+- 硬预算超限返回 HTTP 402（Messages）/ HTTP 429（OpenAI），均携带 `x-should-retry: false`
+
+## 对比概览
+
+| 能力维度              | Lazu（云端 / AGPL 自托管）                                                      | 官方多平台直连         | OpenRouter          | LiteLLM 自建             |
+| --------------------- | ------------------------------------------------------------------------------- | ---------------------- | ------------------- | ------------------------ |
+| 原生协议直通          | Anthropic Messages、OpenAI Responses、Chat、Gemini `/v1beta` 原生无损透传       | 需分别维护多个平台账号 | 主走 OpenAI 转译层  | 需自行维护上游兼容       |
+| 单 Key 硬预算与防重试 | 硬上限即停（Messages 返回 402 / OpenAI 返回 429，均带 `x-should-retry: false`） | 仅账号级粗粒度限额     | 支持 Key 额度上限   | 需自配数据库与代理       |
+| 图像与视频管线        | 同一余额调用 `/v1/videos`、`/v1/images`，失败自动全额退还预扣                   | 分散在多个独立平台     | 以文本对话模型为主  | 无统一异步预扣退差账本   |
+| 开源自托管            | AGPL-3.0 完整网关与控制台开源                                                   | 闭源                   | 闭源                | 开源（部分企业能力收费） |
+| 计费与透明度          | 按上游真实计数结算，$0 固定月费，每笔请求生成完整用量记录                       | 官方标准目录价         | 官方价 + 平台手续费 | 上游费用 + 运维人力      |
+
+## 开始之前你可能想问
+
+### 要绑卡吗？
+
+注册不用。可以先看界面、建 Key；真正调用前要先充值，最低 $10，第一次充值多送 10%（最多 $10）。充值后不退款。
+
+### 额度用完了会怎样？
+
+那个人的请求会被拒绝，返回明确的「额度已用完」，不会继续扣钱。你在后台加一点，下一条请求就恢复。其他人不受影响。
+
+### 模型价格如何计算？
+
+模型用量按所选稳定线路或 Agent 专线的公示价计费；控制台会在发送流量前显示适用的通道价格。
+
+### 已经在用某一家，搬过来麻烦吗？
+
+不用一次性搬。可以先拿一小批请求过来跑，两边的花费和延迟都能对比，觉得合适再多切一些。
+
+Live model catalog: https://lazu.ai/zh/models · Machine-readable prices: https://lazu.ai/models.json · Docs: https://lazu.ai/docs · Open-source core: https://github.com/lazu-ai/lazu

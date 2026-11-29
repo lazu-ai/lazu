@@ -28,4 +28,41 @@ Native protocols with zero code rewrites and public /v1/models discovery — inc
 - [Goose](https://lazu.ai/docs/integrations/goose) (Custom JSON) — Drop in the provider-maintained custom JSON definition with automatic /v1/models discovery.
 - [More clients & SDKs](https://lazu.ai/docs/integrations/overview) (Public /v1/models) — Cursor, Cline, Cherry Studio, Chatbox, and any OpenAI-compatible SDK work out of the box.
 
-OpenAI-compatible endpoint: https://api.lazu.ai/v1 · Docs: https://lazu.ai/docs
+## Native Protocols & Hard Budget Contract
+
+- Anthropic Messages: `https://api.lazu.ai/v1/messages`
+- OpenAI Responses: `https://api.lazu.ai/v1/responses`
+- OpenAI Chat Completions: `https://api.lazu.ai/v1/chat/completions`
+- Google Gemini Native: `https://api.lazu.ai/v1beta/*`
+- Async Video & Image: `https://api.lazu.ai/v1/videos` · `https://api.lazu.ai/v1/images`
+- Hard budget stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`
+
+## Comparison Summary
+
+| Capability              | Lazu (Cloud / AGPL)                                                       | Direct Vendor Accounts       | OpenRouter                          | LiteLLM (Self-Hosted)                   |
+| ----------------------- | ------------------------------------------------------------------------- | ---------------------------- | ----------------------------------- | --------------------------------------- |
+| Native protocols        | Messages, Responses, Chat, Gemini (/v1beta)                               | Separate accounts per vendor | Primarily OpenAI-compatible wrapper | Self-maintained upstream adapters       |
+| Per-key hard spend caps | Hard stop (402 Messages / 429 OpenAI + `x-should-retry: false`)           | Account-level limits only    | Per-key credit limits               | Requires self-hosted DB & proxy         |
+| Image & video pipelines | Shared balance (`/v1/videos`, `/v1/images`) with automatic failure refund | Separate accounts & billing  | Primarily text models               | No unified async hold/refund ledger     |
+| Open-source core        | AGPL-3.0 self-hostable gateway & console                                  | Closed source                | Closed source                       | Open-source core (paid enterprise tier) |
+| Pricing & metering      | Upstream-exact token metering, $0 monthly fee                             | Vendor list prices           | List price + platform fee           | Upstream cost + self-hosting ops        |
+
+## Before you start
+
+### Do I need a card?
+
+Not to sign up. You can look around and create Keys first; before making calls you top up, from $10, and your first top-up gets 10% extra (up to $10). Top-ups aren't refundable.
+
+### What happens when a cap is reached?
+
+That person's requests are rejected with a clear “quota exhausted”, and nothing more is charged. Raise the cap and the next request goes through. Nobody else is affected.
+
+### How are model prices set?
+
+Model usage is billed at the published price for the selected stable or agent lane. The console shows the applicable lane price before you send traffic.
+
+### We already use another provider — is moving painful?
+
+You do not have to move all at once. Send a small slice of traffic through lazu, compare cost and latency, then shift more if it holds up.
+
+Live model catalog: https://lazu.ai/models · Machine-readable prices: https://lazu.ai/models.json · Docs: https://lazu.ai/docs · Open-source core: https://github.com/lazu-ai/lazu

@@ -28,4 +28,41 @@
 - [Goose](https://lazu.ai/docs/zh-TW/integrations/goose) (自訂 JSON) — 複製一份自訂 Provider JSON 即可匯入，自動透過 /v1/models 探索模型。
 - [更多用戶端與 SDK](https://lazu.ai/docs/zh-TW/integrations/overview) (免金鑰探索) — Cursor、Cline、Cherry Studio、Chatbox 與任意 OpenAI SDK 通用接入。
 
-OpenAI-compatible endpoint: https://api.lazu.ai/v1 · Docs: https://lazu.ai/docs
+## Native Protocols & Hard Budget Contract
+
+- Anthropic Messages: `https://api.lazu.ai/v1/messages`
+- OpenAI Responses: `https://api.lazu.ai/v1/responses`
+- OpenAI Chat Completions: `https://api.lazu.ai/v1/chat/completions`
+- Google Gemini Native: `https://api.lazu.ai/v1beta/*`
+- Async Video & Image: `https://api.lazu.ai/v1/videos` · `https://api.lazu.ai/v1/images`
+- Hard budget stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`
+
+## Comparison Summary
+
+| Capability              | Lazu (Cloud / AGPL)                                                       | Direct Vendor Accounts       | OpenRouter                          | LiteLLM (Self-Hosted)                   |
+| ----------------------- | ------------------------------------------------------------------------- | ---------------------------- | ----------------------------------- | --------------------------------------- |
+| Native protocols        | Messages, Responses, Chat, Gemini (/v1beta)                               | Separate accounts per vendor | Primarily OpenAI-compatible wrapper | Self-maintained upstream adapters       |
+| Per-key hard spend caps | Hard stop (402 Messages / 429 OpenAI + `x-should-retry: false`)           | Account-level limits only    | Per-key credit limits               | Requires self-hosted DB & proxy         |
+| Image & video pipelines | Shared balance (`/v1/videos`, `/v1/images`) with automatic failure refund | Separate accounts & billing  | Primarily text models               | No unified async hold/refund ledger     |
+| Open-source core        | AGPL-3.0 self-hostable gateway & console                                  | Closed source                | Closed source                       | Open-source core (paid enterprise tier) |
+| Pricing & metering      | Upstream-exact token metering, $0 monthly fee                             | Vendor list prices           | List price + platform fee           | Upstream cost + self-hosting ops        |
+
+## 開始之前你可能想問
+
+### 要綁卡嗎？
+
+註冊不用。可以先看介面、建 Key；真正呼叫前要先儲值，最低 $10，第一次儲值多送 10%（最多 $10）。儲值後不退款。
+
+### 額度用完了會怎樣？
+
+那個人的請求會被拒絕，回傳明確的「額度已用完」，不會繼續扣錢。你在後台加一點，下一條請求就恢復。其他人不受影響。
+
+### 模型價格如何計算？
+
+模型用量按所選穩定線路或 Agent 專線的公示價計費；控制台會在傳送流量前顯示適用的通道價格。
+
+### 已經在用某一家，搬過來麻煩嗎？
+
+不用一次性搬。可以先拿一小批請求過來跑，兩邊的花費和延遲都能對比，覺得合適再多切一些。
+
+Live model catalog: https://lazu.ai/zh-TW/models · Machine-readable prices: https://lazu.ai/models.json · Docs: https://lazu.ai/docs · Open-source core: https://github.com/lazu-ai/lazu
