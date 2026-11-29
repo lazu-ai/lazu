@@ -1,43 +1,34 @@
-# Public web system — Yunmu / Mono Utility
+# Public web system — G2 Architectural Blueprint
 
-**Status: LOCKED**
-**Locked: 2026-07-11**
-**Amended: 2026-11-23** — CJK display 改用无衬线：Instrument Serif 没有中日文字形，退回系统宋体后大字号偏旧，所以 `zh` / `zh-TW` / `ja` 的 Hero 主声明、章节标题与收尾标题改用 `--lazu-font-sans` 600；拉丁文本与标题旁的数字仍用 Instrument Serif。第 01 / 03 条已按此改写。
-**Amended: 2026-09-21** — 公开页其余各页落地 Seal：FAQ 答案常开（第 33 条修订）、条款页与 Key 查询改纸面单栏、`/key` 与状态页归公开顶栏。
-**Amended: 2026-09-20 (b)** — Hero 恢复控制台窗（成员与额度），display 阶随之收到 42–58px；第 03 / 16 条已按此改写。
-**Amended: 2026-09-20** — 随 `Seal` 标志决议，display 字体改为 Instrument Serif（`--lazu-font-display`），首页 Hero 改为编辑式单栏；第 01 / 03 / 16 / 17 / 19 / 20 条已按此改写。
-**Amended: 2026-08-20** — 颜色规则改为跟随 `02 云母 Yunmu`（见 `yunmu-console.md`）。
-公开页不再有自己的颜色层：`--lazu-web-landing-*` 已从 `tokens/public-web.css` 删除，
-落地页与登录页直接消费 `--lazu-*`。第 26 / 27 / 31 / 32 条已按此改写。
-**Decision provenance:** historical selection board removed after the rules below were locked
+**Status: LOCKED (G2 · 2026-11-29)**
 **Canonical tokens:** `../tokens/public-web.css`
 
 ## Intent
 
-Lazu 的公开网页不是另一套营销皮肤，而是 云母产品系统面向访客的表达层。它使用更宽的字号、更舒展的阅读节奏和更明确的品牌时刻，但继续遵守暖中性色、单一墨/纸主动作、Geist/IBM Plex Mono、Kumo 7 与 semantic surfaces。
+Lazu 的公开网页是 G2 产品系统面向访客的建筑表达层。它与控制台共享纯白 `#FFFFFF` / 纯黑 `#000000` 底色、墨/纸主动作、清亮青绿证据色与 `Geist` / `IBM Plex Mono` 字体栈，同时允许更锋利的建筑方角（`2px–6px`）、更宽广的 `1280px` 画幅与高反差黑曜石（`#090A0D`）交互代码/多模态证据模块。
 
-公开网页的识别点是 **衬线声明式标题 × 一张看得懂的账 × 温和的任务型结构**。display 标题与标题旁的大数字使用字标的衬线（Instrument Serif），等宽字体退到眉题、编号、ID 与机器对象，两者都不用于正文。
+公开网页的识别点是 **方正通透的建筑蓝图 × 纯黑深邃的交互中枢 × 真实透明的模型与账单证据**。大标题全语种采用重字重紧字距无衬线，等宽字体用于眉题、编号、价格、模型 ID 与代码，`Instrument Serif` 仅保留在 Seal 字标 `Lazu` 与整页状态标记上。
 
 ## 1. Visual foundations
 
 | #   | Area             | Locked direction | Implementation rule                                                                                                                                                                    |
 | --- | ---------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 01  | Display headings | **衬线声明式**   | Hero 主声明、章节标题与标题旁的大数字使用 `--lazu-font-display`（Instrument Serif）；中日文标题改用 `--lazu-font-sans` 600，不退回宋体；眉题、编号与 ID 用 IBM Plex Mono；20px 以下一律不用衬线。                       |
-| 02  | Reading          | **舒展阅读**     | 正文 17px / 1.75，单栏阅读宽度约 720px；长文不铺满 1280px 容器。                                                                                                                       |
-| 03  | Type scale       | **宽屏表达阶**   | Display 42–58px（衬线，行高 1.02，字距 -0.015em；与右栏说明并排，不独占整行；下限 42px 满足 <480px 的 Display 底线），H2 30–46px（拉丁衬线，CJK 无衬线 600），H3 21px（Geist 600）；响应式使用 `clamp()`。 |
+| 01  | Display headings | **无衬线建筑声明** | 全语种（含 `en` / `zh` / `zh-TW` / `ja`）Hero 主声明、章节标题、文档 H1 与大数字统一使用 `--lazu-font-sans`（Geist + 系统无衬线中文，字重 `700/800`，字距 `-0.03em` 至 `-0.035em`）；眉题、编号、价格与 ID 用 IBM Plex Mono；`Instrument Serif` 仅保留于 Seal 字标与整页状态标记。 |
+| 02  | Reading          | **舒展阅读**     | 正文 16–17px / 1.7，单栏阅读宽度约 720px；长文与文档正文不铺满 1280px 容器。                                                                                                            |
+| 03  | Type scale       | **宽屏表达阶**   | Display `44–64px`（无衬线 700/800，行高 `1.04`，字距 `-0.035em`；下限 42px 满足 <480px 底线），H2 `30–44px`（无衬线 700，字距 `-0.025em`），H3 `20–22px`（600）；响应式使用 `clamp()`。 |
 | 04  | Spacing          | **4/8 自适应阶** | 组件内部坚持 4/8 倍数；页面级间距允许 24/48/72/96/120 形成节拍。                                                                                                                       |
-| 05  | Grid             | **1280 十二列**  | 内容最大宽度 1280px，12 列、24px gutter；长文和表单使用子网格收窄。                                                                                                                    |
-| 06  | Section rhythm   | **章节留白**     | 主章节间距 72–120px；相关子区块使用 48–80px，不用连续卡片填满页面。                                                                                                                    |
-| 07  | Radius           | **Kumo 7**       | 控件与普通表面 7px，浮层 11px；pill 仅用于悬浮公告、短状态与筛选。                                                                                                                     |
-| 08  | Surface          | **无框色差**     | 默认依靠 page/base/subtle 的色差分区；hairline 只在边界、数据和交互需要时出现，阴影只用于真实浮层。                                                                                    |
+| 05  | Grid             | **1280 十二列**  | 内容最大宽度 1280px，12 列、24px gutter；蓝图区可叠加极淡 `1px #E4E4E7` 网格线与 `+` 十字准星；长文和表单使用子网格收窄。                                                              |
+| 06  | Section rhythm   | **章节留白**     | 主章节间距 72–120px；相关子区块使用 48–80px，依靠大留白与发丝线建立呼吸感，不用连续卡片墙堆砌页面。                                                                                   |
+| 07  | Radius           | **建筑方角**     | 常规控件与按钮 `4px–6px`，焦点大卡、蓝图分区、双视图切换器与代码容器 `0px–2px`，弹窗浮层 `8px–10px`；pill 仅用于极短状态标签与悬浮公告。                                              |
+| 08  | Surface          | **纯白蓝图 × 黑曜石** | 浅色主底 `#FFFFFF`（深色 `#000000`）；90% 容器用 `1px #E5E7EB` 轻发丝线，仅焦点用 `1px #111111` 强边框；代码工作台与多模态预览落在 `#090A0D` 黑曜石容器内形成强反差。                |
 
 ## 2. Shared public chrome
 
 | #   | Area              | Locked direction  | Implementation rule                                                                                |
 | --- | ----------------- | ----------------- | -------------------------------------------------------------------------------------------------- |
 | 09  | Announcement      | **悬浮胶囊**      | 用于发布、活动和非阻断更新；居中悬浮、可关闭，不挤压 Header。维护和故障仍使用正式通知。            |
-| 10  | Header            | **Kumo 标准顶栏** | 单层 64px 顶栏：Logo、主要导航、低频全局控件、登录和唯一主 CTA。                                   |
-| 11  | Active navigation | **Neutral Fill**  | 当前项使用中性填充与较重文字；橙色不铺满导航项。                                                   |
+| 10  | Header            | **G2 轻量化顶栏** | 单层 56–64px 顶栏：Seal 字标、主要导航、低频全局控件、登录和唯一墨色主 CTA。                        |
+| 11  | Active navigation | **Neutral Fill**  | 当前项使用中性填充与较重文字；零彩色侧边强调条。                                                   |
 | 12  | Global controls   | **独立图标**      | 语言、主题和账户保持独立、带 tooltip 的图标按钮；不可只依赖图形含义。                              |
 | 13  | Mobile navigation | **底部 Sheet**    | 小屏保留 Logo 与主要 CTA，完整导航从底部 Sheet 展开；支持拖拽关闭、ESC 和焦点锁定。                |
 | 14  | Page heading      | **任务页头**      | Breadcrumb、标题、摘要和相关动作构成稳定二级页头；避免纯装饰封面。                                 |
@@ -47,7 +38,7 @@ Lazu 的公开网页不是另一套营销皮肤，而是 云母产品系统面�
 
 | #   | Area              | Locked direction    | Implementation rule                                                                                                                                                                                                                                             |
 | --- | ----------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 16  | Homepage Hero     | **声明 + 控制台窗** | 1160 容器：眉题；衬线主声明（末句斜体强调）在左，说明句与两个动作在右 380px 栏；下方 880px 控制台窗（窗条 + 侧栏 + 成员与额度页），随滚动由后仰归位；再下是一条墨线与线下三个衬线数字。窗内是按真实控制台绘制的界面，跟随访客语言，不嵌截图、不放装饰性伪终端。 |
+| 16  | Homepage Hero     | **建筑蓝图 + 黑曜石中枢** | `1280px` 宽幅纯白建筑蓝图画布（深色为 `#000000` 纯黑光学舞台）：上方/左侧为无衬线重字重主声明、简洁说明与唯一主动作（墨按钮）+ 次动作；核心视觉焦点为 `#090A0D` 黑曜石可交互代码工作台或实时多模态路由中枢，下方配真实接口拉取的实时数字带（模型数、供应商数、当前可用率）。不放装饰性伪终端，数字取不到即整条隐藏。 |
 | 17  | Providers         | **线下三个数字**    | 模型数、供应商数、当前可用率来自 `/api/pricing` 与状态接口，取不到就整条隐藏；不堆 Logo、不写死数字。                                                                                                                                                           |
 | 18  | Core capabilities | **能力工作台**      | Route/Observe/Control 以证据、操作和结果组成局部工作台，避免同构营销卡片墙。                                                                                                                                                                                    |
 | 19  | Proof modules     | **账本条目**        | 「四个头疼」是一份编号账本：衬线编号、标题与说明在左，真实控制台面（模型价目、额度、Key、月账）在右，全部用发丝线分区，不用卡片。                                                                                                                               |
@@ -67,7 +58,7 @@ Lazu 的公开网页不是另一套营销皮肤，而是 云母产品系统面�
 | 28  | Badge and tag  | **Kumo 方角**     | 5px 小圆角；版本、分类、Beta 与状态分开建模，状态继续使用形状 + 文字 + 颜色。                                                                                                                                                                                                                                                                                                                                                |
 | 29  | Forms          | **字段 + 说明**   | 标签在上，帮助和影响说明与字段相邻；验证信息说明原因并给出恢复动作。                                                                                                                                                                                                                                                                                                                                                         |
 | 30  | Search         | **命令面板**      | `⌘K` 同时支持站点跳转、模型/文档搜索与高频动作；基本导航不能因此被隐藏。                                                                                                                                                                                                                                                                                                                                                     |
-| 31  | Authentication | **落纸单门**      | 登录注册是同一扇门，352px 单列直接落在云母地面上，不套卡片、不加投影。列首是横版字标，不设可见标题——凭据分段与主按钮已经说明这一屏在做什么。两种凭据（邮箱验证码、密码）由分隔线下的分段控件切换，任何时刻只有一种在屏上；只剩一条路时分段整体消失，绝不留残缺控件。条款是主按钮下方的脚注，不是勾选框。不出现与步骤数不符的进度条，不放不承载信息的插画。SSO 只在后端确实配置了对应供应商时出现，并使用该供应商自己的标记。 |
+| 31  | Authentication | **50/50 建筑分屏** | 登录与注册仍是同一扇门：桌面端采用 50/50 建筑分屏——左半屏为纯白蓝图表单区（Seal 横版字标、凭据分段切换、表单与主按钮、条款脚注，不放无关进度条），右半屏为 `#090A0D` 黑曜石品牌与真实产品/SLA 证据面（可复用单点光学构图与真实可用率指标，不放空洞营销插画）。两种凭据（邮箱验证码、密码）由分段控件切换，仅剩一种时分段整体消失；SSO 仅在后端实际配置了供应商时出现。小屏（`< 768px`）收拢为纯白单栏。 |
 
 ## 5. Content and data components
 
@@ -84,59 +75,34 @@ Lazu 的公开网页不是另一套营销皮肤，而是 云母产品系统面�
 | #   | Area                | Locked direction | Implementation rule                                                               |
 | --- | ------------------- | ---------------- | --------------------------------------------------------------------------------- |
 | 36  | Callout and banner  | **时间线通知**   | 更新、维护和弃用附时间、影响范围与下一步；按时间顺序呈现时不混用普通营销 Banner。 |
-| 37  | Overlays            | **侧边 Sheet**   | 详情、配置和长任务从右侧 Sheet 展开；确认式、不可逆动作继续使用居中 Dialog。      |
+| 37  | Overlays            | **居中 Dialog（零侧边抽屉）** | 所有详情、配置、长任务与确认均采用居中 Dialog（手机 `< 768px` 转为底部全屏 Sheet），严禁从左右边缘滑出侧边抽屉或 Side Sheet（与全站红线一致）。 |
 | 38  | Toast               | **状态中心**     | 短 Toast 只作即时回执；后台任务和持续通知汇入可再次打开的状态中心。               |
 | 39  | Empty/loading/error | **恢复任务态**   | 说明事实、影响和恢复动作；局部失败不伪装成全页错误，真实进度必须显示真实数值。    |
 
 ## Composition rules
 
-1. 衬线是品牌声明，不是正文默认。一个 viewport 内只设置一个主要衬线声明焦点；Mono 退到眉题、编号与机器对象。
-2. 无框色差不等于没有边界；表格、表单、焦点和浮层仍必须提供足够对比。
-3. 公开网页复用产品的语义和组件行为，但允许更大的字体、更宽的留白与更强的代码证据。
+1. 全语种展示标题统一无衬线重字重；Mono 专用于眉题、编号、价格、模型 ID 与代码；`Instrument Serif` 仅保留在 Seal 字标与整页状态标记上。
+2. 纯白画布与轻发丝线不等于没有边界；表格、表单、焦点和浮层仍必须提供足够对比，焦点容器允许升级至 `1px #111111` 强边框。
+3. 公开网页与控制台共用语义 token 与红线规则（零强调条、零侧边抽屉），允许在公开页使用更锋利的 `0px–6px` 建筑方角与 `#090A0D` 黑曜石证据模块。
 4. 实时路由、成本、延迟和可靠性数字只有在有口径或真实数据源时才可使用；示意稿必须标记 demo。
-5. 每个模块只保留一个主要动作。命令面板、Side Sheet 和状态中心是增强入口，不取代基础导航与页面内反馈。
+5. 每个模块只保留一个主要动作。命令面板、居中 Dialog 和状态中心是增强入口，不取代基础导航与页面内反馈。
 
 ## Responsive baseline
 
-- `>= 1280px`：完整 12 列；Hero 和代码证据可分屏。
+- `>= 1280px`：完整 12 列；Hero、登录页与接口工作台可分屏。
 - `768–1279px`：保持 8 或 12 列逻辑，容器边距缩小；指标带允许 2×2。
-- `< 768px`：单列内容；Header 导航进入底部 Sheet；表格横向滚动；Side Sheet 宽度不超过 92vw。
+- `< 768px`：单列内容；Header 导航与 Dialog 统一转为底部 Sheet；表格横向滚动。
 - `< 480px`：Display 最低 42px；CTA 可纵向排列；悬浮公告不得覆盖主要导航和浏览器安全区。
 
 ## Accessibility baseline
 
-- 正文和控件不低于 WCAG AA 对比；品牌橙色文本必须在实际背景上单独校验。
-- 所有独立图标控件有可读名称和 tooltip；Command Palette、Sheet、Accordion、Tabs 与 Pagination 支持键盘。
+- 正文和控件不低于 WCAG AA 对比；浅色与纯黑深色主题分别校验。
+- 所有独立图标控件有可读名称和 tooltip；Command Palette、Dialog、Tabs 与 Pagination 支持键盘。
 - `prefers-reduced-motion` 下移除非必要移动，保留状态变化和即时反馈。
-- 状态、价格与图表不得只靠颜色；代码示例提供复制成功回执和可读文本。
+- 状态、价格与图表不得只靠颜色；代码示例提供复制成功反馈和可读文本。
 
-## Locked Docs request and receipt workbench (2026-09-21)
+## Locked Docs B workbench
 
-Owner-approved final Docs board from the Seal canvas, reconfirmed for PR #252.
-Endpoint pages keep the existing language tabs, samples, request controls and
-responsive rail. Method/path precede the serif title; a billing line links to
-the localized price reference and describes the endpoint's billing dimensions
-without promising a fixed rate. Parameter rows retain the existing field,
-requirement and explanation structure.
-
-The request rail includes a receipt with request ID, model, lane, usage, elapsed
-time, key label and a display-money total. An illustrative receipt must be
-visibly marked as an example, with no claim that its amount is a current price
-or the result of the reader's live request. Endpoints without a metered model
-must not inherit a chat token charge. Studio is linked only for supported
-interactive endpoints. Guides, API reference and Changelog remain distinct
-navigation entries. On narrow screens the workbench follows the article;
-no fixed-width panel may overflow the viewport.
-
-~~Light code blocks and their overflow fade share `--lazu-surface-solid`;~~
-superseded 2026-09-23 by the Docs B workbench below: every docs code block is
-dark ink (`--lazu-code-bg`) in both themes. No private page colour replaces
-these tokens.
-
-## Locked Docs B workbench (2026-09-23)
-
-Owner-approved Docs direction `B · 工作台 Bench`, chosen from four canvases
-(A 纸本 / B 工作台 / C 账本 / D 双读者) with the refinements agreed in review.
 Implementation: `apps/docs` (`public/styles.css`, `public/agent-actions.js`,
 `components/endpoint-rail.tsx`, `components/docs-home.tsx`).
 
@@ -145,8 +111,8 @@ Implementation: `apps/docs` (`public/styles.css`, `public/agent-actions.js`,
   ("Search docs or paste an error code"), language, theme and the ink
   Console button. A flat 244px sidebar with a hairline right edge; mono
   uppercase group labels; selection is fill + weight + foreground only.
-- **Frame (2026-11-02).** Sidebar 244 · 64 · article 720 · 64 · outline 244,
-  1336px in all, centred on the screen; wider screens get equal paper on
+- **Frame.** Sidebar 244 · 64 · article 720 · 64 · outline 244,
+  1336px in all, centred on the screen; wider screens get equal space on
   both sides, so the article's centre is the screen's centre. The top bar
   sits on the same columns: lockup over the sidebar, section links from the
   article's left edge, search ending at its right edge, language, theme and
@@ -154,30 +120,37 @@ Implementation: `apps/docs` (`public/styles.css`, `public/agent-actions.js`,
   its left edge; the endpoint workbench runs from the article to the screen
   edge; the docs home starts its column under the lockup.
 - **Two page shapes.** Only pages that can send a request (the endpoint
-  reference) are split: article on paper at left, a full-height graphite
-  workbench column (`--lazu-code-bg`, 440–720px) at right. Everything else
-  (guides, lookups, changelog) is a single 720px column with inline code
-  and a right outline.
-- **Type.** H1 is the display serif at 52px (home 68px); section headings
-  are Geist 22/600 — the docs exception to "章节标题用衬线", because the
-  reference is scanned, not read. Body Geist 15/1.7 at weight 400; mono for
-  eyebrows, fields, types and code.
-- **Code.** Dark ink on warm paper in both themes; Shiki paints with the
+  reference) are split: article on `#FFFFFF` light / `#000000` dark at left,
+  a full-height obsidian workbench column (`--lazu-code-bg`, 440–720px) at
+  right. Everything else (guides, lookups, changelog) is a single 720px
+  column with inline code and a right outline. On narrow screens the
+  workbench follows the article without overflowing the viewport.
+- **Type (G2 · 2026-11-29).** H1 uses Geist / system CJK sans at 44–56px
+  weight 700 (`letter-spacing: -0.03em`) across all locales; section headings
+  are Geist 22/600; body Geist 15/1.7 at weight 400; mono for eyebrows,
+  fields, types and code.
+- **Docs Home (G2 · 2026-11-29).** Pure-white architectural index with `01–04`
+  sharp-cornered (`2px`) quickstart cards (Quickstart / API Reference /
+  Multimodal / Billing & Observability), unified with the Docs B endpoint
+  workbench.
+- **Code.** Obsidian dark ink in both themes; Shiki paints with the
   `--lazu-code-*` tokens (`lazu-ink` theme). Every block has a dark header
   row (language, tabs or title) with the copy control; long lines fade out
   at the right edge instead of drawing a scrollbar.
 - **Workbench.** Top to bottom: send panel (key · model · Send request),
-  request in cURL / Python / TypeScript with line numbers, response, receipt.
-  The key lives only in the tab (sessionStorage); the model picker reads the
-  public catalog and preselects the docs default model. Before a send the
-  response and receipt are labelled examples; after a send both show the
-  reader's own request, read from the body and the `X-Lazu-*` headers, with
-  a link to that request in the console.
+  request in cURL / Python / TypeScript with line numbers, response, usage
+  record (request ID, model, lane, usage, elapsed time, key label, display
+  total). The key lives only in the tab (`sessionStorage`); the model picker
+  reads the public catalog and preselects the docs default model. Before a
+  send the response and usage record are visibly labelled as examples;
+  endpoints without a metered model never inherit a chat token charge. After
+  a send both show the reader's own request from the body and `X-Lazu-*`
+  headers, with a link to that request in the console.
 - **Page actions.** One split button, `[ Copy page | ▾ ]`: the face copies
   the page as Markdown; the menu holds Copy (Markdown · Copy for agent) and
   Open in (ChatGPT · Claude · Gemini, which copies the prompt first because
   it has no prefill). "Copy for agent" is links + a prompt that states
-  base_url, env-var auth and catalog model IDs and ends at "My task:". No
+  `base_url`, env-var auth and catalog model IDs and ends at "My task:". No
   "View as Markdown" item; the `.md` URL stays for agents and search.
 - **Headings.** Every h2/h3 carries a focusable link control that copies the
   section URL; the ink toast confirms it.
@@ -187,7 +160,7 @@ Implementation: `apps/docs` (`public/styles.css`, `public/agent-actions.js`,
   every locale plus x-default, and answer on their slashless canonical URL
   without a redirect.
 - **Method tags** on endpoint routes use success green for POST and evidence
-  blue for GET, as drawn on the approved board.
+  teal/blue for GET.
 
 ## Locked SEO surfaces and 运营 (2026-09-29)
 
@@ -198,9 +171,9 @@ Implementation: `apps/docs` (`public/styles.css`, `public/agent-actions.js`,
 | Public header | 模型 · 文档 · 博客 · 常见问题; Key 查询 and the external Changelog link leave the nav; current section = neutral fill. Worn by every public page, app-owned ones too (payment returns, invites, 403). Languages are `<a href>` links to this page in each locale (crawlable; the static copy repoints them at the page's hreflang alternates). Signed-out actions 登录 / 免费开始 are what the prerender and crawlers see; a signed-in visitor gets 控制台 after load | `components/marketing/PublicHeader.tsx`, `public-site/chrome.ts` |
 | Public footer | Four columns (产品 / 开发者 / 公司 / 法律) + legal line `© DUBRIO LLC · Delaware, USA · Lazu is operated by DUBRIO LLC`. No language or theme control (header only, 2026-09-30) | `components/marketing/PublicFooter.tsx`, docs `public/site-footer.js` |
 | /about | Operator facts ledger (DUBRIO LLC, Delaware, contact, invoices, governing law) + machine-readable addresses | `pages/About` |
-| /models | Maker-grouped cards, rendered by the API so prices are in the HTML; each card links to its model page | `internal/publicsite/templates/models.gohtml` |
-| Model page | **A · single column**: lede sentence with prices, facts, price table with official row and 7-day bars, capabilities, sample, questions, same family, CTA. | `templates/model.gohtml` |
-| Blog | Ledger list with small covers; 720 article with cover, conclusion first, `::model` / `::prices` blocks read live from the catalog | `templates/blog.gohtml`, `post.gohtml` |
+| /models | **G2 双视图模型广场（2026-11-29）**：纯白宽幅画布，支持「比价雷达表 ⇄ 视效画廊」切换（方角分段控件）。列表态直观对照模型名、上下文、实时输入/输出价、相对官方节省比例与健康率；多模态画廊态展示真实生成预览与定价；默认优先展示健康率 ≥ 99% 的稳定路由。服务端渲染确保价格进入 HTML；每项链接至模型详情页 | `internal/publicsite/templates/models.gohtml` |
+| Model page | **A · single column**（G2 纯白底 + 黑曜石代码示例/多模态演示区）：lede sentence with prices, facts, price table with official row and 7-day bars, capabilities, sample, questions, same family, CTA. | `templates/model.gohtml` |
+| Blog | **G2 建筑蓝图时间线（2026-11-29）**：纯白画布配轻量蓝图索引编号、等宽日期/分类标签与 2px 建筑方角封面；详情页 720px 单栏阅读、结论前置、`::model` / `::prices` 实时拉取目录数据 | `templates/blog.gohtml`, `post.gohtml` |
 | Covers | Five layouts, picked per post in the editor and exported as the 1200×630 share PNG: 改一行 (base_url diff, default for tool guides), 价目单 (stable-lane prices read from the catalog, default for launches), 模型 ID (ids sized to fit whole, default for comparisons), 刊头 and 大印章 (any post). A layout missing its data (no models / no prices) falls back to 刊头. Prices are never rounded. Until a PNG exists the public page draws the paper / ink card | `pages/Console/Ops/BlogCover.tsx`, `templates/cover.gohtml` (fallback) |
 | Docs | Served at `lazu.ai/docs`; top bar gains Models; `docs.lazu.ai/*` answers 301 | `apps/docs` |
 

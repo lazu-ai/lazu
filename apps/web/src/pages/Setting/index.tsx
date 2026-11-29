@@ -36,7 +36,7 @@ const UpstreamSetting = lazy(() => import('./Upstream'));
  * shared one scroll. Grouping by object means each tab can be described in a
  * sentence, and it puts the deployment toggles (sidebar preset, product switches) with
  * accounts rather than under security, where nobody looked for them.
- * Locked spec: brand/foundations/yunmu-console.md, "Locked settings surfaces".
+ * Locked spec: brand/foundations/console-system.md, "Locked settings surfaces".
  */
 const tabItems = [
   {

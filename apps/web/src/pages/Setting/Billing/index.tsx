@@ -16,7 +16,7 @@ import type { TFunction } from 'i18next';
  * 专属折扣) — an operations object, not a settings form. Account rpm/tpm
  * ceilings are rate policy, so they sit under Accounts & access as 速率限制.
  *
- * Spec: brand/foundations/yunmu-console.md, "Locked settings surfaces" rule 6.
+ * Spec: brand/foundations/console-system.md, "Locked settings surfaces" rule 6.
  */
 /* The same normalisation low_balance_notify_gate.go applies before sending:
    positive, de-duplicated, sorted, always starting at day 1, and the default

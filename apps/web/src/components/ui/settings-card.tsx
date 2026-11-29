@@ -4,7 +4,7 @@ import '../../styles/settings-surface.css';
 /* The settings card and row every settings page shares: a card of paper with
  * a title and one-line description, and rows that read
  * `label + explanation | value + action`. Personal settings and project
- * settings both compose these. Spec: brand/foundations/yunmu-console.md
+ * settings both compose these. Spec: brand/foundations/console-system.md
  * § Locked settings surfaces. */
 export function SettingsCard({
   badge,

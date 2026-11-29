@@ -68,14 +68,14 @@ lazu 的默认配置面要保持克制。默认 Compose 文件和公开部署文
 
 ### 做 UI 开发前查什么
 
-| 改动类型                     | 必读 Brand 资料                                                                              | 实现入口                                               |
-| ---------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 任意产品 UI                  | `brand/BRAND.md`、`brand/foundations/yunmu-console.md`、`brand/foundations/quiet-precision.md` | 先查 `apps/web/src/components/ui/`                     |
-| 新增或调整共享控件           | 上述资料 + `brand/foundations/ui-system.md`、`brand/foundations/component-contracts.md`      | 扩展 Lazu UI，再由页面组合                             |
-| 颜色、字体、圆角、阴影、间距 | `brand/foundations/color-system.md`、`brand/tokens/*`                                        | 只消费 canonical token，不在页面定义新值               |
-| 动效、弹层、拖拽或状态切换   | `brand/foundations/quiet-precision.md`、`brand/foundations/component-contracts.md`           | 遵守 120–180ms Direct Ease；空间变化上限 240ms；无弹跳 |
-| 官网、营销页、文档呈现       | `brand/foundations/public-web-system.md`                                                     | 保持公共阅读节奏和单一主行动                           |
-| Console、网关运营与数据界面  | `brand/foundations/gateway-product-system.md`                                                | 优先事实、影响和下一步行动                             |
+| 改动类型                     | 必读 Brand 资料                                                                                 | 实现入口                                               |
+| ---------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 任意产品 UI                  | `brand/BRAND.md`、`brand/foundations/color-system.md`、`brand/foundations/console-system.md`     | 先查 `apps/web/src/components/ui/`                     |
+| 新增或调整共享控件           | 上述资料 + `brand/foundations/component-contracts.md`                                           | 扩展 Lazu UI，再由页面组合                             |
+| 颜色、字体、圆角、阴影、间距 | `brand/foundations/color-system.md`、`brand/tokens/*`                                           | 只消费 canonical token，不在页面定义新值               |
+| 动效、弹层、拖拽或状态切换   | `brand/foundations/component-contracts.md`、`brand/foundations/paper-states.md`                 | 遵守 120–180ms Direct Ease；空间变化上限 240ms；无弹跳 |
+| 官网、营销页、文档呈现       | `brand/foundations/public-web-system.md`                                                        | 保持 G2 建筑蓝图与黑曜石中枢规范                       |
+| 控制台与网关数据界面         | `brand/foundations/console-system.md`、`brand/foundations/feedback-system.md`                    | 优先事实、影响和下一步行动；零强调条、零侧边抽屉       |
 
 示例库（包括 Base UI、Animate UI 或 shadcn）只可借鉴交互结构；颜色、字体、圆角、阴影、密度和动效仍由 Lazu Brand 决定。
 

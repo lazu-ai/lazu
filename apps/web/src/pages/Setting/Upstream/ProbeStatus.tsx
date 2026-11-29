@@ -6,7 +6,7 @@ import { queryKeys } from '../../../lib/query-keys';
 /* CHANNEL_TEST_FREQUENCY is reapplied every time the gateway reads the monitor
  * setting, so on a deployment that sets it the probe controls below save
  * successfully and change nothing. Deployment state is reported as one line,
- * never as a form row (yunmu-console.md, "Locked settings surfaces" 6), so the
+ * never as a form row (console-system.md, "Locked settings surfaces" 6), so the
  * group says who owns the schedule instead of letting a save quietly lose.
  */
 

@@ -1,48 +1,32 @@
 # Feedback System — 纸上批注 + 墨条 Toast
 
-> **Locked:** 2026-08-28
+> **Status:** LOCKED (aligned to G2 · 2026-11-29)
 > **Decision:** inline / banner / 表单 / 公告条 = **方案 A 纸上批注**；toast = **方案 C 墨条**
-> **Inherits:** `yunmu-console.md`（地面、墨/纸反转、证据色）、`color-system.md`（语义色只表达状态）
+> **Inherits:** `console-system.md`（纯白/纯黑双主题、墨/纸反转）、`color-system.md`（语义色只表达状态、零强调条）
 
-这是云母体系下所有「错误、警告、成功、信息」的唯一规范。它取代此前并存的
-`lazu-banner` / `lazu-inline-notice` 双组件、`public-status-alert` 硬编码色、
-`dub-docs-callout` 左粗边，以及未成形的 `app-toast`。
+这是全站所有「错误、警告、成功、信息」提示的唯一规范。整块状态面（加载 / 空态 / 行内错误 / 404 / 403 / 崩溃）归 [paper-states.md](paper-states.md)。
 
 ---
 
-## 1. 一条铁律：纸面不变色
+## 1. 一条铁律：容器不变色
 
-页面里的提示长在纸上，不是长在色块上。**除 toast 外，任何反馈组件的背景都保持
-`--lazu-surface-raised`，边框保持 hairline**。
-
-> G1 修订（2026-10-06）：浅色下提示的边改为 1px 墨（`--lazu-notice-edge`），让它读作
-> 一张放在页面上的便条，而不是又一张卡片；深色保持原 hairline。底色与「语义只由图标
-> 和标题字色承载」不变。语义只由三样东西承载：
+页面里的提示长在纯白/纯黑表面上，不是长在彩色色块上。**除 toast 外，任何反馈组件的背景都保持
+`--lazu-surface-raised`，浅色配 `1px` 墨边（`--lazu-notice-edge`），深色配 `14%` 白线**。语义只由两样东西承载：
 
 1. **图标**（形状即语义，色盲可辨）
 2. **标题字色**（error / warning 染色；success / info 不染，避免正常状态喧哗）
 
-> 此前这里还有第三项「必要时的一枚软底徽记（仅错误空态的图标框）」。整块状态面
-> （加载 / 空态 / 行内错误 / 404 / 403 / 崩溃）已于 2026-09-01 改由
-> `paper-states.md` 规范，图标框随之废除；本文档从此只管**页面里的提示**。
-
 禁止：语义色大面积填充、语义色描边整个容器、左粗边强调条、虚线作为语义信号、
 发光与阴影表达严重性。
 
-> 为什么不是「淡色底」流派：云母的整套材质语法建立在「一张暖纸」上。往纸上刷一块
-> 12% 的红，纸就破了。识别度靠图标 + 字色已经足够，这也是 Vercel Note / shadcn
-> Alert 在 2025 年后成为开发者产品主流的原因。
-
 ## 2. Toast 是唯一的例外：墨/纸反转
 
-toast 不是页面的一部分，它是浮在页面之上的**回执**。它复用品牌最强的资产——主按钮
-的墨/纸反转：
+toast 浮在页面之上，复用主按钮的墨/纸反转：
 
-- 浅色主题：墨底 `--lazu-toast-bg` `#202329` + 纸字 `--lazu-toast-fg`
-- 深色主题：纸底 `#f1f1f2` + 墨字（反转的反转）
-- 语义色**只**出现在 16px 图标上，并使用为反转地面提亮/压暗过的
-  `--lazu-toast-*` 系列，不直接用 `--lazu-danger` 等页面语义色
-- 圆角 `--lazu-radius-toast` 10px，比页面控件（12px）更紧，让它读起来像浮层而非纸片
+- 浅色主题：墨底 `--lazu-toast-bg`（`#090A0D` / `#202329`）+ 白字 `--lazu-toast-fg`
+- 深色主题：白底 `#FFFFFF` + 黑字 `#000000`
+- 语义色**只**出现在 16px 图标上，使用为反转地面校准过的 `--lazu-toast-*` 系列
+- 圆角 `--lazu-radius-toast` 8px（与 G2 卡片圆角一致）
 - 阴影 `--lazu-shadow-toast`，不发光
 
 toast 内的动作按钮使用 `--lazu-toast-control` 半透明填充，不描边、不用品牌色。
@@ -89,8 +73,8 @@ toast 内的动作按钮使用 `--lazu-toast-control` 半透明填充，不描�
 
 | 项         | 值                           | token                  |
 | ---------- | ---------------------------- | ---------------------- |
-| 通知圆角   | 12px                         | `--lazu-radius-notice` |
-| toast 圆角 | 10px                         | `--lazu-radius-toast`  |
+| 通知圆角   | 8px（G2 卡片圆角）           | `--lazu-radius-notice` |
+| toast 圆角 | 8px                          | `--lazu-radius-toast`  |
 | 图标尺寸   | 16px（全部场景统一）         | `--lazu-notice-icon`   |
 | 标题       | 13px / 650                   | —                      |
 | 正文       | 12.5px / `--lazu-text-muted` | —                      |

@@ -39,7 +39,7 @@ export const accessDefaults = {
   ProjectsEnabled: false,
   ProjectsAllowedUsers: '',
   // Account tiers are rate policy, so rpm/tpm and the upgrade thresholds sit
-  // with access rather than with money. See yunmu-console.md rule 7.
+  // with access rather than with money. See console-system.md rule 7.
 };
 
 export const accessSchema = z.object({
@@ -86,7 +86,7 @@ export const observabilitySchema = z.object({
 /* Billing owns money policy in the order a payment moves through the system:
  * how it arrives, how a request is charged, when the gateway warns, and how
  * the user is told. Per-model prices are Model Operations — a price is an
- * attribute of the model it belongs to. See yunmu-console.md rule 6.
+ * attribute of the model it belongs to. See console-system.md rule 6.
  *
  * QuotaRemindThreshold is gone: it and email_setting.low_balance_threshold_usd
  * held the same number, and the email one won whenever low-balance mail was

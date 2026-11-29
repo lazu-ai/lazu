@@ -2,7 +2,7 @@
 
 > **Locked:** 2026-09-30 by owner approval（付款邮件 2026-09-23 锁定、2026-09-27 修订为一封；周报/月报 2026-09-30 锁定）
 > **Selected direction:** C · 分层（墨头 · 纸面 · 运维）
-> **Inherits:** `yunmu-console.md`、`logo-system.md`、`paper-states.md`（眉行是英文机器语域）、`team-projects.md` § Invoices
+> **Inherits:** `console-system.md`、`logo-system.md`、`paper-states.md`（眉行是英文机器语域）、`team-projects.md` § Invoices
 > **Implementation:** `internal/common/mail.go` + `internal/common/email_templates/mail.html`
 > （付款邮件仍是 `internal/model/email_templates/payment.html`）
 

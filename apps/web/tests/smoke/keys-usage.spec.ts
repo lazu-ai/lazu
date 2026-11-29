@@ -33,7 +33,7 @@ test('a key row expands into its own usage instead of opening the editor', async
   // Click the name cell: the row ignores clicks that land on a control.
   await page.locator('tbody tr').first().getByText('Smoke token').click();
 
-  // The row's read-only detail opens in place (yunmu-console.md rule 7): the
+  // The row's read-only detail opens in place (console-system.md rule 7): the
   // quota it is bound by, when it was last used, and a way into its requests.
   const panel = page.locator('.tok-usage');
   await expect(panel).toBeVisible();

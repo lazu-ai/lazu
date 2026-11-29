@@ -83,12 +83,11 @@ PWA / 通知这类需要状态的触点可以把圆点换成语义色（见 § 3
   直接落在石墨面上），由 iOS 负责最终圆角蒙版。
 - Open Graph 固定为 1200 × 630px，Stacked 居中。
 
-## 6. Display typeface
+## 6. Wordmark vs UI typeface (G2 · 2026-11-29)
 
-字标的字体同时是产品的 display 字体：`--lazu-font-display`（Instrument Serif，
-CJK 退回系统宋体）。它只用于公开页的 display 标题、章节标题、以及标题旁的大数字；
-**任何低于 20px 的文字不用衬线**，界面正文、控件、表格继续 Geist，代码与 ID 继续
-IBM Plex Mono。规则见 `public-web-system.md` 第 01 / 03 条。
+`Instrument Serif`（`--lazu-font-display`）仅保留给 **Seal 字标 `Lazu`**、社交分享图与整页状态标记（`paper-states.md`），且**任何低于 20px 的文字不用衬线**。
+
+公开官网与控制台的所有 H1/H2 标题、文档标题、KPI 与金额均统一使用无衬线 `--lazu-font-sans`（Geist + 系统无衬线中文）；代码、价格与 ID 使用 `IBM Plex Mono`。规则见 [BRAND.md](../BRAND.md) 与 [public-web-system.md](public-web-system.md)。
 
 ## 7. Source and distribution
 
@@ -113,12 +112,3 @@ IBM Plex Mono。规则见 `public-web-system.md` 第 01 / 03 条。
 `node brand/assets/logo/generate-assets.mjs`。生成器会在任何资产写入前预检这两个
 依赖，缺失时直接退出，避免 SVG 与 PNG / ICO 版本不一致。字体或字距改动后先运行
 `python3 brand/assets/logo/extract-wordmark.py`，再运行生成器。
-
-## Seal continuation (2026-09-21)
-
-The owner-approved Console exception is defined by
-[yunmu-console.md](yunmu-console.md#locked-seal-refinement-2026-09-21):
-page headings and display money used the display serif. Withdrawn
-2026-11-21: the console is sans throughout and the display serif is
-public-only again; see
-[yunmu-console.md](yunmu-console.md#console-type-2026-11-21).

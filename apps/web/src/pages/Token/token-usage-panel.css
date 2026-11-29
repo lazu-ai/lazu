@@ -1,5 +1,5 @@
 /* In-row Key usage. Read-only detail for exactly one row, so it expands in
-   place instead of opening a drawer (yunmu-console.md rule 7). */
+   place instead of opening a drawer (console-system.md rule 7). */
 
 .tok-usage {
   align-items: start;
