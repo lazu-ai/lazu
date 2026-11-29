@@ -1,4 +1,4 @@
-/* Console overview — locked 2026-09-30 (brand/foundations/console-system.md,
+/* Console overview — locked 2026-09-30 (brand/console.md,
    "Locked console overview").
    Unlayered on purpose: index.css styles bare h1/button outside any layer,
    and an unlayered rule beats every layered one. */
@@ -115,7 +115,7 @@
 }
 
 /* An empty answer is one plain sentence where the table would be — no
-   header row with nothing under it (brand/foundations/paper-states.md). */
+   header row with nothing under it (brand/console.md). */
 .ov-empty-line {
   margin: 14px 0 2px;
   color: var(--lazu-text-muted);

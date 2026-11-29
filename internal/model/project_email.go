@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Team mail is paper-tier (brand/foundations/emails.md) and written in the
+// Team mail is paper-tier (brand/emails.md) and written in the
 // recipient's console language.
 
 func projectMailBudget(lang string, budget *billing.MicroUSD) string {

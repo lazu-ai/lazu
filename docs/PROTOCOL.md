@@ -3,8 +3,8 @@
 状态：Accepted
 
 阅读顺序：先读稳定边界、流程与包职责；实现前问题移至文末历史背景。
-后续计费与请求事实分别以 [Billing Contract](billing-contract.md) 和
-[Request Lifecycle Contract](request-lifecycle-contract.md) 为准。
+后续计费与请求事实分别以 [Gateway & Billing Contract](GATEWAY.md) 和
+[Gateway & Billing Contract](GATEWAY.md#1-request-lifecycle--usagefact) 为准。
 
 日期：2026-09-01
 
@@ -171,7 +171,7 @@ type ParameterSpec struct {
 现状是 override 在转换后直接打在 raw JSON 上（`ApplyParamOverride`），可能绕过能力校验、注入 plan 未批准的 feature。目标分层：
 
 1. **typed semantic override**（temperature、max tokens 等语义参数）：在候选渠道规划阶段应用到 IR 副本，随后**重新提取 effective feature set** 再进 plan；
-2. **wire dialect patch**：outbound 编译后应用，只允许 provider 字段形状/URL 方言修补，应用后重跑 outbound 校验；不得改 model、新增 feature、改变工具执行责任。已落地为 `internal/relay/wirepatch`（注册表 + 每 handler 一个挂点，位于 ParamOverride 之后）；每个 quirk 是一条带 ID、方言、原因、来源链接和回归测试的注册项，细节见 [wire-dialect-patch.md](./wire-dialect-patch.md)，规则见 AGENTS.md Protocol Layer 第 6 条。
+2. **wire dialect patch**：outbound 编译后应用，只允许 provider 字段形状/URL 方言修补，应用后重跑 outbound 校验；不得改 model、新增 feature、改变工具执行责任。已落地为 `internal/relay/wirepatch`（注册表 + 每 handler 一个挂点，位于 ParamOverride 之后）；每个 quirk 是一条带 ID、方言、原因、来源链接和回归测试的注册项，细节见 [Wire dialect patch layer](#wire-dialect-patch-layer)，规则见 AGENTS.md Protocol Layer 第 6 条。
 
 迁移前先盘点线上渠道 `param_override` 的真实使用情况，把存量配置归类进两层，避免破坏管理页面已有配置；盘点结果决定兼容期的解释规则。
 
@@ -214,7 +214,7 @@ dialect baseline
 
 合并规则固定为：数值上限取最小值，枚举能力取交集，显式禁用优先；未声明按不支持。channel overlay 和运维配置默认只能收窄能力，不能凭空扩大；扩大能力必须修改 dialect/model profile 并通过 contract tests。合成后的整张快照产生新的 `Revision`。
 
-- **endpoint 可用性建模为 feature**（`feature.EndpointChatCompletions`、`feature.EndpointResponses` 表示原生存在），key 保持两级，不为 endpoint 增加第三维；同一方言两个 endpoint 的 feature 差异记为 `EndpointGaps`（按方言声明，如 DeepSeek Chat 不收 json_schema），planner 据此把请求路由到另一端点，见 [protocol-degradation.md](./protocol-degradation.md)；bridge 可用性由 planner 派生（原生 endpoint 缺失 + 存在无损边 + 请求 feature 全覆盖），不进快照。这直接修正 Cloudflare 误判：`cloudflare_ai_v1` dialect 不声明 `EndpointResponses`，planner 自然选 bridge 路径。
+- **endpoint 可用性建模为 feature**（`feature.EndpointChatCompletions`、`feature.EndpointResponses` 表示原生存在），key 保持两级，不为 endpoint 增加第三维；同一方言两个 endpoint 的 feature 差异记为 `EndpointGaps`（按方言声明，如 DeepSeek Chat 不收 json_schema），planner 据此把请求路由到另一端点，见 [Endpoint gaps and bounded degradation](#endpoint-gaps-and-bounded-degradation)；bridge 可用性由 planner 派生（原生 endpoint 缺失 + 存在无损边 + 请求 feature 全覆盖），不进快照。这直接修正 Cloudflare 误判：`cloudflare_ai_v1` dialect 不声明 `EndpointResponses`，planner 自然选 bridge 路径。
 - dialect 决定 wire 层能力（endpoint、stream framing、usage 方言）；model family 决定语义能力与数值约束；单模型只在真实差异时 override 并写明依据；
 - 运维临时禁用是 (key, feature) 黑名单，与快照一起原子热换，换后 `Revision` 变化；
 - 没声明就是不支持（无 `Unknown` 态）。表的准确性靠"条目少而粗 + codec contract tests"维持；`Evidence`/过期复核机制暂缓（见明确不做），但 `Revision` 必须保留——否则热更、回滚、日志审计和 planner 缓存失效都无从谈起。
@@ -260,7 +260,7 @@ type RelayPlan struct {
 }
 ```
 
-一经创建不可修改。规划顺序：解析 canonical model → 提取 feature set →（typed semantic override 后重提取）→ 候选渠道能力预筛 → 健康度/优先级选 attempt 渠道 → 生成 plan → 编译 outbound → ParamOverride → wire dialect patch（[`internal/relay/wirepatch`](./wire-dialect-patch.md)）→ outbound 校验。
+一经创建不可修改。规划顺序：解析 canonical model → 提取 feature set →（typed semantic override 后重提取）→ 候选渠道能力预筛 → 健康度/优先级选 attempt 渠道 → 生成 plan → 编译 outbound → ParamOverride → wire dialect patch（[`internal/relay/wirepatch`](#wire-dialect-patch-layer)）→ outbound 校验。
 
 ## 响应与流式
 
@@ -456,7 +456,7 @@ Responses API 的 `store` 默认为 true；bridge 路径按取值区分，而不
 | 项 | 状态 | 恢复条件 |
 | --- | --- | --- |
 | Claude/Gemini codec 迁移 | 推迟 | IR v1 先用其真实 fixture 验证后冻结；bridge 稳定后单独迁移 codec，届时收敛 adaptor 的 Convert* 接口 |
-| lossy 显式放行（token/workspace policy） | 2026-10-20 部分放开 | 不做通用放行；只做有界降级注册表（固定规则、具名、带来源与测试、仅对渠道**已知**不支持的 feature 生效）加按端点的能力缺口路由，见 [protocol-degradation.md](./protocol-degradation.md) |
+| lossy 显式放行（token/workspace policy） | 2026-10-20 部分放开 | 不做通用放行；只做有界降级注册表（固定规则、具名、带来源与测试、仅对渠道**已知**不支持的 feature 生效）加按端点的能力缺口路由，见 [Endpoint gaps and bounded degradation](#endpoint-gaps-and-bounded-degradation) |
 | 状态模拟（ResponseStateStore） | 不做 | 明确客户需求 + 独立的存储/加密/保留期/租户隔离设计，单独 ADR |
 | hosted tool 网关运行时 | 不做 | 产品层面决定做 tool 执行环境时 |
 | planner 数值成本函数 | 不做 | 出现 >2 条候选路径需要权衡时（预计不会） |
@@ -487,3 +487,212 @@ Responses API 的 `store` 默认为 true；bridge 路径按取值区分，而不
 1. **Cloudflare 被误判为原生支持 Responses。** CF Workers AI 以 `ChannelTypeOpenAI` 接入，[providercap](../packages/domain/providercap/profile.go) 里 `APITypeOpenAI.SupportsResponses = true` 一刀切，导致 Chat-only 方言被送往不存在的 `/responses`。这是 Kimi `/v1/responses` 不通的根因——不是缺转换器，而是能力判断的粒度错了。禁止用 `if cloudflare` 特例修补。
 2. **兼容路径污染共享可变状态。** [compatible_handler.go](../internal/relay/compatible_handler.go) 的 Responses-first 分支直接改 `info.RelayMode`、`info.RequestURLPath`、`info.ResponsesCompatForChat`；上游调用已发出后再遇到可重试错误时不会恢复，下一个 attempt 复用同一 `RelayInfo`，可能带着上一次的决策走错 handler。「每 attempt 不可变 RelayPlan」是在修这个现存正确性风险，不是架构洁癖。
 3. **协议语义散落三层**：service 转换函数、adaptor `Convert*Request`、response handler 兼容分支 + `RelayInfo` 标志 + `shouldUseResponsesFirstForChat` 的模型/参数判断。只补 Responses→Chat 会制造第二套决策与第二套流式状态，必须收敛编排层。
+
+---
+
+## Endpoint gaps and bounded degradation
+
+Status: Accepted (2026-10-20). Amends the "lossy 显式放行 → 不做" row of
+[核心架构](#lazu-协议转换设计基线):
+the operator decided that a short, named, tested list of stand-ins is better
+than a 400 for the two structured-output cases below. Everything else that
+document says about refusing still holds.
+
+### The problem it solves
+
+A client sends a Chat Completions request with `response_format: json_schema`
+to a channel whose Chat API takes `text | json_object` only (DeepSeek). Before
+this change the planner saw a native Chat endpoint, sent the request as it
+was, and the vendor answered 400. The model catalog could not express the
+difference: `supports_response_schema` is one flag per model, and DeepSeek's
+Responses API *does* take the schema.
+
+### Two mechanisms, in order
+
+#### 1. Endpoint gaps: route around a known gap
+
+`CapabilitySnapshot.EndpointGaps` lists, per native endpoint, the features the
+dialect's endpoint does not carry. It is a fact about the vendor's wire,
+declared once per dialect in `packages/domain/providercap`
+(`dialectEndpointGaps`), never about a model:
+
+| Dialect | Endpoint | Gap |
+| --- | --- | --- |
+| `deepseek` | Chat Completions | `output.json_schema`, `output.json_schema.strict` |
+| `anthropic` | Messages | `output.json_object` (Messages constrains output through a JSON schema only; structured-outputs doc, 2026-10-25) |
+
+The planner (`textgen.PlanAttempt`) keeps native as the default. When the
+request uses a feature the native endpoint lacks and the other endpoint
+carries it, it plans the existing one-hop bridge to that endpoint, with every
+bridge rule unchanged (reasoning state across tool calls still refuses the
+Chat→Responses bridge). The plan carries the warning
+`endpoint_bridge:<feature>`. If no lossless route exists, the request is
+refused with the feature ID and field path, as before. A dialect with one
+endpoint (Anthropic) has nowhere to route to: its gap makes the feature
+unsupported on the channel, where only mechanism 2 can stand in.
+
+Gaps are part of the snapshot `Revision`. `FeaturesOn(endpoint)` and
+`UnsupportedEverywhere(required)` are the two readers.
+
+#### 2. Bounded degradation: stand in for what no endpoint carries
+
+`textgen.Degradations` (`internal/protocol/textgen/degrade.go`) is the
+registry. A rule stands in for exactly one feature, and only when the channel
+is **known** not to carry it anywhere:
+
+- the operator denied it on the channel (`capabilities.supports_json_schema:
+  false`, the new overlay flag), or
+- it is gapped on every native endpoint the channel has.
+
+Unknown is not unsupported: a model row that simply lacks a flag never
+triggers a rule. The provider's own refusal reaches the client, as before.
+
+| ID | Stands in for | What the client gets |
+| --- | --- | --- |
+| `json_schema_to_json_object` | `output.json_schema` | `json_object`, with the schema stated at the end of the instructions; only when some endpoint of the channel takes `json_object` |
+| `json_schema_to_instruction` | `output.json_schema` | no format field; the schema stated in the instructions |
+| `json_object_to_instruction` | `output.json_object` | no format field; "respond with a single JSON object" stated at the end of the instructions. A Chat client's `response_format: json_object` to a Claude model goes this way (before 2026-10-25 the Messages bridge refused it) |
+
+Rules run in `runtime.PrepareAttempt`, before the upstream call, on a clone
+of the immutable request; the caller's request never changes. Because they
+run pre-flight, no retry-after-bytes question arises. Each applied rule adds
+`degraded:<id>` to the plan's warnings, which reach the client in
+`X-Lazu-Warning` (every warning, comma separated), the request detail
+(`protocol_warnings`) and the hot-path counter `protocol.degraded.<id>`,
+counted once for the attempt the controller chooses (routing plans every
+candidate, so the counter is not in `PrepareAttempt`).
+
+Three consequences of a plan being degraded:
+
+- **It is sent from the IR.** The client's wire still carries the feature the
+  rule stood in for, so a degraded plan never takes the native body path or
+  pass-through: the handler encodes the degraded IR (`degradedChatRequest`,
+  and `openai_responses.Encode` for Responses) and merges back only the
+  client's top-level fields the IR records as unknown. A request with a
+  nested field the IR does not model would lose it in that encoding, so it is
+  not degraded at all and the denial stands.
+- **It ranks below every lossless route.** Routing takes lossless native
+  candidates first, then lossless bridges, and a degraded candidate only
+  when neither exists (`RelayPlan.Degraded`).
+- **It is scoped to its feature.** `supports_json_schema: false` denies the
+  response-format schema only; a strict function tool raises the shared
+  strict marker and is not affected.
+
+### What this is not
+
+- **Not learning.** Nothing here reads a vendor's 400 and remembers it.
+  magpie's `unfit` memo does that for one user; on a multi-tenant gateway a
+  memo keyed on provider+model that any tenant's request can poison is not a
+  compatibility mechanism. A new gap or rule is a reviewed change with a
+  source.
+- **Not a general lossy mode.** Adding a rule means: one feature, one ID, a
+  reason, a source link, a case in `TestDegradationRegistryIsComplete`
+  (which fails on a rule without one), and a row in this table.
+- **Not a catalog change.** The catalog's endpoint projection still answers
+  "which endpoints serve this model"; gaps are feature-level within an
+  endpoint and do not alter it.
+
+### Adding a gap or a rule
+
+1. Gap: add the dialect → endpoint → features row to `dialectEndpointGaps`
+   with the vendor document and date in the comment; a planner test showing
+   the routed and the refused case.
+2. Rule: add a `DegradationRule` to `Degradations`, a case to
+   `TestDegradationRegistryIsComplete`, a behaviour test, and a row above.
+3. Say in the PR which warning string the client will see.
+
+Rule: AGENTS.md, Protocol Layer 5.
+
+---
+
+## Wire dialect patch layer
+
+Package: `internal/relay/wirepatch`. Rule: [AGENTS.md › Engineering Rules › Protocol Layer, rule 6](../AGENTS.md#protocol-layer). Design baseline: [渠道 ParamOverride 分为两层](#渠道-paramoverride-分为两层).
+
+### What it is
+
+A vendor sometimes rejects or mangles a body that is valid for the protocol it
+claims to speak. That branch is the shape of the world, not of our code
+(Principle 3), so it cannot be deleted, but it can be confined: it lives in
+exactly one layer, under a name, with a source link and a regression test.
+That layer is the wire dialect patch layer. Codecs convert protocols; channel
+adaptors do transport; neither contains a vendor conditional.
+
+### Position in the pipeline
+
+```text
+plan attempt
+  → codec compiles the outbound body
+  → RemoveDisabledFields
+  → operator ParamOverride            (ApplyParamOverride, raw JSON)
+  → wire dialect patch                (wirepatch.Apply(dialect, body))   ← here
+  → outbound validation / transport
+```
+
+The hook is one marked line on each outbound path (a handler with two
+compile paths has two), directly after ParamOverride where there is one, so
+it runs exactly once per attempt and also covers bytes the operator
+introduced:
+
+- `internal/relay/channel/openai/native_request.go` (`ConvertNativeRequest`,
+  the byte-preserving path every OpenAI-family channel takes; its result is
+  cached per channel in `NativeBodyCache`, so retries on the same channel do
+  not re-run it)
+- `internal/relay/compatible_handler.go` (DTO conversion branch)
+- `internal/relay/responses_handler.go` (DTO conversion branch, and the
+  `bridgeToChat` branch a Responses client takes to a Chat-only vendor such
+  as DeepSeek)
+- `internal/relay/claude_handler.go`
+- `internal/relay/gemini_handler.go`
+
+Pass-through bodies are not patched: that setting means "send my bytes". The
+`bridgeToResponses` branch in the compatible handler (a Chat client to a
+Responses-only vendor) applies no ParamOverride today and carries no hook; no
+registered patch targets a Responses-only dialect yet, and adding one there is
+a one-line change at the same position.
+
+The dialect is resolved by `wirepatch.ResolveDialect(info)`: the plan's
+`UpstreamProtocol.Dialect` when an attempt was planned, otherwise the
+channel's configured `protocol_dialect` normalised for its API type
+(`providercap.NormalizeDialect`). A relay info without a channel yields "" and
+the layer is a no-op.
+
+### What a patch may do
+
+- Fix provider wire shape: an escape the vendor's validator rejects, a field
+  name the vendor reads under another key, a URL dialect.
+- Return the body **unchanged, as the same slice**, when nothing matches, and
+  otherwise splice only the affected bytes (gjson offsets), never re-encode
+  the whole document. The bytes outside the quirk, and with them the prompt
+  cache prefix, must stay identical.
+
+A patch must not change the model, add a feature the plan did not approve, or
+move tool-execution responsibility. Those are planning decisions and belong
+before the body is compiled.
+
+### Adding a quirk
+
+A quirk is a registered `Patch` with all of:
+
+| Field | Meaning |
+| --- | --- |
+| `ID` | stable snake_case name; the PR, the test and any request detail refer to it |
+| `Dialects` | the `providercap.Dialect*` values it runs for |
+| `Reason` | one line: what the vendor rejects or mangles without it |
+| `Source` | a link to the evidence: vendor doc, issue, request ID, reference implementation |
+| `Apply` | `func(body []byte, ctx Context) []byte` |
+
+plus one regression test named after the ID in `internal/relay/wirepatch`.
+`TestRegistryEntriesAreNamedJustifiedAndSourced` fails on an entry that is
+missing any field or targets a dialect `NormalizeDialect` can never produce
+(such a patch would never run, which Principle 7 forbids). If the vendor has no
+dialect yet, add one: the constant in `packages/domain/providercap/profile.go`,
+`NormalizeDialect`, the Chat-bridge list in `internal/protocol/textgen/plan.go`,
+the legacy inference in `internal/model/protocol_capability_migration.go`, and
+the console's dialect select and URL inference under `apps/web/src`.
+
+### Registered quirks
+
+| ID | Dialects | Reason | Source |
+| --- | --- | --- | --- |
+| `deepseek_tool_patterns` | `deepseek` | DeepSeek's schema validator rejects the ECMAScript null escape `\0` inside tool JSON-schema `pattern` fields ("Invalid schema for function ... is not a 'regex'"); `\u0000` is accepted. Rewritten in place under `tools[].function.parameters` (Chat) and `tools[].parameters` (Responses), following `properties`, `$defs`, `items` and the combinators; descriptions, enum values and anything outside `tools` are untouched. | [magpie `deepseek_schema.go`](https://github.com/yetone/magpie/blob/main/internal/gateway/deepseek_schema.go) (MIT) |

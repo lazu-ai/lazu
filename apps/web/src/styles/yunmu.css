@@ -744,7 +744,7 @@ a.lazu-evidence:hover {
 /* ---------------------------------------------------------------------------
    10 · Settings groups. The account pages (personal, wallet) now carry their
    own Yunmu layouts in page CSS, so the retrofit rules that used to card
-   their sections are gone — see brand/foundations/console-system.md.
+   their sections are gone — see brand/console.md.
    -------------------------------------------------------------------------*/
 
 /* A segmented box filters one table: a 4% ink track, the picked segment a

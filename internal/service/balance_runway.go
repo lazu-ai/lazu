@@ -208,7 +208,7 @@ func sendBalanceRunwayAlert(user *model.User, runway BalanceRunway, runwayDays i
 
 // balanceRunwayOpsMail is the operator's one line per account: who, how much
 // is left, how fast it goes and how long that lasts. Ops mail is Chinese
-// only (brand/foundations/emails.md § 3).
+// only (brand/emails.md § 3).
 func balanceRunwayOpsMail(user *model.User, runway BalanceRunway, runwayDays int, mailed bool, reason string) (string, common.Mail) {
 	account := fmt.Sprintf("%s (#%d)", strings.TrimSpace(user.Username), user.Id)
 	balance := common.MailUSD(runway.Balance.Dollars())

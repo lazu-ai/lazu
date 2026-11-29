@@ -424,7 +424,7 @@
     min-width: 90px;
   }
 
-  /* Feedback · 纸上批注. LOCKED 2026-08-28, brand/foundations/feedback-system.md.
+  /* Feedback · 纸上批注. LOCKED 2026-08-28, brand/console.md.
      The sheet never changes color: semantics live in the icon and the title,
      never in a fill, a thick rule, or a dashed edge. `.lazu-banner` is a legacy
      alias kept so old markup keeps rendering the one canonical notice.
@@ -2507,7 +2507,7 @@
   }
 
   /* One row measurement for the whole console — see the locked list-row rules
-     in brand/foundations/console-system.md. Pages must not restate these. */
+     in brand/console.md. Pages must not restate these. */
   .lazu-table th,
   .lazu-table td {
     border-bottom: 1px solid var(--ui-border);

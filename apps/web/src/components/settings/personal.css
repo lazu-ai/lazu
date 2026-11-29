@@ -5,7 +5,7 @@
  *
  * The locked settings row reads `label | value + action | explanation`, and
  * personal settings keeps the explanation stacked under its label (brand/
- * foundations/console-system.md § Locked settings surfaces). At 1180px the
+ * console.md § Locked settings surfaces). At 1180px the
  * shared row moves the explanation into a third column; in a 760px column that
  * third column would squeeze the value, so this page keeps the stacked pair at
  * every width above phone. Below 640px the shared single-column row applies. */

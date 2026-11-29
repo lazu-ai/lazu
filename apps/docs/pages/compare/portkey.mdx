@@ -34,11 +34,11 @@ The open-source repository's last release is `v1.15.2` from January 2026 and its
 
 ## Money
 
-In Portkey, a budget is a hosted-platform feature: a cost or token limit on a provider integration that expires the key when reached, with alert thresholds and weekly or monthly resets, available on Enterprise and to some Pro customers. The open-source gateway on its own has no budgets. In Lazu, budgets are part of the self-hosted product: an estimate is reserved from a prepaid balance before the upstream call, the charge is settled from the usage the provider reports, each dimension is recorded as provider-measured, locally estimated or unavailable, and a failed request with no billable output refunds its reservation ([billing contract](https://github.com/lazu-ai/lazu/blob/main/docs/billing-contract.md)).
+In Portkey, a budget is a hosted-platform feature: a cost or token limit on a provider integration that expires the key when reached, with alert thresholds and weekly or monthly resets, available on Enterprise and to some Pro customers. The open-source gateway on its own has no budgets. In Lazu, budgets are part of the self-hosted product: an estimate is reserved from a prepaid balance before the upstream call, the charge is settled from the usage the provider reports, each dimension is recorded as provider-measured, locally estimated or unavailable, and a failed request with no billable output refunds its reservation ([billing contract](https://github.com/lazu-ai/lazu/blob/main/docs/GATEWAY.md)).
 
 ## Protocols
 
-Portkey's README describes a familiar OpenAI signature across its providers. Lazu accepts OpenAI, Anthropic Messages and Gemini requests natively and converts only along edges verified lossless; a request that needs a feature the upstream cannot carry is refused with a `400` naming the feature before any upstream call ([design note](https://github.com/lazu-ai/lazu/blob/main/docs/protocol-conversion-architecture.md)).
+Portkey's README describes a familiar OpenAI signature across its providers. Lazu accepts OpenAI, Anthropic Messages and Gemini requests natively and converts only along edges verified lossless; a request that needs a feature the upstream cannot carry is refused with a `400` naming the feature before any upstream call ([design note](https://github.com/lazu-ai/lazu/blob/main/docs/PROTOCOL.md)).
 
 ## What Portkey has that Lazu does not
 

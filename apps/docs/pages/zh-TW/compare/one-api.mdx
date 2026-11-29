@@ -34,11 +34,11 @@ one-api 採 MIT 授權，README 附帶一條保留頁尾署名和連結的條件
 
 ## 錢
 
-one-api 先預扣令牌的額度，回應之後再調整，使用者或令牌的額度用完時回傳 `403` 拒絕。Lazu 保留了預扣的想法，並把它寫成一份合約：呼叫上游之前從預付餘額裡預留一個估算值，按上游回報的用量結算費用，每個維度都記錄為上游測量、本機估算或不可用。失敗且沒有可計費輸出的請求退回預留，帳戶付不起的請求到不了上游，不可用的數字永遠不會用預留值填上（[計費合約](https://github.com/lazu-ai/lazu/blob/main/docs/billing-contract.md)）。
+one-api 先預扣令牌的額度，回應之後再調整，使用者或令牌的額度用完時回傳 `403` 拒絕。Lazu 保留了預扣的想法，並把它寫成一份合約：呼叫上游之前從預付餘額裡預留一個估算值，按上游回報的用量結算費用，每個維度都記錄為上游測量、本機估算或不可用。失敗且沒有可計費輸出的請求退回預留，帳戶付不起的請求到不了上游，不可用的數字永遠不會用預留值填上（[計費合約](https://github.com/lazu-ai/lazu/blob/main/docs/GATEWAY.md)）。
 
 ## 協定
 
-one-api 接受 OpenAI 格式的請求，並轉換成每種通道類型。用 Claude Code 或 Gemini SDK 的使用者得經過一個 OpenAI 相容的轉接層。Lazu 原生接受全部三族，只沿著驗證過無損的邊轉換；請求用到上游承載不了的功能時，在呼叫上游之前就回傳點名該功能的 `400`（[設計說明](https://github.com/lazu-ai/lazu/blob/main/docs/protocol-conversion-architecture.md)）。
+one-api 接受 OpenAI 格式的請求，並轉換成每種通道類型。用 Claude Code 或 Gemini SDK 的使用者得經過一個 OpenAI 相容的轉接層。Lazu 原生接受全部三族，只沿著驗證過無損的邊轉換；請求用到上游承載不了的功能時，在呼叫上游之前就回傳點名該功能的 `400`（[設計說明](https://github.com/lazu-ai/lazu/blob/main/docs/PROTOCOL.md)）。
 
 ## one-api 有而 Lazu 沒有的
 

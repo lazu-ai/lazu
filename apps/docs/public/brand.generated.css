@@ -302,7 +302,7 @@ body[theme-mode="dark"] {
   --lazu-shadow-drawer: -16px 0 40px rgb(20 25 35 / 14%);
   --lazu-shadow-action: 0 6px 14px rgba(180, 83, 42, 0.16);
 
-  /* Feedback system — locked 2026-08-28, see foundations/feedback-system.md.
+  /* Feedback system — locked 2026-08-28, see console.md.
      Notices sit on paper at control radius; toast is the inverted sheet and
      keeps its own tighter radius so it never reads as a page surface. */
   --lazu-radius-notice: 12px;
@@ -311,7 +311,7 @@ body[theme-mode="dark"] {
   --lazu-shadow-toast:
     0 12px 32px rgba(32, 35, 41, 0.12), 0 2px 6px rgba(32, 35, 41, 0.06);
 
-  /* Data display typography — see BRAND.md & foundations/component-contracts.md */
+  /* Data display typography — see BRAND.md & BRAND.md */
   /* Selected September console / Docs heading scale. */
   --lazu-heading-page: 28px;
   --lazu-heading-docs: 38px;

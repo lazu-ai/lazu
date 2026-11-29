@@ -239,7 +239,7 @@ type DigestKind = 'weekly' | 'monthly';
  * cluster as the value rather than being pushed to the far margin, and the
  * explanation uses the muted token on a solid card so it actually reads.
  * Editing opens inside the row it belongs to, so the panel is never orphaned
- * from the thing it edits. Locked spec: brand/foundations/console-system.md.
+ * from the thing it edits. Locked spec: brand/console.md.
  */
 const SetCard = SettingsCard;
 

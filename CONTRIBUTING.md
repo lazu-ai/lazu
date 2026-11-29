@@ -61,21 +61,20 @@ lazu 的默认配置面要保持克制。默认 Compose 文件和公开部署文
 
 ### Brand 单一来源
 
-- `brand/` 是唯一设计与产品 UI 参考。正式约束只来自 `brand/BRAND.md`、`brand/foundations/*.md` 与 `brand/tokens/*`。
+- `brand/` 是唯一设计与产品 UI 参考。正式约束只来自 `brand/BRAND.md`、`brand/console.md`、`brand/public-web.md`、`brand/emails.md` 与 `brand/tokens/*`。
 - `apps/web/src/components/ui/` 是 Brand 组件语言的 React 实现。页面组合 `Lazu UI`，不能自行定义第二套颜色、字体、圆角、阴影、动效或控件系统。
 - 迁移期允许从 Brand token 生成兼容 alias，但 canonical value 必须单向来自 `brand/tokens/*`，不得由 `apps/web` 反向覆盖。
 - Base UI 只提供无样式的可访问性、交互和状态机制，不是视觉规范。`@base-ui/react` 只能由 `apps/web/src/components/ui/` 导入，页面不得直接依赖 primitive。
 
 ### 做 UI 开发前查什么
 
-| 改动类型                     | 必读 Brand 资料                                                                                 | 实现入口                                               |
-| ---------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 任意产品 UI                  | `brand/BRAND.md`、`brand/foundations/color-system.md`、`brand/foundations/console-system.md`     | 先查 `apps/web/src/components/ui/`                     |
-| 新增或调整共享控件           | 上述资料 + `brand/foundations/component-contracts.md`                                           | 扩展 Lazu UI，再由页面组合                             |
-| 颜色、字体、圆角、阴影、间距 | `brand/foundations/color-system.md`、`brand/tokens/*`                                           | 只消费 canonical token，不在页面定义新值               |
-| 动效、弹层、拖拽或状态切换   | `brand/foundations/component-contracts.md`、`brand/foundations/paper-states.md`                 | 遵守 120–180ms Direct Ease；空间变化上限 240ms；无弹跳 |
-| 官网、营销页、文档呈现       | `brand/foundations/public-web-system.md`                                                        | 保持 G2 建筑蓝图与黑曜石中枢规范                       |
-| 控制台与网关数据界面         | `brand/foundations/console-system.md`、`brand/foundations/feedback-system.md`                    | 优先事实、影响和下一步行动；零强调条、零侧边抽屉       |
+| 改动类型                     | 必读 Brand 资料                             | 实现入口                                               |
+| ---------------------------- | ------------------------------------------- | ------------------------------------------------------ |
+| 任意产品 UI / 共享控件       | `brand/BRAND.md`、`brand/console.md`        | 先查 `apps/web/src/components/ui/`                     |
+| 颜色、字体、圆角、阴影、间距 | `brand/BRAND.md`、`brand/tokens/*`          | 只消费 canonical token，不在页面定义新值               |
+| 动效、弹层、反馈或状态面     | `brand/BRAND.md`、`brand/console.md`        | 120–180ms Direct Ease；零强调条、零侧边抽屉            |
+| 官网、模型、登录、文档、博客 | `brand/public-web.md`、`brand/BRAND.md`     | 保持 G2 建筑蓝图与黑曜石中枢规范                       |
+| 邮件模板                     | `brand/emails.md`、`brand/BRAND.md`         | 墨头 / 纸面 / 运维三层，不从后台编辑                   |
 
 示例库（包括 Base UI、Animate UI 或 shadcn）只可借鉴交互结构；颜色、字体、圆角、阴影、密度和动效仍由 Lazu Brand 决定。
 
@@ -163,3 +162,18 @@ open .local-results/screenshots/warm-paper-latest
 ```
 
 `snapshots/<name>/` 下的目录**永久保留**，由你决定何时 `rm -rf` 清理。**不要按分支名、不要按时间戳自动归档**——会积累成无人能解释的目录树。
+
+## 国际化术语表（I18n Glossary）
+
+产品 UI 与运营文案的高频术语对照（与 `apps/web/src/i18n/locales/zh.json` 保持一致；API/JSON/SDK/2FA 等技术缩写保持英文）：
+
+| 中文 | English | 说明 |
+| --- | --- | --- |
+| 倍率 / 模型倍率 / 补全倍率 | Ratio / Model Ratio / Completion Ratio | 定价与计费系数 |
+| 令牌 / 密钥 | Token / Key | 按语境区分 API Key 与模型 token |
+| 渠道 / 分组 / 额度 | Channel / Group / Quota | 上游路由、分组与账户余额 |
+| 提示 / 补全 | Prompt / Completion | OpenAI 兼容语境输入输出 |
+| 固定价格 / 按量计费 | Price per call / Pay-as-you-go | 计费模式 |
+| 充值 / 优先级 / 权重 | Top Up / Priority / Weight | 账务与负载均衡 |
+| 模型重定向 / 两步验证 | Model Mapping / Two-Factor Authentication | 模型名映射 / 2FA |
+| 超级管理员 / 管理员 / 普通用户 | Root User / Admin User / Normal User | 角色层级 |

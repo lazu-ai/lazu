@@ -2,7 +2,7 @@
 // vendor's deviation from the protocol it claims to speak is corrected on the
 // compiled outbound body.
 //
-// Position in the pipeline (docs/wire-dialect-patch.md): codec compiles the
+// Position in the pipeline (docs/PROTOCOL.md): codec compiles the
 // outbound body → RemoveDisabledFields → operator ParamOverride → wirepatch →
 // transport. A patch is applied exactly once per attempt, after ParamOverride,
 // so it also covers bytes the operator introduced.

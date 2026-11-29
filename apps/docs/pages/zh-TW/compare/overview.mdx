@@ -31,7 +31,7 @@ Lazu 是給團隊、實驗室或公司用的**模型帳戶**：每個人、每�
 
 預算好不好，看它攔下請求的那一刻。幾個專案原則一致，機制各異。
 
-- **Lazu** 在呼叫上游之前從預付餘額裡預留資金，呼叫完之後按上游自己回報的用量計數結算。Key、專案或帳戶付不起的請求在到達上游之前就被拒絕。失敗且沒有可計費輸出的請求釋放預留。上游沒回報計數的，紀錄裡如實標註；不編數字，也不悄悄透支（[計費說明](/zh-TW/billing)、[計費合約](https://github.com/lazu-ai/lazu/blob/main/docs/billing-contract.md)）。
+- **Lazu** 在呼叫上游之前從預付餘額裡預留資金，呼叫完之後按上游自己回報的用量計數結算。Key、專案或帳戶付不起的請求在到達上游之前就被拒絕。失敗且沒有可計費輸出的請求釋放預留。上游沒回報計數的，紀錄裡如實標註；不編數字，也不悄悄透支（[計費說明](/zh-TW/billing)、[計費合約](https://github.com/lazu-ai/lazu/blob/main/docs/GATEWAY.md)）。
 - **LiteLLM** 在 Key、使用者、團隊或客戶超過 `max_budget` 後攔截，可以按週期重置；預算預警屬企業版。
 - **New API** 和 **one-api** 在令牌或使用者額度用完後回傳 `403 insufficient_user_quota`。
 - **Bifrost** 回傳 `402 budget_exceeded`，可臨時加額。
@@ -44,7 +44,7 @@ Lazu 為每個完成的請求保存標準化的 token 維度、其中哪些是�
 
 ## 協定
 
-Lazu、LiteLLM、New API 和 Bifrost 都原生接受 OpenAI、Anthropic Messages 和 Gemini 格式的請求，並在上游說另一種格式時做轉換。one-api 只接受 OpenAI 格式。Kong 開源的 `ai-proxy` 從 OpenAI 格式轉換，或把原生格式原樣透傳。Lazu 多了一條別人沒有明說的規則：只在無損時才轉換；請求用到上游承載不了的功能時，在呼叫上游之前就回傳點名該功能的 `400`（[設計說明](https://github.com/lazu-ai/lazu/blob/main/docs/protocol-conversion-architecture.md)）。
+Lazu、LiteLLM、New API 和 Bifrost 都原生接受 OpenAI、Anthropic Messages 和 Gemini 格式的請求，並在上游說另一種格式時做轉換。one-api 只接受 OpenAI 格式。Kong 開源的 `ai-proxy` 從 OpenAI 格式轉換，或把原生格式原樣透傳。Lazu 多了一條別人沒有明說的規則：只在無損時才轉換；請求用到上游承載不了的功能時，在呼叫上游之前就回傳點名該功能的 `400`（[設計說明](https://github.com/lazu-ai/lazu/blob/main/docs/PROTOCOL.md)）。
 
 ## 更新的專案
 

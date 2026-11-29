@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Lazu mail uses one shell with three tiers (brand/foundations/emails.md):
+// Lazu mail uses one shell with three tiers (brand/emails.md):
 //
 //   - MailInk: the news is an amount or a share (balance adjusted, low
 //     balance, Key usage). Follows the locked payment mail.

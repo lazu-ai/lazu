@@ -23,7 +23,7 @@ const NOTICE_ICON: Record<InlineNoticeTone, typeof Info> = {
 };
 
 /**
- * The one canonical in-page notice — brand/foundations/feedback-system.md.
+ * The one canonical in-page notice — brand/console.md.
  * Shape carries the semantic alongside color so the state survives both a
  * grayscale print and a color-blind reader.
  */

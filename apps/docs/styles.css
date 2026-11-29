@@ -39,7 +39,7 @@
 }
 
 /* Feedback · 纸上批注, shared with the console.
-   See brand/foundations/feedback-system.md: the sheet stays paper, the semantic
+   See brand/console.md: the sheet stays paper, the semantic
    lives in the label. The old 4px left rule and tinted fills are retired so a
    callout reads the same here as it does inside the product. */
 /* `.dub-docs-callout` is defined in `public/styles.css` alongside the rest of

@@ -321,7 +321,7 @@ export default function ModelLedger({
         <span role='cell'>
           {view.neitherPriced ? (
             /* A risk, said in words: warning-coloured text and its icon,
-               never a filled red chip (brand/foundations/feedback-system.md). */
+               never a filled red chip (brand/console.md). */
             <span className='mo-risk-line'>
               <TriangleAlert aria-hidden='true' size={13} />
               {t(`${ns}.models.zeroRiskLine`, {

@@ -90,7 +90,7 @@ for (const entry of cases) {
     ).toBeVisible();
     const publicLogo = page.locator('.lazu-landing__brand .brand-logo');
     const publicLogoBox = await publicLogo.boundingBox();
-    // logo-system.md § 5: the Primary lockup is never shown under 28px tall,
+    // BRAND.md § 5: the Primary lockup is never shown under 28px tall,
     // which keeps the serif wordmark's cap height above its 17px floor.
     expect(publicLogoBox?.height).toBeGreaterThanOrEqual(28);
     // The header carries the Primary lockup from the generator: the seal's

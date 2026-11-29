@@ -30,11 +30,11 @@ description: "Kong AI Gateway 是 Kong Gateway 上的一组插件：开源部分
 
 ## 钱
 
-Kong 的费用控制是一个限流：`ai-rate-limiting-advanced` 按模型的输入和输出价格算出每个请求的费用，一个消费者组的时间窗花完就拦，文档里也写明了一句：到达上限的那个请求仍会完成。它是企业版插件。Lazu 的是一笔余额：调上游之前从预付余额里预留一个估算值，按上游报的用量结算，每个维度都记录为上游测量、本地估算或不可用，账户付不起的请求在到达供应商之前就被拒绝（[计费合同](https://github.com/lazu-ai/lazu/blob/main/docs/billing-contract.md)）。
+Kong 的费用控制是一个限流：`ai-rate-limiting-advanced` 按模型的输入和输出价格算出每个请求的费用，一个消费者组的时间窗花完就拦，文档里也写明了一句：到达上限的那个请求仍会完成。它是企业版插件。Lazu 的是一笔余额：调上游之前从预付余额里预留一个估算值，按上游报的用量结算，每个维度都记录为上游测量、本地估算或不可用，账户付不起的请求在到达供应商之前就被拒绝（[计费合同](https://github.com/lazu-ai/lazu/blob/main/docs/GATEWAY.md)）。
 
 ## 协议
 
-Kong 开源的 `ai-proxy` 接受 OpenAI 格式的请求，并为它的每家供应商转换；它的原生 `llm_format` 模式把 Anthropic、Bedrock、Cohere、Gemini 或 Hugging Face 的请求原样转发，且只转发给那一家供应商。Lazu 原生接受三族请求，只沿着验证过无损的边在它们之间转换；请求用到上游承载不了的功能时，在调上游之前就返回点名该功能的 `400`（[设计说明](https://github.com/lazu-ai/lazu/blob/main/docs/protocol-conversion-architecture.md)）。
+Kong 开源的 `ai-proxy` 接受 OpenAI 格式的请求，并为它的每家供应商转换；它的原生 `llm_format` 模式把 Anthropic、Bedrock、Cohere、Gemini 或 Hugging Face 的请求原样转发，且只转发给那一家供应商。Lazu 原生接受三族请求，只沿着验证过无损的边在它们之间转换；请求用到上游承载不了的功能时，在调上游之前就返回点名该功能的 `400`（[设计说明](https://github.com/lazu-ai/lazu/blob/main/docs/PROTOCOL.md)）。
 
 ## Kong 有而 Lazu 没有的
 

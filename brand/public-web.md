@@ -1,7 +1,7 @@
 # Public web system — G2 Architectural Blueprint
 
 **Status: LOCKED (G2 · 2026-11-29)**
-**Canonical tokens:** `../tokens/public-web.css`
+**Canonical tokens:** `tokens/public-web.css`
 
 ## Intent
 
