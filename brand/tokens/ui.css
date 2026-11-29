@@ -79,7 +79,7 @@
   --lazu-shadow-toast:
     0 12px 32px rgba(32, 35, 41, 0.12), 0 2px 6px rgba(32, 35, 41, 0.06);
 
-  /* Quiet Precision data display — locked 2026-07-19, see foundations/quiet-precision.md */
+  /* Data display typography — see BRAND.md & foundations/component-contracts.md */
   /* Selected September console / Docs heading scale. */
   --lazu-heading-page: 28px;
   --lazu-heading-docs: 38px;

@@ -5,7 +5,7 @@ Status: **LOCKED by user approval on 2026-09-16** (revised 2026-09-30 and
 `apps/web/src/pages/Token/` implements.
 
 Route: `/console/token`. It inherits
-[yunmu-console.md](yunmu-console.md), [ui-system.md](ui-system.md), and
+[console-system.md](console-system.md) and
 [component-contracts.md](component-contracts.md); nothing below overrides those.
 
 ## What the page is for

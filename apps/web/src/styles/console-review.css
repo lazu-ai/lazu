@@ -1,5 +1,5 @@
 /* Selected console review geometry. Explicit opt-in preserves catalog/auth/home.
-   See brand/foundations/yunmu-console.md. */
+   See brand/foundations/console-system.md. */
 .console-page-shell.console-review {
   min-width: 0;
   margin-inline: 12px 16px;
@@ -668,7 +668,7 @@ body:has(.console-review) .lazu-modal-content:not(.whats-new-panel) {
   }
 }
 /* Below 640 the fixed columns collapse to one reading column in the locked
-   order: label, explanation, control (yunmu-console.md settings rule 5). This
+   order: label, explanation, control (console-system.md settings rule 5). This
    query said 600 while its comment, the rule and settings-surface.css all said
    640, so a 600-639px window got neither layout it was specified to get. */
 @media (max-width: 640px) {

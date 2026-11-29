@@ -2507,7 +2507,7 @@
   }
 
   /* One row measurement for the whole console — see the locked list-row rules
-     in brand/foundations/yunmu-console.md. Pages must not restate these. */
+     in brand/foundations/console-system.md. Pages must not restate these. */
   .lazu-table th,
   .lazu-table td {
     border-bottom: 1px solid var(--ui-border);

@@ -162,7 +162,7 @@ above the limit; block new creation until below it. Key rotation defaults to
 immediate expiry of the old secret, with an explicit 24-hour overlap option
 sharing the same budget and logical Key.
 
-## Interaction rules (extend `yunmu-console.md`)
+## Interaction rules (extend `console-system.md`)
 
 - Escape and outside click cancel a dialog before submission. While a request
   is in flight, keep busy/close protection and prevent duplicate submission.

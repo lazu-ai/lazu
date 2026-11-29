@@ -1,7 +1,7 @@
 /* 通道健康 — two readings of one window: a by-upstream ledger (admin) and a
    by-model time matrix, sharing one summary strip and one filter shelf.
    Implements the locked "Locked channel health surface (2026-09-01)" rules in
-   brand/foundations/yunmu-console.md.
+   brand/foundations/console-system.md.
    Token-only: this surface paints no colour of its own and no page ground —
    both come from the shared ConsolePage shell. */
 
@@ -481,7 +481,7 @@
 /* ---------------------------------------------------------------------------
    Inline row detail. Reading a lane's detail continues scanning the matrix, so
    it expands under its own row instead of moving the reader elsewhere
-   (yunmu-console.md rule 7). */
+   (console-system.md rule 7). */
 
 .chealth-detail {
   background: var(--lazu-surface-raised);

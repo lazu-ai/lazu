@@ -3,7 +3,7 @@ import { cn } from '../../lib/cn';
 
 /**
  * Bars + line on one time axis — the console's locked chart (墨 + 柱与线,
- * brand/foundations/yunmu-console.md). Volume draws as thin bars on the left
+ * brand/foundations/console-system.md). Volume draws as thin bars on the left
  * axis; a rate or an amount rides above it as a smooth line on the right
  * axis. The bucket still in progress is hatched, failures are the only red.
  */

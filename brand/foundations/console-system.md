@@ -1,83 +1,162 @@
-# Yunmu Console system
+# Console System — G2
 
-**Status: LOCKED**  
-**Locked: 2026-08-20**  
-**Locked IA refinement:** `S1 钱包独立`
-**Locked settings refinement:** option 1 + admin option B, spacing `松`
-**Canonical registry:** `../BRAND.md`, section `02 云母 Yunmu (Console)`
+**Status: LOCKED (G2 · 2026-11-29)**
+**Canonical registry:** [BRAND.md](../BRAND.md)
 
-> **G1 (2026-10-06):** the ground, the floating sidebar, translucent surfaces,
-> the periwinkle evidence colour and the ink chart series below are superseded —
-> see `BRAND.md` § "Locked visual direction · G1". Layout, IA, settings and
-> interaction rules in this file still hold.
+## Locked G2 console architecture (2026-11-29)
 
-## Scope
+G2 console specification (`宽广通透 × 轻发丝线建筑结构 × 清亮青绿证据`).
+Applies to `/console/*` and shares `:root` tokens in `brand/tokens/colors.css`
+and `brand/tokens/ui.css` with public web and Docs.
 
-Yunmu is the locked visual and interaction foundation for the whole product.
-It supersedes rule 2 of 01 Kumo Native: the warm orange action colour is retired
-everywhere — console, marketing and docs alike — and is not reintroduced as a
-route-scoped exception. The tokens therefore live on `:root` in
-`brand/tokens/colors.css`, so portalled dialogs and prerendered marketing pages
-resolve the same palette without any runtime route class.
+### 1. Shell, spacing & radii
 
-Console-specific rules below govern `/console/*` layout and interaction; they
-describe the console's composition, not a second colour system.
+- **Pure-white main canvas (`#FFFFFF`) & whisper-light sidebar (`#FAFAFA`).**
+  No grey wash behind cards. The left sidebar is fixed at `212px` with a single
+  `1px solid #E5E7EB` right hairline; the active item uses a subtle neutral/teal
+  tint + bold ink/teal text (zero left accent stripes).
+- **Centered breathing room.** The main content column is centered with
+  `max-width: 1120px` and generous horizontal padding (`32px 48px–64px` on wide
+  desktop), so dense telemetry never stretches edge-to-edge across 1440px+
+  displays.
+- **52px ultra-light global ecosystem topbar.** Full-width `52px` bar with a
+  single `1px solid #E5E7EB` bottom hairline: left holds the Seal lockup +
+  project/workspace switcher (`Personal / Workspace ▾`); center/right holds the
+  compact `⌘K` search pill, direct cross-surface links (`模型目录 / 文档 / 控制台`),
+  quick balance readout, theme/language icon buttons, and account avatar.
+- **Crisp radii.** Controls, buttons, inputs and segmented segments use `6px`;
+  KPI cards, summary cards and data tables use `8px`; centered dialogs, popovers
+  and menus use `10px`.
+- **Two-tier border discipline.** 90% of cards and tables use `1px solid #E5E7EB`
+  (dark `rgba(255, 255, 255, 0.10)`) with whisper shadow `0 1px 2px rgba(0,0,0,0.03)`;
+  only active focus or highlighted selection upgrades to `1px solid #111111`
+  (dark `rgba(255, 255, 255, 0.28)`).
+- **1:1 isomorphic dark mode (`#000000`).** Main canvas `#000000`, sidebar
+  `#050608`, cards `#08090C`, dialogs `#111318`, hairlines `rgba(255,255,255,0.10)`,
+  primary buttons inverted `#FFFFFF` fill / `#000000` ink, emerald-teal charts
+  brightened to `#2DD4BF` / `#14B8A6`.
 
-## Locked recipe
+### 2. Console overview (`/console`)
 
-1. Three-layer warm-paper ground, two ambient lights and a masked 64px grid.
-2. Floating translucent 24px-radius sidebar with one navigation column.
-3. Ink/paper primary actions; periwinkle is evidence and focus, not a large fill.
-4. Charts use the ink series (`--lazu-chart-1/2/3`, locked 2026-09-30, see "Locked console overview"). Periwinkle stays the evidence color for links and highlights, not a chart fill. Orange is not a console chart fill.
-5. Selection uses only neutral background, weight and foreground.
-6. Shared UI components remain canonical; pages compose them instead of
-   creating private button, modal, table or field systems.
-7. Long editing and detail tasks use centered modals. One-to-three-field table
-   edits may expand inline. Drawers are retired from the console direction.
-   Refined 2026-08-28: a read-only detail that belongs to exactly one row —
-   the request receipt in Usage & Logs is the case this was written for —
-   expands inline beneath that row instead. Reading the detail is a
-   continuation of scanning the table, not a separate task, so it must not
-   move the reader off their position; the previous implementation rendered
-   the panel after the table and pagination and called `scrollIntoView`,
-   which cost the reader their place in the list. This carve-out is for
-   reading only. Editing of any length still uses a centered modal.
-   Refined 2026-11-19: no side drawers anywhere, with no exceptions. The
-   2026-09-02 customer-account drawer exception is withdrawn: account detail
-   opens as a centered dialog over the ledger and keeps J / K to move between
-   adjacent accounts. Any detail or editing surface, platform pages included,
-   opens as a centered dialog; on phones the dialog becomes a full-screen
-   sheet, never a panel sliding in from an edge. Irreversible or
-   permission-changing actions still require an explicit confirmation.
-8. Motion remains direct and restrained, and respects reduced-motion settings.
-9. Silent scroll (locked 2026-08-22). Scroll containers paint no scrollbar —
-   no thumb, no track, no reserved gutter. A grey rail running down a floating
-   paper panel breaks the sheet illusion the system rests on. Scrolling stays
-   fully functional: wheel, trackpad, touch, keyboard (arrows, PageUp/PageDown,
-   Home/End) and `scrollIntoView` all behave normally, and focus outlines still
-   move with the content. The single implementation is the `*` rule at the end
-   of `brand/tokens/ui.css`; components must not redeclare `scrollbar-width` or
-   `::-webkit-scrollbar`, and must never paint a thumb or track back in.
-   Because the affordance is gone, a scrollable region has to signal its own
-   depth some other way — a cut-off row at the fold, a count in the footer, or
-   a sticky header — rather than relying on the bar to say "there is more".
+Spacious three-tier operational rhythm for the workspace plane (plus platform
+KPI/revenue/funnel views for administrators):
 
-## Locked dialog and control base (2026-11-20)
+1. **Page head & controls:** Single-line Geist 700 heading + one-line caption
+   on the left; compact timezone pill, filter button, and time-range selector
+   (`24 小时 / 7 天 / 30 天 / 90 天 / 自定义`) on the right. Comparisons are
+   against the previous equal range. Counts always compact to `k / M / B`
+   (`components/ui/metric-format.ts`). Peer view underline strip (`总览 / 用量趋势 / 按模型`)
+   directly beneath the head.
+2. **Conditional `NeedsLine` notice (hidden when healthy):** Renders only when
+   real data hits an actionable threshold (e.g., estimated runway < 7 days or
+   success rate < 99%). White card with `1px #111111` ink border, semantic icon
+   + title colour only, and one direct action button (`前往充值` / `查看失败请求`).
+   Zero standing "All systems healthy" banners.
+3. **Row 1 — Five compact inline-sparkline KPI cards (5-column grid):**
+   `总花费` · `可用余额与续航` · `请求数` · `Token 总量` · `缓存命中率`（or
+   `成功率` when errors are present）. Each card carries a muted label, bold
+   tabular figure (`Geist 600–700`), an inline micro-sparkline on the right, and
+   a previous-period delta below.
+4. **Row 2 — Two side-by-side summary cards:**
+   - **Top API Keys** (ranked keys with masked prefix, token/spend readout,
+     and `查看全部 ›` link to `/console/token`).
+   - **最近 Agent 会话** (recent coding/agent sessions with
+     `subagent / compact / review` mono tags, turn count, cache ratio, and
+     `查看全部 ›` link to `/console/usage?tab=sessions`).
+5. **Row 3 — Vibrant emerald daily usage chart:** Full-width clean card with
+   emerald-teal (`#00B686` / `#0D9488`; dark `#2DD4BF`) vertical bars, hover
+   tooltip with exact date/spend/tokens/requests, and `按模型明细 ›` link.
+   Only failure rates use danger red.
+6. **Zero-request empty state:** When a new workspace has 0 requests, replace
+   empty KPI/chart noise with a focused obsidian (`#090A0D`) quick-connect
+   callout (`base_url` + one-click API Key creation + copyable cURL/SDK snippet).
+7. **Platform admin overview:** Retains service quality (success rate, red
+   below 99%), revenue/cost/gross margin, user growth & new-user funnel
+   (注册 → 首个请求 → 首次充值), worst-first model success list, and top-up
+   ledger inside the same G2 pure-white / pure-black surface grammar.
 
-Base A, "dialogs hold the line": editing stays in centred dialogs, and the
-dialog itself is what was fixed. Rules, each enforced in `components/ui`:
+### 3. Usage & Logs (`/console/usage`) — three distinct peer views
+
+Keep Lazu's real operational separation of synchronous API calls, multi-turn
+Agent sessions, and asynchronous multimodal generation tasks as three distinct
+underline tabs:
+
+1. **`API 调用` (`/console/usage?tab=requests`):**
+   - Retains the M3 + L1 + S1 contract below (lane tag beside model, `输入 → 输出`,
+     `用时 · 首字`, inline expandable usage record with F2 billing ledger & S1
+     official savings, zero raw-data toggle).
+   - Pure-white surface, compact traffic histogram above the ledger, and
+     high-contrast obsidian (`#090A0D`) inline expanded usage record block
+     (expanding inline beneath its row — never a side drawer). Supports a calm
+     double-rail filter layout (`56px` slim icon rail + `224px` facet filter
+     column) when inspecting deep-filtered logs.
+2. **`Agent 会话` (`/console/usage?tab=sessions` → `/console/usage/sessions/:id`):**
+   - Dedicated view for multi-turn coding/agent sessions.
+   - Summary KPI row (`活跃会话数` / `总轮次与子代理` / `缓存命中率` / `相对官方节省`).
+   - Session table preserves real Lazu domain facts: first-prompt title, model +
+     mono workflow tags (`main`, `subagent`, `compact`, `review`), retried /
+     failed state badges, turns & inline activity sparkbar, cache hit ratio,
+     cost & S1 official saving. Clicking a row opens the full-page session
+     swimlane & thread detail (`/console/usage/sessions/:id`).
+3. **`生成任务` (`/console/usage?tab=tasks` / async media & files):**
+   - Dedicated view for asynchronous video, image, and uploaded files.
+   - Segmented type filter (`全部 / 视频 / 图片 / 上传的文件`).
+   - Four accounting summary cards aligned to real async settlement contracts:
+     `进行中任务` / `已完成` / `预扣冻结 (hold)` / `实扣与退款 (charge / refund)`.
+   - Conditional `expiring_soon` warning banner when artifacts approach the 48h
+     retention deadline (white card + ink border, semantic icon/title only).
+   - Media-first table/rows with real aspect-ratio thumbnails, prompt & model
+     metadata, exact `hold` / `charge` / `refund` micro-USD accounting,
+     expiry countdown, and direct download/retry actions.
+
+### 4. Phase-1 unchanged console pages
+
+Per owner decision (2026-11-29), the following console pages keep their current
+locked layouts and interaction contracts unchanged during Phase-1 G2 rollout
+(inheriting only shared G2 colour/radius tokens):
+
+- **API Keys (`/console/token`)** — governed by [api-keys.md](api-keys.md).
+- **Wallet (`/console/wallet`)** — governed by "Locked wallet" below.
+- **Model Health (`/console/health`)** — governed by "Locked model status cards · C′" below.
+
+## Core interaction invariants
+
+1. **Shared primitives only.** Shared UI components in `apps/web/src/components/ui/`
+   remain canonical; pages compose them instead of creating private button,
+   modal, table or field systems.
+2. **Selection.** Uses only subtle background, weight and foreground — never
+   left accent stripes, rails, brackets or arrows.
+3. **Zero side drawers (no exceptions).** Editing and detail tasks open as
+   centered dialogs; one-to-three-field edits may expand inline. On phones
+   (`< 768px`) dialogs become bottom full-screen sheets, never a panel sliding
+   in from a left or right edge. Read-only detail belonging to exactly one row
+   (e.g., a request usage record in Usage & Logs) expands inline beneath that
+   row so the reader keeps their scroll position. Irreversible or
+   permission-changing actions require explicit confirmation.
+4. **Motion.** Direct and restrained (`120–180ms` ease, zero bounce), respecting
+   `prefers-reduced-motion`.
+5. **Silent scroll.** Scroll containers paint no scrollbar — no thumb, no track,
+   no reserved gutter. Wheel, trackpad, touch, keyboard and `scrollIntoView`
+   work normally. The single implementation is the `*` rule at the end of
+   `brand/tokens/ui.css`; components must not redeclare `scrollbar-width` or
+   `::-webkit-scrollbar`. Scrollable regions signal depth via cut-off rows,
+   footer counts, or sticky headers.
+
+## Locked dialog and control base
+
+Rules enforced in `components/ui`:
 
 1. Buttons have no default look. `Button` requires `variant`; leaving it out
    is a type error. In a dialog footer the right-most button is the ink
    primary and the way out sits to its left. A destructive confirmation is
    solid red (`danger`); the entry that opens it is red text on white.
-2. Menus and popovers are one sheet of paper: control radius (12px), a
-   hairline, 4px inset, 8px rows, the picked row tinted evidence teal with
-   the check at the right. A popup portalled to body carries the page's
-   control recipe class itself instead of inheriting it. Never a pill.
+2. Menus and popovers are one clean surface: `10px` overlay radius, a `1px`
+   hairline, `4px` inset, `6px` rows, the picked row tinted evidence teal with
+   the check at the right. A popup portalled to body carries its own control
+   recipe class. Never a pill.
 3. One switch: a 36×20 track, evidence teal when on, 18% ink when off, a
-   16px white knob. Radii come back to the tokens: control 12, card 18,
-   overlay 20.
+   16px white knob. Radii follow G2 tokens: control `6px`, card `8px`,
+   overlay `10px`.
 4. A dialog is three bands. Header and footer are pinned and only the body
    scrolls; the dialog is at most 86vh tall. Every `Modal` gets this; no
    page has to opt in.
@@ -93,22 +172,20 @@ dialog itself is what was fixed. Rules, each enforced in `components/ui`:
    bottom edge with a 44px close in the top-right corner and no drag handle;
    two footer actions share the bar a third and two thirds, 44px tall.
 
-## Locked console information architecture (2026-08-21)
-
-The selected production direction is Console Refit R2 option S1, “钱包独立”.
-It is a refinement of Yunmu, not a separate component or visual system.
+## Locked console information architecture
 
 1. The five primary user tasks are Overview, API Keys, Usage & Logs, Wallet,
    and Personal Settings. The Models catalog remains a workspace navigation
    entry, and external Docs remains reachable regardless of module flags.
 2. Wallet owns balance, period spend, daily reconciliation from the
    authoritative wallet ledger, Stripe top-up, and top-up history.
-3. Usage & Logs owns Request Logs, Monthly Report, and Files as tabs.
+3. Usage & Logs owns `API 调用`, `Agent 会话`, and `生成任务` as peer underline
+   views.
 4. Personal Settings owns profile, sessions, preferences, and the effective
-   access summary previously shown on the standalone Access page.
-5. Retired Billing, Top-up, Files, Access, Monthly Report, and Log URLs no
-   longer resolve. Platform-admin navigation remains role-adaptive and is not
-   collapsed into the five user tasks.
+   access summary.
+5. Platform-admin navigation lives in the bottom sidebar menu (role-adaptive,
+   not collapsed into the five user tasks; navigation disclosure only, not a
+   tenant-scope switch).
 
 ## Approved production references
 
@@ -260,166 +337,48 @@ scale, so the same kind of row looked slightly different on every page.
 3. Settings rows are not list rows. They keep the label column and gutter
    locked in the settings surface rules above (rule 1), and are unaffected.
 
-## Locked channel health surface (2026-09-01)
+## Locked model status cards · C′ (Phase-1 unchanged)
 
-Selected direction: badge heatwall (C face) with inline matrix (A face).
+Every model runs on its actual lanes (`stable` / `eco`), backed by different
+upstream pools; stability is presented per lane everywhere it appears (inline on
+the Models catalog and as cards on `/console/health`).
 
-Every model runs on two lanes, stable and eco, backed by different upstream
-pools. A model-level health figure hides the only comparison that matters, so
-stability is presented per lane everywhere it appears. Four placement options
-were explored and the pair below was selected; the remaining explorations are
-decision history.
+- **One card per model** with each actual lane's status, seven-day availability,
+  history and figures in its own block. Three columns on desktop, two below
+  1100px, one on phones; cards keep their intrinsic height. Model families stay
+  expanded in fixed order.
+- **Probe & cell semantics:** A probe is a small request of the lane's own kind,
+  counted with customer traffic. Each cell holds only what was measured inside
+  its own slice (never carried forward); slice duration comes from the response
+  (`bucket_seconds`, normally 2h; 6h for images). A lane's status colour is the
+  router's live breaker verdict, never a window-percentage threshold. Broken
+  outputs count against availability. `暂无数据` means no evidence, not healthy.
+  Upstream pool / vendor shares and uncheckable hatched cells are admin-only.
+- **Per-kind metrics:** LLM (`可用率 · 首字 p50/p95 · 输出 tok/s`, plus `截断`
+  only at `>= 2%` with warning emphasis); Embedding/rerank/audio (`可用率 · 延迟
+  p50/p95`); Image/video (`可用率 · 生成耗时 p50/p95`); Search (`可用率 · 响应
+  p50/p95`, per provider, no lane).
+- **Single-lane & status display:** Single-lane models omit redundant lane
+  labels; discount-only models say `仅 Agent 专线` once in the card head.
+  Healthy families omit their summary; healthy lanes may use the shared healthy
+  shape with screen-reader-only text while degraded/down keep visible words +
+  distinct shapes.
+- **Data marks & keyboard:** Heat cells, lane dots and legend swatches use
+  `--lazu-radius-datamark`. Each timeline is one Tab stop (`Left/Right` and
+  `Home/End` inspect slices, `Escape` closes detail).
 
-1. **`/console/health` is the heat wall.** Rows are `model × lane`, twenty-four
-   equal slices across the selected window, with a fixed detail panel for the
-   selected row. A slice is an hour on the 24h view and proportionally longer on
-   the wider ones, so the response publishes `bucket_seconds` and the UI must
-   read the slice duration from it rather than asserting "hourly".
-   The alternative — a paginated `model × channel` table — was rejected because
-   at roughly two hundred routes the operator cannot see the platform at once,
-   which is the entire reason the page exists.
-2. **The model plaza carries the same numbers inline.** Lane health renders in
-   the existing lane row as a tone dot plus availability and p95. Choosing a
-   model and judging its lanes is one decision, so it happens in one place.
-3. **A probe is a sample of the lane; where it came from is an operator
-   detail.** (Revised 2026-09-24, and again 2026-09-26.) A probe is a small
-   request of the lane's own kind, counted with customer traffic for every
-   figure. A cell is one mark per verdict in one weight, for everyone: the
-   hollow probe cell and the faded carried cell are retired, because a wall of
-   uneven greens described our probe schedule rather than the upstream. A
-   cell holds only what was measured inside its own slice — a verdict is never
-   carried forward into an hour nobody looked at — and the probe cadence
-   (45 minutes; 2h40m for image generation) aims to sample each slice.
-   Budget limits, outages and skipped sweeps may still leave a slice neutral.
-   The sample's source and count live in the tooltip, and only an operator's
-   tooltip names them. A route that cannot be checked stays hatched, for
-   operators only; no data stays neutral. A lane's status colour is the
-   router's breaker verdict on the upstreams it would choose now, never a
-   threshold on the window's percentage.
-3a. **One section per kind of model, each with its own figures.** (Locked 2026-09-26.)
-   Kind is what the model produces, read from the catalog's output modality:
-   大模型 · 向量模型 · 图片生成 · 搜索工具, with 语音 and 视频生成 appearing
-   when such models ship. Every section is 可用率 + one speed + one tail:
-   大模型 = 可用率 · 首字 p50 · 首字 p95 · 输出 TPS · 中断率; 向量模型 =
-   可用率 · 延迟 p50 · p95; 图片生成 = 可用率 · 生成耗时 p50 · p95, drawn in
-   three-hour slices; 搜索工具 = 可用率 · 响应 p50 · p95, one row per provider
-   and no lane. Cache hit and truncation are not lane properties — they
-   describe what callers sent — and are not shown here. "Content came back
-   broken" (an undecodable image, an empty fixed-query search probe, an
-   all-zero vector) counts against availability rather than getting a column
-   of its own.
-4. **Lanes are the user-facing unit; channels are not.** Members see lane
-   figures. The upstream pool behind a lane, and which vendor served what
-   share, is admin-only. Switching a lane's upstream must not be a
-   user-visible event.
-5. **Data marks use `--lazu-radius-datamark`.** Heat cells, lane dots and
-   legend swatches are plotted marks rather than controls and share one
-   canonical radius; pages do not introduce their own.
+## Console type (G2)
 
-## Locked model status cards · C′ (2026-09-27)
+The entire console uses one sans face (`Geist` + system CJK); `Instrument Serif`
+is never used in console headings or figures.
 
-The owner chose C′ and approved the seven text simplifications on 2026-09-27.
-This amendment supersedes the earlier lane-row layout and selected-row panel
-above; it preserves the lane as the unit of evidence and comparison.
-
-- One card per model, with each actual lane's status, seven-day availability,
-  history and figures together in its own block. Three columns on desktop,
-  two below 1100px, one on phones; cards keep their intrinsic height. Model
-  families stay expanded, in fixed order, including single-model families.
-- A genuinely single-lane model omits the redundant lane label. Discount-only
-  models say `仅 Agent 专线` once in the card head. Filtering must not turn a model
-  with both lanes into a discount-only model. Operator-created routes retain
-  their real slug in the operator view instead of several identical labels.
-- The global incident banner is admin-only and compact. Healthy families
-  omit their summary. The healthy lane may use its shared healthy shape with
-  screen-reader-only status text; other statuses retain visible words and the
-  shared distinct shapes. This is a scoped exception to the visible healthy
-  word requirement in component-contracts.md, not a color-only status system.
-- LLM figures retain first-token p50/p95 and output tok/s. Broken-stream rate
-  is called `截断`, and appears only at >= 2%, with warning emphasis. This is
-  the owner's explicit exception to the earlier always-visible rate. It is
-  still interruption_rate (a stream failing after output starts), not normal
-  max-token truncation. Embedding/rerank/audio use latency p50/p95,
-  image/video generation p50/p95, and search response p50/p95.
-- The window is seven days. Slice durations come from the response: normally
-  two hours, six for images, superseding the old three-hour image copy.
-  `暂无数据` is the common no-evidence wording; it does not mean healthy.
-- No required metric or model identifier may be clipped by the compact card;
-  wrap them as necessary. Card typography consumes canonical health tokens,
-  and all colors, radii and status markers remain shared Brand UI.
-- Each timeline contributes one Tab stop. Left/Right and Home/End inspect
-  slices, Tab advances to the next lane, and Escape closes the detail.
-  Pointer/focus state stays local to a memoized lane.
-
-## Locked Seal refinement (2026-09-21)
-
-Owner-approved continuation of the 2026-09-20 Seal direction, reconfirmed during
-PR #252 repair.
-
-- Console page headings and display money were set in Instrument Serif
-  (superseded 2026-11-21, see [Console type](#console-type-2026-11-21)).
-  Body, controls and dense table values retain Geist / IBM Plex Mono; serif
-  is never used below 20px.
-- The Models catalogue is explicitly excluded: preserve its card structure,
-  sans price typography and semantic status colours. Do not replace it with
-  the canvas price table or apply the console money override to its cards.
-  (Amended 2026-10-14: its console page heading now follows the shared
-  console heading like every other page; the cards stay excluded.)
-- Desktop chrome shows visible labels beside update, theme, language and help
-  icons. The account keeps its avatar and accessible name. Small-screen chrome
-  keeps its existing labelled navigation and controls.
-- Platform administration lives in a bottom sidebar menu. Its items retain
-  existing role/module gates and direct links; this is navigation disclosure,
-  not a permission or tenant-scope switch. Workspace links remain visible.
-- Authenticated authorization failures retain application navigation. Unknown
-  public URLs keep the public shell while only their content waits.
-
-This amendment supersedes the public-only display restriction for these
-console headings and display-money values, and Quiet Precision's bold KPI
-rule for display money only. All other data typography remains unchanged.
-
-## Console type (2026-11-21)
-
-Owner-approved before/after canvas (2026-11-21). The console is set in one
-sans face; the serif stays on the wordmark and the public pages (home, sign-in,
-key lookup, docs).
-
-- Page titles: Geist 600 at `--lazu-console-heading-size` (26px),
-  letter-spacing −0.02em, the same on every page and on phones.
+- Page titles: Geist 600–700 at `--lazu-console-heading-size` (26px),
+  letter-spacing −0.025em, consistent across desktop and phones.
 - Display money (overview cards, usage spend, payment record, wallet balance):
-  Geist 600 with tabular figures and letter-spacing −0.025em (−0.035em at
-  44px and above), so money sits in the same face as the rates and counts
-  beside it. Usage spend is 44px (40px on a phone). These sizes are maximums:
-  an amount too long for its column is set smaller, never wrapped, cut or
-  run into the next column, and the row keeps its height.
-- Mono stays for identifiers, code and chart axes. Page titles and display
-  money never use `--lazu-font-display`; the status-page mark
-  (`paper-states.md`) and artwork keep it.
-
-This supersedes the heading and display-money lines of the 2026-09-21 Seal
-refinement and the "Instrument Serif" wording of the 2026-10-14 page head.
-
-## Locked console overview (2026-09-30)
-
-Owner-approved overview A3 and sessions layout, implemented on `design/overview-redesign-2026-09`.
-
-- **Structure A3** on both planes. Platform: metrics grouped 服务质量 (success
-  rate is the largest figure; red below 99%) / 收入 (收入, 毛利) / 用户增长
-  (新注册, 活跃, 流失); charts 成功率 (99% target line), 收入·成本·毛利,
-  用户增长; a 新用户漏斗 panel (注册 → 首个请求 → 首次充值); lists 模型成功率
-  (worst first), 用户毛利, 充值到账; a 客户端 card. Workspace: 消耗 / 可用余额 /
-  预计还能用 / 成功率 / Tokens · 请求 (one cell, tokens first); 每日用量 chart
-  (tokens bars, spend line); 最近的会话.
-- **Charts: 墨 + 柱与线.** Volume as thin bars, the rate or money as a smooth
-  line above; `--lazu-chart-1` ink for the measure, `--lazu-chart-2` for its
-  companion, `--lazu-chart-3` for volume; only failure uses danger red.
-- **Ranges**: 24 小时 (hourly, default) / 7 天 / 30 天 (daily) / 90 天 (weekly)
-  / 自定义. Comparisons are against the previous equal range ("较昨天同时段"
-  for 24 小时).
-- **Counts** always compact to k / M / B (`components/ui/metric-format.ts`).
-- **Sessions** live under 用量与日志 as a 会话 tab (list A) with a full-page
-  detail (first message, swimlane timeline, threads, requests). Agent terms
-  stay English as mono tags: `main`, `subagent`, `compact`, `review`.
+  Geist 600–700 with tabular figures and letter-spacing −0.025em (−0.035em at
+  44px+). Amounts too long for their column scale down rather than wrapping or
+  clipping.
+- Mono (`IBM Plex Mono`) stays for identifiers, prices, code and chart axes.
 
 
 ## Locked model detail (2026-11-19)
@@ -552,58 +511,38 @@ top-bar decisions into one console contract.
   upstream credentials and real last business use (provider tests do not count;
   unknown dates stay unknown).
 
-### Top bar and members empty state (2026-09-20)
+### Members empty state & invite
 
-Selected directions: **T4** (top bar in the main column, then page head, then
-tabs), **X1** (project switcher as first crumb), **V** (build number in help
-menu's last line), search in bar dropped, **E2** (members empty state uses the
-real members table with one owner row, one inline invite row, and one greyed
-placeholder row).
+- **Members empty state & invite (E2)**: `.pj-table` with owner row, inline
+  invite row (address, role, cap `$50 / $100 / $500` plus project default if
+  custom), and one greyed seat row. Later invitations open a 440px single-column
+  dialog (address, role, cap, full-width send button, one consequence line; no
+  eyebrow, no second column, no cancel button beside send).
 
-- **Desktop top bar (52px, inside main column)**: no background or bottom rule
-  (page head owns the horizontal rule). Left: project switcher (20px tile, name,
-  chevron) `›` sidebar group name. Right: 32px icon buttons (10px radius, no
-  border) for announcements (6px evidence dot when unread), theme, language,
-  help, 1px divider, 28px round avatar. Menu items warm routes on hover/focus
-  and hide when their destination is hidden.
-- **Mobile drawer exception**: the bar is desktop-only; on phones the drawer
-  retains project switcher and logout, and mobile top chrome holds version,
-  theme, and language.
-- **Members empty state & invite**: `.pj-table` with owner row, inline invite
-  row (address, role, cap `$50 / $100 / $500` plus project default if custom,
-  disabled until project settings arrive), and one greyed seat row. Later
-  invitations open a 440px single-column dialog (address, role, cap, full-width
-  send button, one consequence line; no eyebrow, no second column, no cancel
-  button beside send).
+### Page-level operational invariants
 
-### UI audit fixes (2026-09-09)
-
-1. **Model directory (`/models`, `/console/models`) — A (one hero price per card)**:
+1. **Model directory (`/models`, `/console/models`) — one hero price per card:**
    one price leads the card at display size; its lane row drops the duplicate;
    output-only lanes lead with output; badges are exception-only (unavailable,
    every open lane down, or newly listed); context length rounds to one decimal
    (`1M`, never `1000k`).
-2. **Legal documents (`/privacy`, `/terms`) — B (chapter rail)**: title,
+2. **Legal documents (`/privacy`, `/terms`) — chapter rail:** title,
    breadcrumb, and published date move into a page head; chapters get a
    scroll-following right rail and mono enumerators; in-page links preserve the
    URL locale prefix.
-3. **Console overview (`/console`) — A (de-carded KPI strip)**: single hairline
-   strip; no standing status panel; inline notice links to failed requests only
-   above error-rate threshold.
-4. **Wallet (`/console/wallet`) — A**: opens on the user's last checkout amount
+3. **Wallet (`/console/wallet`):** opens on the user's last checkout amount
    (never deployment minimum); a created checkout is not a completed payment.
-5. **Key inspector — D (answer in the row)**: `/console/key` redirects to the
+4. **Key inspector — answer in the row:** `/console/key` redirects to the
    Keys table where per-Key usage expands in place (queried by immutable public
    token ID and authenticated owner); public `/key` stays for Key Pass users.
-6. **Platform settings (`/console/setting`) — D (one group at a time)**: one
+5. **Platform settings (`/console/setting`) — one group at a time:** one
    panel mounts at a time; save bar scopes to the visible group; switching away
    from unsaved drafts guards with a save/discard/stay modal (locked while save
    is in flight); long template fields preview in one line and edit in a modal.
-   (Settings search box S4 remains deferred.)
 
-## Locked usage and logs · M3 + L1 + S1 (2026-09-29)
+## Locked usage and logs · M3 + L1 + S1
 
-Route: `/console/usage`. Inherits [ui-system.md](ui-system.md) and this console
+Route: `/console/usage`. Inherits [component-contracts.md](component-contracts.md) and this console
 contract.
 
 ### List (L1)
