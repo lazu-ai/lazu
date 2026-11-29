@@ -56,9 +56,11 @@ User-agent: GPTBot
 User-agent: ChatGPT-User
 User-agent: ClaudeBot
 User-agent: Claude-Web
+User-agent: Claude-SearchBot
 User-agent: anthropic-ai
 User-agent: PerplexityBot
 User-agent: Google-Extended
+User-agent: GoogleOther
 User-agent: Amazonbot
 User-agent: Bytespider
 User-agent: CCBot
@@ -78,21 +80,56 @@ Disallow: /login
 Sitemap: ${env.siteOrigin}/sitemap.xml
 `;
 
+const comparisonTableEn = `| Capability | Lazu (Cloud / AGPL) | Direct Vendor Accounts | OpenRouter | LiteLLM (Self-Hosted) |
+| --- | --- | --- | --- | --- |
+| Native protocols | Messages, Responses, Chat, Gemini (/v1beta) | Separate accounts per vendor | Primarily OpenAI-compatible wrapper | Self-maintained upstream adapters |
+| Per-key hard spend caps | Hard stop (402 Messages / 429 OpenAI + \`x-should-retry: false\`) | Account-level limits only | Per-key credit limits | Requires self-hosted DB & proxy |
+| Image & video pipelines | Shared balance (\`/v1/videos\`, \`/v1/images\`) with automatic failure refund | Separate accounts & billing | Primarily text models | No unified async hold/refund ledger |
+| Open-source core | AGPL-3.0 self-hostable gateway & console | Closed source | Closed source | Open-source core (paid enterprise tier) |
+| Pricing & metering | Upstream-exact token metering, $0 monthly fee | Vendor list prices | List price + platform fee | Upstream cost + self-hosting ops |`;
+
+const comparisonTableZh = `| 能力维度 | Lazu（云端 / AGPL 自托管） | 官方多平台直连 | OpenRouter | LiteLLM 自建 |
+| --- | --- | --- | --- | --- |
+| 原生协议直通 | Anthropic Messages、OpenAI Responses、Chat、Gemini \`/v1beta\` 原生无损透传 | 需分别维护多个平台账号 | 主走 OpenAI 转译层 | 需自行维护上游兼容 |
+| 单 Key 硬预算与防重试 | 硬上限即停（Messages 返回 402 / OpenAI 返回 429，均带 \`x-should-retry: false\`） | 仅账号级粗粒度限额 | 支持 Key 额度上限 | 需自配数据库与代理 |
+| 图像与视频管线 | 同一余额调用 \`/v1/videos\`、\`/v1/images\`，失败自动全额退还预扣 | 分散在多个独立平台 | 以文本对话模型为主 | 无统一异步预扣退差账本 |
+| 开源自托管 | AGPL-3.0 完整网关与控制台开源 | 闭源 | 闭源 | 开源（部分企业能力收费） |
+| 计费与透明度 | 按上游真实计数结算，$0 固定月费，每笔请求生成完整用量记录 | 官方标准目录价 | 官方价 + 平台手续费 | 上游费用 + 运维人力 |`;
+
 const llms = `# ${brandName}
 
 > ${landing.meta.description}
 
-## Key facts
+Lazu is an open-source model account for coding agents, video, and pipelines: one API key for frontier Claude, GPT, Gemini, and DeepSeek models plus image and video generation, with per-key hard spend caps and a usage record for every request.
 
-- OpenAI-compatible at \`${env.apiOrigin}/v1/*\` — change \`base_url\` and reuse official SDKs
-- Native provider endpoints also supported (Anthropic Messages and Gemini)
+## Native Protocols & Endpoints
+
+- Anthropic Messages: \`${env.apiOrigin}/v1/messages\` (native passthrough preserving prompt caching, thinking blocks, and tool calling)
+- OpenAI Responses: \`${env.apiOrigin}/v1/responses\` (native passthrough for Codex and agentic tool workflows)
+- OpenAI Chat Completions: \`${env.apiOrigin}/v1/chat/completions\` (drop-in \`base_url\` for official OpenAI SDKs)
+- Google Gemini Native: \`${env.apiOrigin}/v1beta/*\`
+- Async Video & Image Generation: \`${env.apiOrigin}/v1/videos\` and \`${env.apiOrigin}/v1/images\` (upfront hold, upstream-exact settlement, and automatic full refund on failed jobs)
+
+## Budgets, Usage Records & Error Contract
+
+- Hard per-key budgets and model allowlists scoped by project or agent
+- Hard-stop contract: returns HTTP \`402\` on Anthropic Messages and HTTP \`429\` on OpenAI endpoints when a key cap or balance is exhausted, both with \`x-should-retry: false\` to prevent agent retry loops
+- Every request writes a complete usage record with \`X-Lazu-Request-Id\`, upstream token counts, cache hits, latency, and settled cost
+- Automatic failover across healthy upstream routes on 5xx without silently swapping models
+- Open-source AGPL-3.0 core at [${env.repoUrl}](${env.repoUrl}) — self-hostable or pay-as-you-go managed cloud with $0 monthly platform fee
+
+## Coding Agents & Ecosystem
+
+${landing.ecosystem.items.map((item) => `- [${item.name}](${integrationDocURL(item.slug, 'en')}) (${item.badge}): ${item.body}`).join('\n')}
+
+## Key Facts
+
 - ${landing.features.items.map((item) => item.title).join('\n- ')}
-- Automatic failover on upstream error
 
 ## Pages
 
-- [Home](${env.siteOrigin}/): product overview \u00b7 [\u4e2d\u6587](${env.siteOrigin}/zh/) \u00b7 [\u7e41\u9ad4](${env.siteOrigin}/zh-TW/) \u00b7 [\u65e5\u672c\u8a9e](${env.siteOrigin}/ja/)
-- [FAQ](${env.siteOrigin}/faq): common questions about migration, payment, models
+- [Home](${env.siteOrigin}/): product overview · [中文](${env.siteOrigin}/zh/) · [繁體](${env.siteOrigin}/zh-TW/) · [日本語](${env.siteOrigin}/ja/)
+- [FAQ](${env.siteOrigin}/faq): common questions about protocols, budgets, migration, payment, and models
 - [About](${env.siteOrigin}/about): who operates Lazu (DUBRIO LLC, Delaware) and how to reach us
 - [Privacy Policy](${env.siteOrigin}/privacy): how Lazu handles account, API usage, OAuth, and payment information
 - [Terms of Service](${env.siteOrigin}/terms): terms for accounts, gateway usage, and billing
@@ -114,7 +151,7 @@ ${buildExtensions.map((extension) => extension.llmsSections?.(env) ?? '').join('
 `;
 
 const llmsFull = `${llms}
-## Home page content
+## Home Page Content
 
 ${fullHeadline(landing.hero)}
 
@@ -122,17 +159,27 @@ ${lede}
 
 ### ${landing.features.title}
 
-${landing.features.items.map((item) => `- ${item.title}：${item.body}`).join('\n')}
+${landing.features.items.map((item) => `- ${item.title} — ${item.body}`).join('\n')}
 
 ### ${landing.steps.title}
 
-${landing.steps.items.map((item) => `- ${item.title}：${item.body}`).join('\n')}
+${landing.steps.items.map((item) => `- ${item.title} — ${item.body}`).join('\n')}
 
 ### ${landing.ecosystem.title}
 
-${landing.ecosystem.items.map((item) => `- [${item.name}](${integrationDocURL(item.slug, env.defaultPublicLang)})：${item.body}`).join('\n')}
+${landing.ecosystem.items.map((item) => `- [${item.name}](${integrationDocURL(item.slug, env.defaultPublicLang)}) — ${item.body}`).join('\n')}
 
-## FAQ
+## Comparison Summary
+
+${comparisonTableEn}
+
+Full per-gateway comparisons: [${env.docsOrigin}/compare/overview](${env.docsOrigin}/compare/overview)
+
+## Homepage FAQ
+
+${(landing.faq?.items ?? []).map((item) => `### ${item.q}\n\n${item.a}`).join('\n\n')}
+
+## Full FAQ
 
 ${faq.items.map((item) => `### ${item.q}\n\n${item.a}`).join('\n\n')}
 `;
@@ -233,7 +280,24 @@ ${l.ecosystem.subtitle}
 
 ${l.ecosystem.items.map((item) => `- [${item.name}](${integrationDocURL(item.slug, locale)}) (${item.badge}) \u2014 ${item.body}`).join('\n')}
 
-OpenAI-compatible endpoint: ${env.apiOrigin}/v1 \u00b7 Docs: ${env.docsOrigin}
+## ${locale === 'zh' ? '原生协议与硬预算契约' : 'Native Protocols & Hard Budget Contract'}
+
+- Anthropic Messages: \`${env.apiOrigin}/v1/messages\`
+- OpenAI Responses: \`${env.apiOrigin}/v1/responses\`
+- OpenAI Chat Completions: \`${env.apiOrigin}/v1/chat/completions\`
+- Google Gemini Native: \`${env.apiOrigin}/v1beta/*\`
+- Async Video & Image: \`${env.apiOrigin}/v1/videos\` · \`${env.apiOrigin}/v1/images\`
+- ${locale === 'zh' ? '硬预算超限返回 HTTP 402（Messages）/ HTTP 429（OpenAI），均携带 `x-should-retry: false`' : 'Hard budget stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`'}
+
+## ${locale === 'zh' ? '对比概览' : 'Comparison Summary'}
+
+${locale === 'zh' ? comparisonTableZh : comparisonTableEn}
+
+## ${l.faq?.title || 'FAQ'}
+
+${(l.faq?.items ?? []).map((item) => `### ${item.q}\n\n${item.a}`).join('\n\n')}
+
+Live model catalog: ${prefix('/models')} · Machine-readable prices: ${env.siteOrigin}/models.json · Docs: ${env.docsOrigin} · Open-source core: ${env.repoUrl}
 `,
     [mdNameFor({ barePath: '/faq', locale })]:
       `<!-- Lazu \u00b7 ${f.meta.title} \u00b7 ${prefix('/faq')} -->

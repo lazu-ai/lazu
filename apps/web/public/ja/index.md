@@ -28,4 +28,41 @@
 - [Goose](https://lazu.ai/docs/ja/integrations/goose) (カスタム JSON) — カスタムプロバイダー JSON を配置するだけで /v1/models からモデルを自動取得。
 - [その他のクライアント・SDK](https://lazu.ai/docs/ja/integrations/overview) (公開 /v1/models) — Cursor・Cline・Cherry Studio・Chatbox など OpenAI 互換ツール全般に対応。
 
-OpenAI-compatible endpoint: https://api.lazu.ai/v1 · Docs: https://lazu.ai/docs
+## Native Protocols & Hard Budget Contract
+
+- Anthropic Messages: `https://api.lazu.ai/v1/messages`
+- OpenAI Responses: `https://api.lazu.ai/v1/responses`
+- OpenAI Chat Completions: `https://api.lazu.ai/v1/chat/completions`
+- Google Gemini Native: `https://api.lazu.ai/v1beta/*`
+- Async Video & Image: `https://api.lazu.ai/v1/videos` · `https://api.lazu.ai/v1/images`
+- Hard budget stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`
+
+## Comparison Summary
+
+| Capability              | Lazu (Cloud / AGPL)                                                       | Direct Vendor Accounts       | OpenRouter                          | LiteLLM (Self-Hosted)                   |
+| ----------------------- | ------------------------------------------------------------------------- | ---------------------------- | ----------------------------------- | --------------------------------------- |
+| Native protocols        | Messages, Responses, Chat, Gemini (/v1beta)                               | Separate accounts per vendor | Primarily OpenAI-compatible wrapper | Self-maintained upstream adapters       |
+| Per-key hard spend caps | Hard stop (402 Messages / 429 OpenAI + `x-should-retry: false`)           | Account-level limits only    | Per-key credit limits               | Requires self-hosted DB & proxy         |
+| Image & video pipelines | Shared balance (`/v1/videos`, `/v1/images`) with automatic failure refund | Separate accounts & billing  | Primarily text models               | No unified async hold/refund ledger     |
+| Open-source core        | AGPL-3.0 self-hostable gateway & console                                  | Closed source                | Closed source                       | Open-source core (paid enterprise tier) |
+| Pricing & metering      | Upstream-exact token metering, $0 monthly fee                             | Vendor list prices           | List price + platform fee           | Upstream cost + self-hosting ops        |
+
+## 始める前に
+
+### カードの登録は必要ですか？
+
+登録には不要です。画面を見たりキーを作ったりするのは先にできます。API を呼ぶ前にチャージが必要で、$10 から、初回は 10% 上乗せ（最大 $10）です。チャージ後の返金はできません。
+
+### 上限に達するとどうなりますか？
+
+その人のリクエストは「上限に達しました」という明確なエラーで拒否され、それ以上は課金されません。上限を上げれば次のリクエストから通ります。他の人には影響しません。
+
+### モデル料金はどのように決まりますか？
+
+モデル利用料は、選択した安定レーンまたは Agent レーンの公開価格で請求されます。トラフィックを送る前に、コンソールで適用価格を確認できます。
+
+### すでに他社を使っています。移行は大変ですか？
+
+一度に移す必要はありません。まず一部のリクエストを lazu 経由にして、費用と遅延を比べてから増やせます。
+
+Live model catalog: https://lazu.ai/ja/models · Machine-readable prices: https://lazu.ai/models.json · Docs: https://lazu.ai/docs · Open-source core: https://github.com/lazu-ai/lazu

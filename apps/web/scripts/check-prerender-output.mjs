@@ -41,6 +41,27 @@ for (const route of allPublicRoutes()) {
   if (!routeHtml.includes('hreflang="x-default"')) {
     fail(`${route.path} is missing hreflang alternates`);
   }
+  if (!routeHtml.includes('rel="alternate" type="text/markdown"')) {
+    fail(
+      `${route.path} is missing its machine-readable markdown alternate link`,
+    );
+  }
+  if (!routeHtml.includes('property="og:locale:alternate"')) {
+    fail(`${route.path} is missing og:locale:alternate tags`);
+  }
+  if (route.barePath === '/') {
+    for (const needle of [
+      '"@type":"SoftwareApplication"',
+      '"@type":"FAQPage"',
+      '"@type":"SearchAction"',
+      'https://www.gnu.org/licenses/agpl-3.0.html',
+      'title="LLMs.txt"',
+    ]) {
+      if (!routeHtml.includes(needle)) {
+        fail(`${route.path} is missing homepage SEO/GEO signal ${needle}`);
+      }
+    }
+  }
 }
 
 // The SPA shell, the 404 page and the chrome partials the API-rendered pages
@@ -56,6 +77,19 @@ const requireFile = (relative, mustInclude = []) => {
     if (!content.includes(needle)) fail(`dist/${relative} lacks ${needle}`);
   }
 };
+for (const geoAsset of [
+  'llms.txt',
+  'llms-full.txt',
+  'index.md',
+  'zh/index.md',
+]) {
+  requireFile(geoAsset, [
+    '/v1/messages',
+    '/v1/responses',
+    '/v1/videos',
+    'x-should-retry: false',
+  ]);
+}
 requireFile('app.html', ['noindex', '<div id="root"></div>']);
 requireFile('404.html', ['noindex', 'data-prerender-route="/__not-found"']);
 requireFile('__chrome/head.html', ['rel="stylesheet"', 'type="module"']);
