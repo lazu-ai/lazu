@@ -232,15 +232,16 @@ body[theme-mode="dark"] {
 /* source: brand/tokens/ui.css */
 /* Lazu product UI tokens — Kumo Native / Warm Utility. LOCKED 2026-07-11. */
 :root {
+  /* 6-language typography baseline (LOCKED 2026-11-29):
+     Geist handles Latin / European diacritics / numerals across all locales;
+     CJK falls back to zero-KB OS native gothic stacks via :lang() below. */
   --lazu-font-sans:
-    "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
-    "Noto Sans SC", sans-serif; /* @kind font */
+    "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; /* @kind font */
   --lazu-font-mono:
     "IBM Plex Mono", ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo,
     Consolas, monospace; /* @kind font */
-  /* Display voice, LOCKED 2026-09-20 with the Seal logo: the wordmark's
-     typeface, used for public display headings and the large figures that sit
-     beside them. Never below 20px; UI text stays on --lazu-font-sans. */
+  /* Wordmark / Seal status voice only — never used for body or public sans H1. */
   --lazu-font-display:
     "Instrument Serif", "Iowan Old Style", "Songti SC", "Noto Serif SC",
     Georgia, serif; /* @kind font */
@@ -371,22 +372,45 @@ body[theme-mode="dark"] {
   --lazu-team-control-radius: 8px;
 }
 
+/* Locale-specific CJK/KR sans fallbacks (LOCKED 2026-11-29).
+   Geist remains first everywhere so Latin tokens and numbers stay uniform. */
+:root:lang(zh-TW),
+:root:lang(zh-Hant) {
+  --lazu-font-sans:
+    "Geist", -apple-system, BlinkMacSystemFont, "PingFang TC",
+    "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+}
+
+:root:lang(ja) {
+  --lazu-font-sans:
+    "Geist", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+    "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP",
+    sans-serif;
+}
+
+:root:lang(ko) {
+  --lazu-font-sans:
+    "Geist", "Pretendard", -apple-system, BlinkMacSystemFont,
+    "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+}
+
 
 /* source: brand/tokens/public-web.css */
-/* Lazu public web tokens — Yunmu / Seal editorial. LOCKED 2026-07-11, type scale amended 2026-09-20. */
+/* Lazu public web tokens — G2 Architectural Blueprint. Typography locked 2026-11-29 (Geist 600 + zero-KB native CJK). */
 :root {
   /* 01–03 · typography */
-  --lazu-web-font-display: var(--lazu-font-display); /* @kind font */
+  --lazu-web-font-display: var(--lazu-font-sans); /* @kind font */
   --lazu-web-font-reading: var(--lazu-font-sans); /* @kind font */
+  --lazu-web-display-weight: 600; /* @kind other */
   --lazu-web-display-size: clamp(42px, 4.6vw, 58px);
-  --lazu-web-display-line-height: 1.02; /* @kind other */
-  --lazu-web-display-tracking: -0.015em;
+  --lazu-web-display-line-height: 1.04; /* @kind other */
+  --lazu-web-display-tracking: -0.04em;
   --lazu-web-h1-size: clamp(34px, 4.4vw, 56px);
-  --lazu-web-h2-size: clamp(30px, 3.6vw, 46px);
-  --lazu-web-h2-tracking: -0.012em;
+  --lazu-web-h2-size: clamp(30px, 3.6vw, 44px);
+  --lazu-web-h2-tracking: -0.03em;
   --lazu-web-h3-size: 21px;
-  --lazu-web-body-size: 17px;
-  --lazu-web-body-line-height: 1.75; /* @kind other */
+  --lazu-web-body-size: 16px;
+  --lazu-web-body-line-height: 1.7; /* @kind other */
   --lazu-web-reading-width: 720px;
 
   /* 04–06 · layout */

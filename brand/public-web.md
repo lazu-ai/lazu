@@ -13,14 +13,27 @@ Lazu 的公开网页是 G2 产品系统面向访客的建筑表达层。它与�
 
 | #   | Area             | Locked direction | Implementation rule                                                                                                                                                                    |
 | --- | ---------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 01  | Display headings | **无衬线建筑声明** | 全语种（含 `en` / `zh` / `zh-TW` / `ja`）Hero 主声明、章节标题、文档 H1 与大数字统一使用 `--lazu-font-sans`（Geist + 系统无衬线中文，字重 `700/800`，字距 `-0.03em` 至 `-0.035em`）；眉题、编号、价格与 ID 用 IBM Plex Mono；`Instrument Serif` 仅保留于 Seal 字标与整页状态标记。 |
-| 02  | Reading          | **舒展阅读**     | 正文 16–17px / 1.7，单栏阅读宽度约 720px；长文与文档正文不铺满 1280px 容器。                                                                                                            |
-| 03  | Type scale       | **宽屏表达阶**   | Display `44–64px`（无衬线 700/800，行高 `1.04`，字距 `-0.035em`；下限 42px 满足 <480px 底线），H2 `30–44px`（无衬线 700，字距 `-0.025em`），H3 `20–22px`（600）；响应式使用 `clamp()`。 |
+| 01  | Display headings | **Geist 600 × 原生无衬线** | 英文及欧洲拉丁语（`en` / `de` / `es` / `fr`）Hero 主声明、章节标题与文档 H1 锁定 **`Geist`（字重 `600`，字距 `-0.04em`，严禁 `800/900`）**；东亚语种由 `Geist` 优先渲染拉丁词与数字，汉字/假名回退至各系统原生黑体（仅韩语 `/ko/` 按需动态加载 `Pretendard`）。`IBM Plex Mono` 专用于眉题、编号、价格、模型 ID 与代码；`Instrument Serif` 仅保留于 Seal 字标与整页状态标记。 |
+| 02  | Reading          | **舒展阅读**     | 正文 16–17px / 1.7（日文 `1.74`），单栏阅读宽度约 720px；长文与文档正文不铺满 1280px 容器。                                                                                              |
+| 03  | Type scale       | **宽屏表达阶**   | Display `44–58px`（拉丁 `600` `-0.04em` / CJK `600–700` `-0.025em`，行高 `1.04`；小屏下限 42px），H2 `30–44px`（`600–700`，字距 `-0.03em`），H3 `20–22px`（`600`）；响应式使用 `clamp()`。 |
 | 04  | Spacing          | **4/8 自适应阶** | 组件内部坚持 4/8 倍数；页面级间距允许 24/48/72/96/120 形成节拍。                                                                                                                       |
 | 05  | Grid             | **1280 十二列**  | 内容最大宽度 1280px，12 列、24px gutter；蓝图区可叠加极淡 `1px #E4E4E7` 网格线与 `+` 十字准星；长文和表单使用子网格收窄。                                                              |
 | 06  | Section rhythm   | **章节留白**     | 主章节间距 72–120px；相关子区块使用 48–80px，依靠大留白与发丝线建立呼吸感，不用连续卡片墙堆砌页面。                                                                                   |
 | 07  | Radius           | **建筑方角**     | 常规控件与按钮 `4px–6px`，焦点大卡、蓝图分区、双视图切换器与代码容器 `0px–2px`，弹窗浮层 `8px–10px`；pill 仅用于极短状态标签与悬浮公告。                                              |
 | 08  | Surface          | **纯白蓝图 × 黑曜石** | 浅色主底 `#FFFFFF`（深色 `#000000`）；90% 容器用 `1px #E5E7EB` 轻发丝线，仅焦点用 `1px #111111` 强边框；代码工作台与多模态预览落在 `#090A0D` 黑曜石容器内形成强反差。                |
+
+### 6-language typography matrix (LOCKED 2026-11-29)
+
+规则落于 `brand/tokens/ui.css`（`:lang()` 选择器）与 `brand/tokens/public-web.css`，零新增 CSS 文件：
+
+| Locale | Font stack (`--lazu-font-sans`) | Display weight / tracking | Extra font bytes | Notes |
+| --- | --- | --- | --- | --- |
+| `en` | `'Geist', -apple-system, sans-serif` | `600` / `-0.04em` | `0 KB`（已内置） | 严禁使用 `800/900` 超粗体 |
+| `zh` | `'Geist', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif` | `600–700` / `-0.025em` | `0 KB`（系统原生） | 拉丁词与数字自动走 `Geist` |
+| `zh-TW` | `'Geist', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif` | `600–700` / `-0.02em` | `0 KB`（系统原生） | 严格区分台港繁黑字形 |
+| `ja` | `'Geist', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', sans-serif` | `600` / `-0.02em` | `0 KB`（系统原生） | 正文行高 `1.74` |
+| `ko` | `'Geist', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif` | `600` / `-0.025em` | 仅 `/ko/` 动态子集 | 配 `word-break: keep-all` |
+| `de` / `es` / `fr` | `'Geist', -apple-system, sans-serif`（`latin-ext`） | `600` / `-0.04em` | `0 KB`（已内置） | 复用内置 `geist-latin-ext` 变音符 |
 
 ## 2. Shared public chrome
 

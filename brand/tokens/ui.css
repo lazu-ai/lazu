@@ -1,14 +1,15 @@
 /* Lazu product UI tokens — Kumo Native / Warm Utility. LOCKED 2026-07-11. */
 :root {
+  /* 6-language typography baseline (LOCKED 2026-11-29):
+     Geist handles Latin / European diacritics / numerals across all locales;
+     CJK falls back to zero-KB OS native gothic stacks via :lang() below. */
   --lazu-font-sans:
-    "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
-    "Noto Sans SC", sans-serif; /* @kind font */
+    "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; /* @kind font */
   --lazu-font-mono:
     "IBM Plex Mono", ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo,
     Consolas, monospace; /* @kind font */
-  /* Display voice, LOCKED 2026-09-20 with the Seal logo: the wordmark's
-     typeface, used for public display headings and the large figures that sit
-     beside them. Never below 20px; UI text stays on --lazu-font-sans. */
+  /* Wordmark / Seal status voice only — never used for body or public sans H1. */
   --lazu-font-display:
     "Instrument Serif", "Iowan Old Style", "Songti SC", "Noto Serif SC",
     Georgia, serif; /* @kind font */
@@ -137,4 +138,26 @@
   --lazu-team-modal-radius: 16px;
   --lazu-team-card-radius: 14px;
   --lazu-team-control-radius: 8px;
+}
+
+/* Locale-specific CJK/KR sans fallbacks (LOCKED 2026-11-29).
+   Geist remains first everywhere so Latin tokens and numbers stay uniform. */
+:root:lang(zh-TW),
+:root:lang(zh-Hant) {
+  --lazu-font-sans:
+    "Geist", -apple-system, BlinkMacSystemFont, "PingFang TC",
+    "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+}
+
+:root:lang(ja) {
+  --lazu-font-sans:
+    "Geist", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+    "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP",
+    sans-serif;
+}
+
+:root:lang(ko) {
+  --lazu-font-sans:
+    "Geist", "Pretendard", -apple-system, BlinkMacSystemFont,
+    "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
 }
