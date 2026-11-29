@@ -316,24 +316,6 @@
   display: none;
 }
 
-/* Kumo floated the page head as a sticky frosted sheet. In Yunmu the heading
-   is set directly on the paper ground, so the glass reads as a stray box —
-   it goes, in both themes and in the no-backdrop-filter fallback. */
-.app-shell-v2--console .console-page-topbar,
-body[theme-mode='dark'] .app-shell-v2--console .console-page-topbar {
-  backdrop-filter: none;
-  background: transparent;
-  position: static;
-  -webkit-backdrop-filter: none;
-}
-
-@supports not (backdrop-filter: blur(1px)) {
-  .app-shell-v2--console .console-page-topbar,
-  body[theme-mode='dark'] .app-shell-v2--console .console-page-topbar {
-    background: transparent;
-  }
-}
-
 /* Console page titles are set in the sans, semibold, like the figures under
    them. The serif is kept for the wordmark and the public pages. */
 .console-page-topbar__title {

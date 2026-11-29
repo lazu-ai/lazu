@@ -154,3 +154,10 @@
   width: auto;
   height: 28px;
 }
+
+/* Keep the app root in its own stacking context so body-portalled dialogs and
+   toasts always layer cleanly above it. */
+#root {
+  position: relative;
+  z-index: 1;
+}
