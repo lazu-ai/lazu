@@ -86,7 +86,7 @@ These rules come from [CONTRIBUTING.md](./CONTRIBUTING.md) and should be treated
 ### Canonical Design Authority
 
 - `brand/` is the repository's only design and product-UI reference.
-- Only `brand/BRAND.md`, `brand/foundations/*.md`, and `brand/tokens/*` define production constraints.
+- Only `brand/BRAND.md`, `brand/*.md`, and `brand/tokens/*` define production constraints.
 - `apps/web/src/components/ui/` is the production React implementation of the Brand component language; pages compose it instead of creating private component systems.
 - Production aliases may be generated from Brand tokens during migration, but product code must not redefine canonical color, typography, radius, shadow, or motion values.
 
@@ -109,10 +109,10 @@ These rules come from [CONTRIBUTING.md](./CONTRIBUTING.md) and should be treated
 - new `.jsx` or `.js` business files; use `.tsx` or `.ts`
 - accent stripes: a coloured bar down one edge of a card, row, panel, callout
   or quote, for selection or for status
-  ([color-system.md](brand/foundations/color-system.md) rule 3)
+  ([color-system.md](brand/BRAND.md) rule 3)
 - side drawers: a panel that slides in from the right (or left) edge for
   detail or editing; use a centered dialog, and a full-screen sheet on phones
-  ([console-system.md](brand/foundations/console-system.md) Core interaction invariants §3)
+  ([console-system.md](brand/console.md) Core interaction invariants §3)
 
 ### Loading And Waiting
 
@@ -261,7 +261,7 @@ probes and the model plaza's health for four days without anyone being told.
 ### Protocol Layer
 
 Derives from Principles 1, 2, 3, 4, 6 and 8. The design baseline is
-[docs/protocol-conversion-architecture.md](./docs/protocol-conversion-architecture.md):
+[docs/PROTOCOL.md](./docs/PROTOCOL.md):
 three invariants (the parsed request is immutable and every attempt is planned
 from it; capability is decoupled from model names; refuse rather than convert
 lossily). The rules below are what those invariants mean in a diff. Each names
@@ -302,7 +302,7 @@ roadmap adds it, and until then the rule is a review rule.
    registry.** A request that cannot be preserved returns 400 before the
    upstream call, naming `feature` and `path`. The only permitted lossy steps
    are rows of the degradation registry (`textgen.Degradations`,
-   `internal/protocol/textgen/degrade.go`, [docs/protocol-degradation.md](./docs/protocol-degradation.md)):
+   `internal/protocol/textgen/degrade.go`, [docs/PROTOCOL.md](./docs/PROTOCOL.md)):
    each stands in for one feature the channel is *known* not to carry
    (denied by the operator, or gapped on every endpoint), has an ID, a
    reason, a source link, and sets `X-Lazu-Warning` with `degraded:<id>`.

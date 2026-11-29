@@ -1,4 +1,4 @@
-/* 运营 (launches, notices, blog, posters) — brand/foundations/public-web-system.md. */
+/* 运营 (launches, notices, blog, posters) — brand/public-web.md. */
 
 .ops-nav {
   display: flex;
@@ -915,7 +915,7 @@ button.ops-chip {
   font-size: 30px;
 }
 
-/* Post layouts (brand/foundations/public-web-system.md › Covers): diff, ledger, ids,
+/* Post layouts (brand/public-web.md › Covers): diff, ledger, ids,
    masthead, seal. Drawn at 1200×630 and exported as the share PNG. */
 .ops-cover--diff,
 .ops-cover--ledger,

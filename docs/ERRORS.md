@@ -158,7 +158,7 @@ A same-model failover attempt must compile again from the original request.
 SSE cannot change the already-sent HTTP status. Emit a protocol error or failed
 terminal event, retain the request ID and incomplete outcome, and settle only
 supported usage evidence. Never emit a success terminator after a known failure.
-See [billing-contract.md](billing-contract.md) for money handling.
+See [GATEWAY.md](GATEWAY.md#2-billing-contract) for money handling.
 
 ## Health and capacity
 

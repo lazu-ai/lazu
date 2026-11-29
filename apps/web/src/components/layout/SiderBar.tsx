@@ -184,7 +184,7 @@ const SiderBar = ({ onNavigate = () => undefined }: SiderBarProps) => {
     [activeScope.kind, isModuleVisible, platformUser],
   );
 
-  // IA per the locked brand/foundations/console-system.md refinement:
+  // IA per the locked brand/console.md refinement:
   // five primary user tasks. Same-question pages are merged
   // behind in-page tabs (files under usage, permissions under personal) and
   // billing + top-up share one wallet, so the sidebar only carries nouns.

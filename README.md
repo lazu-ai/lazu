@@ -34,8 +34,8 @@ Use the hosted service at [lazu.ai](https://lazu.ai), or run the same code yours
 
 ## What Lazu does
 
-- **One endpoint, four native protocols.** OpenAI Chat Completions and Responses, Anthropic Messages, and Gemini `generateContent` are served natively. Cross-protocol conversion happens only when lossless; otherwise Lazu rejects with a `400` naming the unsupported feature instead of quietly dropping parameters ([design](./docs/protocol-conversion-architecture.md)).
-- **Accounts, keys, and hard budgets.** Users, teams, and projects; per-key and per-member budgets; lanes chosen per key and per model. Funds are reserved before the upstream call and settled strictly from provider usage counters ([billing contract](./docs/billing-contract.md)).
+- **One endpoint, four native protocols.** OpenAI Chat Completions and Responses, Anthropic Messages, and Gemini `generateContent` are served natively. Cross-protocol conversion happens only when lossless; otherwise Lazu rejects with a `400` naming the unsupported feature instead of quietly dropping parameters ([design](./docs/PROTOCOL.md)).
+- **Accounts, keys, and hard budgets.** Users, teams, and projects; per-key and per-member budgets; lanes chosen per key and per model. Funds are reserved before the upstream call and settled strictly from provider usage counters ([billing contract](./docs/GATEWAY.md)).
 - **A usage record per request.** Each completed request records normalized token & prompt-cache dimensions, the source of every number (provider, local estimate, or unavailable), billing line items, and public timing — readable by the key that made it ([request details](https://lazu.ai/docs/endpoints/usage-requests)). Coding agent calls group into sessions, with an offline reconciliation script ([`summarize-agent-session.py`](./ops/scripts/summarize-agent-session.py)).
 - **Images, video and speech on the same key.** `/v1/images/generations`, asynchronous `/v1/videos` jobs and audio endpoints, billed into the same ledger ([media API](https://lazu.ai/docs/endpoints/media)).
 - **Visible routing and failover.** Several upstream channels per model picked by priority and weight, automatic health windows, and session affinity (`x-session-id`) to preserve prompt caches.
@@ -147,7 +147,7 @@ Docker stack helper: `./ops/scripts/stack.sh up --build`.
 
 ### Docs
 
-Public docs source lives in `apps/docs/` (Vocs). Start with [docs/README.md](./docs/README.md) for current contracts and operations.
+Public docs source lives in `apps/docs/` (Vocs). Start with [docs/GATEWAY.md](./docs/GATEWAY.md) for current contracts and operations.
 
 ```bash
 cd apps/docs && npm install && npm run dev -- --port 3002

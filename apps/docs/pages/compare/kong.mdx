@@ -30,11 +30,11 @@ description: "Kong AI Gateway is a set of plugins on Kong Gateway: open-source p
 
 ## Money
 
-Kong's cost control is a rate limit: `ai-rate-limiting-advanced` computes a cost per request from the model's input and output prices and blocks once a consumer group's window is spent, with the documented caveat that the request that reaches the limit still completes. It is an Enterprise plugin. Lazu's is a balance: an estimate is reserved from a prepaid balance before the upstream call, the charge is settled from the usage the provider reports, each dimension is recorded as provider-measured, locally estimated or unavailable, and a request the account cannot cover is refused before it reaches the provider ([billing contract](https://github.com/lazu-ai/lazu/blob/main/docs/billing-contract.md)).
+Kong's cost control is a rate limit: `ai-rate-limiting-advanced` computes a cost per request from the model's input and output prices and blocks once a consumer group's window is spent, with the documented caveat that the request that reaches the limit still completes. It is an Enterprise plugin. Lazu's is a balance: an estimate is reserved from a prepaid balance before the upstream call, the charge is settled from the usage the provider reports, each dimension is recorded as provider-measured, locally estimated or unavailable, and a request the account cannot cover is refused before it reaches the provider ([billing contract](https://github.com/lazu-ai/lazu/blob/main/docs/GATEWAY.md)).
 
 ## Protocols
 
-Kong's open-source `ai-proxy` accepts OpenAI-format requests and converts them for each of its providers; its native `llm_format` modes forward Anthropic, Bedrock, Cohere, Gemini or Hugging Face requests unchanged, and only to that provider. Lazu accepts the three families natively and converts between them only along edges verified lossless; a request that needs a feature the upstream cannot carry is refused with a `400` naming the feature before any upstream call ([design note](https://github.com/lazu-ai/lazu/blob/main/docs/protocol-conversion-architecture.md)).
+Kong's open-source `ai-proxy` accepts OpenAI-format requests and converts them for each of its providers; its native `llm_format` modes forward Anthropic, Bedrock, Cohere, Gemini or Hugging Face requests unchanged, and only to that provider. Lazu accepts the three families natively and converts between them only along edges verified lossless; a request that needs a feature the upstream cannot carry is refused with a `400` naming the feature before any upstream call ([design note](https://github.com/lazu-ai/lazu/blob/main/docs/PROTOCOL.md)).
 
 ## What Kong has that Lazu does not
 

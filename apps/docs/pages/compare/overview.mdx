@@ -31,7 +31,7 @@ Pick Lazu when the question you need answered is *who spent what, on which model
 
 A budget is only as good as the moment it stops a request. The projects agree on the principle and differ in the mechanics.
 
-- **Lazu** reserves funds from a prepaid balance before the upstream call and settles the charge from the provider's own usage counters afterwards. A request that the key, project or account cannot cover is rejected before it reaches the provider. A failed request with no billable output releases its reservation. Where a provider reports no counters, the record says so; nothing is invented and nothing is quietly overdrawn ([billing](/billing), [billing contract](https://github.com/lazu-ai/lazu/blob/main/docs/billing-contract.md)).
+- **Lazu** reserves funds from a prepaid balance before the upstream call and settles the charge from the provider's own usage counters afterwards. A request that the key, project or account cannot cover is rejected before it reaches the provider. A failed request with no billable output releases its reservation. Where a provider reports no counters, the record says so; nothing is invented and nothing is quietly overdrawn ([billing](/billing), [billing contract](https://github.com/lazu-ai/lazu/blob/main/docs/GATEWAY.md)).
 - **LiteLLM** blocks a key, user, team or customer once it crosses `max_budget`, optionally resetting on a schedule; soft-budget alerts are Enterprise.
 - **New API** and **one-api** reject with `403 insufficient_user_quota` when a token's or user's quota is gone.
 - **Bifrost** answers `402 budget_exceeded`, with temporary overrides.
@@ -44,7 +44,7 @@ Lazu stores, for every completed request, the normalized token dimensions, which
 
 ## Protocols
 
-Lazu, LiteLLM, New API and Bifrost accept OpenAI, Anthropic Messages and Gemini requests natively and translate between them where the provider speaks a different format. one-api accepts OpenAI format only. Kong's open-source `ai-proxy` converts from OpenAI format or passes a native format through unchanged. Lazu adds a rule the others do not state: a translation is performed only when it is lossless, and a request that needs a feature the upstream cannot carry is refused with a `400` that names the feature, before any upstream call ([design note](https://github.com/lazu-ai/lazu/blob/main/docs/protocol-conversion-architecture.md)).
+Lazu, LiteLLM, New API and Bifrost accept OpenAI, Anthropic Messages and Gemini requests natively and translate between them where the provider speaks a different format. one-api accepts OpenAI format only. Kong's open-source `ai-proxy` converts from OpenAI format or passes a native format through unchanged. Lazu adds a rule the others do not state: a translation is performed only when it is lossless, and a request that needs a feature the upstream cannot carry is refused with a `400` that names the feature, before any upstream call ([design note](https://github.com/lazu-ai/lazu/blob/main/docs/PROTOCOL.md)).
 
 ## Newer projects
 

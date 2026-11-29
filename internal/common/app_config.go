@@ -266,7 +266,7 @@ type PaymentStripeConfig struct {
 var AppConfig AppConfigStruct = defaultConfig()
 
 // EmailSwitchConfig turns one kind of mail on or off. Wording and layout are
-// fixed in code (brand/foundations/emails.md).
+// fixed in code (brand/emails.md).
 type EmailSwitchConfig struct {
 	Enable bool `yaml:"enabled"`
 }

@@ -33,7 +33,7 @@ const forbidden = [
     pattern:
       /border-(?:left|right|inline-start|inline-end)(?:-width)?\s*:\s*[2-9]px|border(?:Left|Right|InlineStart|InlineEnd)\s*:\s*['"`][2-9]px|inset\s+-?[2-9]px\s+0(?:px)?\s+0/g,
     reason:
-      'accent stripes are not part of the Brand contract (color-system.md rule 3)',
+      'accent stripes are not part of the Brand contract (BRAND.md § 3 rule 3)',
   },
   {
     pattern: /(?:Inter Tight|JetBrains Mono)/g,

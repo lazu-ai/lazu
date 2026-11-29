@@ -8,7 +8,7 @@ import (
 )
 
 // EmailSetting holds the operator switches for platform mail. Subjects and
-// layouts are fixed in code (brand/foundations/emails.md); the editable
+// layouts are fixed in code (brand/emails.md); the editable
 // templates they replaced are retired.
 type EmailSetting struct {
 	FromName               string  `json:"from_name"`

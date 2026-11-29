@@ -1,4 +1,4 @@
-// Dwell times per brand/foundations/feedback-system.md §6. States that ask for
+// Dwell times per brand/console.md §6. States that ask for
 // an action get long enough to read and act on; a notice stays until dismissed.
 export const toastConstants = {
   SUCCESS_TIMEOUT: 4000,

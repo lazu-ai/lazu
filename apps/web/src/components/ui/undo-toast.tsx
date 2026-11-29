@@ -1,5 +1,5 @@
 /* 执行 + 撤销: a destructive action runs at once and offers a short undo
- * instead of a confirmation dialog. brand/foundations/feedback-system.md §10.
+ * instead of a confirmation dialog. brand/console.md §10.
  *
  * Two kinds:
  * - deferred: nothing is sent yet. The rows named by `keys` read 删除中 until

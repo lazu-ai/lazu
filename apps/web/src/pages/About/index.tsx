@@ -14,7 +14,7 @@ const asArray = <T,>(value: unknown): T[] =>
 
 // Who runs Lazu, where it is registered and how to reach it — verifiable
 // facts, mirrored in the Organization schema (legalName / address /
-// contactPoint). Spec: brand/foundations/public-web-system.md
+// contactPoint). Spec: brand/public-web.md
 const About = () => {
   const { t } = useTranslation('marketing');
   const { locale } = splitMarketingPath(useLocation().pathname);

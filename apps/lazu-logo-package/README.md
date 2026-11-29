@@ -39,7 +39,7 @@ lazu-logo-package/
 - Do not stretch, rotate, recolor, outline, add gradients or shadows, or alter
   the Seal geometry.
 
-Full rules: `brand/foundations/logo-system.md`.
+Full rules: `brand/BRAND.md`.
 
 ## Regenerating
 

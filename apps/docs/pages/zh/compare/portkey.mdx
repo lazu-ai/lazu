@@ -34,11 +34,11 @@ description: "Portkey 的开源网关是一个按请求配置的 TypeScript 路�
 
 ## 钱
 
-在 Portkey 里，预算是托管平台的功能：供应商集成上的一个费用或 token 上限，到达时让 Key 过期，带预警阈值和按周或按月的重置，企业版和部分 Pro 客户可用。开源网关自己没有预算。在 Lazu 里，预算是自建产品的一部分：调上游之前从预付余额里预留一个估算值，按上游报的用量结算，每个维度都记录为上游测量、本地估算或不可用，失败且没有可计费输出的请求退回预留（[计费合同](https://github.com/lazu-ai/lazu/blob/main/docs/billing-contract.md)）。
+在 Portkey 里，预算是托管平台的功能：供应商集成上的一个费用或 token 上限，到达时让 Key 过期，带预警阈值和按周或按月的重置，企业版和部分 Pro 客户可用。开源网关自己没有预算。在 Lazu 里，预算是自建产品的一部分：调上游之前从预付余额里预留一个估算值，按上游报的用量结算，每个维度都记录为上游测量、本地估算或不可用，失败且没有可计费输出的请求退回预留（[计费合同](https://github.com/lazu-ai/lazu/blob/main/docs/GATEWAY.md)）。
 
 ## 协议
 
-Portkey 的 README 描述的是跨其供应商的熟悉的 OpenAI 签名。Lazu 原生接受 OpenAI、Anthropic Messages 和 Gemini 请求，只沿着验证过无损的边转换；请求用到上游承载不了的功能时，在调上游之前就返回点名该功能的 `400`（[设计说明](https://github.com/lazu-ai/lazu/blob/main/docs/protocol-conversion-architecture.md)）。
+Portkey 的 README 描述的是跨其供应商的熟悉的 OpenAI 签名。Lazu 原生接受 OpenAI、Anthropic Messages 和 Gemini 请求，只沿着验证过无损的边转换；请求用到上游承载不了的功能时，在调上游之前就返回点名该功能的 `400`（[设计说明](https://github.com/lazu-ai/lazu/blob/main/docs/PROTOCOL.md)）。
 
 ## Portkey 有而 Lazu 没有的
 

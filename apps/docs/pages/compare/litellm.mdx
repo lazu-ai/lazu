@@ -30,13 +30,13 @@ description: "LiteLLM is a Python library and proxy that gives your services one
 
 ## Money
 
-LiteLLM tracks spend per scope and blocks a scope that crosses its budget. Lazu starts earlier and ends later: before the upstream call it reserves an estimate from a prepaid balance, and after the call it settles against the usage the provider reported, marking each dimension as measured by the provider, estimated locally, or unavailable. A failed request with no billable output refunds its reservation; a request the account cannot cover never reaches the provider; an account is never silently overdrawn. The rules are written in the [billing contract](https://github.com/lazu-ai/lazu/blob/main/docs/billing-contract.md), with the honest caveat that a reservation is an estimate, not a cap, so a request with no output limit can cost more than was reserved.
+LiteLLM tracks spend per scope and blocks a scope that crosses its budget. Lazu starts earlier and ends later: before the upstream call it reserves an estimate from a prepaid balance, and after the call it settles against the usage the provider reported, marking each dimension as measured by the provider, estimated locally, or unavailable. A failed request with no billable output refunds its reservation; a request the account cannot cover never reaches the provider; an account is never silently overdrawn. The rules are written in the [billing contract](https://github.com/lazu-ai/lazu/blob/main/docs/GATEWAY.md), with the honest caveat that a reservation is an estimate, not a cap, so a request with no output limit can cost more than was reserved.
 
 If you need budgets that reset monthly for a dozen internal services, LiteLLM has that today. If you need to hand a key to a contractor or an agent and later show exactly what it cost, Lazu is built around that.
 
 ## Protocols
 
-Both accept OpenAI, Anthropic and Gemini request formats and send them to providers that speak another format. LiteLLM documents translation to every provider it supports and states no fidelity rule. Lazu translates only along edges it has verified lossless and refuses the rest with a `400` that names the feature and field, before any upstream call, so a tool-call or reasoning parameter is never dropped on the way through ([design note](https://github.com/lazu-ai/lazu/blob/main/docs/protocol-conversion-architecture.md)).
+Both accept OpenAI, Anthropic and Gemini request formats and send them to providers that speak another format. LiteLLM documents translation to every provider it supports and states no fidelity rule. Lazu translates only along edges it has verified lossless and refuses the rest with a `400` that names the feature and field, before any upstream call, so a tool-call or reasoning parameter is never dropped on the way through ([design note](https://github.com/lazu-ai/lazu/blob/main/docs/PROTOCOL.md)).
 
 ## When to choose which
 

@@ -13,11 +13,11 @@ Lazu 基于 [New API](https://github.com/QuantumNous/new-api)，New API 基于 [
 
 ## Lazu 重写了什么
 
-**计费是合同，不是倍率。** New API 用倍率和表达式定价，令牌或用户额度用完返回 `403 insufficient_user_quota`。Lazu 把扣费路径换成了一份书面的[计费合同](https://github.com/lazu-ai/lazu/blob/main/docs/billing-contract.md)：调用前预留资金，按上游用量计数结算，请求失败且没有可计费输出时释放。每个用量维度都记录是上游测量、Lazu 估算还是不可用；不可用的数字永远不会用预留值填上，账户永远不会被悄悄透支。价格按模型、按线路列在一个 Key 自己能查的目录里。
+**计费是合同，不是倍率。** New API 用倍率和表达式定价，令牌或用户额度用完返回 `403 insufficient_user_quota`。Lazu 把扣费路径换成了一份书面的[计费合同](https://github.com/lazu-ai/lazu/blob/main/docs/GATEWAY.md)：调用前预留资金，按上游用量计数结算，请求失败且没有可计费输出时释放。每个用量维度都记录是上游测量、Lazu 估算还是不可用；不可用的数字永远不会用预留值填上，账户永远不会被悄悄透支。价格按模型、按线路列在一个 Key 自己能查的目录里。
 
 **客户自己能读的用量记录。** New API 的用量和审计日志是给运营者的。Lazu 把每个完成的请求开放给发起它的 Key：标准化用量、测量来源、计费明细和耗时，按请求 ID 取（[请求详情](/zh/endpoints/usage-requests)）。编程 Agent 的请求按会话归组，[一个脚本](https://github.com/lazu-ai/lazu/blob/main/ops/scripts/summarize-agent-session.py)可以离线核对导出的会话。
 
-**带保真规则的协议转换。** New API 在入站格式和供应商格式之间转换。Lazu 在一份不可变的请求表示上重建了这一层：每次尝试都从原始请求重新规划路径，只沿着验证过无损的边转换，请求用到上游承载不了的功能时在调用前返回点名该功能的 `400`（[设计说明](https://github.com/lazu-ai/lazu/blob/main/docs/protocol-conversion-architecture.md)）。
+**带保真规则的协议转换。** New API 在入站格式和供应商格式之间转换。Lazu 在一份不可变的请求表示上重建了这一层：每次尝试都从原始请求重新规划路径，只沿着验证过无损的边转换，请求用到上游承载不了的功能时在调用前返回点名该功能的 `400`（[设计说明](https://github.com/lazu-ai/lazu/blob/main/docs/PROTOCOL.md)）。
 
 **看得见的路由。** 按优先级和权重选渠道、失败重试、把出故障的渠道移出轮换，这些是共有的。Lazu 不把客户端错误算作渠道故障，并公开一个线路健康页，用户不用问运营者就能看到每条线路的状态。
 

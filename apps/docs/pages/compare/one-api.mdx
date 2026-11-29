@@ -34,11 +34,11 @@ one-api is MIT licensed with a README condition to keep the footer attribution a
 
 ## Money
 
-one-api pre-consumes a token's quota, then adjusts after the response, and refuses with `403` when a user's or token's quota is gone. Lazu keeps the pre-consume idea and writes it down as a contract: an estimate is reserved from the prepaid balance before the upstream call, the charge is settled from the usage the provider reports, and each dimension is recorded as provider-measured, locally estimated or unavailable. A failed request with no billable output refunds the reservation, a request the account cannot cover never reaches the provider, and an unavailable number is never filled in with the reservation ([billing contract](https://github.com/lazu-ai/lazu/blob/main/docs/billing-contract.md)).
+one-api pre-consumes a token's quota, then adjusts after the response, and refuses with `403` when a user's or token's quota is gone. Lazu keeps the pre-consume idea and writes it down as a contract: an estimate is reserved from the prepaid balance before the upstream call, the charge is settled from the usage the provider reports, and each dimension is recorded as provider-measured, locally estimated or unavailable. A failed request with no billable output refunds the reservation, a request the account cannot cover never reaches the provider, and an unavailable number is never filled in with the reservation ([billing contract](https://github.com/lazu-ai/lazu/blob/main/docs/GATEWAY.md)).
 
 ## Protocols
 
-one-api accepts OpenAI-format requests and converts them to each channel type. A Claude Code or Gemini SDK user has to go through an OpenAI-compatible adapter. Lazu accepts all three families natively and converts only along edges verified lossless; a request that needs a feature the upstream cannot carry is refused with a `400` naming the feature before any upstream call ([design note](https://github.com/lazu-ai/lazu/blob/main/docs/protocol-conversion-architecture.md)).
+one-api accepts OpenAI-format requests and converts them to each channel type. A Claude Code or Gemini SDK user has to go through an OpenAI-compatible adapter. Lazu accepts all three families natively and converts only along edges verified lossless; a request that needs a feature the upstream cannot carry is refused with a `400` naming the feature before any upstream call ([design note](https://github.com/lazu-ai/lazu/blob/main/docs/PROTOCOL.md)).
 
 ## What one-api has that Lazu does not
 

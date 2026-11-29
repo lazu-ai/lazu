@@ -4,8 +4,8 @@
  * reasoning-effort cap); role, suspension and removal live in its ··· menu
  * and run at once: role and suspension receipts carry the reverse action,
  * removal and revoking an invite offer an undo
- * (brand/foundations/feedback-system.md §10).
- * Locked 2026-09-28: brand/foundations/team-projects.md. */
+ * (brand/console.md §10).
+ * Locked 2026-09-28: brand/console.md. */
 import { Download, Plus, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';

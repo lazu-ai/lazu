@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The bounded degradation registry (docs/protocol-degradation.md).
+// The bounded degradation registry (docs/PROTOCOL.md).
 //
 // The protocol layer refuses what it cannot preserve. This file is the one
 // exception, and it is bounded: a short list of named rules, each standing
