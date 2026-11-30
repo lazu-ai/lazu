@@ -38,7 +38,7 @@ Lazu 发出的每一封邮件都属于三层之一。层由「这封信的新闻
 - **深色**：沿用付款邮件的深色规则。
 - **纯文本伴随段与验证码自动填充**：每封 HTML 邮件同时附带干净的 `text/plain` 部分（Resend `Text` 字段 / SMTP `multipart/alternative`），提高系统解析与送达率。验证码类邮件遵循三条规则：
   1. 验证码必须是单个完整文本节点（如 `<td>482913</td>`，靠 CSS `letter-spacing` 拉开间距），严禁拆成多个标签或插入空格。
-  2. `Preheader` 直接带上验证码与有效期（例如 `验证码 482913，10 分钟内有效` / `Your code is 482913. Expires in 10 minutes.`），让锁屏预览与 Android 通知栏解析器能直接提取。
+  2. `Preheader` 只写有效期（`验证码 10 分钟内有效` / `The code expires in 10 minutes`），不带验证码：锁屏通知和收件箱列表会直接显示预览，谁看到手机都能拿到登录码。系统自动填充从正文读取验证码，不靠预览。
   3. 若后续接入短信验证码，末尾固定附 W3C / Apple 域名绑定行 `@<host> #<code>`（如 `@lazu.ai #482913`），以同时兼容 iOS Safari 与 Android WebOTP。
 
 ## 3. 语言

@@ -6,6 +6,7 @@
  * keeps paste and selection atomic without six inputs fighting over focus.
  */
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ChangeEvent, ClipboardEvent } from 'react';
 
 type OtpInputProps = {
@@ -18,6 +19,7 @@ type OtpInputProps = {
 const digitsOnly = (raw: string) => raw.replace(/\D/g, '');
 
 const OtpInput = ({ disabled, length, onChange, value }: OtpInputProps) => {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [focused, setFocused] = useState(false);
 
@@ -42,7 +44,7 @@ const OtpInput = ({ disabled, length, onChange, value }: OtpInputProps) => {
     <div className='auth-otp' data-disabled={disabled ? '' : undefined}>
       <input
         ref={inputRef}
-        aria-label='One-time verification code'
+        aria-label={t('page.public.auth.credentialCode')}
         autoCapitalize='none'
         autoComplete='one-time-code'
         autoCorrect='off'
