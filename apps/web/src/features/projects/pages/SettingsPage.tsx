@@ -23,6 +23,10 @@ import {
   SettingsCard,
   SettingsRow,
 } from '../../../components/ui/settings-card';
+import {
+  openReservedWindow,
+  reserveExternalWindow,
+} from '../../../helpers/utils';
 import { useDelayedReveal } from '../../../hooks/common/useDelayedReveal';
 import {
   errorMessage,
@@ -172,11 +176,13 @@ export default function SettingsPage() {
 
   const openPortal = async () => {
     if (!project.client || !project.current) return;
+    const pending = reserveExternalWindow();
     setPortalBusy(true);
     try {
       const { url } = await project.client.getPortalUrl(project.current.id);
-      window.open(url, '_blank', 'noopener');
+      openReservedWindow(pending, url);
     } catch (e) {
+      pending?.close();
       if (isLazuApiError(e) && e.code === 'no_billing_customer') {
         setMissingPortalProject(project.current.id);
       } else {

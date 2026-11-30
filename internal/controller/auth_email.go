@@ -114,7 +114,7 @@ func authEmailBindingMail(lang, code, target string) (string, string) {
 	subject := common.MailText(lang, name+" 验证码", "Your "+name+" verification code")
 	return subject, renderAuthMail(common.Mail{
 		Lang: lang, Eyebrow: "VERIFY EMAIL",
-		Preheader: common.MailText(lang, "验证码 "+minutes+" 分钟内有效", "The code expires in "+minutes+" minutes"),
+		Preheader: common.MailText(lang, "验证码 "+code+"，"+minutes+" 分钟内有效", "Your code is "+code+". Expires in "+minutes+" minutes."),
 		Title:     common.MailText(lang, "验证你的邮箱", "Verify your email"),
 		Lead:      common.MailText(lang, "你正在将 "+name+" 账户邮箱绑定为 "+target+"。输入下面的验证码以确认此操作。", "You are setting your "+name+" account email to "+target+". Enter this code to approve this change."),
 		Blocks: []common.MailBlock{
@@ -132,7 +132,7 @@ func authLoginCodeMail(lang, code string) (string, string) {
 	subject := common.MailText(lang, name+" 登录验证码", "Your "+name+" sign-in code")
 	return subject, renderAuthMail(common.Mail{
 		Lang: lang, Eyebrow: "SIGN IN",
-		Preheader: common.MailText(lang, "验证码 "+minutes+" 分钟内有效", "The code expires in "+minutes+" minutes"),
+		Preheader: common.MailText(lang, "验证码 "+code+"，"+minutes+" 分钟内有效", "Your code is "+code+". Expires in "+minutes+" minutes."),
 		Title:     common.MailText(lang, "登录 "+name, "Sign in to "+name),
 		Lead: common.MailText(lang,
 			"输入下面的验证码登录。这个邮箱还没有账号的话，会同时为你创建一个。",

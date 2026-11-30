@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { API } from '../../helpers/api';
+import { openReservedWindow, reserveExternalWindow } from '../../helpers/utils';
 import { apiErrorHandler, unwrap } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
 import { Button } from '../ui/button';
@@ -44,16 +45,23 @@ export default function TelegramLinkField() {
     if (status.data?.linked) setWaitingUntil(null);
   }, [status.data?.linked]);
 
-  const linkMutation = useMutation({
+  const linkMutation = useMutation<
+    { expires_in: number; url: string },
+    Error,
+    Window | null
+  >({
     mutationFn: async () =>
       unwrap<{ expires_in: number; url: string }>(
         await API.post('/api/user/telegram/link', {}),
       ),
-    onSuccess: (data) => {
+    onSuccess: (data, pending) => {
       setWaitingUntil(Date.now() + data.expires_in * 1000);
-      window.open(data.url, '_blank', 'noopener');
+      openReservedWindow(pending, data.url);
     },
-    onError: apiErrorHandler,
+    onError: (err, pending) => {
+      pending?.close();
+      apiErrorHandler(err);
+    },
   });
   const unlinkMutation = useMutation({
     mutationFn: async () => unwrap(await API.delete('/api/user/telegram')),
@@ -114,7 +122,7 @@ export default function TelegramLinkField() {
       <Button
         disabled={!status.data.available}
         loading={linkMutation.isPending}
-        onClick={() => linkMutation.mutate()}
+        onClick={() => linkMutation.mutate(reserveExternalWindow())}
         size='sm'
         type='button'
         variant='secondary'

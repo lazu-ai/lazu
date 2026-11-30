@@ -75,3 +75,32 @@ func TestSMTPFromFallbackIsLocalAndConcurrentSafe(t *testing.T) {
 		t.Fatalf("SMTP fallback mutated global SMTPFrom to %q", SMTPFrom)
 	}
 }
+
+func TestBuildSMTPMessageIncludesMultipartPlainAndHTML(t *testing.T) {
+	htmlBody := `<html><head><style>body{color:red}</style></head><body><span>Your code is 482913.</span><p>Enter this code:</p><table><tr><td>482913</td></tr></table></body></html>`
+	raw := string(buildSMTPMessage(
+		"user@example.com",
+		"Lazu",
+		"noreply@lazu.ai",
+		"=?UTF-8?B?VGVzdA==?=",
+		"Mon, 30 Nov 2026 00:00:00 +0000",
+		"<id@lazu.ai>",
+		map[string]string{"X-Test": "1"},
+		htmlBody,
+	))
+	for _, want := range []string{
+		"MIME-Version: 1.0\r\n",
+		"Content-Type: multipart/alternative; boundary=\"lazu-",
+		"Content-Type: text/plain; charset=UTF-8\r\n",
+		"Content-Type: text/html; charset=UTF-8\r\n",
+		"Your code is 482913.",
+		"X-Test: 1\r\n",
+	} {
+		if !strings.Contains(raw, want) {
+			t.Fatalf("SMTP message missing %q:\n%s", want, raw)
+		}
+	}
+	if strings.Contains(htmlToPlainText(htmlBody), "color:red") {
+		t.Fatalf("plain text must strip <style> blocks: %q", htmlToPlainText(htmlBody))
+	}
+}

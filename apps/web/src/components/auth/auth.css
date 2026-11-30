@@ -409,34 +409,61 @@ body[theme-mode='dark'] .auth-seg__option[aria-selected='true'] {
   display: grid;
   gap: 8px;
   grid-template-columns: repeat(6, minmax(0, 1fr));
+  position: relative;
+}
+
+/* Transparent single field spanning all six visual slots so tapping any slot
+   triggers OS one-time-code autofill at 16px (no iOS zoom). */
+.auth-otp__input {
+  background: transparent;
+  border: 0;
+  caret-color: transparent;
+  color: transparent;
+  cursor: text;
+  font-size: 16px;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  padding: 0;
+  position: absolute;
+  width: 100%;
+  z-index: 1;
+}
+
+.auth-otp__input:disabled {
+  cursor: not-allowed;
 }
 
 .auth-otp__box {
+  align-items: center;
   background: var(--lazu-surface-raised);
   border: 1px solid var(--lazu-border-strong);
   border-radius: var(--lazu-web-auth-radius);
   color: var(--ui-text);
+  display: flex;
   font-family: var(--lazu-font-mono);
   font-size: 22px;
-  height: var(--lazu-web-auth-otp-height);
   font-weight: 500;
+  height: var(--lazu-web-auth-otp-height);
+  justify-content: center;
   padding: 0;
   text-align: center;
   transition:
     background-color var(--lazu-motion-fast) var(--lazu-ease-direct),
     border-color var(--lazu-motion-fast) var(--lazu-ease-direct),
     box-shadow var(--lazu-motion-fast) var(--lazu-ease-direct);
+  user-select: none;
   width: 100%;
 }
 
-.auth-otp__box:focus {
+.auth-otp__box--active {
   background: var(--lazu-surface-raised);
   border-color: var(--lazu-ink);
   box-shadow: 0 0 0 1px var(--lazu-ink);
-  outline: none;
 }
 
-.auth-otp__box:disabled {
+.auth-otp[data-disabled] .auth-otp__box {
   opacity: 0.55;
 }
 

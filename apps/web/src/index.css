@@ -167,6 +167,53 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Phone browsers zoom the page into a text field set under 16px when it takes
+   focus, and leave it zoomed. On touch screens every field reads at 16px; the
+   code boxes and the top-up amount are larger already and keep their size.
+   Double-tap zoom goes too; pinch zoom stays. Controls draw their own pressed
+   and focus states, so the browser's grey tap flash is dropped. */
+@media (hover: none) and (pointer: coarse) {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  :is(
+    input:not(
+      [type='checkbox'],
+      [type='radio'],
+      [type='range'],
+      [type='file'],
+      [type='color'],
+      [type='button'],
+      [type='submit'],
+      [type='reset'],
+      [type='image'],
+      [type='hidden']
+    ),
+    textarea,
+    select,
+    [contenteditable='true']
+  ):not(.auth-otp__box, .lazu-topup-bar__field input) {
+    font-size: 16px !important;
+  }
+}
+
+/* Browser autofill (iCloud Keychain, Chrome) paints a hard-coded light tint
+   that flashes bright blue/yellow on dark surfaces. Keep autofilled fields on
+   the active theme surface and ink color. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--lazu-surface-raised, #ffffff) inset;
+  box-shadow: 0 0 0 1000px var(--lazu-surface-raised, #ffffff) inset;
+  -webkit-text-fill-color: var(--lazu-ink, #1c1d21);
+  caret-color: var(--lazu-ink, #1c1d21);
+  transition: background-color 9999s ease-in-out 0s;
+}
+
 h1,
 h2,
 h3,

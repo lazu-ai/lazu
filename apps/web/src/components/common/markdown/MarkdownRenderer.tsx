@@ -229,8 +229,6 @@ export function PreCode({ children }: { children?: React.ReactNode }) {
             display: 'flex',
             gap: '4px',
             zIndex: 10,
-            opacity: 0,
-            transition: 'opacity 0.2s ease',
           }}
         >
           <Tooltip content={t('legacy.i18n.copy_code.3b1fde4d23')}>
@@ -496,6 +494,7 @@ function _MarkdownContent(props: MarkdownContentProps) {
             return (
               <video
                 controls
+                playsInline
                 style={{ width: '100%', maxWidth: '100%', margin: '12px 0' }}
               >
                 <source src={href} />

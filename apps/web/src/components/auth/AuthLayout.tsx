@@ -277,7 +277,11 @@ export function AuthTextField({
           id={id}
           name={name}
           aria-describedby={error ? `${id}-error` : undefined}
+          // Every auth field holds an address, a username or a password:
+          // a phone keyboard must not capitalise or correct what is typed.
+          autoCapitalize='none'
           autoComplete={autoComplete}
+          autoCorrect='off'
           className={isPassword ? 'auth-field-input--with-trailing' : undefined}
           disabled={disabled}
           error={Boolean(error)}
@@ -289,6 +293,7 @@ export function AuthTextField({
           }
           placeholder={placeholder}
           readOnly={readOnly}
+          spellCheck={false}
           type={effectiveType}
           value={value}
           {...register}

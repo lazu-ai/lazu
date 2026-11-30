@@ -341,6 +341,37 @@ export function downloadTextAsFile(text: BlobPart, filename: string) {
   a.click();
 }
 
+/**
+ * Reserves a blank tab synchronously inside a click handler so iOS Safari does
+ * not block navigation after an async API call. Pair with `openReservedWindow`.
+ */
+export function reserveExternalWindow(): Window | null {
+  const win = window.open('', '_blank');
+  if (win) {
+    try {
+      win.opener = null;
+    } catch {
+      // Cross-origin or hardened contexts may disallow writing opener.
+    }
+  }
+  return win;
+}
+
+/**
+ * Navigates a window reserved by `reserveExternalWindow`. Falls back to a
+ * direct open or same-tab navigation when popups are blocked (e.g. in-app webviews).
+ */
+export function openReservedWindow(pending: Window | null, url: string): void {
+  if (pending && !pending.closed) {
+    pending.location.replace(url);
+    return;
+  }
+  const opened = window.open(url, '_blank', 'noopener');
+  if (!opened) {
+    window.location.assign(url);
+  }
+}
+
 // 提取消息中的文本内容
 type MessageContentPart = {
   image_url?: { url: string };

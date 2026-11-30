@@ -700,3 +700,101 @@ test('removed password signup page does not redirect to login', async ({
   await expect(page).toHaveURL(/\/register$/);
   await expect(page.getByRole('textbox', { name: '邮箱' })).toHaveCount(0);
 });
+
+test('phone touch viewports keep mobile invariants on sign-in and OTP', async ({
+  browser,
+}) => {
+  for (const width of [360, 390]) {
+    const context = await browser.newContext({
+      viewport: { width, height: 800 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      localStorage.setItem('i18nextLng', 'zh');
+      localStorage.setItem('lazu.theme', 'light');
+    });
+    await page.route('**/api/status', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            system_name: 'Lazu',
+            email_verification: true,
+          },
+        }),
+      });
+    });
+    await page.route('**/api/auth/oidc/status', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            enabled: false,
+            email_code_auth: true,
+            password_login: true,
+            break_glass: false,
+            providers: [],
+          },
+        }),
+      });
+    });
+    await page.route('**/api/auth/email/start', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true }),
+      });
+    });
+
+    await page.goto('/login');
+    await expect(page.getByRole('textbox', { name: '邮箱' })).toBeVisible();
+
+    const checks = await page.evaluate(() => {
+      const viewportMeta =
+        document
+          .querySelector('meta[name="viewport"]')
+          ?.getAttribute('content') ?? '';
+      const themeColor =
+        document
+          .querySelector('meta[name="theme-color"]')
+          ?.getAttribute('content') ?? '';
+      const email =
+        document.querySelector<HTMLInputElement>('#auth-identifier');
+      const submit = document.querySelector<HTMLButtonElement>(
+        'button[type="submit"]',
+      );
+      return {
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        viewportMeta,
+        themeColor,
+        inputFontSize: email
+          ? Number.parseFloat(getComputedStyle(email).fontSize)
+          : 0,
+        submitHeight: submit ? submit.getBoundingClientRect().height : 0,
+      };
+    });
+
+    expect(checks.overflow).toBeLessThanOrEqual(0);
+    expect(checks.viewportMeta).toContain('viewport-fit=cover');
+    expect(checks.themeColor).toBe('#ffffff');
+    expect(checks.inputFontSize).toBeGreaterThanOrEqual(16);
+    expect(checks.submitHeight).toBeGreaterThanOrEqual(44);
+
+    // Advance to the OTP step and confirm a single one-time-code input spans all 6 slots.
+    await page.getByRole('textbox', { name: '邮箱' }).fill('grace@example.com');
+    await page.getByRole('button', { name: '继续', exact: true }).click();
+    const otpInput = page.locator('input[autocomplete="one-time-code"]');
+    await expect(otpInput).toHaveCount(1);
+    await expect(page.locator('.auth-otp__box')).toHaveCount(6);
+    await expect(otpInput).toHaveAttribute('inputmode', 'numeric');
+    await expect(otpInput).toHaveAttribute('pattern', '[0-9]*');
+
+    await context.close();
+  }
+});
