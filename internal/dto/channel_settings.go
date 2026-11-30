@@ -110,7 +110,9 @@ type ChannelOtherSettings struct {
 	// VideoEnvelope configures the unified-envelope family (aggregators that
 	// serve every video model through one task API). The two URL templates are the pre-family Custom-channel
 	// form and still work: they map onto an envelope with OpenAI-shaped bodies.
-	VideoFamily             string               `json:"video_family,omitempty"`
+	VideoFamily string `json:"video_family,omitempty"`
+	// Opt in only for gateways that deduplicate submissions by Idempotency-Key.
+	VideoGatewayIdempotency bool                 `json:"video_gateway_idempotency,omitempty"`
 	VideoEnvelope           *VideoEnvelopeConfig `json:"video_envelope,omitempty"`
 	VideoStatusURLTemplate  string               `json:"video_status_url_template,omitempty"`
 	VideoContentURLTemplate string               `json:"video_content_url_template,omitempty"`

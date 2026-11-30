@@ -494,3 +494,56 @@ func TestAdaptiveRatioForReferences(t *testing.T) {
 		t.Fatalf("a model without adaptive is left alone: %+v", noAdaptive)
 	}
 }
+
+func TestGatewayCanvasPresetsPreserveTierAndNominalRatio(t *testing.T) {
+	caps := &dto.VideoCapabilities{
+		Resolutions: []string{"540p", "768p"},
+		Ratios:      []string{"16:9", "9:16", "21:9"},
+		CanvasPresets: map[string]dto.VideoCanvasPreset{
+			"960x544":  {Resolution: "540p", AspectRatio: "16:9"},
+			"768x1344": {Resolution: "768p", AspectRatio: "9:16"},
+			"1536x672": {Resolution: "768p", AspectRatio: "21:9"},
+		},
+		DefaultResolution: "768p",
+	}
+	driver := gatewayDriver{}
+	for _, tc := range []struct{ size, resolution, ratio string }{
+		{"960x544", "540p", "16:9"},
+		{"768x1344", "768p", "9:16"},
+		{"1536x672", "768p", "7:3"},
+	} {
+		req := dto.VideoRequest{Prompt: "Ocean", Size: tc.size, Seconds: 5}
+		if err := caps.Validate(&req); err != nil {
+			t.Fatal(err)
+		}
+		upstream, err := driver.BuildSubmit(Channel{}, req, "video-model")
+		if err != nil {
+			t.Fatal(err)
+		}
+		estimate := driver.EstimateFacts(upstream.Body, caps)
+		if estimate.Resolution != tc.resolution || estimate.Ratio != tc.ratio {
+			t.Fatalf("incorrect estimate: %+v", estimate)
+		}
+		finished := []byte(`{"status":"completed","seconds":"5","resolution":"` + tc.resolution + `","aspect_ratio":"` + tc.ratio + `"}`)
+		result, err := driver.ParseStatus(Channel{}, finished)
+		if err != nil || result.Facts == nil || result.Facts.Resolution != tc.resolution || result.Facts.Ratio != tc.ratio {
+			t.Fatalf("incorrect completed result: %+v, %v", result, err)
+		}
+	}
+	for _, req := range []dto.VideoRequest{
+		{Size: "960x544", Resolution: "768p"},
+		{Size: "960x544", Quality: "768p"},
+		{Size: "768x1344", AspectRatio: "16:9"},
+		{Size: "1024x768"},
+	} {
+		if err := caps.Validate(&req); err == nil {
+			t.Fatalf("invalid preset was accepted: %+v", req)
+		}
+	}
+	if err := caps.Validate(&dto.VideoRequest{Resolution: "768p"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := dto.NormalizeVideoResolution("1344x768"); got != "720p" {
+		t.Fatalf("unconfigured size inference changed: %s", got)
+	}
+}

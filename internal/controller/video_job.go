@@ -255,6 +255,9 @@ func submitVideoProviderWithRetry(c *gin.Context, payload dto.VideoRequest, job 
 
 		attemptStartedAt := time.Now()
 		middleware.RecordManualRelayPreCall(channel.Id)
+		if prepared.Driver.Family() == dto.VideoFamilyGateway && prepared.Channel.Settings.VideoGatewayIdempotency {
+			prepared.Submit.Headers.Set("Idempotency-Key", job.PublicID)
+		}
 		submission, submitErr := submitVideoProvider(c, prepared)
 		if submitErr == nil {
 			middleware.RecordManualRelayPostCall(channel.Id, attemptStartedAt, http.StatusAccepted, "")

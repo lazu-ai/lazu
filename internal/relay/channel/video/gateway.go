@@ -173,6 +173,9 @@ func (gatewayDriver) EstimateFacts(body []byte, caps *dto.VideoCapabilities) dto
 	if audio, ok := firstBool(payload, "generate_audio"); ok {
 		facts.Audio = audio
 	}
+	if preset, ok := caps.ResolveCanvas(firstString(payload, "size")); ok {
+		facts.Resolution, facts.Ratio = preset.Resolution, preset.AspectRatio
+	}
 	return applyCapabilityDefaults(facts, caps)
 }
 
