@@ -186,7 +186,7 @@ test('login remembers the last successful credential after a new visit', async (
       LAST_CREDENTIAL_KEY,
     ),
   ).toBe('password');
-  await page.locator('.auth-otp__box').first().fill('123456');
+  await page.locator('.auth-otp__input').fill('123456');
   await expect(page).toHaveURL(/\/console$/);
   await expect
     .poll(() =>

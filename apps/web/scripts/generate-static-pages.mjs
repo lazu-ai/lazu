@@ -550,6 +550,13 @@ const themeBoot = `<script>
       const theme = stored === 'auto' ? (systemDark ? 'dark' : 'light') : stored;
       document.body.setAttribute('theme-mode', theme);
       document.documentElement.classList.toggle('dark', theme === 'dark');
+      const themeColor = document.querySelector('meta[name="theme-color"]');
+      if (themeColor) {
+        themeColor.setAttribute(
+          'content',
+          theme === 'dark' ? '#0f0f11' : '#ffffff',
+        );
+      }
     } catch (_) {
       document.body.setAttribute('theme-mode', 'light');
     }

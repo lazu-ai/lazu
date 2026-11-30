@@ -29,6 +29,10 @@ import { useStatus } from '../../../context/Status';
 import { useTopUpOffer, webExtensions } from '../../../extensions';
 import { API } from '../../../helpers/api';
 import { getMicroUSDPerUSD } from '../../../helpers/render';
+import {
+  openReservedWindow,
+  reserveExternalWindow,
+} from '../../../helpers/utils';
 import { errorMessage, unwrap } from '../../../lib/api-error';
 import { buildDailyWalletLedger } from '../../../pages/Wallet/walletLedger';
 import { canManageBilling, canTopUp as roleCanTopUp } from '../access';
@@ -255,11 +259,13 @@ function OwnerWallet() {
   };
   const openPortal = async () => {
     if (!project.client || !project.current) return;
+    const pending = reserveExternalWindow();
     setPortalBusy(true);
     try {
       const { url } = await project.client.getPortalUrl(project.current.id);
-      window.open(url, '_blank', 'noopener');
+      openReservedWindow(pending, url);
     } catch (e) {
+      pending?.close();
       errorReceipt(e);
     } finally {
       setPortalBusy(false);

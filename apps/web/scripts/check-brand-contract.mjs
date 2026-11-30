@@ -47,6 +47,19 @@ const forbidden = [
   },
 ];
 
+// Existing files that predate the mobile viewport rule; keep frozen so no new
+// bare 100vh creeps into the stylesheet tree (BRAND.md § 4 Mobile invariants).
+const legacy100vhFiles = new Set([
+  'src/components/announcements/whats-new-dialog.css',
+  'src/components/ui/project-primitives.css',
+  'src/index.css',
+  'src/pages/Console/Ops/ops.css',
+  'src/pages/Home/home-modern.css',
+  'src/public-site/public-site.css',
+  'src/styles/shell.css',
+  'src/styles/ui.css',
+]);
+
 async function collectFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
   const files = await Promise.all(
@@ -59,6 +72,13 @@ async function collectFiles(directory) {
 }
 
 const violations = [];
+const indexHtml = await readFile(join(root, 'index.html'), 'utf8');
+if (!/name=["']viewport["'][^>]*viewport-fit=cover/i.test(indexHtml)) {
+  violations.push(
+    'index.html: viewport meta must include viewport-fit=cover so env(safe-area-inset-*) works on iOS (BRAND.md § 4 Mobile invariants)',
+  );
+}
+
 const files = [...(await collectFiles(sourceRoot)), join(root, 'package.json')];
 for (const file of files) {
   const source = await readFile(file, 'utf8');
@@ -77,6 +97,27 @@ for (const file of files) {
     violations.push(
       `${relativeFile}:${line}: @base-ui/react (Base UI imports belong in components/ui)`,
     );
+  }
+  if (relativeFile.endsWith('.css') && !legacy100vhFiles.has(relativeFile)) {
+    const stripped = source.replace(/\/\*[\s\S]*?\*\//g, (block) =>
+      block.replace(/[^\n]/g, ' '),
+    );
+    for (const match of stripped.matchAll(/\b100vh\b/g)) {
+      const line = stripped.slice(0, match.index).split('\n').length;
+      violations.push(
+        `${relativeFile}:${line}: 100vh (use 100dvh for shells/sheets or 100svh for heroes; BRAND.md § 4 Mobile invariants)`,
+      );
+    }
+  }
+  if (relativeFile.endsWith('.tsx')) {
+    for (const match of source.matchAll(/<video\b[^>]*>/g)) {
+      if (!/\bplaysInline\b/.test(match[0])) {
+        const line = source.slice(0, match.index).split('\n').length;
+        violations.push(
+          `${relativeFile}:${line}: <video> without playsInline (iOS forces fullscreen playback; BRAND.md § 4 Mobile invariants)`,
+        );
+      }
+    }
   }
   for (const rule of forbidden) {
     if (rule.allowedFiles?.has(relativeFile)) continue;

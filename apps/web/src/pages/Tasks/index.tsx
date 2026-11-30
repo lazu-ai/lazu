@@ -278,6 +278,7 @@ function TaskDetail({
           <video
             aria-label={task.prompt || task.id}
             controls
+            playsInline
             preload='metadata'
             src={url}
           />

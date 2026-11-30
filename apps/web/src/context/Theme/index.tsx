@@ -89,6 +89,13 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
       document.documentElement.classList.remove('dark');
     }
 
+    const themeColor = document.querySelector<HTMLMetaElement>(
+      'meta[name="theme-color"]',
+    );
+    if (themeColor) {
+      themeColor.content = actualTheme === 'dark' ? '#0f0f11' : '#ffffff';
+    }
+
     let hasCustomLogo = false;
     try {
       const configuredLogo = localStorage.getItem('logo');

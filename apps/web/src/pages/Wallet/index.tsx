@@ -23,7 +23,11 @@ import { API } from '../../helpers/api';
 import { getSupportEmail } from '../../helpers/brandUrls';
 import { asMicroUSD } from '../../helpers/money';
 import { getMicroUSDPerUSD, microUSDToUSD } from '../../helpers/render';
-import { isRoot } from '../../helpers/utils';
+import {
+  isRoot,
+  openReservedWindow,
+  reserveExternalWindow,
+} from '../../helpers/utils';
 import { useSelfQuery } from '../../hooks/common/useSelfQuery';
 import { apiErrorHandler, unwrap } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
@@ -178,7 +182,7 @@ const WalletPage = () => {
   const paymentMutation = useMutation<
     string | undefined,
     Error,
-    { amount: number; method: string }
+    { amount: number; method: string; pending: Window | null }
   >({
     mutationFn: async ({ amount, method }) => {
       const res = await API.post('/api/user/stripe/pay', {
@@ -187,7 +191,7 @@ const WalletPage = () => {
       });
       return unwrap<{ pay_link?: string } | null>(res)?.pay_link;
     },
-    onSuccess: (payLink, { amount }) => {
+    onSuccess: (payLink, { amount, pending }) => {
       try {
         // Only once the checkout actually exists, and only as the amount the
         // reader chose — a rejected request must not become their default.
@@ -198,9 +202,16 @@ const WalletPage = () => {
       } catch {
         /* remembering the amount is a convenience, never a precondition */
       }
-      if (payLink) window.open(payLink, '_blank');
+      if (payLink) {
+        openReservedWindow(pending, payLink);
+      } else {
+        pending?.close();
+      }
     },
-    onError: apiErrorHandler,
+    onError: (err, { pending }) => {
+      pending?.close();
+      apiErrorHandler(err);
+    },
   });
 
   const infoKey = queryKeys.console.detail('wallet', 'info');
@@ -300,7 +311,11 @@ const WalletPage = () => {
               onLowBalanceChange={(on) => lowBalanceMutation.mutate(on)}
               onMethodChange={setSelectedMethod}
               onPay={(amount) =>
-                paymentMutation.mutate({ amount, method: selectedMethod })
+                paymentMutation.mutate({
+                  amount,
+                  method: selectedMethod,
+                  pending: reserveExternalWindow(),
+                })
               }
               paying={paymentMutation.isPending}
               rememberedAmount={rememberedAmount}

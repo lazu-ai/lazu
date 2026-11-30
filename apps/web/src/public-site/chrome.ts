@@ -7,6 +7,12 @@ const THEME_KEY = 'lazu.theme';
 const applyTheme = (theme: 'light' | 'dark') => {
   document.documentElement.classList.toggle('dark', theme === 'dark');
   document.body.setAttribute('theme-mode', theme);
+  const themeColor = document.querySelector<HTMLMetaElement>(
+    'meta[name="theme-color"]',
+  );
+  if (themeColor) {
+    themeColor.content = theme === 'dark' ? '#0f0f11' : '#ffffff';
+  }
 };
 
 const currentTheme = (): 'light' | 'dark' =>

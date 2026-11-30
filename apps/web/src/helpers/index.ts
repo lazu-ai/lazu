@@ -10,6 +10,8 @@ export {
   getUserIdFromLocalStorage,
   isRoot,
   isValidMessage,
+  openReservedWindow,
+  reserveExternalWindow,
   safeJsonParse,
   showError,
   showInfo,

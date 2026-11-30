@@ -494,6 +494,7 @@ function _MarkdownContent(props: MarkdownContentProps) {
             return (
               <video
                 controls
+                playsInline
                 style={{ width: '100%', maxWidth: '100%', margin: '12px 0' }}
               >
                 <source src={href} />

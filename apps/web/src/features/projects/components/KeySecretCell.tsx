@@ -87,19 +87,58 @@ export function KeySecretCell({
   };
 
   const copy = async () => {
-    const result = secret
-      ? { key: secret, notification_status: 'not_required' as const }
-      : await fetchSecret();
-    if (!result) return;
+    if (secret) {
+      try {
+        await navigator.clipboard.writeText(secret);
+        receipt(t('projects.key.copied', { name: token.name }));
+      } catch {
+        errorReceipt(
+          new Error(
+            t('secret.copyFallback', { defaultValue: '请在此字段全选并复制' }),
+          ),
+        );
+      }
+      return;
+    }
+
+    // iOS Safari drops clipboard user-gesture activation across an `await`.
+    // Pass a Promise-backed ClipboardItem synchronously inside the click so
+    // copying a still-masked key works on iPhone; if copying still fails,
+    // reveal the key so the user can actually select it.
+    const pending = fetchSecret();
+    let result: Awaited<ReturnType<typeof fetchSecret>> = null;
     try {
-      await navigator.clipboard.writeText(result.key);
-      const note = secret ? '' : notifyText(result.notification_status);
+      if (
+        typeof ClipboardItem !== 'undefined' &&
+        typeof navigator.clipboard?.write === 'function'
+      ) {
+        const blobPromise = pending.then((fetched) => {
+          result = fetched;
+          if (!fetched) {
+            throw new Error('secret_unavailable');
+          }
+          return new Blob([fetched.key], { type: 'text/plain' });
+        });
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'text/plain': blobPromise }),
+        ]);
+      } else {
+        result = await pending;
+        if (!result) return;
+        await navigator.clipboard.writeText(result.key);
+      }
+      if (!result) return;
+      const note = notifyText(result.notification_status);
       receipt(
         note
           ? t('projects.key.copiedNotified', { name: token.name, note })
           : t('projects.key.copied', { name: token.name }),
       );
     } catch {
+      const fetched = result ?? (await pending);
+      if (!fetched) return;
+      setSecret(fetched.key);
+      setLeft(REVEAL_REMASK_SECONDS);
       errorReceipt(
         new Error(
           t('secret.copyFallback', { defaultValue: '请在此字段全选并复制' }),

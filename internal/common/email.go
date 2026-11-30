@@ -5,14 +5,48 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"html"
 	"maps"
 	"net/smtp"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/resend/resend-go/v3"
 )
+
+var (
+	htmlHiddenBlockRe = regexp.MustCompile(`(?is)<(head|style|script)\b[^>]*>.*?</(head|style|script)>`)
+	htmlBlockBreakRe  = regexp.MustCompile(`(?i)</?(?:p|div|tr|li|h[1-6]|br|table|section|article)\b[^>]*>`)
+	htmlCellGapRe     = regexp.MustCompile(`(?i)</t[dh]\s*>`)
+	htmlAnyTagRe      = regexp.MustCompile(`<[^>]+>`)
+	htmlMultiSpaceRe  = regexp.MustCompile(`[ \t\f\v]+`)
+	htmlMultiBlankRe  = regexp.MustCompile(`\n{3,}`)
+)
+
+// htmlToPlainText extracts a readable text/plain companion from rendered HTML
+// mail so OS OTP extractors and plain-text mail clients read the same message.
+func htmlToPlainText(content string) string {
+	cleaned := htmlHiddenBlockRe.ReplaceAllString(content, "")
+	cleaned = htmlCellGapRe.ReplaceAllString(cleaned, " ")
+	cleaned = htmlBlockBreakRe.ReplaceAllString(cleaned, "\n")
+	cleaned = htmlAnyTagRe.ReplaceAllString(cleaned, "")
+	cleaned = html.UnescapeString(cleaned)
+	lines := strings.Split(cleaned, "\n")
+	var out []string
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(htmlMultiSpaceRe.ReplaceAllString(line, " "))
+		if trimmed == "" {
+			if len(out) > 0 && out[len(out)-1] != "" {
+				out = append(out, "")
+			}
+			continue
+		}
+		out = append(out, trimmed)
+	}
+	return strings.TrimSpace(htmlMultiBlankRe.ReplaceAllString(strings.Join(out, "\n"), "\n\n"))
+}
 
 func generateMessageID(from string) (string, error) {
 	split := strings.Split(strings.TrimSpace(from), "@")
@@ -21,6 +55,35 @@ func generateMessageID(from string) (string, error) {
 	}
 	domain := split[1]
 	return fmt.Sprintf("<%d.%s@%s>", time.Now().UnixNano(), GetRandomString(12), domain), nil
+}
+
+func buildSMTPMessage(receiver, displayName, smtpFrom, encodedSubject, date, messageID string, headers map[string]string, htmlContent string) []byte {
+	extraHeaders := ""
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		value := strings.NewReplacer("\r", "", "\n", "").Replace(headers[name])
+		extraHeaders += name + ": " + value + "\r\n"
+	}
+	boundary := "lazu-" + GetRandomString(18)
+	plain := htmlToPlainText(htmlContent)
+	return []byte(fmt.Sprintf("To: %s\r\n"+
+		"From: %s <%s>\r\n"+
+		"Subject: %s\r\n"+
+		"Date: %s\r\n"+
+		"Message-ID: %s\r\n"+
+		"MIME-Version: 1.0\r\n"+
+		"%s"+
+		"Content-Type: multipart/alternative; boundary=\"%s\"\r\n\r\n"+
+		"--%s\r\n"+
+		"Content-Type: text/plain; charset=UTF-8\r\n"+
+		"Content-Transfer-Encoding: 8bit\r\n\r\n"+
+		"%s\r\n\r\n"+
+		"--%s\r\n"+
+		"Content-Type: text/html; charset=UTF-8\r\n"+
+		"Content-Transfer-Encoding: 8bit\r\n\r\n"+
+		"%s\r\n\r\n"+
+		"--%s--\r\n",
+		receiver, displayName, smtpFrom, encodedSubject, date, messageID, extraHeaders,
+		boundary, boundary, plain, boundary, htmlContent, boundary))
 }
 
 // EmailAttachment represents an email attachment
@@ -182,6 +245,7 @@ func sendEmailViaResend(subject string, receiver string, content string, attachm
 		To:      recipients,
 		Subject: subject,
 		Html:    content,
+		Text:    htmlToPlainText(content),
 	}
 
 	// Add attachments if any
@@ -246,19 +310,7 @@ func sendEmailViaSMTP(subject string, receiver string, content string, headers m
 		return fmt.Errorf("email service not configured (Resend or SMTP)")
 	}
 	encodedSubject := fmt.Sprintf("=?UTF-8?B?%s?=", base64.StdEncoding.EncodeToString([]byte(subject)))
-	extraHeaders := ""
-	for _, name := range slices.Sorted(maps.Keys(headers)) {
-		value := strings.NewReplacer("\r", "", "\n", "").Replace(headers[name])
-		extraHeaders += name + ": " + value + "\r\n"
-	}
-	mail := []byte(fmt.Sprintf("To: %s\r\n"+
-		"From: %s <%s>\r\n"+
-		"Subject: %s\r\n"+
-		"Date: %s\r\n"+
-		"Message-ID: %s\r\n"+
-		"%s"+
-		"Content-Type: text/html; charset=UTF-8\r\n\r\n%s\r\n",
-		receiver, displayName, smtpFrom, encodedSubject, time.Now().Format(time.RFC1123Z), id, extraHeaders, content))
+	mail := buildSMTPMessage(receiver, displayName, smtpFrom, encodedSubject, time.Now().Format(time.RFC1123Z), id, headers, content)
 	auth := smtp.PlainAuth("", smtpAccount, smtpToken, smtpServer)
 	addr := fmt.Sprintf("%s:%d", smtpServer, smtpPort)
 	to := strings.Split(receiver, ";")
