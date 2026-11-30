@@ -160,6 +160,9 @@ func TestSubmitVideoJobStartsOpenAICompatibleProviderJob(t *testing.T) {
 			*jobs[0].ChannelID != 6301 {
 			t.Fatalf("provider called before durable submission state: %+v", jobs)
 		}
+		if got := request.Header.Get("Idempotency-Key"); got == "" || got != jobs[0].PublicID {
+			t.Errorf("upstream idempotency key = %q, want %q", got, jobs[0].PublicID)
+		}
 		var pendingSnapshot map[string]any
 		if err := common.Unmarshal(jobs[0].RequestSnapshot, &pendingSnapshot); err != nil {
 			t.Fatalf("decode pending provider snapshot: %v", err)
@@ -187,6 +190,7 @@ func TestSubmitVideoJobStartsOpenAICompatibleProviderJob(t *testing.T) {
 	if err := model.CoreDB().Model(&model.Channel{}).Where("id = ?", 6301).Updates(map[string]any{
 		"base_url":       baseURL,
 		"param_override": `{"seconds":7,"quality":"hd"}`,
+		"settings":       `{"video_gateway_idempotency":true}`,
 	}).Error; err != nil {
 		t.Fatalf("update video provider base url: %v", err)
 	}

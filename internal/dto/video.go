@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -172,6 +173,8 @@ func NormalizeVideoResolution(raw string) string {
 		return ""
 	case "480p", "sd":
 		return "480p"
+	case "540p", "768p":
+		return value
 	case "720p", "hd":
 		return "720p"
 	case "1080p", "fhd", "full_hd":
@@ -333,24 +336,30 @@ func (f VideoFacts) Public() *MediaJobUsage {
 	}
 }
 
+type VideoCanvasPreset struct {
+	Resolution  string `json:"resolution"`
+	AspectRatio string `json:"aspect_ratio"`
+}
+
 // VideoCapabilities is one model's row of what it can take: the same data
 // drives request validation, the catalog's parameter table, client option
 // pickers and price estimates. Every list is optional; an empty list means
 // "no restriction known", never "nothing allowed".
 type VideoCapabilities struct {
-	Durations         []int    `json:"durations,omitempty"`
-	MinSeconds        int      `json:"min_seconds,omitempty"`
-	MaxSeconds        int      `json:"max_seconds,omitempty"`
-	Resolutions       []string `json:"resolutions,omitempty"`
-	Ratios            []string `json:"ratios,omitempty"`
-	Inputs            []string `json:"inputs,omitempty"`
-	MaxReferences     int      `json:"max_references,omitempty"`
-	Audio             *bool    `json:"audio,omitempty"`
-	Passthrough       []string `json:"passthrough,omitempty"`
-	DefaultSeconds    int      `json:"default_seconds,omitempty"`
-	DefaultResolution string   `json:"default_resolution,omitempty"`
-	DefaultRatio      string   `json:"default_ratio,omitempty"`
-	FPS               int      `json:"fps,omitempty"`
+	Durations         []int                        `json:"durations,omitempty"`
+	MinSeconds        int                          `json:"min_seconds,omitempty"`
+	MaxSeconds        int                          `json:"max_seconds,omitempty"`
+	Resolutions       []string                     `json:"resolutions,omitempty"`
+	Ratios            []string                     `json:"ratios,omitempty"`
+	CanvasPresets     map[string]VideoCanvasPreset `json:"canvas_presets,omitempty"`
+	Inputs            []string                     `json:"inputs,omitempty"`
+	MaxReferences     int                          `json:"max_references,omitempty"`
+	Audio             *bool                        `json:"audio,omitempty"`
+	Passthrough       []string                     `json:"passthrough,omitempty"`
+	DefaultSeconds    int                          `json:"default_seconds,omitempty"`
+	DefaultResolution string                       `json:"default_resolution,omitempty"`
+	DefaultRatio      string                       `json:"default_ratio,omitempty"`
+	FPS               int                          `json:"fps,omitempty"`
 	// MaxReferenceVideoSeconds is the longest total reference video the model
 	// accepts; a submission with reference video holds for that much input.
 	MaxReferenceVideoSeconds int `json:"max_reference_video_seconds,omitempty"`
@@ -361,9 +370,25 @@ type VideoCapabilities struct {
 // estimate read them.
 func (c *VideoCapabilities) IsEmpty() bool {
 	return c == nil || (len(c.Durations) == 0 && c.MinSeconds == 0 && c.MaxSeconds == 0 &&
-		len(c.Resolutions) == 0 && len(c.Ratios) == 0 && len(c.Inputs) == 0 &&
+		len(c.Resolutions) == 0 && len(c.Ratios) == 0 && len(c.CanvasPresets) == 0 && len(c.Inputs) == 0 &&
 		c.MaxReferences == 0 && c.Audio == nil && len(c.Passthrough) == 0 &&
 		c.DefaultSeconds == 0 && c.DefaultResolution == "" && c.DefaultRatio == "" && c.FPS == 0)
+}
+
+// ResolveCanvas maps a configured pixel size to the intended tier and nominal
+// ratio. Aligned canvases can have different pixel ratios and short edges.
+func (c *VideoCapabilities) ResolveCanvas(size string) (VideoCanvasPreset, bool) {
+	if c == nil || len(c.CanvasPresets) == 0 {
+		return VideoCanvasPreset{}, false
+	}
+	w, h, ok := parseVideoSize(strings.TrimSpace(size))
+	if !ok {
+		return VideoCanvasPreset{}, false
+	}
+	preset, ok := c.CanvasPresets[fmt.Sprintf("%dx%d", w, h)]
+	preset.Resolution = NormalizeVideoResolution(preset.Resolution)
+	preset.AspectRatio = NormalizeVideoRatio(preset.AspectRatio)
+	return preset, ok && preset.Resolution != "" && preset.AspectRatio != ""
 }
 
 // ValidateInputs checks the request's own vocabulary, whatever the model:
@@ -427,6 +452,27 @@ func (c *VideoCapabilities) Validate(req *VideoRequest) *VideoCapabilityError {
 			return &VideoCapabilityError{Field: "seconds", Value: strconv.Itoa(req.Seconds), Allowed: []string{fmt.Sprintf("%d-%d", c.MinSeconds, c.MaxSeconds)}}
 		}
 	}
+	if len(c.CanvasPresets) > 0 && strings.TrimSpace(req.Resolution) != "" && strings.TrimSpace(req.Quality) != "" &&
+		NormalizeVideoResolution(req.Resolution) != NormalizeVideoResolution(req.Quality) {
+		return &VideoCapabilityError{Field: "quality", Value: req.Quality, Allowed: []string{req.Resolution}}
+	}
+	resolution, ratio := req.EffectiveResolution(), req.EffectiveRatio()
+	if preset, ok := c.ResolveCanvas(req.Size); ok {
+		for _, value := range []struct{ field, raw, normalized, want string }{
+			{"resolution", req.Resolution, NormalizeVideoResolution(req.Resolution), preset.Resolution},
+			{"quality", req.Quality, NormalizeVideoResolution(req.Quality), preset.Resolution},
+			{"aspect_ratio", req.AspectRatio, NormalizeVideoRatio(req.AspectRatio), preset.AspectRatio},
+		} {
+			if strings.TrimSpace(value.raw) != "" && value.normalized != value.want {
+				return &VideoCapabilityError{Field: value.field, Value: value.raw, Allowed: []string{value.want}}
+			}
+		}
+		resolution, ratio = preset.Resolution, preset.AspectRatio
+	} else if len(c.CanvasPresets) > 0 && strings.TrimSpace(req.Size) != "" {
+		if _, _, pixels := parseVideoSize(strings.TrimSpace(req.Size)); pixels || NormalizeVideoRatio(req.Size) == "" {
+			return &VideoCapabilityError{Field: "size", Value: req.Size}
+		}
+	}
 	if len(c.Resolutions) > 0 {
 		// An explicit resolution the gateway cannot read is refused rather
 		// than dropped: the provider would pick its default while the quote
@@ -434,11 +480,13 @@ func (c *VideoCapabilities) Validate(req *VideoRequest) *VideoCapabilityError {
 		if raw := strings.TrimSpace(req.Resolution); raw != "" && NormalizeVideoResolution(raw) == "" {
 			return &VideoCapabilityError{Field: "resolution", Value: raw, Allowed: c.Resolutions}
 		}
-		if resolution := req.EffectiveResolution(); resolution != "" && !containsFold(c.Resolutions, resolution) {
+		if resolution != "" && !containsFold(c.Resolutions, resolution) {
 			return &VideoCapabilityError{Field: "resolution", Value: resolution, Allowed: c.Resolutions}
 		}
 	}
-	if ratio := req.EffectiveRatio(); ratio != "" && len(c.Ratios) > 0 && !containsFold(c.Ratios, ratio) {
+	if ratio != "" && len(c.Ratios) > 0 && !slices.ContainsFunc(c.Ratios, func(allowed string) bool {
+		return NormalizeVideoRatio(allowed) == ratio
+	}) {
 		return &VideoCapabilityError{Field: "aspect_ratio", Value: ratio, Allowed: c.Ratios}
 	}
 	if len(c.Inputs) > 0 {
