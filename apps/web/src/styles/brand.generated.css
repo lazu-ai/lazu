@@ -6,19 +6,19 @@
  */
 
 /* source: brand/tokens/colors.css */
-/* Lazu canonical color tokens — G1 (Console, public web, sign-in).
-   LOCKED 2026-10-06. Default theme = LIGHT.
-   Flat neutral ground, white sheets, one hairline. Primary action = ink.
-   Evidence = teal, the structural colour: links, current nav, focus, the
-   chart's measure. Vermilion is never a token — it is set on two pieces of
-   home-page type only. Semantic chroma remains state-only. */
+/* Lazu canonical color tokens — G2 · Warm Graphite & Porcelain (暖石墨白瓷).
+   LOCKED 2026-11-30. Default theme = LIGHT; 1:1 isomorphic dark = pure obsidian (#000000).
+   Zero brand hue: no emerald-teal wash, no vermilion dot in chrome, no blue info tags,
+   no pink alert fills (#FEF2F2/#FECACA). Semantic chroma is strictly state-only
+   (G1 white card + crisp dot, G3 zero-box table text, D2 solid obsidian hard-stop). */
 :root {
   color-scheme: light;
 
-  /* ground: one flat neutral grey, no ambient light, no grid */
-  --lazu-page: #f5f5f6;
-  --lazu-page-top: #f5f5f6;
-  --lazu-page-bottom: #f5f5f6;
+  /* ground: warm porcelain canvas (#FAFAF8), pure white cards (#FFFFFF),
+     warm plaster secondary/sidebar (#F3F2EE), warm stone selection (#ECEBE5) */
+  --lazu-page: #fafaf8;
+  --lazu-page-top: #fafaf8;
+  --lazu-page-bottom: #fafaf8;
   --lazu-ambient-cool: transparent;
   --lazu-ambient-warm: transparent;
   --lazu-grid-line: transparent;
@@ -26,83 +26,105 @@
 
   --lazu-surface: #ffffff;
   --lazu-surface-solid: #ffffff;
-  --lazu-surface-muted: rgb(20 22 28 / 4%);
-  /* raised = a second sheet (panels, popovers). */
+  --lazu-surface-muted: #f3f2ee;
+  /* raised = dialogs, popovers, and elevated sheets. */
   --lazu-surface-raised: #ffffff;
-  /* selected = the neutral tint used for active nav and chips; never a panel. */
-  --lazu-surface-selected: rgb(20 22 28 / 6%);
-  /* The sidebar sits on the page's own ground, divided by one hairline. */
-  --lazu-sidebar: #f5f5f6;
-  --lazu-border: rgb(20 22 28 / 10%);
-  --lazu-border-strong: rgb(20 22 28 / 18%);
+  /* selected = warm stone neutral fill for active nav, selected rows, and highlight rows. */
+  --lazu-surface-selected: #ecebe5;
+  /* Console sidebar uses warm plaster separated by a single warm hairline. */
+  --lazu-sidebar: #f3f2ee;
+  --lazu-border: #e7e5e0;
+  --lazu-border-strong: #d6d3cb;
+  --lazu-focus: #20201d;
 
-  --lazu-ink: #1c1d21;
-  --lazu-text-muted: #6b6e76;
-  --lazu-text-faint: #696d75;
+  /* 4-tier light ink ramp */
+  --lazu-ink: #20201d;
+  --lazu-ink-body: #44403c;
+  --lazu-text-muted: #6b665f;
+  --lazu-text-faint: #8c867e;
+  --lazu-link-underline: #c9c6be;
 
-  /* primary action = ink on paper */
-  --lazu-action: #202329;
-  --lazu-action-hover: #2c3038;
-  /* soft = the accent wash behind focus rings and picked chips; it follows
-     the teal of --ui-accent, not the ink of the button. */
-  --lazu-action-soft: rgb(31 111 107 / 14%);
-  --lazu-on-action: #f2f3f5;
+  /* Hero & architectural photography 4-tier warm grey overlay scale */
+  --lazu-hero-ink-1: #f8f8f6;
+  --lazu-hero-ink-2: #e7e5e0;
+  --lazu-hero-ink-3: #d6d3cb;
+  --lazu-hero-ink-4: #c9c6be;
+  --lazu-hero-eyebrow: #a8a29e;
+  --lazu-hero-sub: #9c978f;
 
-  /* evidence = teal, the structural colour: links, current nav, focus,
-     selected controls, the chart's measure */
-  --lazu-evidence: #1f6f6b;
-  --lazu-evidence-strong: #175855;
-  --lazu-evidence-soft: rgb(31 111 107 / 11%);
+  /* primary action & structural interactive accent = warm graphite ink (zero hue) */
+  --lazu-action: #20201d;
+  --lazu-action-hover: #141412;
+  --lazu-action-soft: rgb(32 32 29 / 10%);
+  --lazu-on-action: #f8f8f6;
+
+  /* Structural accent aliases kept for backwards compatibility; mapped to zero-hue ink. */
+  --lazu-evidence: #20201d;
+  --lazu-evidence-strong: #141412;
+  --lazu-evidence-soft: rgb(32 32 29 / 8%);
 
   --lazu-on-success: #ffffff;
   --lazu-on-danger: #ffffff;
-  --lazu-overlay-scrim: rgb(20 22 28 / 35%);
-  --lazu-control-knob: #fdfdfc;
-  --lazu-shadow-panel: 0 1px 2px rgb(50 56 70 / 6%);
-  --lazu-code-bg: #20242c;
-  --lazu-docs-code-string: #236846;
-  --lazu-docs-code-keyword: #365c96;
-  --lazu-code-text: #e6e8ec;
-  --lazu-code-muted: #878c96;
-  --lazu-code-border: rgb(255 255 255 / 8%);
-  --lazu-code-surface: rgb(255 255 255 / 7%);
-  --lazu-code-surface-selected: rgb(255 255 255 / 10%);
-  --lazu-code-surface-hover: rgb(255 255 255 / 14%);
-  --lazu-code-keyword: #9fb6f7;
-  --lazu-code-string: #e8c890;
-  --lazu-code-flag: #7ed3a7;
-  --lazu-code-strong: #ffffff;
+  --lazu-overlay-scrim: rgb(11 11 10 / 42%);
+  --lazu-control-knob: #fafaf8;
+  --lazu-shadow-panel: 0 1px 2px rgb(32 32 29 / 4%);
 
-  /* Console charts: teal for the measure, grey for its companion line, a
-     pale neutral for volume. Only failure is red. */
-  --lazu-chart-1: #1f6f6b;
-  --lazu-chart-2: #8b9099;
-  --lazu-chart-3: #dcdcd7;
+  /* Warm obsidian code blocks & protocol workbenches */
+  --lazu-code-bg: #0b0b0a;
+  --lazu-workbench-bg: #111110;
+  --lazu-docs-code-string: #15803d;
+  --lazu-docs-code-keyword: #44403c;
+  --lazu-code-text: #e7e5e0;
+  --lazu-code-muted: #9c978f;
+  --lazu-code-border: rgb(248 248 246 / 10%);
+  --lazu-code-surface: rgb(248 248 246 / 6%);
+  --lazu-code-surface-selected: rgb(248 248 246 / 11%);
+  --lazu-code-surface-hover: rgb(248 248 246 / 15%);
+  --lazu-code-keyword: #d6d3cb;
+  --lazu-code-string: #e8d5b5;
+  --lazu-code-flag: #a8c9b4;
+  --lazu-code-strong: #f8f8f6;
 
-  --lazu-success: #3f7957;
-  --lazu-success-soft: rgb(68 155 110 / 16%);
-  --lazu-warning: #b3821b;
-  --lazu-warning-soft: rgb(179 130 27 / 14%);
-  --lazu-warning-strong: #8f6813;
-  --lazu-danger: #b8443a;
-  --lazu-danger-soft: rgb(184 68 58 / 12%);
-  /* info is its own state color, never the chart blue: charts may be
-     recolored without silently restyling every neutral notice. */
-  --lazu-info: #4c78a0;
-  --lazu-info-soft: rgb(76 120 160 / 12%);
-  /* G1 notices sit on the page as a white sheet with an ink edge. */
-  --lazu-notice-edge: #1c1d21;
+  /* Pure warm graphite monochrome charts: default bar, peak bar, companion dashed, faint volume.
+     Only genuine anomalies/failures use --lazu-danger. */
+  --lazu-chart-1: #78716c;
+  --lazu-chart-peak: #20201d;
+  --lazu-chart-2: #9c978f;
+  --lazu-chart-3: #d6d3cb;
 
-  /* Feedback · toast reads as the ink/paper reversal of the primary button.
-     Semantic chroma survives on the inverted ground as a lifted icon only. */
-  --lazu-toast-bg: #202329;
-  --lazu-toast-fg: #fbfaf7;
-  --lazu-toast-fg-muted: rgb(251 250 247 / 62%);
-  --lazu-toast-control: rgb(255 255 255 / 12%);
-  --lazu-toast-danger: #f2978f;
-  --lazu-toast-warning: #e8c069;
-  --lazu-toast-success: #8fd8b0;
-  --lazu-toast-info: #a8c2e0;
+  /* Status semantics · G1 (white card + crisp dot) & G3 (zero-box table text) */
+  --lazu-success: #15803d;
+  --lazu-ok-dot: #16a34a;
+  --lazu-success-soft: rgb(21 128 61 / 10%);
+  --lazu-warning: #b45309;
+  --lazu-warn-dot: #d97706;
+  --lazu-warning-soft: rgb(180 83 9 / 10%);
+  --lazu-warning-strong: #92400e;
+  --lazu-danger: #dc2626;
+  --lazu-danger-soft: rgb(220 38 38 / 10%);
+
+  /* D2 high-severity danger / 402 hard-stop alert (solid obsidian inversion, never pink) */
+  --lazu-danger-hard-bg: #20201d;
+  --lazu-danger-hard-fg: #f8f8f6;
+  --lazu-danger-hard-border: #20201d;
+  --lazu-danger-hard-mark: #ef4444;
+  --lazu-danger-hard-tag: #f87171;
+
+  /* Neutral info (zero blue/indigo) */
+  --lazu-info: #20201d;
+  --lazu-info-soft: #f3f2ee;
+  /* Regular notices sit on white surface with a crisp ink edge. */
+  --lazu-notice-edge: #20201d;
+
+  /* Feedback · toast reads as the graphite ink / porcelain reversal. */
+  --lazu-toast-bg: #20201d;
+  --lazu-toast-fg: #f8f8f6;
+  --lazu-toast-fg-muted: rgb(248 248 246 / 64%);
+  --lazu-toast-control: rgb(248 248 246 / 12%);
+  --lazu-toast-danger: #f87171;
+  --lazu-toast-warning: #fbbf24;
+  --lazu-toast-success: #4ade80;
+  --lazu-toast-info: #d6d3cb;
 
   --ui-bg: var(--lazu-page);
   --ui-surface: var(--lazu-surface);
@@ -122,109 +144,138 @@ html.dark,
 body[theme-mode="dark"] {
   color-scheme: dark;
 
-  /* G1 dark · B 中性近黑 (2026-10-07): a near-black neutral ground, sheets
-     one step up, hairlines in white alpha. The sidebar shares the ground. */
-  --lazu-page: #0f0f11;
-  --lazu-page-top: #0f0f11;
-  --lazu-page-bottom: #0f0f11;
+  /* 1:1 isomorphic pure-black darkroom (#000000), warm obsidian cards (#0D0D0C),
+     warm off-white ink (#F8F8F6), and soft white-alpha hairlines. */
+  --lazu-page: #000000;
+  --lazu-page-top: #000000;
+  --lazu-page-bottom: #000000;
   --lazu-ambient-cool: transparent;
   --lazu-ambient-warm: transparent;
   --lazu-grid-line: transparent;
   --lazu-grid-opacity: 0;
 
-  --lazu-surface: #18181b;
-  --lazu-surface-solid: #18181b;
-  --lazu-surface-muted: rgb(255 255 255 / 4%);
-  /* raised = dialogs and popovers, one more step up so they read as lifted */
-  --lazu-surface-raised: #1d1d21;
-  --lazu-surface-selected: rgb(255 255 255 / 7%);
-  --lazu-sidebar: #0f0f11;
-  --lazu-border: rgb(255 255 255 / 8%);
-  --lazu-border-strong: rgb(255 255 255 / 14%);
+  --lazu-surface: #0d0d0c;
+  --lazu-surface-solid: #0d0d0c;
+  --lazu-surface-muted: #141412;
+  /* raised = dialogs and popovers, one step above card surface */
+  --lazu-surface-raised: #161614;
+  --lazu-surface-selected: #1c1c19;
+  --lazu-sidebar: #090908;
+  --lazu-border: rgb(248 248 246 / 10%);
+  --lazu-border-strong: rgb(248 248 246 / 22%);
+  --lazu-focus: #f8f8f6;
 
-  --lazu-ink: #ececee;
-  --lazu-text-muted: #9b9da4;
-  --lazu-text-faint: #85878e;
+  --lazu-ink: #f8f8f6;
+  --lazu-ink-body: #d6d3cb;
+  --lazu-text-muted: #a8a29e;
+  --lazu-text-faint: #78716c;
+  --lazu-link-underline: rgb(248 248 246 / 34%);
 
-  --lazu-action: #ececee;
+  --lazu-action: #f8f8f6;
   --lazu-action-hover: #ffffff;
-  --lazu-action-soft: rgb(79 179 173 / 16%);
-  --lazu-on-action: #111113;
+  --lazu-action-soft: rgb(248 248 246 / 14%);
+  --lazu-on-action: #0b0b0a;
 
-  /* teal lifted for contrast on the near-black ground */
-  --lazu-evidence: #4fb3ad;
-  --lazu-evidence-strong: #7ccbc5;
-  --lazu-evidence-soft: rgb(79 179 173 / 13%);
+  --lazu-evidence: #f8f8f6;
+  --lazu-evidence-strong: #ffffff;
+  --lazu-evidence-soft: rgb(248 248 246 / 10%);
 
-  --lazu-on-success: #101a14;
-  --lazu-on-danger: #21100f;
-  --lazu-overlay-scrim: rgb(0 0 0 / 54%);
-  --lazu-control-knob: #ececee;
-  /* Sheets separate by tone and hairline, not by shadow. */
+  --lazu-on-success: #0b0b0a;
+  --lazu-on-danger: #0b0b0a;
+  --lazu-overlay-scrim: rgb(0 0 0 / 64%);
+  --lazu-control-knob: #0b0b0a;
+  /* Dark sheets separate by tone and hairline, never by shadow. */
   --lazu-shadow-panel: none;
-  --lazu-code-bg: #0b0b0d;
+  --lazu-code-bg: #0b0b0a;
+  --lazu-workbench-bg: #111110;
   --lazu-docs-code-string: #86efac;
-  --lazu-docs-code-keyword: #7dd3fc;
-  --lazu-code-text: #d8dade;
-  --lazu-code-muted: #767b84;
+  --lazu-docs-code-keyword: #d6d3cb;
+  --lazu-code-text: #e7e5e0;
+  --lazu-code-muted: #9c978f;
 
-  --lazu-chart-1: #4fb3ad;
-  --lazu-chart-2: #6b6e76;
-  --lazu-chart-3: #2a2b30;
+  --lazu-chart-1: #8c867e;
+  --lazu-chart-peak: #f8f8f6;
+  --lazu-chart-2: #6b665f;
+  --lazu-chart-3: #2a2926;
 
-  --lazu-success: #7ed3a7;
-  --lazu-success-soft: rgb(105 205 155 / 15%);
-  --lazu-warning: #d8a53c;
-  --lazu-warning-soft: rgb(216 165 60 / 14%);
-  --lazu-warning-strong: #d8a53c;
-  --lazu-danger: #f06f62;
-  --lazu-danger-soft: rgb(240 111 98 / 14%);
-  --lazu-info: #7ea0be;
-  --lazu-info-soft: rgb(126 160 190 / 14%);
-  /* An ink (white) edge would read as a frame; dark notices keep a
-     stronger hairline instead. */
-  --lazu-notice-edge: rgb(255 255 255 / 14%);
+  --lazu-success: #4ade80;
+  --lazu-ok-dot: #4ade80;
+  --lazu-success-soft: rgb(74 222 128 / 14%);
+  --lazu-warning: #fbbf24;
+  --lazu-warn-dot: #fbbf24;
+  --lazu-warning-soft: rgb(251 191 36 / 14%);
+  --lazu-warning-strong: #fbbf24;
+  --lazu-danger: #f87171;
+  --lazu-danger-soft: rgb(248 113 113 / 14%);
 
-  /* Dark reverses the reversal: toast becomes the paper sheet, so semantic
-     chroma drops back to the light-theme values to stay legible on paper. */
-  --lazu-toast-bg: #f1f1f2;
-  --lazu-toast-fg: #1d1d1f;
-  --lazu-toast-fg-muted: rgb(29 29 31 / 62%);
-  --lazu-toast-control: rgb(0 0 0 / 8%);
-  --lazu-toast-danger: #b8443a;
-  --lazu-toast-warning: #b3821b;
-  --lazu-toast-success: #3f7957;
-  --lazu-toast-info: #4c78a0;
-  --lazu-shadow-toast: 0 12px 32px rgb(0 0 0 / 45%), 0 2px 6px rgb(0 0 0 / 30%);
+  /* D2 hard-stop alert in dark mode: elevated graphite fill + crisp 38% white border */
+  --lazu-danger-hard-bg: #1c1c19;
+  --lazu-danger-hard-fg: #f8f8f6;
+  --lazu-danger-hard-border: rgb(248 248 246 / 38%);
+  --lazu-danger-hard-mark: #ef4444;
+  --lazu-danger-hard-tag: #f87171;
+
+  --lazu-info: #f8f8f6;
+  --lazu-info-soft: #1c1c19;
+  --lazu-notice-edge: rgb(248 248 246 / 24%);
+
+  /* Dark reverses the reversal: toast becomes warm porcelain sheet. */
+  --lazu-toast-bg: #f8f8f6;
+  --lazu-toast-fg: #0b0b0a;
+  --lazu-toast-fg-muted: rgb(11 11 10 / 64%);
+  --lazu-toast-control: rgb(11 11 10 / 8%);
+  --lazu-toast-danger: #dc2626;
+  --lazu-toast-warning: #b45309;
+  --lazu-toast-success: #15803d;
+  --lazu-toast-info: #44403c;
+  --lazu-shadow-toast: 0 12px 32px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 32%);
 }
 
 /* source: brand/tokens/data-viz.css */
-/* Kumo Native data grammar.
-   Teal (evidence) = current primary evidence; blue = secondary evidence.
-   Categories identify models/providers and never communicate health. */
+/* Lazu Warm Graphite Monochrome data grammar (LOCKED 2026-11-30).
+   100% monochrome warm graphite ramp for all charts:
+   - Single-series default: --lazu-chart-1 + --lazu-chart-peak linked to Top Models list.
+   - Multi-model stacked (max 5 steps + 2px gap + hover/click isolation):
+     series-1..4 + diagonal hatch for "Other".
+   - Dual-line: solid --lazu-chart-series-1 vs dashed --lazu-chart-1; red anomaly dot ONLY on errors.
+   Legacy --lazu-data-* tokens are mapped onto the warm graphite ramp so no chart renders rainbow hues. */
 :root {
-  --lazu-data-orange: #f27828;
-  --lazu-data-blue: #4c78a0;
-  --lazu-data-teal: #4f807b;
-  --lazu-data-plum: #795f91;
-  --lazu-data-clay: #a46852;
-  --lazu-data-olive: #777a58;
-  --lazu-data-steel: #717b83;
-  --lazu-data-grid: #e4e4e7;
-  --lazu-data-area: rgb(31 111 107 / 11%);
+  --lazu-chart-series-1: #20201d;
+  --lazu-chart-series-2: #57534e;
+  --lazu-chart-series-3: #9c978f;
+  --lazu-chart-series-4: #d6d3cb;
+  --lazu-chart-anomaly: #dc2626;
+
+  /* Compatibility aliases mapped to warm graphite monochrome steps */
+  --lazu-data-orange: var(--lazu-chart-series-1);
+  --lazu-data-blue: var(--lazu-chart-series-2);
+  --lazu-data-teal: var(--lazu-chart-series-1);
+  --lazu-data-plum: var(--lazu-chart-series-3);
+  --lazu-data-clay: var(--lazu-chart-series-2);
+  --lazu-data-olive: var(--lazu-chart-series-3);
+  --lazu-data-steel: var(--lazu-chart-series-4);
+  --lazu-data-grid: #e7e5e0;
+  --lazu-data-area: rgb(32 32 29 / 8%);
 }
 
 [data-theme="dark"],
+html.dark,
 body[theme-mode="dark"] {
-  --lazu-data-orange: #ff8a45;
-  --lazu-data-blue: #7ea0be;
-  --lazu-data-teal: #75a69f;
-  --lazu-data-plum: #a88eb8;
-  --lazu-data-clay: #c08d77;
-  --lazu-data-olive: #9da274;
-  --lazu-data-steel: #a0a4a7;
-  --lazu-data-grid: #26272b;
-  --lazu-data-area: rgb(79 179 173 / 14%);
+  --lazu-chart-series-1: #f8f8f6;
+  --lazu-chart-series-2: #a8a29e;
+  --lazu-chart-series-3: #6b665f;
+  --lazu-chart-series-4: #3a3834;
+  --lazu-chart-anomaly: #f87171;
+
+  --lazu-data-orange: var(--lazu-chart-series-1);
+  --lazu-data-blue: var(--lazu-chart-series-2);
+  --lazu-data-teal: var(--lazu-chart-series-1);
+  --lazu-data-plum: var(--lazu-chart-series-3);
+  --lazu-data-clay: var(--lazu-chart-series-2);
+  --lazu-data-olive: var(--lazu-chart-series-3);
+  --lazu-data-steel: var(--lazu-chart-series-4);
+  --lazu-data-grid: #1f1f1c;
+  --lazu-data-area: rgb(248 248 246 / 10%);
 }
 
 /* source: brand/tokens/ui.css */
@@ -393,7 +444,7 @@ body[theme-mode="dark"] {
 }
 
 /* source: brand/tokens/public-web.css */
-/* Lazu public web tokens — G2 Architectural Blueprint. Typography locked 2026-11-29 (Geist 600 + zero-KB native CJK). */
+/* Lazu public web tokens — G2 · Warm Graphite & Porcelain (LOCKED 2026-11-30; Typography Geist 600 + zero-KB native CJK). */
 :root {
   /* 01–03 · typography */
   --lazu-web-font-display: var(--lazu-font-sans); /* @kind font */
@@ -444,12 +495,13 @@ body[theme-mode="dark"] {
   --lazu-web-auth-title-size: 32px;
   --lazu-web-auth-title-weight: 650; /* @kind other */
   --lazu-web-blueprint-size: 48px;
-  --lazu-web-blueprint-line: color-mix(in srgb, var(--lazu-ink) 6%, transparent); /* @kind color */
-  --lazu-web-photo-ground: #0b1220;
+  --lazu-web-blueprint-line: color-mix(
+    in srgb,
+    var(--lazu-ink) 6%,
+    transparent
+  ); /* @kind color */
+  --lazu-web-photo-ground: #0b0b0a;
 
-  /* The public landing runs on the canonical Yunmu tokens (BRAND.md § 02).
-     It used to carry its own colour layer here — warm-orange action on a tan
-     ground — which made the marketing site and the console two different
-     brands. That layer is gone; anything the landing still needs it aliases
-     from --lazu-* in pages/Home/lazu-landing.css. */
+  /* The public landing runs on the canonical Warm Graphite & Porcelain tokens
+     (BRAND.md § 3); anything the landing still needs aliases --lazu-* directly. */
 }

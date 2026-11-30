@@ -1,4 +1,4 @@
-/* Lazu public web tokens — G2 Architectural Blueprint. Typography locked 2026-11-29 (Geist 600 + zero-KB native CJK). */
+/* Lazu public web tokens — G2 · Warm Graphite & Porcelain (LOCKED 2026-11-30; Typography Geist 600 + zero-KB native CJK). */
 :root {
   /* 01–03 · typography */
   --lazu-web-font-display: var(--lazu-font-sans); /* @kind font */
@@ -49,12 +49,13 @@
   --lazu-web-auth-title-size: 32px;
   --lazu-web-auth-title-weight: 650; /* @kind other */
   --lazu-web-blueprint-size: 48px;
-  --lazu-web-blueprint-line: color-mix(in srgb, var(--lazu-ink) 6%, transparent); /* @kind color */
-  --lazu-web-photo-ground: #0b1220;
+  --lazu-web-blueprint-line: color-mix(
+    in srgb,
+    var(--lazu-ink) 6%,
+    transparent
+  ); /* @kind color */
+  --lazu-web-photo-ground: #0b0b0a;
 
-  /* The public landing runs on the canonical Yunmu tokens (BRAND.md § 02).
-     It used to carry its own colour layer here — warm-orange action on a tan
-     ground — which made the marketing site and the console two different
-     brands. That layer is gone; anything the landing still needs it aliases
-     from --lazu-* in pages/Home/lazu-landing.css. */
+  /* The public landing runs on the canonical Warm Graphite & Porcelain tokens
+     (BRAND.md § 3); anything the landing still needs aliases --lazu-* directly. */
 }

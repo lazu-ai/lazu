@@ -54,7 +54,7 @@ const publicAsset = (name: string) => {
 };
 
 // Brand is the only visual source. Vocs maps its required theme keys onto the
-// generated Kumo semantic tokens loaded from /brand.generated.css.
+// generated Warm Graphite & Porcelain tokens loaded from /brand.generated.css.
 const lightTokens = {
   background: "var(--lazu-page)",
   background2: "var(--lazu-surface)",
@@ -263,7 +263,7 @@ export default defineConfig({
   sidebar: createSidebars(),
   socials: [],
   theme: {
-    accentColor: { light: "#1f6f6b", dark: "#4fb3ad" },
+    accentColor: { light: "#20201d", dark: "#f8f8f6" },
     colorScheme: "system",
     variables: {
       color: colorTokens,

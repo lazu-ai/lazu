@@ -40,10 +40,9 @@
   --ui-text-faint: var(--lazu-text-faint);
   --ui-text-secondary: var(--lazu-text-muted);
   --ui-text-tertiary: var(--lazu-text-faint);
-  /* G1: the accent is the teal evidence colour — switches, checkboxes,
-     selected tabs, focus, progress, links. Buttons never read it: the
-     primary action is --lazu-action (ink). */
-  --ui-focus: var(--lazu-evidence);
+  /* Warm Graphite & Porcelain: zero brand hue — switches, checkboxes,
+     selected tabs, focus, progress and links use warm graphite ink. */
+  --ui-focus: var(--lazu-focus);
   --ui-focus-ring: 0 0 0 3px var(--lazu-action-soft);
   --ui-accent: var(--lazu-evidence);
   --ui-accent-hover: var(--lazu-evidence-strong);
@@ -100,19 +99,19 @@
   --app-success: var(--lazu-success);
   --app-warning: var(--lazu-warning);
   --app-error: var(--lazu-danger);
-  --app-info: var(--lazu-data-blue);
+  --app-info: var(--lazu-info);
   --app-focus-ring: 0 0 0 3px var(--lazu-action-soft);
   --app-row-hover: var(--lazu-surface-muted);
-  --app-row-active: var(--lazu-action-soft);
+  --app-row-active: var(--lazu-surface-selected);
 
-  --c-blue: var(--lazu-data-blue);
-  --c-green: var(--lazu-data-teal);
+  --c-blue: var(--lazu-chart-series-2);
+  --c-green: var(--lazu-chart-series-1);
   --c-amber: var(--lazu-warning);
-  --c-terra: var(--lazu-data-clay);
+  --c-terra: var(--lazu-chart-series-3);
   --bar-grad: linear-gradient(
     90deg,
-    var(--lazu-data-blue) 0%,
-    var(--lazu-data-teal) 100%
+    var(--lazu-chart-1) 0%,
+    var(--lazu-chart-peak) 100%
   );
   --grid-line: var(--lazu-data-grid);
   --lit-bloom-soft: color-mix(in srgb, var(--lazu-action) 7%, transparent);
