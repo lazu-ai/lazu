@@ -1,15 +1,11 @@
 import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
 import './auth.css';
-import { AuthExits } from './AuthExits';
-import BrandLogo from '../../brand/BrandLogo';
-import { useActualTheme } from '../../context/Theme';
+import { AuthFrame } from './AuthFrame';
 import ChromeControls from '../layout/headerbar/ChromeControls';
 import { Field, FieldMessage, Label } from '../ui/field';
 import { Input } from '../ui/input';
-import type { LucideIcon } from 'lucide-react';
 import type { ChangeEvent, ReactNode } from 'react';
 import type { UseFormRegisterReturn } from 'react-hook-form';
 
@@ -17,34 +13,26 @@ type AuthShellProps = {
   children: ReactNode;
 };
 
-/* How loudly the panel says what screen this is.
- *
- * `page` is the 29px heading every other auth route uses. `step` is the
- * smaller heading of a screen you arrived at from somewhere else — the code
- * screen already knows you pressed something to get there, so it does not
- * need to reintroduce the site. `hidden` keeps the heading for screen readers
- * only: on the door the wordmark names the site and the segmented control
- * names both ways in, so a 29px "Sign in to Lazu" above them is a caption on
- * a picture that already speaks. */
-type AuthHeading = 'page' | 'step' | 'hidden';
-
 type AuthPanelProps = {
-  children: ReactNode;
+  children?: ReactNode;
   description?: ReactNode;
+  /** A short mono line above the title; only the door carries one. */
+  eyebrow?: ReactNode;
   footer?: ReactNode;
-  heading?: AuthHeading;
   /** Changing this animates the panel body from its old height to its new one. */
   morphToken?: string;
   title: ReactNode;
 };
 
 type AuthTextFieldProps = {
-  /** Tertiary action rendered on the label row, e.g. "forgot password". */
+  /** Tertiary action, e.g. "forgot password": on the label row, or under the
+      field when the label is hidden. */
   aside?: ReactNode;
   autoComplete?: string;
   disabled?: boolean;
   error?: ReactNode;
-  icon?: LucideIcon;
+  /** Keep the label for assistive tech only; the placeholder names the field. */
+  hideLabel?: boolean;
   id: string;
   label: ReactNode;
   name?: string;
@@ -77,42 +65,15 @@ const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* Auth shell: the flat page ground, the chrome controls, and whatever the
- * route puts in the middle. The split layout with a provider orbit is gone —
- * the ring carried no information and was identical on sign-in and sign-up —
- * and so is the card that replaced it, which read as a pop-up dialog floating
- * over an animated ground. The wordmark now lives inside the column so the
- * loading skeleton can occupy the same place without anything moving. */
+/* Auth shell: the sign-in split (see AuthFrame) with the theme and language
+ * controls in its top row, and whatever the route puts in the form column. */
 export function AuthShell({ children }: AuthShellProps) {
   return (
-    <div className='auth-page-shell'>
-      <div className='auth-page-inner'>
-        <div className='auth-page-topbar'>
-          <ChromeControls className='auth-page-controls' />
-        </div>
-        <div className='auth-page-card-wrap'>{children}</div>
-      </div>
-    </div>
-  );
-}
-
-/* The mark that anchors the column. Kept separate from AuthPanel so the route
- * skeleton can render it in exactly the same spot. */
-function AuthMark() {
-  const actualTheme = useActualTheme();
-  return (
-    <div className='auth-column__mark'>
-      <Link to='/' aria-label='Lazu'>
-        {/* The horizontal lockup, not the bare tile: with the door's heading
-            gone this is the only thing on the screen that names the site. */}
-        <BrandLogo
-          variant='primary'
-          tone={actualTheme === 'dark' ? 'paper' : 'graphite'}
-          size='hero'
-          alt='Lazu'
-        />
-      </Link>
-    </div>
+    <AuthFrame
+      controls={<ChromeControls className='auth-page-controls' theme='icon' />}
+    >
+      {children}
+    </AuthFrame>
   );
 }
 
@@ -247,32 +208,26 @@ export function AuthReveal({
 export function AuthPanel({
   children,
   description,
+  eyebrow,
   footer,
-  heading = 'page',
   morphToken = 'static',
   title,
 }: AuthPanelProps) {
-  const hidden = heading === 'hidden';
   return (
     <section className='auth-column'>
-      <AuthMark />
       <AuthMorph token={morphToken}>
         <div className='auth-body'>
-          {hidden ? (
-            <h1 className='sr-only'>{title}</h1>
-          ) : (
-            <div className={`auth-heading auth-heading--${heading}`}>
-              <h1 className='auth-title'>{title}</h1>
-              {description ? (
-                <p className='auth-description'>{description}</p>
-              ) : null}
-            </div>
-          )}
+          <div className='auth-heading'>
+            {eyebrow ? <p className='auth-eyebrow'>{eyebrow}</p> : null}
+            <h1 className='auth-title'>{title}</h1>
+            {description ? (
+              <p className='auth-description'>{description}</p>
+            ) : null}
+          </div>
           {children}
           {footer ? <div className='auth-footer'>{footer}</div> : null}
         </div>
       </AuthMorph>
-      <AuthExits />
     </section>
   );
 }
@@ -282,7 +237,7 @@ export function AuthTextField({
   autoComplete,
   disabled,
   error,
-  icon: Icon,
+  hideLabel = false,
   id,
   label,
   name,
@@ -304,29 +259,26 @@ export function AuthTextField({
   }, [value]);
   const { t } = useTranslation();
   const effectiveType = isPassword && revealed ? 'text' : type;
-  const inputClassNames = [
-    Icon ? 'auth-field-input--with-icon' : null,
-    isPassword ? 'auth-field-input--with-trailing' : null,
-  ]
-    .filter(Boolean)
-    .join(' ');
 
   return (
     <Field>
-      <div className='auth-field-labelrow'>
-        <Label htmlFor={id}>{label}</Label>
-        {aside}
-      </div>
+      {hideLabel ? (
+        <Label className='sr-only' htmlFor={id}>
+          {label}
+        </Label>
+      ) : (
+        <div className='auth-field-labelrow'>
+          <Label htmlFor={id}>{label}</Label>
+          {aside}
+        </div>
+      )}
       <div className='auth-field-control'>
-        {Icon ? (
-          <Icon aria-hidden='true' className='auth-field-icon' size={15} />
-        ) : null}
         <Input
           id={id}
           name={name}
           aria-describedby={error ? `${id}-error` : undefined}
           autoComplete={autoComplete}
-          className={inputClassNames || undefined}
+          className={isPassword ? 'auth-field-input--with-trailing' : undefined}
           disabled={disabled}
           error={Boolean(error)}
           onChange={
@@ -364,6 +316,9 @@ export function AuthTextField({
       <FieldMessage error id={`${id}-error`}>
         {error}
       </FieldMessage>
+      {hideLabel && aside ? (
+        <div className='auth-field-after'>{aside}</div>
+      ) : null}
     </Field>
   );
 }

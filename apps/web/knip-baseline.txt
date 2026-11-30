@@ -1,6 +1,5 @@
 # knip findings when the check landed (lazu f66c07a99). May only shrink; never
 # add lines. See scripts/check_knip.py.
-duplicates src/components/auth/AuthExits.tsx AuthExits+default
 duplicates src/components/common/markdown/MarkdownRenderer.tsx MarkdownRenderer+default
 duplicates src/components/ui/toast.tsx notify+toast
 duplicates src/features/projects/access.ts canManageMember+canRemoveMember
@@ -9,7 +8,6 @@ duplicates src/pages/ChannelHealth/index.tsx ChannelHealthPage+default
 duplicates src/pages/Routes/index.tsx ModelCatalogPlaza+default
 duplicates src/pages/Token/token-usage-panel.tsx TokenUsagePanel+default
 exports src/components/announcements/whatsNewAutoOpen.ts WHATS_NEW_AUTO_OPEN_DAY_PREFIX
-exports src/components/auth/AuthExits.tsx default
 exports src/components/common/DocumentRenderer/legal-outline.ts plainHeadingText
 exports src/components/dashboard/time-picker-v3.tsx DEFAULT_PRESET_ID
 exports src/components/dashboard/time-picker-v3.tsx rangeToDates

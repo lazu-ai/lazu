@@ -6,7 +6,6 @@
  * second says where the link went, how long it lives, and offers a resend on
  * the same 60-second rhythm as the code screen. The server answers the same
  * way for every address, so this screen never claims the account exists. */
-import { Mail } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -91,14 +90,10 @@ const PasswordResetForm = () => {
 
   const renderEmailStep = () => (
     <AuthPanel
-      description={t('page.public.auth.resetDescription')}
       footer={
-        <>
-          {t('page.public.auth.rememberedPassword')}{' '}
-          <Link className='auth-link' to='/login'>
-            {t('page.public.auth.login')}
-          </Link>
-        </>
+        <Link className='auth-back' to='/login'>
+          {t('page.public.auth.backToLogin')}
+        </Link>
       }
       morphToken='email'
       title={t('page.public.auth.resetTitle')}
@@ -113,7 +108,6 @@ const PasswordResetForm = () => {
         <AuthTextField
           autoComplete='email'
           error={error}
-          icon={Mail}
           id='reset-email'
           label={t('page.public.auth.email')}
           name='email'
@@ -132,7 +126,11 @@ const PasswordResetForm = () => {
   const renderSentStep = () => (
     <AuthPanel
       description={sentDescription}
-      heading='step'
+      footer={
+        <Link className='auth-back' to='/login'>
+          {t('page.public.auth.backToLogin')}
+        </Link>
+      }
       morphToken='sent'
       title={t('page.public.auth.resetSentTitle')}
     >
@@ -163,27 +161,6 @@ const PasswordResetForm = () => {
             </span>
           ) : null}
         </button>
-
-        <p className='auth-meta__row auth-meta__row--quiet'>
-          <span>{t('page.public.auth.noEmailHint')}</span>
-          <span aria-hidden='true'>·</span>
-          <button
-            onClick={() => {
-              // "Another address" means another one: the field starts empty
-              // rather than holding the one that was just used.
-              setEmail('');
-              setStep('email');
-            }}
-            type='button'
-          >
-            {t('page.public.auth.useAnotherEmail')}
-          </button>
-          <span aria-hidden='true'>·</span>
-          <Link to='/login'>
-            {t('page.public.auth.rememberedPassword')}
-            {t('page.public.auth.login')}
-          </Link>
-        </p>
       </div>
     </AuthPanel>
   );

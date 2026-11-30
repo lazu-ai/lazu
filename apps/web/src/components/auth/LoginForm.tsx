@@ -23,7 +23,7 @@
  * what makes it hold up is a conspicuous link next to the control you press,
  * and the version and timestamp the server records on the account.
  */
-import { Lock, Mail, User, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -45,7 +45,7 @@ import DoorSkeleton, { endDoorEntry, useDoorReveal } from './DoorSkeleton';
 import GoogleOneTap from './GoogleOneTap';
 import { readStoredSessionHint, startLoginSessionProbe } from './loginSession';
 import OtpInput from './OtpInput';
-import { EMAIL_VALID_MINUTES, RESEND_SECONDS, canSendTo } from './resend';
+import { RESEND_SECONDS, canSendTo } from './resend';
 import SsoButton from './SsoButton';
 import TermsNotice from './TermsNotice';
 import useAuthStatus from './useAuthStatus';
@@ -470,10 +470,9 @@ const LoginForm = () => {
      its own. Splitting the translated string on a literal we already hold
      keeps the emphasis without pinning the word order of four languages. */
   const codeDescription = useMemo(() => {
-    const text = t('page.public.auth.codeDescription', {
-      email,
-      minutes: EMAIL_VALID_MINUTES,
-    });
+    const text = invite
+      ? t('page.public.auth.inviteCodeDescription', { email })
+      : t('page.public.auth.codeDescription', { email });
     const at = email ? text.indexOf(email) : -1;
     if (at < 0) return text;
     return (
@@ -483,7 +482,7 @@ const LoginForm = () => {
         {text.slice(at + email.length)}
       </>
     );
-  }, [email, t]);
+  }, [email, invite, t]);
 
   const handleProviderLogin = (providerID: string) => {
     const params = new URLSearchParams({ next: requestedDestination });
@@ -496,12 +495,7 @@ const LoginForm = () => {
 
   const renderDoor = () => (
     <AuthPanel
-      // No visible heading and no subtitle. The wordmark above already names
-      // the site, and the segmented control names both ways in — a 29px
-      // "Sign in to Lazu" plus a line explaining that a code arrives by email
-      // said nothing the controls underneath did not already say, and pushed
-      // the first thing you can press below the fold on short laptops.
-      heading='hidden'
+      eyebrow={t('page.public.auth.doorEyebrow')}
       // One token for both credentials: switching them must not remount the
       // panel (see AuthReveal). The morph still plays between door and code.
       morphToken='door'
@@ -554,7 +548,9 @@ const LoginForm = () => {
           <AuthTextField
             autoComplete={isPasswordMode ? 'username' : 'email'}
             error={errors.identifier}
-            icon={isPasswordMode ? User : Mail}
+            // The password door names its two fields by their placeholders;
+            // the code door keeps the one label it has.
+            hideLabel={isPasswordMode}
             id='auth-identifier'
             name={isPasswordMode ? 'username' : 'email'}
             label={t(
@@ -583,7 +579,7 @@ const LoginForm = () => {
               }
               autoComplete='current-password'
               error={errors.password}
-              icon={Lock}
+              hideLabel
               id='auth-password'
               key={activeCredential}
               label={t('page.public.auth.password')}
@@ -619,11 +615,13 @@ const LoginForm = () => {
   const renderCodeStep = () => (
     <AuthPanel
       description={codeDescription}
-      heading='step'
       morphToken='code'
-      title={t('page.public.auth.codeTitle')}
+      title={
+        invite
+          ? t('page.public.auth.inviteCodeTitle', { project: invite.project })
+          : t('page.public.auth.codeTitle')
+      }
     >
-      {inviteNote}
       <OtpInput
         disabled={verifying}
         length={CODE_LENGTH}
@@ -662,14 +660,7 @@ const LoginForm = () => {
           ) : null}
         </button>
 
-        {invite ? (
-          <p className='auth-meta__row auth-meta__row--quiet'>
-            {t('page.public.auth.inviteNewAccount')}
-          </p>
-        ) : null}
         <p className='auth-meta__row auth-meta__row--quiet'>
-          <span>{t('page.public.auth.noEmailHint')}</span>
-          <span aria-hidden='true'>·</span>
           {invite ? (
             /* The invitation fixes the address; another one is the
                invitation page's question, not this screen's. */
@@ -680,18 +671,20 @@ const LoginForm = () => {
               {t('page.public.auth.inviteBack')}
             </button>
           ) : (
-            <button onClick={backToDoor} type='button'>
-              {t('page.public.auth.useAnotherEmail')}
-            </button>
-          )}
-          {passwordLoginAvailable ? (
             <>
-              <span aria-hidden='true'>·</span>
-              <button onClick={fallBackToPassword} type='button'>
-                {t('page.public.auth.codeFallbackAction')}
+              <button onClick={backToDoor} type='button'>
+                {t('page.public.auth.useAnotherEmail')}
               </button>
+              {passwordLoginAvailable ? (
+                <>
+                  <span aria-hidden='true'>·</span>
+                  <button onClick={fallBackToPassword} type='button'>
+                    {t('page.public.auth.codeFallbackAction')}
+                  </button>
+                </>
+              ) : null}
             </>
-          ) : null}
+          )}
         </p>
       </div>
     </AuthPanel>

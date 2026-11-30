@@ -130,14 +130,6 @@
   background-size: 220% 100%;
 }
 
-/* The door lands centred in the viewport, so its outline does too. */
-.route-loading--door {
-  display: grid;
-  min-height: 100dvh;
-  padding: clamp(24px, 5vw, 64px) clamp(20px, 4vw, 44px);
-  place-items: center;
-}
-
 /* A document starts at the top; centring its outline would drop the real
    heading in from below. */
 .route-loading--content {
@@ -146,20 +138,171 @@
   padding: clamp(72px, 12vh, 132px) clamp(20px, 4vw, 44px) 0;
 }
 
+/* ── Sign-in split ──────────────────────────────────────────────────────
+   Drawn by AuthFrame for every auth route and by the /login route fallback,
+   so it lives here, in the eagerly-loaded sheet, and is on screen from the
+   first paint. Left: the white blueprint column with the wordmark, the
+   chrome controls and the form. Right: a photograph carrying two mono lines.
+   Below 900px the photograph goes and the column takes the width. */
+.auth-page-shell {
+  color: var(--lazu-ink);
+  min-height: 100dvh;
+}
+
+.auth-split {
+  display: grid;
+  grid-template-columns:
+    minmax(var(--lazu-web-auth-form-min), var(--lazu-web-auth-form-share))
+    minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.auth-split__form {
+  background-color: var(--lazu-surface);
+  background-image:
+    linear-gradient(var(--lazu-web-blueprint-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--lazu-web-blueprint-line) 1px, transparent 1px);
+  background-size: var(--lazu-web-blueprint-size) var(--lazu-web-blueprint-size);
+  border-right: 1px solid var(--lazu-border);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 36px 48px;
+  position: relative;
+}
+
+/* The + anchor in the corner of the blueprint (BRAND.md § 2). */
+.auth-split__cross {
+  height: 11px;
+  left: 20px;
+  position: absolute;
+  top: 20px;
+  width: 11px;
+}
+
+.auth-split__cross::before,
+.auth-split__cross::after {
+  background: var(--lazu-border-strong);
+  content: '';
+  position: absolute;
+}
+
+.auth-split__cross::before {
+  height: 11px;
+  left: 5px;
+  top: 0;
+  width: 1px;
+}
+
+.auth-split__cross::after {
+  height: 1px;
+  left: 0;
+  top: 5px;
+  width: 11px;
+}
+
+.auth-split__top {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  min-height: 34px;
+}
+
+.auth-split__mark {
+  display: inline-flex;
+}
+
+.auth-split__mark .brand-logo {
+  display: block;
+  height: 30px;
+  width: auto;
+}
+
+.auth-split__body {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  padding: 32px 0;
+}
+
+.auth-split__photo {
+  background: var(--lazu-web-photo-ground);
+  overflow: hidden;
+  position: relative;
+}
+
+.auth-split__img {
+  height: 100%;
+  inset: 0;
+  object-fit: cover;
+  position: absolute;
+  width: 100%;
+}
+
+.auth-split__sign,
+.auth-split__foot {
+  font-family: var(--lazu-font-mono);
+  left: 48px;
+  margin: 0;
+  position: absolute;
+  right: 48px;
+}
+
+.auth-split__sign {
+  color: rgb(255 255 255 / 88%);
+  display: flex;
+  flex-direction: column;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  top: 48px;
+}
+
+.auth-split__sign span {
+  color: rgb(255 255 255 / 50%);
+}
+
+.auth-split__foot {
+  bottom: 30px;
+  color: rgb(255 255 255 / 82%);
+  display: flex;
+  font-size: 11px;
+  justify-content: space-between;
+  letter-spacing: 0.08em;
+}
+
+.auth-split__foot span:last-child {
+  color: rgb(255 255 255 / 70%);
+  letter-spacing: normal;
+}
+
+@media (max-width: 899px) {
+  .auth-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-split__form {
+    border-right: 0;
+    padding: 20px clamp(20px, 6vw, 32px)
+      calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .auth-split__photo {
+    display: none;
+  }
+}
+
 /* The door outline: same column width, same gaps, same control heights as the
    form it precedes, so the swap to the real thing moves nothing. */
 .auth-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  width: min(352px, 100%);
+  gap: 12px;
+  width: min(var(--lazu-web-auth-form-max), 100%);
 }
 
-/* The outline draws on the Yunmu ground whether it is the route fallback or
-   the door waiting for its configuration, and the default skeleton surface is
-   nearly invisible there — so it carries the ground's own contrast with it
-   rather than inheriting it from `.route-loading`, which is only one of the
-   two places it appears. */
 .auth-skeleton .lazu-skeleton {
   background: linear-gradient(
     90deg,
@@ -168,47 +311,88 @@
     var(--lazu-surface-muted)
   );
   background-size: 220% 100%;
-  border-radius: var(--lazu-radius-control);
+  border-radius: var(--lazu-web-auth-radius);
 }
 
-.auth-skeleton__mark {
-  align-self: center;
-  /* Cleared like the real mark: the column's own 18px gap plus 14px. */
+/* The door's heading is drawn here rather than with the rest of the door, so
+   the outline can paint the same eyebrow and title and wrap them the same way
+   in every language. */
+.auth-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   margin-bottom: 14px;
+}
+
+/* A description sits 20px under the title and 18px above what follows. */
+.auth-heading:has(.auth-description) {
+  margin-bottom: 6px;
+}
+
+.auth-eyebrow {
+  color: var(--lazu-evidence);
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 1.55;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.auth-title {
+  color: var(--ui-text);
+  font-family: var(--lazu-font-sans);
+  font-size: var(--lazu-web-auth-title-size);
+  font-weight: var(--lazu-web-auth-title-weight);
+  letter-spacing: -0.025em;
+  /* Tight lines when a longer language wraps the title; the padding keeps a
+     one-line title in the 49.6px box the design measures. */
+  line-height: 1.15;
+  margin: 0;
+  padding-block: 6.4px;
+  text-wrap: balance;
+  word-break: auto-phrase;
 }
 
 .auth-skeleton__group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
-/* The rows below carry the door's own measurements: the rule sits in an 18px
-   row, the form stacks at 14px, the field's label clears its input by 7px, and
-   the consent line trails the column by 8px the way the notice does. */
 .auth-skeleton__divider {
   align-items: center;
   display: flex;
-  height: 18px;
+  height: 19.2px;
   justify-content: center;
+  margin: 4px 0;
 }
 
 .auth-skeleton__form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .auth-skeleton__field {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 
-.auth-skeleton__labelrow {
-  align-items: center;
-  display: flex;
-  height: 20.5px;
+.auth-skeleton__field--labelled {
+  margin-top: 4px;
+}
+
+/* The forgot-password link's 19.5px line, around a 16px bar. */
+.auth-skeleton__after {
+  align-self: flex-end;
+  margin: 1.75px 0;
+}
+
+.auth-skeleton__action {
+  margin-top: 6px;
 }
 
 .route-skeleton {
@@ -1467,30 +1651,4 @@ body:has(.mobile-console-tabbar) {
     animation: none;
     transition-duration: 0.01ms;
   }
-}
-
-/* The way out of the door, in the footer's voice rather than the form's.
-   The outline draws the same element, and its container's gap is 14px
-   tighter, so the exits carry that difference back — otherwise the column
-   grows when the door arrives and the page moves under the reader. */
-.auth-column__exits {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-  justify-content: center;
-  margin-top: 30px;
-}
-
-.auth-skeleton > .auth-column__exits {
-  margin-top: 44px;
-}
-
-.auth-column__exits a {
-  color: var(--ui-text-tertiary);
-  font-size: 12px;
-  text-decoration: none;
-}
-
-.auth-column__exits a:hover {
-  color: var(--ui-text);
 }

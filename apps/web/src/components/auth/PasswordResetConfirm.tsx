@@ -1,4 +1,3 @@
-import { Mail } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +10,6 @@ import { setUserData } from '../../helpers/data';
 import { showError, showNotice } from '../../helpers/utils';
 import { readApiError, unwrap } from '../../lib/api-error';
 import { Button } from '../ui/button';
-import { InlineNotice } from '../ui/inline-notice';
 import type { SubmitHandler } from 'react-hook-form';
 
 type PasswordResetConfirmValues = {
@@ -120,13 +118,14 @@ const PasswordResetConfirm = () => {
 
   const setIssueError = (issue: z.ZodIssue) => {
     const field = issue.path[0];
-    if (
-      field === 'email' ||
-      field === 'token' ||
-      field === 'password' ||
-      field === 'confirmPassword'
-    ) {
+    if (field === 'password' || field === 'confirmPassword') {
       setError(field, { message: issue.message, type: 'manual' });
+      return;
+    }
+    // The address and token come from the link, not a field on screen, so a
+    // fault in either means the link itself is bad.
+    if (field === 'email' || field === 'token') {
+      showError(t('page.public.auth.errors.invalidResetLink'));
     }
   };
 
@@ -189,79 +188,85 @@ const PasswordResetConfirm = () => {
     }
   };
 
+  const backToLogin = (
+    <Link className='auth-back' to='/login'>
+      {t('page.public.auth.backToLogin')}
+    </Link>
+  );
+
+  if (completed) {
+    return (
+      <AuthShell>
+        <AuthPanel
+          footer={backToLogin}
+          title={t('page.public.auth.passwordResetComplete')}
+        />
+      </AuthShell>
+    );
+  }
+
+  if (!isValidResetLink) {
+    return (
+      <AuthShell>
+        <AuthPanel
+          footer={backToLogin}
+          title={t('page.public.auth.errors.invalidResetLink')}
+        >
+          <Button fullWidth render={<Link to='/reset' />} variant='primary'>
+            {t('page.public.auth.resetLinkAgain')}
+          </Button>
+        </AuthPanel>
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell>
       <AuthPanel
-        title={
-          completed
-            ? t('page.public.auth.passwordResetComplete')
-            : t('page.public.auth.resetConfirmTitle')
-        }
-        description={
-          completed
-            ? t('page.public.auth.backToLogin')
-            : t('page.public.auth.resetConfirmDescription')
-        }
-        footer={
-          <Link to='/login' className='text-[var(--ui-accent)]'>
-            {t('page.public.auth.backToLogin')}
-          </Link>
-        }
+        // The account this link belongs to, read off the link itself.
+        description={<strong>{email}</strong>}
+        footer={backToLogin}
+        title={t('page.public.auth.resetConfirmTitle')}
       >
-        {completed ? (
-          <InlineNotice
-            title={t('page.public.auth.passwordResetComplete')}
-            tone='success'
+        <form className='auth-form' onSubmit={handleSubmit(resetPassword)}>
+          {/* Not shown, but still the username a password manager files the
+              new password under. */}
+          <input
+            aria-hidden='true'
+            autoComplete='username'
+            className='sr-only'
+            readOnly
+            tabIndex={-1}
+            type='email'
+            {...register('email')}
           />
-        ) : !isValidResetLink ? (
-          <div className='mb-4 space-y-4'>
-            <InlineNotice
-              title={t('page.public.auth.errors.invalidResetLink')}
-              tone='danger'
-            />
-            <Button fullWidth render={<Link to='/reset' />} variant='secondary'>
-              {t('page.public.auth.resetTitle')}
-            </Button>
-          </div>
-        ) : (
-          <form className='auth-form' onSubmit={handleSubmit(resetPassword)}>
-            <AuthTextField
-              autoComplete='username'
-              error={errors.email?.message}
-              icon={Mail}
-              id='confirm-email'
-              label={t('page.public.auth.email')}
-              placeholder={t('page.public.auth.emailPending')}
-              readOnly
-              register={register('email')}
-              type='email'
-            />
-            <input type='hidden' {...register('token')} />
+          <input type='hidden' {...register('token')} />
 
-            <AuthTextField
-              autoComplete='new-password'
-              error={errors.password?.message}
-              id='new-password'
-              label={t('page.public.auth.newPassword')}
-              placeholder={t('page.public.auth.passwordCreatePlaceholder')}
-              register={register('password')}
-              type='password'
-            />
-            <AuthTextField
-              autoComplete='new-password'
-              error={errors.confirmPassword?.message}
-              id='confirm-password'
-              label={t('page.public.auth.confirmPassword')}
-              placeholder={t('page.public.auth.confirmPasswordPlaceholder')}
-              register={register('confirmPassword')}
-              type='password'
-            />
+          <AuthTextField
+            autoComplete='new-password'
+            error={errors.password?.message}
+            hideLabel
+            id='new-password'
+            label={t('page.public.auth.newPassword')}
+            placeholder={t('page.public.auth.passwordCreatePlaceholder')}
+            register={register('password')}
+            type='password'
+          />
+          <AuthTextField
+            autoComplete='new-password'
+            error={errors.confirmPassword?.message}
+            hideLabel
+            id='confirm-password'
+            label={t('page.public.auth.confirmPassword')}
+            placeholder={t('page.public.auth.confirmPasswordPlaceholder')}
+            register={register('confirmPassword')}
+            type='password'
+          />
 
-            <Button fullWidth loading={loading} type='submit' variant='primary'>
-              {t('page.public.auth.confirmResetPassword')}
-            </Button>
-          </form>
-        )}
+          <Button fullWidth loading={loading} type='submit' variant='primary'>
+            {t('page.public.auth.confirmResetPassword')}
+          </Button>
+        </form>
       </AuthPanel>
     </AuthShell>
   );

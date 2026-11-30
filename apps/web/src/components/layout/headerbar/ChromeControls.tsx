@@ -1,8 +1,8 @@
-import { Check, Globe2 } from 'lucide-react';
+import { Check, Globe2, Moon, Sun } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import ThemeToggle from './ThemeToggle';
-import { useSetTheme } from '../../../context/Theme';
+import { useActualTheme, useSetTheme } from '../../../context/Theme';
 import { Button } from '../../ui/button';
 import {
   DropdownMenu,
@@ -28,16 +28,21 @@ const normalizeLanguage = (language?: string | null) => {
 type ChromeControlsProps = {
   className?: string;
   compact?: boolean;
+  /** `icon`: one ghost button that switches to the other theme, as on the
+   *  public pages; `pill` (default): the console's two-segment toggle. */
+  theme?: 'icon' | 'pill';
 };
 
 const ChromeControls = ({
   className = '',
   compact = false,
+  theme = 'pill',
 }: ChromeControlsProps) => {
   const { i18n, t } = useTranslation();
   const rawSetTheme = useSetTheme();
   const setTheme =
     typeof rawSetTheme === 'function' ? rawSetTheme : () => undefined;
+  const isDark = useActualTheme() === 'dark';
   const currentLanguage = normalizeLanguage(i18n.language);
   const activeLanguage = useMemo(
     () =>
@@ -61,7 +66,24 @@ const ChromeControls = ({
         .filter(Boolean)
         .join(' ')}
     >
-      <ThemeToggle onThemeToggle={setTheme} t={t} />
+      {theme === 'icon' ? (
+        <Button
+          type='button'
+          variant='ghost'
+          size='sm'
+          className='chrome-controls__theme-button'
+          aria-label={t(
+            isDark
+              ? 'page.console.personal.theme.light'
+              : 'page.console.personal.theme.dark',
+          )}
+          onClick={() => setTheme(isDark ? 'light' : 'dark')}
+        >
+          {isDark ? <Moon size={15} /> : <Sun size={15} />}
+        </Button>
+      ) : (
+        <ThemeToggle onThemeToggle={setTheme} t={t} />
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger>
           <Button

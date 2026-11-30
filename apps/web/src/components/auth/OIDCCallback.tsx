@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AuthPanel, AuthShell } from './AuthLayout';
+import { AuthShell } from './AuthLayout';
 import { useSession } from '../../context/User';
 import { API, updateAPI } from '../../helpers/api';
 import {
@@ -53,17 +53,12 @@ export default function OIDCCallback() {
     };
   }, [navigate, searchParams, userSession.signIn]);
 
+  // One quiet line: this screen is on its way somewhere, not a place.
   return (
     <AuthShell>
-      <AuthPanel
-        title={t('page.public.auth.callback.title')}
-        description={t('page.public.auth.callback.description')}
-      >
-        <LoadingState
-          title={t('page.public.auth.callback.loadingTitle')}
-          description={t('page.public.auth.callback.loadingDescription')}
-        />
-      </AuthPanel>
+      <section className='auth-column'>
+        <LoadingState title={t('page.public.auth.callback.loadingTitle')} />
+      </section>
     </AuthShell>
   );
 }
