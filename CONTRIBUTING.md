@@ -68,13 +68,13 @@ lazu 的默认配置面要保持克制。默认 Compose 文件和公开部署文
 
 ### 做 UI 开发前查什么
 
-| 改动类型                     | 必读 Brand 资料                             | 实现入口                                               |
-| ---------------------------- | ------------------------------------------- | ------------------------------------------------------ |
-| 任意产品 UI / 共享控件       | `brand/BRAND.md`、`brand/console.md`        | 先查 `apps/web/src/components/ui/`                     |
-| 颜色、字体、圆角、阴影、间距 | `brand/BRAND.md`、`brand/tokens/*`          | 只消费 canonical token，不在页面定义新值               |
-| 动效、弹层、反馈或状态面     | `brand/BRAND.md`、`brand/console.md`        | 120–180ms Direct Ease；零强调条、零侧边抽屉            |
-| 官网、模型、登录、文档、博客 | `brand/public-web.md`、`brand/BRAND.md`     | 保持 G2 建筑蓝图与黑曜石中枢规范                       |
-| 邮件模板                     | `brand/emails.md`、`brand/BRAND.md`         | 墨头 / 纸面 / 运维三层，不从后台编辑                   |
+| 改动类型                     | 必读 Brand 资料                         | 实现入口                                    |
+| ---------------------------- | --------------------------------------- | ------------------------------------------- |
+| 任意产品 UI / 共享控件       | `brand/BRAND.md`、`brand/console.md`    | 先查 `apps/web/src/components/ui/`          |
+| 颜色、字体、圆角、阴影、间距 | `brand/BRAND.md`、`brand/tokens/*`      | 只消费 canonical token，不在页面定义新值    |
+| 动效、弹层、反馈或状态面     | `brand/BRAND.md`、`brand/console.md`    | 120–180ms Direct Ease；零强调条、零侧边抽屉 |
+| 官网、模型、登录、文档、博客 | `brand/public-web.md`、`brand/BRAND.md` | 保持暖石墨白瓷与黑曜石中枢规范              |
+| 邮件模板                     | `brand/emails.md`、`brand/BRAND.md`     | 墨头 / 纸面 / 运维三层，不从后台编辑        |
 
 示例库（包括 Base UI、Animate UI 或 shadcn）只可借鉴交互结构；颜色、字体、圆角、阴影、密度和动效仍由 Lazu Brand 决定。
 
@@ -167,13 +167,13 @@ open .local-results/screenshots/warm-paper-latest
 
 产品 UI 与运营文案的高频术语对照（与 `apps/web/src/i18n/locales/zh.json` 保持一致；API/JSON/SDK/2FA 等技术缩写保持英文）：
 
-| 中文 | English | 说明 |
-| --- | --- | --- |
-| 倍率 / 模型倍率 / 补全倍率 | Ratio / Model Ratio / Completion Ratio | 定价与计费系数 |
-| 令牌 / 密钥 | Token / Key | 按语境区分 API Key 与模型 token |
-| 渠道 / 分组 / 额度 | Channel / Group / Quota | 上游路由、分组与账户余额 |
-| 提示 / 补全 | Prompt / Completion | OpenAI 兼容语境输入输出 |
-| 固定价格 / 按量计费 | Price per call / Pay-as-you-go | 计费模式 |
-| 充值 / 优先级 / 权重 | Top Up / Priority / Weight | 账务与负载均衡 |
-| 模型重定向 / 两步验证 | Model Mapping / Two-Factor Authentication | 模型名映射 / 2FA |
-| 超级管理员 / 管理员 / 普通用户 | Root User / Admin User / Normal User | 角色层级 |
+| 中文                           | English                                   | 说明                            |
+| ------------------------------ | ----------------------------------------- | ------------------------------- |
+| 倍率 / 模型倍率 / 补全倍率     | Ratio / Model Ratio / Completion Ratio    | 定价与计费系数                  |
+| 令牌 / 密钥                    | Token / Key                               | 按语境区分 API Key 与模型 token |
+| 渠道 / 分组 / 额度             | Channel / Group / Quota                   | 上游路由、分组与账户余额        |
+| 提示 / 补全                    | Prompt / Completion                       | OpenAI 兼容语境输入输出         |
+| 固定价格 / 按量计费            | Price per call / Pay-as-you-go            | 计费模式                        |
+| 充值 / 优先级 / 权重           | Top Up / Priority / Weight                | 账务与负载均衡                  |
+| 模型重定向 / 两步验证          | Model Mapping / Two-Factor Authentication | 模型名映射 / 2FA                |
+| 超级管理员 / 管理员 / 普通用户 | Root User / Admin User / Normal User      | 角色层级                        |
