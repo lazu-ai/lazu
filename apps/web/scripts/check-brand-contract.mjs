@@ -47,17 +47,18 @@ const forbidden = [
   },
 ];
 
-// Existing files that predate the mobile viewport rule; keep frozen so no new
-// bare 100vh creeps into the stylesheet tree (BRAND.md § 4 Mobile invariants).
-const legacy100vhFiles = new Set([
-  'src/components/announcements/whats-new-dialog.css',
-  'src/components/ui/project-primitives.css',
-  'src/index.css',
-  'src/pages/Console/Ops/ops.css',
-  'src/pages/Home/home-modern.css',
-  'src/public-site/public-site.css',
-  'src/styles/shell.css',
-  'src/styles/ui.css',
+// Bare 100vh uses that predate the mobile viewport rule, counted per file.
+// A file may lose them but never gain one (BRAND.md § 4 Mobile invariants);
+// lower a count when a use goes.
+const legacy100vhCounts = new Map([
+  ['src/components/announcements/whats-new-dialog.css', 1],
+  ['src/components/ui/project-primitives.css', 1],
+  ['src/index.css', 6],
+  ['src/pages/Console/Ops/ops.css', 1],
+  ['src/pages/Home/home-modern.css', 3],
+  ['src/public-site/public-site.css', 1],
+  ['src/styles/shell.css', 5],
+  ['src/styles/ui.css', 3],
 ]);
 
 async function collectFiles(directory) {
@@ -98,15 +99,19 @@ for (const file of files) {
       `${relativeFile}:${line}: @base-ui/react (Base UI imports belong in components/ui)`,
     );
   }
-  if (relativeFile.endsWith('.css') && !legacy100vhFiles.has(relativeFile)) {
+  if (relativeFile.endsWith('.css')) {
     const stripped = source.replace(/\/\*[\s\S]*?\*\//g, (block) =>
       block.replace(/[^\n]/g, ' '),
     );
-    for (const match of stripped.matchAll(/\b100vh\b/g)) {
-      const line = stripped.slice(0, match.index).split('\n').length;
-      violations.push(
-        `${relativeFile}:${line}: 100vh (use 100dvh for shells/sheets or 100svh for heroes; BRAND.md § 4 Mobile invariants)`,
-      );
+    const uses = [...stripped.matchAll(/\b100vh\b/g)];
+    const allowed = legacy100vhCounts.get(relativeFile) ?? 0;
+    if (uses.length > allowed) {
+      for (const match of uses) {
+        const line = stripped.slice(0, match.index).split('\n').length;
+        violations.push(
+          `${relativeFile}:${line}: 100vh (${uses.length} in this file, ${allowed} allowed; use 100dvh for shells/sheets or 100svh for heroes; BRAND.md § 4 Mobile invariants)`,
+        );
+      }
     }
   }
   if (relativeFile.endsWith('.tsx')) {
