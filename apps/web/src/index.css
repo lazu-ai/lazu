@@ -167,6 +167,36 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Phone browsers zoom the page into a text field set under 16px when it takes
+   focus, and leave it zoomed. On touch screens every field reads at 16px; the
+   code boxes and the top-up amount are larger already and keep their size.
+   Double-tap zoom goes too; pinch zoom stays. */
+@media (hover: none) and (pointer: coarse) {
+  html {
+    touch-action: manipulation;
+  }
+
+  :is(
+    input:not(
+      [type='checkbox'],
+      [type='radio'],
+      [type='range'],
+      [type='file'],
+      [type='color'],
+      [type='button'],
+      [type='submit'],
+      [type='reset'],
+      [type='image'],
+      [type='hidden']
+    ),
+    textarea,
+    select,
+    [contenteditable='true']
+  ):not(.auth-otp__box, .lazu-topup-bar__field input) {
+    font-size: 16px !important;
+  }
+}
+
 h1,
 h2,
 h3,

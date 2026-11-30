@@ -149,6 +149,22 @@
   min-height: 100dvh;
 }
 
+/* The shell around it is 100vh tall, which a phone browser measures with its
+   toolbars hidden. While they show, that is taller than the split, so the page
+   scrolled and the grey ground showed below the blueprint. On auth routes the
+   shell takes the visible height, and the ground under any overscroll is the
+   blueprint's own surface. */
+body:has(.auth-page-shell) {
+  background: var(--lazu-surface);
+  min-height: 100dvh;
+}
+
+.app-shell-v2--auth,
+.app-shell-v2--auth .app-shell-body-v2,
+.app-shell-v2--auth.app-shell-v2--bare .app-shell-content {
+  min-height: 100dvh;
+}
+
 .auth-split {
   display: grid;
   grid-template-columns:
@@ -289,6 +305,8 @@
       calc(24px + env(safe-area-inset-bottom));
   }
 
+  /* The column's 20px gutter puts the wordmark on the anchor. */
+  .auth-split__cross,
   .auth-split__photo {
     display: none;
   }
