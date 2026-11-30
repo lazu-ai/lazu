@@ -123,8 +123,10 @@ const PasswordResetConfirm = () => {
       return;
     }
     // The address and token come from the link, not a field on screen, so a
-    // fault in either is said out loud rather than set on a hidden input.
-    if (field === 'email' || field === 'token') showError(issue.message);
+    // fault in either means the link itself is bad.
+    if (field === 'email' || field === 'token') {
+      showError(t('page.public.auth.errors.invalidResetLink'));
+    }
   };
 
   useEffect(() => {
