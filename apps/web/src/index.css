@@ -170,9 +170,11 @@ body {
 /* Phone browsers zoom the page into a text field set under 16px when it takes
    focus, and leave it zoomed. On touch screens every field reads at 16px; the
    code boxes and the top-up amount are larger already and keep their size.
-   Double-tap zoom goes too; pinch zoom stays. */
+   Double-tap zoom goes too; pinch zoom stays. Controls draw their own pressed
+   and focus states, so the browser's grey tap flash is dropped. */
 @media (hover: none) and (pointer: coarse) {
   html {
+    -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }
 

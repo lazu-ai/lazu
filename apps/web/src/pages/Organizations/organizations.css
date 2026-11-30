@@ -322,6 +322,13 @@ tr:hover .orgs__uid-copy,
   opacity: 1;
 }
 
+/* No pointer to hover with: the copy button is always there. */
+@media (hover: none) {
+  .orgs__uid-copy {
+    opacity: 1;
+  }
+}
+
 .orgs__who-name {
   align-items: center;
   display: flex;
