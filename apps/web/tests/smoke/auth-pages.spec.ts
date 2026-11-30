@@ -98,31 +98,35 @@ test('login page renders without startup errors', async ({ page }) => {
 
   await page.goto('/login');
   await expect(page).toHaveTitle('Lazu');
-  // The door has no visible heading: the wordmark names the site and the
-  // credential switch names both ways in. The h1 stays for screen readers,
-  // and `.sr-only` keeps a 1x1 box, which Playwright still reports as
-  // visible — so presence is asserted, and the absence of a drawn title.
-  await expect(page.getByRole('heading', { name: '进入 Lazu' })).toBeAttached();
-  await expect(page.locator('.auth-title')).toHaveCount(0);
+  // The door names itself: a mono eyebrow over one drawn title.
+  await expect(page.locator('.auth-eyebrow')).toHaveText(
+    'Model account access',
+  );
+  await expect(
+    page.getByRole('heading', { name: '登录或创建账户' }),
+  ).toBeVisible();
   await expect(page.getByRole('textbox', { name: '邮箱' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: /密码/i })).toHaveCount(0);
   // Signing in is one step, so the three-step progress bar is gone, and so is
   // the provider orbit that used to fill the right half of the page.
   await expect(page.getByRole('list', { name: '登录进度' })).toHaveCount(0);
   await expect(page.locator('.auth-provider-orbit')).toHaveCount(0);
-  // One centred, cardless column on the Yunmu ground.
-  await expect(page.locator('.auth-page-shell')).toHaveCSS('display', 'flex');
-  await expect(page.locator('.auth-page-card-wrap')).toHaveCSS(
-    'display',
-    'grid',
-  );
+  // A blueprint column on the left, a photograph on the right; the form is
+  // centred in its column, not in the page.
+  await expect(page.locator('.auth-split')).toHaveCSS('display', 'grid');
+  const form = page.locator('.auth-split__form');
   const column = page.locator('.auth-column');
   await expect(column).toBeVisible();
+  await expect(page.locator('.auth-split__photo')).toBeVisible();
+  const formBox = await form.boundingBox();
   const columnBox = await column.boundingBox();
   const viewport = page.viewportSize();
-  if (columnBox && viewport) {
+  if (formBox && columnBox && viewport) {
+    expect(formBox.width).toBeLessThan(viewport.width / 2);
     const centre = columnBox.x + columnBox.width / 2;
-    expect(Math.abs(centre - viewport.width / 2)).toBeLessThanOrEqual(2);
+    expect(
+      Math.abs(centre - (formBox.x + formBox.width / 2)),
+    ).toBeLessThanOrEqual(2);
   }
   await page.waitForLoadState('networkidle');
 
@@ -382,16 +386,12 @@ test('theme changes preserve a custom favicon without reloading status', async (
   await expect(favicon).not.toHaveAttribute('type', /.+/);
   const initialStatusRequests = statusRequests;
 
-  // The theme switch is a two-segment radio group; pick the other side.
-  const themeToggle = page.locator('.theme-pill-toggle');
-  const otherTheme = themeToggle.locator(
-    '[role="radio"][aria-checked="false"]',
-  );
-  const otherLabel = await otherTheme.getAttribute('aria-label');
-  await otherTheme.click();
-  await expect(
-    themeToggle.getByRole('radio', { name: otherLabel!, exact: true }),
-  ).toHaveAttribute('aria-checked', 'true');
+  // The sign-in page switches theme with one button, named for the theme it
+  // switches to; after a click it names the other one.
+  const themeButton = page.locator('.chrome-controls__theme-button');
+  const before = await themeButton.getAttribute('aria-label');
+  await themeButton.click();
+  await expect(themeButton).not.toHaveAttribute('aria-label', before!);
   await expect(favicon).toHaveAttribute('href', /\/custom-logo\.png$/);
   await page.waitForTimeout(100);
 
@@ -407,7 +407,8 @@ test('auth page keeps its column mark legible in both themes', async ({
   });
   await page.goto('/login');
 
-  const primaryLogo = page.locator('.auth-column__mark .brand-logo');
+  const primaryLogo = page.locator('.auth-split__mark .brand-logo');
+  await expect(primaryLogo).toBeVisible();
   const primaryLogoBox = await primaryLogo.boundingBox();
   expect(primaryLogoBox?.width).toBeGreaterThanOrEqual(40);
   const primarySource = await primaryLogo.getAttribute('src');
@@ -415,7 +416,7 @@ test('auth page keeps its column mark legible in both themes', async ({
     'viewBox="0 0 1024 1024"',
   );
 
-  // The column mark is the only logo left and must follow the theme.
+  // The wordmark is the only logo on the page and must follow the theme.
   const getContainerFill = () =>
     primaryLogo.evaluate((element) => {
       const source = decodeURIComponent(
@@ -427,9 +428,7 @@ test('auth page keeps its column mark legible in both themes', async ({
   const lightFill = await getContainerFill();
   expect(lightFill).not.toBeNull();
 
-  await page
-    .locator('.theme-pill-toggle [role="radio"][aria-checked="false"]')
-    .click();
+  await page.locator('.chrome-controls__theme-button').click();
   await expect.poll(getContainerFill).not.toBe(lightFill);
   await expect(primaryLogo).toHaveCSS('filter', 'none');
 });
@@ -498,7 +497,7 @@ test('disabled email-code auth falls back to password without exposing a dead fo
   await expect(page.getByRole('textbox', { name: '邮箱' })).toHaveCount(0);
   await expect(page.getByRole('tablist', { name: '登录方式' })).toHaveCount(0);
   await expect(
-    page.getByRole('textbox', { name: /用户名或邮箱/i }),
+    page.getByRole('textbox', { name: /邮箱或用户名/i }),
   ).toBeVisible();
   await expect(page.getByLabel('密码', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
@@ -526,19 +525,21 @@ test('password reset confirmation accepts a 64-character password', async ({
   await page.goto(
     '/user/reset?email=user%40example.com&user_id=42&session_version=0&token=smoke-reset-token',
   );
-  await expect(page.getByRole('heading', { name: '设置新密码' })).toBeVisible();
-  await expect(page.getByLabel('邮箱', { exact: true })).toHaveAttribute(
-    'autocomplete',
-    'username',
+  await expect(
+    page.getByRole('heading', { name: '新密码', exact: true }),
+  ).toBeVisible();
+  // The address is shown as text; a hidden read-only copy is what password
+  // managers pair the new password with.
+  await expect(page.locator('.auth-description')).toHaveText(
+    'user@example.com',
   );
-  await expect(page.getByLabel('邮箱', { exact: true })).toHaveAttribute(
-    'readonly',
-    '',
-  );
+  const account = page.locator('input[autocomplete="username"]');
+  await expect(account).toHaveValue('user@example.com');
+  await expect(account).toHaveAttribute('readonly', '');
 
   await page.getByLabel('新密码', { exact: true }).fill(selectedPassword);
   await page.getByLabel('确认密码', { exact: true }).fill(selectedPassword);
-  await page.getByRole('button', { name: '更新密码' }).click();
+  await page.getByRole('button', { name: '保存', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: '密码已更新' })).toBeVisible();
   expect(requestBody).toEqual({
@@ -564,9 +565,11 @@ test('password reset confirmation rejects links without owner claims', async ({
     '/user/reset?email=user%40example.com&token=legacy-reset-token',
   );
   await expect(
-    page.getByText('无效的重置链接，请重新发起密码重置请求'),
+    page.getByRole('heading', { name: '链接无效或已过期' }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: '更新密码' })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: '保存', exact: true }),
+  ).toHaveCount(0);
   expect(resetRequests).toBe(0);
 });
 
@@ -585,7 +588,7 @@ test('password reset confirmation rejects mismatched passwords locally', async (
   );
   await page.getByLabel('新密码', { exact: true }).fill('Lazu-Reset-2026!');
   await page.getByLabel('确认密码', { exact: true }).fill('different-password');
-  await page.getByRole('button', { name: '更新密码' }).click();
+  await page.getByRole('button', { name: '保存', exact: true }).click();
 
   await expect(page.getByText('两次输入的密码不一致')).toBeVisible();
   expect(resetRequests).toBe(0);
@@ -607,7 +610,7 @@ test('password reset confirmation enforces the bcrypt byte limit locally', async
   const oversizedPassword = '😀'.repeat(19);
   await page.getByLabel('新密码', { exact: true }).fill(oversizedPassword);
   await page.getByLabel('确认密码', { exact: true }).fill(oversizedPassword);
-  await page.getByRole('button', { name: '更新密码' }).click();
+  await page.getByRole('button', { name: '保存', exact: true }).click();
 
   await expect(
     page.getByText('密码的 UTF-8 编码不得超过 72 字节'),
@@ -631,12 +634,14 @@ test('password reset confirmation fails safely against an old backend', async ({
   );
   await page.getByLabel('新密码', { exact: true }).fill('Lazu-Reset-2026!');
   await page.getByLabel('确认密码', { exact: true }).fill('Lazu-Reset-2026!');
-  await page.getByRole('button', { name: '更新密码' }).click();
+  await page.getByRole('button', { name: '保存', exact: true }).click();
 
   await expect(
     page.getByText('密码重置服务正在升级，请刷新页面后重试'),
   ).toBeVisible();
-  await expect(page.getByRole('heading', { name: '设置新密码' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '新密码', exact: true }),
+  ).toBeVisible();
 });
 
 test('password reset confirmation never reports legacy plaintext responses as success', async ({
@@ -655,12 +660,14 @@ test('password reset confirmation never reports legacy plaintext responses as su
   );
   await page.getByLabel('新密码', { exact: true }).fill('Lazu-Reset-2026!');
   await page.getByLabel('确认密码', { exact: true }).fill('Lazu-Reset-2026!');
-  await page.getByRole('button', { name: '更新密码' }).click();
+  await page.getByRole('button', { name: '保存', exact: true }).click();
 
   await expect(
     page.getByText('密码重置服务正在升级，请刷新页面后重试'),
   ).toBeVisible();
-  await expect(page.getByRole('heading', { name: '设置新密码' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '新密码', exact: true }),
+  ).toBeVisible();
 });
 
 test('auth pages recover from malformed saved status data', async ({
@@ -671,14 +678,16 @@ test('auth pages recover from malformed saved status data', async ({
   await page.goto('/login');
   await page.evaluate(() => localStorage.setItem('status', 'not-json'));
   await page.reload();
-  await expect(page.getByRole('heading', { name: '进入 Lazu' })).toBeAttached();
-  await expect(page.locator('.auth-title')).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: '登录或创建账户' }),
+  ).toBeVisible();
 
   await page.evaluate(() => localStorage.setItem('status', '[]'));
   await page.goto('/login');
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('heading', { name: '进入 Lazu' })).toBeAttached();
-  await expect(page.locator('.auth-title')).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: '登录或创建账户' }),
+  ).toBeVisible();
   await expect(page.getByRole('textbox', { name: '邮箱' })).toBeVisible();
 
   expect(pageErrors).toEqual([]);

@@ -433,6 +433,20 @@ body[theme-mode="dark"] {
   --lazu-web-side-sheet-width: min(520px, 92vw);
   --lazu-web-toast-center-width: min(440px, calc(100vw - 32px));
 
+  /* 31 · authentication split: a blueprint form column and a photograph.
+     The column keeps 35% of the width, never less than the form needs. */
+  --lazu-web-auth-form-share: 35%;
+  --lazu-web-auth-form-min: 420px;
+  --lazu-web-auth-form-max: 380px;
+  --lazu-web-auth-radius: 4px;
+  --lazu-web-auth-action-height: 46px;
+  --lazu-web-auth-otp-height: 52px;
+  --lazu-web-auth-title-size: 32px;
+  --lazu-web-auth-title-weight: 650; /* @kind other */
+  --lazu-web-blueprint-size: 48px;
+  --lazu-web-blueprint-line: color-mix(in srgb, var(--lazu-ink) 6%, transparent); /* @kind color */
+  --lazu-web-photo-ground: #0b1220;
+
   /* The public landing runs on the canonical Yunmu tokens (BRAND.md § 02).
      It used to carry its own colour layer here — warm-orange action on a tan
      ground — which made the marketing site and the console two different

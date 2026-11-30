@@ -112,7 +112,7 @@ test('public chrome paints while the cold 404 chunk is held back', async ({
   await expect(page.locator('.lazu-status-page__title')).toBeVisible();
 });
 
-test('cold door exits carry their layout before auth CSS arrives', async ({
+test('the cold door frame carries its layout before auth CSS arrives', async ({
   page,
 }) => {
   let release = () => {};
@@ -143,19 +143,17 @@ test('cold door exits carry their layout before auth CSS arrives', async ({
   );
   try {
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
-    const exits = page.locator('.auth-skeleton .auth-column__exits');
-    await expect(exits).toBeVisible();
-    await expect(exits).toHaveCSS('display', 'flex');
-    await expect(exits).toHaveCSS('gap', '18px');
-    await expect(exits).toHaveCSS('margin-top', '44px');
-    const box = await exits.boundingBox();
-    expect(box?.height).toBeGreaterThan(0);
+    // The split and the outline are styled by the global sheet, so the frame
+    // is already in place while the door's own stylesheet is still on its way.
+    await expect(page.locator('.auth-split')).toHaveCSS('display', 'grid');
+    const body = page.locator('.auth-split__body');
+    await expect(body).toBeVisible();
+    const box = await body.boundingBox();
+    expect(box?.width).toBeGreaterThan(300);
   } finally {
     release();
   }
-  await expect(
-    page.locator('.auth-column > .auth-column__exits'),
-  ).toBeVisible();
+  await expect(page.locator('.auth-column')).toBeVisible();
 });
 
 for (const width of [768, 900, 1100, 1280]) {

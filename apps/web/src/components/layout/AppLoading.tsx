@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { normalizeShellPath } from './route-shell';
 import { useDelayedReveal } from '../../hooks/common/useDelayedReveal';
+import { AuthFrame } from '../auth/AuthFrame';
 import DoorSkeleton, { useDoorReveal } from '../auth/DoorSkeleton';
 import { KeyLookupHeading } from '../ui/key-lookup';
 import { Skeleton } from '../ui/skeleton';
@@ -86,11 +87,8 @@ const Loading = () => {
   // and on a console-shaped route the wrapper carries the page's own top
   // clearance from the first frame, so the box never moves either.
   if (isLogin) {
-    return (
-      <div className='route-loading route-loading--door'>
-        {doorRevealed ? <DoorSkeleton /> : null}
-      </div>
-    );
+    // The split itself does not wait: only the form column does.
+    return <AuthFrame>{doorRevealed ? <DoorSkeleton /> : null}</AuthFrame>;
   }
 
   if (pathname === '/key' || pathname === '/keyusage') {

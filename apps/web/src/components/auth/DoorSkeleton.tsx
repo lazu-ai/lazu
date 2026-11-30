@@ -9,7 +9,7 @@
  * same jitter the page was fixed to remove.
  */
 import { useEffect, useState } from 'react';
-import { AuthExits } from './AuthExits';
+import { useTranslation } from 'react-i18next';
 import TermsNotice from './TermsNotice';
 import { Skeleton } from '../ui/skeleton';
 
@@ -57,6 +57,7 @@ export default function DoorSkeleton({ layout }: { layout?: KnownDoor }) {
   const credential = layout?.credential ?? 'code';
   const showSwitch = layout?.showSwitch ?? true;
   const hasForm = layout ? layout.credential !== null : true;
+  const { t } = useTranslation();
   return (
     <div
       aria-busy='true'
@@ -64,11 +65,16 @@ export default function DoorSkeleton({ layout }: { layout?: KnownDoor }) {
       className='auth-skeleton'
       role='status'
     >
-      <Skeleton className='auth-skeleton__mark' height={30} width={96} />
+      {/* The heading does not depend on the configuration, so it is painted:
+          a bar cannot wrap like the real title does in a longer language. */}
+      <div aria-hidden='true' className='auth-heading'>
+        <p className='auth-eyebrow'>{t('page.public.auth.doorEyebrow')}</p>
+        <p className='auth-title'>{t('page.public.auth.doorTitle')}</p>
+      </div>
       {providerCount > 0 ? (
         <div className='auth-skeleton__group'>
           {Array.from({ length: providerCount }, (_, index) => (
-            <Skeleton height={40} key={index} width='100%' />
+            <Skeleton height={44} key={index} width='100%' />
           ))}
         </div>
       ) : null}
@@ -77,28 +83,41 @@ export default function DoorSkeleton({ layout }: { layout?: KnownDoor }) {
           <Skeleton height={10} width='18%' />
         </div>
       ) : null}
-      {showSwitch ? <Skeleton height={38} width='100%' /> : null}
+      {showSwitch ? <Skeleton height={40} width='100%' /> : null}
       {hasForm ? (
         <div className='auth-skeleton__form'>
-          {Array.from(
-            { length: credential === 'password' ? 2 : 1 },
-            (_, index) => (
-              <div className='auth-skeleton__field' key={index}>
-                <div className='auth-skeleton__labelrow'>
-                  <Skeleton height={12} width='24%' />
-                </div>
-                <Skeleton height={40} width='100%' />
+          {credential === 'password' ? (
+            <>
+              {/* The password door names its fields by placeholder alone. */}
+              <div className='auth-skeleton__field'>
+                <Skeleton height={44} width='100%' />
               </div>
-            ),
+              <div className='auth-skeleton__field'>
+                <Skeleton height={44} width='100%' />
+                <Skeleton
+                  className='auth-skeleton__after'
+                  height={12}
+                  width='22%'
+                />
+              </div>
+            </>
+          ) : (
+            <div className='auth-skeleton__field auth-skeleton__field--labelled'>
+              <Skeleton height={20.8} width='12%' />
+              <Skeleton height={44} width='100%' />
+            </div>
           )}
-          <Skeleton height={40} width='100%' />
+          <Skeleton
+            className='auth-skeleton__action'
+            height={46}
+            width='100%'
+          />
         </div>
       ) : null}
       {providerCount > 0 || hasForm ? (
         // A bar cannot wrap like the real sentence, so paint the notice.
         <TermsNotice />
       ) : null}
-      <AuthExits />
     </div>
   );
 }
