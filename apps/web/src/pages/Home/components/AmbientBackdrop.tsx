@@ -271,8 +271,18 @@ export function AmbientBackdrop({
     const video = videoRef.current;
     if (!video || !loadVideo) return undefined;
 
+    // React 18 does not serialize the `muted` attribute onto video elements,
+    // which causes Safari and stricter autoplay policies to block playback.
+    video.defaultMuted = true;
+    video.muted = true;
+    video.setAttribute('muted', '');
+    if (video.readyState >= 2) {
+      setVideoReady(true);
+    }
+
     const syncPlayback = () => {
       if (inView && !document.hidden) {
+        video.muted = true;
         void video.play().catch(() => {
           // Autoplay may be deferred by browser power-saving mode; poster stays visible.
         });
@@ -355,6 +365,19 @@ export function AmbientBackdrop({
 
   const handleCanPlay = () => {
     setVideoReady(true);
+    const video = videoRef.current;
+    if (video && inView && !document.hidden && video.paused) {
+      video.muted = true;
+      void video.play().catch(() => {});
+    }
+  };
+
+  const handleEnded = () => {
+    const video = videoRef.current;
+    if (video && inView && !document.hidden) {
+      video.currentTime = 0;
+      void video.play().catch(() => {});
+    }
   };
 
   return (
@@ -381,8 +404,11 @@ export function AmbientBackdrop({
           loop
           muted
           onCanPlay={handleCanPlay}
+          onEnded={handleEnded}
+          onLoadedData={handleCanPlay}
+          onPlaying={handleCanPlay}
           playsInline
-          preload='metadata'
+          preload='auto'
           ref={videoRef}
           tabIndex={-1}
         >
