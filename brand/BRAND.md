@@ -26,7 +26,11 @@
      - **公开官网 / 模型 / 文档 / 博客 / 登录**：`2px–6px` 建筑方角（焦点大卡、双视图 Tab、代码容器 `0px–2px`；常规按钮/输入框 `4px–6px`），支持轻量 `1px` 蓝图细网格与 `+` 十字准星锚点。
      - **控制台（Console）**：`6px` 控件与输入框、`8px` 卡片与表格、`10px` 弹窗与浮层。
   5. **高反差黑曜石中枢（公开页与账本证据）**：代码示例、实时交互工作台、行内账本证据与多模态渲染舞台落在 `#111110` / `#0B0B0A` 暖黑曜石容器内。
-  6. **全站沉稳无衬线展示标题（六语体系）**：公开页与控制台的全部 H1/H2、文档标题、KPI 与金额均使用 `--lazu-font-sans`——英文与欧洲拉丁语锁定本地自托管 **`Geist`（字重 `600`，字距 `-0.04em`，严禁使用 `800/900` 超粗体）**，简中/繁中/日文采用 `Geist`（拉丁与数字）+ `0 KB` 系统原生黑体（`PingFang SC/TC`、`Hiragino Sans`、`Microsoft YaHei/JhengHei`、`Yu Gothic UI`），韩语按需加载 `Pretendard` 动态子集；完整六语字栈见 `brand/tokens/ui.css` 与 `brand/public-web.md` §1。`IBM Plex Mono`（配 `tabular-nums`）专用于代码、价格、模型 ID、眉题与数字列；`Instrument Serif` 仅保留给 **Seal 字标 `Lazu`**、社交分享图与整页状态标记，且不小于 20px。
+  6. **全站沉稳无衬线与同源等宽（A2 · `Geist` + `Geist Mono` + 0 KB 原生 CJK，2026-12-01 锁定）**：
+     - **无衬线主力 (`--lazu-font-sans`)**：全站标题、正文、KPI 与金额统一使用本地自托管可变字体 **`Geist`**（`@fontsource-variable/geist` 注册为 `"Geist Variable"`；展示标题字重 `600`、拉丁字距 `-0.04em`，严禁 `800/900` 超粗体），东亚文字回退至 `0 KB` 系统原生黑体（`PingFang SC/TC`、`Hiragino Sans`、`Microsoft YaHei/JhengHei`、`Yu Gothic UI`；韩语 `Pretendard` 仅在启用 `/ko/` 路由时按需引入）。完整 `:lang()` 字栈定义于 `brand/tokens/ui.css`。
+     - **同源等宽 (`--lazu-font-mono`)**：代码、接口路径、模型 ID、价格、眉题与数字列统一使用本地自托管可变字体 **`Geist Mono`**（`@fontsource-variable/geist-mono` 注册为 `"Geist Mono Variable"`，与 `Geist` 同字高且支持连续字重，杜绝伪加粗），配 `tabular-nums`。
+     - **衬线保留 (`--lazu-font-display`)**：`Instrument Serif` 仅用于 **Seal 字标 `Lazu`**、社交分享图与整页状态标记（不小于 `20px`）。
+     - **加载与渲染边界**：全部 Webfont 必须 **100% 本地自托管 OFL 1.1 `woff2`**（严禁外链 Google Fonts CDN，保证国内访问与离线 Docker 自建）；纯黑暗房统一开启 `-webkit-font-smoothing: antialiased`；邮件客户端保持系统安全字栈。
   7. **控制台大尺度留白与全局顶栏**：主内容居中 `max-width: 1120px`（宽屏左右留白 `48px–64px`）；顶栏 `52px` 超轻全局生态导航；左侧栏 `212px` `#F3F2EE`；表头 11.5px、字距 `.04em`、字重 500、`--lazu-text-muted`。
   8. **首期不变范围**：`API Keys`（`/console/token`）、`钱包`（`/console/wallet`）、`模型健康`（`/console/health`）在 G2 第一阶段保持既有锁定布局不变，仅随全局 token 同步暖石墨白瓷底色、状态与圆角。
 
@@ -99,8 +103,9 @@ Shared palette for Console, public web, and Docs. Pages never invent private hex
    - Keyboard focus uses `2px solid #20201D` (dark `#F8F8F6`) with `2px` offset (`--lazu-focus`).
    - Switches, checkboxes, active tabs and progress bars use graphite ink (`#20201D` / `#F8F8F6`), never teal or blue.
 2. **Two-tier border discipline.** 90% of cards, tables and controls use `#E7E5E0` light hairline (`rgba(248,248,246,0.10)` dark); at most 10% (selected card, active focus, primary focal frame) upgrade to `#D6D3CB` / `#20201D` (`rgba(248,248,246,0.22–0.38)` dark).
-3. **Selection & zero accent stripes (IRON RULE).**
-   - Selection uses background (`#ECEBE5` / `#1C1C19`), weight and foreground only — never rails, brackets or arrows.
+3. **Selection, `::selection` & zero accent stripes (IRON RULE).**
+   - Component selection uses background (`#ECEBE5` / `#1C1C19`), weight and foreground only — never rails, brackets or arrows.
+   - **Browser text selection (`::selection` · S1 Warm Graphite Wash, 2026-12-01):** Use `--lazu-selection-bg` / `--lazu-selection-fg` (`rgb(32 32 29 / 14%)` on `#141412` in light porcelain; `rgb(232 226 214 / 22%)` on `#FFFFFF` in darkroom, 12.9:1 AAA). Never paint solid-white inversion bars (`#F8F8F6` on `#000000`) over darkroom copy.
    - **No accent stripes, anywhere:** a card, row, panel, callout or quote is never marked by a coloured bar down one edge (`border-left: 3px`, `box-shadow: inset 3px 0 0`, a `::before` bar) for either selection or status. Show state with a G1/G3/D2 badge or text, list grouping, a status column, or a neutral tint of the whole row. `apps/web/scripts/check-brand-contract.mjs` (`brand:check`) enforces this in CI.
 4. **Module surface mapping.**
    - **官网 / 落地页 / 模型广场 / 博客：** `#FAFAF8` 画布 + `#FFFFFF` 内容卡 + `#F3F2EE` 对比表头 + `#111110/#0B0B0A` 协议工作台 + 建筑摄影 4 级暖灰 Hero。

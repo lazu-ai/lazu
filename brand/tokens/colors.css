@@ -50,6 +50,11 @@
   --lazu-action-soft: rgb(32 32 29 / 10%);
   --lazu-on-action: #f8f8f6;
 
+  /* Text selection (::selection · S1 Warm Graphite Wash, LOCKED 2026-12-01):
+     zero-hue neutral wash with AAA contrast; never solid-white inversion bars on darkroom. */
+  --lazu-selection-bg: rgb(32 32 29 / 14%);
+  --lazu-selection-fg: #141412;
+
   /* Structural accent aliases kept for backwards compatibility; mapped to zero-hue ink. */
   --lazu-evidence: #20201d;
   --lazu-evidence-strong: #141412;
@@ -167,6 +172,10 @@ body[theme-mode="dark"] {
   --lazu-action-hover: #ffffff;
   --lazu-action-soft: rgb(248 248 246 / 14%);
   --lazu-on-action: #0b0b0a;
+
+  /* Darkroom ::selection (S1 Warm Graphite Wash, 12.9:1 AAA) */
+  --lazu-selection-bg: rgb(232 226 214 / 22%);
+  --lazu-selection-fg: #ffffff;
 
   --lazu-evidence: #f8f8f6;
   --lazu-evidence-strong: #ffffff;

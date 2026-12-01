@@ -1,15 +1,16 @@
 /* Lazu product UI tokens — Kumo Native / Warm Utility. LOCKED 2026-07-11. */
 :root {
-  /* 6-language typography baseline (LOCKED 2026-11-29):
+  /* 6-language typography baseline (LOCKED 2026-12-01 · Direction A2):
      Geist handles Latin / European diacritics / numerals across all locales;
+     Geist Mono handles code, prices, paths, and tabular figures;
      CJK falls back to zero-KB OS native gothic stacks via :lang() below.
-     "Geist Variable" is the family @fontsource-variable/geist registers in the
-     web app; "Geist" is the name the docs @font-face uses. */
+     "@fontsource-variable/*" registers "* Variable" in apps/web; docs registers
+     the short family name in its generated @font-face. */
   --lazu-font-sans:
     "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; /* @kind font */
   --lazu-font-mono:
-    "IBM Plex Mono", ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo,
+    "Geist Mono Variable", "Geist Mono", ui-monospace, "SFMono-Regular", Menlo,
     Consolas, monospace; /* @kind font */
   /* Wordmark / Seal status voice only — never used for body or public sans H1. */
   --lazu-font-display:
