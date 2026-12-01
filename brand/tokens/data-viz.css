@@ -1,18 +1,18 @@
-/* Lazu Warm Graphite Monochrome data grammar (LOCKED 2026-11-30).
-   100% monochrome warm graphite ramp for all charts:
+/* Lazu Pure Neutral Monochrome data grammar (P1 · LOCKED 2026-12-01).
+   100% achromatic neutral ramp for all charts (zero yellow/teal/rainbow):
    - Single-series default: --lazu-chart-1 + --lazu-chart-peak linked to Top Models list.
    - Multi-model stacked (max 5 steps + 2px gap + hover/click isolation):
      series-1..4 + diagonal hatch for "Other".
-   - Dual-line: solid --lazu-chart-series-1 vs dashed --lazu-chart-1; red anomaly dot ONLY on errors.
-   Legacy --lazu-data-* tokens are mapped onto the warm graphite ramp so no chart renders rainbow hues. */
+   - Dual-line: solid --lazu-chart-series-1 vs dashed --lazu-chart-2; muted crimson anomaly dot ONLY on errors.
+   Legacy --lazu-data-* tokens are mapped onto the pure neutral ramp so no chart renders rainbow hues. */
 :root {
-  --lazu-chart-series-1: #20201d;
-  --lazu-chart-series-2: #57534e;
-  --lazu-chart-series-3: #9c978f;
-  --lazu-chart-series-4: #d6d3cb;
-  --lazu-chart-anomaly: #dc2626;
+  --lazu-chart-series-1: #141414;
+  --lazu-chart-series-2: #525252;
+  --lazu-chart-series-3: #9a9a9a;
+  --lazu-chart-series-4: #d4d4d4;
+  --lazu-chart-anomaly: #c81e1e;
 
-  /* Compatibility aliases mapped to warm graphite monochrome steps */
+  /* Compatibility aliases mapped to pure neutral monochrome steps */
   --lazu-data-orange: var(--lazu-chart-series-1);
   --lazu-data-blue: var(--lazu-chart-series-2);
   --lazu-data-teal: var(--lazu-chart-series-1);
@@ -20,18 +20,18 @@
   --lazu-data-clay: var(--lazu-chart-series-2);
   --lazu-data-olive: var(--lazu-chart-series-3);
   --lazu-data-steel: var(--lazu-chart-series-4);
-  --lazu-data-grid: #e7e5e0;
-  --lazu-data-area: rgb(32 32 29 / 8%);
+  --lazu-data-grid: #eeeeee;
+  --lazu-data-area: rgb(17 17 17 / 6%);
 }
 
 [data-theme="dark"],
 html.dark,
 body[theme-mode="dark"] {
-  --lazu-chart-series-1: #f8f8f6;
-  --lazu-chart-series-2: #a8a29e;
-  --lazu-chart-series-3: #6b665f;
-  --lazu-chart-series-4: #3a3834;
-  --lazu-chart-anomaly: #f87171;
+  --lazu-chart-series-1: #ededed;
+  --lazu-chart-series-2: #9e9ea3;
+  --lazu-chart-series-3: #636368;
+  --lazu-chart-series-4: #3a3a3d;
+  --lazu-chart-anomaly: #e5484d;
 
   --lazu-data-orange: var(--lazu-chart-series-1);
   --lazu-data-blue: var(--lazu-chart-series-2);
@@ -40,6 +40,6 @@ body[theme-mode="dark"] {
   --lazu-data-clay: var(--lazu-chart-series-2);
   --lazu-data-olive: var(--lazu-chart-series-3);
   --lazu-data-steel: var(--lazu-chart-series-4);
-  --lazu-data-grid: #1f1f1c;
-  --lazu-data-area: rgb(248 248 246 / 10%);
+  --lazu-data-grid: #222225;
+  --lazu-data-area: rgb(237 237 237 / 8%);
 }

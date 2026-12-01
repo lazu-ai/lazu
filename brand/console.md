@@ -1,19 +1,19 @@
-# Console System — G2 · Warm Graphite & Porcelain
+# Console System — P1 · Pure Neutral & Elevated Charcoal
 
-**Status: LOCKED (G2 暖石墨白瓷 · 2026-11-30)** · **Canonical master:** [BRAND.md](BRAND.md)
+**Status: LOCKED (P1 纯净中性白盒 × 深炭暗房 · 2026-12-01)** · **Canonical master:** [BRAND.md](BRAND.md)
 
 Governs all `/console/*` surfaces, shared console interaction contracts, feedback/state primitives, and console domain workflows. Shares `:root` tokens in `brand/tokens/` with public web and Docs.
 
 ---
 
-## 1. Shell, spacing & radii (G2 · Warm Graphite & Porcelain)
+## 1. Shell, spacing & radii (P1 · Inset Shell & Elevated Charcoal)
 
-- **Warm porcelain canvas (`#FAFAF8`) & warm plaster sidebar (`#F3F2EE`).** Fixed `212px` left sidebar with a single `1px solid #E7E5E0` right hairline; cards sit on pure white `#FFFFFF`; active nav uses warm stone fill (`#ECEBE5`) + bold graphite ink (`#20201D`, zero left accent stripes, zero teal wash). Platform-admin navigation lives in the bottom sidebar menu (role-adaptive disclosure only, not a tenant-scope switch).
-- **Centered breathing room.** Main content column is centered at `max-width: 1120px` with `32px 48px–64px` padding on wide desktop.
-- **52px ultra-light global ecosystem topbar.** Full-width `52px` bar on `#FAFAF8` with `1px solid #E7E5E0` bottom hairline: Seal lockup + project/workspace switcher (`Personal / Workspace ▾`) on the left; `⌘K` search pill, cross-surface links (`模型目录 / 文档 / 控制台`), balance readout, theme/language icon controls, and account avatar on the right.
-- **Crisp radii.** Controls/buttons/inputs/segments `6px`; cards/tables `8px`; centered dialogs/popovers/menus `10px`.
-- **Two-tier borders.** 90% warm hairline (`#E7E5E0` light / `rgba(248,248,246,0.10)` dark) + whisper lift `0 1px 2px rgba(32,32,29,0.04)`; at most 10% active focus/selection in `#D6D3CB` / `#20201D` (dark `rgba(248,248,246,0.22–0.38)`).
-- **1:1 isomorphic dark mode (`#000000`).** Main `#000000`, sidebar `#090908`, code `#0B0B0A`, cards `#0D0D0C`, dialogs `#161614`, selected `#1C1C19`, hairlines `rgba(248,248,246,0.10)`, inverted `#F8F8F6/#0B0B0A` primary buttons, pure warm-graphite monochrome charts (`#8C867E` default / `#F8F8F6` peak).
+- **Inset shell (`#F7F7F7` outer / `#FFFFFF` inset workspace).** Fixed `208px–212px` left sidebar and `52px` topbar sit on pure neutral `#F7F7F7` (`R = G = B`, zero yellow cast), framing a single rounded (`12px`) pure-white `#FFFFFF` inset main workspace with `1px solid #EEEEEE` whisper boundary — eliminating an entire layer of nested card frames. Active nav uses pure neutral `#ECECEC` fill + `#111111` bold ink (zero left accent stripes, zero teal wash). Platform-admin navigation lives in the bottom sidebar menu (role-adaptive disclosure only, not a tenant-scope switch).
+- **Centered breathing room.** Main content column is centered at `max-width: 1080px–1120px` with `30px 44px–64px` padding on wide desktop.
+- **52px borderless-chrome global ecosystem topbar.** Full-width `52px` bar on `#F7F7F7` (`#0A0A0B` dark): Seal lockup + borderless workspace switcher (`Personal / Workspace ▾`) on the left; borderless soft-fill (`#F4F4F4` / `#1F1F21`) `⌘K` search pill, cross-surface ghost links (`模型目录 / 文档`), balance readout, primary ink CTA `充值`, borderless theme/language icon buttons, and account avatar on the right.
+- **Crisp radii & de-boxing.** Controls/buttons/inputs/segments `6px`; cards/unified KPI grids/tables `8px–10px`; inset workspace & centered dialogs `12px`. Prefer one unified hairline-divided KPI grid over 5 isolated heavy boxes, and render table metadata (vendor, endpoint path) as clean muted mono text without pill-box spam.
+- **Whisper borders.** 90% of dividers use `#EEEEEE` light (`rgb(255 255 255 / 8%)` dark); at most 10% active focus/selection upgrade to `#DFDFDF` / `#141414` (`rgb(255 255 255 / 15%)` dark).
+- **Elevated Charcoal dark mode (`#111112`).** Outer shell & sidebar `#0A0A0B`, main inset workspace `#111112`, cards `#171718`, dialogs `#1E1E20`, muted controls `#1F1F21`, selected `#242426`, code `#0B0B0C`, hairlines `rgb(255 255 255 / 8%)`, primary ink & CTA `#EDEDED` (on-action `#111112`), pure neutral monochrome charts (`#3A3A3D` default / `#EDEDED` peak). Avoids `#000000` dead-black halation during prolonged console use while harmonizing seamlessly with the `#000000` Homepage Cinema Darkroom.
 - **Console type.** One sans face (`Geist` + system CJK) throughout — `Instrument Serif` never appears in console headings or figures. Page titles `Geist 600` (`--lazu-console-heading-size`, `26px`, `-0.025em`); display money `Geist 600` with `tabular-nums` (scaling down rather than wrapping/clipping); `Geist Mono` for identifiers, prices, code and chart axes.
 - **Information architecture.** Five primary user tasks: Overview (`/console`), API Keys (`/console/token`), Usage & Logs (`/console/usage`), Wallet (`/console/wallet`), and Personal Settings (`/console/personal`). Models catalog (`/console/models`) remains a workspace entry; Docs stays reachable regardless of module flags.
 
@@ -38,12 +38,12 @@ Governs all `/console/*` surfaces, shared console interaction contracts, feedbac
 ## 3. Console overview (`/console`)
 
 1. **Head & controls:** Single-line `Geist 600` heading + one-line caption left; compact timezone pill, filter button, and range selector (`24 小时 / 7 天 / 30 天 / 90 天 / 自定义`) right, comparing against the previous equal range. Counts compact to `k / M / B` (`components/ui/metric-format.ts`). Peer view underline strip (`总览 / 用量趋势 / 按模型`) directly beneath the head.
-2. **Conditional `NeedsLine` notice (hidden when healthy):** Renders only when real data crosses an actionable threshold (runway < 7 days or success rate < 99%). Regular warnings use G1 white card + `1px #20201D` ink border + amber dot; high-severity hard stops (e.g., 402 budget exhaustion) use **D2 solid obsidian inversion** (`#20201D` bg, `#F8F8F6` text, `#EF4444` square, `#F87171` `STOP` tag). Never show a standing "All systems healthy" banner or pink alert boxes.
-3. **Row 1 — Five compact inline-sparkline KPI cards:** `总花费` · `可用余额与续航` · `请求数` · `Token 总量` · `缓存命中率`（or `成功率` when errors occur）. Muted label, bold tabular figure, inline monochrome graphite micro-sparkline right, previous-period delta below.
-4. **Row 2 — Two side-by-side summary cards:**
-   - **Top API Keys** (masked prefix, token/spend readout, `查看全部 ›` → `/console/token`).
-   - **最近 Agent 会话** (recent sessions with `subagent / compact / review` mono tags, turn count, cache ratio, `查看全部 ›` → `/console/usage?tab=sessions`).
-5. **Row 3 — Pure monochrome daily usage chart + Top Models linkage:** Full-width `#FFFFFF` card (`#0D0D0C` dark) with warm graphite single-series bars (`#78716C` default, `#20201D` peak/selected; dark `#8C867E` / `#F8F8F6`), paired with a clickable **Top Models** breakdown list that isolates the chart on click; stacked multi-model view uses 5-step warm graphite with `2px` gaps and focus isolation; anomaly red (`#DC2626` / `#F87171`) appears on error/failure markers only.
+2. **Conditional `NeedsLine` notice (hidden when healthy):** Renders only when real data crosses an actionable threshold (runway < 7 days, single-Key 402 budget exhaustion, or success rate < 99%). Regular notices and single-Key 402 caps use **Alert A** (`#FAFAFA` / `#171718` surface + `1px` whisper hairline + `7px` muted dot `#D97706` / `#C81E1E` / `#E5484D` + clean text action `调整上限 →`); account-wide service stops (e.g. balance zeroed) escalate gently to **Alert D** (pure `#FFFFFF` / `#171718` surface + subtle `24%/30%` crimson hairline). Never show a standing "All systems healthy" banner, pastel pink alert boxes, or jarring solid-black alert bricks on light pages.
+3. **Row 1 — Unified 5-column KPI hairline grid:** `总花费` · `可用余额与续航` · `请求数` · `Token 总量` · `缓存命中率`（or `成功率` when errors occur）, composed inside one shared hairline-divided panel (reducing box clutter) with muted label, bold tabular figure, and previous-period delta below.
+4. **Row 2 — Two side-by-side summary panels:**
+   - **Top API Keys** (masked prefix, monthly budget progress bar, inline `已达上限` crimson status when capped, `查看全部 ›` → `/console/token`).
+   - **最近 Agent 会话** (recent sessions with clean muted mono metadata `subagent / compact / review`, turn count, cache ratio, `查看全部 ›` → `/console/usage?tab=sessions`).
+5. **Row 3 — Pure neutral monochrome daily usage chart + Top Models linkage:** Full-width `#FFFFFF` panel (`#171718` dark) with neutral single-series bars (`#D4D4D4` default, `#141414` peak/selected; dark `#3A3A3D` / `#EDEDED`), paired with a clickable **Top Models** breakdown list that isolates the chart on click; stacked multi-model view uses 5-step pure neutral greys with `2px` gaps and focus isolation; muted crimson (`#C81E1E` / `#E5484D`) appears on error/failure markers only.
 6. **Zero-request empty state:** Focused obsidian (`#111110` / `#0B0B0A`) quick-connect card (`base_url` + one-click Key creation + copyable cURL/SDK snippet).
 7. **Platform admin overview:** Service quality (G3 zero-box cells, red < 99%), revenue/cost/gross margin, user growth & new-user funnel (注册 → 首个请求 → 首次充值), worst-first model success list, and top-up ledger in the same Warm Graphite & Porcelain grammar.
 
@@ -71,11 +71,11 @@ Three distinct peer underline views — never merge Agent sessions and async gen
 
 ## 5. Feedback & system states
 
-### 5.1 In-page notices & Toast (G1 纸上批注 / D2 墨黑硬停 + 墨条 Toast)
+### 5.1 In-page notices & Toast (Alert A 极轻红点 / Alert D 柔红细边 + 墨条 Toast)
 
-- **Regular notices never turn pastel/pink (G1).** `InlineNotice` (sole canonical notice; `Banner` is an internal alias), `FieldMessage` and non-blocking banners keep pure white `#FFFFFF` (`#0D0D0C` dark) with `1px` warm hairline/ink edge (`--lazu-border` / `--lazu-notice-edge`), `8px` radius, `16px` icon or `6px` dot, `13px/650` `#20201D` title, `12.5px` muted body, `12px 14px` padding. Neutral info uses `#F3F2EE` + `#20201D` (zero blue). Zero pink fills (`#FEF2F2`/`#FECACA`), zero left stripes.
-- **High-severity hard-stop alerts (D2):** Blocking stops (e.g., `402` key/project budget exhaustion, suspended access) use solid obsidian inversion (`#20201D` bg, `#F8F8F6` text, `#EF4444` square mark, `#F87171` `STOP` tag; dark mode `#1C1C19` bg + `rgba(248,248,246,0.38)` border).
-- **Toast (ink/paper inversion):** Graphite ink `#20201D` bg + `#F8F8F6` text light (`#F8F8F6` bg + `#0B0B0A` text dark), `8px` radius, semantic colour on the `16px` icon only (`--lazu-toast-*`). Bottom-right desktop (bottom-center mobile); 4s success/info, 8s warning/error (error always dismissible, deduped 4s, throttled 2 per 2.2s). Copy follows **事实 → 影响 → 一个动作** (no stack traces or bare HTTP codes).
+- **Regular notices & single-Key 402 caps (Alert A — never pastel pink or black bricks):** `InlineNotice` (sole canonical notice; `Banner` is an internal alias), `FieldMessage` and non-blocking banners sit on `--lazu-notice-bg` (`#FAFAFA` light / `#171718` dark) with `1px` whisper border (`--lazu-notice-edge`), `8px` radius, `7px` muted semantic dot (`#16A34A` / `#D97706` / `#C81E1E`, dark `#4ADE80` / `#FBBF24` / `#E5484D`), `13px` title/body, and a quiet text link right (`调整上限 →`). Neutral info uses `#F4F4F4` + `#111111` (dark `#1F1F21` + `#EDEDED`, zero blue). Zero pink fills (`#FEF2F2`/`#FECACA`), zero solid-black bricks on light pages, zero left stripes.
+- **Account-wide hard-stop alerts (Alert D):** Only when the entire account is blocked (e.g., balance exhausted across all Keys), keep pure surface (`#FFFFFF` light / `#171718` dark) and upgrade the `1px` border to subtle low-saturation crimson (`rgb(200 30 30 / 24%)` light / `rgb(229 72 77 / 30%)` dark) with muted dot and compact secondary action button.
+- **Toast (ink/paper inversion):** Neutral ink `#141414` bg + `#EDEDED` text light (`#EDEDED` bg + `#111112` text dark), `8px` radius, semantic colour on the `16px` icon only (`--lazu-toast-*`). Bottom-right desktop (bottom-center mobile); 4s success/info, 8s warning/error (error always dismissible, deduped 4s, throttled 2 per 2.2s). Copy follows **事实 → 影响 → 一个动作** (no stack traces or bare HTTP codes).
 - **Act + Undo (avoid unnecessary confirm dialogs):**
   - _Reversible_ (toggle/freeze/role): execute immediately, toast offers reverse verb.
   - _Deferred delete_ (Key/model/source/file/invite): strike-through row with 10s countdown `undo-toast` (`⌘/Ctrl+Z` cancels; fires via `keepalive` on leave).
