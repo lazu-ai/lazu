@@ -1720,6 +1720,15 @@ body:has(.lazu-home)
   font-family: 'Geist Variable', var(--lazu-font-sans);
 }
 
+/* The global selection colours follow the theme, so in the light theme
+   they paint dark ink on a pale wash over this black page. Here selected
+   text is always ink on paper, the same pair as the primary button. */
+.lazu-home ::selection,
+body:has(.lazu-home) :is(.lazu-public-header, .lazu-public-footer) ::selection {
+  background: #f8f8f6;
+  color: #0b0b0a;
+}
+
 /* ---- The chrome around the home page ----
    The header lies over the hero photograph and the footer sits on the same
    black, whatever the theme; the theme switch has nothing to change here. */
