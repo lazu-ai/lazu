@@ -1,13 +1,16 @@
 /* Lazu product UI tokens — Kumo Native / Warm Utility. LOCKED 2026-07-11. */
 :root {
-  /* 6-language typography baseline (LOCKED 2026-11-29):
+  /* 6-language typography baseline (LOCKED 2026-12-01 · Direction A2):
      Geist handles Latin / European diacritics / numerals across all locales;
-     CJK falls back to zero-KB OS native gothic stacks via :lang() below. */
+     Geist Mono handles code, prices, paths, and tabular figures;
+     CJK falls back to zero-KB OS native gothic stacks via :lang() below.
+     "@fontsource-variable/*" registers "* Variable" in apps/web; docs registers
+     the short family name in its generated @font-face. */
   --lazu-font-sans:
-    "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; /* @kind font */
   --lazu-font-mono:
-    "IBM Plex Mono", ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo,
+    "Geist Mono Variable", "Geist Mono", ui-monospace, "SFMono-Regular", Menlo,
     Consolas, monospace; /* @kind font */
   /* Wordmark / Seal status voice only — never used for body or public sans H1. */
   --lazu-font-display:
@@ -145,19 +148,19 @@
 :root:lang(zh-TW),
 :root:lang(zh-Hant) {
   --lazu-font-sans:
-    "Geist", -apple-system, BlinkMacSystemFont, "PingFang TC",
+    "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "PingFang TC",
     "Microsoft JhengHei", "Noto Sans TC", sans-serif;
 }
 
 :root:lang(ja) {
   --lazu-font-sans:
-    "Geist", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+    "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
     "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP",
     sans-serif;
 }
 
 :root:lang(ko) {
   --lazu-font-sans:
-    "Geist", "Pretendard", -apple-system, BlinkMacSystemFont,
+    "Geist Variable", "Geist", "Pretendard", -apple-system, BlinkMacSystemFont,
     "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
 }

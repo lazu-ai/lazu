@@ -598,8 +598,8 @@ button[data-owns-chrome]:focus-visible {
 }
 
 ::selection {
-  background: var(--app-accent-soft);
-  color: var(--app-text-strong);
+  background: var(--lazu-selection-bg);
+  color: var(--lazu-selection-fg);
 }
 
 code {

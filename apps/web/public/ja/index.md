@@ -39,13 +39,13 @@
 
 ## Comparison Summary
 
-| Capability              | Lazu (Cloud / AGPL)                                                       | Direct Vendor Accounts       | OpenRouter                          | LiteLLM (Self-Hosted)                   |
-| ----------------------- | ------------------------------------------------------------------------- | ---------------------------- | ----------------------------------- | --------------------------------------- |
-| Native protocols        | Messages, Responses, Chat, Gemini (/v1beta)                               | Separate accounts per vendor | Primarily OpenAI-compatible wrapper | Self-maintained upstream adapters       |
-| Per-key hard spend caps | Hard stop (402 Messages / 429 OpenAI + `x-should-retry: false`)           | Account-level limits only    | Per-key credit limits               | Requires self-hosted DB & proxy         |
-| Image & video pipelines | Shared balance (`/v1/videos`, `/v1/images`) with automatic failure refund | Separate accounts & billing  | Primarily text models               | No unified async hold/refund ledger     |
-| Open-source core        | AGPL-3.0 self-hostable gateway & console                                  | Closed source                | Closed source                       | Open-source core (paid enterprise tier) |
-| Pricing & metering      | Upstream-exact token metering, $0 monthly fee                             | Vendor list prices           | List price + platform fee           | Upstream cost + self-hosting ops        |
+| Capability | Lazu (Cloud / AGPL) | Direct Vendor Accounts | OpenRouter | LiteLLM (Self-Hosted) |
+| --- | --- | --- | --- | --- |
+| Native protocols | Messages, Responses, Chat, Gemini (/v1beta) | Separate accounts per vendor | Primarily OpenAI-compatible wrapper | Self-maintained upstream adapters |
+| Per-key hard spend caps | Hard stop (402 Messages / 429 OpenAI + `x-should-retry: false`) | Account-level limits only | Per-key credit limits | Requires self-hosted DB & proxy |
+| Image & video pipelines | Shared balance (`/v1/videos`, `/v1/images`) with automatic failure refund | Separate accounts & billing | Primarily text models | No unified async hold/refund ledger |
+| Open-source core | AGPL-3.0 self-hostable gateway & console | Closed source | Closed source | Open-source core (paid enterprise tier) |
+| Pricing & metering | Upstream-exact token metering, $0 monthly fee | Vendor list prices | List price + platform fee | Upstream cost + self-hosting ops |
 
 ## 始める前に
 

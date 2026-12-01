@@ -270,7 +270,7 @@ export default defineConfig({
       fontFamily: {
         default:
           '"Geist", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
-        mono: '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+        mono: '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
       },
     },
   },

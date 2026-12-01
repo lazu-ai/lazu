@@ -122,7 +122,7 @@ site (`apps/docs/package.json`). Their own dependencies are pinned in
 | ---- | ---------------------------------- | -------- | ----------------------- |
 | web  | `@base-ui/react`                   | 1.6.0    | MIT                     |
 | web  | `@fontsource-variable/geist`       | 5.2.9    | OFL-1.1                 |
-| web  | `@fontsource/ibm-plex-mono`        | 5.2.7    | OFL-1.1                 |
+| web  | `@fontsource-variable/geist-mono`  | 5.3.0    | OFL-1.1                 |
 | web  | `@hookform/resolvers`              | 5.2.2    | MIT                     |
 | web  | `@tanstack/react-query`            | 5.100.11 | MIT                     |
 | web  | `@tanstack/react-query-devtools`   | 5.100.11 | MIT                     |
@@ -161,7 +161,7 @@ site (`apps/docs/package.json`). Their own dependencies are pinned in
 | web  | `use-debounce`                     | 10.1.1   | MIT                     |
 | web  | `zod`                              | 4.4.3    | MIT                     |
 | docs | `@fontsource-variable/geist`       | 5.2.9    | OFL-1.1                 |
-| docs | `@fontsource/ibm-plex-mono`        | 5.2.7    | OFL-1.1                 |
+| docs | `@fontsource-variable/geist-mono`  | 5.3.0    | OFL-1.1                 |
 | docs | `@scalar/api-reference-react`      | 0.8.70   | MIT                     |
 | docs | `lucide-react`                     | 0.511.0  | ISC                     |
 | docs | `react`                            | 19.2.6   | MIT                     |
@@ -174,7 +174,7 @@ site (`apps/docs/package.json`). Their own dependencies are pinned in
 
 | Path                                             | What                                                                                                           | License                                           |
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `brand/assets/fonts/`, `apps/docs/public/fonts/` | Instrument Serif, Geist, IBM Plex Mono                                                                         | SIL OFL 1.1 (`brand/assets/fonts/OFL.txt`)        |
+| `brand/assets/fonts/`, `apps/docs/public/fonts/` | Instrument Serif, Geist, Geist Mono                                                                            | SIL OFL 1.1 (`brand/assets/fonts/OFL.txt`)        |
 | `internal/service/sharefonts/`                   | Fonts drawn into share images                                                                                  | SIL OFL 1.1 (license files alongside)             |
 | `apps/web/vendor/braces/`                        | Patched copy of `braces`                                                                                       | MIT (`LICENSE` alongside)                         |
 | `apps/web/src/brand/assets/providers/`           | Provider icons from lobe-icons                                                                                 | MIT (`LICENSE.lobe-icons.txt` alongside)          |

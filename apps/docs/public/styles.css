@@ -175,7 +175,8 @@ body::before {
 }
 
 ::selection {
-  background: var(--d-evidence-soft);
+  background: var(--lazu-selection-bg);
+  color: var(--lazu-selection-fg);
 }
 
 a {

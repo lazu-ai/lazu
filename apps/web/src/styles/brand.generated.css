@@ -58,6 +58,11 @@
   --lazu-action-soft: rgb(32 32 29 / 10%);
   --lazu-on-action: #f8f8f6;
 
+  /* Text selection (::selection · S1 Warm Graphite Wash, LOCKED 2026-12-01):
+     zero-hue neutral wash with AAA contrast; never solid-white inversion bars on darkroom. */
+  --lazu-selection-bg: rgb(32 32 29 / 14%);
+  --lazu-selection-fg: #141412;
+
   /* Structural accent aliases kept for backwards compatibility; mapped to zero-hue ink. */
   --lazu-evidence: #20201d;
   --lazu-evidence-strong: #141412;
@@ -176,6 +181,10 @@ body[theme-mode="dark"] {
   --lazu-action-soft: rgb(248 248 246 / 14%);
   --lazu-on-action: #0b0b0a;
 
+  /* Darkroom ::selection (S1 Warm Graphite Wash, 12.9:1 AAA) */
+  --lazu-selection-bg: rgb(232 226 214 / 22%);
+  --lazu-selection-fg: #ffffff;
+
   --lazu-evidence: #f8f8f6;
   --lazu-evidence-strong: #ffffff;
   --lazu-evidence-soft: rgb(248 248 246 / 10%);
@@ -281,14 +290,17 @@ body[theme-mode="dark"] {
 /* source: brand/tokens/ui.css */
 /* Lazu product UI tokens — Kumo Native / Warm Utility. LOCKED 2026-07-11. */
 :root {
-  /* 6-language typography baseline (LOCKED 2026-11-29):
+  /* 6-language typography baseline (LOCKED 2026-12-01 · Direction A2):
      Geist handles Latin / European diacritics / numerals across all locales;
-     CJK falls back to zero-KB OS native gothic stacks via :lang() below. */
+     Geist Mono handles code, prices, paths, and tabular figures;
+     CJK falls back to zero-KB OS native gothic stacks via :lang() below.
+     "@fontsource-variable/*" registers "* Variable" in apps/web; docs registers
+     the short family name in its generated @font-face. */
   --lazu-font-sans:
-    "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; /* @kind font */
   --lazu-font-mono:
-    "IBM Plex Mono", ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo,
+    "Geist Mono Variable", "Geist Mono", ui-monospace, "SFMono-Regular", Menlo,
     Consolas, monospace; /* @kind font */
   /* Wordmark / Seal status voice only — never used for body or public sans H1. */
   --lazu-font-display:
@@ -426,20 +438,20 @@ body[theme-mode="dark"] {
 :root:lang(zh-TW),
 :root:lang(zh-Hant) {
   --lazu-font-sans:
-    "Geist", -apple-system, BlinkMacSystemFont, "PingFang TC",
+    "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "PingFang TC",
     "Microsoft JhengHei", "Noto Sans TC", sans-serif;
 }
 
 :root:lang(ja) {
   --lazu-font-sans:
-    "Geist", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+    "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
     "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP",
     sans-serif;
 }
 
 :root:lang(ko) {
   --lazu-font-sans:
-    "Geist", "Pretendard", -apple-system, BlinkMacSystemFont,
+    "Geist Variable", "Geist", "Pretendard", -apple-system, BlinkMacSystemFont,
     "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
 }
 
