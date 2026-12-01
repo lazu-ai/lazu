@@ -17,6 +17,10 @@ import coastal1200Avif from '../../../assets/home/coastal-pavilion-1200.avif';
 import coastal1200Webp from '../../../assets/home/coastal-pavilion-1200.webp';
 import coastal1800Avif from '../../../assets/home/coastal-pavilion-1800.avif';
 import coastal1800Webp from '../../../assets/home/coastal-pavilion-1800.webp';
+import coastal2560Avif from '../../../assets/home/coastal-pavilion-2560.avif';
+import coastal2560Webp from '../../../assets/home/coastal-pavilion-2560.webp';
+import coastalMp4 from '../../../assets/home/coastal-pavilion-loop.mp4';
+import coastalWebm from '../../../assets/home/coastal-pavilion-loop.webm';
 import viaduct1200Avif from '../../../assets/home/mist-bay-viaduct-1200.avif';
 import viaduct1200Webp from '../../../assets/home/mist-bay-viaduct-1200.webp';
 import viaduct1800Avif from '../../../assets/home/mist-bay-viaduct-1800.avif';
@@ -77,16 +81,25 @@ const BARS = [
   { height: 96, shade: 'peak' },
 ] as const;
 
-const photoSet = (avif: [string, string], webp: [string, string]) => ({
-  avif: `${avif[0]} 1200w, ${avif[1]} 1800w`,
-  src: webp[1],
-  webp: `${webp[0]} 1200w, ${webp[1]} 1800w`,
+const photoSet = (
+  avif: [string, string] | [string, string, string],
+  webp: [string, string] | [string, string, string],
+) => ({
+  avif:
+    avif.length === 3
+      ? `${avif[0]} 1200w, ${avif[1]} 1800w, ${avif[2]} 2560w`
+      : `${avif[0]} 1200w, ${avif[1]} 1800w`,
+  src: webp[webp.length - 1],
+  webp:
+    webp.length === 3
+      ? `${webp[0]} 1200w, ${webp[1]} 1800w, ${webp[2]} 2560w`
+      : `${webp[0]} 1200w, ${webp[1]} 1800w`,
 });
 
 const PHOTOS = {
   coastal: photoSet(
-    [coastal1200Avif, coastal1800Avif],
-    [coastal1200Webp, coastal1800Webp],
+    [coastal1200Avif, coastal1800Avif, coastal2560Avif],
+    [coastal1200Webp, coastal1800Webp, coastal2560Webp],
   ),
   mirror: photoSet(
     [mirror1200Avif, mirror1800Avif],
@@ -97,30 +110,6 @@ const PHOTOS = {
     [viaduct1200Webp, viaduct1800Webp],
   ),
 };
-
-const Photo = ({
-  alt,
-  eager = false,
-  photo,
-}: {
-  alt: string;
-  eager?: boolean;
-  photo: (typeof PHOTOS)[keyof typeof PHOTOS];
-}) => (
-  <picture>
-    <source sizes='100vw' srcSet={photo.avif} type='image/avif' />
-    <source sizes='100vw' srcSet={photo.webp} type='image/webp' />
-    <img
-      alt={alt}
-      className='lazu-home__photo'
-      decoding='async'
-      // React 18 passes the attribute through only in its HTML spelling.
-      {...(eager ? { fetchpriority: 'high' } : {})}
-      loading={eager ? 'eager' : 'lazy'}
-      src={photo.src}
-    />
-  </picture>
-);
 
 /* The home page is drawn on the black ground in either theme, so the
    browser chrome stays black while it is open. The theme provider rewrites
@@ -212,7 +201,14 @@ const LazuLanding = () => {
     <div className='lazu-home'>
       {/* ---- Hero: the photograph carries the statement ---- */}
       <section className='lazu-home__hero' id='top'>
-        <Photo alt={t('landing.hero.imageAlt')} eager photo={PHOTOS.coastal} />
+        <AmbientBackdrop
+          alt={t('landing.hero.imageAlt')}
+          deferVideo
+          eager
+          photo={PHOTOS.coastal}
+          videoMp4={coastalMp4}
+          videoWebm={coastalWebm}
+        />
         <div className='lazu-home__hero-shade' />
         <div className='lazu-home__hero-copy'>
           <div className='lazu-home__wrap lazu-home__hero-stack'>

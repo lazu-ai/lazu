@@ -21,6 +21,8 @@ type ResponsivePhoto = {
 type AmbientBackdropProps = {
   alt: string;
   audioSrc?: string;
+  deferVideo?: boolean;
+  eager?: boolean;
   labelOff?: string;
   labelOn?: string;
   photo: ResponsivePhoto;
@@ -186,6 +188,8 @@ function startGaplessAmbient(
 export function AmbientBackdrop({
   alt,
   audioSrc,
+  deferVideo = false,
+  eager = false,
   labelOff,
   labelOn,
   photo,
@@ -203,27 +207,44 @@ export function AmbientBackdrop({
   const [playingAudio, setPlayingAudio] = useState(false);
   const [loadingAudio, setLoadingAudio] = useState(false);
 
-  /* Defer fetching the video until the visitor scrolls near this band, and
-     pause playback while off-screen so background sections never burn GPU. */
+  /* Defer fetching the video until the visitor scrolls near this band (or, for
+     above-the-fold heroes with `deferVideo`, until after first paint so the
+     eager AVIF/WebP poster locks LCP cleanly), and pause while off-screen. */
   useEffect(() => {
     if (shouldSkipAutoVideo()) return undefined;
     const node = containerRef.current;
+    let deferTimer: number | undefined;
+    const triggerLoad = () => {
+      if (!deferVideo) {
+        setLoadVideo(true);
+        return;
+      }
+      if (deferTimer !== undefined) return;
+      deferTimer = window.setTimeout(() => {
+        setLoadVideo(true);
+      }, 280);
+    };
     if (!node || typeof IntersectionObserver === 'undefined') {
-      setLoadVideo(true);
       setInView(true);
-      return undefined;
+      triggerLoad();
+      return () => {
+        if (deferTimer !== undefined) window.clearTimeout(deferTimer);
+      };
     }
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries.some((entry) => entry.isIntersecting);
         setInView(visible);
-        if (visible) setLoadVideo(true);
+        if (visible) triggerLoad();
       },
       { rootMargin: '240px 0px' },
     );
     observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
+    return () => {
+      observer.disconnect();
+      if (deferTimer !== undefined) window.clearTimeout(deferTimer);
+    };
+  }, [deferVideo]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -347,7 +368,9 @@ export function AmbientBackdrop({
           alt={alt}
           className='lazu-home__photo'
           decoding='async'
-          loading='lazy'
+          // React 18 passes the attribute through only in its HTML spelling.
+          {...(eager ? { fetchpriority: 'high' } : {})}
+          loading={eager ? 'eager' : 'lazy'}
           src={photo.src}
         />
       </picture>
