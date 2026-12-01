@@ -6,19 +6,23 @@
  */
 
 /* source: brand/tokens/colors.css */
-/* Lazu canonical color tokens — G2 · Warm Graphite & Porcelain (暖石墨白瓷).
-   LOCKED 2026-11-30. Default theme = LIGHT; 1:1 isomorphic dark = pure obsidian (#000000).
-   Zero brand hue: no emerald-teal wash, no vermilion dot in chrome, no blue info tags,
-   no pink alert fills (#FEF2F2/#FECACA). Semantic chroma is strictly state-only
-   (G1 white card + crisp dot, G3 zero-box table text, D2 solid obsidian hard-stop). */
+/* Lazu canonical color tokens — P1 · Pure Neutral & Elevated Charcoal (纯净中性白盒 × 深炭暗房).
+   LOCKED 2026-12-01 (refines 2026-11-30 G2 Warm Graphite & Porcelain):
+   - Light mode: 100% achromatic neutral (R = G = B, zero yellow/beige cast, zero blue tint).
+     Outer shell/sidebar #F7F7F7 frames pure-white #FFFFFF inset workspace & cards with whisper #EEEEEE hairlines.
+   - Dark mode: Elevated Charcoal (#0A0A0B shell, #111112 main canvas, #171718 cards, #EDEDED soft white ink)
+     to prevent OLED dead-black halation during long console sessions; the Homepage retains pure #000000 Cinema Darkroom.
+   - Zero brand hue: no emerald-teal wash, no vermilion chrome dot, no blue info tags, no pastel pink fills,
+     and no jarring solid-black D2 alert slabs. Alerts use Solution A (whisper hairline + muted crimson dot) by default,
+     escalating to Solution D (pure surface + subtle 22–30% crimson hairline) only for account-wide hard stops. */
 :root {
   color-scheme: light;
 
-  /* ground: warm porcelain canvas (#FAFAF8), pure white cards (#FFFFFF),
-     warm plaster secondary/sidebar (#F3F2EE), warm stone selection (#ECEBE5) */
-  --lazu-page: #fafaf8;
-  --lazu-page-top: #fafaf8;
-  --lazu-page-bottom: #fafaf8;
+  /* ground: pure-white workspace (#FFFFFF) framed by neutral shell/sidebar (#F7F7F7),
+     borderless light-control fill (#F4F4F4), neutral selection (#ECECEC), whisper hairline (#EEEEEE) */
+  --lazu-page: #ffffff;
+  --lazu-page-top: #ffffff;
+  --lazu-page-bottom: #ffffff;
   --lazu-ambient-cool: transparent;
   --lazu-ambient-warm: transparent;
   --lazu-grid-line: transparent;
@@ -26,25 +30,25 @@
 
   --lazu-surface: #ffffff;
   --lazu-surface-solid: #ffffff;
-  --lazu-surface-muted: #f3f2ee;
+  --lazu-surface-muted: #f4f4f4;
   /* raised = dialogs, popovers, and elevated sheets. */
   --lazu-surface-raised: #ffffff;
-  /* selected = warm stone neutral fill for active nav, selected rows, and highlight rows. */
-  --lazu-surface-selected: #ecebe5;
-  /* Console sidebar uses warm plaster separated by a single warm hairline. */
-  --lazu-sidebar: #f3f2ee;
-  --lazu-border: #e7e5e0;
-  --lazu-border-strong: #d6d3cb;
-  --lazu-focus: #20201d;
+  /* selected = pure neutral fill for active nav, selected rows, and highlight rows. */
+  --lazu-surface-selected: #ececec;
+  /* Console outer shell & sidebar use pure neutral #F7F7F7 (R = G = B, zero yellow cast). */
+  --lazu-sidebar: #f7f7f7;
+  --lazu-border: #eeeeee;
+  --lazu-border-strong: #dfdfdf;
+  --lazu-focus: #141414;
 
-  /* 4-tier light ink ramp */
-  --lazu-ink: #20201d;
-  --lazu-ink-body: #44403c;
-  --lazu-text-muted: #6b665f;
-  --lazu-text-faint: #8c867e;
-  --lazu-link-underline: #c9c6be;
+  /* 4-tier pure neutral light ink ramp */
+  --lazu-ink: #111111;
+  --lazu-ink-body: #404040;
+  --lazu-text-muted: #737373;
+  --lazu-text-faint: #9a9a9a;
+  --lazu-link-underline: #c8c8c8;
 
-  /* Hero & architectural photography 4-tier warm grey overlay scale */
+  /* Hero & architectural photography 4-tier warm-neutral overlay scale (used on darkroom photography) */
   --lazu-hero-ink-1: #f8f8f6;
   --lazu-hero-ink-2: #e7e5e0;
   --lazu-hero-ink-3: #d6d3cb;
@@ -52,52 +56,52 @@
   --lazu-hero-eyebrow: #a8a29e;
   --lazu-hero-sub: #9c978f;
 
-  /* primary action & structural interactive accent = warm graphite ink (zero hue) */
-  --lazu-action: #20201d;
-  --lazu-action-hover: #141412;
-  --lazu-action-soft: rgb(32 32 29 / 10%);
-  --lazu-on-action: #f8f8f6;
+  /* primary action & structural interactive accent = pure neutral ink (zero hue) */
+  --lazu-action: #141414;
+  --lazu-action-hover: #000000;
+  --lazu-action-soft: rgb(17 17 17 / 8%);
+  --lazu-on-action: #ffffff;
 
-  /* Text selection (::selection · S1 Warm Graphite Wash, LOCKED 2026-12-01):
-     zero-hue neutral wash with AAA contrast; never solid-white inversion bars on darkroom. */
-  --lazu-selection-bg: rgb(32 32 29 / 14%);
-  --lazu-selection-fg: #141412;
+  /* Text selection (::selection · S1 Neutral Graphite Wash):
+     zero-hue neutral wash with AAA contrast; never glaring solid-white inversion bars on darkroom. */
+  --lazu-selection-bg: rgb(17 17 17 / 12%);
+  --lazu-selection-fg: #000000;
 
   /* Structural accent aliases kept for backwards compatibility; mapped to zero-hue ink. */
-  --lazu-evidence: #20201d;
-  --lazu-evidence-strong: #141412;
-  --lazu-evidence-soft: rgb(32 32 29 / 8%);
+  --lazu-evidence: #141414;
+  --lazu-evidence-strong: #000000;
+  --lazu-evidence-soft: rgb(17 17 17 / 7%);
 
   --lazu-on-success: #ffffff;
   --lazu-on-danger: #ffffff;
-  --lazu-overlay-scrim: rgb(11 11 10 / 42%);
-  --lazu-control-knob: #fafaf8;
-  --lazu-shadow-panel: 0 1px 2px rgb(32 32 29 / 4%);
+  --lazu-overlay-scrim: rgb(10 10 11 / 42%);
+  --lazu-control-knob: #ffffff;
+  --lazu-shadow-panel: 0 1px 2px rgb(0 0 0 / 4%);
 
-  /* Warm obsidian code blocks & protocol workbenches */
-  --lazu-code-bg: #0b0b0a;
-  --lazu-workbench-bg: #111110;
+  /* Deep charcoal code blocks & protocol workbenches */
+  --lazu-code-bg: #0b0b0c;
+  --lazu-workbench-bg: #111112;
   --lazu-docs-code-string: #15803d;
-  --lazu-docs-code-keyword: #44403c;
-  --lazu-code-text: #e7e5e0;
-  --lazu-code-muted: #9c978f;
-  --lazu-code-border: rgb(248 248 246 / 10%);
-  --lazu-code-surface: rgb(248 248 246 / 6%);
-  --lazu-code-surface-selected: rgb(248 248 246 / 11%);
-  --lazu-code-surface-hover: rgb(248 248 246 / 15%);
-  --lazu-code-keyword: #d6d3cb;
+  --lazu-docs-code-keyword: #404040;
+  --lazu-code-text: #e5e5e5;
+  --lazu-code-muted: #8e8e93;
+  --lazu-code-border: rgb(255 255 255 / 10%);
+  --lazu-code-surface: rgb(255 255 255 / 6%);
+  --lazu-code-surface-selected: rgb(255 255 255 / 11%);
+  --lazu-code-surface-hover: rgb(255 255 255 / 15%);
+  --lazu-code-keyword: #d4d4d8;
   --lazu-code-string: #e8d5b5;
   --lazu-code-flag: #a8c9b4;
-  --lazu-code-strong: #f8f8f6;
+  --lazu-code-strong: #ededed;
 
-  /* Pure warm graphite monochrome charts: default bar, peak bar, companion dashed, faint volume.
+  /* Pure neutral monochrome charts: default bar, peak bar, companion dashed, faint volume.
      Only genuine anomalies/failures use --lazu-danger. */
-  --lazu-chart-1: #78716c;
-  --lazu-chart-peak: #20201d;
-  --lazu-chart-2: #9c978f;
-  --lazu-chart-3: #d6d3cb;
+  --lazu-chart-1: #d4d4d4;
+  --lazu-chart-peak: #141414;
+  --lazu-chart-2: #9a9a9a;
+  --lazu-chart-3: #e5e5e5;
 
-  /* Status semantics · G1 (white card + crisp dot) & G3 (zero-box table text) */
+  /* Status semantics · Alert A (whisper hairline + muted dot) & G3 (zero-box table text) */
   --lazu-success: #15803d;
   --lazu-ok-dot: #16a34a;
   --lazu-success-soft: rgb(21 128 61 / 10%);
@@ -105,31 +109,32 @@
   --lazu-warn-dot: #d97706;
   --lazu-warning-soft: rgb(180 83 9 / 10%);
   --lazu-warning-strong: #92400e;
-  --lazu-danger: #dc2626;
-  --lazu-danger-soft: rgb(220 38 38 / 10%);
+  --lazu-danger: #c81e1e;
+  --lazu-danger-soft: rgb(200 30 30 / 8%);
 
-  /* D2 high-severity danger / 402 hard-stop alert (solid obsidian inversion, never pink) */
-  --lazu-danger-hard-bg: #20201d;
-  --lazu-danger-hard-fg: #f8f8f6;
-  --lazu-danger-hard-border: #20201d;
-  --lazu-danger-hard-mark: #ef4444;
-  --lazu-danger-hard-tag: #f87171;
+  /* Account-wide hard-stop alert (Solution D: pure surface + subtle crimson hairline, never pastel pink or black slab) */
+  --lazu-danger-hard-bg: #ffffff;
+  --lazu-danger-hard-fg: #111111;
+  --lazu-danger-hard-border: rgb(200 30 30 / 24%);
+  --lazu-danger-hard-mark: #c81e1e;
+  --lazu-danger-hard-tag: #c81e1e;
 
   /* Neutral info (zero blue/indigo) */
-  --lazu-info: #20201d;
-  --lazu-info-soft: #f3f2ee;
-  /* Regular notices sit on white surface with a crisp ink edge. */
-  --lazu-notice-edge: #20201d;
+  --lazu-info: #111111;
+  --lazu-info-soft: #f4f4f4;
+  /* Regular notices (Solution A) sit on #FAFAFA / #FFFFFF with a whisper hairline. */
+  --lazu-notice-bg: #fafafa;
+  --lazu-notice-edge: #eeeeee;
 
-  /* Feedback · toast reads as the graphite ink / porcelain reversal. */
-  --lazu-toast-bg: #20201d;
-  --lazu-toast-fg: #f8f8f6;
-  --lazu-toast-fg-muted: rgb(248 248 246 / 64%);
-  --lazu-toast-control: rgb(248 248 246 / 12%);
-  --lazu-toast-danger: #f87171;
+  /* Feedback · toast reads as the crisp ink / paper reversal. */
+  --lazu-toast-bg: #141414;
+  --lazu-toast-fg: #ededed;
+  --lazu-toast-fg-muted: rgb(237 237 237 / 64%);
+  --lazu-toast-control: rgb(237 237 237 / 12%);
+  --lazu-toast-danger: #e5484d;
   --lazu-toast-warning: #fbbf24;
   --lazu-toast-success: #4ade80;
-  --lazu-toast-info: #d6d3cb;
+  --lazu-toast-info: #d4d4d4;
 
   --ui-bg: var(--lazu-page);
   --ui-surface: var(--lazu-surface);
@@ -149,63 +154,64 @@ html.dark,
 body[theme-mode="dark"] {
   color-scheme: dark;
 
-  /* 1:1 isomorphic pure-black darkroom (#000000), warm obsidian cards (#0D0D0C),
-     warm off-white ink (#F8F8F6), and soft white-alpha hairlines. */
-  --lazu-page: #000000;
-  --lazu-page-top: #000000;
-  --lazu-page-bottom: #000000;
+  /* P1 Elevated Charcoal Darkroom: outer shell #0A0A0B, main workspace #111112,
+     cards #171718, dialogs #1E1E20, soft white ink #EDEDED (zero dead-black halation).
+     Note: The marketing Homepage retains pure #000000 Cinema Darkroom independently. */
+  --lazu-page: #111112;
+  --lazu-page-top: #111112;
+  --lazu-page-bottom: #111112;
   --lazu-ambient-cool: transparent;
   --lazu-ambient-warm: transparent;
   --lazu-grid-line: transparent;
   --lazu-grid-opacity: 0;
 
-  --lazu-surface: #0d0d0c;
-  --lazu-surface-solid: #0d0d0c;
-  --lazu-surface-muted: #141412;
+  --lazu-surface: #171718;
+  --lazu-surface-solid: #171718;
+  --lazu-surface-muted: #1f1f21;
   /* raised = dialogs and popovers, one step above card surface */
-  --lazu-surface-raised: #161614;
-  --lazu-surface-selected: #1c1c19;
-  --lazu-sidebar: #090908;
-  --lazu-border: rgb(248 248 246 / 10%);
-  --lazu-border-strong: rgb(248 248 246 / 22%);
-  --lazu-focus: #f8f8f6;
+  --lazu-surface-raised: #1e1e20;
+  --lazu-surface-selected: #242426;
+  --lazu-sidebar: #0a0a0b;
+  --lazu-border: rgb(255 255 255 / 8%);
+  --lazu-border-strong: rgb(255 255 255 / 15%);
+  --lazu-focus: #ededed;
 
-  --lazu-ink: #f8f8f6;
-  --lazu-ink-body: #d6d3cb;
-  --lazu-text-muted: #a8a29e;
-  --lazu-text-faint: #78716c;
-  --lazu-link-underline: rgb(248 248 246 / 34%);
+  --lazu-ink: #ededed;
+  --lazu-ink-body: #c4c4c6;
+  --lazu-text-muted: #8e8e93;
+  --lazu-text-faint: #636368;
+  --lazu-link-underline: rgb(255 255 255 / 30%);
 
-  --lazu-action: #f8f8f6;
+  --lazu-action: #ededed;
   --lazu-action-hover: #ffffff;
-  --lazu-action-soft: rgb(248 248 246 / 14%);
-  --lazu-on-action: #0b0b0a;
+  --lazu-action-soft: rgb(255 255 255 / 12%);
+  --lazu-on-action: #111112;
 
-  /* Darkroom ::selection (S1 Warm Graphite Wash, 12.9:1 AAA) */
-  --lazu-selection-bg: rgb(232 226 214 / 22%);
+  /* Darkroom ::selection (S1 Neutral Wash, AAA contrast without solid-white bars) */
+  --lazu-selection-bg: rgb(237 237 237 / 20%);
   --lazu-selection-fg: #ffffff;
 
-  --lazu-evidence: #f8f8f6;
+  --lazu-evidence: #ededed;
   --lazu-evidence-strong: #ffffff;
-  --lazu-evidence-soft: rgb(248 248 246 / 10%);
+  --lazu-evidence-soft: rgb(255 255 255 / 10%);
 
-  --lazu-on-success: #0b0b0a;
-  --lazu-on-danger: #0b0b0a;
+  --lazu-on-success: #0b0b0c;
+  --lazu-on-danger: #0b0b0c;
   --lazu-overlay-scrim: rgb(0 0 0 / 64%);
-  --lazu-control-knob: #0b0b0a;
-  /* Dark sheets separate by tone and hairline, never by shadow. */
+  --lazu-control-knob: #111112;
+  /* Dark surfaces separate by charcoal elevation and whisper hairline, never drop shadows. */
   --lazu-shadow-panel: none;
-  --lazu-code-bg: #0b0b0a;
-  --lazu-workbench-bg: #111110;
+  --lazu-code-bg: #0b0b0c;
+  --lazu-workbench-bg: #0e0e10;
   --lazu-docs-code-string: #86efac;
-  --lazu-docs-code-keyword: #d6d3cb;
-  --lazu-code-text: #e7e5e0;
-  --lazu-code-muted: #9c978f;
+  --lazu-docs-code-keyword: #d4d4d8;
+  --lazu-code-text: #e5e5e5;
+  --lazu-code-muted: #8e8e93;
 
-  --lazu-chart-1: #8c867e;
-  --lazu-chart-peak: #f8f8f6;
-  --lazu-chart-2: #6b665f;
-  --lazu-chart-3: #2a2926;
+  --lazu-chart-1: #3a3a3d;
+  --lazu-chart-peak: #ededed;
+  --lazu-chart-2: #636368;
+  --lazu-chart-3: #242426;
 
   --lazu-success: #4ade80;
   --lazu-ok-dot: #4ade80;
@@ -214,48 +220,49 @@ body[theme-mode="dark"] {
   --lazu-warn-dot: #fbbf24;
   --lazu-warning-soft: rgb(251 191 36 / 14%);
   --lazu-warning-strong: #fbbf24;
-  --lazu-danger: #f87171;
-  --lazu-danger-soft: rgb(248 113 113 / 14%);
+  --lazu-danger: #e5484d;
+  --lazu-danger-soft: rgb(229 72 77 / 14%);
 
-  /* D2 hard-stop alert in dark mode: elevated graphite fill + crisp 38% white border */
-  --lazu-danger-hard-bg: #1c1c19;
-  --lazu-danger-hard-fg: #f8f8f6;
-  --lazu-danger-hard-border: rgb(248 248 246 / 38%);
-  --lazu-danger-hard-mark: #ef4444;
-  --lazu-danger-hard-tag: #f87171;
+  /* Account-wide hard-stop alert in dark mode (Solution D: elevated charcoal + subtle 30% crimson hairline) */
+  --lazu-danger-hard-bg: #171718;
+  --lazu-danger-hard-fg: #ededed;
+  --lazu-danger-hard-border: rgb(229 72 77 / 30%);
+  --lazu-danger-hard-mark: #e5484d;
+  --lazu-danger-hard-tag: #e5484d;
 
-  --lazu-info: #f8f8f6;
-  --lazu-info-soft: #1c1c19;
-  --lazu-notice-edge: rgb(248 248 246 / 24%);
+  --lazu-info: #ededed;
+  --lazu-info-soft: #1f1f21;
+  --lazu-notice-bg: #171718;
+  --lazu-notice-edge: rgb(255 255 255 / 9%);
 
-  /* Dark reverses the reversal: toast becomes warm porcelain sheet. */
-  --lazu-toast-bg: #f8f8f6;
-  --lazu-toast-fg: #0b0b0a;
-  --lazu-toast-fg-muted: rgb(11 11 10 / 64%);
-  --lazu-toast-control: rgb(11 11 10 / 8%);
-  --lazu-toast-danger: #dc2626;
+  /* Dark reverses the reversal: toast becomes crisp light sheet. */
+  --lazu-toast-bg: #ededed;
+  --lazu-toast-fg: #111112;
+  --lazu-toast-fg-muted: rgb(17 17 18 / 64%);
+  --lazu-toast-control: rgb(17 17 18 / 8%);
+  --lazu-toast-danger: #c81e1e;
   --lazu-toast-warning: #b45309;
   --lazu-toast-success: #15803d;
-  --lazu-toast-info: #44403c;
+  --lazu-toast-info: #404040;
   --lazu-shadow-toast: 0 12px 32px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 32%);
 }
 
 /* source: brand/tokens/data-viz.css */
-/* Lazu Warm Graphite Monochrome data grammar (LOCKED 2026-11-30).
-   100% monochrome warm graphite ramp for all charts:
+/* Lazu Pure Neutral Monochrome data grammar (P1 · LOCKED 2026-12-01).
+   100% achromatic neutral ramp for all charts (zero yellow/teal/rainbow):
    - Single-series default: --lazu-chart-1 + --lazu-chart-peak linked to Top Models list.
    - Multi-model stacked (max 5 steps + 2px gap + hover/click isolation):
      series-1..4 + diagonal hatch for "Other".
-   - Dual-line: solid --lazu-chart-series-1 vs dashed --lazu-chart-1; red anomaly dot ONLY on errors.
-   Legacy --lazu-data-* tokens are mapped onto the warm graphite ramp so no chart renders rainbow hues. */
+   - Dual-line: solid --lazu-chart-series-1 vs dashed --lazu-chart-2; muted crimson anomaly dot ONLY on errors.
+   Legacy --lazu-data-* tokens are mapped onto the pure neutral ramp so no chart renders rainbow hues. */
 :root {
-  --lazu-chart-series-1: #20201d;
-  --lazu-chart-series-2: #57534e;
-  --lazu-chart-series-3: #9c978f;
-  --lazu-chart-series-4: #d6d3cb;
-  --lazu-chart-anomaly: #dc2626;
+  --lazu-chart-series-1: #141414;
+  --lazu-chart-series-2: #525252;
+  --lazu-chart-series-3: #9a9a9a;
+  --lazu-chart-series-4: #d4d4d4;
+  --lazu-chart-anomaly: #c81e1e;
 
-  /* Compatibility aliases mapped to warm graphite monochrome steps */
+  /* Compatibility aliases mapped to pure neutral monochrome steps */
   --lazu-data-orange: var(--lazu-chart-series-1);
   --lazu-data-blue: var(--lazu-chart-series-2);
   --lazu-data-teal: var(--lazu-chart-series-1);
@@ -263,18 +270,18 @@ body[theme-mode="dark"] {
   --lazu-data-clay: var(--lazu-chart-series-2);
   --lazu-data-olive: var(--lazu-chart-series-3);
   --lazu-data-steel: var(--lazu-chart-series-4);
-  --lazu-data-grid: #e7e5e0;
-  --lazu-data-area: rgb(32 32 29 / 8%);
+  --lazu-data-grid: #eeeeee;
+  --lazu-data-area: rgb(17 17 17 / 6%);
 }
 
 [data-theme="dark"],
 html.dark,
 body[theme-mode="dark"] {
-  --lazu-chart-series-1: #f8f8f6;
-  --lazu-chart-series-2: #a8a29e;
-  --lazu-chart-series-3: #6b665f;
-  --lazu-chart-series-4: #3a3834;
-  --lazu-chart-anomaly: #f87171;
+  --lazu-chart-series-1: #ededed;
+  --lazu-chart-series-2: #9e9ea3;
+  --lazu-chart-series-3: #636368;
+  --lazu-chart-series-4: #3a3a3d;
+  --lazu-chart-anomaly: #e5484d;
 
   --lazu-data-orange: var(--lazu-chart-series-1);
   --lazu-data-blue: var(--lazu-chart-series-2);
@@ -283,8 +290,8 @@ body[theme-mode="dark"] {
   --lazu-data-clay: var(--lazu-chart-series-2);
   --lazu-data-olive: var(--lazu-chart-series-3);
   --lazu-data-steel: var(--lazu-chart-series-4);
-  --lazu-data-grid: #1f1f1c;
-  --lazu-data-area: rgb(248 248 246 / 10%);
+  --lazu-data-grid: #222225;
+  --lazu-data-area: rgb(237 237 237 / 8%);
 }
 
 /* source: brand/tokens/ui.css */
@@ -456,7 +463,7 @@ body[theme-mode="dark"] {
 }
 
 /* source: brand/tokens/public-web.css */
-/* Lazu public web tokens — G2 · Warm Graphite & Porcelain (LOCKED 2026-11-30; Typography Geist 600 + zero-KB native CJK). */
+/* Lazu public web tokens — P1 · Pure Neutral & Elevated Charcoal (LOCKED 2026-12-01; Typography Geist 600 + zero-KB native CJK). */
 :root {
   /* 01–03 · typography */
   --lazu-web-font-display: var(--lazu-font-sans); /* @kind font */
@@ -514,6 +521,6 @@ body[theme-mode="dark"] {
   ); /* @kind color */
   --lazu-web-photo-ground: #0b0b0a;
 
-  /* The public landing runs on the canonical Warm Graphite & Porcelain tokens
-     (BRAND.md § 3); anything the landing still needs aliases --lazu-* directly. */
+  /* The public landing runs on the canonical P1 tokens (BRAND.md § 3) with a pure #000000
+     Cinema Darkroom homepage; anything the landing still needs aliases --lazu-* directly. */
 }

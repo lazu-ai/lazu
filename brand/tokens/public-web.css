@@ -1,4 +1,4 @@
-/* Lazu public web tokens — G2 · Warm Graphite & Porcelain (LOCKED 2026-11-30; Typography Geist 600 + zero-KB native CJK). */
+/* Lazu public web tokens — P1 · Pure Neutral & Elevated Charcoal (LOCKED 2026-12-01; Typography Geist 600 + zero-KB native CJK). */
 :root {
   /* 01–03 · typography */
   --lazu-web-font-display: var(--lazu-font-sans); /* @kind font */
@@ -56,6 +56,6 @@
   ); /* @kind color */
   --lazu-web-photo-ground: #0b0b0a;
 
-  /* The public landing runs on the canonical Warm Graphite & Porcelain tokens
-     (BRAND.md § 3); anything the landing still needs aliases --lazu-* directly. */
+  /* The public landing runs on the canonical P1 tokens (BRAND.md § 3) with a pure #000000
+     Cinema Darkroom homepage; anything the landing still needs aliases --lazu-* directly. */
 }
