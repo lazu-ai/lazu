@@ -285,9 +285,11 @@ body[theme-mode="dark"] {
 :root {
   /* 6-language typography baseline (LOCKED 2026-11-29):
      Geist handles Latin / European diacritics / numerals across all locales;
-     CJK falls back to zero-KB OS native gothic stacks via :lang() below. */
+     CJK falls back to zero-KB OS native gothic stacks via :lang() below.
+     "Geist Variable" is the family @fontsource-variable/geist registers in the
+     web app; "Geist" is the name the docs @font-face uses. */
   --lazu-font-sans:
-    "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; /* @kind font */
   --lazu-font-mono:
     "IBM Plex Mono", ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo,
@@ -428,20 +430,20 @@ body[theme-mode="dark"] {
 :root:lang(zh-TW),
 :root:lang(zh-Hant) {
   --lazu-font-sans:
-    "Geist", -apple-system, BlinkMacSystemFont, "PingFang TC",
+    "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "PingFang TC",
     "Microsoft JhengHei", "Noto Sans TC", sans-serif;
 }
 
 :root:lang(ja) {
   --lazu-font-sans:
-    "Geist", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
+    "Geist Variable", "Geist", -apple-system, BlinkMacSystemFont, "Hiragino Sans",
     "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP",
     sans-serif;
 }
 
 :root:lang(ko) {
   --lazu-font-sans:
-    "Geist", "Pretendard", -apple-system, BlinkMacSystemFont,
+    "Geist Variable", "Geist", "Pretendard", -apple-system, BlinkMacSystemFont,
     "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
 }
 
