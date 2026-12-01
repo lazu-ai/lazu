@@ -1,32 +1,62 @@
-<!-- Lazu · Lazu — The model account for coding agents, video, and pipelines · https://lazu.ai/ -->
+<!-- Lazu · Lazu — The open-source model gateway for agents, teams and multimodal · https://lazu.ai/ -->
 
-# The model account for coding agents, video, and pipelines.
+# The open-source model gateway, built for agents, teams and multimodal.
 
-Consolidate your model accounts into one open-source gateway — native APIs for frontier models, plus image and video models.
+Reach chat, image and video models over their native protocols. Each session stays on one upstream, so cache and context survive, and every task's usage and cost can be traced call by call.
 
-## One account, a key for every agent
+## Two problems solved for multi-turn coding agents
 
-- **No more signing up with every provider** — Claude, GPT, Gemini and DeepSeek all live in lazu. Fund it once and the whole company can use any of them — no separate accounts, top-ups or invoices.
-- **Give everyone a cap that actually stops** — $50 for a new hire, $30 for a script. When the cap is reached the requests stop — you do not find out from next month's invoice.
-- **One key per person, so a leak costs one key** — No shared company key. If someone's key ends up in a public repo, disable that one — everyone else keeps working.
-- **A bill you can read and hand to finance** — Who, which model, when, how much — line by line. Group by person or model and export it as a spreadsheet.
+- **One session never switches accounts midway** — Prompt caches and reasoning signatures belong to an upstream account. Each session goes back to the upstream that served its last successful turn, so cache is not paid for twice and reasoning does not break.
+- **A hundred calls in one row, stopped at the cap** — Requests and sub-agents from one Claude Code or Codex task are grouped automatically. Calls without a session ID roll up by key and day, and are stopped before they pass the budget.
 
-## Three steps, running in ten minutes
+## Unchanged requests, checkable charges
 
-1. **Sign up and fund** — Signing up creates a team account. Top up from $10; your first top-up gets 10% extra.
-2. **Configure your gateway** — Choose the models and routes you want to use in the console.
-3. **Create a key** — Paste the key into your tool and see its usage in the console.
+- **Four native protocols, nothing dropped silently** — Prompt caching, thinking blocks and tool calls pass through as sent. A parameter the upstream cannot take returns a 400 that names it, before any upstream call.
+- **Every request has a Request-Id you can look up** — Input, cache-read and output tokens line by line. The key that made the request can read its own details, and an offline script checks a session without printing prompts.
+- **Stable lane and agent lane, kept apart** — Production apps use the official stable lane. Coding agents can use the cheaper subscription-pool agent lane, which does not quietly fall back to stable-lane billing when it wobbles.
 
-## Works with the tools you already run
+## Images and video share the same balance
 
-Native protocols with zero code rewrites and public /v1/models discovery — including a built-in preset in cc-connect.
+A hold is placed on submit. Success is charged at the actual cost; a failure with no output is refunded in full.
 
-- [cc-connect](https://lazu.ai/docs/integrations/cc-connect) (Built-in preset) — Control local Claude Code, Codex, and OpenCode from Telegram, Slack, or Lark — pick Lazu directly from presets.
-- [Claude Code](https://lazu.ai/docs/integrations/claude-code) (Native Messages) — Preserves prompt caching and thinking blocks, stopping cleanly on HTTP 402 when a key's budget runs out.
-- [Codex CLI](https://lazu.ai/docs/integrations/codex) (Native Responses) — Native wire_api = "responses" transport with full tool calling, reasoning effort, and cache affinity.
-- [OpenCode](https://lazu.ai/docs/integrations/opencode) (OpenAI-compatible) — Point at api.lazu.ai/v1 to switch between Claude, GPT, Gemini, and DeepSeek on one key.
-- [Goose](https://lazu.ai/docs/integrations/goose) (Custom JSON) — Drop in the provider-maintained custom JSON definition with automatic /v1/models discovery.
-- [More clients & SDKs](https://lazu.ai/docs/integrations/overview) (Public /v1/models) — Cursor, Cline, Cherry Studio, Chatbox, and any OpenAI-compatible SDK work out of the box.
+- 01 · Hold: Returns 202 and holds the maximum cost
+- 02 · Track: ?wait=60 or a live SSE stream
+- 03 · Settle or refund: ● Success settles, failure costs $0
+
+## Change one URL and keep the tools you use
+
+- [Claude Code](https://lazu.ai/docs/integrations/claude-code) (/v1/messages)
+- [Codex CLI](https://lazu.ai/docs/integrations/codex) (/v1/responses)
+- [OpenCode](https://lazu.ai/docs/integrations/opencode) (multi-protocol)
+- [Goose](https://lazu.ai/docs/integrations/goose) (OpenAI-compatible)
+- [cc-connect](https://lazu.ai/docs/integrations/cc-connect) (built-in preset)
+- Python SDK (official SDK)
+- TypeScript SDK (official SDK)
+- Cursor / Cline / cURL (/v1/models)
+
+## How Lazu differs from other LLM gateways
+
+| Project          | Form                                            | Built for                          | Budgets and stops                                   | Usage and sessions                                         | Licence                                         |
+| ---------------- | ----------------------------------------------- | ---------------------------------- | --------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------- |
+| Lazu · this site | Go gateway + ledger + console, one Docker stack | Teams and multi-turn agents        | Hold before the call; failed video refunded in full | Session pinning; agent sessions; upstream-measured records | AGPL-3.0                                        |
+| LiteLLM          | Python gateway + SDK                            | Platform teams                     | Blocks past max_budget                              | Spend logs; some reports Enterprise                        | MIT; enterprise/ separate                       |
+| New API          | Go gateway + console                            | Operators serving many users       | 403 when quota runs out                             | Audit logs and cost accounting                             | AGPL-3.0 with attribution                       |
+| One API          | Go gateway + console                            | Self-hosters wanting OpenAI format | 403 when quota runs out                             | Quota logs                                                 | MIT with attribution; no updates since Feb 2025 |
+| Bifrost          | Go gateway + UI                                 | Platform teams                     | 402 budget_exceeded                                 | Logs and Prometheus                                        | Apache-2.0                                      |
+| Portkey          | TypeScript gateway                              | App developers                     | Key expiry on Enterprise                            | Local logs; retention by plan                              | MIT; no commits since May 2026                  |
+| Helicone         | Observability platform + gateway                | AI engineers                       | Rate limits per time window                         | Cost, latency and tokens                                   | Apache-2.0                                      |
+| Kong AI          | Kong plugins                                    | Enterprises on Kong                | Blocks the request after the limit                  | Kong metering                                              | Apache-2.0 core; Enterprise plugins proprietary |
+| OpenRouter       | Hosted only                                     | Developers who want no server      | Credit limits on sub-keys                           | Activity page and cost endpoint                            | Not open source                                 |
+
+**How to choose:**pick Lazu when you need accounts for people and agents, session caches kept intact, and records measured by the upstream. Pick LiteLLM if you only need a Python SDK, Kong AI if you already run Kong, and Helicone if you only need logging and tracing.
+
+## No card to sign up. Prepaid, no monthly fee.
+
+Ready to use and charged for actual usage as it happens. Top up online with Alipay or Visa/Mastercard, and see every charge in the console.
+
+## Fully open source. Self-host with Docker.
+
+The gateway, ledger, console and docs site are all open source on GitHub. Deploy on your own servers and keep requests and logs inside your network. https://github.com/lazu-ai/lazu
 
 ## Native Protocols & Hard Budget Contract
 
@@ -37,32 +67,30 @@ Native protocols with zero code rewrites and public /v1/models discovery — inc
 - Async Video & Image: `https://api.lazu.ai/v1/videos` · `https://api.lazu.ai/v1/images`
 - Hard budget stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`
 
-## Comparison Summary
+## Questions
 
-| Capability | Lazu (Cloud / AGPL) | Direct Vendor Accounts | OpenRouter | LiteLLM (Self-Hosted) |
-| --- | --- | --- | --- | --- |
-| Native protocols | Messages, Responses, Chat, Gemini (/v1beta) | Separate accounts per vendor | Primarily OpenAI-compatible wrapper | Self-maintained upstream adapters |
-| Per-key hard spend caps | Hard stop (402 Messages / 429 OpenAI + `x-should-retry: false`) | Account-level limits only | Per-key credit limits | Requires self-hosted DB & proxy |
-| Image & video pipelines | Shared balance (`/v1/videos`, `/v1/images`) with automatic failure refund | Separate accounts & billing | Primarily text models | No unified async hold/refund ledger |
-| Open-source core | AGPL-3.0 self-hostable gateway & console | Closed source | Closed source | Open-source core (paid enterprise tier) |
-| Pricing & metering | Upstream-exact token metering, $0 monthly fee | Vendor list prices | List price + platform fee | Upstream cost + self-hosting ops |
+### Why pin a session to one upstream?
 
-## Before you start
+Caches and reasoning signatures belong to the upstream account. Staying on the upstream that served the last successful turn keeps cache hits; Lazu switches only when it is unhealthy.
 
-### Do I need a card?
+### How do I see what one agent task cost?
 
-Not to sign up. You can look around and create Keys first; before making calls you top up, from $10, and your first top-up gets 10% extra (up to $10). Top-ups aren't refundable.
+The console's Agent sessions view puts a task's requests in one row, with sub-agents and compactions. The totals stay after the logs expire.
 
-### What happens when a cap is reached?
+### Stable lane or agent lane?
 
-That person's requests are rejected with a clear “quota exhausted”, and nothing more is charged. Raise the cap and the next request goes through. Nobody else is affected.
+Production apps use the official stable lane. Tools such as Claude Code and Codex can use the cheaper subscription-pool agent lane, which does not fall back to the stable lane on failure.
 
-### How are model prices set?
+### Am I charged when a video or image fails?
 
-Model usage is billed at the published price for the selected stable or agent lane. The console shows the applicable lane price before you send traffic.
+No. The maximum cost is held on submit. Success is charged at the actual cost, and a failure with no output is refunded in full.
 
-### We already use another provider — is moving painful?
+### How is my data protected, and why are request logs kept?
 
-You do not have to move all at once. Send a small slice of traffic through lazu, compare cost and latency, then shift more if it holds up.
+Lazu does not train models and does not sell data to third parties. Request logs are kept for 180 days so you can pull up any request by its ID and track down errors and bugs; usage metadata is kept for 90 days. If everything must stay private, self-host from the AGPL-3.0 source.
+
+### Can I self-host Lazu?
+
+Yes. The gateway, ledger, console and docs site are open source on GitHub under AGPL-3.0 and run with Docker Compose. If your data must never leave your network, self-host.
 
 Live model catalog: https://lazu.ai/models · Machine-readable prices: https://lazu.ai/models.json · Docs: https://lazu.ai/docs · Open-source core: https://github.com/lazu-ai/lazu

@@ -73,43 +73,6 @@ body[theme-mode='dark'] .lazu-landing {
   box-sizing: border-box;
 }
 
-/* ============== Page wrapper ============== */
-.lazu-landing__page {
-  position: relative;
-  z-index: 1;
-}
-
-.lazu-landing__main {
-  display: block;
-}
-
-.lazu-landing__wrap {
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: 0 clamp(20px, 4vw, 44px);
-}
-
-.lazu-landing__eyebrow {
-  font-family: var(--lazu-font-mono);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--mute-2);
-}
-
-/* Vermilion is not a token: G1 sets it on the hero eyebrow and the headline
-   emphasis only. The eyebrow is 11px text, so it takes a deeper shade in
-   light and a lifted one in dark to clear 4.5:1 on each ground; the
-   headline is display-sized and keeps #c9452a. */
-.lazu-landing__hero .lazu-landing__eyebrow {
-  color: #b83e24;
-}
-
-[data-theme='dark'] .lazu-landing__hero .lazu-landing__eyebrow,
-body[theme-mode='dark'] .lazu-landing__hero .lazu-landing__eyebrow {
-  color: #e0603f;
-}
-
 /* ============== Nav ============== */
 .lazu-landing__nav {
   max-width: 1280px;
@@ -226,17 +189,6 @@ body[theme-mode='dark'] .lazu-landing__hero .lazu-landing__eyebrow {
   display: flex;
   gap: 14px;
   align-items: center;
-}
-
-.lazu-landing__signin {
-  color: var(--ink-2);
-  text-decoration: none;
-  font-size: 13.5px;
-  font-weight: 500;
-}
-
-.lazu-landing__signin:hover {
-  color: var(--accent);
 }
 
 /* ============== Buttons ============== */
@@ -493,37 +445,11 @@ a.lazu-landing__github {
     transform: none;
     transition: none;
   }
-
-  .lazu-landing__shot {
-    transform: none !important;
-  }
 }
 
 @media (max-width: 1080px) {
   .lazu-landing {
     --lazu-public-header-height: 54px;
-  }
-
-  /* On the stacked layout the hero is a normal top-to-bottom scroll. Letting
-     __main stretch to the viewport-tall __page and centering the hero inside
-     it floats the content into the middle and leaves dead bands above and
-     below on tall / narrow viewports. Keep it natural-height and top-aligned;
-     the page background fills any leftover space below. */
-  .lazu-landing__main {
-    flex: 0 0 auto;
-    align-items: flex-start;
-  }
-
-  .lazu-landing__hero {
-    grid-template-columns: 1fr;
-    gap: 28px;
-    padding: 20px 24px 32px;
-  }
-
-  .lazu-landing__router {
-    max-width: 560px;
-    justify-self: center;
-    aspect-ratio: 1 / 0.78;
   }
 
   .lazu-landing__nav-links {
@@ -540,23 +466,6 @@ a.lazu-landing__github {
 
   .lazu-landing__nav-actions {
     gap: 10px;
-  }
-
-  .lazu-landing__stats {
-    gap: 28px;
-    flex-wrap: wrap;
-    margin-top: 24px;
-  }
-
-  .lazu-landing__feat-strip-inner {
-    padding: 12px 20px;
-    flex-wrap: wrap;
-    gap: 14px;
-  }
-
-  .lazu-landing__features {
-    gap: 14px;
-    font-size: 10px;
   }
 }
 
@@ -685,890 +594,11 @@ body[theme-mode='dark'] .lazu-theme-toggle .lazu-theme-toggle__sun {
   display: inline;
 }
 
-/* ============== Editorial layer (LOCKED 2026-09-20) ==============
-   The home page is set like the first page of a report: one reading column,
-   a serif display headline, long sentences, a rule, and figures under it.
-   Surfaces are hairlines on the ground, not cards. The serif is the wordmark's
-   own typeface, never used under 20px. */
-/* One left edge for the whole page: the reading column shares the ledger's
-   1160px frame and simply stops at 760px, so the hero, the section heads and
-   the numbered entries all begin on the same line. */
-.lazu-landing__column {
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: 0 clamp(20px, 4vw, 44px);
-}
-
-.lazu-landing__column > * {
-  max-width: 760px;
-}
-
-.lazu-landing__display,
-.lazu-landing__headline,
-.lazu-landing__sec-head h2,
-.lazu-landing__final h2,
-.lazu-landing__stat b,
-.lazu-landing__feat-n,
-.lazu-landing__step-n,
-.lazu-landing__money--sum,
-.lazu-landing__spent b {
-  font-family: var(--lazu-web-font-display);
-  font-weight: 400;
-  font-variant-numeric: lining-nums proportional-nums;
-}
-
-/* ---- Hero ---- */
-.lazu-landing__hero {
-  padding: clamp(44px, 6vw, 84px) 0 clamp(36px, 4.5vw, 60px);
-}
-
-/* The statement reads across the top, with the sentence that explains it and
-   the two actions set beside it, so the console below still lands in view. */
-.lazu-landing__hero-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  gap: clamp(24px, 4vw, 64px);
-  align-items: end;
-  margin-top: 14px;
-}
-
-.lazu-landing__headline {
-  font-size: var(--lazu-web-display-size);
-  line-height: var(--lazu-web-display-line-height);
-  letter-spacing: var(--lazu-web-display-tracking);
-  margin: 0;
-  /* 17ch of Instrument Serif, in em: ch is the width of the current font's
-     "0", so a ch width shrank when the display font arrived and re-wrapped a
-     CJK headline onto another line, pushing the hero down (CLS 0.11 on /ja/). */
-  max-width: 7.83em;
-  text-wrap: balance;
-}
-
-.lazu-landing__hero-aside {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding-bottom: 4px;
-}
-
-/* Vermilion: see the hero eyebrow above. */
-.lazu-landing__headline em {
-  font-style: italic;
-  color: #c9452a;
-}
-
-/* Chinese breaks only between phrases: keep-all stops a line ending inside
-   a word (「一张账 / 单」), and the measure is wide enough for the first
-   clause to sit on one line, so the statement reads in two lines —
-   「所有模型一个账户，/ 一张账单看得懂。」. Japanese keeps the default
-   breaking: its sentence has no comma to break at. */
-:lang(zh) .lazu-landing__headline {
-  font-family: var(--lazu-font-sans);
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-break: strict;
-  max-width: 11em;
-  word-break: keep-all;
-}
-
-:lang(zh-TW) .lazu-landing__headline,
-:lang(ja) .lazu-landing__headline {
-  font-family: var(--lazu-font-sans);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-/* Instrument Serif has no CJK glyphs, so CJK display text would fall back to
-   the system Song face. Section and closing headings follow the hero into
-   the sans; Latin figures (stats, step numbers) keep the serif. */
-:lang(zh) .lazu-landing__sec-head h2,
-:lang(zh) .lazu-landing__final h2,
-:lang(ja) .lazu-landing__sec-head h2,
-:lang(ja) .lazu-landing__final h2 {
-  font-family: var(--lazu-font-sans);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-/* CJK has no italic; the emphasis is carried by the vermilion alone. */
-:lang(zh) .lazu-landing__headline em,
-:lang(zh-TW) .lazu-landing__headline em,
-:lang(ja) .lazu-landing__headline em {
-  font-style: normal;
-}
-
-.lazu-landing__what {
-  color: var(--ink-2);
-  font-size: 15.5px;
-  line-height: 1.7;
-  max-width: 54ch;
-  margin: 0;
-}
-
-.lazu-landing__what b {
-  color: var(--ink);
-  font-weight: 560;
-}
-
-.lazu-landing__cta-row {
-  display: flex;
-  gap: 10px 14px;
-  margin: 0;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.lazu-landing__final .lazu-landing__cta-row {
-  margin-top: 28px;
-}
-
-.lazu-landing__free {
-  font-size: 12.5px;
-  color: var(--mute-2);
-}
-
-/* ---- Figures under the rule ---- */
-.lazu-landing__stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-  max-width: 880px;
-  margin: clamp(30px, 3.6vw, 44px) auto 0;
-  padding-top: 20px;
-  border-top: 1px solid var(--ink);
-}
-
-.lazu-landing__stats[hidden] {
-  display: none;
-}
-
-.lazu-landing__stat b {
-  display: block;
-  font-size: clamp(28px, 2.6vw, 36px);
-  line-height: 1;
-  letter-spacing: -0.01em;
-}
-
-.lazu-landing__stat span {
-  display: block;
-  margin-top: 8px;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--mute);
-}
-
-/* Shown while the live figure is still being fetched, and left in place if the
-   fetch fails — the landing never falls back to a number we made up. */
-.lazu-landing__stat-wait {
-  font-family: var(--lazu-font-sans);
-  font-size: 14px;
-  color: var(--mute-2);
-  letter-spacing: 0;
-}
-
-/* ---- The console shot ----
-   880px of drawn console: the window bar, the sidebar it really has, and the
-   members-and-quota page. It leans back and settles flat as it scrolls into
-   place; that tilt is the only movement tied to the scroll. */
-.lazu-landing__shot-wrap {
-  max-width: 880px;
-  margin: clamp(32px, 4vw, 52px) auto 0;
-  perspective: 1800px;
-}
-
-.lazu-landing__shot {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  overflow: hidden;
-  background: var(--surface);
-  box-shadow:
-    0 1px 2px rgb(35 38 42 / 5%),
-    0 40px 80px -44px rgb(20 25 35 / 32%);
-  transform-origin: 50% 0;
-  will-change: transform;
-}
-
-.lazu-landing__shot-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 38px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-.lazu-landing__dots {
-  display: flex;
-  gap: 6px;
-}
-
-.lazu-landing__dots i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--line-strong);
-}
-
-.lazu-landing__shot-url {
-  margin-left: auto;
-  font-family: var(--lazu-font-mono);
-  font-size: 10.5px;
-  color: var(--mute);
-}
-
-.lazu-landing__shot-demo {
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  color: var(--mute);
-  font-family: var(--lazu-font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
-  padding: 2px 8px;
-  text-transform: uppercase;
-}
-
-.lazu-landing__console {
-  display: grid;
-  grid-template-columns: 178px minmax(0, 1fr);
-}
-
-.lazu-landing__side {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px 10px 16px;
-  border-right: 1px solid var(--line);
-  background: var(--bg);
-}
-
-.lazu-landing__side-brand {
-  margin: 2px 8px 8px;
-}
-
-.lazu-landing__side-grp {
-  margin: 10px 8px 4px;
-  font-family: var(--lazu-font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--mute);
-}
-
-.lazu-landing__side-item {
-  padding: 6px 8px;
-  border-radius: 7px;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-
-.lazu-landing__side-item.is-on {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.lazu-landing__body {
-  padding: 18px 20px 16px;
-}
-
-.lazu-landing__body-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 14px;
-}
-
-.lazu-landing__body-title h4 {
-  margin: 0;
-  font-family: var(--lazu-web-font-display);
-  font-weight: 400;
-  font-size: 22px;
-  line-height: 1;
-}
-
-.lazu-landing__body-sub {
-  display: block;
-  margin-top: 5px;
-  font-family: var(--lazu-font-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--mute);
-}
-
-.lazu-landing__balance {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  text-align: right;
-}
-
-.lazu-landing__balance b {
-  font-family: var(--lazu-web-font-display);
-  font-weight: 400;
-  font-size: 25px;
-  line-height: 1;
-  font-variant-numeric: lining-nums proportional-nums;
-}
-
-.lazu-landing__balance span {
-  font-size: 10.5px;
-  color: var(--mute);
-}
-
-.lazu-landing__th,
-.lazu-landing__tr {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 76px 168px 52px;
-  gap: 12px;
-  align-items: center;
-}
-
-.lazu-landing__th {
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--ink);
-  font-family: var(--lazu-font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--mute);
-}
-
-.lazu-landing__th span:nth-child(2) {
-  text-align: right;
-}
-
-.lazu-landing__tr {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.lazu-landing__tr:last-child {
-  border-bottom: 0;
-  padding-bottom: 2px;
-}
-
-.lazu-landing__who {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-
-.lazu-landing__av {
-  width: 26px;
-  height: 26px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--ink);
-  color: var(--paper);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--lazu-web-font-display);
-  font-size: 14px;
-}
-
-/* A service account is not a person: its mark is an outline, and its name is
-   set in the mono face the console uses for machine objects. */
-.lazu-landing__av--service {
-  background: transparent;
-  border: 1px dashed var(--line-strong);
-  color: var(--mute);
-  font-family: var(--lazu-font-mono);
-  font-size: 11px;
-}
-
-.lazu-landing__who b {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.lazu-landing__av--service + span b {
-  font-family: var(--lazu-font-mono);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.lazu-landing__who > span > span {
-  display: block;
-  margin-top: 1px;
-  font-size: 11px;
-  color: var(--mute);
-}
-
-.lazu-landing__num {
-  font-family: var(--lazu-web-font-display);
-  font-size: 19px;
-  text-align: right;
-  font-variant-numeric: lining-nums proportional-nums;
-}
-
-.lazu-landing__barwrap {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.lazu-landing__barwrap > span:last-child {
-  font-family: var(--lazu-font-mono);
-  font-size: 10px;
-  color: var(--mute);
-}
-
-.lazu-landing__meter {
-  display: block;
-  height: 2px;
-  background: var(--line);
-}
-
-.lazu-landing__meter i {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--ink);
-  transition: width 900ms var(--lazu-ease-direct);
-}
-
-.lazu-landing__meter i.is-hot {
-  background: var(--warn);
-}
-
-.lazu-landing__act {
-  text-align: right;
-}
-
-.lazu-landing__linkish {
-  font-size: 11.5px;
-  color: var(--evi-strong);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-/* ---- Sections ---- */
-.lazu-landing__section {
-  padding: clamp(56px, 7vw, 96px) 0 0;
-}
-
-.lazu-landing__sec-head {
-  max-width: 760px;
-  margin: 0 0 8px;
-}
-
-.lazu-landing__sec-head h2 {
-  font-size: var(--lazu-web-h2-size);
-  line-height: 1.06;
-  letter-spacing: var(--lazu-web-h2-tracking);
-  margin: 10px 0 0;
-  text-wrap: balance;
-}
-
-.lazu-landing__sec-head p {
-  color: var(--mute);
-  font-size: 16px;
-  line-height: 1.7;
-  margin: 14px 0 0;
-  max-width: 56ch;
-}
-
-/* ---- The ledger ---- */
-.lazu-landing__feat {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1.05fr);
-  gap: 24px clamp(20px, 3vw, 40px);
-  padding: clamp(28px, 3.4vw, 44px) 0;
-  border-top: 1px solid var(--line);
-}
-
-/* The heading and each entry are sibling Reveal <div>s, so :first-of-type
-   would match the heading; the opening rule belongs to the first entry. */
-.lazu-landing__sec-head + .lazu-landing__feat {
-  margin-top: clamp(28px, 3.4vw, 44px);
-  border-top-color: var(--ink);
-}
-
-.lazu-landing__feat-n {
-  font-size: 30px;
-  line-height: 1;
-  color: var(--mute-2);
-  padding-top: 4px;
-}
-
-.lazu-landing__feat h3 {
-  font-size: var(--lazu-web-h3-size);
-  line-height: 1.25;
-  letter-spacing: -0.015em;
-  font-weight: 600;
-}
-
-.lazu-landing__feat p {
-  color: var(--mute);
-  font-size: 15px;
-  line-height: 1.75;
-  margin-top: 10px;
-  max-width: 52ch;
-}
-
-.lazu-landing__feat ul {
-  list-style: none;
-  padding: 0;
-  margin: 14px 0 0;
-  display: grid;
-  gap: 6px;
-}
-
-.lazu-landing__feat li {
-  position: relative;
-  padding-left: 16px;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--ink-2);
-}
-
-.lazu-landing__feat li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0.72em;
-  width: 6px;
-  height: 1px;
-  background: var(--ink);
-}
-
-/* Panels are lines on the page: a heading rule, hairline rows, no card. */
-.lazu-landing__panel {
-  align-self: start;
-  padding-top: 2px;
-}
-
-.lazu-landing__panel-h {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--ink);
-}
-
-.lazu-landing__panel-h b {
-  font-size: 14px;
-  font-weight: 620;
-}
-
-.lazu-landing__panel-h span {
-  font-family: var(--lazu-font-mono);
-  font-size: 11px;
-  color: var(--mute-2);
-  letter-spacing: 0.02em;
-}
-
-.lazu-landing__row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 13.5px;
-}
-
-.lazu-landing__row-g {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.lazu-landing__row b {
-  font-family: var(--lazu-font-mono);
-  font-weight: 500;
-  font-size: 12.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lazu-landing__row-s {
-  color: var(--mute-2);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.lazu-landing__row--wait {
-  color: var(--mute-2);
-  font-size: 13px;
-}
-
-.lazu-landing__money {
-  font-family: var(--lazu-font-mono);
-  font-size: 12px;
-  color: var(--ink-2);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  min-width: 96px;
-  text-align: right;
-}
-
-/* Declared after .lazu-landing__money so the modifier wins the cascade. */
-.lazu-landing__money--sum {
-  font-family: var(--lazu-web-font-display);
-  font-variant-numeric: lining-nums proportional-nums;
-  font-size: 20px;
-  color: var(--ink);
-  min-width: 0;
-}
-
-.lazu-landing__pill {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
-  font-size: 12px;
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-
-.lazu-landing__pill--ok {
-  color: var(--good);
-  border-color: color-mix(in srgb, var(--good) 40%, transparent);
-}
-
-.lazu-landing__pill--off {
-  color: var(--mute-2);
-  border-style: dashed;
-}
-
-.lazu-landing__pill--pick {
-  background: var(--ink);
-  color: var(--paper);
-  border-color: var(--ink);
-}
-
-.lazu-landing__quota-edit {
-  padding-top: 14px;
-}
-
-.lazu-landing__lbl {
-  font-family: var(--lazu-font-mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--mute-2);
-}
-
-.lazu-landing__lbl--gap {
-  margin-top: 20px;
-}
-
-.lazu-landing__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.lazu-landing__spent {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-top: 8px;
-}
-
-.lazu-landing__spent b {
-  font-size: 30px;
-  line-height: 1;
-}
-
-.lazu-landing__spent span {
-  font-size: 12.5px;
-  color: var(--warn);
-}
-
-.lazu-landing__bar {
-  height: 2px;
-  margin-top: 12px;
-  background: var(--line);
-}
-
-.lazu-landing__bar i {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--ink);
-  transition: width 900ms var(--lazu-ease-direct);
-}
-
-.lazu-landing__bar i.is-hot {
-  background: var(--warn);
-}
-
-/* ---- Steps ---- */
-.lazu-landing__steps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: clamp(20px, 3vw, 40px);
-  margin-top: clamp(28px, 3.4vw, 44px);
-  padding-top: 24px;
-  border-top: 1px solid var(--ink);
-}
-
-.lazu-landing__step-n {
-  display: block;
-  font-size: 30px;
-  line-height: 1;
-  color: var(--mute-2);
-}
-
-.lazu-landing__step b {
-  display: block;
-  margin-top: 14px;
-  font-size: 16px;
-  font-weight: 620;
-  letter-spacing: -0.01em;
-}
-
-.lazu-landing__step p {
-  color: var(--mute);
-  font-size: 14px;
-  line-height: 1.7;
-  margin-top: 6px;
-}
-
-/* ---- FAQ ---- */
-.lazu-landing__faq {
-  margin-top: clamp(28px, 3.4vw, 44px);
-  border-top: 1px solid var(--ink);
-}
-
-.lazu-landing__faq-q {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
-  gap: 8px 40px;
-  padding: 20px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.lazu-landing__faq-q b {
-  font-size: 15px;
-  font-weight: 620;
-  letter-spacing: -0.01em;
-}
-
-.lazu-landing__faq-q p {
-  color: var(--mute);
-  font-size: 14px;
-  line-height: 1.75;
-}
-
-/* ---- Final ---- */
-.lazu-landing__final {
-  padding: clamp(72px, 9vw, 128px) 0 clamp(64px, 8vw, 112px);
-}
-
-.lazu-landing__final h2 {
-  font-size: var(--lazu-web-h1-size);
-  line-height: 1.04;
-  letter-spacing: var(--lazu-web-h2-tracking);
-  text-wrap: balance;
-}
-
-.lazu-landing__final p {
-  color: var(--mute);
-  font-size: 16px;
-  margin: 16px 0 0;
-  max-width: 48ch;
-}
-
-/* ---- Responsive ---- */
-@media (max-width: 900px) {
-  .lazu-landing__hero-row {
-    grid-template-columns: 1fr;
-    align-items: start;
-    gap: 22px;
-  }
-
-  .lazu-landing__console {
-    grid-template-columns: 1fr;
-  }
-
-  .lazu-landing__side {
-    display: none;
-  }
-
-  .lazu-landing__feat {
-    grid-template-columns: 48px minmax(0, 1fr);
-  }
-
-  .lazu-landing__panel {
-    grid-column: 2;
-  }
-
-  .lazu-landing__steps {
-    grid-template-columns: 1fr;
-    gap: 22px;
-  }
-
-  .lazu-landing__faq-q {
-    grid-template-columns: 1fr;
-  }
-}
-
 @media (max-width: 600px) {
   /* Below this width the account actions no longer have room beside a
-     fourth control (the Chinese and Japanese sign-in labels wrap first), so
-     the repository link lives in the sheet menu only. */
+     fourth control, so the repository link lives in the sheet menu only. */
   .lazu-landing__nav-actions > .lazu-landing__github {
     display: none;
-  }
-
-  .lazu-landing__stats {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  /* Two columns of table is all a phone can hold; the head stacks with it so
-     the balance is not squeezed against the page title. */
-  .lazu-landing__body-head {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-  }
-
-  .lazu-landing__balance {
-    align-items: flex-start;
-    text-align: left;
-  }
-
-  .lazu-landing__th,
-  .lazu-landing__tr {
-    grid-template-columns: minmax(0, 1fr) 76px;
-  }
-
-  .lazu-landing__th span:nth-child(3),
-  .lazu-landing__th span:nth-child(4),
-  .lazu-landing__barwrap,
-  .lazu-landing__act {
-    display: none;
-  }
-
-  .lazu-landing__feat {
-    grid-template-columns: 1fr;
-  }
-
-  .lazu-landing__panel {
-    grid-column: 1;
-  }
-
-  .lazu-landing__feat-n {
-    font-size: 22px;
-  }
-
-  .lazu-landing__money {
-    min-width: 0;
   }
 }
 
@@ -1620,12 +650,6 @@ body[theme-mode='dark'] .lazu-theme-toggle .lazu-theme-toggle__sun {
     justify-self: end;
   }
 
-  .lazu-landing__signin {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: end;
-  }
-
   .lazu-landing__nav-actions
     > .lazu-landing__icon-btn.lazu-landing__menu-trigger {
     grid-column: 1;
@@ -1640,95 +664,6 @@ body[theme-mode='dark'] .lazu-theme-toggle .lazu-theme-toggle__sun {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .lazu-landing__meter i {
-    transition: none;
-  }
-}
-
-.lazu-landing__eco-sub {
-  color: var(--ink-2);
-  font-size: 15px;
-  line-height: 1.65;
-  margin: 10px 0 0;
-  max-width: 58ch;
-}
-
-.lazu-landing__eco-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 28px;
-}
-
-.lazu-landing__eco-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 20px 22px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--surface, var(--lazu-surface));
-  color: inherit;
-  text-decoration: none;
-  transition:
-    border-color 140ms ease,
-    transform 140ms ease;
-}
-
-.lazu-landing__eco-card:hover {
-  border-color: var(--line-strong, var(--lazu-border-strong));
-  transform: translateY(-1px);
-}
-
-.lazu-landing__eco-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.lazu-landing__eco-head b {
-  font-size: 15.5px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.lazu-landing__eco-badge {
-  font-family: var(--lazu-font-mono);
-  font-size: 11.5px;
-  line-height: 1;
-  padding: 5px 8px;
-  border-radius: 999px;
-  color: var(--ink-2);
-  background: var(--lazu-surface-muted);
-  white-space: nowrap;
-}
-
-.lazu-landing__eco-badge--preset {
-  color: var(--lazu-action, #175855);
-  background: var(--lazu-success-soft, rgb(31 111 107 / 12%));
-}
-
-.lazu-landing__eco-card p {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--ink-2);
-}
-
-@media (max-width: 920px) {
-  .lazu-landing__eco-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 600px) {
-  .lazu-landing__eco-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
 .brand-logo.lazu-logo--dark,
 html.dark .brand-logo.lazu-logo--light,
 body[theme-mode='dark'] .brand-logo.lazu-logo--light {
@@ -1738,4 +673,1389 @@ body[theme-mode='dark'] .brand-logo.lazu-logo--light {
 html.dark .brand-logo.lazu-logo--dark,
 body[theme-mode='dark'] .brand-logo.lazu-logo--dark {
   display: block;
+}
+
+/* ============== Home (final 1) ==============
+   The home page is the darkroom: pure black in either theme, photographs
+   carry the statement, status is told by small dots and plain table text.
+   The figures and colours below are the design's own (BRAND.md darkroom). */
+.lazu-home {
+  --home-ink: #f8f8f6;
+  --home-ink-2: #d6d3cb;
+  --home-ink-3: #c9c6be;
+  --home-mute: #a8a29e;
+  --home-faint: #78716c;
+  --home-card: #0d0d0c;
+  --home-band: #090908;
+  --home-raised: #141412;
+  --home-selected: #1c1c19;
+  --home-sunk: #0b0b0a;
+  --home-line: rgb(248 248 246 / 10%);
+  --home-ok: #4ade80;
+  --home-warn: #fbbf24;
+
+  background: #000;
+  color: var(--home-ink);
+  font-size: 16px;
+  line-height: normal;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+}
+
+.lazu-home *,
+.lazu-home *::before,
+.lazu-home *::after {
+  box-sizing: border-box;
+}
+
+.lazu-home :is(p, h1, h2, h3, pre) {
+  margin: 0;
+}
+
+.lazu-home a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.lazu-home__wrap {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding-inline: 44px;
+}
+
+.lazu-home__mono {
+  font-family: var(--lazu-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.lazu-home__tone-ok {
+  color: var(--home-ok);
+}
+
+.lazu-home__tone-warn {
+  color: var(--home-warn);
+}
+
+/* Chinese and Japanese break between phrases, not inside a word. */
+.lazu-home :is(h1, h2, h3):lang(zh),
+.lazu-home :is(h1, h2, h3):lang(ja) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Photographs ---- */
+.lazu-home__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lazu-home__hero,
+.lazu-home__media,
+.lazu-home__final {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+}
+
+.lazu-home__hero-shade,
+.lazu-home__media-shade,
+.lazu-home__final-shade {
+  position: absolute;
+  inset: 0;
+}
+
+/* ---- Buttons ---- */
+.lazu-home__btn {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 4px;
+  font-size: 14px;
+  white-space: nowrap;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+
+.lazu-home__btn--solid {
+  padding: 0 24px;
+  background: var(--home-ink);
+  color: #0b0b0a !important;
+  font-weight: 600;
+}
+
+.lazu-home__btn--line {
+  border: 1px solid rgb(248 248 246 / 28%);
+  color: var(--home-ink-2) !important;
+}
+
+.lazu-home__btn--sm {
+  height: 38px;
+  padding: 0 16px;
+  font-size: 13px;
+  width: fit-content;
+}
+
+.lazu-home__btn--line.lazu-home__btn--sm {
+  color: var(--home-ink) !important;
+  font-weight: 500;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lazu-home__btn--solid:hover {
+    background: #e7e5e0;
+  }
+
+  .lazu-home__btn--line:hover {
+    border-color: rgb(248 248 246 / 56%);
+  }
+}
+
+.lazu-home__cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* ---- Hero ---- */
+.lazu-home__hero {
+  height: 740px;
+}
+
+.lazu-home__hero-shade {
+  background: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 68%) 0%,
+    rgb(0 0 0 / 22%) 42%,
+    rgb(0 0 0 / 92%) 100%
+  );
+}
+
+.lazu-home__hero-copy {
+  position: absolute;
+  inset: auto 0 0;
+}
+
+.lazu-home__hero-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: 68px;
+}
+
+.lazu-home__hero-eyebrow {
+  font-size: 11.5px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--home-mute);
+}
+
+.lazu-home__headline {
+  font-size: 56px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  color: var(--home-ink);
+}
+
+.lazu-home__lede {
+  max-width: 560px;
+  font-size: 16.5px;
+  line-height: 1.68;
+  color: var(--home-ink-3);
+}
+
+.lazu-home__lede:lang(en) {
+  max-width: 600px;
+}
+
+.lazu-home__hero-stack .lazu-home__cta-row {
+  padding-top: 8px;
+}
+
+/* ---- Seven-day availability ---- */
+.lazu-home__uptime {
+  background: var(--home-band);
+  border-top: 1px solid rgb(248 248 246 / 8%);
+  border-bottom: 1px solid var(--home-line);
+}
+
+.lazu-home__uptime-row {
+  min-height: 48px;
+  padding-block: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.lazu-home__uptime-label {
+  font-size: 11.5px;
+  color: var(--home-mute);
+}
+
+.lazu-home__uptime-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+}
+
+.lazu-home__uptime-item {
+  font-size: 12px;
+  color: var(--home-ink-2);
+}
+
+.lazu-home__uptime-item strong {
+  margin-left: 4px;
+}
+
+/* ---- Sections ---- */
+.lazu-home__section {
+  border-bottom: 1px solid var(--home-line);
+}
+
+.lazu-home__section--agents {
+  padding-block: 84px;
+}
+
+.lazu-home__section--deck {
+  background: var(--home-band);
+  padding-block: 80px;
+}
+
+.lazu-home__section--tools,
+.lazu-home__section--deploy {
+  padding-block: 68px;
+}
+
+.lazu-home__section--compare {
+  padding-block: 72px;
+}
+
+.lazu-home__section--faq {
+  padding-block: 72px;
+  border-bottom: 0;
+}
+
+.lazu-home__stack-30,
+.lazu-home__stack-28,
+.lazu-home__stack-20 {
+  display: flex;
+  flex-direction: column;
+}
+
+.lazu-home__stack-30 {
+  gap: 30px;
+}
+
+.lazu-home__stack-28 {
+  gap: 28px;
+}
+
+.lazu-home__stack-20 {
+  gap: 20px;
+}
+
+.lazu-home__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+}
+
+.lazu-home__head--wrap {
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.lazu-home__eyebrow {
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--home-mute);
+}
+
+.lazu-home__h2 {
+  margin-top: 6px !important;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--home-ink);
+}
+
+.lazu-home__h2--lg {
+  margin-top: 8px !important;
+  font-size: 36px;
+}
+
+.lazu-home__final .lazu-home__h2 {
+  margin-top: 0 !important;
+}
+
+.lazu-home__aside {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--home-faint);
+}
+
+.lazu-home__more {
+  flex-shrink: 0;
+  padding-bottom: 1px;
+  border-bottom: 1px solid rgb(248 248 246 / 34%);
+  font-size: 12px;
+  color: var(--home-ink) !important;
+}
+
+.lazu-home__body {
+  font-size: 14.5px;
+  line-height: 1.68;
+  color: var(--home-ink-2);
+}
+
+/* ---- Two things for long-running agents ---- */
+.lazu-home__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.lazu-home__card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 32px;
+  border: 1px solid var(--home-line);
+  background: var(--home-card);
+}
+
+.lazu-home__card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lazu-home__card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.lazu-home__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid rgb(248 248 246 / 14%);
+  border-radius: 4px;
+  background: var(--home-card);
+  font-size: 11.5px;
+  color: var(--home-ink);
+}
+
+.lazu-home__chip--fill {
+  padding: 3px 8px;
+  border: 0;
+  background: var(--home-selected);
+}
+
+.lazu-home__dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--home-ok);
+}
+
+.lazu-home__card-note {
+  font-size: 11px;
+  color: var(--home-faint);
+  text-align: right;
+}
+
+.lazu-home__h3 {
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--home-ink);
+}
+
+.lazu-home__chart {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--home-line);
+  background: var(--home-band);
+}
+
+.lazu-home__chart-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--home-mute);
+}
+
+.lazu-home__chart-top strong {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.lazu-home__bars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  align-items: end;
+  height: 106px;
+}
+
+.lazu-home__bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 100%;
+}
+
+.lazu-home__bar-top {
+  font-size: 10.5px;
+  color: var(--home-mute);
+}
+
+.lazu-home__bar-label {
+  font-size: 10.5px;
+  color: var(--home-faint);
+}
+
+.lazu-home__bar-track {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 70px;
+}
+
+.lazu-home__bar-fill {
+  width: 100%;
+}
+
+.lazu-home__bar-fill.is-low {
+  background: #2a2926;
+}
+
+.lazu-home__bar-fill.is-mid {
+  background: #8c867e;
+}
+
+.lazu-home__bar-fill.is-peak {
+  background: var(--home-ink);
+}
+
+.lazu-home__chart-foot {
+  font-size: 11px;
+  color: var(--home-faint);
+}
+
+.lazu-home__sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lazu-home__session,
+.lazu-home__stop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.lazu-home__session {
+  padding: 12px 14px;
+  border: 1px solid var(--home-line);
+  background: var(--home-raised);
+}
+
+.lazu-home__session.is-alt {
+  background: var(--home-sunk);
+}
+
+.lazu-home__session-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--home-ink);
+}
+
+.lazu-home__session-meta {
+  margin-top: 4px !important;
+  font-size: 11px;
+  color: var(--home-mute);
+}
+
+.lazu-home__session-cache {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lazu-home__stop {
+  padding: 13px 16px;
+  border: 1px solid rgb(248 248 246 / 38%);
+  background: var(--home-selected);
+}
+
+.lazu-home__stop-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lazu-home__stop-mark {
+  flex-shrink: 0;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: #ef4444;
+}
+
+.lazu-home__stop-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--home-ink);
+}
+
+.lazu-home__stop .lazu-home__session-meta {
+  margin-top: 2px !important;
+}
+
+.lazu-home__stop-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #f87171;
+}
+
+/* ---- Protocol & ledger ---- */
+.lazu-home__deck {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  border: 1px solid rgb(248 248 246 / 14%);
+  background: var(--home-card);
+}
+
+.lazu-home__deck-tabs {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--home-line);
+}
+
+.lazu-home__deck-tab {
+  display: block;
+  width: 100%;
+  padding: 24px;
+  border: 0;
+  border-bottom: 1px solid rgb(248 248 246 / 8%);
+  background: transparent;
+  color: var(--home-mute);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lazu-home__deck-tab[aria-selected='true'] {
+  border-bottom-color: var(--home-line);
+  background: var(--home-selected);
+  color: var(--home-ink);
+}
+
+.lazu-home__deck-tab:focus-visible {
+  outline: 2px solid var(--home-ink);
+  outline-offset: -2px;
+}
+
+.lazu-home__deck-num {
+  display: block;
+  font-size: 11px;
+  color: var(--home-mute);
+}
+
+.lazu-home__deck-title {
+  display: block;
+  margin-top: 5px;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+
+.lazu-home__deck-sub {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--home-faint);
+}
+
+.lazu-home__deck-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 22px;
+  padding: 32px 36px;
+}
+
+.lazu-home__deck-panel[hidden] {
+  display: none;
+}
+
+.lazu-home__deck-tag {
+  font-size: 11px;
+  color: var(--home-mute);
+}
+
+.lazu-home__deck-headline {
+  margin-top: 6px !important;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--home-ink);
+}
+
+.lazu-home__deck-body {
+  max-width: 640px;
+  margin-top: 8px !important;
+}
+
+.lazu-home__code {
+  padding: 20px 22px;
+  border: 1px solid var(--home-line);
+  background: var(--home-sunk);
+  font-size: 12.5px;
+  line-height: 1.82;
+  color: #e7e5e0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lazu-home__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--home-line);
+}
+
+.lazu-home__fact-k {
+  font-size: 11px;
+  color: var(--home-faint);
+}
+
+.lazu-home__fact-v {
+  margin-top: 4px !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--home-ink);
+}
+
+.lazu-home__fact-v.is-warm {
+  color: #e8d5b5;
+}
+
+/* ---- Images and video ---- */
+.lazu-home__media {
+  height: 410px;
+}
+
+.lazu-home__media-shade {
+  background: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 10%) 0%,
+    rgb(0 0 0 / 20%) 48%,
+    rgb(0 0 0 / 92%) 100%
+  );
+}
+
+.lazu-home__media-copy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+}
+
+.lazu-home__media-row {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+  padding-bottom: 28px;
+}
+
+.lazu-home__media-text {
+  max-width: 540px;
+}
+
+.lazu-home__media-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--home-mute);
+}
+
+.lazu-home__media-title {
+  margin-top: 6px !important;
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--home-ink);
+}
+
+.lazu-home__media-body {
+  margin-top: 5px !important;
+  font-size: 14px;
+  color: var(--home-ink-3);
+}
+
+.lazu-home__media-endpoint {
+  padding: 5px 10px;
+  border: 1px solid rgb(248 248 246 / 22%);
+  background: rgb(0 0 0 / 72%);
+  font-size: 11.5px;
+  color: #e7e5e0;
+}
+
+.lazu-home__media-steps {
+  background: var(--home-card);
+  border-top: 1px solid var(--home-line);
+  border-bottom: 1px solid var(--home-line);
+}
+
+.lazu-home__media-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.lazu-home__media-step {
+  padding: 22px 24px;
+  border-right: 1px solid var(--home-line);
+}
+
+.lazu-home__media-step:first-child {
+  padding-left: 0;
+}
+
+.lazu-home__media-step:last-child {
+  padding-right: 0;
+  border-right: 0;
+}
+
+.lazu-home__media-step-label {
+  font-size: 11px;
+  color: var(--home-mute);
+}
+
+.lazu-home__media-step-value {
+  margin-top: 5px !important;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--home-ink);
+}
+
+.lazu-home__media-step-value.lazu-home__tone-ok {
+  color: var(--home-ok);
+}
+
+/* ---- Works with ---- */
+.lazu-home__tools {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--home-line);
+  border-left: 1px solid var(--home-line);
+  background: var(--home-card);
+}
+
+.lazu-home__tool {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-right: 1px solid var(--home-line);
+  border-bottom: 1px solid var(--home-line);
+}
+
+.lazu-home__tool.is-preset {
+  background: var(--home-selected);
+}
+
+a.lazu-home__tool:hover .lazu-home__tool-name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.lazu-home__tool-name {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.lazu-home__tool-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--home-faint);
+}
+
+.lazu-home__tool.is-preset .lazu-home__tool-badge {
+  font-weight: 600;
+  color: var(--home-ink);
+}
+
+/* ---- Compare ---- */
+.lazu-home__compare-note {
+  font-size: 12.5px;
+  color: var(--home-mute);
+}
+
+.lazu-home__table-box {
+  overflow-x: auto;
+}
+
+.lazu-home__table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1.5px solid rgb(248 248 246 / 28%);
+  background: var(--home-card);
+  font-size: 13px;
+  color: var(--home-ink);
+}
+
+.lazu-home__table thead th {
+  padding: 11px 13px;
+  border-bottom: 1px solid rgb(248 248 246 / 16%);
+  background: var(--home-raised);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--home-mute);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.lazu-home__table tbody :is(th, td) {
+  padding: 12px 13px;
+  border-bottom: 1px solid var(--home-line);
+  color: var(--home-ink-2);
+  line-height: 1.5;
+  text-align: left;
+  vertical-align: top;
+}
+
+.lazu-home__table tbody th {
+  font-weight: 600;
+  color: var(--home-ink);
+}
+
+.lazu-home__table tr.is-self {
+  background: var(--home-selected);
+}
+
+.lazu-home__table tr.is-self :is(th, td) {
+  color: var(--home-ink);
+}
+
+.lazu-home__table tr.is-self th {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lazu-home__table tr.is-self td:last-child {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lazu-home__choose {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--home-mute);
+}
+
+.lazu-home__choose strong {
+  color: var(--home-ink);
+}
+
+/* ---- Two ways to run it ---- */
+.lazu-home__way {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 28px;
+}
+
+.lazu-home__way--cloud {
+  border: 1px solid rgb(248 248 246 / 22%);
+  background: var(--home-card);
+}
+
+.lazu-home__way--self {
+  border: 1px solid var(--home-line);
+  background: var(--home-raised);
+}
+
+.lazu-home__way-tag {
+  font-size: 11px;
+  color: var(--home-mute);
+}
+
+.lazu-home__way-title {
+  margin-top: 6px !important;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--home-ink);
+}
+
+.lazu-home__way-body {
+  margin-top: 8px !important;
+  font-size: 13.5px;
+  line-height: 1.68;
+  color: var(--home-ink-2);
+}
+
+.lazu-home__way-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.lazu-home__way-more {
+  font-size: 13px;
+  color: var(--home-mute) !important;
+}
+
+/* ---- FAQ ---- */
+.lazu-home__faq {
+  display: grid;
+  grid-template-columns: minmax(0, 0.65fr) minmax(0, 1.35fr);
+  gap: 56px;
+}
+
+.lazu-home__faq-note {
+  margin-top: 8px !important;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--home-mute);
+}
+
+.lazu-home__faq-item {
+  padding-block: 15px;
+  border-top: 1px solid var(--home-line);
+}
+
+.lazu-home__faq-item:last-child {
+  border-bottom: 1px solid var(--home-line);
+}
+
+.lazu-home__faq-q {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--home-ink);
+}
+
+.lazu-home__faq-a {
+  margin-top: 5px !important;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--home-ink-2);
+}
+
+/* ---- Final ---- */
+.lazu-home__final {
+  height: 280px;
+}
+
+.lazu-home__final-shade {
+  background: linear-gradient(
+    90deg,
+    rgb(0 0 0 / 92%) 0%,
+    rgb(0 0 0 / 56%) 58%,
+    rgb(0 0 0 / 22%) 100%
+  );
+}
+
+.lazu-home__final-copy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+}
+
+.lazu-home__final-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lazu-home__final .lazu-home__btn--line {
+  border-color: rgb(248 248 246 / 26%);
+}
+
+/* The global selection colours follow the visitor's theme, so in light theme
+   they paint light-mode wash over this always-black page. Lock darkroom S1
+   Warm Graphite Wash here (matches dark --lazu-selection-bg/fg in colors.css). */
+.lazu-home ::selection,
+body:has(.lazu-home) :is(.lazu-public-header, .lazu-public-footer) ::selection {
+  background: rgb(232 226 214 / 22%);
+  color: #ffffff;
+}
+
+/* ---- The chrome around the home page ----
+   The header lies over the hero photograph and the footer sits on the same
+   black, whatever the theme; the theme switch has nothing to change here. */
+html:has(.lazu-home),
+body:has(.lazu-home) {
+  background: #000;
+}
+
+body:has(.lazu-home) .lazu-public-header {
+  --ink: #f8f8f6;
+  --ink-2: #d6d3cb;
+  --line-strong: rgb(248 248 246 / 24%);
+  --accent: #f8f8f6;
+  --accent-ink: #0b0b0a;
+  --accent-soft: rgb(248 248 246 / 8%);
+  --card: #0d0d0c;
+  --shadow-2: 0 18px 44px rgb(0 0 0 / 50%);
+  --lazu-surface-selected: #1c1c19;
+  --lazu-surface-solid: #0d0d0c;
+  --lazu-border-strong: rgb(248 248 246 / 24%);
+
+  position: relative;
+  z-index: 20;
+  margin-bottom: -61px;
+  border-bottom: 1px solid rgb(248 248 246 / 12%);
+  background: transparent;
+  color-scheme: dark;
+}
+
+body:has(.lazu-home) .lazu-public-header .lazu-landing__nav {
+  height: 60px;
+  padding: 0 44px;
+  gap: 36px;
+}
+
+/* BRAND.md § 5: the Primary lockup is never under 28px tall. */
+body:has(.lazu-home) .lazu-public-header .lazu-landing__brand .brand-logo {
+  height: 28px;
+}
+
+body:has(.lazu-home) .lazu-public-header .brand-logo.lazu-logo--light {
+  display: none;
+}
+
+body:has(.lazu-home) .lazu-public-header .brand-logo.lazu-logo--dark {
+  display: block;
+}
+
+body:has(.lazu-home) .lazu-public-header .lazu-landing__nav-links {
+  gap: 26px;
+  margin-left: 0;
+}
+
+body:has(.lazu-home) .lazu-public-header .lazu-landing__nav-links a {
+  padding: 0;
+  color: #d6d3cb;
+  opacity: 1;
+}
+
+body:has(.lazu-home) .lazu-public-header .lazu-landing__nav-links a:hover {
+  color: #f8f8f6;
+}
+
+body:has(.lazu-home) .lazu-public-header .lazu-landing__nav-actions {
+  gap: 10px;
+}
+
+body:has(.lazu-home) .lazu-public-header .lazu-theme-toggle {
+  display: none;
+}
+
+body:has(.lazu-home) .lazu-public-header .lazu-star {
+  height: 32px;
+  border-color: rgb(248 248 246 / 24%);
+  border-radius: 4px;
+  background: rgb(0 0 0 / 45%);
+  color: #f8f8f6;
+}
+
+body:has(.lazu-home) .lazu-public-header .lazu-star__count {
+  border-left-color: rgb(248 248 246 / 24%);
+}
+
+body:has(.lazu-home) .lazu-public-header .lazu-landing__icon-btn {
+  height: 32px;
+  border-color: rgb(248 248 246 / 22%);
+  border-radius: 4px;
+}
+
+body:has(.lazu-home)
+  .lazu-public-header
+  .lazu-landing__icon-btn:not(.lazu-landing__lang-trigger) {
+  width: 32px;
+}
+
+body:has(.lazu-home) .lazu-public-header .lazu-landing__lang-trigger {
+  padding: 0 10px;
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #a8a29e;
+}
+
+body:has(.lazu-home) .lazu-public-header .lazu-landing__lang-trigger svg {
+  display: none;
+}
+
+body:has(.lazu-home)
+  .lazu-public-header
+  .lazu-landing__btn--sm.lazu-landing__btn--primary {
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 4px;
+  background: #f8f8f6;
+  box-shadow: none;
+  color: #0b0b0a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ---- Responsive ---- */
+@media (max-width: 1080px) {
+  .lazu-home__wrap,
+  body:has(.lazu-home) .lazu-public-header .lazu-landing__nav {
+    padding-inline: 24px;
+  }
+
+  .lazu-home__headline {
+    font-size: 46px;
+  }
+
+  .lazu-home__deck {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .lazu-home__pair,
+  .lazu-home__faq {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lazu-home__faq {
+    gap: 24px;
+  }
+
+  .lazu-home__deck {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lazu-home__deck-tabs {
+    border-right: 0;
+    border-bottom: 1px solid var(--home-line);
+  }
+
+  .lazu-home__deck-tab {
+    padding: 16px 20px;
+  }
+
+  .lazu-home__tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lazu-home__table {
+    min-width: 860px;
+  }
+}
+
+@media (max-width: 600px) {
+  .lazu-home__wrap,
+  body:has(.lazu-home) .lazu-public-header .lazu-landing__nav {
+    padding-inline: 16px;
+  }
+
+  .lazu-home__hero {
+    height: auto;
+    min-height: 640px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+
+  .lazu-home__hero-copy {
+    position: relative;
+    padding-top: 160px;
+  }
+
+  .lazu-home__hero-stack {
+    padding-bottom: 44px;
+  }
+
+  .lazu-home__headline {
+    font-size: 34px;
+  }
+
+  .lazu-home__lede {
+    font-size: 15.5px;
+  }
+
+  .lazu-home__cta-row .lazu-home__btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .lazu-home__head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .lazu-home__h2,
+  .lazu-home__h2--lg {
+    font-size: 26px;
+  }
+
+  .lazu-home__section--agents,
+  .lazu-home__section--deck {
+    padding-block: 56px;
+  }
+
+  .lazu-home__section--tools,
+  .lazu-home__section--deploy,
+  .lazu-home__section--compare,
+  .lazu-home__section--faq {
+    padding-block: 48px;
+  }
+
+  .lazu-home__card,
+  .lazu-home__way {
+    padding: 22px 18px;
+  }
+
+  .lazu-home__card-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .lazu-home__card-note {
+    text-align: left;
+  }
+
+  .lazu-home__h3 {
+    font-size: 20px;
+  }
+
+  .lazu-home__session,
+  .lazu-home__stop {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .lazu-home__deck-panel {
+    padding: 22px 18px;
+  }
+
+  .lazu-home__deck-headline,
+  .lazu-home__media-title {
+    font-size: 21px;
+  }
+
+  .lazu-home__facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .lazu-home__media {
+    height: 360px;
+  }
+
+  .lazu-home__media-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lazu-home__media-step,
+  .lazu-home__media-step:first-child,
+  .lazu-home__media-step:last-child {
+    padding: 16px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--home-line);
+  }
+
+  .lazu-home__media-step:last-child {
+    border-bottom: 0;
+  }
+
+  .lazu-home__tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lazu-home__final {
+    height: auto;
+    min-height: 280px;
+  }
+
+  .lazu-home__final-copy {
+    position: relative;
+    min-height: 280px;
+    padding-block: 48px;
+  }
+}
+
+body:has(.lazu-home) .lazu-public-footer {
+  --footer-ink: #f8f8f6;
+  --footer-link: #a8a29e;
+  --footer-link-strong: #d6d3cb;
+  --footer-faint: #78716c;
+  --footer-line: rgb(248 248 246 / 10%);
+  --footer-ground: #000;
+
+  color-scheme: dark;
+}
+
+body:has(.lazu-home) .lazu-public-footer .brand-logo.lazu-logo--light {
+  display: none;
+}
+
+body:has(.lazu-home) .lazu-public-footer .brand-logo.lazu-logo--dark {
+  display: block;
+}
+
+/* Without the star (hidden under 600px) the home header's four controls fit
+   one 60px row, so it keeps lying flat over the photograph. */
+@media (max-width: 420px) {
+  body:has(.lazu-home) .lazu-public-header .lazu-landing__nav {
+    display: flex;
+    gap: 8px;
+  }
+
+  body:has(.lazu-home) .lazu-public-header .lazu-landing__nav-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  body:has(.lazu-home) .lazu-public-header .lazu-landing__nav-spacer {
+    display: block;
+  }
+
+  body:has(.lazu-home) .lazu-public-header .lazu-landing__brand .brand-logo {
+    height: 28px;
+  }
 }

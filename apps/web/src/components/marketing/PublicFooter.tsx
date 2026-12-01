@@ -27,6 +27,8 @@ type FooterItem = {
   /** Rendered through the SPA router; everything else is a document link. */
   internal?: boolean;
   mono?: boolean;
+  /** The column's way to everything else, set a shade brighter. */
+  strong?: boolean;
 };
 
 const LOCALES: MarketingLocale[] = ['en', 'zh', 'zh-TW', 'ja'];
@@ -56,11 +58,12 @@ type PublicFooterProps = {
   pathnameOverride?: string;
 };
 
-// Locked public footer (public-web-system #15), widened for search in
-// November 2026: up to six structured columns and a legal line naming the
-// operator. "Popular models" appears only when the build names models
-// (VITE_BRAND_FOOTER_MODELS); every other column is always there. Language and theme live in the header only. The operator appears here and in the
-// Organization schema only — never in titles or headings.
+// Public footer, rebuilt with the December 2026 home page: product, guides,
+// developers, comparisons and about/legal columns, every link a real page.
+// "Popular models" appears only when the build names models
+// (VITE_BRAND_FOOTER_MODELS). Language and theme live in the header only.
+// The operator appears here and in the Organization schema only — never in
+// titles or headings. The upstream notice stays on the legal line.
 const PublicFooter = ({ pathnameOverride }: PublicFooterProps = {}) => {
   const { t, i18n } = useTranslation('marketing');
   const location = useLocation();
@@ -80,14 +83,17 @@ const PublicFooter = ({ pathnameOverride }: PublicFooterProps = {}) => {
   const sourceURL = usePublishedSource().url;
   const footerModels = getFooterModels();
 
+  const guide = (slug: string) =>
+    getDocsPageURL(`/integrations/${slug}`, locale);
+
   const columns: { key: string; title: string; items: FooterItem[] }[] = [
     {
       key: 'product',
       title: t('footer.product'),
       items: [
         { href: at('/models'), label: t('footer.models') },
+        { href: getDocsURL('changelog'), label: t('footer.changelog') },
         { href: at('/faq'), label: t('footer.faq'), internal: true },
-        { href: '/login', label: t('footer.start'), internal: true },
       ],
     },
     ...(footerModels.length
@@ -106,13 +112,30 @@ const PublicFooter = ({ pathnameOverride }: PublicFooterProps = {}) => {
         ]
       : []),
     {
+      key: 'guides',
+      title: t('footer.guides'),
+      items: [
+        { href: guide('claude-code'), label: 'Claude Code' },
+        { href: guide('codex'), label: 'Codex CLI' },
+        { href: guide('opencode'), label: 'OpenCode' },
+        { href: guide('cc-connect'), label: t('footer.ccConnect') },
+        {
+          href: getDocsPageURL('/endpoints/media', locale),
+          label: t('footer.mediaApi'),
+        },
+      ],
+    },
+    {
       key: 'developers',
       title: t('footer.developers'),
       items: [
         { href: getDocsHomeURL(locale), label: t('footer.docs') },
         { href: getDocsURL('api-reference'), label: t('footer.apiReference') },
-        { href: getDocsURL('changelog'), label: t('footer.changelog') },
-        { href: sourceURL, label: t('landing.nav.github') },
+        {
+          href: getDocsPageURL('/billing', locale),
+          label: t('footer.billing'),
+        },
+        { href: sourceURL, label: t('footer.github') },
         { href: '/llms.txt', label: 'llms.txt', mono: true },
         { href: '/models.json', label: '/models.json', mono: true },
       ],
@@ -128,6 +151,7 @@ const PublicFooter = ({ pathnameOverride }: PublicFooterProps = {}) => {
         {
           href: getDocsPageURL('/compare/overview', locale),
           label: t('footer.allComparisons'),
+          strong: true,
         },
       ],
     },
@@ -139,13 +163,7 @@ const PublicFooter = ({ pathnameOverride }: PublicFooterProps = {}) => {
         ...(communityURL
           ? [{ href: communityURL, label: t('footer.community') }]
           : []),
-        { href: `mailto:${supportEmail}`, label: supportEmail },
-      ],
-    },
-    {
-      key: 'legal',
-      title: t('footer.legal'),
-      items: [
+        { href: `mailto:${supportEmail}`, label: supportEmail, mono: true },
         { href: at('/terms'), label: t('footer.terms'), internal: true },
         { href: at('/privacy'), label: t('footer.privacy'), internal: true },
       ],
@@ -184,21 +202,26 @@ const PublicFooter = ({ pathnameOverride }: PublicFooterProps = {}) => {
               aria-label={column.title}
             >
               <div className='lazu-public-footer__eyebrow'>{column.title}</div>
-              {column.items.map((item) =>
-                item.internal ? (
-                  <Link reloadDocument key={item.href} to={item.href}>
+              {column.items.map((item) => {
+                const className =
+                  [item.mono && 'is-mono', item.strong && 'is-strong']
+                    .filter(Boolean)
+                    .join(' ') || undefined;
+                return item.internal ? (
+                  <Link
+                    reloadDocument
+                    className={className}
+                    key={item.href}
+                    to={item.href}
+                  >
                     {item.label}
                   </Link>
                 ) : (
-                  <a
-                    key={item.href}
-                    href={item.href}
-                    className={item.mono ? 'is-mono' : undefined}
-                  >
+                  <a className={className} href={item.href} key={item.href}>
                     {item.label}
                   </a>
-                ),
-              )}
+                );
+              })}
             </nav>
           ))}
         </div>
@@ -206,6 +229,7 @@ const PublicFooter = ({ pathnameOverride }: PublicFooterProps = {}) => {
           <span className='lazu-public-footer__line'>
             {t('footer.legalLine')}
           </span>
+          <span>{t('footer.license')}</span>
           <a
             className='lazu-public-footer__upstream'
             href={UPSTREAM_URL}

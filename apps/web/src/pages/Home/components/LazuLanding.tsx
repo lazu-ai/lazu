@@ -9,762 +9,714 @@ License, or (at your option) any later version.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { useLandingFacts } from './useLandingFacts';
-import BrandLogo from '../../../brand/BrandLogo';
-import Reveal from '../../../components/marketing/Reveal';
-import SourceStarButton from '../../../components/marketing/SourceStarButton';
+import ferry1200Avif from '../../../assets/auth/harbor-ferry-1200.avif';
+import ferry1200Webp from '../../../assets/auth/harbor-ferry-1200.webp';
+import ferry1800Avif from '../../../assets/auth/harbor-ferry-1800.avif';
+import ferry1800Webp from '../../../assets/auth/harbor-ferry-1800.webp';
+import coastal1200Avif from '../../../assets/home/coastal-pavilion-1200.avif';
+import coastal1200Webp from '../../../assets/home/coastal-pavilion-1200.webp';
+import coastal1800Avif from '../../../assets/home/coastal-pavilion-1800.avif';
+import coastal1800Webp from '../../../assets/home/coastal-pavilion-1800.webp';
+import mirror1200Avif from '../../../assets/home/pavilion-mirror-1200.avif';
+import mirror1200Webp from '../../../assets/home/pavilion-mirror-1200.webp';
+import mirror1800Avif from '../../../assets/home/pavilion-mirror-1800.avif';
+import mirror1800Webp from '../../../assets/home/pavilion-mirror-1800.webp';
 import { useStatus } from '../../../context/Status';
 import { useActualTheme } from '../../../context/Theme';
-import { getDocsBaseURL } from '../../../helpers/brandUrls';
+import { getDocsHomeURL, getDocsPageURL } from '../../../helpers/brandUrls';
+import { usePublishedSource } from '../../../hooks/common/usePublishedSource';
 import '../../../styles/fonts.css';
 import '../lazu-landing.css';
 
-type StatItem = { key: string; label: string };
-
-type FeatureCopy = {
+type Bar = { label: string; top: string };
+type SessionRow = { cache: string; meta: string; title: string };
+type Fact = { k: string; v: string };
+type DeckItem = {
   body: string;
-  bullets: string[];
-  panelMeta: string;
-  panelTitle: string;
+  code: string;
+  facts: Fact[];
+  headline: string;
+  sub: string;
+  tag: string;
   title: string;
 };
-
-type StepCopy = { body: string; title: string };
-type FaqCopy = { a: string; q: string };
+type MediaStep = { label: string; value: string };
+type Tool = { badge: string; highlight?: boolean; name: string; slug?: string };
+type FaqItem = { a: string; q: string };
 
 const asArray = <T,>(value: unknown): T[] =>
   Array.isArray(value) ? value : [];
 
-/* Key ids are illustrative and identical in every language.
-   The model list lives in the marketing copy instead, because llms.txt and the
-   SEO assets are generated from the same array — see scripts/generate-seo-assets.mjs. */
-/* The people in the hero's console shot. Illustrative and identical in every
-   language, like the key ids below — the live figures on this page are the
-   three under the rule, which come from the API. */
-const MEMBERS = [
-  {
-    cap: null,
-    initial: 'J',
-    name: 'Jessy',
-    pct: 44,
-    role: 'admin',
-    used: '$96.00',
-  },
-  {
-    cap: 100,
-    initial: 'W',
-    name: 'Wen',
-    pct: 91,
-    role: 'member',
-    used: '$91.00',
-  },
-  {
-    cap: 50,
-    initial: 'K',
-    name: 'Kai',
-    pct: 24,
-    role: 'member',
-    used: '$12.00',
-  },
-  {
-    cap: 30,
-    initial: 'N',
-    name: 'nightly-batch',
-    pct: 50,
-    role: 'service',
-    used: '$15.00',
-  },
-];
+/* The figures the owner chose to print as they stand on the final design
+   (1 December 2026). They are not read from any endpoint: the backend has no
+   per-endpoint seven-day aggregate yet. Replace this list with live data
+   when one exists. */
+const AVAILABILITY = [
+  { path: '/v1/messages', tone: 'ok', value: '99.9%' },
+  { path: '/v1/responses', tone: 'ok', value: '99.8%' },
+  { path: '/v1/chat/completions', tone: 'ok', value: '99.9%' },
+  { path: '/v1beta/*', tone: 'warn', value: '99.2%' },
+  { path: '/v1/videos', tone: 'ok', value: '99.6%' },
+] as const;
 
-const KEYS = [
-  { id: 'sk-lazu-4b7c…', name: 'Wen', off: false },
-  { id: 'sk-lazu-9d21…', name: 'CI', off: false },
-  { id: 'sk-lazu-1f08…', name: 'Intern', off: true },
-];
+/* Bar heights and shades of the four-turn cache drawing (an illustration,
+   labelled with its own figures in the copy). */
+const BARS = [
+  { height: 34, shade: 'low' },
+  { height: 78, shade: 'mid' },
+  { height: 84, shade: 'mid' },
+  { height: 96, shade: 'peak' },
+] as const;
 
-const SPEND = [
-  { name: 'design-team', total: '$261.00' },
-  { name: 'Jessy', total: '$96.00' },
-  { name: 'Wen', total: '$91.00' },
-  { name: 'ci-runner', total: '$41.00' },
-];
+const photoSet = (avif: [string, string], webp: [string, string]) => ({
+  avif: `${avif[0]} 1200w, ${avif[1]} 1800w`,
+  src: webp[1],
+  webp: `${webp[0]} 1200w, ${webp[1]} 1800w`,
+});
 
-const QUOTA_PRESETS = ['$30', '$50', '$100', '$200'];
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** Counts a number into place, and always lands on the real value.
- *
- * requestAnimationFrame does not run while a tab is in the background, so the
- * animation alone cannot be trusted to finish — a visitor who opened the page
- * in a background tab used to come back to a row of zeros. The timer is the
- * safety net: whatever happens to the animation, the true number is on screen
- * within a second. */
-const useCountUp = (target: number, decimals: number, run: boolean) => {
-  const [value, setValue] = useState(0);
-  useEffect(() => {
-    if (!run) return undefined;
-    if (prefersReducedMotion()) {
-      setValue(target);
-      return undefined;
-    }
-    let raf = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const p = Math.min((now - start) / 900, 1);
-      setValue(target * (1 - Math.pow(1 - p, 3)));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    const settle = setTimeout(() => setValue(target), 1000);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(settle);
-    };
-  }, [run, target]);
-  return value.toFixed(decimals).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const PHOTOS = {
+  coastal: photoSet(
+    [coastal1200Avif, coastal1800Avif],
+    [coastal1200Webp, coastal1800Webp],
+  ),
+  ferry: photoSet(
+    [ferry1200Avif, ferry1800Avif],
+    [ferry1200Webp, ferry1800Webp],
+  ),
+  mirror: photoSet(
+    [mirror1200Avif, mirror1800Avif],
+    [mirror1200Webp, mirror1800Webp],
+  ),
 };
 
-const Stat = ({
-  loading,
-  label,
-  suffix,
-  value,
+const Photo = ({
+  alt,
+  eager = false,
+  photo,
 }: {
-  label: string;
-  loading: string;
-  suffix?: string;
-  value?: number;
-}) => {
-  const decimals = value !== undefined && !Number.isInteger(value) ? 1 : 0;
-  const shown = useCountUp(value ?? 0, decimals, value !== undefined);
-  return (
-    <div className='lazu-landing__stat'>
-      <b>
-        {value === undefined ? (
-          <span className='lazu-landing__stat-wait'>{loading}</span>
-        ) : (
-          <>
-            {shown}
-            {suffix || ''}
-          </>
-        )}
-      </b>
-      <span>{label}</span>
-    </div>
-  );
-};
+  alt: string;
+  eager?: boolean;
+  photo: (typeof PHOTOS)[keyof typeof PHOTOS];
+}) => (
+  <picture>
+    <source sizes='100vw' srcSet={photo.avif} type='image/avif' />
+    <source sizes='100vw' srcSet={photo.webp} type='image/webp' />
+    <img
+      alt={alt}
+      className='lazu-home__photo'
+      decoding='async'
+      // React 18 passes the attribute through only in its HTML spelling.
+      {...(eager ? { fetchpriority: 'high' } : {})}
+      loading={eager ? 'eager' : 'lazy'}
+      src={photo.src}
+    />
+  </picture>
+);
 
-/** Tilts the console shot up as it scrolls into place.
- *
- * The shot starts leaning back and settles flat as it reaches its resting
- * position, so the hero has one piece of movement tied to the scroll rather
- * than a timed animation that plays whether or not anyone is looking. */
-const useShotTilt = (ref: React.RefObject<HTMLDivElement | null>) => {
+/* The home page is drawn on the black ground in either theme, so the
+   browser chrome stays black while it is open. The theme provider rewrites
+   the colour whenever the theme settles; the observer puts black back. */
+const useBlackThemeColor = () => {
+  const actualTheme = useActualTheme();
   useEffect(() => {
-    const node = ref.current;
-    if (!node || typeof window === 'undefined') return undefined;
-    if (prefersReducedMotion()) return undefined;
-    let ticking = false;
-    const apply = () => {
-      const rect = node.getBoundingClientRect();
-      const p = Math.min(
-        Math.max(1 - (rect.top - 120) / (window.innerHeight * 0.7), 0),
-        1,
-      );
-      node.style.transform = `rotateX(${(1 - p) * 10}deg) translateY(${
-        (1 - p) * -6
-      }px) scale(${0.975 + 0.025 * p})`;
-      ticking = false;
+    const meta = document.querySelector<HTMLMetaElement>(
+      'meta[name="theme-color"]',
+    );
+    if (!meta) return undefined;
+    const paint = () => {
+      if (meta.content !== '#000000') meta.content = '#000000';
     };
-    const onScroll = () => {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(apply);
-    };
-    apply();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
+    paint();
+    const observer = new MutationObserver(paint);
+    observer.observe(meta, { attributeFilter: ['content'] });
     return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      observer.disconnect();
+      meta.content = actualTheme === 'dark' ? '#0f0f11' : '#ffffff';
     };
-  }, [ref]);
+  }, [actualTheme]);
 };
 
-/** True as soon as the component has mounted.
- *
- * The quota meter is above the fold on most screens, so it does not need an
- * IntersectionObserver — and an observer would never fire in a background tab,
- * leaving the bar at zero width. A mount effect always runs. */
-const useAfterMount = () => {
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
-  return ready;
-};
-
-type EcosystemCopy = {
-  badge: string;
-  body: string;
-  highlight?: boolean;
-  name: string;
-  slug: string;
+/* Docs locales follow the reader's language; English docs have no prefix. */
+const docsLocaleOf = (language: string) => {
+  const lang = language.toLowerCase();
+  if (lang === 'zh-tw' || lang === 'zh-hant') return 'zh-TW';
+  if (lang.startsWith('zh')) return 'zh';
+  if (lang.startsWith('ja')) return 'ja';
+  return '';
 };
 
 const LazuLanding = () => {
   const { i18n, t } = useTranslation('marketing');
   const statusState = useStatus();
-  const actualTheme = useActualTheme();
-  const shotRef = useRef<HTMLDivElement | null>(null);
-  const ready = useAfterMount();
-  useShotTilt(shotRef);
+  const sourceURL = usePublishedSource().url;
+  const [deck, setDeck] = useState(0);
+  useBlackThemeColor();
 
-  const stats = useMemo(
-    () => asArray<StatItem>(t('landing.stats.items', { returnObjects: true })),
-    [t],
-  );
-  const features = useMemo(
-    () =>
-      asArray<FeatureCopy>(
-        t('landing.features.items', { returnObjects: true }),
-      ),
-    [t],
-  );
-  const steps = useMemo(
-    () => asArray<StepCopy>(t('landing.steps.items', { returnObjects: true })),
-    [t],
-  );
-  const faqs = useMemo(
-    () => asArray<FaqCopy>(t('landing.faq.items', { returnObjects: true })),
-    [t],
-  );
-  const ecosystemItems = useMemo(
-    () =>
-      asArray<EcosystemCopy>(
-        t('landing.ecosystem.items', { returnObjects: true }),
-      ),
-    [t],
-  );
-  const facts = useLandingFacts();
-
-  const statValue = (key: string) =>
-    key === 'models'
-      ? facts.modelCount
-      : key === 'vendors'
-        ? facts.vendorCount
-        : facts.availablePct;
-  // The health call finishing empty must drop the metric, not pin "loading".
-  const statVisible = (key: string) =>
-    key !== 'available' || facts.availabilityState !== 'unavailable';
-  const statSuffix = (key: string) => (key === 'available' ? '%' : undefined);
+  const docsLocale = docsLocaleOf(i18n.language || 'en');
 
   const docsLink = useMemo(
     () =>
       import.meta.env.VITE_BRAND_DOCS_URL ||
       statusState?.status?.docs_link ||
-      getDocsBaseURL(),
-    [statusState],
+      getDocsHomeURL(docsLocale),
+    [statusState, docsLocale],
   );
-  const integrationHref = (slug: string) => {
-    const lang = (i18n.language || 'en').toLowerCase();
-    const prefix =
-      lang === 'zh-tw' || lang === 'zh-hant'
-        ? '/zh-TW'
-        : lang.startsWith('zh')
-          ? '/zh'
-          : lang.startsWith('ja')
-            ? '/ja'
-            : '';
-    return `${docsLink.replace(/\/+$/, '')}${prefix}/integrations/${slug}`;
-  };
+  const integrationHref = (slug: string) =>
+    getDocsPageURL(`/integrations/${slug}`, docsLocale);
 
-  const barWidth = (pct: number) => (ready ? `${pct}%` : '0%');
-  const balance = useCountUp(1240, 2, ready);
-  const roleLabel = (role: string) =>
-    role === 'admin'
-      ? t('landing.shot.roleAdmin')
-      : role === 'service'
-        ? t('landing.shot.roleService')
-        : t('landing.shot.roleMember');
+  /* The code sample names this deployment's API address. The prerender and
+     the first client render use the hosted default (as the generated llms.txt
+     does); the address the deployment reports replaces it once it is known. */
+  const serverAddress = statusState?.status?.server_address;
+  const [apiBase, setApiBase] = useState('https://api.lazu.ai');
+  useEffect(() => {
+    if (serverAddress) setApiBase(serverAddress.replace(/\/+$/, ''));
+  }, [serverAddress]);
 
-  /* Each entry of the ledger is a real surface from the console, set as lines
-     on the page rather than as a card: hairlines, serif figures, mono ids. */
-  const panels = [
-    // 01 — every model behind one account, straight from /api/pricing
-    <div className='lazu-landing__panel' key='models'>
-      <div className='lazu-landing__panel-h'>
-        <b>{features[0]?.panelTitle}</b>
-        <span>
-          {facts.modelCount === undefined
-            ? ''
-            : t('landing.features.panelCount', { count: facts.modelCount })}
-        </span>
-      </div>
-      {facts.models.length ? (
-        facts.models.map((model) => (
-          <div className='lazu-landing__row' key={model.name}>
-            <span className='lazu-landing__row-g'>
-              <b>{model.name}</b>
-              <span className='lazu-landing__row-s'>{model.vendor}</span>
-            </span>
-            {/* No per-model health exists in these responses — a green
-                "available" pill here would be a claim we cannot back. Show
-                the other real figure instead. */}
-            <span className='lazu-landing__money'>
-              {model.input === undefined ? '' : `$${model.input} / 1M in`}
-            </span>
-            <span className='lazu-landing__money'>
-              {model.output === undefined ? '' : `$${model.output} / 1M out`}
-            </span>
-          </div>
-        ))
-      ) : (
-        <div className='lazu-landing__row lazu-landing__row--wait'>
-          <span className='lazu-landing__row-g'>
-            {t(
-              facts.state === 'loading'
-                ? 'landing.features.panelEmpty'
-                : 'landing.features.panelUnavailable',
-            )}
-          </span>
-        </div>
-      )}
-    </div>,
-
-    // 02 — a cap that actually stops
-    <div className='lazu-landing__panel' key='quota'>
-      <div className='lazu-landing__panel-h'>
-        <b>{features[1]?.panelTitle}</b>
-        <span>{features[1]?.panelMeta}</span>
-      </div>
-      <div className='lazu-landing__quota-edit'>
-        <div className='lazu-landing__lbl'>
-          {t('landing.features.quotaEditor.thisMonth')}
-        </div>
-        <div className='lazu-landing__chips'>
-          {QUOTA_PRESETS.map((preset) => (
-            <span
-              className={`lazu-landing__pill${
-                preset === '$100' ? ' lazu-landing__pill--pick' : ''
-              }`}
-              key={preset}
-            >
-              {preset}
-            </span>
-          ))}
-          <span className='lazu-landing__pill'>
-            {t('landing.features.quotaEditor.unlimited')}
-          </span>
-        </div>
-        <div className='lazu-landing__lbl lazu-landing__lbl--gap'>
-          {t('landing.features.quotaEditor.used')}
-        </div>
-        <div className='lazu-landing__spent'>
-          <b>$91.00</b>
-          <span>{t('landing.features.quotaEditor.warn')}</span>
-        </div>
-        <div className='lazu-landing__bar'>
-          <i className='is-hot' style={{ width: barWidth(91) }} />
-        </div>
-      </div>
-    </div>,
-
-    // 03 — one key per person
-    <div className='lazu-landing__panel' key='keys'>
-      <div className='lazu-landing__panel-h'>
-        <b>{features[2]?.panelTitle}</b>
-        <span>{features[2]?.panelMeta}</span>
-      </div>
-      {KEYS.map((key) => (
-        <div className='lazu-landing__row' key={key.id}>
-          <span className='lazu-landing__row-g'>
-            <b>{key.name}</b>
-            <span className='lazu-landing__row-s'>{key.id}</span>
-          </span>
-          <span
-            className={`lazu-landing__pill ${
-              key.off ? 'lazu-landing__pill--off' : 'lazu-landing__pill--ok'
-            }`}
-          >
-            {key.off
-              ? t('landing.features.keyStatusOff')
-              : t('landing.features.keyStatusOk')}
-          </span>
-        </div>
-      ))}
-    </div>,
-
-    // 04 — a bill you can read
-    <div className='lazu-landing__panel' key='usage'>
-      <div className='lazu-landing__panel-h'>
-        <b>{features[3]?.panelTitle}</b>
-        <span>{features[3]?.panelMeta}</span>
-      </div>
-      {SPEND.map((row) => (
-        <div className='lazu-landing__row' key={row.name}>
-          <span className='lazu-landing__row-g'>
-            <b>{row.name}</b>
-          </span>
-          <span className='lazu-landing__money lazu-landing__money--sum'>
-            {row.total}
-          </span>
-        </div>
-      ))}
-    </div>,
-  ];
+  const bars = asArray<Bar>(
+    t('landing.agents.affinity.bars', { returnObjects: true }),
+  );
+  const sessionRows = asArray<SessionRow>(
+    t('landing.agents.sessions.rows', { returnObjects: true }),
+  );
+  const deckItems = asArray<DeckItem>(
+    t('landing.features.items', { base: apiBase, returnObjects: true }),
+  );
+  const mediaSteps = asArray<MediaStep>(
+    t('landing.media.steps', { returnObjects: true }),
+  );
+  const tools = asArray<Tool>(
+    t('landing.ecosystem.items', { returnObjects: true }),
+  );
+  const compareHead = asArray<string>(
+    t('landing.compare.head', { returnObjects: true }),
+  );
+  const compareRows = asArray<string[]>(
+    t('landing.compare.rows', { returnObjects: true }),
+  );
+  const faqs = asArray<FaqItem>(
+    t('landing.faq.items', { returnObjects: true }),
+  );
+  const deploymentDocs = `${sourceURL.replace(/\/+$/, '')}/blob/main/docs/DEPLOYMENT.md`;
 
   return (
-    <div className='lazu-landing'>
-      <div className='lazu-landing__page'>
-        <main className='lazu-landing__main'>
-          {/* ---- Hero: the statement, then the console it describes ---- */}
-          <section className='lazu-landing__hero'>
-            <div className='lazu-landing__wrap'>
-              <Reveal delay={1} className='lazu-landing__eyebrow'>
-                {t('landing.hero.eyebrow', {
-                  defaultValue: t('landing.hero.whatBold'),
-                })}
-              </Reveal>
-
-              <div className='lazu-landing__hero-row'>
-                <Reveal as='h1' delay={1} className='lazu-landing__headline'>
-                  {t('landing.hero.headline')}
-                  {t('landing.hero.headlineEm', { defaultValue: '' }) ? (
-                    <>
-                      <wbr />
-                      <em>{t('landing.hero.headlineEm')}</em>
-                    </>
-                  ) : null}
-                </Reveal>
-
-                <div className='lazu-landing__hero-aside'>
-                  <Reveal as='p' delay={2} className='lazu-landing__what'>
-                    {t('landing.hero.whatBefore')}
-                    <b>{t('landing.hero.whatBold')}</b>
-                    {t('landing.hero.whatAfter')}
-                  </Reveal>
-
-                  <Reveal delay={3} className='lazu-landing__cta-row'>
-                    <Link
-                      className='lazu-landing__btn lazu-landing__btn--primary'
-                      to='/login'
-                    >
-                      {t('landing.hero.ctaPrimary')}
-                    </Link>
-                    <Link
-                      className='lazu-landing__btn lazu-landing__btn--ghost'
-                      to='/console'
-                    >
-                      {t('landing.hero.ctaSecondary')}
-                    </Link>
-                    <span className='lazu-landing__free'>
-                      {t('landing.hero.free')}
-                    </span>
-                  </Reveal>
-                </div>
-              </div>
-
-              {/* The console, at the page the sentence above is about. It is a
-                  drawing of a real surface, not a screenshot, so it stays in
-                  the visitor's language and never shows a stale build. */}
-              <Reveal delay={4} className='lazu-landing__shot-wrap'>
-                <div className='lazu-landing__shot' ref={shotRef}>
-                  <div className='lazu-landing__shot-bar'>
-                    <span className='lazu-landing__dots'>
-                      <i />
-                      <i />
-                      <i />
-                    </span>
-                    <span className='lazu-landing__shot-url'>
-                      /console/project/members
-                    </span>
-                    {/* public-web-system.md composition rule 4: a cost figure
-                        that no API measured has to say so. The people and the
-                        money in this drawing are illustrative; the three
-                        figures under the rule are the live ones. */}
-                    <span className='lazu-landing__shot-demo'>
-                      {t('landing.shot.demo', { defaultValue: 'demo data' })}
-                    </span>
-                  </div>
-
-                  <div className='lazu-landing__console'>
-                    <div className='lazu-landing__side'>
-                      <BrandLogo
-                        variant='primary'
-                        tone={actualTheme === 'dark' ? 'paper' : 'graphite'}
-                        size='footer'
-                        alt='Lazu'
-                        className='lazu-landing__side-brand'
-                      />
-                      <div className='lazu-landing__side-grp'>
-                        {t('landing.shot.navWorkspace')}
-                      </div>
-                      <div className='lazu-landing__side-item'>
-                        {t('landing.shot.navOverview')}
-                      </div>
-                      <div className='lazu-landing__side-item'>
-                        {t('landing.shot.navModels')}
-                      </div>
-                      <div className='lazu-landing__side-item'>
-                        {t('landing.shot.navKeys')}
-                      </div>
-                      <div className='lazu-landing__side-item'>
-                        {t('landing.shot.navUsage')}
-                      </div>
-                      <div className='lazu-landing__side-grp'>
-                        {t('landing.shot.navOrg')}
-                      </div>
-                      <div className='lazu-landing__side-item is-on'>
-                        {t('landing.shot.navMembers')}
-                      </div>
-                      <div className='lazu-landing__side-item'>
-                        {t('landing.shot.navSettings')}
-                      </div>
-                    </div>
-
-                    <div className='lazu-landing__body'>
-                      <div className='lazu-landing__body-head'>
-                        <span className='lazu-landing__body-title'>
-                          <h4>{t('landing.shot.title')}</h4>
-                          <span className='lazu-landing__body-sub'>
-                            {t('landing.shot.sub')}
-                          </span>
-                        </span>
-                        <span className='lazu-landing__balance'>
-                          <b>${balance}</b>
-                          <span>{t('landing.shot.balanceNote')}</span>
-                        </span>
-                      </div>
-
-                      <div className='lazu-landing__tbl'>
-                        <div className='lazu-landing__th'>
-                          <span>{t('landing.shot.colMember')}</span>
-                          <span>{t('landing.shot.colUsed')}</span>
-                          <span>{t('landing.shot.colQuota')}</span>
-                          <span />
-                        </div>
-                        {MEMBERS.map((member) => (
-                          <div className='lazu-landing__tr' key={member.name}>
-                            <span className='lazu-landing__who'>
-                              <span
-                                className={`lazu-landing__av${
-                                  member.role === 'service'
-                                    ? ' lazu-landing__av--service'
-                                    : ''
-                                }`}
-                              >
-                                {member.initial}
-                              </span>
-                              <span>
-                                <b>{member.name}</b>
-                                <span>{roleLabel(member.role)}</span>
-                              </span>
-                            </span>
-                            <span className='lazu-landing__num'>
-                              {member.used}
-                            </span>
-                            <span className='lazu-landing__barwrap'>
-                              {/* No cap means no meter to read: the rule stays
-                                  empty rather than drawing a share of nothing. */}
-                              <span className='lazu-landing__meter'>
-                                {member.cap ? (
-                                  <i
-                                    className={member.pct >= 85 ? 'is-hot' : ''}
-                                    style={{ width: barWidth(member.pct) }}
-                                  />
-                                ) : null}
-                              </span>
-                              <span>
-                                {member.cap
-                                  ? t('landing.shot.capHint', {
-                                      cap: member.cap,
-                                      pct: member.pct,
-                                    })
-                                  : t('landing.shot.unlimited')}
-                              </span>
-                            </span>
-                            <span className='lazu-landing__act'>
-                              {/* The shot is a drawing; a link here would land
-                                  on a console the visitor cannot reach yet. */}
-                              <span className='lazu-landing__linkish'>
-                                {t('landing.shot.edit')}
-                              </span>
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </Reveal>
-
-              {/* The strip is three figures or nothing: if either live source
-                  cannot be fetched it goes away, rather than showing two
-                  numbers and a gap or saying "loading" forever. */}
-              <Reveal
-                delay={4}
-                className='lazu-landing__stats'
-                hidden={
-                  facts.state === 'unavailable' ||
-                  facts.availabilityState === 'unavailable'
-                }
+    <div className='lazu-home'>
+      {/* ---- Hero: the photograph carries the statement ---- */}
+      <section className='lazu-home__hero' id='top'>
+        <Photo alt={t('landing.hero.imageAlt')} eager photo={PHOTOS.coastal} />
+        <div className='lazu-home__hero-shade' />
+        <div className='lazu-home__hero-copy'>
+          <div className='lazu-home__wrap lazu-home__hero-stack'>
+            <p className='lazu-home__mono lazu-home__hero-eyebrow'>
+              {t('landing.hero.eyebrow')}
+            </p>
+            <h1 className='lazu-home__headline'>
+              {t('landing.hero.headline')}
+              <br />
+              {t('landing.hero.headlineEm')}
+            </h1>
+            <p className='lazu-home__lede'>{t('landing.hero.lede')}</p>
+            <div className='lazu-home__cta-row'>
+              <Link
+                className='lazu-home__btn lazu-home__btn--solid'
+                to='/login'
               >
-                {stats
-                  .filter((item) => statVisible(item.key))
-                  .map((item) => (
-                    <Stat
-                      key={item.key}
-                      label={item.label}
-                      loading={t('landing.stats.loading')}
-                      suffix={statSuffix(item.key)}
-                      value={statValue(item.key)}
-                    />
-                  ))}
-              </Reveal>
+                {t('landing.hero.ctaPrimary')}
+              </Link>
+              <a
+                className='lazu-home__btn lazu-home__btn--line'
+                href={docsLink}
+              >
+                {t('landing.hero.ctaSecondary')}
+              </a>
             </div>
-          </section>
+          </div>
+        </div>
+      </section>
 
-          {/* ---- The ledger: four entries, each with the real surface ---- */}
-          <section className='lazu-landing__section'>
-            <div className='lazu-landing__wrap'>
-              <Reveal className='lazu-landing__sec-head'>
-                <div className='lazu-landing__eyebrow'>
-                  {t('landing.features.eyebrow')}
-                </div>
-                <h2>{t('landing.features.title')}</h2>
-                <p>{t('landing.features.lede')}</p>
-              </Reveal>
+      {/* ---- Seven-day endpoint availability ---- */}
+      <section className='lazu-home__uptime'>
+        <div className='lazu-home__wrap lazu-home__mono lazu-home__uptime-row'>
+          <span className='lazu-home__uptime-label'>
+            {t('landing.availability.label')}
+          </span>
+          <div className='lazu-home__uptime-items'>
+            {AVAILABILITY.map((item) => (
+              <span className='lazu-home__uptime-item' key={item.path}>
+                {item.path}
+                <strong className={`lazu-home__tone-${item.tone}`}>
+                  {item.tone === 'ok' ? '●' : '◆'} {item.value}
+                </strong>
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
 
-              {features.map((feature, index) => (
-                <Reveal className='lazu-landing__feat' key={feature.title}>
-                  <div className='lazu-landing__feat-n'>
-                    {String(index + 1).padStart(2, '0')}
-                  </div>
-                  <div className='lazu-landing__feat-txt'>
-                    <h3>{feature.title}</h3>
-                    <p>{feature.body}</p>
-                    <ul>
-                      {asArray<string>(feature.bullets).map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  {panels[index]}
-                </Reveal>
-              ))}
+      {/* ---- Two things solved for long-running agents ---- */}
+      <section className='lazu-home__section lazu-home__section--agents'>
+        <div className='lazu-home__wrap lazu-home__stack-30'>
+          <div className='lazu-home__head'>
+            <div>
+              <p className='lazu-home__mono lazu-home__eyebrow'>
+                {t('landing.agents.eyebrow')}
+              </p>
+              <h2 className='lazu-home__h2 lazu-home__h2--lg'>
+                {t('landing.agents.title')}
+              </h2>
             </div>
-          </section>
+            <span className='lazu-home__mono lazu-home__aside'>
+              {t('landing.agents.note')}
+            </span>
+          </div>
 
-          {/* ---- Getting started: three numbered lines ---- */}
-          <section className='lazu-landing__section'>
-            <div className='lazu-landing__wrap'>
-              <Reveal className='lazu-landing__sec-head'>
-                <div className='lazu-landing__eyebrow'>
-                  {t('landing.steps.eyebrow')}
+          <div className='lazu-home__pair'>
+            <article className='lazu-home__card'>
+              <div className='lazu-home__card-copy'>
+                <div className='lazu-home__card-top'>
+                  <span className='lazu-home__mono lazu-home__chip'>
+                    <i className='lazu-home__dot' aria-hidden='true' />
+                    {t('landing.agents.affinity.tag')}
+                  </span>
+                  <span className='lazu-home__mono lazu-home__card-note'>
+                    {t('landing.agents.affinity.note')}
+                  </span>
                 </div>
-                <h2>{t('landing.steps.title')}</h2>
-              </Reveal>
-              <Reveal className='lazu-landing__steps'>
-                {steps.map((step, index) => (
-                  <div className='lazu-landing__step' key={step.title}>
-                    <span className='lazu-landing__step-n'>{index + 1}</span>
-                    <b>{step.title}</b>
-                    <p>{step.body}</p>
-                  </div>
-                ))}
-              </Reveal>
-            </div>
-          </section>
-
-          {/* ---- Ecosystem & clients ---- */}
-          <section className='lazu-landing__section'>
-            <div className='lazu-landing__wrap'>
-              <Reveal className='lazu-landing__sec-head'>
-                <div className='lazu-landing__eyebrow'>
-                  {t('landing.ecosystem.eyebrow')}
-                </div>
-                <h2>{t('landing.ecosystem.title')}</h2>
-                <p className='lazu-landing__eco-sub'>
-                  {t('landing.ecosystem.subtitle')}
+                <h3 className='lazu-home__h3'>
+                  {t('landing.agents.affinity.title')}
+                </h3>
+                <p className='lazu-home__body'>
+                  {t('landing.agents.affinity.body')}
                 </p>
-              </Reveal>
-              <Reveal className='lazu-landing__eco-grid'>
-                {ecosystemItems.map((item) => (
-                  <a
-                    className='lazu-landing__eco-card'
-                    href={integrationHref(item.slug)}
-                    key={item.slug}
-                  >
-                    <div className='lazu-landing__eco-head'>
-                      <b>{item.name}</b>
-                      <span
-                        className={`lazu-landing__eco-badge${
-                          item.highlight
-                            ? ' lazu-landing__eco-badge--preset'
-                            : ''
-                        }`}
-                      >
-                        {item.badge}
+              </div>
+              <div className='lazu-home__chart'>
+                <div className='lazu-home__mono lazu-home__chart-top'>
+                  <span>{t('landing.agents.affinity.chartLabel')}</span>
+                  <strong className='lazu-home__tone-ok'>
+                    {t('landing.agents.affinity.chartPinned')}
+                  </strong>
+                </div>
+                <div className='lazu-home__mono lazu-home__bars'>
+                  {BARS.map((bar, index) => (
+                    <div className='lazu-home__bar' key={bar.height}>
+                      <span className='lazu-home__bar-top'>
+                        {bars[index]?.top}
+                      </span>
+                      <div className='lazu-home__bar-track'>
+                        <div
+                          className={`lazu-home__bar-fill is-${bar.shade}`}
+                          style={{ height: `${bar.height}%` }}
+                        />
+                      </div>
+                      <span className='lazu-home__bar-label'>
+                        {bars[index]?.label}
                       </span>
                     </div>
-                    <p>{item.body}</p>
-                  </a>
-                ))}
-              </Reveal>
-            </div>
-          </section>
-
-          {/* ---- FAQ ---- */}
-          <section className='lazu-landing__section'>
-            <div className='lazu-landing__wrap'>
-              <Reveal className='lazu-landing__sec-head'>
-                <div className='lazu-landing__eyebrow'>
-                  {t('landing.faq.eyebrow')}
+                  ))}
                 </div>
-                <h2>{t('landing.faq.title')}</h2>
-              </Reveal>
-              <Reveal className='lazu-landing__faq'>
-                {faqs.map((item) => (
-                  <div className='lazu-landing__faq-q' key={item.q}>
-                    <b>{item.q}</b>
-                    <p>{item.a}</p>
+                <p className='lazu-home__mono lazu-home__chart-foot'>
+                  {t('landing.agents.affinity.foot')}
+                </p>
+              </div>
+            </article>
+
+            <article className='lazu-home__card'>
+              <div className='lazu-home__card-copy'>
+                <div className='lazu-home__card-top'>
+                  <span className='lazu-home__mono lazu-home__chip lazu-home__chip--fill'>
+                    {t('landing.agents.sessions.tag')}
+                  </span>
+                  <span className='lazu-home__mono lazu-home__card-note'>
+                    {t('landing.agents.sessions.note')}
+                  </span>
+                </div>
+                <h3 className='lazu-home__h3'>
+                  {t('landing.agents.sessions.title')}
+                </h3>
+                <p className='lazu-home__body'>
+                  {t('landing.agents.sessions.body')}
+                </p>
+              </div>
+              <div className='lazu-home__sessions'>
+                {sessionRows.map((row, index) => (
+                  <div
+                    className={`lazu-home__session${index ? ' is-alt' : ''}`}
+                    key={row.title}
+                  >
+                    <div>
+                      <p className='lazu-home__session-title'>{row.title}</p>
+                      <p className='lazu-home__mono lazu-home__session-meta'>
+                        {row.meta}
+                      </p>
+                    </div>
+                    <span className='lazu-home__mono lazu-home__tone-ok lazu-home__session-cache'>
+                      {row.cache}
+                    </span>
                   </div>
                 ))}
-              </Reveal>
-            </div>
-          </section>
+                <div className='lazu-home__stop'>
+                  <div className='lazu-home__stop-copy'>
+                    <span className='lazu-home__stop-mark' aria-hidden='true' />
+                    <div>
+                      <p className='lazu-home__stop-title'>
+                        {t('landing.agents.sessions.stop.title')}
+                      </p>
+                      <p className='lazu-home__mono lazu-home__session-meta'>
+                        {t('landing.agents.sessions.stop.meta')}
+                      </p>
+                    </div>
+                  </div>
+                  <span className='lazu-home__mono lazu-home__stop-label'>
+                    {t('landing.agents.sessions.stop.label')}
+                  </span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
 
-          {/* ---- Final ---- */}
-          <section className='lazu-landing__final'>
-            <div className='lazu-landing__column'>
-              <Reveal as='h2'>{t('landing.final.title')}</Reveal>
-              <Reveal as='p'>{t('landing.final.body')}</Reveal>
-              <Reveal className='lazu-landing__cta-row'>
-                <Link
-                  className='lazu-landing__btn lazu-landing__btn--primary'
-                  to='/login'
-                >
-                  {t('landing.final.ctaPrimary')}
-                </Link>
-                <a
-                  className='lazu-landing__btn lazu-landing__btn--ghost'
-                  href={docsLink}
-                  rel='noreferrer'
-                  target='_blank'
-                >
-                  {t('landing.final.ctaSecondary')}
-                </a>
-                <SourceStarButton />
-              </Reveal>
+      {/* ---- Protocol & ledger: every panel is in the page, one shows ---- */}
+      <section
+        className='lazu-home__section lazu-home__section--deck'
+        id='deck'
+      >
+        <div className='lazu-home__wrap lazu-home__stack-28'>
+          <div className='lazu-home__head'>
+            <div>
+              <p className='lazu-home__mono lazu-home__eyebrow'>
+                {t('landing.features.eyebrow')}
+              </p>
+              <h2 className='lazu-home__h2 lazu-home__h2--lg'>
+                {t('landing.features.title')}
+              </h2>
             </div>
-          </section>
-        </main>
-      </div>
+            <span className='lazu-home__mono lazu-home__aside'>
+              {t('landing.features.hint')}
+            </span>
+          </div>
+
+          <div className='lazu-home__deck'>
+            <div
+              className='lazu-home__deck-tabs'
+              role='tablist'
+              aria-label={t('landing.features.title')}
+            >
+              {deckItems.map((item, index) => (
+                <button
+                  aria-controls={`lazu-home-deck-${index}`}
+                  aria-selected={deck === index}
+                  className='lazu-home__deck-tab'
+                  data-owns-chrome=''
+                  id={`lazu-home-deck-tab-${index}`}
+                  key={item.tag}
+                  onClick={() => setDeck(index)}
+                  role='tab'
+                  type='button'
+                >
+                  <span className='lazu-home__mono lazu-home__deck-num'>
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <span className='lazu-home__deck-title'>{item.title}</span>
+                  <span className='lazu-home__deck-sub'>{item.sub}</span>
+                </button>
+              ))}
+            </div>
+            {deckItems.map((item, index) => (
+              <div
+                aria-labelledby={`lazu-home-deck-tab-${index}`}
+                className='lazu-home__deck-panel'
+                hidden={deck !== index}
+                id={`lazu-home-deck-${index}`}
+                key={item.tag}
+                role='tabpanel'
+              >
+                <div>
+                  <span className='lazu-home__mono lazu-home__deck-tag'>
+                    {item.tag}
+                  </span>
+                  <h3 className='lazu-home__deck-headline'>{item.headline}</h3>
+                  <p className='lazu-home__body lazu-home__deck-body'>
+                    {item.body}
+                  </p>
+                </div>
+                <pre className='lazu-home__mono lazu-home__code'>
+                  {item.code}
+                </pre>
+                <div className='lazu-home__facts'>
+                  {asArray<Fact>(item.facts).map((fact, factIndex) => (
+                    <div key={fact.k}>
+                      <span className='lazu-home__mono lazu-home__fact-k'>
+                        {fact.k}
+                      </span>
+                      <p
+                        className={`lazu-home__fact-v${
+                          factIndex === 1 ? ' is-warm' : ''
+                        }`}
+                      >
+                        {fact.v}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ---- Images and video ---- */}
+      <section className='lazu-home__media'>
+        <Photo alt={t('landing.media.imageAlt')} photo={PHOTOS.ferry} />
+        <div className='lazu-home__media-shade' />
+        <div className='lazu-home__media-copy'>
+          <div className='lazu-home__wrap lazu-home__media-row'>
+            <div className='lazu-home__media-text'>
+              <span className='lazu-home__mono lazu-home__media-eyebrow'>
+                {t('landing.media.eyebrow')}
+              </span>
+              <h3 className='lazu-home__media-title'>
+                {t('landing.media.title')}
+              </h3>
+              <p className='lazu-home__media-body'>{t('landing.media.body')}</p>
+            </div>
+            <span className='lazu-home__mono lazu-home__media-endpoint'>
+              POST /v1/videos
+            </span>
+          </div>
+        </div>
+      </section>
+      <section className='lazu-home__media-steps'>
+        <div className='lazu-home__wrap lazu-home__media-grid'>
+          {mediaSteps.map((step, index) => (
+            <div className='lazu-home__media-step' key={step.label}>
+              <span className='lazu-home__mono lazu-home__media-step-label'>
+                {step.label}
+              </span>
+              <p
+                className={`lazu-home__media-step-value${
+                  index === mediaSteps.length - 1 ? ' lazu-home__tone-ok' : ''
+                }`}
+              >
+                {step.value}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ---- Works with ---- */}
+      <section className='lazu-home__section lazu-home__section--tools'>
+        <div className='lazu-home__wrap lazu-home__stack-20'>
+          <div className='lazu-home__head'>
+            <div>
+              <p className='lazu-home__mono lazu-home__eyebrow'>
+                {t('landing.ecosystem.eyebrow')}
+              </p>
+              <h2 className='lazu-home__h2'>{t('landing.ecosystem.title')}</h2>
+            </div>
+            <a className='lazu-home__mono lazu-home__more' href={docsLink}>
+              {t('landing.ecosystem.link')}
+            </a>
+          </div>
+          <div className='lazu-home__tools'>
+            {tools.map((tool) => {
+              const inner = (
+                <>
+                  <span className='lazu-home__tool-name'>{tool.name}</span>
+                  <span className='lazu-home__mono lazu-home__tool-badge'>
+                    {tool.badge}
+                  </span>
+                </>
+              );
+              const className = `lazu-home__tool${
+                tool.highlight ? ' is-preset' : ''
+              }`;
+              return tool.slug ? (
+                <a
+                  className={className}
+                  href={integrationHref(tool.slug)}
+                  key={tool.name}
+                >
+                  {inner}
+                </a>
+              ) : (
+                <div className={className} key={tool.name}>
+                  {inner}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ---- Compared with other gateways ---- */}
+      <section
+        className='lazu-home__section lazu-home__section--compare'
+        id='compare'
+      >
+        <div className='lazu-home__wrap lazu-home__stack-20'>
+          <div className='lazu-home__head lazu-home__head--wrap'>
+            <div>
+              <p className='lazu-home__mono lazu-home__eyebrow'>
+                {t('landing.compare.eyebrow')}
+              </p>
+              <h2 className='lazu-home__h2'>{t('landing.compare.title')}</h2>
+            </div>
+            <span className='lazu-home__compare-note'>
+              {t('landing.compare.note')}
+            </span>
+          </div>
+          <div className='lazu-home__table-box'>
+            <table className='lazu-home__table'>
+              <thead>
+                <tr>
+                  {compareHead.map((cell) => (
+                    <th key={cell} scope='col'>
+                      {cell}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {compareRows.map((row, rowIndex) => (
+                  <tr className={rowIndex === 0 ? 'is-self' : ''} key={row[0]}>
+                    {row.map((cell, cellIndex) =>
+                      cellIndex === 0 ? (
+                        <th key={cell} scope='row'>
+                          {cell}
+                        </th>
+                      ) : (
+                        <td
+                          className={
+                            cellIndex === row.length - 1
+                              ? 'lazu-home__mono'
+                              : undefined
+                          }
+                          key={`${cellIndex}-${cell}`}
+                        >
+                          {cell}
+                        </td>
+                      ),
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className='lazu-home__choose'>
+            <strong>{t('landing.compare.chooseLabel')}</strong>
+            {t('landing.compare.choose')}
+          </p>
+        </div>
+      </section>
+
+      {/* ---- Two ways to run it ---- */}
+      <section className='lazu-home__section lazu-home__section--deploy'>
+        <div className='lazu-home__wrap lazu-home__pair'>
+          <div className='lazu-home__way lazu-home__way--cloud'>
+            <div>
+              <span className='lazu-home__mono lazu-home__way-tag'>
+                {t('landing.deploy.cloud.tag')}
+              </span>
+              <h3 className='lazu-home__way-title'>
+                {t('landing.deploy.cloud.title')}
+              </h3>
+              <p className='lazu-home__way-body'>
+                {t('landing.deploy.cloud.body')}
+              </p>
+            </div>
+            <Link
+              className='lazu-home__btn lazu-home__btn--solid lazu-home__btn--sm'
+              to='/login'
+            >
+              {t('landing.deploy.cloud.cta')}
+            </Link>
+          </div>
+          <div className='lazu-home__way lazu-home__way--self'>
+            <div>
+              <span className='lazu-home__mono lazu-home__way-tag'>
+                {t('landing.deploy.self.tag')}
+              </span>
+              <h3 className='lazu-home__way-title'>
+                {t('landing.deploy.self.title')}
+              </h3>
+              <p className='lazu-home__way-body'>
+                {t('landing.deploy.self.body')}
+              </p>
+            </div>
+            <div className='lazu-home__way-links'>
+              <a
+                className='lazu-home__btn lazu-home__btn--line lazu-home__btn--sm'
+                href={sourceURL}
+                rel='noopener noreferrer'
+                target='_blank'
+              >
+                {t('landing.deploy.self.cta')}
+              </a>
+              <a
+                className='lazu-home__way-more'
+                href={deploymentDocs}
+                rel='noopener noreferrer'
+                target='_blank'
+              >
+                {t('landing.deploy.self.cta2')}
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ---- FAQ, open ---- */}
+      <section className='lazu-home__section lazu-home__section--faq' id='faq'>
+        <div className='lazu-home__wrap lazu-home__faq'>
+          <div>
+            <p className='lazu-home__mono lazu-home__eyebrow'>
+              {t('landing.faq.eyebrow')}
+            </p>
+            <h2 className='lazu-home__h2'>{t('landing.faq.title')}</h2>
+            <p className='lazu-home__faq-note'>{t('landing.faq.note')}</p>
+          </div>
+          <div className='lazu-home__faq-list'>
+            {faqs.map((item) => (
+              <div className='lazu-home__faq-item' key={item.q}>
+                <h3 className='lazu-home__faq-q'>{item.q}</h3>
+                <p className='lazu-home__faq-a'>{item.a}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ---- Final ---- */}
+      <section className='lazu-home__final' id='start'>
+        <Photo alt={t('landing.final.imageAlt')} photo={PHOTOS.mirror} />
+        <div className='lazu-home__final-shade' />
+        <div className='lazu-home__final-copy'>
+          <div className='lazu-home__wrap lazu-home__final-stack'>
+            <h2 className='lazu-home__h2 lazu-home__h2--lg'>
+              {t('landing.final.title')}
+            </h2>
+            <div className='lazu-home__cta-row'>
+              <Link
+                className='lazu-home__btn lazu-home__btn--solid'
+                to='/login'
+              >
+                {t('landing.final.ctaPrimary')}
+              </Link>
+              <a
+                className='lazu-home__btn lazu-home__btn--line'
+                href={docsLink}
+              >
+                {t('landing.final.ctaSecondary')}
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 };

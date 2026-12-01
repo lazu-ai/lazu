@@ -84,10 +84,10 @@ for (const entry of cases) {
       },
       { language: entry.language ?? 'en', theme: entry.theme },
     );
-    await page.goto('/', { waitUntil: 'networkidle' });
-    await expect(
-      page.locator('.lazu-landing:not(.lazu-public-header)'),
-    ).toBeVisible();
+    // The home page is black in either theme; the theme matrix runs on a
+    // public page that follows the theme.
+    await page.goto('/faq', { waitUntil: 'networkidle' });
+    await expect(page.locator('.lazu-public-header')).toBeVisible();
     const publicLogo = page.locator('.lazu-landing__brand .brand-logo');
     const publicLogoBox = await publicLogo.boundingBox();
     // BRAND.md § 5: the Primary lockup is never shown under 28px tall,
@@ -114,7 +114,7 @@ for (const entry of cases) {
     if (entry.viewport.width <= 420) {
       const brandBox = await page.locator('.lazu-landing__brand').boundingBox();
       const signInBox = await page
-        .locator('.lazu-landing__signin')
+        .locator('.lazu-landing__btn--primary[data-chrome-account="guest"]')
         .boundingBox();
       expect(signInBox?.y).toBeGreaterThan(
         (brandBox?.y ?? 0) + (brandBox?.height ?? 0),
@@ -192,7 +192,7 @@ test('marketing theme changes update the default favicon', async ({ page }) => {
     localStorage.setItem('i18nextLng', 'en');
   });
 
-  await page.goto('/');
+  await page.goto('/faq');
   const favicon = page.locator('#app-favicon');
   const themeToggle = page.getByRole('button', { name: 'Toggle theme' });
   await expect(favicon).toHaveAttribute('href', /\/favicon-paper\.svg$/);

@@ -48,16 +48,6 @@ test('a signed-in permission failure retains account navigation', async ({
     page.locator('.lazu-public-header [data-chrome-account="guest"]').first(),
   ).toBeHidden();
 });
-test('reduced motion disables the computed quota transition', async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/');
-  await expect(page.locator('.lazu-landing__meter i')).toHaveCount(3);
-  for (const meter of await page.locator('.lazu-landing__meter i').all()) {
-    await expect(meter).toHaveCSS('transition-duration', '0s');
-  }
-});
 test('platform admin links sit in the sidebar beside workspace navigation', async ({
   page,
 }) => {

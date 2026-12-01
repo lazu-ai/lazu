@@ -9,7 +9,7 @@ import { useStatus } from '../../context/Status';
 import { useActualTheme, useSetTheme } from '../../context/Theme';
 import { useSession } from '../../context/User';
 import { webExtensions } from '../../extensions';
-import { getDocsHomeURL } from '../../helpers/brandUrls';
+import { getDocsHomeURL, getDocsPageURL } from '../../helpers/brandUrls';
 import {
   isMarketingBarePath,
   localizedMarketingPath,
@@ -104,6 +104,12 @@ const PublicHeader = ({ pathnameOverride }: PublicHeaderProps = {}) => {
       order: 10,
     },
     { key: 'docs', href: docsLink, label: t('landing.nav.docs'), order: 30 },
+    {
+      key: 'compare',
+      href: getDocsPageURL('/compare/overview', pathLocale),
+      label: t('landing.nav.compare'),
+      order: 45,
+    },
     {
       key: 'faq',
       href: inLocale('/faq'),
@@ -315,15 +321,6 @@ const PublicHeader = ({ pathnameOverride }: PublicHeaderProps = {}) => {
           >
             {menuOpen ? <X size={15} /> : <Menu size={15} />}
           </button>
-          <Link
-            reloadDocument
-            to='/login'
-            className='lazu-landing__signin'
-            data-chrome-account='guest'
-            hidden={signedIn}
-          >
-            {t('landing.nav.signIn')}
-          </Link>
           <Link
             reloadDocument
             to='/login'

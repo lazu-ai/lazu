@@ -45,19 +45,11 @@ body.lazu-site {
   color: var(--lazu-evidence-strong);
 }
 
-/* The shared header's sign-in link and its button are chrome, not prose
-   links: the evidence colour above would paint teal type on the ink button. */
+/* The shared header's buttons are chrome, not prose links: the evidence
+   colour above would paint teal type on the ink button. */
 .lazu-site a.lazu-landing__btn,
 .lazu-site a.lazu-landing__btn:hover {
   color: var(--b-fg);
-}
-
-.lazu-site a.lazu-landing__signin {
-  color: var(--ink-2);
-}
-
-.lazu-site a.lazu-landing__signin:hover {
-  color: var(--accent);
 }
 
 .lazu-site-eyebrow {

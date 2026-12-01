@@ -1,32 +1,62 @@
-<!-- Lazu · Lazu｜编程 Agent、多模态与自动化任务的模型账户：Claude、GPT、Gemini 一个 Key · https://lazu.ai/zh/ -->
+<!-- Lazu · Lazu — 开源模型网关，为 Agent、团队与多模态而建 · https://lazu.ai/zh/ -->
 
-# 编程 Agent、多模态与自动化任务的模型账户。
+# 开源模型网关，为 Agent、团队与多模态而建。
 
-把多平台账号收进一个开源网关：原生协议直连前沿模型，同时提供图像与视频模型。
+原生协议直接接入对话、图像与视频模型。同一会话自动锁定通道，保住缓存与上下文；每次任务的用量与费用都能逐笔查清。
 
-## 一个账户，每个 Agent 一把 Key
+## 专为多轮编程 Agent 解决的两件事
 
-- **不用一家家开账号充值** — Claude、GPT、Gemini、DeepSeek 都在 lazu 里。充一次钱，全公司都能用，不用每家单独注册、单独充值、单独看账单。
-- **给每个人一份额度，用完就停** — 新同事进来给他 $50，脚本给 $30。花到上限自动停，不会等到月底看账单才发现有人跑飞了。
-- **一人一把 Key，出事只停一把** — 不用全公司共用一把 Key。谁的 Key 传到 GitHub 上了，停他那把就行，别人照常用。
-- **账单能看懂，也能交给财务** — 谁、用了哪个模型、什么时候、花了多少，一条条列出来。可以按人或按模型汇总，导出成表格。
+- **同一个会话，不半路换账号** — 提示词缓存和推理签名都绑在上游账号上。同一会话固定发往上一轮成功的上游，缓存不重付、思考不断裂。
+- **百次调用收成一行，超额即停** — Claude Code、Codex 同任务请求与子 Agent 自动归组；无会话 ID 按 Key 与日期汇总，触顶前直接拦截。
 
-## 三步，十分钟内跑通
+## 不改写请求，每笔账可自查
 
-1. **注册并充值** — 注册就有一个团队账户。充 $10 起,第一次充值多送 10%。
-2. **配置网关** — 在控制台选择要使用的模型和路由。
-3. **创建 Key 开始用** — 把 Key 填到工具里即可调用，控制台会展示用量。
+- **四种原生协议，不静默删参** — 原样透传 Prompt Caching、思考块与工具调用；遇到上游不支持的参数，调上游前直接返回点名 400。
+- **每笔请求带 Request-Id 可自查** — 逐行列出输入、缓存读与输出 token，发起请求的 Key 本身可查明细，附不打印提示词的离线核账脚本。
+- **稳定线与 Agent 专线边界清楚** — 生产程序走官方稳定线；编程 Agent 可选成本更低的订阅池专线，波动时不会悄悄切回稳定线计费。
 
-## 直接接入你正在用的工具
+## 图像与视频，共用同一个余额
 
-原生协议免改代码，公开 /v1/models 自动发现模型；已进入 cc-connect 官方内置预设。
+提交预留，成功按实退差，失败无产出全额退回。
 
-- [cc-connect](https://lazu.ai/docs/zh/integrations/cc-connect) (内置预设) — 在飞书、钉钉、Telegram 里遥控本地 Agent，预设列表直接选择 Lazu。
-- [Claude Code](https://lazu.ai/docs/zh/integrations/claude-code) (原生 Messages) — 保留 Prompt Cache 与思考块，预算触顶返回标准 402 立即停机。
-- [Codex CLI](https://lazu.ai/docs/zh/integrations/codex) (原生 Responses) — 支持 wire_api = "responses"，完整保留工具调用与推理强度。
-- [OpenCode](https://lazu.ai/docs/zh/integrations/opencode) (OpenAI 兼容) — 填入 api.lazu.ai/v1，一站切换 Claude、GPT、Gemini 与 DeepSeek。
-- [Goose](https://lazu.ai/docs/zh/integrations/goose) (自定义 JSON) — 复制一份自定义 Provider JSON 即可导入，自动通过 /v1/models 拉取目录。
-- [更多客户端与 SDK](https://lazu.ai/docs/zh/integrations/overview) (免 Key 发现) — Cursor、Cline、Cherry Studio、Chatbox 与任意 OpenAI SDK 通用接入。
+- 01 · 提交预留: 返回 202，锁定最大费用
+- 02 · 进度追踪: ?wait=60 或 SSE 实时流
+- 03 · 退差或全退: ● 成功退差，失败实扣 $0
+
+## 改一个地址，接上常用工具
+
+- [Claude Code](https://lazu.ai/docs/zh/integrations/claude-code) (/v1/messages)
+- [Codex CLI](https://lazu.ai/docs/zh/integrations/codex) (/v1/responses)
+- [OpenCode](https://lazu.ai/docs/zh/integrations/opencode) (多协议)
+- [Goose](https://lazu.ai/docs/zh/integrations/goose) (OpenAI 兼容)
+- [cc-connect](https://lazu.ai/docs/zh/integrations/cc-connect) (内置预设)
+- Python SDK (官方直用)
+- TypeScript SDK (官方直用)
+- Cursor / Cline / cURL (/v1/models)
+
+## 与其他 LLM 网关的区别
+
+| 项目        | 形态                                 | 定位             | 预算与拦截                 | 用量与会话                       | 许可                          |
+| ----------- | ------------------------------------ | ---------------- | -------------------------- | -------------------------------- | ----------------------------- |
+| Lazu · 本站 | Go 网关 + 账本 + 控制台，一套 Docker | 团队与多轮 Agent | 调前预留拦截；视频失败全退 | 固定上游；会话归组；上游实报明细 | AGPL-3.0                      |
+| LiteLLM     | Python 网关 + SDK                    | 平台团队         | 超 max_budget 拦截         | 花费日志；部分企业版             | MIT / enterprise              |
+| New API     | Go 网关 + 控制台                     | 多用户运营       | 403 额度不足               | 审计日志与核算                   | AGPL-3.0 附署名               |
+| One API     | Go 网关 + 控制台                     | OpenAI 自建      | 403 额度不足               | 额度明细                         | MIT 附署名；2025-02 后无更新  |
+| Bifrost     | Go 网关 + 界面                       | 平台团队         | 402 budget_exceeded        | 日志与 Prometheus                | Apache-2.0                    |
+| Portkey     | TypeScript 网关                      | 应用开发者       | 企业版 Key 过期            | 本地日志；按套餐保留             | MIT；2026-05 后无提交         |
+| Helicone    | 观测平台 + 网关                      | AI 工程师        | 按时间窗限流               | 费用、延迟与 token               | Apache-2.0                    |
+| Kong AI     | Kong 插件                            | Kong 企业        | 超限后拦下一请求           | Kong 计量                        | 核心 Apache-2.0；企业插件闭源 |
+| OpenRouter  | 仅云端服务                           | 免运维开发者     | 子 Key 上限拒绝            | 活动页与查费接口                 | 闭源                          |
+
+**怎么选：**需要给人和 Agent 管账户、保会话缓存并留上游实报明账，选 Lazu；只要 Python SDK 看 LiteLLM，已在跑 Kong 看 Kong AI，只做日志追踪看 Helicone。
+
+## 注册免绑卡，按量预付无月费
+
+开箱即用，按实际用量实时扣费；支持支付宝与 Visa/Mastercard 在线充值，随时在控制台查看每笔账单。
+
+## 完整开源，一套 Docker 自建
+
+网关、账本、控制台与文档站全部开源在 GitHub。支持自有服务器一键部署，请求与日志完全留在内网。 https://github.com/lazu-ai/lazu
 
 ## 原生协议与硬预算契约
 
@@ -37,32 +67,30 @@
 - Async Video & Image: `https://api.lazu.ai/v1/videos` · `https://api.lazu.ai/v1/images`
 - 硬预算超限返回 HTTP 402（Messages）/ HTTP 429（OpenAI），均携带 `x-should-retry: false`
 
-## 对比概览
+## 常见问题
 
-| 能力维度 | Lazu（云端 / AGPL 自托管） | 官方多平台直连 | OpenRouter | LiteLLM 自建 |
-| --- | --- | --- | --- | --- |
-| 原生协议直通 | Anthropic Messages、OpenAI Responses、Chat、Gemini `/v1beta` 原生无损透传 | 需分别维护多个平台账号 | 主走 OpenAI 转译层 | 需自行维护上游兼容 |
-| 单 Key 硬预算与防重试 | 硬上限即停（Messages 返回 402 / OpenAI 返回 429，均带 `x-should-retry: false`） | 仅账号级粗粒度限额 | 支持 Key 额度上限 | 需自配数据库与代理 |
-| 图像与视频管线 | 同一余额调用 `/v1/videos`、`/v1/images`，失败自动全额退还预扣 | 分散在多个独立平台 | 以文本对话模型为主 | 无统一异步预扣退差账本 |
-| 开源自托管 | AGPL-3.0 完整网关与控制台开源 | 闭源 | 闭源 | 开源（部分企业能力收费） |
-| 计费与透明度 | 按上游真实计数结算，$0 固定月费，每笔请求生成完整用量记录 | 官方标准目录价 | 官方价 + 平台手续费 | 上游费用 + 运维人力 |
+### 为什么同一会话要固定上游？
 
-## 开始之前你可能想问
+缓存和推理签名都绑在上游账号上。固定走上一轮成功的上游可保住缓存命中，仅在不健康时切换。
 
-### 要绑卡吗？
+### 怎么看单次 Agent 任务花了多少？
 
-注册不用。可以先看界面、建 Key；真正调用前要先充值，最低 $10，第一次充值多送 10%（最多 $10）。充值后不退款。
+控制台「Agent 会话」自动把同任务请求归成一行，含子 Agent 与压缩次数；日志过期后汇总仍在。
 
-### 额度用完了会怎样？
+### 稳定线路和 Agent 专线怎么选？
 
-那个人的请求会被拒绝，返回明确的「额度已用完」，不会继续扣钱。你在后台加一点，下一条请求就恢复。其他人不受影响。
+生产程序用官方稳定线路；Claude Code / Codex 等工具可选成本更低的订阅池专线，失败不自动切稳定线。
 
-### 模型价格如何计算？
+### 视频和生图失败会扣费吗？
 
-模型用量按所选稳定线路或 Agent 专线的公示价计费；控制台会在发送流量前显示适用的通道价格。
+不会。提交时预留最大费用，成功按实退差，失败无产出全额退回账户。
 
-### 已经在用某一家，搬过来麻烦吗？
+### 数据隐私怎么保障？为什么会保存请求日志？
 
-不用一次性搬。可以先拿一小批请求过来跑，两边的花费和延迟都能对比，觉得合适再多切一些。
+Lazu 不训练模型、不向第三方出售数据。保存 180 天请求日志是为了支持按请求 ID 回溯完整现场，协助定位异常与 bug；用量统计元数据保留 90 天。需要彻底私有化时，可用 AGPL-3.0 源码一键自建。
+
+### 可以自己部署 Lazu 吗？
+
+可以。网关、账本、控制台和文档站全部以 AGPL-3.0 开源在 GitHub，Docker Compose 一键运行；如果业务要求数据完全不出内网，推荐直接自建。
 
 Live model catalog: https://lazu.ai/zh/models · Machine-readable prices: https://lazu.ai/models.json · Docs: https://lazu.ai/docs · Open-source core: https://github.com/lazu-ai/lazu

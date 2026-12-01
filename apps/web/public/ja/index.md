@@ -1,32 +1,62 @@
-<!-- Lazu · Lazu｜コーディング Agent・動画生成・自動化パイプラインのためのモデルアカウント · https://lazu.ai/ja/ -->
+<!-- Lazu · Lazu — エージェント、チーム、マルチモーダルのためのオープンソース・モデルゲートウェイ · https://lazu.ai/ja/ -->
 
-# コーディング Agent・動画生成・自動化パイプラインのためのモデルアカウント。
+# オープンソースのモデルゲートウェイ。エージェント、チーム、マルチモーダルのために。
 
-複数のモデルアカウントを 1 つのオープンソースゲートウェイ に統合。最先端モデルへのネイティブ API と、画像・動画モデルをまとめて提供します。
+対話・画像・動画モデルにネイティブプロトコルでそのまま接続。同じセッションは同じ経路に固定され、キャッシュとコンテキストが保たれます。タスクごとの利用量と費用は 1 件ずつ確認できます。
 
-## アカウントはひとつ、キーはエージェントごとに
+## マルチターンのコーディングエージェントのために解決した 2 つのこと
 
-- **提供元ごとに契約しなくていい** — Claude、GPT、Gemini、DeepSeek はすべて lazu の中にあります。一度チャージすれば全社で使えて、個別の登録・支払い・請求書は不要です。
-- **上限を決めれば、そこで本当に止まる** — 新メンバーには $50、スクリプトには $30。上限に達したらリクエストは止まります。翌月の請求書で気づく、ということはありません。
-- **一人一鍵。漏れても被害は一鍵分** — 全社共通のキーは不要です。誰かのキーが公開リポジトリに出ても、その一本を止めれば他の人はそのまま使えます。
-- **経理にそのまま渡せる明細** — 誰が・どのモデルで・いつ・いくら使ったかを 1 行ずつ記録します。人単位でもモデル単位でも集計でき、表形式で書き出せます。
+- **同じセッションは途中でアカウントを変えない** — プロンプトキャッシュと推論署名は上流アカウントに紐づいています。同じセッションは前のターンで成功した上流に送り続けるので、キャッシュを二重に払わず、思考も途切れません。
+- **百回の呼び出しを 1 行に。上限で止まる** — Claude Code や Codex の同じタスクのリクエストとサブエージェントは自動でまとまります。セッション ID がない呼び出しはキーと日付で集計し、上限に達する前に止めます。
 
-## 3 ステップ、10 分で動きます
+## リクエストは書き換えず、請求は自分で確かめられる
 
-1. **登録してチャージ** — 登録するとチーム用アカウントができます。チャージは $10 から、初回は 10% 上乗せされます。
-2. **ゲートウェイを設定** — コンソールで利用するモデルとルートを選びます。
-3. **キーを作成して使い始める** — キーをツールに貼り付ければ使え、コンソールで利用量を確認できます。
+- **4 つのネイティブプロトコル、黙ってパラメータを消さない** — プロンプトキャッシュ、思考ブロック、ツール呼び出しはそのまま通します。上流が受け付けないパラメータは、上流を呼ぶ前にその名前を示した 400 を返します。
+- **すべてのリクエストに確認できる Request-Id** — 入力・キャッシュ読み取り・出力のトークンを行ごとに記録。リクエストしたキー自身が明細を確認でき、プロンプトを出力しないオフライン照合スクリプトも付いています。
+- **安定ラインとエージェントラインをはっきり分離** — 本番のプログラムは公式の安定ラインへ。コーディングエージェントは低コストなサブスクリプションプールのエージェントラインを選べ、不安定なときも黙って安定ラインの料金に切り替えません。
 
-## いつものツールにそのまま接続
+## 画像と動画も、同じ残高で
 
-ネイティブプロトコルと公開 /v1/models 自動取得に対応。cc-connect の公式プリセットにも組み込まれています。
+送信時に仮押さえし、成功すれば実費で精算、出力のない失敗は全額返金します。
 
-- [cc-connect](https://lazu.ai/docs/ja/integrations/cc-connect) (公式プリセット) — Telegram・Slack・Lark からローカル Agent を操作。プリセットから Lazu を選ぶだけで完了。
-- [Claude Code](https://lazu.ai/docs/ja/integrations/claude-code) (ネイティブ Messages) — Prompt Cache と思考ブロックを保持し、予算上限時は HTTP 402 で安全に停止します。
-- [Codex CLI](https://lazu.ai/docs/ja/integrations/codex) (ネイティブ Responses) — wire_api = "responses" に対応し、ツール呼び出しと推論強度をそのまま利用可能。
-- [OpenCode](https://lazu.ai/docs/ja/integrations/opencode) (OpenAI 互換) — api.lazu.ai/v1 を指定するだけで Claude・GPT・Gemini・DeepSeek を切り替え可能。
-- [Goose](https://lazu.ai/docs/ja/integrations/goose) (カスタム JSON) — カスタムプロバイダー JSON を配置するだけで /v1/models からモデルを自動取得。
-- [その他のクライアント・SDK](https://lazu.ai/docs/ja/integrations/overview) (公開 /v1/models) — Cursor・Cline・Cherry Studio・Chatbox など OpenAI 互換ツール全般に対応。
+- 01 · 仮押さえ: 202 を返し、最大費用を確保
+- 02 · 進捗の追跡: ?wait=60 または SSE ストリーム
+- 03 · 精算または返金: ● 成功は精算、失敗は $0
+
+## URL を 1 つ変えるだけで、いつものツールに
+
+- [Claude Code](https://lazu.ai/docs/ja/integrations/claude-code) (/v1/messages)
+- [Codex CLI](https://lazu.ai/docs/ja/integrations/codex) (/v1/responses)
+- [OpenCode](https://lazu.ai/docs/ja/integrations/opencode) (マルチプロトコル)
+- [Goose](https://lazu.ai/docs/ja/integrations/goose) (OpenAI 互換)
+- [cc-connect](https://lazu.ai/docs/ja/integrations/cc-connect) (内蔵プリセット)
+- Python SDK (公式 SDK)
+- TypeScript SDK (公式 SDK)
+- Cursor / Cline / cURL (/v1/models)
+
+## ほかの LLM ゲートウェイとの違い
+
+| プロジェクト    | 形態                                             | 対象                               | 予算と停止                                 | 利用量とセッション                       | ライセンス                                              |
+| --------------- | ------------------------------------------------ | ---------------------------------- | ------------------------------------------ | ---------------------------------------- | ------------------------------------------------------- |
+| Lazu · 本サイト | Go ゲートウェイ + 台帳 + コンソール、Docker 一式 | チームとマルチターンのエージェント | 呼び出し前に仮押さえ；動画の失敗は全額返金 | 上流固定；セッション集計；上流実測の明細 | AGPL-3.0                                                |
+| LiteLLM         | Python ゲートウェイ + SDK                        | プラットフォームチーム             | max_budget 超過で停止                      | 支出ログ；一部はエンタープライズ版       | MIT / enterprise                                        |
+| New API         | Go ゲートウェイ + コンソール                     | 多ユーザーの運営者                 | 残高不足で 403                             | 監査ログとコスト集計                     | AGPL-3.0（帰属表示あり）                                |
+| One API         | Go ゲートウェイ + コンソール                     | OpenAI 形式のセルフホスト          | 残高不足で 403                             | 残高明細                                 | MIT（帰属表示あり）；2025-02 以降更新なし               |
+| Bifrost         | Go ゲートウェイ + UI                             | プラットフォームチーム             | 402 budget_exceeded                        | ログと Prometheus                        | Apache-2.0                                              |
+| Portkey         | TypeScript ゲートウェイ                          | アプリ開発者                       | エンタープライズ版でキー失効               | ローカルログ；保持期間はプラン次第       | MIT；2026-05 以降コミットなし                           |
+| Helicone        | オブザーバビリティ + ゲートウェイ                | AI エンジニア                      | 時間枠でレート制限                         | 費用・レイテンシ・トークン               | Apache-2.0                                              |
+| Kong AI         | Kong プラグイン                                  | Kong 利用企業                      | 上限超過の次のリクエストを停止             | Kong の計量                              | コアは Apache-2.0；エンタープライズ版プラグインは非公開 |
+| OpenRouter      | クラウドのみ                                     | サーバー不要の開発者               | サブキーの上限で拒否                       | アクティビティと費用照会 API             | 非オープンソース                                        |
+
+**選び方：**人とエージェントのアカウントを管理し、セッションのキャッシュを守り、上流実測の明細を残したいなら Lazu。Python SDK だけなら LiteLLM、Kong を運用中なら Kong AI、ログとトレースだけなら Helicone。
+
+## カード登録不要、従量前払いで月額なし
+
+すぐに使え、実際の利用量に応じてリアルタイムに課金。Alipay や Visa/Mastercard でオンラインチャージでき、コンソールでいつでも明細を確認できます。
+
+## 完全オープンソース、Docker でセルフホスト
+
+ゲートウェイ、台帳、コンソール、ドキュメントサイトはすべて GitHub で公開。自社サーバーにデプロイでき、リクエストとログは社内ネットワークにとどまります。 https://github.com/lazu-ai/lazu
 
 ## Native Protocols & Hard Budget Contract
 
@@ -37,32 +67,30 @@
 - Async Video & Image: `https://api.lazu.ai/v1/videos` · `https://api.lazu.ai/v1/images`
 - Hard budget stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`
 
-## Comparison Summary
+## よくある質問
 
-| Capability | Lazu (Cloud / AGPL) | Direct Vendor Accounts | OpenRouter | LiteLLM (Self-Hosted) |
-| --- | --- | --- | --- | --- |
-| Native protocols | Messages, Responses, Chat, Gemini (/v1beta) | Separate accounts per vendor | Primarily OpenAI-compatible wrapper | Self-maintained upstream adapters |
-| Per-key hard spend caps | Hard stop (402 Messages / 429 OpenAI + `x-should-retry: false`) | Account-level limits only | Per-key credit limits | Requires self-hosted DB & proxy |
-| Image & video pipelines | Shared balance (`/v1/videos`, `/v1/images`) with automatic failure refund | Separate accounts & billing | Primarily text models | No unified async hold/refund ledger |
-| Open-source core | AGPL-3.0 self-hostable gateway & console | Closed source | Closed source | Open-source core (paid enterprise tier) |
-| Pricing & metering | Upstream-exact token metering, $0 monthly fee | Vendor list prices | List price + platform fee | Upstream cost + self-hosting ops |
+### なぜ同じセッションを同じ上流に固定するのですか？
 
-## 始める前に
+キャッシュと推論署名は上流アカウントに紐づいています。前のターンで成功した上流を使い続けることでキャッシュヒットを保ち、不調のときだけ切り替えます。
 
-### カードの登録は必要ですか？
+### 1 回のエージェントタスクの費用はどう確認しますか？
 
-登録には不要です。画面を見たりキーを作ったりするのは先にできます。API を呼ぶ前にチャージが必要で、$10 から、初回は 10% 上乗せ（最大 $10）です。チャージ後の返金はできません。
+コンソールの「エージェントセッション」が同じタスクのリクエストを 1 行にまとめ、サブエージェントと圧縮回数も表示します。ログが期限切れになっても集計は残ります。
 
-### 上限に達するとどうなりますか？
+### 安定ラインとエージェントライン、どちらを選べばいいですか？
 
-その人のリクエストは「上限に達しました」という明確なエラーで拒否され、それ以上は課金されません。上限を上げれば次のリクエストから通ります。他の人には影響しません。
+本番のプログラムには公式の安定ラインを。Claude Code や Codex などのツールでは低コストなサブスクリプションプールのエージェントラインを選べます。失敗しても安定ラインには自動で切り替わりません。
 
-### モデル料金はどのように決まりますか？
+### 動画や画像の生成に失敗したら課金されますか？
 
-モデル利用料は、選択した安定レーンまたは Agent レーンの公開価格で請求されます。トラフィックを送る前に、コンソールで適用価格を確認できます。
+されません。送信時に最大費用を仮押さえし、成功すれば実費で精算、出力のない失敗は全額返金します。
 
-### すでに他社を使っています。移行は大変ですか？
+### データのプライバシーは？ なぜリクエストログを保存するのですか？
 
-一度に移す必要はありません。まず一部のリクエストを lazu 経由にして、費用と遅延を比べてから増やせます。
+Lazu はモデルの学習に使わず、第三者に販売もしません。リクエストログを 180 日保存するのは、リクエスト ID から当時の内容をたどって異常やバグの原因を特定するためです。利用量のメタデータは 90 日保持します。完全に非公開で運用したい場合は、AGPL-3.0 のソースからセルフホストできます。
+
+### Lazu をセルフホストできますか？
+
+できます。ゲートウェイ、台帳、コンソール、ドキュメントサイトはすべて AGPL-3.0 で GitHub に公開されており、Docker Compose で起動できます。データを社内ネットワークから出せない場合はセルフホストをおすすめします。
 
 Live model catalog: https://lazu.ai/ja/models · Machine-readable prices: https://lazu.ai/models.json · Docs: https://lazu.ai/docs · Open-source core: https://github.com/lazu-ai/lazu
