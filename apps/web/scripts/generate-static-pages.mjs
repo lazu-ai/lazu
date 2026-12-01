@@ -49,6 +49,22 @@ const baseHtmlAssets = new Set(
   [...baseHtml.matchAll(/(?:href|src)="\/([^"?]+)"/g)].map((match) => match[1]),
 );
 
+// Vite's dev SSR loader resolves static asset imports to `/src/...` URLs that
+// do not exist in `dist/`. Rewrite every emitted asset URL to its hashed
+// `/assets/...` output from `.vite/manifest.json` so first paint, crawlers,
+// and React hydration all receive real built files (React's hydrateRoot does
+// not patch mismatched `src` / `srcSet` attributes on existing DOM nodes).
+const rewritePrerenderAssets = (html) =>
+  html.replace(/\/(src\/[^"'\s,<>]+)/g, (match, manifestKey) => {
+    const entry = buildManifest[manifestKey];
+    if (!entry?.file) {
+      throw new Error(
+        `prerendered HTML references unbuilt asset ${match} (missing from .vite/manifest.json)`,
+      );
+    }
+    return `/${entry.file}`;
+  });
+
 const marketingPageTags = (routePath) => {
   const bare = routePath.replace(/^\/(zh-TW|zh|ja)(?=\/|$)/, '') || '/';
   const key =
@@ -457,7 +473,9 @@ const renderHydrationGuard = () => `<script>
     </script>`;
 
 const inject = async (route, renderMarketingRoute) => {
-  const prerenderedBody = await renderMarketingRoute(route.path, route.locale);
+  const prerenderedBody = rewritePrerenderAssets(
+    await renderMarketingRoute(route.path, route.locale),
+  );
   const prerenderedRoot = `<div id="root" data-prerender-route="${htmlEscape(route.path)}" data-prerender-language="${htmlEscape(route.locale)}" data-prerender-theme="light">${prerenderedBody}</div>\n    ${renderHydrationGuard()}`;
 
   return baseHtml
@@ -571,7 +589,9 @@ const writeChromePartials = async (renderPublicChrome) => {
   for (const locale of marketingLocales) {
     for (const [name, section] of Object.entries(CHROME_SECTIONS)) {
       for (const part of ['header', 'footer']) {
-        const html = await renderPublicChrome(part, locale, section);
+        const html = rewritePrerenderAssets(
+          await renderPublicChrome(part, locale, section),
+        );
         writeFileSync(path.join(dir, `${part}.${locale}.${name}.html`), html);
       }
     }
@@ -600,7 +620,7 @@ const writeAppShell = () => {
 // prerender route and lets the client render NotFound for it.
 const writeNotFound = async (renderNotFoundPage) => {
   const route = '/__not-found';
-  const body = await renderNotFoundPage('en');
+  const body = rewritePrerenderAssets(await renderNotFoundPage('en'));
   const html = baseHtml
     .replace(
       /<!-- Primary Meta Tags -->[\s\S]*?<!-- SSG Head Anchor -->/,

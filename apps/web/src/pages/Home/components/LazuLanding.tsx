@@ -12,18 +12,30 @@ For commercial licensing, please contact support@quantumnous.com
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import ferry1200Avif from '../../../assets/auth/harbor-ferry-1200.avif';
-import ferry1200Webp from '../../../assets/auth/harbor-ferry-1200.webp';
-import ferry1800Avif from '../../../assets/auth/harbor-ferry-1800.avif';
-import ferry1800Webp from '../../../assets/auth/harbor-ferry-1800.webp';
+import { AmbientBackdrop } from './AmbientBackdrop';
 import coastal1200Avif from '../../../assets/home/coastal-pavilion-1200.avif';
 import coastal1200Webp from '../../../assets/home/coastal-pavilion-1200.webp';
 import coastal1800Avif from '../../../assets/home/coastal-pavilion-1800.avif';
 import coastal1800Webp from '../../../assets/home/coastal-pavilion-1800.webp';
+import coastal2560Avif from '../../../assets/home/coastal-pavilion-2560.avif';
+import coastal2560Webp from '../../../assets/home/coastal-pavilion-2560.webp';
+import coastalMp4Hd from '../../../assets/home/coastal-pavilion-loop-2560.mp4';
+import coastalWebmHd from '../../../assets/home/coastal-pavilion-loop-2560.webm';
+import coastalMp4 from '../../../assets/home/coastal-pavilion-loop.mp4';
+import coastalWebm from '../../../assets/home/coastal-pavilion-loop.webm';
+import viaduct1200Avif from '../../../assets/home/mist-bay-viaduct-1200.avif';
+import viaduct1200Webp from '../../../assets/home/mist-bay-viaduct-1200.webp';
+import viaduct1800Avif from '../../../assets/home/mist-bay-viaduct-1800.avif';
+import viaduct1800Webp from '../../../assets/home/mist-bay-viaduct-1800.webp';
+import viaductAudio from '../../../assets/home/mist-bay-viaduct-ambient.m4a';
+import viaductMp4 from '../../../assets/home/mist-bay-viaduct-loop.mp4';
+import viaductWebm from '../../../assets/home/mist-bay-viaduct-loop.webm';
 import mirror1200Avif from '../../../assets/home/pavilion-mirror-1200.avif';
 import mirror1200Webp from '../../../assets/home/pavilion-mirror-1200.webp';
 import mirror1800Avif from '../../../assets/home/pavilion-mirror-1800.avif';
 import mirror1800Webp from '../../../assets/home/pavilion-mirror-1800.webp';
+import mirrorMp4 from '../../../assets/home/pavilion-mirror-loop.mp4';
+import mirrorWebm from '../../../assets/home/pavilion-mirror-loop.webm';
 import { useStatus } from '../../../context/Status';
 import { useActualTheme } from '../../../context/Theme';
 import { getDocsHomeURL, getDocsPageURL } from '../../../helpers/brandUrls';
@@ -71,50 +83,35 @@ const BARS = [
   { height: 96, shade: 'peak' },
 ] as const;
 
-const photoSet = (avif: [string, string], webp: [string, string]) => ({
-  avif: `${avif[0]} 1200w, ${avif[1]} 1800w`,
-  src: webp[1],
-  webp: `${webp[0]} 1200w, ${webp[1]} 1800w`,
+const photoSet = (
+  avif: [string, string] | [string, string, string],
+  webp: [string, string] | [string, string, string],
+) => ({
+  avif:
+    avif.length === 3
+      ? `${avif[0]} 1200w, ${avif[1]} 1800w, ${avif[2]} 2560w`
+      : `${avif[0]} 1200w, ${avif[1]} 1800w`,
+  src: webp[webp.length - 1],
+  webp:
+    webp.length === 3
+      ? `${webp[0]} 1200w, ${webp[1]} 1800w, ${webp[2]} 2560w`
+      : `${webp[0]} 1200w, ${webp[1]} 1800w`,
 });
 
 const PHOTOS = {
   coastal: photoSet(
-    [coastal1200Avif, coastal1800Avif],
-    [coastal1200Webp, coastal1800Webp],
-  ),
-  ferry: photoSet(
-    [ferry1200Avif, ferry1800Avif],
-    [ferry1200Webp, ferry1800Webp],
+    [coastal1200Avif, coastal1800Avif, coastal2560Avif],
+    [coastal1200Webp, coastal1800Webp, coastal2560Webp],
   ),
   mirror: photoSet(
     [mirror1200Avif, mirror1800Avif],
     [mirror1200Webp, mirror1800Webp],
   ),
+  viaduct: photoSet(
+    [viaduct1200Avif, viaduct1800Avif],
+    [viaduct1200Webp, viaduct1800Webp],
+  ),
 };
-
-const Photo = ({
-  alt,
-  eager = false,
-  photo,
-}: {
-  alt: string;
-  eager?: boolean;
-  photo: (typeof PHOTOS)[keyof typeof PHOTOS];
-}) => (
-  <picture>
-    <source sizes='100vw' srcSet={photo.avif} type='image/avif' />
-    <source sizes='100vw' srcSet={photo.webp} type='image/webp' />
-    <img
-      alt={alt}
-      className='lazu-home__photo'
-      decoding='async'
-      // React 18 passes the attribute through only in its HTML spelling.
-      {...(eager ? { fetchpriority: 'high' } : {})}
-      loading={eager ? 'eager' : 'lazy'}
-      src={photo.src}
-    />
-  </picture>
-);
 
 /* The home page is drawn on the black ground in either theme, so the
    browser chrome stays black while it is open. The theme provider rewrites
@@ -206,7 +203,16 @@ const LazuLanding = () => {
     <div className='lazu-home'>
       {/* ---- Hero: the photograph carries the statement ---- */}
       <section className='lazu-home__hero' id='top'>
-        <Photo alt={t('landing.hero.imageAlt')} eager photo={PHOTOS.coastal} />
+        <AmbientBackdrop
+          alt={t('landing.hero.imageAlt')}
+          deferVideo
+          eager
+          photo={PHOTOS.coastal}
+          videoMp4={coastalMp4}
+          videoMp4Hd={coastalMp4Hd}
+          videoWebm={coastalWebm}
+          videoWebmHd={coastalWebmHd}
+        />
         <div className='lazu-home__hero-shade' />
         <div className='lazu-home__hero-copy'>
           <div className='lazu-home__wrap lazu-home__hero-stack'>
@@ -223,6 +229,7 @@ const LazuLanding = () => {
               <Link
                 className='lazu-home__btn lazu-home__btn--solid'
                 to='/login'
+                viewTransition
               >
                 {t('landing.hero.ctaPrimary')}
               </Link>
@@ -470,7 +477,15 @@ const LazuLanding = () => {
 
       {/* ---- Images and video ---- */}
       <section className='lazu-home__media'>
-        <Photo alt={t('landing.media.imageAlt')} photo={PHOTOS.ferry} />
+        <AmbientBackdrop
+          alt={t('landing.media.imageAlt')}
+          audioSrc={viaductAudio}
+          labelOff={t('landing.media.soundOff')}
+          labelOn={t('landing.media.soundOn')}
+          photo={PHOTOS.viaduct}
+          videoMp4={viaductMp4}
+          videoWebm={viaductWebm}
+        />
         <div className='lazu-home__media-shade' />
         <div className='lazu-home__media-copy'>
           <div className='lazu-home__wrap lazu-home__media-row'>
@@ -632,6 +647,7 @@ const LazuLanding = () => {
             <Link
               className='lazu-home__btn lazu-home__btn--solid lazu-home__btn--sm'
               to='/login'
+              viewTransition
             >
               {t('landing.deploy.cloud.cta')}
             </Link>
@@ -693,7 +709,12 @@ const LazuLanding = () => {
 
       {/* ---- Final ---- */}
       <section className='lazu-home__final' id='start'>
-        <Photo alt={t('landing.final.imageAlt')} photo={PHOTOS.mirror} />
+        <AmbientBackdrop
+          alt={t('landing.final.imageAlt')}
+          photo={PHOTOS.mirror}
+          videoMp4={mirrorMp4}
+          videoWebm={mirrorWebm}
+        />
         <div className='lazu-home__final-shade' />
         <div className='lazu-home__final-copy'>
           <div className='lazu-home__wrap lazu-home__final-stack'>
@@ -704,6 +725,7 @@ const LazuLanding = () => {
               <Link
                 className='lazu-home__btn lazu-home__btn--solid'
                 to='/login'
+                viewTransition
               >
                 {t('landing.final.ctaPrimary')}
               </Link>

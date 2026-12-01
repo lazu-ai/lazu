@@ -602,6 +602,42 @@ button[data-owns-chrome]:focus-visible {
   color: var(--lazu-selection-fg);
 }
 
+/* Always-dark code surfaces keep darkroom S1 selection even in light theme so
+   selected text never turns dark-on-dark. */
+:is(
+  .lazu-code,
+  .plaza-code__panel,
+  .onb-code,
+  .set-template__preview,
+  .legal-doc pre,
+  .tok-connect__code
+)::selection,
+:is(
+    .lazu-code,
+    .plaza-code__panel,
+    .onb-code,
+    .set-template__preview,
+    .legal-doc pre,
+    .tok-connect__code
+  )
+  ::selection {
+  background: rgb(232 226 214 / 22%);
+  color: #ffffff;
+}
+
+/* Native cross-document & SPA View Transitions: 180ms pure-opacity crossfade
+   eliminates harsh black-to-white flashes between the darkroom home page,
+   porcelain editorial/auth pages, and API-rendered /models pages. */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 code {
   font-family:
     var(--font-mono), 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;

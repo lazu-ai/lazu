@@ -175,7 +175,9 @@
       "eyebrow": "MULTIMODAL · IMAGE & VIDEO",
       "title": "图像与视频，共用同一个余额",
       "body": "提交预留，成功按实退差，失败无产出全额退回。",
-      "imageAlt": "夜里驶过港口的渡轮",
+      "imageAlt": "夜雾中缓缓驶过跨海高架桥的列车",
+      "soundOff": "环境音",
+      "soundOn": "环境音 · 开",
       "steps": [
         {
           "label": "01 · 提交预留",

@@ -1,6 +1,16 @@
 /* Pages the API renders: /models, /models/<maker>/<id>, /blog (brand/public-web.md).
    Colours, type and radii come from the Yunmu tokens only. */
 
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 body.lazu-site {
   background: var(--lazu-page);
   color: var(--lazu-ink);
@@ -875,6 +885,12 @@ body.lazu-site {
   color: #e6e7ea;
   overflow: hidden;
   position: relative;
+}
+
+.lazu-code::selection,
+.lazu-code ::selection {
+  background: rgb(232 226 214 / 22%);
+  color: #ffffff;
 }
 
 .lazu-code__bar {

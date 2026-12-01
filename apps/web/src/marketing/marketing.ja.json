@@ -175,7 +175,9 @@
       "eyebrow": "MULTIMODAL · IMAGE & VIDEO",
       "title": "画像と動画も、同じ残高で",
       "body": "送信時に仮押さえし、成功すれば実費で精算、出力のない失敗は全額返金します。",
-      "imageAlt": "夜の港を渡るフェリー",
+      "imageAlt": "夜の霧の海にかかる高架橋をゆっくり渡る列車",
+      "soundOff": "環境音",
+      "soundOn": "環境音 · ON",
       "steps": [
         {
           "label": "01 · 仮押さえ",
