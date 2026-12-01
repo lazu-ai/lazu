@@ -68,7 +68,12 @@ export function AuthFrame({ children, controls }: AuthFrameProps) {
         <div className='auth-split__form'>
           <span aria-hidden='true' className='auth-split__cross' />
           <div className='auth-split__top'>
-            <Link aria-label='Lazu' className='auth-split__mark' to='/'>
+            <Link
+              aria-label='Lazu'
+              className='auth-split__mark'
+              to='/'
+              viewTransition
+            >
               <BrandLogo
                 alt='Lazu'
                 size='hero'

@@ -229,6 +229,7 @@ const LazuLanding = () => {
               <Link
                 className='lazu-home__btn lazu-home__btn--solid'
                 to='/login'
+                viewTransition
               >
                 {t('landing.hero.ctaPrimary')}
               </Link>
@@ -646,6 +647,7 @@ const LazuLanding = () => {
             <Link
               className='lazu-home__btn lazu-home__btn--solid lazu-home__btn--sm'
               to='/login'
+              viewTransition
             >
               {t('landing.deploy.cloud.cta')}
             </Link>
@@ -723,6 +725,7 @@ const LazuLanding = () => {
               <Link
                 className='lazu-home__btn lazu-home__btn--solid'
                 to='/login'
+                viewTransition
               >
                 {t('landing.final.ctaPrimary')}
               </Link>

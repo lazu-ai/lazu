@@ -246,6 +246,12 @@ body:has(.auth-page-shell) {
   background: var(--lazu-web-photo-ground);
   overflow: hidden;
   position: relative;
+  user-select: none;
+}
+
+.auth-split__photo ::selection {
+  background: rgb(232 226 214 / 22%);
+  color: #ffffff;
 }
 
 .auth-split__img {
