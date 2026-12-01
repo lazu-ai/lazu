@@ -16,179 +16,359 @@
   },
   "landing": {
     "meta": {
-      "title": "Lazu｜程式設計 Agent、多模態與自動化任務的模型帳戶：Claude、GPT、Gemini 一把 Key",
-      "description": "把多平台帳號收進一個開源閘道：原生協定直連 Claude、GPT、Gemini、DeepSeek，同時提供圖像與影片模型。按量付費，直接接入 Claude Code、Codex 與任意 SDK。"
+      "title": "Lazu — 開源模型閘道，為 Agent、團隊與多模態而建",
+      "description": "開源模型閘道：以原生協定接入對話、圖像與影片模型，同一工作階段固定上游、保住快取，每次任務的用量與費用逐筆可查。雲端按量預付，也可依 AGPL-3.0 自架。"
     },
     "nav": {
       "models": "模型",
-      "keyInspector": "Key 查詢",
-      "status": "狀態",
       "faq": "常見問題",
       "docs": "文件",
-      "changelog": "更新日誌",
       "github": "GitHub",
-      "signIn": "登入",
       "console": "主控台",
-      "getKey": "免費開始",
+      "getKey": "登入 / 註冊",
       "toggleTheme": "切換主題",
       "changeLanguage": "切換語言",
-      "menu": "選單"
+      "menu": "選單",
+      "compare": "比較"
     },
     "hero": {
-      "eyebrow": "給程式設計 Agent、多模態與自動化任務",
-      "headline": "程式設計 Agent、多模態與自動化任務的",
-      "headlineEm": "模型帳戶。",
-      "whatBefore": "把多平台帳號收進",
-      "whatBold": "一個開源閘道",
-      "whatAfter": "：原生協定直連前沿模型，同時提供圖像與影片模型。",
-      "ctaPrimary": "免費註冊",
-      "ctaSecondary": "看看介面",
-      "free": "首次儲值送 10%,最多 $10"
+      "eyebrow": "THE MODEL ACCOUNT · OPEN-SOURCE GATEWAY",
+      "headline": "開源模型閘道，",
+      "headlineEm": "為 Agent、團隊與多模態而建。",
+      "lede": "以原生協定直接接入對話、圖像與影片模型。同一工作階段自動鎖定通道，保住快取與上下文；每次任務的用量與費用都能逐筆查清。",
+      "ctaPrimary": "取得 API Key",
+      "ctaSecondary": "接入文件",
+      "imageAlt": "海邊的混凝土展亭"
     },
-    "stats": {
-      "items": [
-        {
-          "key": "models",
-          "label": "可用模型"
-        },
-        {
-          "key": "vendors",
-          "label": "家上游供給"
-        },
-        {
-          "key": "available",
-          "label": "模型目前可用"
+    "availability": {
+      "label": "近 7 天入口可用率"
+    },
+    "agents": {
+      "eyebrow": "BUILT FOR LONG-RUNNING AGENTS",
+      "title": "專為多輪程式設計 Agent 解決的兩件事",
+      "note": "預設開啟，無需手動設定",
+      "affinity": {
+        "tag": "01 · 工作階段固定上游",
+        "note": "保住快取與思考簽章",
+        "title": "同一個工作階段，不半路換帳號",
+        "body": "提示詞快取和推理簽章都綁在上游帳號上。同一工作階段固定送往上一輪成功的上游，快取不重付、思考不中斷。",
+        "chartLabel": "連續 4 輪快取讀取命中",
+        "chartPinned": "● 鎖定上游 A",
+        "bars": [
+          {
+            "top": "寫 18K",
+            "label": "第 1 輪"
+          },
+          {
+            "top": "讀 78%",
+            "label": "第 2 輪"
+          },
+          {
+            "top": "讀 84%",
+            "label": "第 3 輪"
+          },
+          {
+            "top": "讀 91%",
+            "label": "第 4 輪"
+          }
+        ],
+        "foot": "僅在目前上游停用、缺少模型或不健康時才自動切換。"
+      },
+      "sessions": {
+        "tag": "02 · Agent 工作階段歸組",
+        "note": "日誌過期仍保留彙總",
+        "title": "百次呼叫收成一列，超額即停",
+        "body": "Claude Code、Codex 同一任務的請求與子 Agent 自動歸組；沒有工作階段 ID 的依 Key 與日期彙總，觸頂前直接攔截。",
+        "rows": [
+          {
+            "title": "Claude Code · 重構結算預扣邏輯",
+            "meta": "214 次請求 · 3 個子 Agent · 壓縮 2 次",
+            "cache": "● 快取讀 81%"
+          },
+          {
+            "title": "Codex · 用量頁分頁與匯出",
+            "meta": "86 次請求 · 審查 1 次 · /v1/responses",
+            "cache": "● 快取讀 74%"
+          }
+        ],
+        "stop": {
+          "title": "ci-nightly · 預算到頂已攔（402 不重試）",
+          "meta": "只停這支腳本的 Key，送上游前截斷",
+          "label": "STOP"
         }
-      ],
-      "loading": "讀取中"
-    },
-    "shot": {
-      "title": "成員與額度",
-      "sub": "Acme Inc · 八月",
-      "balanceNote": "帳戶餘額　本月已用 $760.00",
-      "topUp": "儲值",
-      "colMember": "成員",
-      "colUsed": "本月已用",
-      "colQuota": "額度",
-      "edit": "改額度",
-      "unlimited": "不限額度",
-      "capHint": "已用 {{pct}}% · ${{cap}} 上限",
-      "navWorkspace": "工作台",
-      "navOverview": "總覽",
-      "navModels": "模型",
-      "navKeys": "API Keys",
-      "navUsage": "用量與帳單",
-      "navOrg": "組織",
-      "navMembers": "成員與額度",
-      "navSettings": "設定",
-      "roleAdmin": "管理員",
-      "roleMember": "成員",
-      "roleService": "腳本帳號",
-      "demo": "示意資料",
-      "catalog": "目錄",
-      "ready": "就緒",
-      "available": "可用",
-      "credentials": "憑證",
-      "active": "已啟用",
-      "protected": "受保護"
+      }
     },
     "features": {
-      "eyebrow": "它能解決什麼",
-      "title": "一個帳戶，每個 Agent 一把 Key",
-      "lede": "團隊裡的人和 Agent 多起來以後，模型、Key、預算和帳單都需要有人管。",
+      "eyebrow": "PROTOCOL & LEDGER",
+      "title": "不改寫請求，每筆帳可自查",
+      "hint": "點選左側切換",
       "items": [
         {
-          "title": "不用一家家開帳號儲值",
-          "body": "Claude、GPT、Gemini、DeepSeek 都在 lazu 裡。儲值一次，全公司都能用，不用每家單獨註冊、單獨儲值、單獨看帳單。",
-          "bullets": [
-            "新模型上線後直接在清單裡出現",
-            "價格公開標著，用多少扣多少"
-          ],
-          "panelTitle": "模型"
+          "title": "四種原生協定，不默默刪參數",
+          "sub": "Messages · Responses · Completions · Gemini",
+          "tag": "01 · ZERO-REWRITE",
+          "headline": "改兩行設定直連，不相容的請求先回 400",
+          "body": "原樣透傳 Prompt Caching、思考區塊與工具呼叫；遇到上游不支援的參數，呼叫上游前直接回傳點名的 400。",
+          "code": "export ANTHROPIC_BASE_URL=\"{{base}}\"\nexport ANTHROPIC_AUTH_TOKEN=\"$LAZU_API_KEY\"\n\n# 上游不支援的參數（未送上游，零費用）：\n# HTTP/1.1 400 · unsupported_feature: thinking.budget_tokens",
+          "facts": [
+            {
+              "k": "原生入口",
+              "v": "4 條協定原樣透傳"
+            },
+            {
+              "k": "參數校驗",
+              "v": "不相容先回 400"
+            },
+            {
+              "k": "生態預設",
+              "v": "已內建於 cc-connect"
+            }
+          ]
         },
         {
-          "title": "給每個人一份額度，用完就停",
-          "body": "新同事進來給他 $50，腳本給 $30。花到上限自動停，不會等到月底看帳單才發現有人跑飛了。",
-          "bullets": ["快到上限時先給你發提醒", "隨時能加、能減，改完立刻生效"],
-          "panelTitle": "改額度",
-          "panelMeta": "Wen"
+          "title": "每筆請求帶 Request-Id 可自查",
+          "sub": "上游實報口徑 · 開源離線腳本",
+          "tag": "02 · AUDITABLE LEDGER",
+          "headline": "不編數字，上游實報與估算來源如實標註",
+          "body": "逐行列出輸入、快取讀取與輸出 token，發出請求的 Key 本身可查明細，並附不列印提示詞的離線對帳腳本。",
+          "code": "X-Lazu-Request-Id: req_lazu_01JDX4M7Q2K9\n測量口徑:  upstream_measured (上游實報)\n輸入 / 快取讀 / 輸出: 2,400 / 16,000 / 1,200 tokens\n\npython3 ops/scripts/summarize-agent-session.py export.json",
+          "facts": [
+            {
+              "k": "帳單權限",
+              "v": "Key 擁有者隨時自查"
+            },
+            {
+              "k": "資料口徑",
+              "v": "實報與估算寫明"
+            },
+            {
+              "k": "工作階段留存",
+              "v": "日誌過期彙總仍在"
+            }
+          ]
         },
         {
-          "title": "一人一把 Key，出事只停一把",
-          "body": "不用全公司共用一把 Key。誰的 Key 傳到 GitHub 上了，停他那把就行，別人照常用。",
-          "bullets": [
-            "每把 Key 可以限定只能用哪幾個模型",
-            "人離職時一起回收，不用挨個找"
-          ],
-          "panelTitle": "API Keys",
-          "panelMeta": "7 把在用"
-        },
-        {
-          "title": "帳單能看懂，也能交給財務",
-          "body": "誰、用了哪個模型、什麼時候、花了多少，一條條列出來。可以按人或按模型彙總，匯出成表格。",
-          "bullets": ["逐條記錄，不是估算", "支援按部門或專案分組"],
-          "panelTitle": "用量與帳單",
-          "panelMeta": "八月 · 按人彙總"
-        }
-      ],
-      "quotaEditor": {
-        "thisMonth": "這個月給多少",
-        "used": "已經用掉",
-        "warn": "還剩 $9.00，快到上限了",
-        "unlimited": "不限"
-      },
-      "keyStatusOk": "正常",
-      "keyStatusOff": "已停用",
-      "modelAvailable": "可用",
-      "panelEmpty": "模型目錄讀取中…",
-      "panelCount": "共 {{count}} 個",
-      "panelUnavailable": "模型目錄暫時取不到"
-    },
-    "steps": {
-      "eyebrow": "怎麼開始",
-      "title": "三步，十分鐘內跑通",
-      "items": [
-        {
-          "title": "註冊並儲值",
-          "body": "註冊就有一個團隊帳戶。儲值 $10 起,第一次儲值多送 10%。"
-        },
-        {
-          "title": "設定閘道",
-          "body": "在控制台選擇要使用的模型和路由。"
-        },
-        {
-          "title": "建立 Key 開始用",
-          "body": "把 Key 填到工具裡即可呼叫，控制台會顯示用量。"
+          "title": "穩定線與 Agent 專線界線清楚",
+          "sub": "不偷偷切線扣高價 · 即時單價公開",
+          "tag": "03 · LANE BOUNDARY",
+          "headline": "同一把 Key 依模型選線路，絕不默默切到高價",
+          "body": "正式環境程式走官方穩定線；程式設計 Agent 可選成本更低的訂閱池專線，波動時不會悄悄切回穩定線計費。",
+          "code": "claude-sonnet-5-5  ->  Agent 專線（對應 Claude Code，不自動切穩定線）\ngpt-6.2-sol        ->  穩定線路（官方 API，適合正式環境程式）\nseedance-2.5       ->  影片管線（202 預留，失敗全退）",
+          "facts": [
+            {
+              "k": "穩定線路",
+              "v": "官方 API 通道"
+            },
+            {
+              "k": "Agent 專線",
+              "v": "訂閱池 · 失敗不切線"
+            },
+            {
+              "k": "即時單價",
+              "v": "/models 公開可查"
+            }
+          ]
         }
       ]
     },
-    "faq": {
-      "eyebrow": "常見問題",
-      "title": "開始之前你可能想問",
+    "media": {
+      "eyebrow": "MULTIMODAL · IMAGE & VIDEO",
+      "title": "圖像與影片，共用同一個餘額",
+      "body": "提交時預留，成功按實際退差，失敗無產出全額退回。",
+      "imageAlt": "夜裡駛過港口的渡輪",
+      "steps": [
+        {
+          "label": "01 · 提交預留",
+          "value": "回傳 202，鎖定最高費用"
+        },
+        {
+          "label": "02 · 進度追蹤",
+          "value": "?wait=60 或 SSE 即時串流"
+        },
+        {
+          "label": "03 · 退差或全退",
+          "value": "● 成功退差，失敗實扣 $0"
+        }
+      ]
+    },
+    "ecosystem": {
+      "eyebrow": "WORKS WITH",
+      "title": "改一個位址，接上常用工具",
+      "link": "接入文件 ›",
       "items": [
         {
-          "q": "要綁卡嗎？",
-          "a": "註冊不用。可以先看介面、建 Key；真正呼叫前要先儲值，最低 $10，第一次儲值多送 10%（最多 $10）。儲值後不退款。"
+          "name": "Claude Code",
+          "badge": "/v1/messages",
+          "slug": "claude-code"
         },
         {
-          "q": "額度用完了會怎樣？",
-          "a": "那個人的請求會被拒絕，回傳明確的「額度已用完」，不會繼續扣錢。你在後台加一點，下一條請求就恢復。其他人不受影響。"
+          "name": "Codex CLI",
+          "badge": "/v1/responses",
+          "slug": "codex"
         },
         {
-          "q": "模型價格如何計算？",
-          "a": "模型用量按所選穩定線路或 Agent 專線的公示價計費；控制台會在傳送流量前顯示適用的通道價格。"
+          "name": "OpenCode",
+          "badge": "多協定",
+          "slug": "opencode"
         },
         {
-          "q": "已經在用某一家，搬過來麻煩嗎？",
-          "a": "不用一次性搬。可以先拿一小批請求過來跑，兩邊的花費和延遲都能對比，覺得合適再多切一些。"
+          "name": "Goose",
+          "badge": "OpenAI 相容",
+          "slug": "goose"
+        },
+        {
+          "name": "cc-connect",
+          "badge": "內建預設",
+          "slug": "cc-connect",
+          "highlight": true
+        },
+        {
+          "name": "Python SDK",
+          "badge": "官方直用"
+        },
+        {
+          "name": "TypeScript SDK",
+          "badge": "官方直用"
+        },
+        {
+          "name": "Cursor / Cline / cURL",
+          "badge": "/v1/models"
+        }
+      ]
+    },
+    "compare": {
+      "eyebrow": "COMPARE · 9 GATEWAYS",
+      "title": "與其他 LLM 閘道的差別",
+      "note": "依公開儲存庫核對，不排名",
+      "head": ["專案", "形態", "定位", "預算與攔截", "用量與工作階段", "授權"],
+      "rows": [
+        [
+          "Lazu · 本站",
+          "Go 閘道 + 帳本 + 控制台，一套 Docker",
+          "團隊與多輪 Agent",
+          "呼叫前預留攔截；影片失敗全退",
+          "固定上游；工作階段歸組；上游實報明細",
+          "AGPL-3.0"
+        ],
+        [
+          "LiteLLM",
+          "Python 閘道 + SDK",
+          "平台團隊",
+          "超過 max_budget 攔截",
+          "花費日誌；部分屬企業版",
+          "MIT / enterprise"
+        ],
+        [
+          "New API",
+          "Go 閘道 + 控制台",
+          "多使用者營運",
+          "403 額度不足",
+          "稽核日誌與核算",
+          "AGPL-3.0 附署名"
+        ],
+        [
+          "one-api",
+          "Go 閘道 + 控制台",
+          "OpenAI 自架",
+          "403 額度不足",
+          "額度明細",
+          "MIT 附署名；2025-02 後無更新"
+        ],
+        [
+          "Bifrost",
+          "Go 閘道 + 介面",
+          "平台團隊",
+          "402 budget_exceeded",
+          "日誌與 Prometheus",
+          "Apache-2.0"
+        ],
+        [
+          "Portkey",
+          "TypeScript 閘道",
+          "應用程式開發者",
+          "企業版 Key 過期",
+          "本機日誌；依方案保留",
+          "MIT；2026-05 後無提交"
+        ],
+        [
+          "Helicone",
+          "觀測平台 + 閘道",
+          "AI 工程師",
+          "依時間窗限流",
+          "費用、延遲與 token",
+          "Apache-2.0"
+        ],
+        [
+          "Kong AI",
+          "Kong 外掛",
+          "Kong 企業",
+          "超限後攔下一個請求",
+          "Kong 計量",
+          "核心 Apache-2.0；企業外掛閉源"
+        ],
+        [
+          "OpenRouter",
+          "僅雲端服務",
+          "免維運開發者",
+          "子 Key 上限拒絕",
+          "活動頁與查費介面",
+          "閉源"
+        ]
+      ],
+      "chooseLabel": "怎麼選：",
+      "choose": "需要替人和 Agent 管帳戶、保住工作階段快取並留下上游實報明帳，選 Lazu；只要 Python SDK 看 LiteLLM，已在跑 Kong 看 Kong AI，只做日誌追蹤看 Helicone。"
+    },
+    "deploy": {
+      "cloud": {
+        "tag": "LAZU.AI · 雲端服務",
+        "title": "註冊免綁卡，按量預付無月費",
+        "body": "開箱即用，依實際用量即時扣費；支援支付寶與 Visa/Mastercard 線上儲值，隨時在控制台查看每筆帳單。",
+        "cta": "登入 / 註冊 →"
+      },
+      "self": {
+        "tag": "SELF-HOSTED · AGPL-3.0",
+        "title": "完整開源，一套 Docker 自架",
+        "body": "閘道、帳本、控制台與文件站全部開源在 GitHub。支援在自有伺服器一鍵部署，請求與日誌完全留在內網。",
+        "cta": "查看 GitHub 儲存庫 ↗",
+        "cta2": "部署文件 ›"
+      }
+    },
+    "faq": {
+      "eyebrow": "FAQ",
+      "title": "常見問題",
+      "note": "直接展開，一分鐘看完。",
+      "items": [
+        {
+          "q": "為什麼同一工作階段要固定上游？",
+          "a": "快取和推理簽章都綁在上游帳號上。固定走上一輪成功的上游可保住快取命中，只有在不健康時才切換。"
+        },
+        {
+          "q": "怎麼看單次 Agent 任務花了多少？",
+          "a": "控制台「Agent 工作階段」會自動把同一任務的請求歸成一列，含子 Agent 與壓縮次數；日誌過期後彙總仍在。"
+        },
+        {
+          "q": "穩定線路和 Agent 專線怎麼選？",
+          "a": "正式環境程式用官方穩定線路；Claude Code / Codex 等工具可選成本更低的訂閱池專線，失敗不會自動切到穩定線。"
+        },
+        {
+          "q": "影片和生圖失敗會扣費嗎？",
+          "a": "不會。提交時預留最高費用，成功按實際退差，失敗無產出全額退回帳戶。"
+        },
+        {
+          "q": "資料隱私怎麼保障？為什麼會保存請求日誌？",
+          "a": "Lazu 不訓練模型，也不向第三方出售資料。請求日誌保存 180 天，是為了能依請求 ID 回溯完整現場，協助定位異常與 bug；用量統計中繼資料保留 90 天。需要徹底私有化時，可用 AGPL-3.0 原始碼一鍵自架。"
+        },
+        {
+          "q": "可以自己部署 Lazu 嗎？",
+          "a": "可以。閘道、帳本、控制台和文件站全部以 AGPL-3.0 開源在 GitHub，Docker Compose 一鍵執行；如果業務要求資料完全不出內網，建議直接自架。"
         }
       ]
     },
     "final": {
-      "title": "先把這個月的額度分出去",
-      "body": "兩分鐘註冊,首次儲值送 10%。",
-      "ctaPrimary": "免費註冊",
-      "ctaSecondary": "看文件"
+      "title": "現在就開始使用 Lazu。",
+      "ctaPrimary": "登入 / 註冊",
+      "ctaSecondary": "接入文件",
+      "imageAlt": "夜裡水面倒映的混凝土展亭"
     },
     "star": {
       "short": "Star",
@@ -200,55 +380,6 @@
       "ariaDoneCount": "已在 GitHub 上給 Lazu 點了 Star，目前 {{stars}} 個",
       "hint": "Lazu 以 AGPL-3.0 開源。會開啟 GitHub 視窗，只申請 Star 權限。",
       "linkHint": "Lazu 以 AGPL-3.0 開源。在 GitHub 開啟儲存庫。"
-    },
-    "ecosystem": {
-      "eyebrow": "生態與用戶端接入",
-      "title": "直接接入你正在使用的工具",
-      "subtitle": "原生協定免改程式碼，公開 /v1/models 自動探索模型；已進入 cc-connect 官方內建預設。",
-      "items": [
-        {
-          "name": "cc-connect",
-          "badge": "內建預設",
-          "highlight": true,
-          "body": "在飛書、Telegram、Slack 遠端操作本地 Agent，預設清單直接選擇 Lazu。",
-          "slug": "cc-connect"
-        },
-        {
-          "name": "Claude Code",
-          "badge": "原生 Messages",
-          "highlight": false,
-          "body": "保留 Prompt Cache 與思考區塊，預算達上限回傳標準 402 立即停止。",
-          "slug": "claude-code"
-        },
-        {
-          "name": "Codex CLI",
-          "badge": "原生 Responses",
-          "highlight": false,
-          "body": "支援 wire_api = \"responses\"，完整保留工具呼叫與推理強度。",
-          "slug": "codex"
-        },
-        {
-          "name": "OpenCode",
-          "badge": "OpenAI 相容",
-          "highlight": false,
-          "body": "填入 api.lazu.ai/v1，一站切換 Claude、GPT、Gemini 與 DeepSeek。",
-          "slug": "opencode"
-        },
-        {
-          "name": "Goose",
-          "badge": "自訂 JSON",
-          "highlight": false,
-          "body": "複製一份自訂 Provider JSON 即可匯入，自動透過 /v1/models 探索模型。",
-          "slug": "goose"
-        },
-        {
-          "name": "更多用戶端與 SDK",
-          "badge": "免金鑰探索",
-          "highlight": false,
-          "body": "Cursor、Cline、Cherry Studio、Chatbox 與任意 OpenAI SDK 通用接入。",
-          "slug": "overview"
-        }
-      ]
     }
   },
   "about": {
@@ -395,26 +526,30 @@
     ]
   },
   "footer": {
-    "blurb": "相容 OpenAI 的 AI 閘道。一把 Key 呼叫所有模型，按人發額度，帳單看得懂。",
+    "blurb": "開源模型閘道。一把 Key 接通主流對話、圖像與影片模型，依工作階段清楚記帳。",
     "product": "產品",
+    "guides": "接入指南",
     "developers": "開發者",
-    "company": "公司",
-    "legal": "法律",
-    "popularModels": "熱門模型",
-    "compare": "比較",
-    "models": "模型目錄",
-    "faq": "常見問題",
-    "start": "免費註冊",
-    "allModels": "全部模型",
-    "docs": "文件",
-    "apiReference": "API 參考",
+    "compare": "閘道比較",
+    "company": "關於與法律",
+    "models": "模型與即時價格",
     "changelog": "更新日誌",
-    "compareWith": "Lazu 與 {{name}}",
+    "faq": "常見問題",
+    "ccConnect": "cc-connect 預設",
+    "mediaApi": "影片與圖像 API",
+    "docs": "接入文件",
+    "apiReference": "API 參考",
+    "billing": "計費與對帳說明",
+    "github": "GitHub ↗",
+    "compareWith": "比較 {{name}}",
     "allComparisons": "全部比較",
-    "about": "關於",
-    "community": "Telegram 社群",
+    "about": "關於 Lazu",
+    "community": "Telegram 交流群 ↗",
     "terms": "服務條款",
-    "privacy": "隱私政策",
-    "legalLine": "© 2025–2026 DUBRIO LLC · 美國德拉瓦州 · Lazu 由 DUBRIO LLC 營運"
+    "privacy": "隱私權政策",
+    "legalLine": "© 2026 Lazu · Operated by DUBRIO LLC",
+    "license": "AGPL-3.0 Open Source",
+    "popularModels": "熱門模型",
+    "allModels": "全部模型"
   }
 }

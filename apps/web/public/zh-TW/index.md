@@ -1,32 +1,62 @@
-<!-- Lazu · Lazu｜程式設計 Agent、多模態與自動化任務的模型帳戶：Claude、GPT、Gemini 一把 Key · https://lazu.ai/zh-TW/ -->
+<!-- Lazu · Lazu — 開源模型閘道，為 Agent、團隊與多模態而建 · https://lazu.ai/zh-TW/ -->
 
-# 程式設計 Agent、多模態與自動化任務的模型帳戶。
+# 開源模型閘道，為 Agent、團隊與多模態而建。
 
-把多平台帳號收進一個開源閘道：原生協定直連前沿模型，同時提供圖像與影片模型。
+以原生協定直接接入對話、圖像與影片模型。同一工作階段自動鎖定通道，保住快取與上下文；每次任務的用量與費用都能逐筆查清。
 
-## 一個帳戶，每個 Agent 一把 Key
+## 專為多輪程式設計 Agent 解決的兩件事
 
-- **不用一家家開帳號儲值** — Claude、GPT、Gemini、DeepSeek 都在 lazu 裡。儲值一次，全公司都能用，不用每家單獨註冊、單獨儲值、單獨看帳單。
-- **給每個人一份額度，用完就停** — 新同事進來給他 $50，腳本給 $30。花到上限自動停，不會等到月底看帳單才發現有人跑飛了。
-- **一人一把 Key，出事只停一把** — 不用全公司共用一把 Key。誰的 Key 傳到 GitHub 上了，停他那把就行，別人照常用。
-- **帳單能看懂，也能交給財務** — 誰、用了哪個模型、什麼時候、花了多少，一條條列出來。可以按人或按模型彙總，匯出成表格。
+- **同一個工作階段，不半路換帳號** — 提示詞快取和推理簽章都綁在上游帳號上。同一工作階段固定送往上一輪成功的上游，快取不重付、思考不中斷。
+- **百次呼叫收成一列，超額即停** — Claude Code、Codex 同一任務的請求與子 Agent 自動歸組；沒有工作階段 ID 的依 Key 與日期彙總，觸頂前直接攔截。
 
-## 三步，十分鐘內跑通
+## 不改寫請求，每筆帳可自查
 
-1. **註冊並儲值** — 註冊就有一個團隊帳戶。儲值 $10 起,第一次儲值多送 10%。
-2. **設定閘道** — 在控制台選擇要使用的模型和路由。
-3. **建立 Key 開始用** — 把 Key 填到工具裡即可呼叫，控制台會顯示用量。
+- **四種原生協定，不默默刪參數** — 原樣透傳 Prompt Caching、思考區塊與工具呼叫；遇到上游不支援的參數，呼叫上游前直接回傳點名的 400。
+- **每筆請求帶 Request-Id 可自查** — 逐行列出輸入、快取讀取與輸出 token，發出請求的 Key 本身可查明細，並附不列印提示詞的離線對帳腳本。
+- **穩定線與 Agent 專線界線清楚** — 正式環境程式走官方穩定線；程式設計 Agent 可選成本更低的訂閱池專線，波動時不會悄悄切回穩定線計費。
 
-## 直接接入你正在使用的工具
+## 圖像與影片，共用同一個餘額
 
-原生協定免改程式碼，公開 /v1/models 自動探索模型；已進入 cc-connect 官方內建預設。
+提交時預留，成功按實際退差，失敗無產出全額退回。
 
-- [cc-connect](https://lazu.ai/docs/zh-TW/integrations/cc-connect) (內建預設) — 在飛書、Telegram、Slack 遠端操作本地 Agent，預設清單直接選擇 Lazu。
-- [Claude Code](https://lazu.ai/docs/zh-TW/integrations/claude-code) (原生 Messages) — 保留 Prompt Cache 與思考區塊，預算達上限回傳標準 402 立即停止。
-- [Codex CLI](https://lazu.ai/docs/zh-TW/integrations/codex) (原生 Responses) — 支援 wire_api = "responses"，完整保留工具呼叫與推理強度。
-- [OpenCode](https://lazu.ai/docs/zh-TW/integrations/opencode) (OpenAI 相容) — 填入 api.lazu.ai/v1，一站切換 Claude、GPT、Gemini 與 DeepSeek。
-- [Goose](https://lazu.ai/docs/zh-TW/integrations/goose) (自訂 JSON) — 複製一份自訂 Provider JSON 即可匯入，自動透過 /v1/models 探索模型。
-- [更多用戶端與 SDK](https://lazu.ai/docs/zh-TW/integrations/overview) (免金鑰探索) — Cursor、Cline、Cherry Studio、Chatbox 與任意 OpenAI SDK 通用接入。
+- 01 · 提交預留: 回傳 202，鎖定最高費用
+- 02 · 進度追蹤: ?wait=60 或 SSE 即時串流
+- 03 · 退差或全退: ● 成功退差，失敗實扣 $0
+
+## 改一個位址，接上常用工具
+
+- [Claude Code](https://lazu.ai/docs/zh-TW/integrations/claude-code) (/v1/messages)
+- [Codex CLI](https://lazu.ai/docs/zh-TW/integrations/codex) (/v1/responses)
+- [OpenCode](https://lazu.ai/docs/zh-TW/integrations/opencode) (多協定)
+- [Goose](https://lazu.ai/docs/zh-TW/integrations/goose) (OpenAI 相容)
+- [cc-connect](https://lazu.ai/docs/zh-TW/integrations/cc-connect) (內建預設)
+- Python SDK (官方直用)
+- TypeScript SDK (官方直用)
+- Cursor / Cline / cURL (/v1/models)
+
+## 與其他 LLM 閘道的差別
+
+| 專案        | 形態                                 | 定位             | 預算與攔截                   | 用量與工作階段                       | 授權                          |
+| ----------- | ------------------------------------ | ---------------- | ---------------------------- | ------------------------------------ | ----------------------------- |
+| Lazu · 本站 | Go 閘道 + 帳本 + 控制台，一套 Docker | 團隊與多輪 Agent | 呼叫前預留攔截；影片失敗全退 | 固定上游；工作階段歸組；上游實報明細 | AGPL-3.0                      |
+| LiteLLM     | Python 閘道 + SDK                    | 平台團隊         | 超過 max_budget 攔截         | 花費日誌；部分屬企業版               | MIT / enterprise              |
+| New API     | Go 閘道 + 控制台                     | 多使用者營運     | 403 額度不足                 | 稽核日誌與核算                       | AGPL-3.0 附署名               |
+| one-api     | Go 閘道 + 控制台                     | OpenAI 自架      | 403 額度不足                 | 額度明細                             | MIT 附署名；2025-02 後無更新  |
+| Bifrost     | Go 閘道 + 介面                       | 平台團隊         | 402 budget_exceeded          | 日誌與 Prometheus                    | Apache-2.0                    |
+| Portkey     | TypeScript 閘道                      | 應用程式開發者   | 企業版 Key 過期              | 本機日誌；依方案保留                 | MIT；2026-05 後無提交         |
+| Helicone    | 觀測平台 + 閘道                      | AI 工程師        | 依時間窗限流                 | 費用、延遲與 token                   | Apache-2.0                    |
+| Kong AI     | Kong 外掛                            | Kong 企業        | 超限後攔下一個請求           | Kong 計量                            | 核心 Apache-2.0；企業外掛閉源 |
+| OpenRouter  | 僅雲端服務                           | 免維運開發者     | 子 Key 上限拒絕              | 活動頁與查費介面                     | 閉源                          |
+
+**怎麼選：**需要替人和 Agent 管帳戶、保住工作階段快取並留下上游實報明帳，選 Lazu；只要 Python SDK 看 LiteLLM，已在跑 Kong 看 Kong AI，只做日誌追蹤看 Helicone。
+
+## 註冊免綁卡，按量預付無月費
+
+開箱即用，依實際用量即時扣費；支援支付寶與 Visa/Mastercard 線上儲值，隨時在控制台查看每筆帳單。
+
+## 完整開源，一套 Docker 自架
+
+閘道、帳本、控制台與文件站全部開源在 GitHub。支援在自有伺服器一鍵部署，請求與日誌完全留在內網。 https://github.com/lazu-ai/lazu
 
 ## Native Protocols & Hard Budget Contract
 
@@ -37,32 +67,30 @@
 - Async Video & Image: `https://api.lazu.ai/v1/videos` · `https://api.lazu.ai/v1/images`
 - Hard budget stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`
 
-## Comparison Summary
+## 常見問題
 
-| Capability | Lazu (Cloud / AGPL) | Direct Vendor Accounts | OpenRouter | LiteLLM (Self-Hosted) |
-| --- | --- | --- | --- | --- |
-| Native protocols | Messages, Responses, Chat, Gemini (/v1beta) | Separate accounts per vendor | Primarily OpenAI-compatible wrapper | Self-maintained upstream adapters |
-| Per-key hard spend caps | Hard stop (402 Messages / 429 OpenAI + `x-should-retry: false`) | Account-level limits only | Per-key credit limits | Requires self-hosted DB & proxy |
-| Image & video pipelines | Shared balance (`/v1/videos`, `/v1/images`) with automatic failure refund | Separate accounts & billing | Primarily text models | No unified async hold/refund ledger |
-| Open-source core | AGPL-3.0 self-hostable gateway & console | Closed source | Closed source | Open-source core (paid enterprise tier) |
-| Pricing & metering | Upstream-exact token metering, $0 monthly fee | Vendor list prices | List price + platform fee | Upstream cost + self-hosting ops |
+### 為什麼同一工作階段要固定上游？
 
-## 開始之前你可能想問
+快取和推理簽章都綁在上游帳號上。固定走上一輪成功的上游可保住快取命中，只有在不健康時才切換。
 
-### 要綁卡嗎？
+### 怎麼看單次 Agent 任務花了多少？
 
-註冊不用。可以先看介面、建 Key；真正呼叫前要先儲值，最低 $10，第一次儲值多送 10%（最多 $10）。儲值後不退款。
+控制台「Agent 工作階段」會自動把同一任務的請求歸成一列，含子 Agent 與壓縮次數；日誌過期後彙總仍在。
 
-### 額度用完了會怎樣？
+### 穩定線路和 Agent 專線怎麼選？
 
-那個人的請求會被拒絕，回傳明確的「額度已用完」，不會繼續扣錢。你在後台加一點，下一條請求就恢復。其他人不受影響。
+正式環境程式用官方穩定線路；Claude Code / Codex 等工具可選成本更低的訂閱池專線，失敗不會自動切到穩定線。
 
-### 模型價格如何計算？
+### 影片和生圖失敗會扣費嗎？
 
-模型用量按所選穩定線路或 Agent 專線的公示價計費；控制台會在傳送流量前顯示適用的通道價格。
+不會。提交時預留最高費用，成功按實際退差，失敗無產出全額退回帳戶。
 
-### 已經在用某一家，搬過來麻煩嗎？
+### 資料隱私怎麼保障？為什麼會保存請求日誌？
 
-不用一次性搬。可以先拿一小批請求過來跑，兩邊的花費和延遲都能對比，覺得合適再多切一些。
+Lazu 不訓練模型，也不向第三方出售資料。請求日誌保存 180 天，是為了能依請求 ID 回溯完整現場，協助定位異常與 bug；用量統計中繼資料保留 90 天。需要徹底私有化時，可用 AGPL-3.0 原始碼一鍵自架。
+
+### 可以自己部署 Lazu 嗎？
+
+可以。閘道、帳本、控制台和文件站全部以 AGPL-3.0 開源在 GitHub，Docker Compose 一鍵執行；如果業務要求資料完全不出內網，建議直接自架。
 
 Live model catalog: https://lazu.ai/zh-TW/models · Machine-readable prices: https://lazu.ai/models.json · Docs: https://lazu.ai/docs · Open-source core: https://github.com/lazu-ai/lazu

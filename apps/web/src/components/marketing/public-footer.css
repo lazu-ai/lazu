@@ -1,38 +1,49 @@
-/* Locked public footer (brand/public-web.md), widened
-   in November 2026 to up to six link columns (PublicFooter.tsx sets
-   --lazu-footer-columns). The brand block keeps a third of the width when
-   there are four columns. */
+/* Public footer (brand/public-web.md), rebuilt with the December 2026 home
+   page: a brand block and up to six link columns (PublicFooter.tsx sets
+   --lazu-footer-columns), titles in plain weight-600 text, links muted. On
+   the home page the same footer sits on the darkroom black (lazu-landing.css
+   sets its tokens there). */
 .lazu-public-footer {
+  --footer-ink: var(--lazu-ink);
+  --footer-link: var(--lazu-text-muted);
+  --footer-link-strong: var(--lazu-ink);
+  --footer-faint: var(--lazu-text-faint);
+  --footer-line: var(--lazu-border);
+  --footer-ground: var(--lazu-page);
+
   position: relative;
   z-index: 1;
-  background: var(--lazu-page);
-  border-top: 1px solid var(--lazu-border);
-  color: var(--lazu-ink);
+  background: var(--footer-ground);
+  border-top: 1px solid var(--footer-line);
+  color: var(--footer-ink);
   font-family: var(--lazu-font-sans);
+  font-size: 16px;
+  line-height: normal;
 }
 
 .lazu-public-footer__inner {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 48px;
+  gap: 36px;
   margin: 0 auto;
-  max-width: 1160px;
-  padding: 56px 0 0;
+  max-width: 1280px;
+  padding: 52px 44px 32px;
 }
 
 .lazu-public-footer__grid {
   display: grid;
-  gap: 24px;
+  gap: 28px;
   grid-template-columns:
-    minmax(0, 2fr)
-    repeat(var(--lazu-footer-columns, 4), minmax(0, 1fr));
+    minmax(0, 1.35fr)
+    repeat(var(--lazu-footer-columns, 5), minmax(0, 1fr));
+  font-size: 13px;
 }
 
 .lazu-public-footer__brand {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .lazu-public-footer__brand a {
@@ -41,79 +52,77 @@
 }
 
 .lazu-public-footer__brand .brand-logo {
-  height: 30px;
+  height: 28px;
   width: auto;
 }
 
 .lazu-public-footer__brand p {
-  color: var(--lazu-text-muted);
-  font-size: 14px;
-  line-height: 1.6;
+  color: var(--footer-link);
+  font-size: 12.5px;
+  line-height: 1.65;
   margin: 0;
-  max-width: 300px;
+  max-width: 220px;
 }
 
 .lazu-public-footer__col {
   display: flex;
   flex-direction: column;
-  font-size: 14px;
-  gap: 12px;
+  gap: 9px;
 }
 
 .lazu-public-footer__eyebrow {
-  color: var(--lazu-text-muted);
-  font-family: var(--lazu-font-mono);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  color: var(--footer-ink);
+  font-weight: 600;
+  margin-bottom: 2px;
 }
 
 .lazu-public-footer a {
-  color: var(--lazu-ink);
+  color: var(--footer-link);
   text-decoration: none;
 }
 
-.lazu-public-footer a:hover {
-  color: var(--lazu-evidence-strong);
+.lazu-public-footer a:hover,
+.lazu-public-footer a.is-strong {
+  color: var(--footer-link-strong);
 }
 
 .lazu-public-footer a.is-mono {
   font-family: var(--lazu-font-mono);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .lazu-public-footer__legal {
   align-items: center;
-  border-top: 1px solid var(--lazu-border);
-  color: var(--lazu-text-muted);
+  border-top: 1px solid var(--footer-line);
+  color: var(--footer-faint);
   display: flex;
-  font-size: 13px;
-  gap: 16px;
-  min-height: 64px;
+  flex-wrap: wrap;
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+  gap: 8px 20px;
+  padding-top: 18px;
 }
 
 .lazu-public-footer__line {
   flex: 1;
 }
 
-/* Upstream notice required by the upstream project's license terms; kept verbatim. It
-   reads as part of the legal line, so it keeps that line's muted colour. */
+/* Upstream notice required by the upstream project's license terms; kept
+   verbatim. It reads as part of the legal line, so it keeps that line's
+   colour. */
 .lazu-public-footer .lazu-public-footer__upstream {
-  color: var(--lazu-text-muted);
+  color: var(--footer-faint);
 }
 
 .lazu-public-footer .lazu-public-footer__upstream:hover {
-  color: var(--lazu-evidence-strong);
-}
-
-@media (max-width: 1240px) {
-  .lazu-public-footer__inner {
-    padding-left: 40px;
-    padding-right: 40px;
-  }
+  color: var(--footer-link-strong);
 }
 
 @media (max-width: 1100px) {
+  .lazu-public-footer__inner {
+    padding-inline: 24px;
+  }
+
   .lazu-public-footer__grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     row-gap: 32px;
@@ -132,13 +141,8 @@
 
 @media (max-width: 600px) {
   .lazu-public-footer__inner {
-    gap: 36px;
-    padding: 40px 16px 0;
-  }
-
-  .lazu-public-footer__legal {
-    flex-wrap: wrap;
-    padding: 16px 0;
+    gap: 32px;
+    padding: 40px 16px 28px;
   }
 
   .lazu-public-footer__line {

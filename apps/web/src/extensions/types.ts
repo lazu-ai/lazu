@@ -84,7 +84,7 @@ export interface PublicNav {
   }[];
   /* index is the position within the column's own items. */
   footer?: {
-    column: 'product' | 'developers' | 'company' | 'legal';
+    column: 'product' | 'guides' | 'developers' | 'compare' | 'company';
     index: number;
     path: string;
     label: LocalizedLabel;

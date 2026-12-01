@@ -22,7 +22,7 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await page.goto('/');
     await expect(page.locator('#root')).toHaveAttribute('data-hydrate', 'true');
-    await expect(page.locator('.lazu-landing__headline')).toBeVisible();
+    await expect(page.locator('.lazu-home__headline')).toBeVisible();
     await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
     await expect(page.getByRole('contentinfo')).toBeVisible();
     expect(errors).toEqual([]);
@@ -37,7 +37,7 @@ test('marketing HTML contains the real React landing page', async ({
 
   expect(response.ok()).toBe(true);
   expect(html).toContain('data-prerender-route="/"');
-  expect(html).toContain('lazu-landing__headline');
+  expect(html).toContain('lazu-home__headline');
   expect(html).not.toContain('lazu-landing-fallback');
 });
 
@@ -59,7 +59,7 @@ test('matching prerender hydrates without React mismatch errors', async ({
   });
 
   await page.goto('/');
-  await expect(page.locator('.lazu-landing__headline')).toBeVisible();
+  await expect(page.locator('.lazu-home__headline')).toBeVisible();
   const footer = page.getByRole('contentinfo');
   await expect(footer).toBeVisible();
   await expect(footer.locator('a[href="/privacy"]')).toBeVisible();
@@ -134,51 +134,24 @@ test('legacy cached links do not replace canonical public footer URLs', async ({
   expect(hydrationErrors).toEqual([]);
 });
 
-test('landing facts start loading after the prerender hydrates', async ({
+test('the home code sample names the deployment after the prerender hydrates', async ({
   page,
 }) => {
-  await page.route('**/api/pricing', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        data: [
-          {
-            has_price: true,
-            input_per_mtok: 1,
-            model_name: 'hydrated-smoke-model',
-            output_per_mtok: 2,
-            vendor_id: 'smoke-vendor',
-          },
-        ],
-        vendors: [{ id: 'smoke-vendor', name: 'Smoke Vendor' }],
-      }),
-    }),
-  );
-  await page.route('**/api/public/status', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        data: {
-          model_families: [{ available_count: 1, model_count: 1 }],
-        },
-      }),
-    }),
-  );
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'status',
+      JSON.stringify({ server_address: 'https://gateway.example.test' }),
+    );
+  });
 
+  // The prerender carries the hosted default; the deployment's own address
+  // replaces it once the page is live.
   await page.goto('/');
-
-  // The full smoke suite renders several screenshot matrices in parallel;
-  // leave enough time for the hydrated query to be scheduled under load.
-  await expect(page.getByText('hydrated-smoke-model')).toBeVisible({
-    timeout: 15_000,
-  });
-  await expect(page.getByText('Smoke Vendor')).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(page.locator('#root')).toHaveAttribute('data-hydrate', 'true');
+  await expect(page.locator('.lazu-home__code').first()).toContainText(
+    'https://gateway.example.test',
+    { timeout: 15_000 },
+  );
 });
 
 test('cookie locale takes precedence before hydration', async ({
@@ -199,13 +172,13 @@ test('cookie locale takes precedence before hydration', async ({
   });
 
   await page.goto('/');
-  await expect(page.locator('.lazu-landing__headline')).toBeVisible();
+  await expect(page.locator('.lazu-home__headline')).toBeVisible();
   await expect(page.locator('#root')).not.toHaveAttribute(
     'data-hydrate',
     'true',
   );
-  await expect(page.locator('.lazu-landing__headline')).toContainText(
-    '一个账户，一张账单',
+  await expect(page.locator('.lazu-home__headline')).toContainText(
+    '开源模型网关，',
   );
 });
 
@@ -227,7 +200,7 @@ test('query locale takes precedence over cookie before hydration', async ({
   });
 
   await page.goto('/?lng=en');
-  await expect(page.locator('.lazu-landing__headline')).toBeVisible();
+  await expect(page.locator('.lazu-home__headline')).toBeVisible();
   await expect(page.locator('#root')).toHaveAttribute('data-hydrate', 'true');
 });
 
@@ -322,10 +295,10 @@ test('non-matching locale holds geometry without flashing English before startup
   expect((await page.locator('#root').boundingBox())?.height).toBeGreaterThan(
     500,
   );
-  await expect(page.locator('.lazu-landing__headline')).not.toBeVisible();
+  await expect(page.locator('.lazu-home__headline')).not.toBeVisible();
 
   releaseModule?.();
-  await expect(page.locator('.lazu-landing__headline')).toBeVisible();
+  await expect(page.locator('.lazu-home__headline')).toBeVisible();
 });
 
 test('locale-prefixed routes serve their own prerendered language', async ({
@@ -389,8 +362,8 @@ test('the URL locale outranks a stored English preference on /zh/', async ({
 
   await page.goto('/zh/');
   await expect(page.locator('#root')).toHaveAttribute('data-hydrate', 'true');
-  await expect(page.locator('.lazu-landing__headline')).toContainText(
-    '一个账户，一张账单',
+  await expect(page.locator('.lazu-home__headline')).toContainText(
+    '开源模型网关，',
   );
   await expect(page.locator('footer a[href="/zh/privacy"]')).toBeVisible();
   await expect(page.locator('footer a[href="/zh/terms"]')).toBeVisible();
@@ -438,7 +411,7 @@ for (const language of ['en', 'zh-TW', 'ja']) {
       localStorage.setItem('lazu.theme', 'dark');
     }, language);
     await page.goto('/');
-    await expect(page.locator('.lazu-landing__headline')).toBeVisible();
+    await expect(page.locator('.lazu-home__headline')).toBeVisible();
     await expect(page.locator('html')).toHaveClass(/dark/);
     expect(errors).toEqual([]);
   });

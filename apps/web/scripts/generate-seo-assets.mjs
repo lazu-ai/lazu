@@ -10,6 +10,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { format } from 'prettier';
 import {
   allPublicRoutes,
   env,
@@ -36,10 +37,20 @@ const faq = marketing.faq;
 const integrationDocURL = (slug, locale) =>
   `${env.docsOrigin}${locale === 'en' ? '' : `/${locale}`}/integrations/${slug}`;
 
-const lede = `${landing.hero.whatBefore}${landing.hero.whatBold}${landing.hero.whatAfter}`;
-// The page splits the headline into a roman lead and an italic close purely for
-// presentation; every generated text surface carries the whole sentence.
+const lede = landing.hero.lede;
+// The page sets the headline on two lines purely for presentation; every
+// generated text surface carries the whole sentence.
 const fullHeadline = (hero) => `${hero.headline}${hero.headlineEm || ''}`;
+// A works-with entry links to its docs guide when it has one.
+const toolLine = (item, locale) =>
+  `${item.slug ? `[${item.name}](${integrationDocURL(item.slug, locale)})` : item.name} (${item.badge})`;
+// The home page's comparison table, as Markdown.
+const compareTable = (compare) =>
+  [
+    `| ${compare.head.join(' | ')} |`,
+    `| ${compare.head.map(() => '---').join(' | ')} |`,
+    ...compare.rows.map((row) => `| ${row.join(' | ')} |`),
+  ].join('\n');
 
 const robots = `# robots.txt for ${siteHost}
 User-agent: *
@@ -80,22 +91,6 @@ Disallow: /login
 Sitemap: ${env.siteOrigin}/sitemap.xml
 `;
 
-const comparisonTableEn = `| Capability | Lazu (Cloud / AGPL) | Direct Vendor Accounts | OpenRouter | LiteLLM (Self-Hosted) |
-| --- | --- | --- | --- | --- |
-| Native protocols | Messages, Responses, Chat, Gemini (/v1beta) | Separate accounts per vendor | Primarily OpenAI-compatible wrapper | Self-maintained upstream adapters |
-| Per-key hard spend caps | Hard stop (402 Messages / 429 OpenAI + \`x-should-retry: false\`) | Account-level limits only | Per-key credit limits | Requires self-hosted DB & proxy |
-| Image & video pipelines | Shared balance (\`/v1/videos\`, \`/v1/images\`) with automatic failure refund | Separate accounts & billing | Primarily text models | No unified async hold/refund ledger |
-| Open-source core | AGPL-3.0 self-hostable gateway & console | Closed source | Closed source | Open-source core (paid enterprise tier) |
-| Pricing & metering | Upstream-exact token metering, $0 monthly fee | Vendor list prices | List price + platform fee | Upstream cost + self-hosting ops |`;
-
-const comparisonTableZh = `| 能力维度 | Lazu（云端 / AGPL 自托管） | 官方多平台直连 | OpenRouter | LiteLLM 自建 |
-| --- | --- | --- | --- | --- |
-| 原生协议直通 | Anthropic Messages、OpenAI Responses、Chat、Gemini \`/v1beta\` 原生无损透传 | 需分别维护多个平台账号 | 主走 OpenAI 转译层 | 需自行维护上游兼容 |
-| 单 Key 硬预算与防重试 | 硬上限即停（Messages 返回 402 / OpenAI 返回 429，均带 \`x-should-retry: false\`） | 仅账号级粗粒度限额 | 支持 Key 额度上限 | 需自配数据库与代理 |
-| 图像与视频管线 | 同一余额调用 \`/v1/videos\`、\`/v1/images\`，失败自动全额退还预扣 | 分散在多个独立平台 | 以文本对话模型为主 | 无统一异步预扣退差账本 |
-| 开源自托管 | AGPL-3.0 完整网关与控制台开源 | 闭源 | 闭源 | 开源（部分企业能力收费） |
-| 计费与透明度 | 按上游真实计数结算，$0 固定月费，每笔请求生成完整用量记录 | 官方标准目录价 | 官方价 + 平台手续费 | 上游费用 + 运维人力 |`;
-
 const llms = `# ${brandName}
 
 > ${landing.meta.description}
@@ -120,7 +115,8 @@ Lazu is an open-source model account for coding agents, video, and pipelines: on
 
 ## Coding Agents & Ecosystem
 
-${landing.ecosystem.items.map((item) => `- [${item.name}](${integrationDocURL(item.slug, 'en')}) (${item.badge}): ${item.body}`).join('\n')}
+${landing.ecosystem.items.map((item) => `- ${toolLine(item, 'en')}`).join('\n')}
+- [Every client and SDK, with setup steps](${env.docsOrigin}/integrations/overview)
 
 ## Key Facts
 
@@ -161,17 +157,24 @@ ${lede}
 
 ${landing.features.items.map((item) => `- ${item.title} — ${item.body}`).join('\n')}
 
-### ${landing.steps.title}
+### ${landing.agents.title}
 
-${landing.steps.items.map((item) => `- ${item.title} — ${item.body}`).join('\n')}
+- ${landing.agents.affinity.title} — ${landing.agents.affinity.body}
+- ${landing.agents.sessions.title} — ${landing.agents.sessions.body}
+
+### ${landing.media.title}
+
+${landing.media.body}
 
 ### ${landing.ecosystem.title}
 
-${landing.ecosystem.items.map((item) => `- [${item.name}](${integrationDocURL(item.slug, env.defaultPublicLang)}) — ${item.body}`).join('\n')}
+${landing.ecosystem.items.map((item) => `- ${toolLine(item, env.defaultPublicLang)}`).join('\n')}
 
-## Comparison Summary
+## ${landing.compare.title}
 
-${comparisonTableEn}
+${compareTable(landing.compare)}
+
+**${landing.compare.chooseLabel}**${landing.compare.choose}
 
 Full per-gateway comparisons: [${env.docsOrigin}/compare/overview](${env.docsOrigin}/compare/overview)
 
@@ -256,7 +259,6 @@ const pageMdFor = (locale) => {
   const content = readMarketingContent(locale);
   const l = content.landing;
   const f = content.faq;
-  const localLede = `${l.hero.whatBefore}${l.hero.whatBold}${l.hero.whatAfter}`;
   const prefix = (bare) => env.siteOrigin + localizedPath(bare, locale);
   return {
     [mdNameFor({ barePath: '/', locale })]:
@@ -264,21 +266,40 @@ const pageMdFor = (locale) => {
 
 # ${fullHeadline(l.hero)}
 
-${localLede}
+${l.hero.lede}
+
+## ${l.agents.title}
+
+- **${l.agents.affinity.title}** \u2014 ${l.agents.affinity.body}
+- **${l.agents.sessions.title}** \u2014 ${l.agents.sessions.body}
 
 ## ${l.features.title}
 
 ${l.features.items.map((item) => `- **${item.title}** \u2014 ${item.body}`).join('\n')}
 
-## ${l.steps.title}
+## ${l.media.title}
 
-${l.steps.items.map((item, i) => `${i + 1}. **${item.title}** \u2014 ${item.body}`).join('\n')}
+${l.media.body}
+
+${l.media.steps.map((step) => `- ${step.label}: ${step.value}`).join('\n')}
 
 ## ${l.ecosystem.title}
 
-${l.ecosystem.subtitle}
+${l.ecosystem.items.map((item) => `- ${toolLine(item, locale)}`).join('\n')}
 
-${l.ecosystem.items.map((item) => `- [${item.name}](${integrationDocURL(item.slug, locale)}) (${item.badge}) \u2014 ${item.body}`).join('\n')}
+## ${l.compare.title}
+
+${compareTable(l.compare)}
+
+**${l.compare.chooseLabel}**${l.compare.choose}
+
+## ${l.deploy.cloud.title}
+
+${l.deploy.cloud.body}
+
+## ${l.deploy.self.title}
+
+${l.deploy.self.body} ${env.repoUrl}
 
 ## ${locale === 'zh' ? '原生协议与硬预算契约' : 'Native Protocols & Hard Budget Contract'}
 
@@ -288,10 +309,6 @@ ${l.ecosystem.items.map((item) => `- [${item.name}](${integrationDocURL(item.slu
 - Google Gemini Native: \`${env.apiOrigin}/v1beta/*\`
 - Async Video & Image: \`${env.apiOrigin}/v1/videos\` · \`${env.apiOrigin}/v1/images\`
 - ${locale === 'zh' ? '硬预算超限返回 HTTP 402（Messages）/ HTTP 429（OpenAI），均携带 `x-should-retry: false`' : 'Hard budget stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`'}
-
-## ${locale === 'zh' ? '对比概览' : 'Comparison Summary'}
-
-${locale === 'zh' ? comparisonTableZh : comparisonTableEn}
 
 ## ${l.faq?.title || 'FAQ'}
 
@@ -342,7 +359,9 @@ const pageMd = Object.assign({}, ...marketingLocales.map(pageMdFor));
 for (const [name, content] of Object.entries(pageMd)) {
   const target = path.join(paths.publicDir, name);
   mkdirSync(path.dirname(target), { recursive: true });
-  writeFileSync(target, content);
+  // The siblings are checked in, so they leave here already in the
+  // repository's Markdown style (tables padded, as the lint expects).
+  writeFileSync(target, await format(content, { parser: 'markdown' }));
 }
 
 writeFileSync(path.join(paths.publicDir, 'robots.txt'), robots);

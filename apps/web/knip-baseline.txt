@@ -160,9 +160,6 @@ types src/pages/Dashboard/overview/overview-api.ts OverviewDimensionRow
 types src/pages/Dashboard/overview/overview-api.ts OverviewGrowth
 types src/pages/Dashboard/overview/overview-api.ts OverviewTotals
 types src/pages/Dashboard/overview/overview-parts.tsx ListRow
-types src/pages/Home/components/useLandingFacts.ts LandingFacts
-types src/pages/Home/components/useLandingFacts.ts LandingFactsState
-types src/pages/Home/components/useLandingFacts.ts LandingModel
 types src/pages/Log/sessions/session-format.ts SessionState
 types src/pages/ModelOps/formatters.ts HealthTone
 types src/pages/ModelOps/pricePlans.ts DraftProblem

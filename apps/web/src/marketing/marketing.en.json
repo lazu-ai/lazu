@@ -16,185 +16,366 @@
   },
   "landing": {
     "meta": {
-      "title": "Lazu — The model account for coding agents, video, and pipelines",
-      "description": "Consolidate your model accounts into one open-source gateway — native APIs for Claude, GPT, Gemini, and DeepSeek, plus image and video models. Pay as you go."
+      "title": "Lazu — The open-source model gateway for agents, teams and multimodal",
+      "description": "An open-source model gateway: reach chat, image and video models over their native protocols, keep each session on one upstream so its cache survives, and trace every task's usage and cost call by call. Prepaid in the cloud, or self-hosted under AGPL-3.0."
     },
     "nav": {
       "models": "Models",
-      "keyInspector": "Key lookup",
-      "status": "Status",
       "faq": "FAQ",
       "docs": "Docs",
-      "changelog": "Changelog",
       "github": "GitHub",
-      "signIn": "Sign in",
       "console": "Console",
-      "getKey": "Start free",
+      "getKey": "Sign in",
       "toggleTheme": "Toggle theme",
       "changeLanguage": "Change language",
-      "menu": "Menu"
+      "menu": "Menu",
+      "compare": "Compare"
     },
     "hero": {
-      "eyebrow": "For coding agents, video, and pipelines",
-      "headline": "The model account for ",
-      "headlineEm": "coding agents, video, and pipelines.",
-      "whatBefore": "Consolidate your model accounts into ",
-      "whatBold": "one open-source gateway",
-      "whatAfter": " — native APIs for frontier models, plus image and video models.",
-      "ctaPrimary": "Sign up free",
-      "ctaSecondary": "See the console",
-      "free": "10% extra on your first top-up, up to $10"
+      "eyebrow": "THE MODEL ACCOUNT · OPEN-SOURCE GATEWAY",
+      "headline": "The open-source model gateway, ",
+      "headlineEm": "built for agents, teams and multimodal.",
+      "lede": "Reach chat, image and video models over their native protocols. Each session stays on one upstream, so cache and context survive, and every task's usage and cost can be traced call by call.",
+      "ctaPrimary": "Get an API key",
+      "ctaSecondary": "Read the docs",
+      "imageAlt": "A concrete pavilion on the coast"
     },
-    "stats": {
-      "items": [
-        {
-          "key": "models",
-          "label": "models available"
-        },
-        {
-          "key": "vendors",
-          "label": "upstream providers"
-        },
-        {
-          "key": "available",
-          "label": "healthy right now"
+    "availability": {
+      "label": "Endpoint availability, last 7 days"
+    },
+    "agents": {
+      "eyebrow": "BUILT FOR LONG-RUNNING AGENTS",
+      "title": "Two problems solved for multi-turn coding agents",
+      "note": "On by default, nothing to set up",
+      "affinity": {
+        "tag": "01 · Session pinning",
+        "note": "Keeps cache and thinking signatures",
+        "title": "One session never switches accounts midway",
+        "body": "Prompt caches and reasoning signatures belong to an upstream account. Each session goes back to the upstream that served its last successful turn, so cache is not paid for twice and reasoning does not break.",
+        "chartLabel": "Cache reads over 4 turns",
+        "chartPinned": "● Pinned to upstream A",
+        "bars": [
+          {
+            "top": "write 18K",
+            "label": "Turn 1"
+          },
+          {
+            "top": "read 78%",
+            "label": "Turn 2"
+          },
+          {
+            "top": "read 84%",
+            "label": "Turn 3"
+          },
+          {
+            "top": "read 91%",
+            "label": "Turn 4"
+          }
+        ],
+        "foot": "Switches only when the current upstream is disabled, lacks the model or is unhealthy."
+      },
+      "sessions": {
+        "tag": "02 · Agent sessions",
+        "note": "Totals outlive the logs",
+        "title": "A hundred calls in one row, stopped at the cap",
+        "body": "Requests and sub-agents from one Claude Code or Codex task are grouped automatically. Calls without a session ID roll up by key and day, and are stopped before they pass the budget.",
+        "rows": [
+          {
+            "title": "Claude Code · Refactor settlement holds",
+            "meta": "214 requests · 3 sub-agents · 2 compactions",
+            "cache": "● 81% cache read"
+          },
+          {
+            "title": "Codex · Usage page paging and export",
+            "meta": "86 requests · 1 review · /v1/responses",
+            "cache": "● 74% cache read"
+          }
+        ],
+        "stop": {
+          "title": "ci-nightly · Budget reached, blocked (402, no retry)",
+          "meta": "Only this script's key stops, before the upstream call",
+          "label": "STOP"
         }
-      ],
-      "loading": "loading"
-    },
-    "shot": {
-      "title": "Members and quota",
-      "sub": "Acme Inc · August",
-      "balanceNote": "Account balance　$760.00 spent this month",
-      "topUp": "Add funds",
-      "colMember": "Member",
-      "colUsed": "Spent",
-      "colQuota": "Quota",
-      "edit": "Change",
-      "unlimited": "No cap",
-      "capHint": "{{pct}}% used · ${{cap}} cap",
-      "navWorkspace": "Workspace",
-      "navOverview": "Overview",
-      "navModels": "Models",
-      "navKeys": "API keys",
-      "navUsage": "Usage and billing",
-      "navOrg": "Organization",
-      "navMembers": "Members and quota",
-      "navSettings": "Settings",
-      "roleAdmin": "Admin",
-      "roleMember": "Member",
-      "roleService": "Service account",
-      "demo": "demo data",
-      "catalog": "catalog",
-      "ready": "ready",
-      "available": "available",
-      "credentials": "credentials",
-      "active": "active",
-      "protected": "protected"
+      }
     },
     "features": {
-      "eyebrow": "What it solves",
-      "title": "One account, a key for every agent",
-      "lede": "Once a team runs more people and more agents, someone has to keep track of the models, keys, budgets and bill.",
+      "eyebrow": "PROTOCOL & LEDGER",
+      "title": "Unchanged requests, checkable charges",
+      "hint": "Pick a tab on the left",
       "items": [
         {
-          "title": "No more signing up with every provider",
-          "body": "Claude, GPT, Gemini and DeepSeek all live in lazu. Fund it once and the whole company can use any of them — no separate accounts, top-ups or invoices.",
-          "bullets": [
-            "New models appear in the list on release day",
-            "Prices are published; you pay for what you use"
-          ],
-          "panelTitle": "Models"
+          "title": "Four native protocols, nothing dropped silently",
+          "sub": "Messages · Responses · Completions · Gemini",
+          "tag": "01 · ZERO-REWRITE",
+          "headline": "Change two lines of config; incompatible requests get a 400 up front",
+          "body": "Prompt caching, thinking blocks and tool calls pass through as sent. A parameter the upstream cannot take returns a 400 that names it, before any upstream call.",
+          "code": "export ANTHROPIC_BASE_URL=\"{{base}}\"\nexport ANTHROPIC_AUTH_TOKEN=\"$LAZU_API_KEY\"\n\n# Unsupported parameter (never sent upstream, no charge):\n# HTTP/1.1 400 · unsupported_feature: thinking.budget_tokens",
+          "facts": [
+            {
+              "k": "Native endpoints",
+              "v": "4 protocols passed through"
+            },
+            {
+              "k": "Parameter check",
+              "v": "400 before the upstream call"
+            },
+            {
+              "k": "Presets",
+              "v": "Built into cc-connect"
+            }
+          ]
         },
         {
-          "title": "Give everyone a cap that actually stops",
-          "body": "$50 for a new hire, $30 for a script. When the cap is reached the requests stop — you do not find out from next month's invoice.",
-          "bullets": [
-            "You get a heads-up before someone hits the cap",
-            "Raise or lower it any time; it applies to the next request"
-          ],
-          "panelTitle": "Change quota",
-          "panelMeta": "Wen"
+          "title": "Every request has a Request-Id you can look up",
+          "sub": "Upstream-measured figures · open offline script",
+          "tag": "02 · AUDITABLE LEDGER",
+          "headline": "No made-up numbers: measured and estimated figures are labelled",
+          "body": "Input, cache-read and output tokens line by line. The key that made the request can read its own details, and an offline script checks a session without printing prompts.",
+          "code": "X-Lazu-Request-Id: req_lazu_01JDX4M7Q2K9\nmeasured_by:  upstream_measured\ninput / cache read / output: 2,400 / 16,000 / 1,200 tokens\n\npython3 ops/scripts/summarize-agent-session.py export.json",
+          "facts": [
+            {
+              "k": "Who can read it",
+              "v": "The key owner, any time"
+            },
+            {
+              "k": "Source",
+              "v": "Measured or estimated, stated"
+            },
+            {
+              "k": "Sessions",
+              "v": "Totals outlive the logs"
+            }
+          ]
         },
         {
-          "title": "One key per person, so a leak costs one key",
-          "body": "No shared company key. If someone's key ends up in a public repo, disable that one — everyone else keeps working.",
-          "bullets": [
-            "Each key can be limited to specific models",
-            "Revoke everything a leaver held in one action"
-          ],
-          "panelTitle": "API keys",
-          "panelMeta": "7 active"
-        },
-        {
-          "title": "A bill you can read and hand to finance",
-          "body": "Who, which model, when, how much — line by line. Group by person or model and export it as a spreadsheet.",
-          "bullets": [
-            "Every call recorded, nothing sampled",
-            "Group by team or project"
-          ],
-          "panelTitle": "Usage and billing",
-          "panelMeta": "August · by member"
-        }
-      ],
-      "quotaEditor": {
-        "thisMonth": "Cap for this month",
-        "used": "Spent so far",
-        "warn": "$9.00 left — close to the cap",
-        "unlimited": "No cap"
-      },
-      "keyStatusOk": "Active",
-      "keyStatusOff": "Disabled",
-      "modelAvailable": "Available",
-      "panelEmpty": "Loading the catalogue…",
-      "panelCount": "{{count}} total",
-      "panelUnavailable": "Catalogue unavailable right now"
-    },
-    "steps": {
-      "eyebrow": "Getting started",
-      "title": "Three steps, running in ten minutes",
-      "items": [
-        {
-          "title": "Sign up and fund",
-          "body": "Signing up creates a team account. Top up from $10; your first top-up gets 10% extra."
-        },
-        {
-          "title": "Configure your gateway",
-          "body": "Choose the models and routes you want to use in the console."
-        },
-        {
-          "title": "Create a key",
-          "body": "Paste the key into your tool and see its usage in the console."
+          "title": "Stable lane and agent lane, kept apart",
+          "sub": "No silent switch to a pricier lane · live prices public",
+          "tag": "03 · LANE BOUNDARY",
+          "headline": "One key, a lane per model, never moved to a higher price behind your back",
+          "body": "Production apps use the official stable lane. Coding agents can use the cheaper subscription-pool agent lane, which does not quietly fall back to stable-lane billing when it wobbles.",
+          "code": "claude-sonnet-5-5  ->  Agent lane (for Claude Code; no fallback to stable)\ngpt-6.2-sol        ->  Stable lane (official API, for production apps)\nseedance-2.5       ->  Video pipeline (202 hold, full refund on failure)",
+          "facts": [
+            {
+              "k": "Stable lane",
+              "v": "Official API route"
+            },
+            {
+              "k": "Agent lane",
+              "v": "Subscription pool · no fallback"
+            },
+            {
+              "k": "Live prices",
+              "v": "Public at /models"
+            }
+          ]
         }
       ]
     },
-    "faq": {
-      "eyebrow": "FAQ",
-      "title": "Before you start",
+    "media": {
+      "eyebrow": "MULTIMODAL · IMAGE & VIDEO",
+      "title": "Images and video share the same balance",
+      "body": "A hold is placed on submit. Success is charged at the actual cost; a failure with no output is refunded in full.",
+      "imageAlt": "A ferry crossing a harbour at night",
+      "steps": [
+        {
+          "label": "01 · Hold",
+          "value": "Returns 202 and holds the maximum cost"
+        },
+        {
+          "label": "02 · Track",
+          "value": "?wait=60 or a live SSE stream"
+        },
+        {
+          "label": "03 · Settle or refund",
+          "value": "● Success settles, failure costs $0"
+        }
+      ]
+    },
+    "ecosystem": {
+      "eyebrow": "WORKS WITH",
+      "title": "Change one URL and keep the tools you use",
+      "link": "Docs ›",
       "items": [
         {
-          "q": "Do I need a card?",
-          "a": "Not to sign up. You can look around and create Keys first; before making calls you top up, from $10, and your first top-up gets 10% extra (up to $10). Top-ups aren't refundable."
+          "name": "Claude Code",
+          "badge": "/v1/messages",
+          "slug": "claude-code"
         },
         {
-          "q": "What happens when a cap is reached?",
-          "a": "That person's requests are rejected with a clear “quota exhausted”, and nothing more is charged. Raise the cap and the next request goes through. Nobody else is affected."
+          "name": "Codex CLI",
+          "badge": "/v1/responses",
+          "slug": "codex"
         },
         {
-          "q": "How are model prices set?",
-          "a": "Model usage is billed at the published price for the selected stable or agent lane. The console shows the applicable lane price before you send traffic."
+          "name": "OpenCode",
+          "badge": "multi-protocol",
+          "slug": "opencode"
         },
         {
-          "q": "We already use another provider — is moving painful?",
-          "a": "You do not have to move all at once. Send a small slice of traffic through lazu, compare cost and latency, then shift more if it holds up."
+          "name": "Goose",
+          "badge": "OpenAI-compatible",
+          "slug": "goose"
+        },
+        {
+          "name": "cc-connect",
+          "badge": "built-in preset",
+          "slug": "cc-connect",
+          "highlight": true
+        },
+        {
+          "name": "Python SDK",
+          "badge": "official SDK"
+        },
+        {
+          "name": "TypeScript SDK",
+          "badge": "official SDK"
+        },
+        {
+          "name": "Cursor / Cline / cURL",
+          "badge": "/v1/models"
+        }
+      ]
+    },
+    "compare": {
+      "eyebrow": "COMPARE · 9 GATEWAYS",
+      "title": "How Lazu differs from other LLM gateways",
+      "note": "Checked against public repositories. Not a ranking.",
+      "head": [
+        "Project",
+        "Form",
+        "Built for",
+        "Budgets and stops",
+        "Usage and sessions",
+        "Licence"
+      ],
+      "rows": [
+        [
+          "Lazu · this site",
+          "Go gateway + ledger + console, one Docker stack",
+          "Teams and multi-turn agents",
+          "Hold before the call; failed video refunded in full",
+          "Session pinning; agent sessions; upstream-measured records",
+          "AGPL-3.0"
+        ],
+        [
+          "LiteLLM",
+          "Python gateway + SDK",
+          "Platform teams",
+          "Blocks past max_budget",
+          "Spend logs; some reports Enterprise",
+          "MIT; enterprise/ separate"
+        ],
+        [
+          "New API",
+          "Go gateway + console",
+          "Operators serving many users",
+          "403 when quota runs out",
+          "Audit logs and cost accounting",
+          "AGPL-3.0 with attribution"
+        ],
+        [
+          "one-api",
+          "Go gateway + console",
+          "Self-hosters wanting OpenAI format",
+          "403 when quota runs out",
+          "Quota logs",
+          "MIT with attribution; no updates since Feb 2025"
+        ],
+        [
+          "Bifrost",
+          "Go gateway + UI",
+          "Platform teams",
+          "402 budget_exceeded",
+          "Logs and Prometheus",
+          "Apache-2.0"
+        ],
+        [
+          "Portkey",
+          "TypeScript gateway",
+          "App developers",
+          "Key expiry on Enterprise",
+          "Local logs; retention by plan",
+          "MIT; no commits since May 2026"
+        ],
+        [
+          "Helicone",
+          "Observability platform + gateway",
+          "AI engineers",
+          "Rate limits per time window",
+          "Cost, latency and tokens",
+          "Apache-2.0"
+        ],
+        [
+          "Kong AI",
+          "Kong plugins",
+          "Enterprises on Kong",
+          "Blocks the request after the limit",
+          "Kong metering",
+          "Apache-2.0 core; Enterprise plugins proprietary"
+        ],
+        [
+          "OpenRouter",
+          "Hosted only",
+          "Developers who want no server",
+          "Credit limits on sub-keys",
+          "Activity page and cost endpoint",
+          "Not open source"
+        ]
+      ],
+      "chooseLabel": "How to choose:",
+      "choose": "pick Lazu when you need accounts for people and agents, session caches kept intact, and records measured by the upstream. Pick LiteLLM if you only need a Python SDK, Kong AI if you already run Kong, and Helicone if you only need logging and tracing."
+    },
+    "deploy": {
+      "cloud": {
+        "tag": "LAZU.AI · CLOUD",
+        "title": "No card to sign up. Prepaid, no monthly fee.",
+        "body": "Ready to use and charged for actual usage as it happens. Top up online with Alipay or Visa/Mastercard, and see every charge in the console.",
+        "cta": "Sign in →"
+      },
+      "self": {
+        "tag": "SELF-HOSTED · AGPL-3.0",
+        "title": "Fully open source. Self-host with Docker.",
+        "body": "The gateway, ledger, console and docs site are all open source on GitHub. Deploy on your own servers and keep requests and logs inside your network.",
+        "cta": "View on GitHub ↗",
+        "cta2": "Deployment docs ›"
+      }
+    },
+    "faq": {
+      "eyebrow": "FAQ",
+      "title": "Questions",
+      "note": "All open. One minute to read.",
+      "items": [
+        {
+          "q": "Why pin a session to one upstream?",
+          "a": "Caches and reasoning signatures belong to the upstream account. Staying on the upstream that served the last successful turn keeps cache hits; Lazu switches only when it is unhealthy."
+        },
+        {
+          "q": "How do I see what one agent task cost?",
+          "a": "The console's Agent sessions view puts a task's requests in one row, with sub-agents and compactions. The totals stay after the logs expire."
+        },
+        {
+          "q": "Stable lane or agent lane?",
+          "a": "Production apps use the official stable lane. Tools such as Claude Code and Codex can use the cheaper subscription-pool agent lane, which does not fall back to the stable lane on failure."
+        },
+        {
+          "q": "Am I charged when a video or image fails?",
+          "a": "No. The maximum cost is held on submit. Success is charged at the actual cost, and a failure with no output is refunded in full."
+        },
+        {
+          "q": "How is my data protected, and why are request logs kept?",
+          "a": "Lazu does not train models and does not sell data to third parties. Request logs are kept for 180 days so you can pull up any request by its ID and track down errors and bugs; usage metadata is kept for 90 days. If everything must stay private, self-host from the AGPL-3.0 source."
+        },
+        {
+          "q": "Can I self-host Lazu?",
+          "a": "Yes. The gateway, ledger, console and docs site are open source on GitHub under AGPL-3.0 and run with Docker Compose. If your data must never leave your network, self-host."
         }
       ]
     },
     "final": {
-      "title": "Hand out this month's quota",
-      "body": "Two minutes to sign up, 10% extra on your first top-up.",
-      "ctaPrimary": "Sign up free",
-      "ctaSecondary": "Read the docs"
+      "title": "Start using Lazu today.",
+      "ctaPrimary": "Sign in",
+      "ctaSecondary": "Read the docs",
+      "imageAlt": "A concrete pavilion reflected in water at night"
     },
     "star": {
       "short": "Star",
@@ -206,55 +387,6 @@
       "ariaDoneCount": "Starred Lazu on GitHub, {{stars}} stars",
       "hint": "Lazu is open source under AGPL-3.0. Opens a GitHub window that asks only to star.",
       "linkHint": "Lazu is open source under AGPL-3.0. Opens the repository on GitHub."
-    },
-    "ecosystem": {
-      "eyebrow": "Ecosystem & clients",
-      "title": "Works with the tools you already run",
-      "subtitle": "Native protocols with zero code rewrites and public /v1/models discovery — including a built-in preset in cc-connect.",
-      "items": [
-        {
-          "name": "cc-connect",
-          "badge": "Built-in preset",
-          "highlight": true,
-          "body": "Control local Claude Code, Codex, and OpenCode from Telegram, Slack, or Lark — pick Lazu directly from presets.",
-          "slug": "cc-connect"
-        },
-        {
-          "name": "Claude Code",
-          "badge": "Native Messages",
-          "highlight": false,
-          "body": "Preserves prompt caching and thinking blocks, stopping cleanly on HTTP 402 when a key's budget runs out.",
-          "slug": "claude-code"
-        },
-        {
-          "name": "Codex CLI",
-          "badge": "Native Responses",
-          "highlight": false,
-          "body": "Native wire_api = \"responses\" transport with full tool calling, reasoning effort, and cache affinity.",
-          "slug": "codex"
-        },
-        {
-          "name": "OpenCode",
-          "badge": "OpenAI-compatible",
-          "highlight": false,
-          "body": "Point at api.lazu.ai/v1 to switch between Claude, GPT, Gemini, and DeepSeek on one key.",
-          "slug": "opencode"
-        },
-        {
-          "name": "Goose",
-          "badge": "Custom JSON",
-          "highlight": false,
-          "body": "Drop in the provider-maintained custom JSON definition with automatic /v1/models discovery.",
-          "slug": "goose"
-        },
-        {
-          "name": "More clients & SDKs",
-          "badge": "Public /v1/models",
-          "highlight": false,
-          "body": "Cursor, Cline, Cherry Studio, Chatbox, and any OpenAI-compatible SDK work out of the box.",
-          "slug": "overview"
-        }
-      ]
     }
   },
   "about": {
@@ -401,26 +533,30 @@
     ]
   },
   "footer": {
-    "blurb": "An OpenAI-compatible AI gateway. One key for every model, a quota per person, and a bill you can read.",
+    "blurb": "The open-source model gateway. One key for leading chat, image and video models, with costs recorded per session.",
     "product": "Product",
+    "guides": "Guides",
     "developers": "Developers",
-    "company": "Company",
-    "legal": "Legal",
-    "popularModels": "Popular models",
     "compare": "Compare",
-    "models": "Model catalog",
+    "company": "About and legal",
+    "models": "Models and live prices",
+    "changelog": "Changelog",
     "faq": "FAQ",
-    "start": "Sign up free",
-    "allModels": "All models",
+    "ccConnect": "cc-connect preset",
+    "mediaApi": "Video and image API",
     "docs": "Docs",
     "apiReference": "API reference",
-    "changelog": "Changelog",
-    "compareWith": "Lazu vs {{name}}",
+    "billing": "Billing and reconciliation",
+    "github": "GitHub ↗",
+    "compareWith": "vs {{name}}",
     "allComparisons": "All comparisons",
-    "about": "About",
-    "community": "Telegram community",
+    "about": "About Lazu",
+    "community": "Telegram group ↗",
     "terms": "Terms of Service",
     "privacy": "Privacy Policy",
-    "legalLine": "© 2025–2026 DUBRIO LLC · Delaware, USA · Lazu is operated by DUBRIO LLC"
+    "legalLine": "© 2026 Lazu · Operated by DUBRIO LLC",
+    "license": "AGPL-3.0 Open Source",
+    "popularModels": "Popular models",
+    "allModels": "All models"
   }
 }
