@@ -100,9 +100,6 @@ function loadAudioBuffer(ctx: AudioContext, url: string): Promise<AudioBuffer> {
 
 function shouldSkipAutoVideo(): boolean {
   if (typeof window === 'undefined') return true;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    return true;
-  }
   const nav = navigator as NavigatorWithConnection;
   return Boolean(nav.connection?.saveData);
 }

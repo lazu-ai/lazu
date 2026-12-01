@@ -813,12 +813,6 @@ body[theme-mode='dark'] .brand-logo.lazu-logo--dark {
   outline-offset: 2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .lazu-home__video {
-    display: none;
-  }
-}
-
 .lazu-home__hero,
 .lazu-home__media,
 .lazu-home__final {
