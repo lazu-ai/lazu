@@ -1705,28 +1705,13 @@ a.lazu-home__tool:hover .lazu-home__tool-name {
   border-color: rgb(248 248 246 / 26%);
 }
 
-/* The bundled Geist registers itself as "Geist Variable", while the sans
-   token names "Geist"; the home page and its chrome name the bundled face
-   first so the Latin text is set in Geist as designed. */
-.lazu-home,
-.lazu-home :is(h1, h2, h3),
-body:has(.lazu-home)
-  :is(
-    .lazu-public-header,
-    .lazu-public-header .lazu-landing__btn,
-    .lazu-public-header .lazu-star,
-    .lazu-public-footer
-  ) {
-  font-family: 'Geist Variable', var(--lazu-font-sans);
-}
-
-/* The global selection colours follow the theme, so in the light theme
-   they paint dark ink on a pale wash over this black page. Here selected
-   text is always ink on paper, the same pair as the primary button. */
+/* The global selection colours follow the visitor's theme, so in light theme
+   they paint light-mode wash over this always-black page. Lock darkroom S1
+   Warm Graphite Wash here (matches dark --lazu-selection-bg/fg in colors.css). */
 .lazu-home ::selection,
 body:has(.lazu-home) :is(.lazu-public-header, .lazu-public-footer) ::selection {
-  background: #f8f8f6;
-  color: #0b0b0a;
+  background: rgb(232 226 214 / 22%);
+  color: #ffffff;
 }
 
 /* ---- The chrome around the home page ----

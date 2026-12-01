@@ -41,7 +41,7 @@
 | Lazu · 本站 | Go 閘道 + 帳本 + 控制台，一套 Docker | 團隊與多輪 Agent | 呼叫前預留攔截；影片失敗全退 | 固定上游；工作階段歸組；上游實報明細 | AGPL-3.0                      |
 | LiteLLM     | Python 閘道 + SDK                    | 平台團隊         | 超過 max_budget 攔截         | 花費日誌；部分屬企業版               | MIT / enterprise              |
 | New API     | Go 閘道 + 控制台                     | 多使用者營運     | 403 額度不足                 | 稽核日誌與核算                       | AGPL-3.0 附署名               |
-| one-api     | Go 閘道 + 控制台                     | OpenAI 自架      | 403 額度不足                 | 額度明細                             | MIT 附署名；2025-02 後無更新  |
+| One API     | Go 閘道 + 控制台                     | OpenAI 自架      | 403 額度不足                 | 額度明細                             | MIT 附署名；2025-02 後無更新  |
 | Bifrost     | Go 閘道 + 介面                       | 平台團隊         | 402 budget_exceeded          | 日誌與 Prometheus                    | Apache-2.0                    |
 | Portkey     | TypeScript 閘道                      | 應用程式開發者   | 企業版 Key 過期              | 本機日誌；依方案保留                 | MIT；2026-05 後無提交         |
 | Helicone    | 觀測平台 + 閘道                      | AI 工程師        | 依時間窗限流                 | 費用、延遲與 token                   | Apache-2.0                    |
