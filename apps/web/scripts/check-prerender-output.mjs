@@ -49,6 +49,11 @@ for (const route of allPublicRoutes()) {
   if (!routeHtml.includes('property="og:locale:alternate"')) {
     fail(`${route.path} is missing og:locale:alternate tags`);
   }
+  if (/\/src\/assets\//.test(routeHtml)) {
+    fail(
+      `${route.path} contains an unrewritten /src/assets/ dev URL in prerendered HTML`,
+    );
+  }
   if (route.barePath === '/') {
     for (const needle of [
       '"@type":"SoftwareApplication"',
