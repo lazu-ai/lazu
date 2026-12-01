@@ -8,10 +8,10 @@
  */
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import ferry1200Avif from '../../assets/auth/harbor-ferry-1200.avif';
-import ferry1200Webp from '../../assets/auth/harbor-ferry-1200.webp';
-import ferry1800Avif from '../../assets/auth/harbor-ferry-1800.avif';
-import ferry1800Webp from '../../assets/auth/harbor-ferry-1800.webp';
+import gallery1200Avif from '../../assets/auth/concrete-gallery-1200.avif';
+import gallery1200Webp from '../../assets/auth/concrete-gallery-1200.webp';
+import gallery1800Avif from '../../assets/auth/concrete-gallery-1800.avif';
+import gallery1800Webp from '../../assets/auth/concrete-gallery-1800.webp';
 import BrandLogo from '../../brand/BrandLogo';
 import { useActualTheme } from '../../context/Theme';
 import type { ReactNode } from 'react';
@@ -33,19 +33,19 @@ function AuthPhoto() {
       <picture>
         <source
           sizes='65vw'
-          srcSet={`${ferry1200Avif} 1200w, ${ferry1800Avif} 1800w`}
+          srcSet={`${gallery1200Avif} 1200w, ${gallery1800Avif} 1448w`}
           type='image/avif'
         />
         <source
           sizes='65vw'
-          srcSet={`${ferry1200Webp} 1200w, ${ferry1800Webp} 1800w`}
+          srcSet={`${gallery1200Webp} 1200w, ${gallery1800Webp} 1448w`}
           type='image/webp'
         />
         <img
           alt=''
           className='auth-split__img'
           decoding='async'
-          src={ferry1800Webp}
+          src={gallery1800Webp}
         />
       </picture>
       <p className='auth-split__sign'>

@@ -175,7 +175,9 @@
       "eyebrow": "MULTIMODAL · IMAGE & VIDEO",
       "title": "Images and video share the same balance",
       "body": "A hold is placed on submit. Success is charged at the actual cost; a failure with no output is refunded in full.",
-      "imageAlt": "A ferry crossing a harbour at night",
+      "imageAlt": "A lit train gliding across a misty sea viaduct at night",
+      "soundOff": "Ambient sound",
+      "soundOn": "Sound on",
       "steps": [
         {
           "label": "01 · Hold",

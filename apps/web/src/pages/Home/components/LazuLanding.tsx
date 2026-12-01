@@ -12,18 +12,25 @@ For commercial licensing, please contact support@quantumnous.com
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import ferry1200Avif from '../../../assets/auth/harbor-ferry-1200.avif';
-import ferry1200Webp from '../../../assets/auth/harbor-ferry-1200.webp';
-import ferry1800Avif from '../../../assets/auth/harbor-ferry-1800.avif';
-import ferry1800Webp from '../../../assets/auth/harbor-ferry-1800.webp';
+import { AmbientBackdrop } from './AmbientBackdrop';
 import coastal1200Avif from '../../../assets/home/coastal-pavilion-1200.avif';
 import coastal1200Webp from '../../../assets/home/coastal-pavilion-1200.webp';
 import coastal1800Avif from '../../../assets/home/coastal-pavilion-1800.avif';
 import coastal1800Webp from '../../../assets/home/coastal-pavilion-1800.webp';
+import viaduct1200Avif from '../../../assets/home/mist-bay-viaduct-1200.avif';
+import viaduct1200Webp from '../../../assets/home/mist-bay-viaduct-1200.webp';
+import viaduct1800Avif from '../../../assets/home/mist-bay-viaduct-1800.avif';
+import viaduct1800Webp from '../../../assets/home/mist-bay-viaduct-1800.webp';
+import viaductAudio from '../../../assets/home/mist-bay-viaduct-ambient.m4a';
+import viaductMp4 from '../../../assets/home/mist-bay-viaduct-loop.mp4';
+import viaductWebm from '../../../assets/home/mist-bay-viaduct-loop.webm';
 import mirror1200Avif from '../../../assets/home/pavilion-mirror-1200.avif';
 import mirror1200Webp from '../../../assets/home/pavilion-mirror-1200.webp';
 import mirror1800Avif from '../../../assets/home/pavilion-mirror-1800.avif';
 import mirror1800Webp from '../../../assets/home/pavilion-mirror-1800.webp';
+import mirrorAudio from '../../../assets/home/pavilion-mirror-ambient.m4a';
+import mirrorMp4 from '../../../assets/home/pavilion-mirror-loop.mp4';
+import mirrorWebm from '../../../assets/home/pavilion-mirror-loop.webm';
 import { useStatus } from '../../../context/Status';
 import { useActualTheme } from '../../../context/Theme';
 import { getDocsHomeURL, getDocsPageURL } from '../../../helpers/brandUrls';
@@ -82,13 +89,13 @@ const PHOTOS = {
     [coastal1200Avif, coastal1800Avif],
     [coastal1200Webp, coastal1800Webp],
   ),
-  ferry: photoSet(
-    [ferry1200Avif, ferry1800Avif],
-    [ferry1200Webp, ferry1800Webp],
-  ),
   mirror: photoSet(
     [mirror1200Avif, mirror1800Avif],
     [mirror1200Webp, mirror1800Webp],
+  ),
+  viaduct: photoSet(
+    [viaduct1200Avif, viaduct1800Avif],
+    [viaduct1200Webp, viaduct1800Webp],
   ),
 };
 
@@ -470,7 +477,15 @@ const LazuLanding = () => {
 
       {/* ---- Images and video ---- */}
       <section className='lazu-home__media'>
-        <Photo alt={t('landing.media.imageAlt')} photo={PHOTOS.ferry} />
+        <AmbientBackdrop
+          alt={t('landing.media.imageAlt')}
+          audioSrc={viaductAudio}
+          labelOff={t('landing.media.soundOff')}
+          labelOn={t('landing.media.soundOn')}
+          photo={PHOTOS.viaduct}
+          videoMp4={viaductMp4}
+          videoWebm={viaductWebm}
+        />
         <div className='lazu-home__media-shade' />
         <div className='lazu-home__media-copy'>
           <div className='lazu-home__wrap lazu-home__media-row'>
@@ -693,7 +708,16 @@ const LazuLanding = () => {
 
       {/* ---- Final ---- */}
       <section className='lazu-home__final' id='start'>
-        <Photo alt={t('landing.final.imageAlt')} photo={PHOTOS.mirror} />
+        <AmbientBackdrop
+          alt={t('landing.final.imageAlt')}
+          audioSrc={mirrorAudio}
+          labelOff={t('landing.media.soundOff')}
+          labelOn={t('landing.media.soundOn')}
+          liveLayer='droplets'
+          photo={PHOTOS.mirror}
+          videoMp4={mirrorMp4}
+          videoWebm={mirrorWebm}
+        />
         <div className='lazu-home__final-shade' />
         <div className='lazu-home__final-copy'>
           <div className='lazu-home__wrap lazu-home__final-stack'>
