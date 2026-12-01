@@ -887,6 +887,12 @@ body.lazu-site {
   position: relative;
 }
 
+.lazu-code::selection,
+.lazu-code ::selection {
+  background: rgb(232 226 214 / 22%);
+  color: #ffffff;
+}
+
 .lazu-code__bar {
   align-items: center;
   border-bottom: 1px solid rgb(255 255 255 / 8%);

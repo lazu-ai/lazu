@@ -785,6 +785,15 @@ a[data-lazu-models]::after {
     0 18px 40px -28px rgb(20 22 28 / 55%);
 }
 
+/* Always-dark code blocks keep darkroom S1 selection even in light theme. */
+.vocs_CodeBlock::selection,
+.vocs_CodeBlock ::selection,
+.vocs_CodeGroup::selection,
+.vocs_CodeGroup ::selection {
+  background: rgb(232 226 214 / 22%);
+  color: #ffffff;
+}
+
 .vocs_CodeBlock::before {
   content: attr(data-language);
   display: flex;

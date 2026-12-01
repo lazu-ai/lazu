@@ -27,7 +27,9 @@ type AmbientBackdropProps = {
   labelOn?: string;
   photo: ResponsivePhoto;
   videoMp4: string;
+  videoMp4Hd?: string;
   videoWebm: string;
+  videoWebmHd?: string;
 };
 
 type ActivePlayer = {
@@ -101,6 +103,14 @@ function shouldSkipAutoVideo(): boolean {
   if (typeof window === 'undefined') return true;
   const nav = navigator as NavigatorWithConnection;
   return Boolean(nav.connection?.saveData);
+}
+
+function shouldUseHdVideo(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function')
+    return false;
+  return window.matchMedia(
+    '(min-width: 1024px) and (min-resolution: 1.5dppx), (min-width: 1440px)',
+  ).matches;
 }
 
 /* Dual-voice equal-power Web Audio looper. Skipping the cyclic 0.35s lead-in
@@ -194,7 +204,9 @@ export function AmbientBackdrop({
   labelOn,
   photo,
   videoMp4,
+  videoMp4Hd,
   videoWebm,
+  videoWebmHd,
 }: AmbientBackdropProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -202,6 +214,7 @@ export function AmbientBackdrop({
   const requestSeqRef = useRef(0);
 
   const [loadVideo, setLoadVideo] = useState(false);
+  const [useHdVideo, setUseHdVideo] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
   const [inView, setInView] = useState(false);
   const [playingAudio, setPlayingAudio] = useState(false);
@@ -216,11 +229,13 @@ export function AmbientBackdrop({
     let deferTimer: number | undefined;
     const triggerLoad = () => {
       if (!deferVideo) {
+        setUseHdVideo(shouldUseHdVideo());
         setLoadVideo(true);
         return;
       }
       if (deferTimer !== undefined) return;
       deferTimer = window.setTimeout(() => {
+        setUseHdVideo(shouldUseHdVideo());
         setLoadVideo(true);
       }, 280);
     };
@@ -393,8 +408,14 @@ export function AmbientBackdrop({
           ref={videoRef}
           tabIndex={-1}
         >
-          <source src={videoWebm} type='video/webm' />
-          <source src={videoMp4} type='video/mp4' />
+          <source
+            src={useHdVideo && videoWebmHd ? videoWebmHd : videoWebm}
+            type='video/webm'
+          />
+          <source
+            src={useHdVideo && videoMp4Hd ? videoMp4Hd : videoMp4}
+            type='video/mp4'
+          />
         </video>
       ) : null}
 

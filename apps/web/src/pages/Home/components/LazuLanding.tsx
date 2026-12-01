@@ -19,6 +19,8 @@ import coastal1800Avif from '../../../assets/home/coastal-pavilion-1800.avif';
 import coastal1800Webp from '../../../assets/home/coastal-pavilion-1800.webp';
 import coastal2560Avif from '../../../assets/home/coastal-pavilion-2560.avif';
 import coastal2560Webp from '../../../assets/home/coastal-pavilion-2560.webp';
+import coastalMp4Hd from '../../../assets/home/coastal-pavilion-loop-2560.mp4';
+import coastalWebmHd from '../../../assets/home/coastal-pavilion-loop-2560.webm';
 import coastalMp4 from '../../../assets/home/coastal-pavilion-loop.mp4';
 import coastalWebm from '../../../assets/home/coastal-pavilion-loop.webm';
 import viaduct1200Avif from '../../../assets/home/mist-bay-viaduct-1200.avif';
@@ -207,7 +209,9 @@ const LazuLanding = () => {
           eager
           photo={PHOTOS.coastal}
           videoMp4={coastalMp4}
+          videoMp4Hd={coastalMp4Hd}
           videoWebm={coastalWebm}
+          videoWebmHd={coastalWebmHd}
         />
         <div className='lazu-home__hero-shade' />
         <div className='lazu-home__hero-copy'>
