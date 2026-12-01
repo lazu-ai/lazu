@@ -28,7 +28,6 @@ import mirror1200Avif from '../../../assets/home/pavilion-mirror-1200.avif';
 import mirror1200Webp from '../../../assets/home/pavilion-mirror-1200.webp';
 import mirror1800Avif from '../../../assets/home/pavilion-mirror-1800.avif';
 import mirror1800Webp from '../../../assets/home/pavilion-mirror-1800.webp';
-import mirrorAudio from '../../../assets/home/pavilion-mirror-ambient.m4a';
 import mirrorMp4 from '../../../assets/home/pavilion-mirror-loop.mp4';
 import mirrorWebm from '../../../assets/home/pavilion-mirror-loop.webm';
 import { useStatus } from '../../../context/Status';
@@ -710,10 +709,6 @@ const LazuLanding = () => {
       <section className='lazu-home__final' id='start'>
         <AmbientBackdrop
           alt={t('landing.final.imageAlt')}
-          audioSrc={mirrorAudio}
-          labelOff={t('landing.media.soundOff')}
-          labelOn={t('landing.media.soundOn')}
-          liveLayer='droplets'
           photo={PHOTOS.mirror}
           videoMp4={mirrorMp4}
           videoWebm={mirrorWebm}

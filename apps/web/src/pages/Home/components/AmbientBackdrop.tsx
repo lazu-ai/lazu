@@ -18,14 +18,11 @@ type ResponsivePhoto = {
   webp: string;
 };
 
-type LiveLayer = 'droplets' | 'none';
-
 type AmbientBackdropProps = {
   alt: string;
   audioSrc?: string;
-  labelOff: string;
-  labelOn: string;
-  liveLayer?: LiveLayer;
+  labelOff?: string;
+  labelOn?: string;
   photo: ResponsivePhoto;
   videoMp4: string;
   videoWebm: string;
@@ -105,12 +102,10 @@ function shouldSkipAutoVideo(): boolean {
 }
 
 /* Dual-voice equal-power Web Audio looper. Skipping the cyclic 0.35s lead-in
-   and run-out avoids AAC encoder priming silence at the loop seam, while the
-   optional live droplet layer keeps quiet water scenes non-periodic. */
+   and run-out avoids AAC encoder priming silence at the loop seam. */
 function startGaplessAmbient(
   ctx: AudioContext,
   buffer: AudioBuffer,
-  liveLayer: LiveLayer,
   onEnded?: () => void,
 ) {
   const usableDur = Math.max(4, buffer.duration - AUDIO_TRIM_S * 2);
@@ -164,39 +159,6 @@ function startGaplessAmbient(
 
   scheduleVoice(ctx.currentTime + 0.03, true);
 
-  if (liveLayer === 'droplets') {
-    const triggerDroplet = () => {
-      if (stopped) return;
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const baseHz = 950 + Math.random() * 1100;
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(baseHz, now);
-      osc.frequency.exponentialRampToValueAtTime(
-        baseHz * (1.6 + Math.random() * 0.5),
-        now + 0.075,
-      );
-      const peak = 0.016 + Math.random() * 0.02;
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(peak, now + 0.003);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
-      osc.connect(gain);
-      if (typeof ctx.createStereoPanner === 'function') {
-        const pan = ctx.createStereoPanner();
-        pan.pan.value = (Math.random() - 0.5) * 1.3;
-        gain.connect(pan);
-        pan.connect(master);
-      } else {
-        gain.connect(master);
-      }
-      osc.start(now);
-      osc.stop(now + 0.1);
-      scheduleTimer(triggerDroplet, 2400 + Math.random() * 5200);
-    };
-    scheduleTimer(triggerDroplet, 1900);
-  }
-
   return () => {
     if (stopped) return;
     stopped = true;
@@ -226,7 +188,6 @@ export function AmbientBackdrop({
   audioSrc,
   labelOff,
   labelOn,
-  liveLayer = 'none',
   photo,
   videoMp4,
   videoWebm,
@@ -345,7 +306,7 @@ export function AmbientBackdrop({
     void loadAudioBuffer(ctx, audioSrc)
       .then((buffer) => {
         if (requestSeqRef.current !== seq) return;
-        const stop = startGaplessAmbient(ctx, buffer, liveLayer, () => {
+        const stop = startGaplessAmbient(ctx, buffer, () => {
           setPlayingAudio(false);
         });
         activePlayer = { id, stop };
@@ -414,7 +375,7 @@ export function AmbientBackdrop({
         </video>
       ) : null}
 
-      {audioSrc ? (
+      {audioSrc && labelOff && labelOn ? (
         <button
           aria-busy={loadingAudio || undefined}
           aria-label={playingAudio ? labelOn : labelOff}
