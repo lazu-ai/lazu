@@ -14,6 +14,51 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#ffffff" />
+    <style>
+      html,
+      body {
+        background-color: #f7f7f7;
+      }
+      html.dark,
+      html.dark body {
+        background-color: #0a0a0b;
+      }
+    </style>
+    <script>
+      (() => {
+        try {
+          const stored =
+            localStorage.getItem('lazu.theme') ||
+            localStorage.getItem('theme-mode') ||
+            'auto';
+          const systemDark =
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          const actualTheme =
+            stored === 'auto' ? (systemDark ? 'dark' : 'light') : stored;
+          document.documentElement.classList.toggle(
+            'dark',
+            actualTheme === 'dark',
+          );
+          const themeColor = document.querySelector('meta[name="theme-color"]');
+          if (themeColor) {
+            themeColor.setAttribute(
+              'content',
+              actualTheme === 'dark' ? '#0a0a0b' : '#ffffff',
+            );
+          }
+          const favicon = document.getElementById('app-favicon');
+          if (favicon) {
+            favicon.setAttribute(
+              'href',
+              actualTheme === 'dark'
+                ? '/favicon-paper.svg'
+                : '/favicon-graphite.svg',
+            );
+          }
+        } catch (_) {}
+      })();
+    </script>
 
     <!-- Primary Meta Tags -->
     <!-- The build replaces this block per page (scripts/generate-static-pages.mjs):
@@ -32,40 +77,10 @@
     <script>
       (() => {
         try {
-          const stored =
-            localStorage.getItem('lazu.theme') ||
-            localStorage.getItem('theme-mode') ||
-            'auto';
-          const systemDark =
-            window.matchMedia &&
-            window.matchMedia('(prefers-color-scheme: dark)').matches;
-          const actualTheme =
-            stored === 'auto' ? (systemDark ? 'dark' : 'light') : stored;
+          const actualTheme = document.documentElement.classList.contains('dark')
+            ? 'dark'
+            : 'light';
           document.body.setAttribute('theme-mode', actualTheme);
-          document.documentElement.classList.toggle(
-            'dark',
-            actualTheme === 'dark',
-          );
-          const themeColor = document.querySelector('meta[name="theme-color"]');
-          if (themeColor) {
-            themeColor.setAttribute(
-              'content',
-              actualTheme === 'dark' ? '#0f0f11' : '#ffffff',
-            );
-          }
-          const favicon = document.getElementById('app-favicon');
-          if (favicon) {
-            favicon.setAttribute(
-              'href',
-              actualTheme === 'dark'
-                ? '/favicon-paper.svg'
-                : '/favicon-graphite.svg',
-            );
-          }
-          // Deliberately NOT touching document.title here: the SSG bakes a
-          // per-route title and this ran on every load, so JS-rendering
-          // crawlers saw "Lazu" on every page. Console routes set their own
-          // titles after mount.
         } catch (_) {
           document.body.setAttribute('theme-mode', 'light');
         }

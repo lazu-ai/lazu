@@ -13,7 +13,6 @@ The repository is distributed under the GNU Affero General Public License
 version 3 or later; see LICENSE. Keep any additional copyright, license, or
 attribution notices that appear in individual source files.
 
-new-api's AGPL-3.0 section 7 additional terms ask that modified versions keep
-the notice "Frontend design and development by New API contributors." and a
-visible link to https://github.com/QuantumNous/new-api in the user interface.
-Lazu shows both in the console's Help menu and the public site footer.
+Lazu was originally forked from New API and acknowledges its upstream
+open-source contributors in the console's Help menu with a link to
+https://github.com/QuantumNous/new-api.

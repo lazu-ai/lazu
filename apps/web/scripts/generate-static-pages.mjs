@@ -441,10 +441,16 @@ const renderHydrationGuard = () => `<script>
         const actualTheme =
           storedTheme === 'auto' ? (systemDark ? 'dark' : 'light') : storedTheme;
 
+        const isDarkroomHome =
+          prerenderPath === '/' ||
+          prerenderPath === '/zh' ||
+          prerenderPath === '/zh-TW' ||
+          prerenderPath === '/ja';
+
         if (
           currentPath === prerenderPath &&
           language === prerenderLanguage &&
-          actualTheme === 'light'
+          (isDarkroomHome || actualTheme === 'light')
         ) {
           root.dataset.hydrate = 'true';
           return;
@@ -464,7 +470,9 @@ const renderHydrationGuard = () => `<script>
         }
 
         if (currentPath === prerenderPath) {
-          root.style.visibility = 'hidden';
+          // Keep the prerendered layout visible while translations / theme
+          // hydrate instead of blanking the viewport to an empty screen.
+          return;
         } else {
           // SPA fallback HTML is not a snapshot of this destination.
           root.replaceChildren();
@@ -475,10 +483,21 @@ const renderHydrationGuard = () => `<script>
       })();
     </script>`;
 
+const heroImagePreloadFor = (prerenderedBody) => {
+  const match = prerenderedBody.match(
+    /<source[^>]+srcSet="([^"]+)"[^>]+type="image\/avif"|<source[^>]+type="image\/avif"[^>]+srcSet="([^"]+)"/i,
+  );
+  const srcSet = match?.[1] || match?.[2];
+  if (!srcSet) return '';
+  return `<link rel="preload" as="image" type="image/avif" imagesrcset="${htmlEscape(srcSet)}" imagesizes="100vw" fetchpriority="high" />`;
+};
+
 const inject = async (route, renderMarketingRoute) => {
   const prerenderedBody = rewritePrerenderAssets(
     await renderMarketingRoute(route.path, route.locale),
   );
+  const heroPreload =
+    route.barePath === '/' ? heroImagePreloadFor(prerenderedBody) : '';
   const prerenderedRoot = `<div id="root" data-prerender-route="${htmlEscape(route.path)}" data-prerender-language="${htmlEscape(route.locale)}" data-prerender-theme="light">${prerenderedBody}</div>\n    ${renderHydrationGuard()}`;
 
   return baseHtml
@@ -486,7 +505,7 @@ const inject = async (route, renderMarketingRoute) => {
     .replace(
       /<!-- Primary Meta Tags -->[\s\S]*?<!-- SSG Head Anchor -->/,
       () =>
-        `${renderHead(route)}\n    ${marketingPageTags(route.path)}\n\n    <!-- SSG Head Anchor -->`,
+        `${renderHead(route)}\n    ${marketingPageTags(route.path)}${heroPreload ? `\n    ${heroPreload}` : ''}\n\n    <!-- SSG Head Anchor -->`,
     )
     .replace(
       '<div id="root"></div>',
