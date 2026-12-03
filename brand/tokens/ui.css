@@ -12,10 +12,9 @@
   --lazu-font-mono:
     "Geist Mono Variable", "Geist Mono", ui-monospace, "SFMono-Regular", Menlo,
     Consolas, monospace; /* @kind font */
-  /* Wordmark / Seal status voice only — never used for body or public sans H1. */
-  --lazu-font-display:
-    "Instrument Serif", "Iowan Old Style", "Songti SC", "Noto Serif SC",
-    Georgia, serif; /* @kind font */
+  /* 100% zero-serif UI (LOCKED 2026-12-03): display headings and status marks
+     use Geist Variable at weight 600 with tight tracking. */
+  --lazu-font-display: var(--lazu-font-sans); /* @kind font */
 
   /* Yunmu 2026-08: controls 12 / cards 18 / overlays 20 — the console reads
      as soft paper sheets, not squared panels. */

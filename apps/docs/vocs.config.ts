@@ -263,7 +263,7 @@ export default defineConfig({
   sidebar: createSidebars(),
   socials: [],
   theme: {
-    accentColor: { light: "#20201d", dark: "#f8f8f6" },
+    accentColor: { light: "#111111", dark: "#EDEDED" },
     colorScheme: "system",
     variables: {
       color: colorTokens,

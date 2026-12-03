@@ -35,7 +35,7 @@
   6. **全站沉稳无衬线与同源等宽（A2 · `Geist` + `Geist Mono` + 0 KB 原生 CJK，2026-12-01 锁定）**：
      - **无衬线主力 (`--lazu-font-sans`)**：全站标题、正文、KPI 与金额统一使用本地自托管可变字体 **`Geist`**（`@fontsource-variable/geist` 注册为 `"Geist Variable"`；展示标题字重 `600`、拉丁字距 `-0.04em`，严禁 `800/900` 超粗体），东亚文字回退至 `0 KB` 系统原生黑体（`PingFang SC/TC`、`Hiragino Sans`、`Microsoft YaHei/JhengHei`、`Yu Gothic UI`；韩语 `Pretendard` 仅在启用 `/ko/` 路由时按需引入）。完整 `:lang()` 字栈定义于 `brand/tokens/ui.css`。
      - **同源等宽 (`--lazu-font-mono`)**：代码、接口路径、模型 ID、价格、眉题与数字列统一使用本地自托管可变字体 **`Geist Mono`**（`@fontsource-variable/geist-mono` 注册为 `"Geist Mono Variable"`，与 `Geist` 同字高且支持连续字重，杜绝伪加粗），配 `tabular-nums`。
-     - **衬线保留 (`--lazu-font-display`)**：`Instrument Serif` 仅用于 **Seal 字标 `Lazu`**、社交分享图与整页状态标记（不小于 `20px`）。
+     - **100% 全无衬线 UI（`--lazu-font-display` 映射至 `--lazu-font-sans`，2026-12-03 锁定）**：全站彻底退役 `Instrument Serif` 衬线体；展示标题、大数字与整页状态标记统一使用 `Geist 600`（紧凑字距 `-0.03em ~ -0.04em`）+ 0 KB 原生中文。品牌词标 `Lazu` 仅以矢量轮廓存在于 K2 Logo SVG 中。
      - **加载与渲染边界**：全部 Webfont 必须 **100% 本地自托管 OFL 1.1 `woff2`**（严禁外链 Google Fonts CDN，保证国内访问与离线 Docker 自建）；深色暗房统一开启 `-webkit-font-smoothing: antialiased`；邮件客户端保持系统安全字栈。
   7. **控制台大尺度留白与全局顶栏**：主内容居中 `max-width: 1080px–1120px`（宽屏左右留白 `44px–64px`）；顶栏 `52px` 超轻全局生态导航；左侧栏 `208px–212px` `#F7F7F7`（深色 `#0A0A0B`）；表头 11.5px、字距 `.04em`、字重 500、`--lazu-text-muted`。
   8. **首期不变范围**：`API Keys`（`/console/token`）、`钱包`（`/console/wallet`）、`模型健康`（`/console/health`）在第一阶段保持既有锁定布局不变，仅随全局 token 同步 P1 纯净中性白盒与深炭暗房底色、告警与圆角。
@@ -156,18 +156,21 @@ Every page (public web, auth, console, docs) follows six phone and touch rules e
 
 ---
 
-## 5. Logo system · Seal
+## 5. Logo system · K2 Matrix & IC3 Icons (LOCKED 2026-12-03)
 
-- **Mark (`C · 印章 / Seal`):** 64×64 grid circle `(32, 32, r=32)` containing geometric `L` from `(18, 17)` (stem 10×30, foot 10 high to `x=46`) and dot `(41, 23, r=5)`. Never stretch, rotate, outline, add gradients/shadows, or alter dot position.
-- **Wordmark (`W1 · Instrument Serif`):** Title-case `Lazu` in Instrument Serif Regular with `L–a` kerned `-30/1000 em`, sourced solely from path-outlined SVGs in `brand/assets/logo/current/lazu-wordmark-*.svg` (never typeset with Geist or live webfont fallback). Minimum cap height `17px` (use Icon-only below that).
-- **Theme pairing:**
-  - Light background → **Graphite** (`#20201d` container, `#f8f8f6` mark, `#20201d` wordmark).
-  - Dark background → **Paper** (`#f8f8f6` container with 3/1024 subtle edge, `#20201d` mark, `#f8f8f6` wordmark).
-  - Status dot override (danger / warning / success) is allowed ONLY on PWA badges, OS notifications and status pages — never in website, console or docs chrome.
-  - Monochrome `lazu-icon-flat-*` is for print/emboss/monochrome third-party placements only.
-- **Approved lockups & floors:** Icon (≥ 16px), Primary (≥ 28px; header 32px, sidebar 30px, footer 28px), Stacked (square / OG 1200×630), Wordmark (only when Icon is already visible nearby). Clear space ≥ dot diameter (`10/64` of container). Apple Touch Icon uses full-bleed opaque 180×180 Graphite square.
+- **Mark (`K2 · 7-Block Architectural Matrix`):** 64×64 grid with sharp 90° corners (`rx=0`), `13×13` squares, `4px` gutters, origin `(8.5, 8.5)`: 5 primary blocks forming the structural `L` at `(8.5,8.5), (8.5,25.5), (8.5,42.5), (25.5,42.5), (42.5,42.5)`, 1 inner-corner echo block at `(25.5,25.5)`, and 1 top-right signal block at `(42.5,8.5)`. Never stretch, round corners, rotate, recolor with chromatic hues, or add shadows/gradients.
+- **Wordmark (`K2 · Bricolage Grotesque 600 opsz=42`):** Title-case `Lazu` instantiated from `Bricolage Grotesque` Variable (`opsz=42, wdth=100, wght=600`, OFL 1.1) with optical pair kerning `L–a: -32`, `a–z: -18`, `z–u: -14`, sourced solely from frozen path-outlined SVGs in `brand/assets/logo/current/lazu-wordmark-*.svg`. Minimum cap height `16px` (use Icon-only below that).
+- **Sub-brand & space lockups (`Scheme B · Architectural Slash`):** Main site, console, models, blog, auth, and emails use pure `[K2] Lazu`; Docs uses `[K2] Lazu / Docs` (`lazu-docs-{graphite,paper}.svg`) with a muted diagonal hairline slash and `Geist 500` space label.
+- **Theme pairing (P1 Pure Neutral):**
+  - **On light (`graphite`):** Primary `L` `#111111`, signal `#3D3D3D`, echo `#B2B2B2`, wordmark `#111111`.
+  - **On dark (`paper`):** Primary `L` `#EDEDED` (`#FFFFFF` over photography), signal `#C2C2C7`, echo `#505056` (`#58585E` over photography), wordmark `#EDEDED`.
+  - Monochrome `lazu-icon-flat-*` uses single-ink opacity tiers (`1.0 / 0.72 / 0.28`) for print, embossing, and stamping only.
+- **IC3 Favicon & App Icons:**
+  - **Browser favicons (`favicon.svg`, `favicon-graphite.svg`, `favicon-paper.svg`):** Frameless transparent K2 matrix with `@media (prefers-color-scheme: dark)` automatic light/dark swap (zero container box in browser tabs).
+  - **App icons & avatars (`lazu-app-icon-{graphite,paper}.svg`, `lazu-{graphite,paper}-{16..1024}.png`, `apple-touch-icon.png`):** Paired inverse opaque tiles — dark `#0A0A0B` tile with light K2 matrix, and light `#FFFFFF` tile (`#E5E5E5` whisper hairline) with dark K2 matrix — centered in a 64% safe zone so circular and squircle platform crops never clip corners.
+- **Master Share Image (`G5`):** Single `1200×630` OG (`lazu-og-1200x630.png`) and `1280×640` GitHub Social (`lazu-github-social-1280x640.png`) using Mist Bay Viaduct photography, K2 lockup, and 3-column index (`Coding Agents`, `Video & Image`, `Native APIs`).
 - **Assets & regeneration:**
-  - Font source & license: `brand/assets/fonts/` (OFL 1.1)
+  - Font sources & license: `brand/assets/fonts/` (`BricolageGrotesque-Wordmark-600.ttf`, `geist-latin-wght-normal.woff2`, `geist-mono-latin-wght-normal.woff2`, OFL 1.1)
   - Outlines: `brand/assets/logo/wordmark-outlines.json` (generated by `extract-wordmark.py`)
   - Masters & exports: `brand/assets/logo/current/`, `raster/`, `social/`, `favicon.svg`
   - Generator (`rsvg-convert` + ImageMagick 7 `magick` required) distributes to `apps/web/src/brand/assets/`, `apps/web/public/`, `apps/docs/public/`, and `apps/lazu-logo-package/`:

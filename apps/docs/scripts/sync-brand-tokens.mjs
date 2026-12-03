@@ -12,26 +12,17 @@ const publicFonts = resolve(docsRoot, "public/fonts");
 const fonts = [
   {
     source: resolve(
-      docsRoot,
-      "node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2",
+      repoRoot,
+      "brand/assets/fonts/geist-latin-wght-normal.woff2",
     ),
     output: "geist-latin-wght-normal.woff2",
   },
   {
     source: resolve(
-      docsRoot,
-      "node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2",
+      repoRoot,
+      "brand/assets/fonts/geist-mono-latin-wght-normal.woff2",
     ),
     output: "geist-mono-latin-wght-normal.woff2",
-  },
-  // Display serif (Seal, LOCKED 2026-09-20). The web app ships the latin
-  // subset; brand keeps that exact file so docs titles never fall back to Georgia.
-  {
-    source: resolve(
-      repoRoot,
-      "brand/assets/fonts/instrument-serif-latin-400.woff2",
-    ),
-    output: "instrument-serif-latin-400.woff2",
   },
 ];
 const chunks = await Promise.all(sources.map((file) => readFile(file, "utf8")));
@@ -41,7 +32,6 @@ const generated = [
   "/* GENERATED from brand/tokens. Run npm run brand:sync; do not edit. */",
   '@font-face{font-family:"Geist";font-style:normal;font-display:swap;font-weight:100 900;src:url("fonts/geist-latin-wght-normal.woff2") format("woff2-variations")}',
   '@font-face{font-family:"Geist Mono";font-style:normal;font-display:swap;font-weight:100 900;src:url("fonts/geist-mono-latin-wght-normal.woff2") format("woff2-variations")}',
-  '@font-face{font-family:"Instrument Serif";font-style:normal;font-display:swap;font-weight:400;src:url("fonts/instrument-serif-latin-400.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}',
   ...chunks.map(
     (chunk, index) =>
       `\n/* source: ${relative(repoRoot, sources[index])} */\n${chunk.trim()}\n`,

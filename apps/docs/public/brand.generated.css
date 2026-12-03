@@ -1,7 +1,6 @@
 /* GENERATED from brand/tokens. Run npm run brand:sync; do not edit. */
 @font-face{font-family:"Geist";font-style:normal;font-display:swap;font-weight:100 900;src:url("fonts/geist-latin-wght-normal.woff2") format("woff2-variations")}
 @font-face{font-family:"Geist Mono";font-style:normal;font-display:swap;font-weight:100 900;src:url("fonts/geist-mono-latin-wght-normal.woff2") format("woff2-variations")}
-@font-face{font-family:"Instrument Serif";font-style:normal;font-display:swap;font-weight:400;src:url("fonts/instrument-serif-latin-400.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 
 /* source: brand/tokens/colors.css */
 /* Lazu canonical color tokens — P1 · Pure Neutral & Elevated Charcoal (纯净中性白盒 × 深炭暗房).
@@ -309,10 +308,9 @@ body[theme-mode="dark"] {
   --lazu-font-mono:
     "Geist Mono Variable", "Geist Mono", ui-monospace, "SFMono-Regular", Menlo,
     Consolas, monospace; /* @kind font */
-  /* Wordmark / Seal status voice only — never used for body or public sans H1. */
-  --lazu-font-display:
-    "Instrument Serif", "Iowan Old Style", "Songti SC", "Noto Serif SC",
-    Georgia, serif; /* @kind font */
+  /* 100% zero-serif UI (LOCKED 2026-12-03): display headings and status marks
+     use Geist Variable at weight 600 with tight tracking. */
+  --lazu-font-display: var(--lazu-font-sans); /* @kind font */
 
   /* Yunmu 2026-08: controls 12 / cards 18 / overlays 20 — the console reads
      as soft paper sheets, not squared panels. */

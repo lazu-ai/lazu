@@ -57,7 +57,7 @@ type Meta struct {
 // Facebook) cache by image URL, so a new image needs a new URL to show up.
 // apps/web and apps/docs emit the same path; TestShareImageVersion keeps the
 // three in step with apps/web/public/og-image.png.
-const OGImagePath = "/og-image.png?v=ec7552132e"
+const OGImagePath = "/og-image.png?v=9704e30193"
 
 // OGImageAlt describes the share image for og:image:alt and twitter:image:alt.
 const OGImageAlt = "The model account for coding agents, video, and pipelines."

@@ -127,7 +127,7 @@ Lazu 发出的每一封邮件都属于三层之一。层由「这封信的新闻
 
 - 墨头 = `--lazu-action` `#202329`；主视觉纸色 `#fbfaf7`，副文 72% 纸色，眉行 62% 纸色。
 - 正文 = `--lazu-surface-solid` `#fdfdfc`，发丝线 `--lazu-border`，次要链接 `--lazu-evidence-strong`。
-- 字体：金额用 `--lazu-font-display`（Instrument Serif，均 ≥ 20px）；正文、标签、按钮用 Geist / 系统 CJK；编号、充值 ID 用 IBM Plex Mono。
+- 字体：金额、正文、标签、按钮统一使用 Geist / 系统无衬线 CJK（`tabular-nums`，100% 零衬线）；编号、充值 ID 用 Geist Mono / 系统等宽。
 - 眉行是机器语域：mono 11px（手机 10px）、`.16em` 大写，**不翻译**（同 `paper-states.md`）。
 - 页脚在卡片**外**：左 `Lazu.ai`，右 Contact support / 联系支持，12px。不加付款印章、对勾徽章或其他装饰。
 - **深色模式**：模板声明 light only，但客户端可能强制深色，应读作：墨头 `#2c2c2f`、正文 `#232325`、文字 `#f1f1f2` / `#a4a4a7`、主按钮纸底墨字（`#f1f1f2` / `#1a1a1b`）、链接 `#9fb6f7`。

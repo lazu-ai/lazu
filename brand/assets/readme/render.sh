@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Render every README figure from readme-figures.html with headless Chrome at
-# 2x. Needs network for Geist and IBM Plex Mono. Writes
-# <fig>-<lang>-<theme>.png next to this script.
+# 2x (100% offline, using bundled Geist Variable & Geist Mono Variable).
+# Writes <fig>-<lang>-<theme>.png next to this script.
 set -euo pipefail
 cd "$(dirname "$0")"
 chrome="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 for fig in flow ledger session; do
-  case $fig in flow) h=600 ;; ledger) h=612 ;; session) h=466 ;; esac
+  case $fig in flow) h=584 ;; ledger) h=588 ;; session) h=466 ;; esac
   for lang in en zh; do
     for theme in light dark; do
       out="$fig-$lang-$theme.png"

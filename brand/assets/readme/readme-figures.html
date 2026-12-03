@@ -1,126 +1,539 @@
 <!doctype html>
-<!-- Source of the README figures. One page draws one figure, picked by the
-     query string: ?fig=flow|ledger|session&lang=en|zh&theme=light|dark.
-     Render every variant with brand/assets/readme/render.sh (headless Chrome,
-     2x). Numbers are worked examples at claude-opus-5-5's public list
-     price ($4 input, $0.20 cache read, $5 cache write 5 min, $20 output per
-     million tokens, 2026-11-23); every total is computed from its rows, so the
-     figures add up. Field names follow GET /api/usage/requests/{id}.
-     Brand: paper #F8F8F6 / ground #0F0F11, teal #4FB3AD / #175855, no accent
-     stripes, hairlines instead of shadows. -->
+<!-- Source of the README figures (Combo B: RM1 Flow + RV3 Mixed Ledger & Video Monitor + RM3 Monochrome Session).
+     One page draws one figure, picked by query string:
+       ?fig=flow|ledger|session&lang=en|zh&theme=light|dark
+     Render every variant 100% offline with brand/assets/readme/render.sh
+     (headless Chrome, 2x). P1 Pure Neutral Light & Elevated Charcoal Dark,
+     K2 Matrix brand mark, 100% zero-serif Geist + Geist Mono, zero teal. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Lazu README figures</title>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=block" rel="stylesheet">
 <style>
-@font-face{font-family:"Instrument Serif";font-style:normal;font-weight:400;font-display:block;src:url("../../../apps/web/src/styles/fonts/instrument-serif-latin-400.woff2") format("woff2")}
-@font-face{font-family:"Instrument Serif";font-style:italic;font-weight:400;font-display:block;src:url("../../../apps/web/src/styles/fonts/instrument-serif-latin-400-italic.woff2") format("woff2")}
-:root{
-  --bg:#F8F8F6; --grid:rgba(20,22,28,.045); --card:#FFFFFF; --ink:#1C1D21; --muted:#6B6E76; --faint:#9A9DA4;
-  --line:rgba(20,22,28,.10); --line-strong:rgba(20,22,28,.18); --soft:rgba(20,22,28,.04);
-  --teal:#175855; --teal-2:#4FB3AD; --teal-soft:rgba(31,111,107,.12); --teal-mid:rgba(31,111,107,.42);
-  --warn:#8F6813; --warn-soft:rgba(179,130,27,.14); --danger:#B8443A; --danger-soft:rgba(184,68,58,.12);
-  --gw:#14161C; --gw-ink:#ECECEE; --gw-muted:#9B9DA4; --gw-line:rgba(255,255,255,.10);
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url("../fonts/geist-latin-wght-normal.woff2") format("woff2");
 }
-:root[data-theme=dark]{
-  --bg:#0F0F11; --grid:rgba(255,255,255,.04); --card:#18181B; --ink:#ECECEE; --muted:#9B9DA4; --faint:#6F727A;
-  --line:rgba(255,255,255,.09); --line-strong:rgba(255,255,255,.16); --soft:rgba(255,255,255,.04);
-  --teal:#4FB3AD; --teal-2:#4FB3AD; --teal-soft:rgba(79,179,173,.16); --teal-mid:rgba(79,179,173,.5);
-  --warn:#D8A53C; --warn-soft:rgba(216,165,60,.14); --danger:#F06F62; --danger-soft:rgba(240,111,98,.14);
-  --gw:#F8F8F6; --gw-ink:#14161C; --gw-muted:#5C5F68; --gw-line:rgba(20,22,28,.10);
+@font-face {
+  font-family: "Geist Mono Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url("../fonts/geist-mono-latin-wght-normal.woff2") format("woff2");
 }
-*{box-sizing:border-box}
-html,body{margin:0;-webkit-font-smoothing:antialiased}
-body{font-family:Geist,"PingFang SC","Hiragino Sans GB",sans-serif;color:var(--ink);background:transparent}
-.mono{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace}
-.serif{font-family:"Instrument Serif","Songti SC",serif;font-weight:400}
-:lang(zh) .serif{font-family:Geist,"PingFang SC",sans-serif;font-weight:600;letter-spacing:-.01em}
-.fig{position:relative;width:960px;padding:34px 40px 36px;border-radius:22px;border:1px solid var(--line);
-  background-color:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:32px 32px;overflow:hidden}
-.eyebrow{font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.title{font-size:34px;line-height:1.08;margin:8px 0 0;letter-spacing:-.01em}
-:lang(zh) .title{font-size:28px}
-.title em{font-style:italic;color:var(--teal)}
-:lang(zh) .title em{font-style:normal}
-:lang(zh) .eyebrow{text-transform:none}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
-.badge{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;line-height:1;padding:5px 8px;border-radius:999px;white-space:nowrap}
-.b-ok{color:var(--teal);background:var(--teal-soft)}
-.b-warn{color:var(--warn);background:var(--warn-soft)}
-.b-stop{color:var(--danger);background:var(--danger-soft)}
-.b-neutral{color:var(--muted);background:var(--soft)}
+:root {
+  --bg: #F7F7F7;
+  --card: #FFFFFF;
+  --subtle: #F4F4F4;
+  --row-hi: #F7F7F7;
+  --ink: #111111;
+  --ink-2: #404040;
+  --muted: #737373;
+  --faint: #9A9A9A;
+  --line: #E5E5E5;
+  --line-soft: #EEEEEE;
+  --wire: #BDBDBD;
+  --wire-dot: #111111;
+  --alert: #C81E1E;
+  --gw-bg: #111112;
+  --gw-ink: #EDEDED;
+  --gw-muted: #A1A1AA;
+  --gw-line: rgba(255, 255, 255, 0.11);
+  --gw-num: #D4D4D8;
+  --bar-out: #111111;
+  --bar-in: #525252;
+  --bar-cw: #A3A3A3;
+  --bar-cr: #DCDCDC;
+}
+:root[data-theme="dark"] {
+  --bg: #111112;
+  --card: #171718;
+  --subtle: #1E1E20;
+  --row-hi: #1D1D20;
+  --ink: #EDEDED;
+  --ink-2: #D4D4D8;
+  --muted: #8E8E93;
+  --faint: #68686F;
+  --line: rgba(255, 255, 255, 0.10);
+  --line-soft: rgba(255, 255, 255, 0.07);
+  --wire: rgba(255, 255, 255, 0.22);
+  --wire-dot: #EDEDED;
+  --alert: #E5484D;
+  --gw-bg: #1E1E20;
+  --gw-ink: #EDEDED;
+  --gw-muted: #A1A1AA;
+  --gw-line: rgba(255, 255, 255, 0.10);
+  --gw-num: #EDEDED;
+  --bar-out: #EDEDED;
+  --bar-in: #A1A1AA;
+  --bar-cw: #63636B;
+  --bar-cr: #333338;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  font-family: "Geist Variable", "PingFang SC", "Hiragino Sans GB", -apple-system, sans-serif;
+  color: var(--ink);
+}
+.mono {
+  font-family: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.fig {
+  position: relative;
+  width: 960px;
+  padding: 32px 38px 34px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.eyebrow {
+  font-size: 11.5px;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+:lang(zh) .eyebrow { text-transform: none; letter-spacing: 0.04em; }
+.title {
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.18;
+  color: var(--ink);
+  margin-top: 7px;
+}
+:lang(zh) .title { font-size: 24px; letter-spacing: -0.015em; }
+.title .dim { color: var(--muted); font-weight: 500; }
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
 
-/* flow */
-.flow{display:grid;grid-template-columns:318px 1fr 196px;gap:44px;align-items:center;margin-top:26px;position:relative;z-index:1}
-.col{display:flex;flex-direction:column;gap:10px}
-.colhead{font-size:12px;color:var(--faint);letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px}
-.chip{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 14px;font-size:14px;font-weight:500;white-space:nowrap}
-.chip .mono{font-size:12px;color:var(--muted);font-weight:400}
-.gw{background:var(--gw);color:var(--gw-ink);border-radius:18px;padding:20px 20px 18px}
-.gw-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-.gw-head .serif{font-size:28px;line-height:1}
-:lang(zh) .gw-head .serif{font-family:"Instrument Serif",serif;font-weight:400}
-.gw-head .mono{margin-left:auto;font-size:11.5px;color:var(--gw-muted)}
-.step{display:grid;grid-template-columns:28px 1fr;gap:4px 8px;padding:11px 0;border-top:1px solid var(--gw-line)}
-.step .n{font-size:12px;color:var(--teal-2);padding-top:2px}
-.step b{font-size:14.5px;font-weight:600}
-.step .n{grid-column:1;grid-row:1 / span 2}
-.step span:not(.n){grid-column:2;font-size:12.5px;color:var(--gw-muted);line-height:1.45}
-.prov{padding:11px 14px;font-size:14px;white-space:nowrap;font-weight:500;display:flex;align-items:center;justify-content:space-between}
-.prov .mono{font-size:11.5px;color:var(--faint);font-weight:400}
-.record{margin:26px auto 0;position:relative;z-index:1;display:flex;align-items:center;gap:14px;padding:13px 18px;width:fit-content}
-.record .lbl{font-weight:600;font-size:14.5px}
-.record .mono{font-size:12.5px;color:var(--muted)}
-.record .dot{width:5px;height:5px;border-radius:50%;background:var(--teal-2)}
-svg.wires{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+/* ── Figure 1: RM1 Flow ── */
+.flow {
+  display: grid;
+  grid-template-columns: 298px 1fr 246px;
+  gap: 30px;
+  align-items: center;
+  margin-top: 26px;
+  position: relative;
+  z-index: 1;
+}
+.col { display: flex; flex-direction: column; gap: 9px; }
+.colhead {
+  font-size: 11px;
+  color: var(--faint);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+.chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.chip .mono { font-size: 11.5px; color: var(--muted); font-weight: 400; }
+.chip.hi .mono { color: var(--ink); font-weight: 500; }
+.gw {
+  background: var(--gw-bg);
+  color: var(--gw-ink);
+  border: 1px solid var(--gw-line);
+  border-radius: 12px;
+  padding: 18px 20px 16px;
+}
+.gw-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 13px;
+}
+.gw-head .mono {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--gw-muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.step {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 3px 8px;
+  padding: 11px 0;
+  border-top: 1px solid var(--gw-line);
+}
+.step .n {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  font-size: 11.5px;
+  color: var(--gw-num);
+  padding-top: 2px;
+}
+.step b { font-size: 13.5px; font-weight: 600; color: var(--gw-ink); }
+.step span:not(.n) {
+  grid-column: 2;
+  font-size: 12px;
+  color: var(--gw-muted);
+  line-height: 1.45;
+}
+.prov {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 13px;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.prov .mono { font-size: 11.5px; color: var(--muted); font-weight: 400; }
+.prov.hi .mono { color: var(--ink); font-weight: 500; }
+.record {
+  margin: 24px auto 0;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 18px;
+  width: fit-content;
+}
+.record .sq { width: 6px; height: 6px; background: var(--ink); flex: none; }
+.record .lbl { font-weight: 600; font-size: 13.5px; color: var(--ink); }
+.record .mono { font-size: 12px; color: var(--muted); }
+svg.wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
 
-/* ledger */
-.ledger{display:grid;grid-template-columns:1.08fr 1fr;gap:22px;margin-top:24px}
-.rcpt{padding:20px 22px}
-.rcpt-head{display:flex;justify-content:space-between;align-items:baseline}
-.rcpt-head .serif{font-size:26px}
-:lang(zh) .rcpt-head .serif{font-size:21px}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin-top:14px;font-size:13px}
-.kv .k{color:var(--faint)}
-.kv .v{text-align:right}
-.sep{border-top:1.5px dashed var(--line-strong);margin:14px 0 10px}
-.li{display:grid;grid-template-columns:1fr auto auto;gap:4px 16px;font-size:12.5px;align-items:baseline}
-.li .k{color:var(--ink)}
-.li .q{color:var(--muted);text-align:right}
-.li .t{text-align:right;min-width:64px}
-.total{display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-.total b{font-size:15px}
-.total .mono{font-size:18px;color:var(--teal)}
-.cachebar{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-top:12px;background:var(--soft)}
-.cachebar i{display:block;height:100%}
-.legend{display:flex;gap:14px;margin-top:8px;font-size:11.5px;color:var(--muted)}
-.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:0}
-.keys{padding:20px 22px;display:flex;flex-direction:column}
-.keys-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
-.keys-head .serif{font-size:26px}
-:lang(zh) .keys-head .serif{font-size:21px}
-.krow{padding:13px 0;border-top:1px solid var(--line)}
-.krow:first-of-type{border-top:0}
-.krow-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.krow-top .mono{font-size:13.5px}
-.meter{height:6px;border-radius:99px;background:var(--soft);margin:9px 0 6px;overflow:hidden}
-.meter i{display:block;height:100%;border-radius:99px}
-.krow-foot{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
-.wire-note{margin-top:auto;padding:11px 12px;border-radius:10px;background:var(--soft);font-size:11.5px;line-height:1.6;color:var(--muted)}
-.wire-note b{color:var(--ink);font-weight:500}
+/* ── Figure 2: RV3 Mixed Shared Ledger × Video Output Monitor ── */
+.rv3 {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  gap: 20px;
+  margin-top: 22px;
+  flex: 1;
+  min-height: 0;
+}
+.ledger-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.lc-head {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.lc-title { font-size: 14px; font-weight: 600; color: var(--ink); }
+.lc-meta { font-size: 11.5px; color: var(--muted); }
+.lc-rows { display: flex; flex-direction: column; }
+.lrow {
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--line-soft);
+  display: grid;
+  grid-template-columns: 46px 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+.lrow.active { background: var(--row-hi); }
+.lrow-type {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 500;
+}
+.lrow.active .lrow-type { color: var(--ink); font-weight: 600; }
+.lrow-main { min-width: 0; }
+.lrow-model { font-size: 13px; font-weight: 500; color: var(--ink); }
+.lrow-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.lrow-right { text-align: right; }
+.lrow-amt { font-size: 12.5px; font-weight: 500; color: var(--ink); }
+.lrow-st {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: flex-end;
+}
+.alert-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--alert);
+  display: inline-block;
+  flex: none;
+}
+.lrow-st.alert { color: var(--alert); font-weight: 500; }
+.cap-note {
+  margin: auto 16px 15px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--subtle);
+  border: 1px solid var(--line-soft);
+  font-size: 9.8px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.cap-note strong { color: var(--ink); font-weight: 500; }
+.cap-line { white-space: nowrap; }
 
-/* session */
-.sess{margin-top:22px;padding:20px 22px 18px}
-.sess-head{display:flex;gap:32px;align-items:center;flex-wrap:wrap}
-.stat .k{font-size:11.5px;color:var(--faint);letter-spacing:.05em;text-transform:uppercase}
-.stat .v{font-size:24px;margin-top:6px;height:30px;line-height:30px}
-.stat .v.mono{font-size:20px}
-.bars{display:flex;align-items:flex-end;gap:6px;height:150px;margin-top:20px;padding-bottom:1px;border-bottom:1px solid var(--line)}
-.bar{flex:1;display:flex;flex-direction:column-reverse;border-radius:4px 4px 0 0;overflow:hidden}
-.bar i{display:block;width:100%}
-.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--faint);margin-top:6px}
-.sess-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+/* Right Video Monitor Column */
+.monitor-card {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.vid-stage {
+  position: relative;
+  height: 256px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0A0A0B;
+  flex: none;
+}
+.vid-stage img {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 50%;
+}
+.vid-scrim-top {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 58px;
+  z-index: 1;
+  background: linear-gradient(to bottom, rgba(10, 10, 11, 0.58), rgba(10, 10, 11, 0));
+}
+.vid-scrim-bot {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 78px;
+  z-index: 1;
+  background: linear-gradient(to top, rgba(10, 10, 11, 0.90) 0%, rgba(10, 10, 11, 0.45) 58%, rgba(10, 10, 11, 0) 100%);
+}
+.vid-top {
+  position: absolute;
+  top: 12px; left: 12px; right: 12px;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.vid-tag {
+  font-size: 10.5px;
+  color: #FFFFFF;
+  background: rgba(10, 10, 11, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 3px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+}
+.vid-ep {
+  font-size: 10.5px;
+  color: #E4E4E7;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+}
+.play-btn {
+  position: absolute;
+  top: 47%; left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  width: 44px; height: 44px;
+  border-radius: 50%;
+  background: rgba(10, 10, 11, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vid-bot {
+  position: absolute;
+  bottom: 12px; left: 14px; right: 14px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.scrubber {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+.scrubber i {
+  display: block;
+  width: 62%;
+  height: 100%;
+  background: #FFFFFF;
+}
+.vid-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #E4E4E7;
+}
+.thumbs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  height: 106px;
+  flex: none;
+}
+.thumb {
+  position: relative;
+  border-radius: 7px;
+  overflow: hidden;
+  background: #0A0A0B;
+}
+.thumb img {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.thumb-scrim {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 46px;
+  z-index: 1;
+  background: linear-gradient(to top, rgba(10, 10, 11, 0.88), rgba(10, 10, 11, 0));
+}
+.thumb-lbl {
+  position: absolute;
+  bottom: 8px; left: 10px; right: 10px;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10.5px;
+  color: #FFFFFF;
+}
+.thumb-lbl span:last-child { color: #D4D4D8; font-size: 10px; }
+.mon-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.mon-foot strong { color: var(--ink); font-weight: 500; }
+
+/* ── Figure 3: RM3 Monochrome Session ── */
+.sess {
+  margin-top: 22px;
+  padding: 20px 24px 18px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.sess-head {
+  display: grid;
+  grid-template-columns: repeat(4, auto) 1fr;
+  gap: 32px;
+  align-items: end;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.stat .k {
+  font-size: 11px;
+  color: var(--faint);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.stat .v {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  margin-top: 5px;
+  line-height: 1.1;
+}
+.sess-tag {
+  justify-self: end;
+  align-self: center;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--subtle);
+  border: 1px solid var(--line-soft);
+  padding: 6px 11px;
+  border-radius: 6px;
+}
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 152px;
+  margin-top: 22px;
+  padding-bottom: 1px;
+  border-bottom: 1px solid var(--line);
+}
+.bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+  border-radius: 3px 3px 0 0;
+  overflow: hidden;
+}
+.bar i { display: block; width: 100%; }
+.axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--faint);
+  margin-top: 7px;
+}
+.sess-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 12px;
+}
+.legend {
+  display: flex;
+  gap: 18px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
 </style>
 </head>
 <body>
@@ -130,141 +543,263 @@ const q = new URLSearchParams(location.search);
 const fig = q.get('fig') || 'flow';
 const lang = q.get('lang') || 'en';
 const theme = q.get('theme') || 'light';
-document.documentElement.lang = lang === 'zh' ? 'zh' : 'en';
+document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
 document.documentElement.dataset.theme = theme;
 const zh = lang === 'zh';
 const T = (en, cn) => (zh ? cn : en);
-const usd = (n, d = 4) => '$' + n.toFixed(d);
-const int = (n) => n.toLocaleString('en-US');
+const usd = (n, d = 2) => '$' + n.toFixed(d);
 
-// Worked example at claude-opus-5-5 public list price, per million tokens.
+// Worked example at Claude Opus public list price per million tokens.
 const PRICE = { input: 4, cache_read: 0.2, cache_write_5m: 5, output: 20 };
 const cost = (u) =>
   Object.keys(PRICE).reduce((s, k) => s + ((u[k] || 0) * PRICE[k]) / 1e6, 0);
 
-const root = document.getElementById('root');
-// Fixed heights so every language and theme of a figure has the same size;
-// render.sh uses the same numbers for the window.
-const HEIGHT = { flow: 600, ledger: 612, session: 466 };
+const HEIGHT = { flow: 584, ledger: 588, session: 466 };
 document.head.insertAdjacentHTML('beforeend', `<style>.fig{height:${HEIGHT[fig]}px}</style>`);
+
+const K2_MARK_DARK = `
+<svg width="24" height="24" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;flex:none;">
+  <rect x="8.5" y="8.5" width="13" height="13" fill="#EDEDED"/>
+  <rect x="8.5" y="25.5" width="13" height="13" fill="#EDEDED"/>
+  <rect x="8.5" y="42.5" width="13" height="13" fill="#EDEDED"/>
+  <rect x="25.5" y="42.5" width="13" height="13" fill="#EDEDED"/>
+  <rect x="42.5" y="42.5" width="13" height="13" fill="#EDEDED"/>
+  <rect x="25.5" y="25.5" width="13" height="13" fill="#505056"/>
+  <rect x="42.5" y="8.5" width="13" height="13" fill="#C2C2C7"/>
+</svg>`;
+
+const K2_WORDMARK_LIGHT = `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1987.34 723.45" width="58" height="21.1" fill="#EDEDED" style="display:block;flex:none;">
+  <g transform="translate(0,685) scale(1,-1)">
+    <path d="M66.79 0V660H193.36V0ZM95.88 0V108.38H476.41V0Z" transform="translate(-41.79,0)"/>
+    <path d="M186.5 -13.45Q144.24 -13.45 109.82 2.49Q75.4 18.43 55.18 50.94Q34.95 83.45 34.95 133.07Q34.95 176.21 51.24 205.35Q67.52 234.48 98.58 253.02Q129.64 271.57 173.35 283.12Q217.05 294.67 271.64 302.74Q312.26 309.4 335.5 314.6Q358.74 319.79 368.7 329.68Q378.67 339.57 378.67 358.76Q378.67 392.62 354.99 414.25Q331.31 435.88 285.57 435.88Q257.98 435.88 231.89 426Q205.81 416.12 187.48 394.19Q169.14 372.26 164.07 335.79L50.81 362.64Q58.24 408.19 79.06 440.85Q99.88 473.5 131.73 494.76Q163.57 516.02 203.73 526.01Q243.88 536 288.91 536Q360.48 536 407.79 511.56Q455.1 487.12 478.93 437.32Q502.76 387.52 502.76 311.05V213.76Q502.88 179.5 503.91 143.24Q504.93 106.98 506.7 70.83Q508.48 34.69 510.84 0H397.95Q396.19 32.09 394.63 66.9Q393.07 101.71 392.48 138.76H379.26Q368.02 97.02 342.01 62.25Q316 27.48 276.88 7.01Q237.76 -13.45 186.5 -13.45ZM235.07 81.29Q256.29 81.29 278.27 89.13Q300.26 96.98 320.45 112.8Q340.64 128.62 356.32 152.98Q372 177.33 380.17 210.12L379.43 276.74L404.38 275.55Q389.57 261.43 365.87 253.58Q342.17 245.74 314.56 241.29Q286.95 236.83 259.38 231.73Q231.81 226.62 209.1 217.77Q186.38 208.93 172.73 193.31Q159.07 177.69 159.07 150.45Q159.07 117.76 180.14 99.52Q201.22 81.29 235.07 81.29Z" transform="translate(415.21,0)"/>
+    <path d="M30.48 0V107.8L304.64 408.26V419.4H35.29V522.43H462.79V416.05L186.38 114.14V103.67H465V0Z" transform="translate(955.21,0)"/>
+    <path d="M231.67 -13.45Q142.14 -13.45 97.8 48.58Q53.45 110.62 53.45 237.67V522.43H180.45V247.79Q180.45 168.57 203.26 131.64Q226.07 94.72 274.36 94.72Q303.24 94.72 325.54 108.93Q347.83 123.14 364.06 150.2Q380.29 177.26 389.22 215.77Q398.14 254.29 399.64 303.02V522.43H525.88V227.21L526.12 0H419.29L423.41 181.19H409.1Q397.57 113.21 374.88 70.18Q352.19 27.14 316.85 6.85Q281.5 -13.45 231.67 -13.45Z" transform="translate(1436.21,0)"/>
+  </g>
+</svg>`;
+
+const root = document.getElementById('root');
 
 if (fig === 'flow') {
   const tools = [
-    ['Claude Code', '/v1/messages'],
-    ['Codex CLI', '/v1/responses'],
-    [T('OpenCode · SDKs', 'OpenCode · SDK'), '/v1/chat/completions'],
-    ['Gemini SDK', ':generateContent'],
-    [T('Image & video jobs', '图像与视频任务'), '/v1/images · videos'],
+    ['Claude Code', '/v1/messages', false],
+    ['Codex CLI', '/v1/responses', false],
+    [T('OpenCode · SDKs', 'OpenCode · SDK'), '/v1/chat/completions', false],
+    ['Gemini SDK', ':generateContent', false],
+    [T('Video & image jobs', '视频与图像任务'), '/v1/videos · /images', true],
   ];
   const provs = [
-    ['Anthropic', 'Messages'],
-    ['OpenAI', 'Responses'],
-    ['Google', 'Gemini'],
-    ['DeepSeek', 'Chat'],
-    [T('Image & video', '图像与视频'), T('providers', '供应商')],
+    ['Anthropic', 'Claude', false],
+    ['OpenAI', 'GPT', false],
+    ['Google', 'Gemini', false],
+    ['DeepSeek', 'Chat', false],
+    [T('Media', '媒体'), 'H3 · Veo · Seedance', true],
   ];
   root.innerHTML = `
   <div class="fig" id="fig">
     <div class="eyebrow mono">${T('How a request flows', '一次请求怎么走')}</div>
-    <h2 class="title serif">${T('Every tool speaks its own protocol. <em>One key</em> carries them all.', '每个工具说自己的协议，<em>一把 Key</em> 全部接住。')}</h2>
+    <h2 class="title">${T('Every agent &amp; video pipeline speaks its own API. <span class="dim">One key carries all.</span>', '每个 Agent 与视频管线各说原生协议，<span class="dim">一把 Key 全部接住。</span>')}</h2>
     <div class="flow">
       <div class="col" id="tools">
-        <div class="colhead mono">${T('Your tools', '你的工具')}</div>
-        ${tools.map(([n, p]) => `<div class="card chip"><span>${n}</span><span class="mono">${p}</span></div>`).join('')}
+        <div class="colhead mono">${T('Your tools & pipelines', '客户端与管线')}</div>
+        ${tools.map(([n, p, hi]) => `<div class="card chip${hi ? ' hi' : ''}"><span>${n}</span><span class="mono">${p}</span></div>`).join('')}
       </div>
       <div class="gw" id="gw">
         <div class="gw-head">
-          <svg width="30" height="30" viewBox="0 0 1024 1024" aria-hidden="true"><circle cx="512" cy="512" r="512" fill="currentColor"/><g transform="scale(16)" fill="${theme === 'dark' ? '#F8F8F6' : '#14161C'}"><path d="M18 17h10v20h18v10H18z"/><circle cx="41" cy="23" r="5"/></g></svg>
-          <span class="serif">Lazu</span><span class="mono">${T('gateway', '网关')}</span>
+          ${K2_MARK_DARK}
+          ${K2_WORDMARK_LIGHT}
+          <span class="mono">${T('gateway', '网关')}</span>
         </div>
-        <div class="step"><span class="n mono">01</span><b>${T('Key scope · budget hold', 'Key 权限 · 预算预扣')}</b><span>${T('Reserve funds before the upstream call; stop when the key is out.', '调用上游前先预扣，Key 额度用完即停。')}</span></div>
-        <div class="step"><span class="n mono">02</span><b>${T('Native protocol codec', '原生协议编解码')}</b><span>${T('Converts only when lossless; otherwise a 400 names the field.', '只做无损转换，否则返回 400 并指出字段。')}</span></div>
-        <div class="step"><span class="n mono">03</span><b>${T('Lane routing · cache affinity', '线路路由 · 缓存亲和')}</b><span>${T('Priority, weight and health windows; a session stays on its channel.', '按优先级、权重和健康窗口选路，会话留在同一线路。')}</span></div>
+        <div class="step">
+          <span class="n mono">01</span>
+          <b>${T('Key scope · budget hold', 'Key 权限 · 预算预扣')}</b>
+          <span>${T('Reserve funds before upstream call; hard 402/429 stop when capped.', '调用上游前先预扣额度，用完立即返回 402/429 停机。')}</span>
+        </div>
+        <div class="step">
+          <span class="n mono">02</span>
+          <b>${T('Native protocol codec', '原生协议编解码')}</b>
+          <span>${T('Lossless pass-through; a 400 names any unsupported field.', '只做无损透传，不兼容字段直接返回 400 指明原因。')}</span>
+        </div>
+        <div class="step">
+          <span class="n mono">03</span>
+          <b>${T('Routing · cache affinity', '路由调度 · 缓存亲和')}</b>
+          <span>${T('Priority, weight, and health windows keep sessions sticky.', '按优先级与健康窗口选路，会话保持在同一线路。')}</span>
+        </div>
       </div>
       <div class="col" id="provs">
-        <div class="colhead mono">${T('Providers', '上游')}</div>
-        ${provs.map(([n, p]) => `<div class="card prov"><span>${n}</span><span class="mono">${p}</span></div>`).join('')}
+        <div class="colhead mono">${T('Providers', '上游模型')}</div>
+        ${provs.map(([n, p, hi]) => `<div class="card prov${hi ? ' hi' : ''}"><span>${n}</span><span class="mono">${p}</span></div>`).join('')}
       </div>
     </div>
     <div class="card record" id="record">
-      <span class="dot"></span><span class="lbl">${T('Usage record', '用量记录')}</span>
-      <span class="mono">${T('tokens · cache read / write · line items · timing — settled from provider counters', 'Token · 缓存读写 · 计费明细 · 耗时 — 按上游计数结算')}</span>
+      <span class="sq"></span>
+      <span class="lbl">${T('One ledger', '统一账本')}</span>
+      <span class="mono">${T('tokens · cache read / write · async video settlement — audited from provider counters', 'Token · 缓存读写 · 异步视频结算 — 按上游实际计数入账')}</span>
     </div>
     <svg class="wires" id="wires"></svg>
   </div>`;
+
   requestAnimationFrame(() => {
     const box = document.getElementById('fig').getBoundingClientRect();
     const gw = document.getElementById('gw').getBoundingClientRect();
-    const rel = (r) => ({ l: r.left - box.left, r: r.right - box.left, t: r.top - box.top, b: r.bottom - box.top, m: (r.top + r.bottom) / 2 - box.top, c: (r.left + r.right) / 2 - box.left });
+    const rel = (r) => ({
+      l: r.left - box.left, r: r.right - box.left,
+      t: r.top - box.top, b: r.bottom - box.top,
+      m: (r.top + r.bottom) / 2 - box.top,
+      c: (r.left + r.right) / 2 - box.left,
+    });
     const g = rel(gw);
     const paths = [];
-    const curve = (x1, y1, x2, y2) => { const dx = (x2 - x1) / 2; return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`; };
+    const curve = (x1, y1, x2, y2) => {
+      const dx = (x2 - x1) / 2;
+      return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+    };
     document.querySelectorAll('#tools .chip').forEach((el, i, all) => {
       const c = rel(el.getBoundingClientRect());
-      const ty = g.m - 36 + (72 * i) / (all.length - 1);
+      const ty = g.m - 44 + (88 * i) / (all.length - 1);
       paths.push(curve(c.r, c.m, g.l, ty));
     });
     document.querySelectorAll('#provs .prov').forEach((el, i, all) => {
       const c = rel(el.getBoundingClientRect());
-      const sy = g.m - 36 + (72 * i) / (all.length - 1);
+      const sy = g.m - 44 + (88 * i) / (all.length - 1);
       paths.push(curve(g.r, sy, c.l, c.m));
     });
     const rec = rel(document.getElementById('record').getBoundingClientRect());
-    const wires = document.getElementById('wires');
-    wires.innerHTML =
-      paths.map((d) => `<path d="${d}" fill="none" stroke="var(--teal-mid)" stroke-width="1.4"/>`).join('') +
-      `<path d="M${g.c},${g.b} L${g.c},${rec.t}" stroke="var(--teal-mid)" stroke-width="1.4" stroke-dasharray="4 4"/>` +
-      `<circle cx="${g.c}" cy="${rec.t}" r="3" fill="var(--teal-2)"/>`;
+    document.getElementById('wires').innerHTML =
+      paths.map((d) => `<path d="${d}" fill="none" stroke="var(--wire)" stroke-width="1.35"/>`).join('') +
+      `<path d="M${g.c},${g.b} L${g.c},${rec.t}" stroke="var(--wire)" stroke-width="1.35" stroke-dasharray="4 4"/>` +
+      `<rect x="${g.c - 3}" y="${rec.t - 3}" width="6" height="6" fill="var(--wire-dot)"/>`;
     document.body.dataset.ready = '1';
   });
 }
 
 if (fig === 'ledger') {
-  const u = { input: 492, cache_read: 38912, cache_write_5m: 1804, output: 1930 };
   const rows = [
-    ['input', T('input', '输入'), u.input, PRICE.input],
-    ['cache_read', T('cache read', '缓存读取'), u.cache_read, PRICE.cache_read],
-    ['cache_write_5m', T('cache write 5 min', '缓存写入 5 分钟'), u.cache_write_5m, PRICE.cache_write_5m],
-    ['output', T('output', '输出'), u.output, PRICE.output],
+    {
+      type: 'LLM',
+      model: 'claude-opus-4-6',
+      sub: T('41.2k tok · 94% cache read · /v1/messages', '41.2k Token · 94% 缓存命中 · /v1/messages'),
+      amt: '$0.0574',
+      st: T('Settled', '已结算'),
+      active: false,
+      alert: false,
+    },
+    {
+      type: 'LLM',
+      model: 'gpt-5.4',
+      sub: T('12.8k tok · /v1/responses', '12.8k Token · /v1/responses'),
+      amt: '$0.0412',
+      st: T('Settled', '已结算'),
+      active: false,
+      alert: false,
+    },
+    {
+      type: 'VIDEO',
+      model: 'minimax-h3',
+      sub: T('1080p · 5.0s · /v1/videos', '1080p · 5.0 秒 · /v1/videos'),
+      amt: '$0.4200',
+      st: T('Settled', '已结算'),
+      active: true,
+      alert: false,
+    },
+    {
+      type: 'VIDEO',
+      model: 'veo-3',
+      sub: T('1080p · 8.0s · async hold', '1080p · 8.0 秒 · 预扣渲染'),
+      amt: '$0.8000',
+      st: T('Rendering', '渲染中'),
+      active: false,
+      alert: false,
+    },
+    {
+      type: 'VIDEO',
+      model: 'seedance',
+      sub: T('upstream timeout · hold released', '上游超时 · 预扣已释放'),
+      amt: '$0.0000',
+      st: T('Auto-refund', '自动全额退还'),
+      active: false,
+      alert: true,
+    },
   ];
-  const total = cost(u);
-  const inTotal = u.input + u.cache_read + u.cache_write_5m;
-  const pct = (n) => ((n / inTotal) * 100).toFixed(1) + '%';
-  const keys = [
-    ['ci-runner', 31.4, 50, 'ok', T('Active', '正常')],
-    ['claude-code-alice', 27.9, 30, 'warn', T('93% used', '已用 93%')],
-    ['nightly-evals', 20, 20, 'stop', T('Stopped', '已停止')],
-  ];
+
   root.innerHTML = `
   <div class="fig">
-    <div class="eyebrow mono">${T('Per key · per request', '按 Key · 按请求')}</div>
-    <h2 class="title serif">${T('Every key has a budget. <em>Every request</em> leaves a record.', '每把 Key 有预算，<em>每次请求</em>都有一条记录。')}</h2>
-    <div class="ledger">
-      <div class="card rcpt">
-        <div class="rcpt-head"><span class="serif">${T('One request', '一次请求')}</span><span class="mono" style="font-size:12px;color:var(--muted)">GET /api/usage/requests/{id}</span></div>
-        <div class="kv mono">
-          <span class="k">model</span><span class="v">claude-opus-5-5</span>
-          <span class="k">key</span><span class="v">ci-runner</span>
-          <span class="k">usage.measurement</span><span class="v">provider</span>
-          <span class="k">routing</span><span class="v">${T('first token', '首字')} 1.42 s · ${T('total', '共')} 18.6 s</span>
+    <div class="eyebrow mono">${T('One key · shared ledger & media', '一把 Key · 文本与视频共账本')}</div>
+    <h2 class="title">${T('Text calls and async video renders, <span class="dim">audited in one ledger.</span>', '对话调用与异步视频渲染，<span class="dim">共享同一本账单与硬上限。</span>')}</h2>
+    <div class="rv3">
+      <div class="card ledger-card">
+        <div class="lc-head">
+          <span class="lc-title">${T('Shared Ledger', '统一流水账本')}</span>
+          <span class="lc-meta mono">key: prod-app · $18.60 / $50.00</span>
         </div>
-        <div class="cachebar"><i style="width:${pct(u.cache_read)};background:var(--teal-2)"></i><i style="width:${pct(u.cache_write_5m)};background:var(--teal-mid)"></i><i style="width:${pct(u.input)};background:var(--faint)"></i></div>
-        <div class="legend mono"><span><i style="background:var(--teal-2)"></i>${T('cache read', '缓存读取')} ${pct(u.cache_read)}</span><span><i style="background:var(--teal-mid)"></i>${T('cache write', '缓存写入')} ${pct(u.cache_write_5m)}</span><span><i style="background:var(--faint)"></i>${T('fresh input', '新输入')} ${pct(u.input)}</span></div>
-        <div class="sep"></div>
-        <div class="li mono">
-          ${rows.map(([, label, n, p]) => `<span class="k">${label}</span><span class="q">${int(n)} × $${p.toFixed(2)}/M</span><span class="t">${usd((n * p) / 1e6)}</span>`).join('')}
+        <div class="lc-rows">
+          ${rows.map((r) => `
+          <div class="lrow${r.active ? ' active' : ''}">
+            <span class="lrow-type mono">${r.type}</span>
+            <div class="lrow-main">
+              <div class="lrow-model mono">${r.model}</div>
+              <div class="lrow-sub mono">${r.sub}</div>
+            </div>
+            <div class="lrow-right">
+              <div class="lrow-amt mono">${r.amt}</div>
+              <div class="lrow-st${r.alert ? ' alert' : ''}">
+                ${r.alert ? '<span class="alert-dot"></span>' : ''}<span>${r.st}</span>
+              </div>
+            </div>
+          </div>`).join('')}
         </div>
-        <div class="total"><b>${T('Charged', '本次扣费')}</b><span class="mono">${usd(total)}</span></div>
+        <div class="cap-note mono">
+          <div>${T('Hard cap stops runaway loops without SDK retries:', '预算硬上限触发即停，拒绝 SDK 重试死循环：')}</div>
+          <div class="cap-line"><strong>402</strong> billing_error · <strong>429</strong> insufficient_quota · <strong>x-should-retry: false</strong></div>
+        </div>
       </div>
-      <div class="card keys">
-        <div class="keys-head"><span class="serif">${T('Keys', 'API Key')}</span><span class="mono" style="font-size:12px;color:var(--muted)">${T('budget this month', '本月预算')}</span></div>
-        ${keys.map(([n, used, cap, st, label]) => `
-        <div class="krow">
-          <div class="krow-top"><span class="mono">${n}</span><span class="badge b-${st}">${label}</span></div>
-          <div class="meter"><i style="width:${Math.min(100, (used / cap) * 100)}%;background:${st === 'stop' ? 'var(--danger)' : st === 'warn' ? 'var(--warn)' : 'var(--teal-2)'}"></i></div>
-          <div class="krow-foot mono"><span>${usd(used, 2)} / ${usd(cap, 2)}</span><span>${usd(Math.max(0, cap - used), 2)} ${T('left', '剩余')}</span></div>
-        </div>`).join('')}
-        <div class="wire-note mono">${T('Out of budget, the client gets a status its SDK will not retry:', 'Key 额度用完，客户端收到 SDK 不会重试的状态：')}<br>Messages&nbsp;&nbsp;<b>402</b> billing_error<br>OpenAI&nbsp;&nbsp;&nbsp;&nbsp;<b>429</b> insufficient_quota<br>x-should-retry: false</div>
+
+      <div class="card monitor-card">
+        <div class="vid-stage">
+          <img src="../../../apps/web/src/assets/home/coastal-pavilion-1800.webp" alt="">
+          <div class="vid-scrim-top"></div>
+          <div class="vid-scrim-bot"></div>
+          <div class="vid-top">
+            <span class="vid-tag mono">OUTPUT · minimax-h3</span>
+            <span class="vid-ep mono">POST /v1/videos</span>
+          </div>
+          <div class="play-btn">
+            <svg width="16" height="16" viewBox="0 0 12 12" fill="#FFFFFF" style="display:block;margin-left:2px;">
+              <path d="M2.5 1.8L10.2 6L2.5 10.2V1.8Z"/>
+            </svg>
+          </div>
+          <div class="vid-bot">
+            <div class="scrubber"><i></i></div>
+            <div class="vid-meta mono">
+              <span>00:03 / 00:05</span>
+              <span>${T('1080p · 24fps · settled', '1080p · 24fps · 已结算')}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="thumbs">
+          <div class="thumb">
+            <img src="../../../apps/web/src/assets/home/pavilion-mirror-1800.webp" alt="">
+            <div class="thumb-scrim"></div>
+            <div class="thumb-lbl mono">
+              <span>veo-3 · 1080p</span>
+              <span>${T('rendering', '渲染中')}</span>
+            </div>
+          </div>
+          <div class="thumb">
+            <img src="../../../apps/web/src/assets/home/mist-bay-viaduct-1800.webp" alt="">
+            <div class="thumb-scrim"></div>
+            <div class="thumb-lbl mono">
+              <span>seedance</span>
+              <span>${T('auto-refund', '自动退还')}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mon-foot">
+          <span>${T('<strong>Async hold → settle</strong> on delivery, auto-refund on failure.', '<strong>提交预扣 → 成片结算</strong>，渲染失败自动全额退还。')}</span>
+          <span class="mono">/v1/videos</span>
+        </div>
       </div>
     </div>
   </div>`;
@@ -272,7 +807,7 @@ if (fig === 'ledger') {
 }
 
 if (fig === 'session') {
-  // A Claude Code session: the context grows call by call and stays cached.
+  // Deterministic 24-call Claude Code session where context grows and stays cached.
   const calls = [];
   let ctx = 14200;
   for (let i = 0; i < 24; i++) {
@@ -291,29 +826,44 @@ if (fig === 'session') {
   const hit = sum('cache_read') / inAll;
   const max = Math.max(...costs);
   const seg = (u, k) => ((u[k] || 0) * PRICE[k]) / 1e6;
+
   root.innerHTML = `
   <div class="fig">
     <div class="eyebrow mono">${T('Coding agent sessions', '编程 Agent 会话')}</div>
-    <h2 class="title serif">${T('See what <em>one agent session</em> cost, call by call.', '一次 <em>Agent 会话</em>花了多少，逐次看清。')}</h2>
+    <h2 class="title">${T('See what one agent session cost, <span class="dim">call by call.</span>', '一次 Agent 会话花了多少，<span class="dim">逐次看清。</span>')}</h2>
     <div class="card sess">
       <div class="sess-head">
-        <div class="stat"><div class="k mono">${T('client', '客户端')}</div><div class="v serif">Claude Code</div></div>
+        <div class="stat"><div class="k mono">${T('client', '客户端')}</div><div class="v">Claude Code</div></div>
         <div class="stat"><div class="k mono">${T('calls', '调用')}</div><div class="v mono">${calls.length}</div></div>
         <div class="stat"><div class="k mono">${T('cache hit', '缓存命中')}</div><div class="v mono">${(hit * 100).toFixed(0)}%</div></div>
-        <div class="stat"><div class="k mono">${T('session cost', '会话花费')}</div><div class="v mono" style="color:var(--teal)">${usd(total, 2)}</div></div>
-        <span class="badge b-neutral mono" style="margin-left:auto">x-session-id → ${T('same channel', '同一线路')}</span>
+        <div class="stat"><div class="k mono">${T('session cost', '会话花费')}</div><div class="v mono">${usd(total, 2)}</div></div>
+        <span class="sess-tag mono">x-session-id → ${T('same channel', '同一线路')}</span>
       </div>
       <div class="bars">
         ${calls.map((u) => {
           const h = (cost(u) / max) * 100;
           const parts = ['cache_read', 'cache_write_5m', 'input', 'output'];
-          const colors = { cache_read: 'var(--teal-2)', cache_write_5m: 'var(--teal-mid)', input: 'var(--faint)', output: 'var(--ink)' };
+          const colors = {
+            cache_read: 'var(--bar-cr)',
+            cache_write_5m: 'var(--bar-cw)',
+            input: 'var(--bar-in)',
+            output: 'var(--bar-out)',
+          };
           return `<div class="bar" style="height:${h}%">${parts.map((k) => `<i style="height:${(seg(u, k) / cost(u)) * 100}%;background:${colors[k]}"></i>`).join('')}</div>`;
         }).join('')}
       </div>
-      <div class="axis mono"><span>${T('call 1', '第 1 次')}</span><span>${T('call', '第')} ${calls.length}${T('', ' 次')}</span></div>
+      <div class="axis mono">
+        <span>${T('call 1', '第 1 次')}</span>
+        <span>${T('call 12', '第 12 次')}</span>
+        <span>${T('call', '第')} ${calls.length}${T('', ' 次')}</span>
+      </div>
       <div class="sess-foot">
-        <div class="legend mono" style="margin:0"><span><i style="background:var(--ink)"></i>${T('output', '输出')}</span><span><i style="background:var(--faint)"></i>${T('fresh input', '新输入')}</span><span><i style="background:var(--teal-mid)"></i>${T('cache write', '缓存写入')}</span><span><i style="background:var(--teal-2)"></i>${T('cache read', '缓存读取')}</span></div>
+        <div class="legend mono">
+          <span><i style="background:var(--bar-out)"></i>${T('output', '输出')}</span>
+          <span><i style="background:var(--bar-in)"></i>${T('fresh input', '新输入')}</span>
+          <span><i style="background:var(--bar-cw)"></i>${T('cache write', '缓存写入')}</span>
+          <span><i style="background:var(--bar-cr)"></i>${T('cache read', '缓存读取')}</span>
+        </div>
         <span class="mono" style="font-size:11.5px;color:var(--faint)">${T('bar height = cost per call', '柱高 = 单次花费')}</span>
       </div>
     </div>

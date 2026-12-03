@@ -1948,9 +1948,10 @@
     background-clip: text;
     color: transparent;
     font-family: var(--lazu-font-display);
-    font-size: clamp(80px, 16vw, 120px);
+    font-size: clamp(72px, 14vw, 108px);
     font-variant-numeric: lining-nums;
-    font-weight: 400;
+    font-weight: 600;
+    letter-spacing: -0.04em;
     letter-spacing: -0.02em;
     line-height: 0.9;
     margin-bottom: 8px;

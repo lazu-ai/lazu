@@ -15,9 +15,22 @@ const docsPublicDir = resolve(repoRoot, "apps/docs/public");
 const packageSvgDir = resolve(repoRoot, "apps/lazu-logo-package/svg");
 const packagePngDir = resolve(repoRoot, "apps/lazu-logo-package/png");
 
+// P1 Pure Neutral & Elevated Charcoal brand palette (LOCKED 2026-12-03).
+// "graphite" = dark ink for light surfaces; "paper" = light ink for dark surfaces.
 const COLORS = {
-  graphite: "#20201d",
-  paper: "#f8f8f6",
+  graphite: "#111111",
+  graphiteSignal: "#3D3D3D",
+  graphiteEcho: "#B2B2B2",
+  graphiteSlash: "#B2B2B2",
+  graphiteSpace: "#525252",
+  paper: "#EDEDED",
+  paperSignal: "#C2C2C7",
+  paperEcho: "#505056",
+  paperSlash: "#505056",
+  paperSpace: "#A1A1AA",
+  darkTile: "#0A0A0B",
+  lightTile: "#FFFFFF",
+  lightBorder: "#E5E5E5",
 };
 
 const ICON_SIZES = [16, 32, 48, 64, 128, 150, 180, 192, 256, 512, 1024];
@@ -53,64 +66,99 @@ const copy = (from, to) => {
   copyFileSync(from, to);
 };
 
-// Seal mark, LOCKED 2026-09-20. Drawn on the 64-unit grid: a 10-unit L sunk to
-// the lower left and a single dot in the upper right, both cut out of a
-// circular container. The 1024 icon canvas scales the grid by 16.
-const sealGlyph = (fill, scale = 16, offset = 0) => `
-  <g transform="translate(${offset} ${offset}) scale(${scale})" fill="${fill}">
-    <path d="M18 17h10v20h18v10H18z"></path>
-    <circle cx="41" cy="23" r="5"></circle>
-  </g>`;
+// K2 Matrix mark (LOCKED 2026-12-03). Drawn on a 64-unit grid with sharp 90°
+// corners (rx=0), 13×13 blocks, 4-unit gutters, origin 8.5:
+//   - 5 primary blocks forming the structural L
+//   - 1 top-right signal block (tier 2 neutral)
+//   - 1 inner-corner echo block (tier 3 neutral)
+const k2Rects = ({ main, signal, echo, flat = false }) => {
+  const sigAttr = flat ? `fill="${main}" fill-opacity="0.72"` : `fill="${signal}"`;
+  const echoAttr = flat ? `fill="${main}" fill-opacity="0.28"` : `fill="${echo}"`;
+  return `
+    <rect x="8.5" y="8.5" width="13" height="13" fill="${main}"></rect>
+    <rect x="8.5" y="25.5" width="13" height="13" fill="${main}"></rect>
+    <rect x="8.5" y="42.5" width="13" height="13" fill="${main}"></rect>
+    <rect x="25.5" y="42.5" width="13" height="13" fill="${main}"></rect>
+    <rect x="42.5" y="42.5" width="13" height="13" fill="${main}"></rect>
+    <rect x="25.5" y="25.5" width="13" height="13" ${echoAttr}></rect>
+    <rect x="42.5" y="8.5" width="13" height="13" ${sigAttr}></rect>`;
+};
 
-const container = ({ background, border = false }) => `
-  <circle cx="512" cy="512" r="512" fill="${background}"></circle>
-  ${border ? `<circle cx="512" cy="512" r="510.5" fill="none" stroke="${COLORS.graphite}" stroke-opacity=".1" stroke-width="3"></circle>` : ""}`;
-
-const iconSvg = ({ background, glyph, border = false }) => `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lazu">
-  ${container({ background, border })}
-  ${sealGlyph(glyph)}
+// Frameless standalone K2 symbol (used in UI chrome, sidebars, and IC3 browser favicons).
+const markSvg = (palette) => `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Lazu">
+  ${k2Rects(palette)}
 </svg>`;
 
-// Single-colour seal for print, embossing and etching: the container becomes
-// a ring so the mark still reads as a stamp without a second colour.
+// Single-ink monochrome K2 symbol for print, embossing, and stamping.
 const flatIconSvg = (fill) => `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Lazu">
-  <circle cx="32" cy="32" r="30.5" fill="none" stroke="${fill}" stroke-width="3"></circle>
-  ${sealGlyph(fill, 1)}
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Lazu">
+  ${k2Rects({ main: fill, flat: true })}
 </svg>`;
 
-// Instrument Serif Regular outlines for "Lazu" (LOCKED 2026-09-20), shaped once
-// by extract-wordmark.py and frozen in wordmark-outlines.json so every export
-// is independent of host fonts. The wordmark is set at a 64-unit em on the
-// 80-unit primary canvas: cap height 46, so the L stands as tall as the seal's
-// own L and the baseline sits at y=63.
+// Paired inverse IC3 app icon / social avatar tiles (1024×1024 opaque canvas
+// with 64% centered safe-zone K2 matrix so circular and squircle platform crops
+// never clip the outer corners).
+const appTileSvg = ({ background, palette, border = false }) => `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none" role="img" aria-label="Lazu">
+  <rect width="1024" height="1024" fill="${background}"></rect>
+  ${border ? `<rect x="2" y="2" width="1020" height="1020" fill="none" stroke="${COLORS.lightBorder}" stroke-width="4"></rect>` : ""}
+  <g transform="translate(160 160) scale(11)">
+    ${k2Rects(palette)}
+  </g>
+</svg>`;
+
+// IC3 frameless adaptive SVG favicon: zero container box in browser tabs;
+// automatically swaps dark-ink ↔ light-ink via prefers-color-scheme.
+const adaptiveFaviconSvg = `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Lazu">
+  <style>
+    .l { fill: ${COLORS.graphite}; }
+    .s { fill: ${COLORS.graphiteSignal}; }
+    .e { fill: ${COLORS.graphiteEcho}; }
+    @media (prefers-color-scheme: dark) {
+      .l { fill: ${COLORS.paper}; }
+      .s { fill: ${COLORS.paperSignal}; }
+      .e { fill: ${COLORS.paperEcho}; }
+    }
+  </style>
+  <rect class="l" x="8.5" y="8.5" width="13" height="13"></rect>
+  <rect class="l" x="8.5" y="25.5" width="13" height="13"></rect>
+  <rect class="l" x="8.5" y="42.5" width="13" height="13"></rect>
+  <rect class="l" x="25.5" y="42.5" width="13" height="13"></rect>
+  <rect class="l" x="42.5" y="42.5" width="13" height="13"></rect>
+  <rect class="e" x="25.5" y="25.5" width="13" height="13"></rect>
+  <rect class="s" x="42.5" y="8.5" width="13" height="13"></rect>
+</svg>`;
+
+// Bricolage Grotesque 600 opsz=42 outlines for "Lazu" (K2, LOCKED 2026-12-03),
+// shaped once by extract-wordmark.py and frozen in wordmark-outlines.json so
+// every export is independent of host fonts.
 const OUTLINES = JSON.parse(
   readFileSync(resolve(scriptDir, "wordmark-outlines.json"), "utf8"),
 );
-const WORDMARK_EM = 62;
+const WORDMARK_EM = 92;
 const WORDMARK_SCALE = WORDMARK_EM / OUTLINES.unitsPerEm;
-const WORDMARK_ADVANCE = OUTLINES.advance * WORDMARK_SCALE;
-const WORDMARK_CAP = OUTLINES.capHeight * WORDMARK_SCALE;
-// Visible bounds of the shaped word on the canvas, y measured from the
-// baseline (negative = above), taken from the outlines rather than the advance
-// so a serif that overhangs its own advance is never clipped.
 const WORDMARK_BOUNDS = {
   minX: OUTLINES.bounds.minX * WORDMARK_SCALE,
   minY: -OUTLINES.bounds.maxY * WORDMARK_SCALE,
   maxX: OUTLINES.bounds.maxX * WORDMARK_SCALE,
   maxY: -OUTLINES.bounds.minY * WORDMARK_SCALE,
 };
-const WORDMARK_CLEARSPACE = 15;
-const WORDMARK_VIEWBOX_WIDTH =
-  WORDMARK_BOUNDS.maxX - WORDMARK_BOUNDS.minX + WORDMARK_CLEARSPACE * 2;
-const WORDMARK_VIEWBOX_HEIGHT =
-  WORDMARK_BOUNDS.maxY - WORDMARK_BOUNDS.minY + WORDMARK_CLEARSPACE * 2;
-const PRIMARY_CLEARSPACE = 15;
-const PRIMARY_GAP = 18;
-const PRIMARY_WORDMARK_X = 80 + PRIMARY_GAP;
-const PRIMARY_BASELINE = 63;
-// The canvas starts at x = -15, so the width carries both clearspaces.
+const WORDMARK_CLEARSPACE = 14;
+const WORDMARK_VIEWBOX_WIDTH = Math.ceil(
+  WORDMARK_BOUNDS.maxX - WORDMARK_BOUNDS.minX + WORDMARK_CLEARSPACE * 2,
+);
+const WORDMARK_VIEWBOX_HEIGHT = Math.ceil(
+  WORDMARK_BOUNDS.maxY - WORDMARK_BOUNDS.minY + WORDMARK_CLEARSPACE * 2,
+);
+
+// Primary horizontal lockup on an 80-unit tall canvas:
+//   - K2 symbol fills 0..80 (visible 7-block square spans x=10.6..69.4, y=10.6..69.4)
+//   - Wordmark cap height = 60.72, baseline at y=69.4 (optically flush with K2 bottom)
+const PRIMARY_CLEARSPACE = 10;
+const PRIMARY_WORDMARK_X = 88;
+const PRIMARY_BASELINE = 69.4;
 const PRIMARY_VIEWBOX_WIDTH = Math.ceil(
   PRIMARY_CLEARSPACE +
     PRIMARY_WORDMARK_X +
@@ -120,7 +168,7 @@ const PRIMARY_VIEWBOX_WIDTH = Math.ceil(
 
 // Font outlines are y-up; the canvas is y-down, so the group flips the y axis.
 const wordmarkOutline = ({ fill, x = 0, y = 0, scale = 1 }) => `
-  <g transform="translate(${x} ${y}) scale(${scale * WORDMARK_SCALE} ${-scale * WORDMARK_SCALE})" fill="${fill}">
+  <g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${(scale * WORDMARK_SCALE).toFixed(6)} ${(-scale * WORDMARK_SCALE).toFixed(6)})" fill="${fill}">
     ${OUTLINES.glyphs
       .map(
         (glyph) =>
@@ -138,92 +186,109 @@ const wordmarkSvg = (fill) => `
   })}
 </svg>`;
 
-const lockupIcon = ({
-  background,
-  glyph,
-  border = false,
-  x = 0,
-  y = 0,
-  size = 80,
-}) => `
-  <svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1024 1024">
-    ${container({ background, border })}
-    ${sealGlyph(glyph)}
-  </svg>`;
-
-const primarySvg = ({ background, glyph, wordmark, border = false }) => `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-${PRIMARY_CLEARSPACE} 0 ${PRIMARY_VIEWBOX_WIDTH} 80" role="img" aria-label="Lazu">
-  ${lockupIcon({ background, glyph, border })}
+const primarySvg = ({ palette, wordmark }) => `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-${PRIMARY_CLEARSPACE} 0 ${PRIMARY_VIEWBOX_WIDTH} 80" fill="none" role="img" aria-label="Lazu">
+  <svg x="0" y="0" width="80" height="80" viewBox="0 0 64 64">
+    ${k2Rects(palette)}
+  </svg>
   ${wordmarkOutline({ fill: wordmark, x: PRIMARY_WORDMARK_X, y: PRIMARY_BASELINE })}
 </svg>`;
 
-const stackedSvg = ({ background, glyph, wordmark, border = false }) => `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 248" role="img" aria-label="Lazu">
-  ${lockupIcon({ background, glyph, border, x: 70, y: 10, size: 100 })}
-  ${wordmarkOutline({
-    fill: wordmark,
-    x: (240 - (WORDMARK_BOUNDS.minX + WORDMARK_BOUNDS.maxX)) / 2,
-    y: 218,
-  })}
-</svg>`;
+// Scheme B Architectural Slash space lockup: [K2] Lazu / Docs
+const DOCS_OUTLINES = OUTLINES.docs;
+const DOCS_EM = 64;
+const DOCS_SCALE = DOCS_EM / DOCS_OUTLINES.unitsPerEm;
+const DOCS_SLASH_X = Math.round(PRIMARY_WORDMARK_X + WORDMARK_BOUNDS.maxX + 26);
+const DOCS_LABEL_X = DOCS_SLASH_X + 34;
+const DOCS_VIEWBOX_WIDTH = Math.ceil(
+  PRIMARY_CLEARSPACE +
+    DOCS_LABEL_X +
+    DOCS_OUTLINES.bounds.maxX * DOCS_SCALE +
+    PRIMARY_CLEARSPACE,
+);
 
-const adaptiveFaviconSvg = `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lazu">
-  <style>
-    .container { fill: ${COLORS.graphite}; }
-    .glyph { fill: ${COLORS.paper}; }
-    @media (prefers-color-scheme: dark) {
-      .container { fill: ${COLORS.paper}; }
-      .glyph { fill: ${COLORS.graphite}; }
-    }
-  </style>
-  <circle class="container" cx="512" cy="512" r="512"></circle>
-  <g class="glyph" transform="scale(16)">
-    <path d="M18 17h10v20h18v10H18z"></path>
-    <circle cx="41" cy="23" r="5"></circle>
+const docsLockupSvg = ({ palette, wordmark, slash, space }) => `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-${PRIMARY_CLEARSPACE} 0 ${DOCS_VIEWBOX_WIDTH} 80" fill="none" role="img" aria-label="Lazu / Docs">
+  <svg x="0" y="0" width="80" height="80" viewBox="0 0 64 64">
+    ${k2Rects(palette)}
+  </svg>
+  ${wordmarkOutline({ fill: wordmark, x: PRIMARY_WORDMARK_X, y: PRIMARY_BASELINE })}
+  <line x1="${DOCS_SLASH_X + 12}" y1="15" x2="${DOCS_SLASH_X}" y2="71" stroke="${slash}" stroke-width="2.5" stroke-linecap="square"></line>
+  <g transform="translate(${DOCS_LABEL_X} ${PRIMARY_BASELINE}) scale(${DOCS_SCALE.toFixed(6)} ${(-DOCS_SCALE).toFixed(6)})" fill="${space}">
+    ${DOCS_OUTLINES.glyphs
+      .map(
+        (glyph) =>
+          `<path transform="translate(${glyph.x} 0)" d="${glyph.d}"></path>`,
+      )
+      .join("\n    ")}
   </g>
 </svg>`;
 
-// Apple applies its own rounded app-icon mask, so the source must be opaque
-// edge to edge instead of reusing the transparent-corner browser icon.
-const appleTouchIconSvg = `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lazu">
-  <rect width="1024" height="1024" fill="${COLORS.graphite}"></rect>
-  ${sealGlyph(COLORS.paper)}
+const STACKED_SCALE = 0.78;
+const STACKED_WORDMARK_WIDTH =
+  (WORDMARK_BOUNDS.maxX + WORDMARK_BOUNDS.minX) * STACKED_SCALE;
+const stackedSvg = ({ palette, wordmark }) => `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 248" fill="none" role="img" aria-label="Lazu">
+  <svg x="64" y="20" width="112" height="112" viewBox="0 0 64 64">
+    ${k2Rects(palette)}
+  </svg>
+  ${wordmarkOutline({
+    fill: wordmark,
+    x: (240 - STACKED_WORDMARK_WIDTH) / 2,
+    y: 204,
+    scale: STACKED_SCALE,
+  })}
 </svg>`;
+
+const PALETTES = {
+  graphite: {
+    main: COLORS.graphite,
+    signal: COLORS.graphiteSignal,
+    echo: COLORS.graphiteEcho,
+  },
+  paper: {
+    main: COLORS.paper,
+    signal: COLORS.paperSignal,
+    echo: COLORS.paperEcho,
+  },
+};
+
+const appIcons = {
+  // Dark tile (#0A0A0B) + light K2 matrix (primary app icon, iOS, GitHub, X)
+  graphite: appTileSvg({
+    background: COLORS.darkTile,
+    palette: PALETTES.paper,
+  }),
+  // Light inverse tile (#FFFFFF + #E5E5E5 hairline) + dark K2 matrix
+  paper: appTileSvg({
+    background: COLORS.lightTile,
+    palette: PALETTES.graphite,
+    border: true,
+  }),
+};
 
 const variants = {
   graphite: {
-    icon: iconSvg({ background: COLORS.graphite, glyph: COLORS.paper }),
+    icon: markSvg(PALETTES.graphite),
     primary: primarySvg({
-      background: COLORS.graphite,
-      glyph: COLORS.paper,
+      palette: PALETTES.graphite,
       wordmark: COLORS.graphite,
     }),
     stacked: stackedSvg({
-      background: COLORS.graphite,
-      glyph: COLORS.paper,
+      palette: PALETTES.graphite,
       wordmark: COLORS.graphite,
     }),
     wordmark: wordmarkSvg(COLORS.graphite),
   },
   paper: {
-    icon: iconSvg({
-      background: COLORS.paper,
-      glyph: COLORS.graphite,
-      border: true,
-    }),
+    icon: markSvg(PALETTES.paper),
     primary: primarySvg({
-      background: COLORS.paper,
-      glyph: COLORS.graphite,
+      palette: PALETTES.paper,
       wordmark: COLORS.paper,
-      border: true,
     }),
     stacked: stackedSvg({
-      background: COLORS.paper,
-      glyph: COLORS.graphite,
+      palette: PALETTES.paper,
       wordmark: COLORS.paper,
-      border: true,
     }),
     wordmark: wordmarkSvg(COLORS.paper),
   },
@@ -235,13 +300,32 @@ for (const [tone, assets] of Object.entries(variants)) {
   }
 }
 
+const docsLockups = {
+  graphite: docsLockupSvg({
+    palette: PALETTES.graphite,
+    wordmark: COLORS.graphite,
+    slash: COLORS.graphiteSlash,
+    space: COLORS.graphiteSpace,
+  }),
+  paper: docsLockupSvg({
+    palette: PALETTES.paper,
+    wordmark: COLORS.paper,
+    slash: COLORS.paperSlash,
+    space: COLORS.paperSpace,
+  }),
+};
+
+write(resolve(currentDir, "lazu-docs-graphite.svg"), docsLockups.graphite);
+write(resolve(currentDir, "lazu-docs-paper.svg"), docsLockups.paper);
+write(resolve(currentDir, "lazu-app-icon-graphite.svg"), appIcons.graphite);
+write(resolve(currentDir, "lazu-app-icon-paper.svg"), appIcons.paper);
 write(
   resolve(currentDir, "lazu-icon-flat-black.svg"),
   flatIconSvg(COLORS.graphite),
 );
 write(
   resolve(currentDir, "lazu-icon-flat-white.svg"),
-  flatIconSvg(COLORS.paper),
+  flatIconSvg("#FFFFFF"),
 );
 write(resolve(currentDir, "lazu-icon-black.svg"), variants.graphite.icon);
 write(resolve(currentDir, "lazu-icon-white.svg"), variants.paper.icon);
@@ -254,7 +338,7 @@ write(
   variants.graphite.wordmark,
 );
 write(resolve(currentDir, "lazu-wordmark-white.svg"), variants.paper.wordmark);
-write(resolve(currentDir, "lazu-apple-touch-icon.svg"), appleTouchIconSvg);
+write(resolve(currentDir, "lazu-apple-touch-icon.svg"), appIcons.graphite);
 write(resolve(scriptDir, "favicon.svg"), adaptiveFaviconSvg);
 
 const webAssetCopies = [
@@ -280,6 +364,7 @@ for (const [name, svg] of webAssetCopies) {
   write(resolve(webBrandDir, name), svg);
 }
 
+// IC3 web favicons: frameless transparent SVGs for crisp browser tabs
 write(resolve(webPublicDir, "favicon.svg"), adaptiveFaviconSvg);
 write(resolve(webPublicDir, "favicon-graphite.svg"), variants.graphite.icon);
 write(resolve(webPublicDir, "favicon-paper.svg"), variants.paper.icon);
@@ -294,19 +379,23 @@ write(resolve(webPublicDir, "lazu-logo-paper.svg"), variants.paper.primary);
 write(resolve(docsPublicDir, "favicon.svg"), adaptiveFaviconSvg);
 write(resolve(docsPublicDir, "icon-graphite.svg"), variants.graphite.icon);
 write(resolve(docsPublicDir, "icon-paper.svg"), variants.paper.icon);
-write(resolve(docsPublicDir, "logo.svg"), variants.graphite.primary);
-write(resolve(docsPublicDir, "logo-dark.svg"), variants.paper.primary);
+write(resolve(docsPublicDir, "logo.svg"), docsLockups.graphite);
+write(resolve(docsPublicDir, "logo-dark.svg"), docsLockups.paper);
 
 const packageSvgCopies = [
   ["lazu-icon-graphite.svg", variants.graphite.icon],
   ["lazu-icon-paper.svg", variants.paper.icon],
+  ["lazu-app-icon-graphite.svg", appIcons.graphite],
+  ["lazu-app-icon-paper.svg", appIcons.paper],
   ["lazu-primary-graphite.svg", variants.graphite.primary],
   ["lazu-primary-paper.svg", variants.paper.primary],
+  ["lazu-docs-graphite.svg", docsLockups.graphite],
+  ["lazu-docs-paper.svg", docsLockups.paper],
   ["lazu-stacked-graphite.svg", variants.graphite.stacked],
   ["lazu-stacked-paper.svg", variants.paper.stacked],
   ["lazu-wordmark-graphite.svg", variants.graphite.wordmark],
   ["lazu-wordmark-paper.svg", variants.paper.wordmark],
-  ["lazu-apple-touch-icon.svg", appleTouchIconSvg],
+  ["lazu-apple-touch-icon.svg", appIcons.graphite],
   ["favicon.svg", adaptiveFaviconSvg],
 ];
 
@@ -327,8 +416,9 @@ const renderSvg = (input, output, width, height = width) => {
   ]);
 };
 
+// Render paired inverse IC3 app icon / avatar tiles across every size.
 for (const tone of ["graphite", "paper"]) {
-  const source = resolve(currentDir, `lazu-icon-${tone}.svg`);
+  const source = resolve(currentDir, `lazu-app-icon-${tone}.svg`);
   const outputDir = resolve(rasterDir, tone);
   for (const size of ICON_SIZES) {
     const output = resolve(outputDir, `lazu-${tone}-${size}.png`);
@@ -363,8 +453,7 @@ copy(
   resolve(packagePngDir, "favicon.ico"),
 );
 
-// The primary raster keeps the lockup's own aspect ratio: the width is fixed
-// at 1280 and the height follows the viewBox, so the seal stays a circle.
+// Primary horizontal lockup rasters (1280w, preserving exact aspect ratio).
 const PRIMARY_RASTER_WIDTH = 1280;
 const PRIMARY_RASTER_HEIGHT = Math.round(
   (PRIMARY_RASTER_WIDTH * 80) / PRIMARY_VIEWBOX_WIDTH,
@@ -378,11 +467,11 @@ renderSvg(
   PRIMARY_RASTER_HEIGHT,
 );
 copy(primaryRaster, resolve(webPublicDir, "logo.png"));
+copy(primaryRaster, resolve(webPublicDir, "lazu-email-logo.png"));
+copy(graphiteRaster(128), resolve(webPublicDir, "lazu-email-mark.png"));
 copy(primaryRaster, resolve(webFullDir, "logo-dark.png"));
 copy(primaryRaster, resolve(packagePngDir, "lazu-primary-graphite-1280w.png"));
 
-// Payment e-mails place the Primary lockup on an ink masthead. Export the
-// canonical Paper variant as a PNG because common mail clients omit SVGs.
 const primaryPaper = resolve(currentDir, "lazu-primary-paper.svg");
 const primaryPaperRaster = resolve(rasterDir, "lazu-primary-paper-1280w.png");
 renderSvg(
@@ -394,6 +483,17 @@ renderSvg(
 copy(primaryPaperRaster, resolve(webPublicDir, "lazu-email-logo-paper.png"));
 copy(primaryPaperRaster, resolve(packagePngDir, "lazu-primary-paper-1280w.png"));
 
+// Stacked vertical lockup rasters (512w) for square surfaces & press kit.
+const stackedGraphite = resolve(currentDir, "lazu-stacked-graphite.svg");
+const stackedGraphiteRaster = resolve(rasterDir, "lazu-stacked-graphite-512w.png");
+renderSvg(stackedGraphite, stackedGraphiteRaster, 512, Math.round((512 * 248) / 240));
+copy(stackedGraphiteRaster, resolve(packagePngDir, "lazu-stacked-graphite-512w.png"));
+
+const stackedPaper = resolve(currentDir, "lazu-stacked-paper.svg");
+const stackedPaperRaster = resolve(rasterDir, "lazu-stacked-paper-512w.png");
+renderSvg(stackedPaper, stackedPaperRaster, 512, Math.round((512 * 248) / 240));
+copy(stackedPaperRaster, resolve(packagePngDir, "lazu-stacked-paper-512w.png"));
+
 // The share image is designed in social/lazu-og-1200x630.html and rendered to
 // PNG by hand (see that file). After replacing it, set the new ?v= hash in
 // internal/publicsite OGImagePath, apps/web/scripts/generate-static-pages.mjs
@@ -404,5 +504,5 @@ copy(ogRaster, resolve(webPublicDir, "og-image.png"));
 copy(ogRaster, resolve(packagePngDir, "lazu-og-1200x630.png"));
 
 console.log(
-  `Generated Seal logo system: ${ICON_SIZES.length} sizes × 2 themes, Web, Docs, download package, favicon, PWA and OG assets.`,
+  `Generated K2 + IC3 logo system: ${ICON_SIZES.length} sizes × 2 inverse tiles, frameless adaptive favicons, Web, Docs, download package, PWA and OG assets.`,
 );
