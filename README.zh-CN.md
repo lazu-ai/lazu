@@ -11,11 +11,12 @@
   <a href="https://lazu.ai/docs/zh">文档</a> ·
   <a href="https://lazu.ai/docs/zh/integrations/overview">接入指南</a> ·
   <a href="https://lazu.ai/docs/zh/compare/overview">网关对比</a> ·
+  <a href="./gpu/README.md">GPU 加速评测</a> ·
   <a href="./LICENSE">AGPL-3.0</a> ·
   <a href="./README.md">English</a>
 </p>
 
-Lazu 是一个自带账本的开源 AI 网关。一把 API Key 原生协议调用 Claude、GPT、Gemini 与 DeepSeek，以及图像和视频模型（MiniMax-H3、Veo、Seedance）——支持按 Key 预算上限，每次请求都留下可查回的完整账单。
+Lazu 是一个自带账本与单卡视频推理加速的开源 AI 网关。一把 API Key 原生协议调用 Claude、GPT、Gemini 与 DeepSeek，以及图像和视频模型（MiniMax-H3、Veo、Seedance）——支持按 Key 预算上限，每次请求都留下可查回的完整账单。
 
 可以直接用托管版 [lazu.ai](https://lazu.ai)，也可以用这份代码自己部署。
 
@@ -38,6 +39,7 @@ Lazu 是一个自带账本的开源 AI 网关。一把 API Key 原生协议调�
 - **账户、Key 与硬预算。** 支持用户、团队、项目与按 Key 预算上限；请求前预扣、结束后严格按上游真实计数结算（[计费契约](./docs/GATEWAY.md)）。
 - **每笔请求可读账单。** 记录归一化 Token 与 Prompt Cache 维度、计费明细行与耗时，Key 所有者可按请求 ID 随时查回（[请求详情](https://lazu.ai/docs/zh/endpoints/usage-requests)）；编程 Agent 会话自动归组，支持离线脚本对账（[`summarize-agent-session.py`](./ops/scripts/summarize-agent-session.py)）。
 - **图像、视频与语音同一把 Key。** `/v1/images/generations`、异步 `/v1/videos` 任务与音频接口，计入同一本账（[媒体接口](https://lazu.ai/docs/zh/endpoints/media)）。
+- **单卡视频加速与拼屏评测。** [`gpu/`](./gpu/README.md) 目录提供独立 Apache-2.0 协议的纯 PyTorch 单卡加速脚本与同步拼屏对比工具（单卡 B200 跑原版 MiniMax-H3：`768p` `39.7s` / `480p` `12.4s`，峰值显存 `88.8 GB`，跨横竖屏零重编译），与 Go/TypeScript 网关构建完全解耦。
 - **可见路由与自动容灾。** 同一模型可挂多条上游线路，按优先级和权重调度，异常线路自动进入健康观察窗，并通过 `x-session-id` 保持多轮会话 Prompt Cache 命中。
 - **扩展点而非 Fork。** 商业或定制部署通过 [docs/EXTENSIONS.md](./docs/EXTENSIONS.md) 的通用钩子编入，核心仓库保持独立可运行。
 

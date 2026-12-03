@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"mime"
 	"net/url"
 	"path"
@@ -19,6 +20,18 @@ func StoreMediaJobArtifact(
 	ctx context.Context,
 	job model.MediaJob,
 	data []byte,
+	mimeType string,
+	sourceURL string,
+	now time.Time,
+) (*model.File, error) {
+	return StoreMediaJobArtifactFromReader(ctx, job, bytes.NewReader(data), int64(len(data)), mimeType, sourceURL, now)
+}
+
+func StoreMediaJobArtifactFromReader(
+	ctx context.Context,
+	job model.MediaJob,
+	reader io.Reader,
+	size int64,
 	mimeType string,
 	sourceURL string,
 	now time.Time,
@@ -39,7 +52,7 @@ func StoreMediaJobArtifact(
 	nowUnix := now.Unix()
 	expiresAtPointer := mediaJobArtifactExpiresAt(job, nowUnix)
 	storageKey := BuildUserFileStorageKey(user.PublicID, purpose, now)
-	if err := storageClient.Put(ctx, storageKey, bytes.NewReader(data), mimeType); err != nil {
+	if err := storageClient.Put(ctx, storageKey, reader, mimeType); err != nil {
 		return nil, err
 	}
 	row := &model.File{
@@ -49,7 +62,7 @@ func StoreMediaJobArtifact(
 		Filename:   mediaJobArtifactFilename(sourceURL, mimeType),
 		Purpose:    purpose,
 		MimeType:   mimeType,
-		Bytes:      int64(len(data)),
+		Bytes:      size,
 		StorageKey: storageKey,
 		Status:     model.FileStatusProcessed,
 		ExpiresAt:  expiresAtPointer,
