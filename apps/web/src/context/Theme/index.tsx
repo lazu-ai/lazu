@@ -22,6 +22,7 @@ export const useSetTheme = () => useContext(SetThemeContext);
 
 const THEME_STORAGE_KEY = 'lazu.theme';
 const LEGACY_THEME_STORAGE_KEY = 'theme-mode';
+const DOCS_THEME_STORAGE_KEY = 'vocs.theme';
 
 const normalizeTheme = (value: unknown): ThemeMode => {
   if (value === 'light' || value === 'dark' || value === 'auto') {
@@ -49,7 +50,8 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
     try {
       return normalizeTheme(
         localStorage.getItem(THEME_STORAGE_KEY) ||
-          localStorage.getItem(LEGACY_THEME_STORAGE_KEY),
+          localStorage.getItem(LEGACY_THEME_STORAGE_KEY) ||
+          localStorage.getItem(DOCS_THEME_STORAGE_KEY),
       );
     } catch {
       return 'auto';
@@ -93,7 +95,13 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
       'meta[name="theme-color"]',
     );
     if (themeColor) {
-      themeColor.content = actualTheme === 'dark' ? '#0f0f11' : '#ffffff';
+      const isDarkroomHome =
+        document.documentElement.classList.contains('is-darkroom-home');
+      themeColor.content = isDarkroomHome
+        ? '#000000'
+        : actualTheme === 'dark'
+          ? '#0a0a0b'
+          : '#ffffff';
     }
 
     let hasCustomLogo = false;
@@ -128,8 +136,17 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
     }
 
     _setTheme(themeValue);
-    localStorage.setItem(THEME_STORAGE_KEY, themeValue);
-    localStorage.setItem(LEGACY_THEME_STORAGE_KEY, themeValue);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, themeValue);
+      localStorage.setItem(LEGACY_THEME_STORAGE_KEY, themeValue);
+      if (themeValue === 'auto') {
+        localStorage.removeItem(DOCS_THEME_STORAGE_KEY);
+      } else {
+        localStorage.setItem(DOCS_THEME_STORAGE_KEY, themeValue);
+      }
+    } catch {
+      // Storage can be unavailable in hardened browser contexts.
+    }
   }, []);
 
   return (

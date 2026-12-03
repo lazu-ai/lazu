@@ -14,7 +14,7 @@
 //
 // Plain JS, no bundler — keeps docs' dependency surface tiny. The controls
 // speak the same dialect as everywhere else:
-//   - Theme: toggles <html class="dark"> + writes localStorage `vocs.theme`
+//   - Theme: toggles <html class="dark"> + syncs localStorage `vocs.theme`, `lazu.theme`, and `theme-mode`
 //   - Language: redirects the page to /docs/:lang/<rest>, falling back to en
 //     for locales without dedicated docs content.
 
@@ -287,7 +287,10 @@
     }
     syncFavicons();
     try {
-      localStorage.setItem("vocs.theme", next ? "dark" : "light");
+      var mode = next ? "dark" : "light";
+      localStorage.setItem("vocs.theme", mode);
+      localStorage.setItem("lazu.theme", mode);
+      localStorage.setItem("theme-mode", mode);
     } catch (_) {
       /* private mode / storage disabled — fine */
     }

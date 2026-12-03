@@ -109,10 +109,30 @@ const colorTokens = Object.fromEntries(
 // path-keyed dictionary instead of an element, so the children never make
 // it into <head>. Returning the element from a function dodges that and
 // hits Vocs' function-form path.
+const THEME_SYNC_SCRIPT = `(() => {
+  try {
+    const t = localStorage.getItem("lazu.theme") || localStorage.getItem("theme-mode");
+    if (t === "dark" || t === "light") {
+      localStorage.setItem("vocs.theme", t);
+      document.documentElement.classList.toggle("dark", t === "dark");
+      document.documentElement.classList.toggle("light", t === "light");
+    } else if (t === "auto") {
+      localStorage.removeItem("vocs.theme");
+      const dark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.classList.toggle("dark", dark);
+      document.documentElement.classList.toggle("light", !dark);
+    }
+  } catch (_) {}
+})();`;
+
 const head = () =>
   createElement(
     Fragment,
     null,
+    createElement("script", {
+      key: "lazu-theme-sync",
+      dangerouslySetInnerHTML: { __html: THEME_SYNC_SCRIPT },
+    }),
     ...extensionHeadScripts.map((script) =>
       createElement("script", {
         key: script.key,

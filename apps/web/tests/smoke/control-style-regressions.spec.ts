@@ -112,12 +112,15 @@ for (const theme of ['light', 'dark'] as const) {
           hover: value('--app-row-hover'),
           surface: value('--lazu-surface-muted'),
           active: value('--app-row-active'),
+          selected: value('--lazu-surface-selected'),
           accent: value('--lazu-action-soft'),
           ring: value('--app-focus-ring'),
         };
       });
       expect(colors.hover).toBe(colors.surface);
-      expect(colors.active).toBe(colors.accent);
+      // Selected rows take the neutral selected fill (BRAND.md P1 palette);
+      // the action's soft tint is kept for the focus ring.
+      expect(colors.active).toBe(colors.selected);
       expect(colors.ring).toBe(`0 0 0 3px ${colors.accent}`);
     });
   });

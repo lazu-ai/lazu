@@ -3,6 +3,8 @@
 // here the same markup (data-chrome hooks) is wired without React.
 
 const THEME_KEY = 'lazu.theme';
+const LEGACY_THEME_KEY = 'theme-mode';
+const DOCS_THEME_KEY = 'vocs.theme';
 
 const applyTheme = (theme: 'light' | 'dark') => {
   document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -11,7 +13,7 @@ const applyTheme = (theme: 'light' | 'dark') => {
     'meta[name="theme-color"]',
   );
   if (themeColor) {
-    themeColor.content = theme === 'dark' ? '#0f0f11' : '#ffffff';
+    themeColor.content = theme === 'dark' ? '#0a0a0b' : '#ffffff';
   }
 };
 
@@ -41,6 +43,8 @@ const wireThemeButtons = () => {
         const next = currentTheme() === 'dark' ? 'light' : 'dark';
         try {
           localStorage.setItem(THEME_KEY, next);
+          localStorage.setItem(LEGACY_THEME_KEY, next);
+          localStorage.setItem(DOCS_THEME_KEY, next);
         } catch {
           // Storage can be blocked; the theme still applies to this page.
         }
