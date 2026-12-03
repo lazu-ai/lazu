@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://lazu.ai">
-    <img src="./brand/assets/logo/social/lazu-github-social-1280x640.png" alt="Lazu — The model account for coding agents, video, and pipelines." width="100%" />
+    <img src="./brand/assets/logo/social/lazu-github-social-1280x640.png" alt="Lazu — One account. Every frontier model. Unified gateway for coding agents, image, and video generation." width="100%" />
   </a>
 </p>
 
@@ -15,7 +15,7 @@
   <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-Lazu is an open-source model gateway with an account and a ledger built in. One API key reaches Claude, GPT, Gemini and DeepSeek over their own native APIs, plus image and video generation. Every key carries its own budget, and every request leaves a usage record you can read back.
+Lazu is an open-source model gateway with an account and a ledger built in. One API key reaches Claude, GPT, Gemini and DeepSeek over their own native APIs, plus image and video generation (H3, Veo, Seedance). Every key carries its own budget, and every request leaves a usage record you can read back.
 
 Use the hosted service at [lazu.ai](https://lazu.ai), or run the same code yourself.
 
@@ -29,7 +29,7 @@ Use the hosted service at [lazu.ai](https://lazu.ai), or run the same code yours
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./brand/assets/readme/flow-en-dark.png" />
-  <img alt="Claude Code, Codex, OpenCode, Gemini SDKs and media jobs call Lazu on their own protocols; Lazu holds the key budget, converts only when lossless, routes to Anthropic, OpenAI, Google, DeepSeek or media providers, and writes a usage record." src="./brand/assets/readme/flow-en-light.png" width="100%" />
+  <img alt="Claude Code, Codex CLI, OpenCode, Gemini SDKs and video & image jobs call Lazu on their own native protocols; Lazu holds the key budget, passes through losslessly, routes to Anthropic, OpenAI, Google, DeepSeek or H3/Veo/Seedance media providers, and settles into one ledger." src="./brand/assets/readme/flow-en-light.png" width="100%" />
 </picture>
 
 ## What Lazu does
@@ -43,7 +43,7 @@ Use the hosted service at [lazu.ai](https://lazu.ai), or run the same code yours
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./brand/assets/readme/ledger-en-dark.png" />
-  <img alt="A usage record for one claude-opus-5-5 request with token, cache and line-item costs, next to three keys with monthly budgets, one of them stopped." src="./brand/assets/readme/ledger-en-light.png" width="100%" />
+  <img alt="A shared ledger auditing Claude and GPT text calls alongside async MiniMax-H3, Veo-3 and Seedance video renders with auto-refund and 402/429 hard cap, paired with a live 1080p video output monitor." src="./brand/assets/readme/ledger-en-light.png" width="100%" />
 </picture>
 
 <picture>

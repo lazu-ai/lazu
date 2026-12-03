@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://lazu.ai">
-    <img src="./brand/assets/logo/social/lazu-github-social-1280x640.png" alt="Lazu — 编程 Agent、多模态与自动化任务的模型账户。" width="100%" />
+    <img src="./brand/assets/logo/social/lazu-github-social-1280x640.png" alt="Lazu — 一个账户，调用全栈前沿模型。面向编程 Agent、图像与视频生成的统一网关。" width="100%" />
   </a>
 </p>
 
@@ -15,7 +15,7 @@
   <a href="./README.md">English</a>
 </p>
 
-Lazu 是一个自带账户和账本的开源模型网关。一个 API Key 通过各家原生协议调用 Claude、GPT、Gemini 和 DeepSeek，也能生成图像和视频。每把 Key 有自己的预算，每次请求都留下一条可以查回的用量记录。
+Lazu 是一个自带账户和账本的开源模型网关。一个 API Key 通过各家原生协议调用 Claude、GPT、Gemini 和 DeepSeek，也能生成图像与视频（H3、Veo、Seedance）。每把 Key 有自己的预算，每次请求都留下一条可以查回的用量记录。
 
 可以直接用托管版 [lazu.ai](https://lazu.ai)，也可以用这份代码自己部署。
 
@@ -29,7 +29,7 @@ Lazu 是一个自带账户和账本的开源模型网关。一个 API Key 通过
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./brand/assets/readme/flow-zh-dark.png" />
-  <img alt="Claude Code、Codex、OpenCode、Gemini SDK 与媒体任务各用原生协议调用 Lazu；Lazu 预扣 Key 预算、只做无损转换、路由到各家上游，并写下用量记录。" src="./brand/assets/readme/flow-zh-light.png" width="100%" />
+  <img alt="Claude Code、Codex CLI、OpenCode、Gemini SDK 与视频/图像任务各用原生协议调用 Lazu；Lazu 预扣 Key 预算、无损透传并路由到 Anthropic、OpenAI、Google、DeepSeek 及 H3/Veo/Seedance，最终结算到同一账本。" src="./brand/assets/readme/flow-zh-light.png" width="100%" />
 </picture>
 
 ## 核心能力
@@ -43,7 +43,7 @@ Lazu 是一个自带账户和账本的开源模型网关。一个 API Key 通过
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./brand/assets/readme/ledger-zh-dark.png" />
-  <img alt="一次 claude-opus-5-5 请求的用量记录（Token、缓存与计费明细），旁边是三把带月预算的 Key，其中一把已停止。" src="./brand/assets/readme/ledger-zh-light.png" width="100%" />
+  <img alt="统一流水账本将 Claude、GPT 文本调用与 MiniMax-H3、Veo-3、Seedance 异步视频渲染计入同一本账，支持失败自动全额退还与 402/429 硬上限，右侧展示 1080p 成片输出监视器。" src="./brand/assets/readme/ledger-zh-light.png" width="100%" />
 </picture>
 
 <picture>

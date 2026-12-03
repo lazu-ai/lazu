@@ -28,9 +28,10 @@
 .source-star-page__body h1 {
   margin: 0;
   font-family: var(--lazu-font-display);
-  font-size: 36px;
-  font-weight: 400;
-  line-height: 1.08;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
   letter-spacing: -0.012em;
 }
 

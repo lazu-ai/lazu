@@ -264,8 +264,8 @@ h1.lazu-page-header__title,
 h1.console-page-topbar__title,
 .gateway-overview__head-copy h1 {
   font-family: var(--lazu-font-display);
-  font-weight: 400;
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  letter-spacing: -0.025em;
 }
 
 /* Settings page — task-first vertical navigation keeps the section,

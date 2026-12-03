@@ -11,9 +11,8 @@
  * index.tsx imports this after every component stylesheet and after
  * console-review.css, which is where these rules have always landed.
  *
- * fonts.css declares Instrument Serif, the display voice --lazu-font-display
- * names first; without it the console's headings and large figures fell to
- * the system serif. */
+ * Self-hosted Geist & Geist Mono variable fonts are imported in main.tsx;
+ * fonts.css is kept as a Cascade entry placeholder (100% zero-serif UI). */
 @import './fonts.css';
 @import '../index.css';
 @import './brand.generated.css';

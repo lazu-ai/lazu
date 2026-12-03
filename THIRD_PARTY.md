@@ -174,7 +174,7 @@ site (`apps/docs/package.json`). Their own dependencies are pinned in
 
 | Path                                             | What                                                                                                           | License                                           |
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `brand/assets/fonts/`, `apps/docs/public/fonts/` | Instrument Serif, Geist, Geist Mono                                                                            | SIL OFL 1.1 (`brand/assets/fonts/OFL.txt`)        |
+| `brand/assets/fonts/`, `apps/docs/public/fonts/` | Bricolage Grotesque, Geist, Geist Mono                                                                         | SIL OFL 1.1 (`brand/assets/fonts/OFL.txt`)        |
 | `internal/service/sharefonts/`                   | Fonts drawn into share images                                                                                  | SIL OFL 1.1 (license files alongside)             |
 | `apps/web/vendor/braces/`                        | Patched copy of `braces`                                                                                       | MIT (`LICENSE` alongside)                         |
 | `apps/web/src/brand/assets/providers/`           | Provider icons from lobe-icons                                                                                 | MIT (`LICENSE.lobe-icons.txt` alongside)          |

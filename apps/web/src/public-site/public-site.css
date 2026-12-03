@@ -72,17 +72,18 @@ body.lazu-site {
 
 .lazu-site-display {
   font-family: var(--lazu-font-display);
-  font-weight: 400;
-  letter-spacing: -0.015em;
-  line-height: 1.02;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.06;
   margin: 0;
 }
 
 .lazu-site-h2 {
   font-family: var(--lazu-font-display);
-  font-size: 34px;
-  font-weight: 400;
-  line-height: 1.1;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
   margin: 0;
 }
 

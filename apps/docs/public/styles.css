@@ -587,9 +587,9 @@ a[data-lazu-models]::after {
 .vocs_Content h1,
 .vocs_H1 {
   font-family: var(--lazu-font-display) !important;
-  font-weight: 400 !important;
-  font-size: 52px !important;
-  line-height: 1.02 !important;
+  font-weight: 600 !important;
+  font-size: 42px !important;
+  line-height: 1.08 !important;
   letter-spacing: -0.01em !important;
   color: var(--d-ink) !important;
   margin: 0 !important;
@@ -1932,8 +1932,8 @@ html.dark .vocs_Pre span[style*="--shiki-dark"] {
 
 .lazu-receipt-total strong {
   font-family: var(--lazu-font-display);
-  font-weight: 400;
-  font-size: 36px;
+  font-weight: 600;
+  font-size: 32px;
   line-height: 1.1;
   color: var(--d-code-strong);
 }
@@ -2294,9 +2294,9 @@ html.dark .vocs_Pre span[style*="--shiki-dark"] {
 
 .dub-docs-card strong {
   font-family: var(--lazu-font-display);
-  font-weight: 400;
-  font-size: 24px;
-  line-height: 1.1;
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.2;
 }
 
 .dub-docs-card span {
