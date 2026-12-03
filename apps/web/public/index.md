@@ -1,8 +1,8 @@
-<!-- Lazu · Lazu — The open-source model gateway for agents, teams and multimodal · https://lazu.ai/ -->
+<!-- Lazu · Lazu — Open-Source AI Gateway for Coding Agents & Video APIs · https://lazu.ai/ -->
 
-# The open-source model gateway, built for agents, teams and multimodal.
+# One account. Every frontier model.
 
-Reach chat, image and video models over their native protocols. Each session stays on one upstream, so cache and context survive, and every task's usage and cost can be traced call by call.
+Open-source AI gateway for Claude Code, Codex, and video pipelines. Call Claude, GPT, Gemini, MiniMax-H3, Veo, and Seedance over native APIs — with session cache pinning, per-key budget caps, and a built-in ledger.
 
 ## Two problems solved for multi-turn coding agents
 
@@ -58,14 +58,14 @@ Ready to use and charged for actual usage as it happens. Top up online with Alip
 
 The gateway, ledger, console and docs site are all open source on GitHub. Deploy on your own servers and keep requests and logs inside your network. https://github.com/lazu-ai/lazu
 
-## Native Protocols & Hard Budget Contract
+## Native Protocols & Per-Key Budget Contract
 
 - Anthropic Messages: `https://api.lazu.ai/v1/messages`
 - OpenAI Responses: `https://api.lazu.ai/v1/responses`
 - OpenAI Chat Completions: `https://api.lazu.ai/v1/chat/completions`
 - Google Gemini Native: `https://api.lazu.ai/v1beta/*`
-- Async Video & Image: `https://api.lazu.ai/v1/videos` · `https://api.lazu.ai/v1/images`
-- Hard budget stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`
+- Async Video & Image: `https://api.lazu.ai/v1/videos` (MiniMax-H3, Veo, Seedance) · `https://api.lazu.ai/v1/images`
+- Per-key budget cap stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`
 
 ## Questions
 

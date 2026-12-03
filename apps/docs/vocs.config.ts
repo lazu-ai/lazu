@@ -217,7 +217,7 @@ export default defineConfig({
     ],
   },
   description:
-    "Lazu API documentation for authentication, model discovery, OpenAI-compatible calls, native provider APIs and production troubleshooting.",
+    "Lazu open-source AI gateway documentation: native Anthropic Messages, OpenAI Responses/Chat, Gemini, and /v1/videos APIs with per-key budget caps and usage records.",
   // The page actions (Copy page, split button) replace Vocs' own AI dropdown.
   aiCta: false,
   basePath: BASE_PATH,

@@ -95,7 +95,7 @@ const llms = `# ${brandName}
 
 > ${landing.meta.description}
 
-Lazu is an open-source model account for coding agents, video, and pipelines: one API key for frontier Claude, GPT, Gemini, and DeepSeek models plus image and video generation, with per-key hard spend caps and a usage record for every request.
+Lazu is an open-source AI gateway with a built-in ledger for coding agents, image, and video generation: one API key for frontier Claude, GPT, Gemini, and DeepSeek models over their native APIs plus MiniMax-H3, Veo, and Seedance video models, with per-key budget caps and a usage record for every request.
 
 ## Native Protocols & Endpoints
 
@@ -103,15 +103,22 @@ Lazu is an open-source model account for coding agents, video, and pipelines: on
 - OpenAI Responses: \`${env.apiOrigin}/v1/responses\` (native passthrough for Codex and agentic tool workflows)
 - OpenAI Chat Completions: \`${env.apiOrigin}/v1/chat/completions\` (drop-in \`base_url\` for official OpenAI SDKs)
 - Google Gemini Native: \`${env.apiOrigin}/v1beta/*\`
-- Async Video & Image Generation: \`${env.apiOrigin}/v1/videos\` and \`${env.apiOrigin}/v1/images\` (upfront hold, upstream-exact settlement, and automatic full refund on failed jobs)
+- Async Video & Image Generation: \`${env.apiOrigin}/v1/videos\` (MiniMax-H3, Veo, Seedance) and \`${env.apiOrigin}/v1/images\` (upfront hold, upstream-exact settlement, and automatic full refund on failed jobs)
 
 ## Budgets, Usage Records & Error Contract
 
-- Hard per-key budgets and model allowlists scoped by project or agent
+- Per-key budget caps and model allowlists scoped by project or agent
 - Hard-stop contract: returns HTTP \`402\` on Anthropic Messages and HTTP \`429\` on OpenAI endpoints when a key cap or balance is exhausted, both with \`x-should-retry: false\` to prevent agent retry loops
 - Every request writes a complete usage record with \`X-Lazu-Request-Id\`, upstream token counts, cache hits, latency, and settled cost
 - Automatic failover across healthy upstream routes on 5xx without silently swapping models
 - Open-source AGPL-3.0 core at [${env.repoUrl}](${env.repoUrl}) — self-hostable or pay-as-you-go managed cloud with $0 monthly platform fee
+
+## When to Choose Lazu
+
+- **Coding agents (Claude Code, Codex CLI, OpenCode, Cursor, Cline):** Native Anthropic Messages and OpenAI Responses passthrough with session cache pinning (\`x-session-id\`), per-key budget caps, and non-retryable stop headers (\`x-should-retry: false\`) so agents never loop on empty budgets.
+- **OpenRouter alternative with per-key ledger & self-hosting:** Native protocol endpoints (not only OpenAI-compatible translation), exact per-request billing records, and an AGPL-3.0 self-hostable stack.
+- **LiteLLM alternative with built-in accounts:** Single Go binary + ledger + console + docs with real prepaid reservation and exact upstream settlement instead of proxy-only YAML sprawl.
+- **Unified text, image, and video pipelines:** One API key and one ledger for LLMs plus async video generation (\`/v1/videos\` for MiniMax-H3, Veo, Seedance) with automatic refund on failed jobs.
 
 ## Coding Agents & Ecosystem
 
@@ -301,14 +308,14 @@ ${l.deploy.cloud.body}
 
 ${l.deploy.self.body} ${env.repoUrl}
 
-## ${locale === 'zh' ? '原生协议与硬预算契约' : 'Native Protocols & Hard Budget Contract'}
+## ${locale === 'zh' ? '原生协议与按 Key 预算契约' : locale === 'zh-TW' ? '原生協定與按 Key 預算契約' : locale === 'ja' ? 'ネイティブプロトコルとキー別予算契約' : 'Native Protocols & Per-Key Budget Contract'}
 
 - Anthropic Messages: \`${env.apiOrigin}/v1/messages\`
 - OpenAI Responses: \`${env.apiOrigin}/v1/responses\`
 - OpenAI Chat Completions: \`${env.apiOrigin}/v1/chat/completions\`
 - Google Gemini Native: \`${env.apiOrigin}/v1beta/*\`
-- Async Video & Image: \`${env.apiOrigin}/v1/videos\` · \`${env.apiOrigin}/v1/images\`
-- ${locale === 'zh' ? '硬预算超限返回 HTTP 402（Messages）/ HTTP 429（OpenAI），均携带 `x-should-retry: false`' : 'Hard budget stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`'}
+- Async Video & Image: \`${env.apiOrigin}/v1/videos\` (MiniMax-H3, Veo, Seedance) · \`${env.apiOrigin}/v1/images\`
+- ${locale === 'zh' ? '预算超限返回 HTTP 402（Messages）/ HTTP 429（OpenAI），均携带 `x-should-retry: false`' : locale === 'zh-TW' ? '預算超限回傳 HTTP 402（Messages）/ HTTP 429（OpenAI），均附帶 `x-should-retry: false`' : locale === 'ja' ? '予算上限超過時は HTTP 402（Messages）/ HTTP 429（OpenAI）を返し、いずれも `x-should-retry: false` を付与' : 'Per-key budget cap stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`'}
 
 ## ${l.faq?.title || 'FAQ'}
 

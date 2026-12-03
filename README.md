@@ -15,7 +15,7 @@
   <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-Lazu is an open-source model gateway with an account and a ledger built in. One API key reaches Claude, GPT, Gemini and DeepSeek over their own native APIs, plus image and video generation (H3, Veo, Seedance). Every key carries its own budget, and every request leaves a usage record you can read back.
+Lazu is an open-source AI gateway with a built-in ledger. One API key calls Claude, GPT, Gemini, and DeepSeek over their native APIs, plus image and video models (MiniMax-H3, Veo, Seedance) — with per-key budget caps and a readable usage record for every request.
 
 Use the hosted service at [lazu.ai](https://lazu.ai), or run the same code yourself.
 

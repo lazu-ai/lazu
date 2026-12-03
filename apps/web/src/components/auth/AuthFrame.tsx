@@ -49,11 +49,11 @@ function AuthPhoto() {
         />
       </picture>
       <p className='auth-split__sign'>
-        THE MODEL ACCOUNT
-        <span>FOR AGENTS, VIDEO, PIPELINES</span>
+        ONE ACCOUNT.
+        <span>EVERY FRONTIER MODEL.</span>
       </p>
       <p className='auth-split__foot'>
-        <span>OPEN-SOURCE GATEWAY</span>
+        <span>OPEN-SOURCE AI GATEWAY</span>
         <span>{t('page.public.auth.photoOperator')}</span>
       </p>
     </div>

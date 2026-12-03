@@ -16,8 +16,8 @@
   },
   "landing": {
     "meta": {
-      "title": "Lazu — エージェント、チーム、マルチモーダルのためのオープンソース・モデルゲートウェイ",
-      "description": "オープンソースのモデルゲートウェイ。対話・画像・動画モデルにネイティブプロトコルで接続し、同じセッションは同じ上流に固定してキャッシュを守り、タスクごとの利用量と費用を 1 件ずつ確認できます。クラウドは従量前払い、AGPL-3.0 でセルフホストも可能です。"
+      "title": "Lazu — コーディングエージェント＆動画 API のためのオープンソース AI ゲートウェイ",
+      "description": "台帳内蔵のオープンソース AI ゲートウェイ。Claude・GPT・Gemini・MiniMax-H3・Veo・Seedance にネイティブ API で接続し、セッションキャッシュ固定・キー別予算上限・リクエスト別明細を備えます。"
     },
     "nav": {
       "models": "モデル",
@@ -32,10 +32,10 @@
       "compare": "比較"
     },
     "hero": {
-      "eyebrow": "THE MODEL ACCOUNT · OPEN-SOURCE GATEWAY",
-      "headline": "オープンソースのモデルゲートウェイ。",
-      "headlineEm": "エージェント、チーム、マルチモーダルのために。",
-      "lede": "対話・画像・動画モデルにネイティブプロトコルでそのまま接続。同じセッションは同じ経路に固定され、キャッシュとコンテキストが保たれます。タスクごとの利用量と費用は 1 件ずつ確認できます。",
+      "eyebrow": "OPEN-SOURCE AI GATEWAY",
+      "headline": "ひとつのアカウントで、",
+      "headlineEm": "すべての最先端モデルを。",
+      "lede": "Claude Code・Codex・動画パイプライン向けのオープンソース AI ゲートウェイ。Claude・GPT・Gemini・MiniMax-H3・Veo・Seedance をネイティブ API で呼び出し、セッションキャッシュ固定・キー別予算上限・利用明細を一元管理します。",
       "ctaPrimary": "API キーを取得",
       "ctaSecondary": "ドキュメント",
       "imageAlt": "海辺のコンクリートのパビリオン"

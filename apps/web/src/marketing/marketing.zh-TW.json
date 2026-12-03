@@ -16,8 +16,8 @@
   },
   "landing": {
     "meta": {
-      "title": "Lazu — 開源模型閘道，為 Agent、團隊與多模態而建",
-      "description": "開源模型閘道：以原生協定接入對話、圖像與影片模型，同一工作階段固定上游、保住快取，每次任務的用量與費用逐筆可查。雲端按量預付，也可依 AGPL-3.0 自架。"
+      "title": "Lazu — 開源 AI 閘道：原生接入程式設計 Agent、圖像與影片模型",
+      "description": "內建帳本的開源 AI 閘道：以原生協定直連 Claude、GPT、Gemini、MiniMax-H3、Veo 與 Seedance，支援工作階段快取鎖定、按 Key 預算硬上限與逐筆帳單記錄。"
     },
     "nav": {
       "models": "模型",
@@ -32,10 +32,10 @@
       "compare": "比較"
     },
     "hero": {
-      "eyebrow": "THE MODEL ACCOUNT · OPEN-SOURCE GATEWAY",
-      "headline": "開源模型閘道，",
-      "headlineEm": "為 Agent、團隊與多模態而建。",
-      "lede": "以原生協定直接接入對話、圖像與影片模型。同一工作階段自動鎖定通道，保住快取與上下文；每次任務的用量與費用都能逐筆查清。",
+      "eyebrow": "OPEN-SOURCE AI GATEWAY",
+      "headline": "一個帳戶，",
+      "headlineEm": "呼叫全端前沿模型。",
+      "lede": "面向 Claude Code、Codex 與影片工作流的開源 AI 閘道。以原生協定直連 Claude、GPT、Gemini、MiniMax-H3、Veo 與 Seedance，內建工作階段快取鎖定、按 Key 預算上限與逐筆帳本。",
       "ctaPrimary": "取得 API Key",
       "ctaSecondary": "接入文件",
       "imageAlt": "海邊的混凝土展亭"

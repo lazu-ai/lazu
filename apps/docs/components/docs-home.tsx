@@ -100,7 +100,7 @@ export function DocsHome({ locale = "en" }: { locale?: HomeLocale }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["k"]>("python");
   const [copied, setCopied] = useState<string | null>(null);
   const prompt = encodeURIComponent(
-    `Read ${LLMS_URL} — the Lazu API docs. Lazu is an OpenAI-compatible AI gateway (base_url https://api.lazu.ai/v1). Help me integrate it; answer only from those docs. My question: `,
+    `Read ${LLMS_URL} — the Lazu API docs. Lazu is an open-source AI gateway serving native Anthropic Messages, OpenAI Responses/Chat, Gemini, and /v1/videos APIs at https://api.lazu.ai. Help me integrate it; answer only from those docs. My question: `,
   );
 
   const copy = async (key: string, text: string) => {
