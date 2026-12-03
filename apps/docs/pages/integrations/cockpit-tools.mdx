@@ -1,0 +1,22 @@
+---
+title: "Use Lazu with cockpit-tools (built-in presets)"
+description: "Select Lazu's built-in presets in cockpit-tools to configure Claude Code, Claude Desktop, and Codex with native protocols in one click."
+---
+
+# cockpit-tools
+
+[cockpit-tools](https://github.com/jlcodes99/cockpit-tools) manages provider configurations for local coding agents. **Lazu** is included as an official built-in preset across Claude Code, Claude Desktop, and Codex.
+
+## 1. Select the Lazu preset
+
+1. Open **cockpit-tools** and choose the tool you want to configure (**Claude Code**, **Claude Desktop**, or **Codex**).
+2. Pick **Lazu** from the built-in provider presets.
+3. Paste your API key from the [Lazu console](https://lazu.ai/console/token) and apply the profile.
+
+## 2. Included presets
+
+| Tool | Base URL | Default models | Protocol |
+| --- | --- | --- | --- |
+| **Claude Code** | `https://api.lazu.ai` | `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-5-5` | Native Anthropic Messages |
+| **Claude Desktop** | `https://api.lazu.ai` | 1M-context Claude role mappings | Native Anthropic Messages |
+| **Codex** | `https://api.lazu.ai/v1` | `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra` | Native OpenAI Responses |

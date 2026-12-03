@@ -1,0 +1,22 @@
+---
+title: "在 cockpit-tools 中使用 Lazu（官方内置预设）"
+description: "在 cockpit-tools 中一键选用官方内置的 Lazu 预设，快速配置 Claude Code、Claude Desktop 与 Codex 原生协议。"
+---
+
+# cockpit-tools
+
+[cockpit-tools](https://github.com/jlcodes99/cockpit-tools) 是一款本地编程 Agent 的服务商与配置管理工具。**Lazu** 已内置在其官方预设中，覆盖 Claude Code、Claude Desktop 和 Codex。
+
+## 1. 选择 Lazu 预设
+
+1. 打开 **cockpit-tools**，选择需要配置的工具（**Claude Code**、**Claude Desktop** 或 **Codex**）。
+2. 在内置服务商预设中选择 **Lazu**。
+3. 粘贴在[控制台](https://lazu.ai/console/token)创建的 API Key 并应用配置即可。
+
+## 2. 内置预设一览
+
+| 工具 | Base URL | 默认模型 | 协议 |
+| --- | --- | --- | --- |
+| **Claude Code** | `https://api.lazu.ai` | `claude-sonnet-5-5`、`claude-opus-5-5`、`claude-haiku-5-5` | 原生 Anthropic Messages |
+| **Claude Desktop** | `https://api.lazu.ai` | 1M 上下文 Claude 角色映射 | 原生 Anthropic Messages |
+| **Codex** | `https://api.lazu.ai/v1` | `gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6.1-terra` | 原生 OpenAI Responses |

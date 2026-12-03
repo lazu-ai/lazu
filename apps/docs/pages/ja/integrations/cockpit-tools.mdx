@@ -1,0 +1,22 @@
+---
+title: "cockpit-tools で Lazu を使う（標準プリセット）"
+description: "cockpit-tools に標準搭載された Lazu プリセットを使い、Claude Code・Claude Desktop・Codex をネイティブプロトコルで簡単に設定できます。"
+---
+
+# cockpit-tools
+
+[cockpit-tools](https://github.com/jlcodes99/cockpit-tools) はローカルコーディングエージェント向けの設定管理ツールです。**Lazu** は Claude Code・Claude Desktop・Codex 向けの公式プリセットとして組み込まれています。
+
+## 1. Lazu プリセットを選択
+
+1. **cockpit-tools** を開き、設定するツール（**Claude Code** / **Claude Desktop** / **Codex**）を選びます。
+2. 標準プリセット一覧から **Lazu** を選択します。
+3. [コンソール](https://lazu.ai/console/token)で作成した API キーを貼り付けて適用します。
+
+## 2. 収録プリセット
+
+| ツール | Base URL | デフォルトモデル | プロトコル |
+| --- | --- | --- | --- |
+| **Claude Code** | `https://api.lazu.ai` | `claude-sonnet-5-5`、`claude-opus-5-5`、`claude-haiku-5-5` | ネイティブ Anthropic Messages |
+| **Claude Desktop** | `https://api.lazu.ai` | 1M コンテキスト向け Claude ロール設定 | ネイティブ Anthropic Messages |
+| **Codex** | `https://api.lazu.ai/v1` | `gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6.1-terra` | ネイティブ OpenAI Responses |

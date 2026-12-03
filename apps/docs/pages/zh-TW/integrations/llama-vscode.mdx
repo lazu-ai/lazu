@@ -1,0 +1,23 @@
+---
+title: "在 llama.vscode 中使用 Lazu（官方內建選項）"
+description: "在 llama.vscode 的 OpenAI 相容服務商選擇器中直接選取 Lazu，於 VS Code 透過單一金鑰呼叫 Claude、GPT、Gemini 與 DeepSeek。"
+---
+
+# llama.vscode
+
+[llama.vscode](https://github.com/ggml-org/llama.vscode) 是 `ggml-org` 官方維護的 VS Code 程式碼補全與對話外掛。**Lazu** 已內建於 OpenAI 相容服務商選擇器中。
+
+## 1. 在外掛中選取 Lazu
+
+1. 在 VS Code 開啟 **llama.vscode** 側邊欄或命令面板。
+2. 新增 OpenAI 相容模型/服務商，於選擇器中點選 **Lazu**。
+3. 貼上在[控制台](https://lazu.ai/console/token)建立的 API Key 即可開始使用。
+
+## 2. 內建預設參數
+
+| 欄位 | 值 |
+| --- | --- |
+| 服務商 | `Lazu` |
+| Base URL | `https://api.lazu.ai`（外掛會自動拼接 `/v1/...`） |
+| 模型清單 | 即時拉取 `GET https://api.lazu.ai/v1/models` |
+| API Key | 於[控制台](https://lazu.ai/console/token)建立的金鑰 |

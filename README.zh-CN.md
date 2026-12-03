@@ -67,6 +67,9 @@ Lazu 是一个自带账本的开源 AI 网关。一把 API Key 原生协议调�
 | 项目 | 使用方式 | 接入指南 |
 | --- | --- | --- |
 | **[cc-connect](https://github.com/chenhg5/cc-connect)** | 已内置 Lazu 预设（覆盖 Claude Code、Codex `wire_api: "responses"`、OpenCode），运行 `cc-connect provider presets` 即可选用 | [cc-connect 指南](https://lazu.ai/docs/zh/integrations/cc-connect) |
+| **[llama.vscode](https://github.com/ggml-org/llama.vscode)** | 已内置在 OpenAI 兼容服务商选择器中（`https://api.lazu.ai`），选定并填入 Key 即可拉取模型 | [llama.vscode 指南](https://lazu.ai/docs/zh/integrations/llama-vscode) |
+| **[cockpit-tools](https://github.com/jlcodes99/cockpit-tools)** | 已内置 Claude Code、Claude Desktop 与 Codex（原生 Responses API）的 Lazu 预设 | [cockpit-tools 指南](https://lazu.ai/docs/zh/integrations/cockpit-tools) |
+| **[PublicProviderConf](https://github.com/ThinkInAIXYZ/PublicProviderConf)** | 已接入实时 `lazu` 数据源（同步自 `GET https://lazu.ai/api/pricing`），供下游客户端自动读取 | [接入总览](https://lazu.ai/docs/zh/integrations/overview) |
 
 ### 主流编程 Agent 与客户端
 
@@ -78,7 +81,7 @@ Lazu 是一个自带账本的开源 AI 网关。一把 API Key 原生协议调�
 | **Goose** | 自定义 Provider JSON | [Goose 指南](https://lazu.ai/docs/zh/integrations/goose) |
 | **Cursor、Cline、Cherry Studio、Chatbox、SDK** | OpenAI 兼容 + 公开 `GET /v1/models` | [接入总览](https://lazu.ai/docs/zh/integrations/overview) |
 
-> **客户端或模型目录维护者**：`GET https://api.lazu.ai/v1/models` 与 `GET https://lazu.ai/api/pricing` 均公开免 Key，可直接用于实时模型与能力发现。
+> **客户端或模型目录维护者**：`GET https://api.lazu.ai/v1/models` 与 `GET https://lazu.ai/api/pricing` 均公开免 Key，可直接用于实时模型与能力发现。官方 SVG/PNG 图标位于 [`brand/assets/logo/current/`](./brand/assets/logo/current/)。
 
 ## 快速自托管（Docker）
 

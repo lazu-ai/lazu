@@ -67,6 +67,9 @@ Use the hosted service at [lazu.ai](https://lazu.ai), or run the same code yours
 | Project | How to use | Guide |
 | --- | --- | --- |
 | **[cc-connect](https://github.com/chenhg5/cc-connect)** | Built-in provider preset for Claude Code, Codex (`wire_api: "responses"`), and OpenCode via `cc-connect provider presets` | [cc-connect guide](https://lazu.ai/docs/integrations/cc-connect) |
+| **[llama.vscode](https://github.com/ggml-org/llama.vscode)** | Built-in **Lazu** entry in the OpenAI-compatible provider picker (`https://api.lazu.ai`) | [llama.vscode guide](https://lazu.ai/docs/integrations/llama-vscode) |
+| **[cockpit-tools](https://github.com/jlcodes99/cockpit-tools)** | Built-in **Lazu** presets for Claude Code, Claude Desktop, and Codex (native Responses API) | [cockpit-tools guide](https://lazu.ai/docs/integrations/cockpit-tools) |
+| **[PublicProviderConf](https://github.com/ThinkInAIXYZ/PublicProviderConf)** | Live `lazu` provider synced from `GET https://lazu.ai/api/pricing` for downstream clients | [Integrations overview](https://lazu.ai/docs/integrations/overview) |
 
 ### First-class coding agents & clients
 
@@ -78,7 +81,7 @@ Use the hosted service at [lazu.ai](https://lazu.ai), or run the same code yours
 | **Goose** | Provider-maintained custom provider JSON | [Goose guide](https://lazu.ai/docs/integrations/goose) |
 | **Cursor, Cline, Cherry Studio, Chatbox, SDKs** | OpenAI-compatible + public `GET /v1/models` | [All integrations](https://lazu.ai/docs/integrations/overview) |
 
-> **Building a client or model catalog?** `GET https://api.lazu.ai/v1/models` and `GET https://lazu.ai/api/pricing` are public (no API key required) for live model and capability discovery.
+> **Building a client or model catalog?** `GET https://api.lazu.ai/v1/models` and `GET https://lazu.ai/api/pricing` are public (no API key required) for live model and capability discovery. Official SVG/PNG icons live under [`brand/assets/logo/current/`](./brand/assets/logo/current/).
 
 ## Quick start (Docker)
 
