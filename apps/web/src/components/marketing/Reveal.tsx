@@ -28,7 +28,10 @@ const Reveal = <Tag extends keyof JSX.IntrinsicElements = 'div'>({
   const Component = (as ?? 'div') as React.ElementType;
   const ref = useRef<HTMLElement | null>(null);
   const { route: prerenderRoute } = usePrerender();
-  const prerendered = Boolean(prerenderRoute);
+  const prerendered =
+    Boolean(prerenderRoute) ||
+    (typeof document !== 'undefined' &&
+      Boolean(document.getElementById('root')?.dataset.prerenderRoute));
 
   useEffect(() => {
     if (prerendered) return undefined;
