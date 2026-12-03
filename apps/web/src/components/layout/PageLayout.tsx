@@ -163,6 +163,18 @@ const PageLayout = () => {
   }, [isMobile, isTablet]);
 
   const shouldHideFooter = CARD_PRO_PAGES.includes(pathname);
+  const isDarkroomHomeRoute =
+    pathname === '/' ||
+    pathname === '/zh' ||
+    pathname === '/zh-TW' ||
+    pathname === '/ja';
+
+  useIsomorphicLayoutEffect(() => {
+    document.documentElement.classList.toggle(
+      'is-darkroom-home',
+      isDarkroomHomeRoute,
+    );
+  }, [isDarkroomHomeRoute]);
   const shouldInnerPadding =
     pathname === '/console' || pathname.startsWith('/console/');
   const isConsoleRoute =
