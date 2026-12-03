@@ -92,7 +92,7 @@ func DefaultCapabilities(modelName string) *dto.VideoCapabilities {
 		return &dto.VideoCapabilities{
 			MinSeconds:        5,
 			MaxSeconds:        10,
-			Resolutions:       []string{"480p", "540p", "768p"},
+			Resolutions:       []string{"480p", "768p"},
 			Ratios:            []string{"16:9", "9:16"},
 			Inputs:            []string{dto.VideoInputText, dto.VideoInputFirstFrame},
 			Audio:             &audio,

@@ -8,7 +8,7 @@ Verified recipe (base weights, zero face-drifting Turbo LoRA):
   output heads kept BF16/FP32) + native `fuse_qkv_projections()`.
 - Training-free DBCache / First-Block Cache (Fn=8, warmup=4, rdt=0.12, max_cont=1).
 - `compile_repeated_blocks(mode="default", dynamic=True)` for zero recompilation
-  across 480p/540p/768p and 16:9 / 9:16 aspect ratios.
+  across 480p/768p and 16:9 / 9:16 aspect ratios.
 """
 
 from __future__ import annotations
@@ -31,8 +31,6 @@ from PIL import Image
 CANVAS_PRESETS: dict[tuple[str, str], tuple[int, int]] = {
     ("480p", "16:9"): (864, 480),
     ("480p", "9:16"): (480, 864),
-    ("540p", "16:9"): (960, 544),
-    ("540p", "9:16"): (544, 960),
     ("768p", "16:9"): (1344, 768),
     ("768p", "9:16"): (768, 1344),
 }
@@ -250,7 +248,7 @@ def main() -> int:
     parser.add_argument("--model-id", default="MiniMaxAI/MiniMax-H3")
     parser.add_argument("--prompt", required=True)
     parser.add_argument("--first-frame", type=Path, default=None, help="Optional first-frame image for I2V.")
-    parser.add_argument("--resolution", choices=["480p", "540p", "768p"], default="768p")
+    parser.add_argument("--resolution", choices=["480p", "768p"], default="768p")
     parser.add_argument("--aspect-ratio", choices=["16:9", "9:16"], default="16:9")
     parser.add_argument("--seconds", type=float, default=5.0)
     parser.add_argument("--steps", type=int, default=20)
