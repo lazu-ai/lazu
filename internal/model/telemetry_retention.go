@@ -45,6 +45,13 @@ func ExpireRequestLogDetails(ctx context.Context, cutoff time.Time) (int64, erro
 	return expireRequestLogDetailsTx(db.WithContext(ctx), cutoff)
 }
 
+// logRequestTSCeiling bounds a retention cutoff by the request_ts partition
+// key (with a one-day buffer for clock skew) so PostgreSQL prunes newer
+// monthly partitions while still visiting logs_undated via IS NULL.
+func logRequestTSCeiling(cutoffUnix int64) int64 {
+	return (cutoffUnix + 86400) * 1000
+}
+
 func expireRequestLogDetailsTx(tx *gorm.DB, cutoff time.Time) (int64, error) {
 	return expireRequestLogDetailsTableTx(tx, "logs", cutoff)
 }
@@ -76,7 +83,10 @@ func expireRequestLogDetailsTableTx(tx *gorm.DB, table string, cutoff time.Time)
 	}
 	// New media carriers keep only temporary diagnostic metadata. Expiry
 	// removes its marker too, so a delayed patch or snapshot cannot revive it.
-	result := tx.Model(&Log{}).Table(table).Where("created_at < ? AND (type <> ? OR ("+provisionalLogTargetSQL("other")+"))", cutoff.Unix(), LogTypeUnknown).Updates(updates)
+	result := tx.Model(&Log{}).Table(table).
+		Where("(request_ts IS NULL OR request_ts < ?) AND created_at < ? AND (type <> ? OR ("+provisionalLogTargetSQL("other")+"))",
+			logRequestTSCeiling(cutoff.Unix()), cutoff.Unix(), LogTypeUnknown).
+		Updates(updates)
 	return result.RowsAffected, result.Error
 }
 
@@ -108,15 +118,18 @@ func expireTelemetryFactsTx(tx *gorm.DB, now time.Time, logRetentionDays int) er
 		for _, field := range fact.layout.fields {
 			cleared[field.column] = gorm.Expr("NULL")
 		}
+		cutoffUnix := cutoff.Unix()
+		cutoffTSCeiling := logRequestTSCeiling(cutoffUnix)
 		if err := tx.Model(&Log{}).Table("logs").
-			Where(fact.layout.marker+" IS NOT NULL AND COALESCE("+fact.timeColumn+", to_timestamp(created_at)) < ?", cutoff).
+			Where("(request_ts IS NULL OR request_ts < ?) AND "+fact.layout.marker+" IS NOT NULL AND ("+fact.timeColumn+" < ? OR ("+fact.timeColumn+" IS NULL AND created_at < ?))",
+				cutoffTSCeiling, cutoff, cutoffUnix).
 			UpdateColumns(cleared).Error; err != nil {
 			return err
 		}
 		// The pre-partition copy has no typed columns and no post-cutover facts.
 		for _, table := range logTables[1:] {
-			condition := "NULLIF(" + fact.column + ",'') IS NOT NULL AND COALESCE((NULLIF(" + fact.column + ",'')::jsonb ->> '" + fact.jsonTime + "')::timestamptz, to_timestamp(created_at)) < ?"
-			if err := tx.Model(&Log{}).Table(table).Where(condition, cutoff).UpdateColumn(fact.column, "").Error; err != nil {
+			condition := "(request_ts IS NULL OR request_ts < ?) AND NULLIF(" + fact.column + ",'') IS NOT NULL AND COALESCE((NULLIF(" + fact.column + ",'')::jsonb ->> '" + fact.jsonTime + "')::timestamptz, to_timestamp(created_at)) < ?"
+			if err := tx.Model(&Log{}).Table(table).Where(condition, cutoffTSCeiling, cutoff).UpdateColumn(fact.column, "").Error; err != nil {
 				return err
 			}
 		}
@@ -127,8 +140,13 @@ func expireTelemetryFactsTx(tx *gorm.DB, now time.Time, logRetentionDays int) er
 	if days := effectiveTelemetryLogRetentionDays(logRetentionDays); days > 0 {
 		// No read contract needs the stable request/public identity after its
 		// final retained fact expires. Receipts keep redelivery idempotence.
+		detailCutoffUnix := now.Add(-time.Duration(days) * 24 * time.Hour).Unix()
+		detailCutoffTSCeiling := logRequestTSCeiling(detailCutoffUnix)
 		for _, table := range logTables {
-			if err := tx.Table(table).Where("created_at < ? AND type = ? AND NULLIF(routing_decision_json,'') IS NULL AND NULLIF(routing_outcome_json,'') IS NULL", now.Add(-time.Duration(days)*24*time.Hour).Unix(), LogTypeUnknown).Delete(map[string]interface{}{}).Error; err != nil {
+			if err := tx.Table(table).
+				Where("(request_ts IS NULL OR request_ts < ?) AND created_at < ? AND type = ? AND NULLIF(routing_decision_json,'') IS NULL AND NULLIF(routing_outcome_json,'') IS NULL",
+					detailCutoffTSCeiling, detailCutoffUnix, LogTypeUnknown).
+				Delete(map[string]interface{}{}).Error; err != nil {
 				return err
 			}
 		}
