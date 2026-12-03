@@ -1768,7 +1768,7 @@ a.lazu-home__tool:hover .lazu-home__tool-name {
    they paint light-mode wash over this always-black page. Lock darkroom S1
    Warm Graphite Wash here (matches dark --lazu-selection-bg/fg in colors.css). */
 .lazu-home ::selection,
-body:has(.lazu-home) :is(.lazu-public-header, .lazu-public-footer) ::selection {
+:is(html.is-darkroom-home, body:has(.lazu-home)) :is(.lazu-public-header, .lazu-public-footer) ::selection {
   background: rgb(232 226 214 / 22%);
   color: #ffffff;
 }
@@ -1777,11 +1777,11 @@ body:has(.lazu-home) :is(.lazu-public-header, .lazu-public-footer) ::selection {
    The header lies over the hero photograph and the footer sits on the same
    black, whatever the theme; the theme switch has nothing to change here. */
 html:has(.lazu-home),
-body:has(.lazu-home) {
+:is(html.is-darkroom-home, body:has(.lazu-home)) {
   background: #000;
 }
 
-body:has(.lazu-home) .lazu-public-header {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header {
   --ink: #f8f8f6;
   --ink-2: #d6d3cb;
   --line-strong: rgb(248 248 246 / 24%);
@@ -1802,49 +1802,49 @@ body:has(.lazu-home) .lazu-public-header {
   color-scheme: dark;
 }
 
-body:has(.lazu-home) .lazu-public-header .lazu-landing__nav {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__nav {
   height: 60px;
   padding: 0 44px;
   gap: 36px;
 }
 
 /* BRAND.md § 5: the Primary lockup is never under 28px tall. */
-body:has(.lazu-home) .lazu-public-header .lazu-landing__brand .brand-logo {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__brand .brand-logo {
   height: 28px;
 }
 
-body:has(.lazu-home) .lazu-public-header .brand-logo.lazu-logo--light {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .brand-logo.lazu-logo--light {
   display: none;
 }
 
-body:has(.lazu-home) .lazu-public-header .brand-logo.lazu-logo--dark {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .brand-logo.lazu-logo--dark {
   display: block;
 }
 
-body:has(.lazu-home) .lazu-public-header .lazu-landing__nav-links {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__nav-links {
   gap: 26px;
   margin-left: 0;
 }
 
-body:has(.lazu-home) .lazu-public-header .lazu-landing__nav-links a {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__nav-links a {
   padding: 0;
   color: #d6d3cb;
   opacity: 1;
 }
 
-body:has(.lazu-home) .lazu-public-header .lazu-landing__nav-links a:hover {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__nav-links a:hover {
   color: #f8f8f6;
 }
 
-body:has(.lazu-home) .lazu-public-header .lazu-landing__nav-actions {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__nav-actions {
   gap: 10px;
 }
 
-body:has(.lazu-home) .lazu-public-header .lazu-theme-toggle {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-theme-toggle {
   display: none;
 }
 
-body:has(.lazu-home) .lazu-public-header .lazu-star {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-star {
   height: 32px;
   border-color: rgb(248 248 246 / 24%);
   border-radius: 4px;
@@ -1852,23 +1852,23 @@ body:has(.lazu-home) .lazu-public-header .lazu-star {
   color: #f8f8f6;
 }
 
-body:has(.lazu-home) .lazu-public-header .lazu-star__count {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-star__count {
   border-left-color: rgb(248 248 246 / 24%);
 }
 
-body:has(.lazu-home) .lazu-public-header .lazu-landing__icon-btn {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__icon-btn {
   height: 32px;
   border-color: rgb(248 248 246 / 22%);
   border-radius: 4px;
 }
 
-body:has(.lazu-home)
+:is(html.is-darkroom-home, body:has(.lazu-home))
   .lazu-public-header
   .lazu-landing__icon-btn:not(.lazu-landing__lang-trigger) {
   width: 32px;
 }
 
-body:has(.lazu-home) .lazu-public-header .lazu-landing__lang-trigger {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__lang-trigger {
   padding: 0 10px;
   font-family: var(--lazu-font-mono);
   font-size: 12px;
@@ -1877,11 +1877,11 @@ body:has(.lazu-home) .lazu-public-header .lazu-landing__lang-trigger {
   color: #a8a29e;
 }
 
-body:has(.lazu-home) .lazu-public-header .lazu-landing__lang-trigger svg {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__lang-trigger svg {
   display: none;
 }
 
-body:has(.lazu-home)
+:is(html.is-darkroom-home, body:has(.lazu-home))
   .lazu-public-header
   .lazu-landing__btn--sm.lazu-landing__btn--primary {
   height: 34px;
@@ -1898,7 +1898,7 @@ body:has(.lazu-home)
 /* ---- Responsive ---- */
 @media (max-width: 1080px) {
   .lazu-home__wrap,
-  body:has(.lazu-home) .lazu-public-header .lazu-landing__nav {
+  :is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__nav {
     padding-inline: 24px;
   }
 
@@ -1949,7 +1949,7 @@ body:has(.lazu-home)
 
 @media (max-width: 600px) {
   .lazu-home__wrap,
-  body:has(.lazu-home) .lazu-public-header .lazu-landing__nav {
+  :is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__nav {
     padding-inline: 16px;
   }
 
@@ -2087,7 +2087,7 @@ body:has(.lazu-home)
   }
 }
 
-body:has(.lazu-home) .lazu-public-footer {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-footer {
   --footer-ink: #f8f8f6;
   --footer-link: #a8a29e;
   --footer-link-strong: #d6d3cb;
@@ -2098,32 +2098,32 @@ body:has(.lazu-home) .lazu-public-footer {
   color-scheme: dark;
 }
 
-body:has(.lazu-home) .lazu-public-footer .brand-logo.lazu-logo--light {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-footer .brand-logo.lazu-logo--light {
   display: none;
 }
 
-body:has(.lazu-home) .lazu-public-footer .brand-logo.lazu-logo--dark {
+:is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-footer .brand-logo.lazu-logo--dark {
   display: block;
 }
 
 /* Without the star (hidden under 600px) the home header's four controls fit
    one 60px row, so it keeps lying flat over the photograph. */
 @media (max-width: 420px) {
-  body:has(.lazu-home) .lazu-public-header .lazu-landing__nav {
+  :is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__nav {
     display: flex;
     gap: 8px;
   }
 
-  body:has(.lazu-home) .lazu-public-header .lazu-landing__nav-actions {
+  :is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__nav-actions {
     display: flex;
     gap: 8px;
   }
 
-  body:has(.lazu-home) .lazu-public-header .lazu-landing__nav-spacer {
+  :is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__nav-spacer {
     display: block;
   }
 
-  body:has(.lazu-home) .lazu-public-header .lazu-landing__brand .brand-logo {
+  :is(html.is-darkroom-home, body:has(.lazu-home)) .lazu-public-header .lazu-landing__brand .brand-logo {
     height: 28px;
   }
 }
