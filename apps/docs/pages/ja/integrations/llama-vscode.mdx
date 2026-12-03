@@ -1,0 +1,23 @@
+---
+title: "llama.vscode で Lazu を使う（標準プロバイダー）"
+description: "llama.vscode の OpenAI 互換プロバイダー選択から Lazu を選び、VS Code で 1 つの API キーから Claude・GPT・Gemini・DeepSeek を利用できます。"
+---
+
+# llama.vscode
+
+[llama.vscode](https://github.com/ggml-org/llama.vscode) は `ggml-org` 製の VS Code 拡張機能です。**Lazu** は OpenAI 互換プロバイダー選択に標準搭載されています。
+
+## 1. llama.vscode で Lazu を選択
+
+1. VS Code で **llama.vscode** のサイドバーまたはコマンドパレットを開きます。
+2. OpenAI 互換プロバイダーの追加画面で **Lazu** を選択します。
+3. [コンソール](https://lazu.ai/console/token)で作成した API キーを貼り付けます。
+
+## 2. プリセット設定
+
+| 項目 | 値 |
+| --- | --- |
+| プロバイダー | `Lazu` |
+| Base URL | `https://api.lazu.ai`（拡張機能が `/v1/...` を自動付与） |
+| モデル取得 | ライブ取得 `GET https://api.lazu.ai/v1/models` |
+| API キー | [コンソール](https://lazu.ai/console/token)のキー |

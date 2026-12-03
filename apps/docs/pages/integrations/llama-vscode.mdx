@@ -1,0 +1,23 @@
+---
+title: "Use Lazu with llama.vscode (built-in provider)"
+description: "Select Lazu from llama.vscode's built-in OpenAI-compatible provider picker to use Claude, GPT, Gemini, and DeepSeek in VS Code with one API key."
+---
+
+# llama.vscode
+
+[llama.vscode](https://github.com/ggml-org/llama.vscode) is the official VS Code extension from `ggml-org` for inline code completion and chat. **Lazu** is included in its built-in OpenAI-compatible provider picker.
+
+## 1. Pick Lazu in llama.vscode
+
+1. Open the **llama.vscode** sidebar or command palette in VS Code.
+2. Add an OpenAI-compatible model/provider and select **Lazu** from the provider picker.
+3. Paste your API key from the [Lazu console](https://lazu.ai/console/token).
+
+## 2. Preset endpoint details
+
+| Field | Value |
+| --- | --- |
+| Provider | `Lazu` |
+| Base URL | `https://api.lazu.ai` (llama.vscode appends `/v1/...` automatically) |
+| Model discovery | Live `GET https://api.lazu.ai/v1/models` |
+| API key | `LAZU_API_KEY` from the [console](https://lazu.ai/console/token) |

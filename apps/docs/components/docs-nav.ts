@@ -241,6 +241,8 @@ function createSidebar(prefix: string, copy: SidebarCopy) {
       items: [
         { link: link("/integrations/overview"), text: p[29] },
         { link: link("/integrations/cc-connect"), text: "cc-connect" },
+        { link: link("/integrations/llama-vscode"), text: "llama.vscode" },
+        { link: link("/integrations/cockpit-tools"), text: "cockpit-tools" },
         { link: link("/integrations/claude-code"), text: "Claude Code" },
         { link: link("/integrations/codex"), text: "Codex CLI" },
         { link: link("/integrations/opencode"), text: "OpenCode" },
