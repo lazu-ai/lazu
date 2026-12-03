@@ -449,13 +449,10 @@ const ConsoleTopBar = () => {
               className='console-topbar__item console-topbar__item--quiet'
               onSelect={() => window.open(UPSTREAM_URL, '_blank', 'noopener')}
             >
-              <span>
-                {t('console.topbar.upstream', {
-                  defaultValue: '基于 New API',
-                })}
+              <span className='console-topbar__attribution'>
+                {UPSTREAM_NOTICE}
               </span>
             </DropdownMenuItem>
-            <p className='console-topbar__attribution'>{UPSTREAM_NOTICE}</p>
           </DropdownMenuContent>
         </DropdownMenu>
 

@@ -17,7 +17,6 @@ import {
   splitMarketingPath,
   type MarketingLocale,
 } from '../../helpers/marketingLocale';
-import { UPSTREAM_NOTICE, UPSTREAM_URL } from '../../helpers/upstream';
 import { usePublishedSource } from '../../hooks/common/usePublishedSource';
 import type { CSSProperties } from 'react';
 
@@ -230,14 +229,6 @@ const PublicFooter = ({ pathnameOverride }: PublicFooterProps = {}) => {
             {t('footer.legalLine')}
           </span>
           <span>{t('footer.license')}</span>
-          <a
-            className='lazu-public-footer__upstream'
-            href={UPSTREAM_URL}
-            rel='noopener noreferrer'
-            target='_blank'
-          >
-            {UPSTREAM_NOTICE}
-          </a>
         </div>
       </div>
     </footer>
