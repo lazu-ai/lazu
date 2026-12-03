@@ -402,6 +402,7 @@ const renderHydrationGuard = () => `<script>
           storedTheme =
             localStorage.getItem('lazu.theme') ||
             localStorage.getItem('theme-mode') ||
+            localStorage.getItem('vocs.theme') ||
             'auto';
         } catch (_) {}
         try {
@@ -583,6 +584,7 @@ const themeBoot = `<script>
       const stored =
         localStorage.getItem('lazu.theme') ||
         localStorage.getItem('theme-mode') ||
+        localStorage.getItem('vocs.theme') ||
         'auto';
       const systemDark =
         window.matchMedia &&
@@ -594,7 +596,7 @@ const themeBoot = `<script>
       if (themeColor) {
         themeColor.setAttribute(
           'content',
-          theme === 'dark' ? '#0f0f11' : '#ffffff',
+          theme === 'dark' ? '#0a0a0b' : '#ffffff',
         );
       }
     } catch (_) {
@@ -626,6 +628,7 @@ const chromeHeadBoot = `<style>
       const stored =
         localStorage.getItem('lazu.theme') ||
         localStorage.getItem('theme-mode') ||
+        localStorage.getItem('vocs.theme') ||
         'auto';
       const systemDark =
         window.matchMedia &&

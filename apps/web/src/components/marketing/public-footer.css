@@ -107,17 +107,6 @@
   flex: 1;
 }
 
-/* Upstream notice required by the upstream project's license terms; kept
-   verbatim. It reads as part of the legal line, so it keeps that line's
-   colour. */
-.lazu-public-footer .lazu-public-footer__upstream {
-  color: var(--footer-faint);
-}
-
-.lazu-public-footer .lazu-public-footer__upstream:hover {
-  color: var(--footer-link-strong);
-}
-
 @media (max-width: 1100px) {
   .lazu-public-footer__inner {
     padding-inline: 24px;

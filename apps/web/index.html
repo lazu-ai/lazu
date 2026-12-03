@@ -8,7 +8,7 @@
     <link id="app-favicon" rel="icon" href="/favicon-graphite.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <meta name="msapplication-TileColor" content="#20201d" />
+    <meta name="msapplication-TileColor" content="#0a0a0b" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
@@ -54,6 +54,7 @@
           const stored =
             localStorage.getItem('lazu.theme') ||
             localStorage.getItem('theme-mode') ||
+            localStorage.getItem('vocs.theme') ||
             'auto';
           const systemDark =
             window.matchMedia &&
