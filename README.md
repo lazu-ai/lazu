@@ -11,11 +11,12 @@
   <a href="https://lazu.ai/docs">Docs</a> ·
   <a href="https://lazu.ai/docs/integrations/overview">Integrations</a> ·
   <a href="https://lazu.ai/docs/compare/overview">Compare</a> ·
+  <a href="./gpu/README.md">GPU Benchmarks</a> ·
   <a href="./LICENSE">AGPL-3.0</a> ·
   <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-Lazu is an open-source AI gateway with a built-in ledger. One API key calls Claude, GPT, Gemini, and DeepSeek over their native APIs, plus image and video models (MiniMax-H3, Veo, Seedance) — with per-key budget caps and a readable usage record for every request.
+Lazu is an open-source AI gateway with a built-in ledger and standalone single-GPU video acceleration scripts. One API key calls Claude, GPT, Gemini, and DeepSeek over their native APIs, plus image and video models (MiniMax-H3, Veo, Seedance) — with per-key budget caps and a readable usage record for every request.
 
 Use the hosted service at [lazu.ai](https://lazu.ai), or run the same code yourself.
 
@@ -38,6 +39,7 @@ Use the hosted service at [lazu.ai](https://lazu.ai), or run the same code yours
 - **Accounts, keys, and hard budgets.** Users, teams, and projects; per-key and per-member budgets; lanes chosen per key and per model. Funds are reserved before the upstream call and settled strictly from provider usage counters ([billing contract](./docs/GATEWAY.md)).
 - **A usage record per request.** Each completed request records normalized token & prompt-cache dimensions, the source of every number (provider, local estimate, or unavailable), billing line items, and public timing — readable by the key that made it ([request details](https://lazu.ai/docs/endpoints/usage-requests)). Coding agent calls group into sessions, with an offline reconciliation script ([`summarize-agent-session.py`](./ops/scripts/summarize-agent-session.py)).
 - **Images, video and speech on the same key.** `/v1/images/generations`, asynchronous `/v1/videos` jobs and audio endpoints, billed into the same ledger ([media API](https://lazu.ai/docs/endpoints/media)).
+- **Single-GPU video acceleration & visual benchmarks.** Standalone Apache-2.0 PyTorch scripts and a side-by-side comparison harness live under [`gpu/`](./gpu/README.md) (MiniMax-H3 on 1× B200: `31.7s` @ `768p` / `10.4s` @ `480p`, `88.8 GB` VRAM, zero recompile across aspect ratios), decoupled from the Go/TypeScript gateway build.
 - **Visible routing and failover.** Several upstream channels per model picked by priority and weight, automatic health windows, and session affinity (`x-session-id`) to preserve prompt caches.
 - **Extension points instead of forks.** Deployments compile custom features through the generic hooks in [docs/EXTENSIONS.md](./docs/EXTENSIONS.md); the core stays standalone.
 

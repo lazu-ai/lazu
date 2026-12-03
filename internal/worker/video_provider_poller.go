@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -292,7 +293,7 @@ func completeUpstreamVideoJob(ctx context.Context, job model.MediaJob, channel *
 	if err != nil {
 		return failMediaJob(job, "artifact_download_url_invalid", err.Error(), now)
 	}
-	response, data, err := doVideoProviderDownload(ctx, download, channel)
+	response, tmpFile, size, sniff, err := doVideoProviderDownloadToTempFile(ctx, download, channel)
 	if err != nil {
 		var downloadErr *videoArtifactDownloadError
 		if errors.As(err, &downloadErr) && downloadErr.Permanent {
@@ -300,8 +301,13 @@ func completeUpstreamVideoJob(ctx context.Context, job model.MediaJob, channel *
 		}
 		return rescheduleCompletedVideoArtifact(job, now, "download", err)
 	}
-	mimeType := mediaJobArtifactMime(response, data, download.URL)
-	file, err := service.StoreMediaJobArtifact(ctx, job, data, mimeType, download.URL, now)
+	defer func() {
+		name := tmpFile.Name()
+		_ = tmpFile.Close()
+		_ = os.Remove(name)
+	}()
+	mimeType := mediaJobArtifactMime(response, sniff, download.URL)
+	file, err := service.StoreMediaJobArtifactFromReader(ctx, job, tmpFile, size, mimeType, download.URL, now)
 	if err != nil {
 		return rescheduleCompletedVideoArtifact(job, now, "storage", err)
 	}
@@ -414,13 +420,13 @@ func rescheduleCompletedVideoArtifact(job model.MediaJob, now time.Time, stage s
 	return nil
 }
 
-func doVideoProviderDownload(ctx context.Context, download *video.DownloadRequest, channel *model.Channel) (*http.Response, []byte, error) {
+func doVideoProviderDownloadToTempFile(ctx context.Context, download *video.DownloadRequest, channel *model.Channel) (*http.Response, *os.File, int64, []byte, error) {
 	if download == nil {
-		return nil, nil, fmt.Errorf("video download request is missing")
+		return nil, nil, 0, nil, fmt.Errorf("video download request is missing")
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, download.URL, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, nil, err
 	}
 	if download.Authenticated {
 		for name, values := range download.Headers {
@@ -431,16 +437,16 @@ func doVideoProviderDownload(ctx context.Context, download *video.DownloadReques
 	}
 	client, err := videoProviderHTTPClient(channel, download.URL, download.Authenticated)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, nil, err
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, nil, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, videoProviderResponseLimit))
-		return nil, nil, &videoArtifactDownloadError{
+		return nil, nil, 0, nil, &videoArtifactDownloadError{
 			StatusCode: response.StatusCode,
 			Permanent:  isPermanentVideoArtifactDownloadStatus(response.StatusCode),
 			Message:    fmt.Sprintf("video download returned %d: %s", response.StatusCode, compactWorkerProviderError(body)),
@@ -450,18 +456,44 @@ func doVideoProviderDownload(ctx context.Context, download *video.DownloadReques
 	if maxSize <= 0 {
 		maxSize = 200
 	}
-	maxBytes := int64(maxSize * 1024 * 1024)
-	data, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
+	maxBytes := int64(maxSize) * 1024 * 1024
+	tmpFile, err := os.CreateTemp("", "lazu-video-artifact-*")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, 0, nil, err
 	}
-	if int64(len(data)) > maxBytes {
-		return nil, nil, &videoArtifactDownloadError{
+	cleanupTemp := func() {
+		name := tmpFile.Name()
+		_ = tmpFile.Close()
+		_ = os.Remove(name)
+	}
+	written, err := io.Copy(tmpFile, io.LimitReader(response.Body, maxBytes+1))
+	if err != nil {
+		cleanupTemp()
+		return nil, nil, 0, nil, err
+	}
+	if written > maxBytes {
+		cleanupTemp()
+		return nil, nil, 0, nil, &videoArtifactDownloadError{
 			Permanent: true,
 			Message:   fmt.Sprintf("video artifact exceeds maximum allowed size: %dMB", maxSize),
 		}
 	}
-	return response, data, nil
+	if _, err := tmpFile.Seek(0, io.SeekStart); err != nil {
+		cleanupTemp()
+		return nil, nil, 0, nil, err
+	}
+	sniff := make([]byte, 512)
+	n, err := io.ReadFull(tmpFile, sniff)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		cleanupTemp()
+		return nil, nil, 0, nil, err
+	}
+	sniff = sniff[:n]
+	if _, err := tmpFile.Seek(0, io.SeekStart); err != nil {
+		cleanupTemp()
+		return nil, nil, 0, nil, err
+	}
+	return response, tmpFile, written, sniff, nil
 }
 
 func isPermanentVideoArtifactDownloadStatus(statusCode int) bool {

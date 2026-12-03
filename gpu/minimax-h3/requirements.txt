@@ -1,0 +1,10 @@
+# Pure PyTorch / Diffusers dependencies for single-GPU MiniMax-H3 acceleration.
+# Pin torch + CUDA wheel to match your GPU (CUDA 12.8+ recommended for B200).
+torch>=2.7.0
+torchao>=0.10.0
+diffusers>=0.34.0
+transformers>=4.51.0
+accelerate>=1.5.0
+numpy>=1.26.0
+pillow>=10.0.0
+soundfile>=0.12.1
