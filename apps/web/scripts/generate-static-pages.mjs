@@ -603,10 +603,46 @@ const themeBoot = `<script>
   })();
 </script>`;
 
+const chromeHeadBoot = `<style>
+  html,
+  body {
+    background-color: #f7f7f7;
+  }
+  html.dark,
+  html.dark body {
+    background-color: #0a0a0b;
+  }
+  .brand-logo.lazu-logo--dark,
+  html.dark .brand-logo.lazu-logo--light {
+    display: none;
+  }
+  html.dark .brand-logo.lazu-logo--dark {
+    display: inline-block;
+  }
+</style>
+<script>
+  (() => {
+    try {
+      const stored =
+        localStorage.getItem('lazu.theme') ||
+        localStorage.getItem('theme-mode') ||
+        'auto';
+      const systemDark =
+        window.matchMedia &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = stored === 'auto' ? (systemDark ? 'dark' : 'light') : stored;
+      document.documentElement.classList.toggle('dark', theme === 'dark');
+    } catch (_) {}
+  })();
+</script>`;
+
 const writeChromePartials = async (renderPublicChrome) => {
   const dir = path.join(paths.distDir, '__chrome');
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, 'head.html'), `${readSiteEntryTags()}\n`);
+  writeFileSync(
+    path.join(dir, 'head.html'),
+    `${chromeHeadBoot}\n${readSiteEntryTags()}\n`,
+  );
   writeFileSync(path.join(dir, 'boot.html'), `${themeBoot}\n`);
   for (const locale of marketingLocales) {
     for (const [name, section] of Object.entries(CHROME_SECTIONS)) {
