@@ -6,7 +6,6 @@ import { usePrerender } from '../../context/Prerender';
 import { useStatus } from '../../context/Status';
 import { useActualTheme } from '../../context/Theme';
 import { API } from '../../helpers/api';
-import { splitMarketingPath } from '../../helpers/marketingLocale';
 import { sanitizeMarkup } from '../../helpers/sanitize';
 import { unwrap } from '../../lib/api-error';
 import './home-modern.css';
@@ -91,11 +90,12 @@ const Home = () => {
   const statusState = useStatus();
   const actualTheme = useActualTheme();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [homePageContentLoaded, setHomePageContentLoaded] = useState(
-    prerenderRoute !== null &&
-      splitMarketingPath(prerenderRoute).barePath === '/',
+  // Render LazuLanding (or cached custom content) immediately on frame 0 so
+  // non-hydrated mounts never wipe out the prerendered darkroom homepage with
+  // a white loading shell while GET /api/home_page_content is in flight.
+  const [homePageContent, setHomePageContent] = useState(() =>
+    typeof window === 'undefined' ? '' : getCachedHomeContent(),
   );
-  const [homePageContent, setHomePageContent] = useState('');
   const browserOrigin =
     typeof window === 'undefined' ? '' : window.location.origin;
   const serverAddress = statusState?.status?.server_address || browserOrigin;
@@ -156,10 +156,6 @@ const Home = () => {
       } catch (error) {
         console.error('Failed to fetch homepage content:', error);
         if (!cancelled && !cachedRawContent) setHomePageContent('');
-      } finally {
-        if (!cancelled) {
-          setHomePageContentLoaded(true);
-        }
       }
     };
 
@@ -212,13 +208,7 @@ const Home = () => {
       {/* Client-only: the prerender and the first hydration pass do no
           network work, and the prompt draws nothing of ours anyway. */}
       {prerenderRoute ? null : <GoogleOneTap next='/console' />}
-      {!homePageContentLoaded ? (
-        <div className='home-loading-shell'>
-          <div className='home-loading-panel'>
-            {t('page.public.home.loadingHomepage')}
-          </div>
-        </div>
-      ) : homePageContent === '' ? (
+      {homePageContent === '' ? (
         <LazuLanding /> /* When admins inject custom home content, render it inside
            the regular app-shell chrome — only the built-in
            LazuLanding hides the shared header/footer (it brings

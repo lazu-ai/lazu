@@ -1777,7 +1777,8 @@ a.lazu-home__tool:hover .lazu-home__tool-name {
    The header lies over the hero photograph and the footer sits on the same
    black, whatever the theme; the theme switch has nothing to change here. */
 html:has(.lazu-home),
-:is(html.is-darkroom-home, body:has(.lazu-home)) {
+:is(html.is-darkroom-home, body:has(.lazu-home)),
+:is(html.is-darkroom-home, body:has(.lazu-home)) .app-shell-v2 {
   background: #000;
 }
 
