@@ -478,7 +478,7 @@ async function syncGeneratedTextAssets(): Promise<void> {
   );
   const index = `# Lazu Docs
 
-Lazu is an open-source model account for coding agents, video, and pipelines: one key for Claude, GPT, Gemini and DeepSeek over their native APIs, plus image and video models, with a budget per key and a usage record for every request.
+Lazu is an open-source AI gateway with a built-in ledger for coding agents, image, and video generation: one API key for Claude, GPT, Gemini, and DeepSeek over their native APIs plus MiniMax-H3, Veo, and Seedance video models, with per-key budget caps and a usage record for every request.
 
 Recommended workflow:
 - Use Authorization: Bearer <api-key>

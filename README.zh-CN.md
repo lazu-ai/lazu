@@ -15,7 +15,7 @@
   <a href="./README.md">English</a>
 </p>
 
-Lazu 是一个自带账户和账本的开源模型网关。一个 API Key 通过各家原生协议调用 Claude、GPT、Gemini 和 DeepSeek，也能生成图像与视频（H3、Veo、Seedance）。每把 Key 有自己的预算，每次请求都留下一条可以查回的用量记录。
+Lazu 是一个自带账本的开源 AI 网关。一把 API Key 原生协议调用 Claude、GPT、Gemini 与 DeepSeek，以及图像和视频模型（MiniMax-H3、Veo、Seedance）——支持按 Key 预算上限，每次请求都留下可查回的完整账单。
 
 可以直接用托管版 [lazu.ai](https://lazu.ai)，也可以用这份代码自己部署。
 

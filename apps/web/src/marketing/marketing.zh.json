@@ -16,8 +16,8 @@
   },
   "landing": {
     "meta": {
-      "title": "Lazu — 开源模型网关，为 Agent、团队与多模态而建",
-      "description": "开源模型网关：原生协议接入对话、图像与视频模型，同一会话固定上游保住缓存，每次任务的用量与费用逐笔可查。云端按量预付，也可以按 AGPL-3.0 自建。"
+      "title": "Lazu — 开源 AI 网关：原生接入编程 Agent、图像与视频模型",
+      "description": "自带账本的开源 AI 网关：以原生协议直连 Claude、GPT、Gemini、MiniMax-H3、Veo 与 Seedance，支持会话缓存锁定、按 Key 预算硬上限与逐笔账单记录。"
     },
     "nav": {
       "models": "模型",
@@ -32,10 +32,10 @@
       "compare": "对比"
     },
     "hero": {
-      "eyebrow": "THE MODEL ACCOUNT · OPEN-SOURCE GATEWAY",
-      "headline": "开源模型网关，",
-      "headlineEm": "为 Agent、团队与多模态而建。",
-      "lede": "原生协议直接接入对话、图像与视频模型。同一会话自动锁定通道，保住缓存与上下文；每次任务的用量与费用都能逐笔查清。",
+      "eyebrow": "OPEN-SOURCE AI GATEWAY",
+      "headline": "一个账户，",
+      "headlineEm": "调用全栈前沿模型。",
+      "lede": "面向 Claude Code、Codex 与视频工作流的开源 AI 网关。以原生协议直连 Claude、GPT、Gemini、MiniMax-H3、Veo 与 Seedance，自带会话缓存锁定、按 Key 预算上限与逐笔账本。",
       "ctaPrimary": "获取 API Key",
       "ctaSecondary": "接入文档",
       "imageAlt": "海边的混凝土展亭"

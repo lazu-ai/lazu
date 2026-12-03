@@ -1,8 +1,8 @@
-<!-- Lazu · Lazu — エージェント、チーム、マルチモーダルのためのオープンソース・モデルゲートウェイ · https://lazu.ai/ja/ -->
+<!-- Lazu · Lazu — コーディングエージェント＆動画 API のためのオープンソース AI ゲートウェイ · https://lazu.ai/ja/ -->
 
-# オープンソースのモデルゲートウェイ。エージェント、チーム、マルチモーダルのために。
+# ひとつのアカウントで、すべての最先端モデルを。
 
-対話・画像・動画モデルにネイティブプロトコルでそのまま接続。同じセッションは同じ経路に固定され、キャッシュとコンテキストが保たれます。タスクごとの利用量と費用は 1 件ずつ確認できます。
+Claude Code・Codex・動画パイプライン向けのオープンソース AI ゲートウェイ。Claude・GPT・Gemini・MiniMax-H3・Veo・Seedance をネイティブ API で呼び出し、セッションキャッシュ固定・キー別予算上限・利用明細を一元管理します。
 
 ## マルチターンのコーディングエージェントのために解決した 2 つのこと
 
@@ -58,14 +58,14 @@
 
 ゲートウェイ、台帳、コンソール、ドキュメントサイトはすべて GitHub で公開。自社サーバーにデプロイでき、リクエストとログは社内ネットワークにとどまります。 https://github.com/lazu-ai/lazu
 
-## Native Protocols & Hard Budget Contract
+## ネイティブプロトコルとキー別予算契約
 
 - Anthropic Messages: `https://api.lazu.ai/v1/messages`
 - OpenAI Responses: `https://api.lazu.ai/v1/responses`
 - OpenAI Chat Completions: `https://api.lazu.ai/v1/chat/completions`
 - Google Gemini Native: `https://api.lazu.ai/v1beta/*`
-- Async Video & Image: `https://api.lazu.ai/v1/videos` · `https://api.lazu.ai/v1/images`
-- Hard budget stop returns HTTP 402 (Messages) / HTTP 429 (OpenAI), both with `x-should-retry: false`
+- Async Video & Image: `https://api.lazu.ai/v1/videos` (MiniMax-H3, Veo, Seedance) · `https://api.lazu.ai/v1/images`
+- 予算上限超過時は HTTP 402（Messages）/ HTTP 429（OpenAI）を返し、いずれも `x-should-retry: false` を付与
 
 ## よくある質問
 

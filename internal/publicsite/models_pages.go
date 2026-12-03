@@ -365,7 +365,7 @@ func ModelMarkdown(catalog Catalog, model Model) string {
 func ModelsMarkdown(catalog Catalog) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "<!-- Lazu · Model catalog · %s/models -->\n\n# Lazu model catalog\n\n", SiteOrigin)
-	fmt.Fprintf(&b, "%d models callable with one OpenAI-compatible key at `%s/v1`. Prices in USD per million tokens; updated %s.\n", len(catalog.Models), APIOrigin, UpdatedLabel(catalog.UpdatedAt))
+	fmt.Fprintf(&b, "%d models callable with one API key over native Anthropic, OpenAI, Gemini, and /v1/videos endpoints at `%s`. Prices in USD per million tokens; updated %s.\n", len(catalog.Models), APIOrigin, UpdatedLabel(catalog.UpdatedAt))
 	for _, group := range GroupByMaker(catalog.Models) {
 		fmt.Fprintf(&b, "\n## %s\n\n| Model | Stable (in / out) | Discount (in / out) | Context | Page |\n|---|---|---|---|---|\n", MakerName(group.Maker, "en"))
 		for _, model := range group.Models {

@@ -127,7 +127,7 @@ const organizationNode = {
   alternateName: brandName.toLowerCase(),
   legalName: 'DUBRIO LLC',
   description:
-    'Open-source model account for coding agents, video, and pipelines.',
+    'Open-source AI gateway with a built-in ledger for coding agents, image, and video generation.',
   url: `${env.siteOrigin}/`,
   logo: {
     '@type': 'ImageObject',
@@ -176,6 +176,9 @@ const softwareApplicationFor = (locale) => ({
   '@id': `${env.siteOrigin}/#software`,
   name: brandName,
   applicationCategory: 'DeveloperApplication',
+  applicationSubCategory: 'AI Gateway',
+  keywords:
+    'open-source AI gateway, LLM gateway, Claude Code, Codex CLI, Anthropic Messages, OpenAI Responses, Gemini API, MiniMax-H3, Veo, Seedance, per-key budget caps',
   operatingSystem: 'Web, Linux, macOS, Docker',
   url: env.siteOrigin,
   license: 'https://www.gnu.org/licenses/agpl-3.0.html',
@@ -292,7 +295,7 @@ const renderAlternates = (route) =>
 // Keep in step with internal/publicsite OGImagePath (checked by its tests).
 const OG_IMAGE_PATH = '/og-image.png?v=9704e30193';
 const OG_IMAGE_ALT =
-  'The model account for coding agents, video, and pipelines.';
+  'Lazu — One account. Every frontier model. Open-source AI gateway for coding agents, image, and video.';
 
 const markdownSiblingFor = (route) => {
   const bare = route.barePath === '/' ? '/index' : route.barePath;

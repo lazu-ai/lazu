@@ -1,8 +1,8 @@
 # Lazu
 
-> An open-source model gateway: reach chat, image and video models over their native protocols, keep each session on one upstream so its cache survives, and trace every task's usage and cost call by call. Prepaid in the cloud, or self-hosted under AGPL-3.0.
+> Open-source AI gateway with a built-in ledger: call Claude, GPT, Gemini, MiniMax-H3, Veo, and Seedance over native APIs with session cache pinning, per-key budget caps, and per-request usage records.
 
-Lazu is an open-source model account for coding agents, video, and pipelines: one API key for frontier Claude, GPT, Gemini, and DeepSeek models plus image and video generation, with per-key hard spend caps and a usage record for every request.
+Lazu is an open-source AI gateway with a built-in ledger for coding agents, image, and video generation: one API key for frontier Claude, GPT, Gemini, and DeepSeek models over their native APIs plus MiniMax-H3, Veo, and Seedance video models, with per-key budget caps and a usage record for every request.
 
 ## Native Protocols & Endpoints
 
@@ -10,15 +10,22 @@ Lazu is an open-source model account for coding agents, video, and pipelines: on
 - OpenAI Responses: `https://api.lazu.ai/v1/responses` (native passthrough for Codex and agentic tool workflows)
 - OpenAI Chat Completions: `https://api.lazu.ai/v1/chat/completions` (drop-in `base_url` for official OpenAI SDKs)
 - Google Gemini Native: `https://api.lazu.ai/v1beta/*`
-- Async Video & Image Generation: `https://api.lazu.ai/v1/videos` and `https://api.lazu.ai/v1/images` (upfront hold, upstream-exact settlement, and automatic full refund on failed jobs)
+- Async Video & Image Generation: `https://api.lazu.ai/v1/videos` (MiniMax-H3, Veo, Seedance) and `https://api.lazu.ai/v1/images` (upfront hold, upstream-exact settlement, and automatic full refund on failed jobs)
 
 ## Budgets, Usage Records & Error Contract
 
-- Hard per-key budgets and model allowlists scoped by project or agent
+- Per-key budget caps and model allowlists scoped by project or agent
 - Hard-stop contract: returns HTTP `402` on Anthropic Messages and HTTP `429` on OpenAI endpoints when a key cap or balance is exhausted, both with `x-should-retry: false` to prevent agent retry loops
 - Every request writes a complete usage record with `X-Lazu-Request-Id`, upstream token counts, cache hits, latency, and settled cost
 - Automatic failover across healthy upstream routes on 5xx without silently swapping models
 - Open-source AGPL-3.0 core at [https://github.com/lazu-ai/lazu](https://github.com/lazu-ai/lazu) — self-hostable or pay-as-you-go managed cloud with $0 monthly platform fee
+
+## When to Choose Lazu
+
+- **Coding agents (Claude Code, Codex CLI, OpenCode, Cursor, Cline):** Native Anthropic Messages and OpenAI Responses passthrough with session cache pinning (`x-session-id`), per-key budget caps, and non-retryable stop headers (`x-should-retry: false`) so agents never loop on empty budgets.
+- **OpenRouter alternative with per-key ledger & self-hosting:** Native protocol endpoints (not only OpenAI-compatible translation), exact per-request billing records, and an AGPL-3.0 self-hostable stack.
+- **LiteLLM alternative with built-in accounts:** Single Go binary + ledger + console + docs with real prepaid reservation and exact upstream settlement instead of proxy-only YAML sprawl.
+- **Unified text, image, and video pipelines:** One API key and one ledger for LLMs plus async video generation (`/v1/videos` for MiniMax-H3, Veo, Seedance) with automatic refund on failed jobs.
 
 ## Coding Agents & Ecosystem
 

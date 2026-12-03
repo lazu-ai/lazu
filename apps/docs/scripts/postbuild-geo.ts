@@ -40,8 +40,10 @@ const ORGANIZATION = {
   "@type": "Organization",
   "@id": "https://lazu.ai/#organization",
   name: "Lazu",
+  description:
+    "Open-source AI gateway with a built-in ledger for coding agents, image, and video generation.",
   url: "https://lazu.ai/",
-  sameAs: ["https://x.com/try_lazu"],
+  sameAs: ["https://github.com/lazu-ai/lazu", "https://x.com/try_lazu"],
 };
 
 const WEBSITE = {
@@ -202,6 +204,7 @@ async function run(): Promise<void> {
       alternates +
       xDefault +
       `<link rel="alternate" type="text/markdown" href="${absolute(markdownRoute(route))}"/>` +
+      `<link rel="alternate" type="text/plain" title="LLMs.txt" href="${siteOrigin}/llms.txt"/>` +
       `<meta property="og:url" content="${url}"/>` +
       // Vocs ships no og:image; reuse the marketing card so shared docs
       // links unfurl with the same face as lazu.ai. The ?v= is the PNG's hash
@@ -209,7 +212,7 @@ async function run(): Promise<void> {
       `<meta property="og:image" content="https://lazu.ai/og-image.png?v=9704e30193"/>` +
       `<meta property="og:image:width" content="1200"/>` +
       `<meta property="og:image:height" content="630"/>` +
-      `<meta property="og:image:alt" content="The model account for coding agents, video, and pipelines."/>` +
+      `<meta property="og:image:alt" content="Lazu — One account. Every frontier model. Open-source AI gateway for coding agents, image, and video."/>` +
       `<meta name="twitter:site" content="@try_lazu"/>` +
       `<script type="application/ld+json">${JSON.stringify(graph)}</script>`;
 

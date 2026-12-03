@@ -1,8 +1,8 @@
-<!-- Lazu · Lazu — 开源模型网关，为 Agent、团队与多模态而建 · https://lazu.ai/zh/ -->
+<!-- Lazu · Lazu — 开源 AI 网关：原生接入编程 Agent、图像与视频模型 · https://lazu.ai/zh/ -->
 
-# 开源模型网关，为 Agent、团队与多模态而建。
+# 一个账户，调用全栈前沿模型。
 
-原生协议直接接入对话、图像与视频模型。同一会话自动锁定通道，保住缓存与上下文；每次任务的用量与费用都能逐笔查清。
+面向 Claude Code、Codex 与视频工作流的开源 AI 网关。以原生协议直连 Claude、GPT、Gemini、MiniMax-H3、Veo 与 Seedance，自带会话缓存锁定、按 Key 预算上限与逐笔账本。
 
 ## 专为多轮编程 Agent 解决的两件事
 
@@ -58,14 +58,14 @@
 
 网关、账本、控制台与文档站全部开源在 GitHub。支持自有服务器一键部署，请求与日志完全留在内网。 https://github.com/lazu-ai/lazu
 
-## 原生协议与硬预算契约
+## 原生协议与按 Key 预算契约
 
 - Anthropic Messages: `https://api.lazu.ai/v1/messages`
 - OpenAI Responses: `https://api.lazu.ai/v1/responses`
 - OpenAI Chat Completions: `https://api.lazu.ai/v1/chat/completions`
 - Google Gemini Native: `https://api.lazu.ai/v1beta/*`
-- Async Video & Image: `https://api.lazu.ai/v1/videos` · `https://api.lazu.ai/v1/images`
-- 硬预算超限返回 HTTP 402（Messages）/ HTTP 429（OpenAI），均携带 `x-should-retry: false`
+- Async Video & Image: `https://api.lazu.ai/v1/videos` (MiniMax-H3, Veo, Seedance) · `https://api.lazu.ai/v1/images`
+- 预算超限返回 HTTP 402（Messages）/ HTTP 429（OpenAI），均携带 `x-should-retry: false`
 
 ## 常见问题
 

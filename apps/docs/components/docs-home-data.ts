@@ -113,7 +113,7 @@ const TEXT: Record<
   en: {
     eyebrow: "Lazu API documentation",
     title: "Build on one key.",
-    lede: "An OpenAI-compatible gateway to the models your key can reach. Discover a model, call its endpoint, read the usage record.",
+    lede: "An open-source AI gateway serving native Anthropic Messages, OpenAI Responses/Chat, Gemini, and /v1/videos APIs. Discover a model, call its native endpoint, and read the usage record.",
     search: "Search docs or paste an error code",
     groups: ["Start", "Endpoints", "Reference"],
     benchLabel: "Hello, Lazu",
@@ -125,7 +125,7 @@ const TEXT: Record<
   zh: {
     eyebrow: "Lazu API 文档",
     title: "一个 Key，接入所有模型。",
-    lede: "OpenAI 兼容的网关，接入你的 Key 可用的所有模型。先查模型，再调接口，最后看用量记录。",
+    lede: "开源 AI 网关，原生提供 Anthropic Messages、OpenAI Responses/Chat、Gemini 与 /v1/videos 接口。先查模型，再调原生接口，最后看逐笔用量记录。",
     search: "搜索文档，或粘贴错误码",
     groups: ["开始", "接口", "参考"],
     benchLabel: "Hello, Lazu",
@@ -137,7 +137,7 @@ const TEXT: Record<
   "zh-TW": {
     eyebrow: "Lazu API 文件",
     title: "一把 Key，接入所有模型。",
-    lede: "OpenAI 相容的閘道，接入你的 Key 可用的所有模型。先查模型，再呼叫介面，最後看用量記錄。",
+    lede: "開源 AI 閘道，原生提供 Anthropic Messages、OpenAI Responses/Chat、Gemini 與 /v1/videos 介面。先查模型，再呼叫原生端點，最後看逐筆用量紀錄。",
     search: "搜尋文件，或貼上錯誤碼",
     groups: ["開始", "端點", "參考"],
     benchLabel: "Hello, Lazu",
@@ -149,7 +149,7 @@ const TEXT: Record<
   ja: {
     eyebrow: "Lazu API ドキュメント",
     title: "1 つのキーで、すべてのモデルへ。",
-    lede: "キーで使えるモデルにつながる OpenAI 互換ゲートウェイ。モデルを探し、エンドポイントを呼び、明細を読む。",
+    lede: "Anthropic Messages・OpenAI Responses/Chat・Gemini・/v1/videos をネイティブ提供するオープンソース AI ゲートウェイ。モデルを探し、ネイティブエンドポイントを呼び、明細を読む。",
     search: "ドキュメント検索、またはエラーコードを貼り付け",
     groups: ["はじめに", "エンドポイント", "リファレンス"],
     benchLabel: "Hello, Lazu",
