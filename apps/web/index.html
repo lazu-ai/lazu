@@ -68,7 +68,11 @@
           if (themeColor) {
             themeColor.setAttribute(
               'content',
-              isHome ? '#000000' : actualTheme === 'dark' ? '#0a0a0b' : '#ffffff',
+              isHome
+                ? '#000000'
+                : actualTheme === 'dark'
+                  ? '#0a0a0b'
+                  : '#ffffff',
             );
           }
           const favicon = document.getElementById('app-favicon');
@@ -101,7 +105,9 @@
     <script>
       (() => {
         try {
-          const actualTheme = document.documentElement.classList.contains('dark')
+          const actualTheme = document.documentElement.classList.contains(
+            'dark',
+          )
             ? 'dark'
             : 'light';
           document.body.setAttribute('theme-mode', actualTheme);

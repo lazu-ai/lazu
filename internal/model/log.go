@@ -304,11 +304,11 @@ func HasPublicAPIRequest(userID int) (bool, error) {
 	if len(internalTokenIDs) > 0 {
 		query = query.Where("token_id NOT IN ?", internalTokenIDs)
 	}
-	var count int64
-	if err := query.Count(&count).Error; err != nil {
+	var found int
+	if err := query.Select("1").Limit(1).Scan(&found).Error; err != nil {
 		return false, err
 	}
-	return count > 0, nil
+	return found == 1, nil
 }
 
 // GetTokenLastUsedAt returns when each Key last settled a charge. It reads
