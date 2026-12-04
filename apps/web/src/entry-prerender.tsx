@@ -2,7 +2,7 @@ import { createInstance } from 'i18next';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
-import { StaticRouter } from 'react-router-dom/server';
+import { StaticRouter } from 'react-router-dom';
 import { AppFrame, AppProviders } from './AppRoot';
 import PublicFooter from './components/marketing/PublicFooter';
 import PublicHeader from './components/marketing/PublicHeader';
