@@ -48,6 +48,7 @@ const ORGANIZATION = {
     "https://x.com/try_lazu",
     "https://stackshare.io/lazu",
     "https://devhunt.org/tool/lazu",
+    "https://www.saashub.com/lazu",
   ],
 };
 
