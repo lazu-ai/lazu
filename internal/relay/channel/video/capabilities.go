@@ -91,10 +91,11 @@ func DefaultCapabilities(modelName string) *dto.VideoCapabilities {
 	case strings.Contains(name, "minimax-h3"), strings.Contains(name, "minimax_h3"):
 		return &dto.VideoCapabilities{
 			MinSeconds:        5,
-			MaxSeconds:        10,
+			MaxSeconds:        15,
 			Resolutions:       []string{"480p", "768p"},
-			Ratios:            []string{"16:9", "9:16"},
-			Inputs:            []string{dto.VideoInputText, dto.VideoInputFirstFrame},
+			Ratios:            []string{"16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"},
+			Inputs:            []string{dto.VideoInputText, dto.VideoInputFirstFrame, dto.VideoInputLastFrame, dto.VideoInputReferenceImage},
+			MaxReferences:     9,
 			Audio:             &audio,
 			DefaultSeconds:    5,
 			DefaultResolution: "768p",
