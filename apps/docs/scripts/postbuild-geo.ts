@@ -43,7 +43,12 @@ const ORGANIZATION = {
   description:
     "Open-source AI gateway with a built-in ledger for coding agents, image, and video generation.",
   url: "https://lazu.ai/",
-  sameAs: ["https://github.com/lazu-ai/lazu", "https://x.com/try_lazu"],
+  sameAs: [
+    "https://github.com/lazu-ai/lazu",
+    "https://x.com/try_lazu",
+    "https://stackshare.io/lazu",
+    "https://devhunt.org/tool/lazu",
+  ],
 };
 
 const WEBSITE = {

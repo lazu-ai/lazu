@@ -1,0 +1,24 @@
+---
+title: "DeepChat で Lazu を使う（標準プロバイダー）"
+description: "DeepChat の標準プロバイダー一覧から Lazu を選択し、API キーを入力するだけで https://api.lazu.ai/v1 からモデルを自動取得して利用できます。"
+---
+
+# DeepChat
+
+[DeepChat](https://github.com/ThinkInAIXYZ/deepchat) はオープンソースのマルチモデル対応 AI デスクトップクライアントです。**Lazu** は標準プロバイダーとして内蔵されているため、API キーを入力するだけで利用できます。
+
+## 1. DeepChat で Lazu を有効にする
+
+1. **DeepChat** を開き、**設定 → モデルプロバイダー** を開きます。
+2. 標準プロバイダー一覧から **Lazu** を選択して有効化します。
+3. [Lazu コンソール](https://lazu.ai/console/token)で作成した API キーを入力します。
+4. `https://api.lazu.ai/v1/models` から利用可能なモデル一覧が自動で読み込まれます。
+
+## 2. デフォルト設定
+
+| 項目 | 値 |
+| --- | --- |
+| **Provider ID** | `lazu` |
+| **Base URL** | `https://api.lazu.ai/v1` |
+| **API キー取得** | `https://lazu.ai/console/token` |
+| **モデル取得** | `GET /v1/models` による自動同期 |
