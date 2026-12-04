@@ -547,3 +547,17 @@ func TestGatewayCanvasPresetsPreserveTierAndNominalRatio(t *testing.T) {
 		t.Fatalf("unconfigured size inference changed: %s", got)
 	}
 }
+
+func TestMiniMaxH3DefaultCapabilitiesInclude2K(t *testing.T) {
+	caps := DefaultCapabilities("minimax-h3")
+	if caps == nil || caps.MinSeconds != 5 || caps.MaxSeconds != 15 {
+		t.Fatalf("unexpected minimax-h3 duration bounds: %+v", caps)
+	}
+	wantRes := map[string]bool{"480p": true, "768p": true, "2k": true}
+	for _, r := range caps.Resolutions {
+		delete(wantRes, r)
+	}
+	if len(wantRes) != 0 {
+		t.Fatalf("missing minimax-h3 resolutions: %v (got %v)", wantRes, caps.Resolutions)
+	}
+}
