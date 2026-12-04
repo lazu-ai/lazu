@@ -1,0 +1,24 @@
+---
+title: "Use Lazu with DeepChat (built-in provider)"
+description: "Select Lazu's official built-in provider in DeepChat to access Claude, GPT, Gemini, and more over https://api.lazu.ai/v1 with live model discovery."
+---
+
+# DeepChat
+
+[DeepChat](https://github.com/ThinkInAIXYZ/deepchat) is an open-source multi-model AI desktop client. **Lazu** is included as an official built-in model provider, so you only need an API key to get started.
+
+## 1. Enable Lazu in DeepChat
+
+1. Open **DeepChat** and go to **Settings → Model Providers**.
+2. Find **Lazu** in the built-in provider list and toggle it on.
+3. Paste your API key from the [Lazu console](https://lazu.ai/console/token).
+4. DeepChat automatically loads available models from `https://api.lazu.ai/v1/models` and keeps pricing metadata synced via `PublicProviderConf`.
+
+## 2. Default configuration
+
+| Field | Value |
+| --- | --- |
+| **Provider ID** | `lazu` |
+| **Base URL** | `https://api.lazu.ai/v1` |
+| **API Key page** | `https://lazu.ai/console/token` |
+| **Model discovery** | Automatic via `GET /v1/models` |

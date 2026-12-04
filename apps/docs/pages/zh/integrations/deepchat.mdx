@@ -1,0 +1,24 @@
+---
+title: "在 DeepChat 中使用 Lazu（官方内置服务商）"
+description: "在 DeepChat 中一键启用官方内置的 Lazu 服务商，填入 API Key 即可通过 https://api.lazu.ai/v1 动态拉取并调用全部模型。"
+---
+
+# DeepChat
+
+[DeepChat](https://github.com/ThinkInAIXYZ/deepchat) 是一款开源跨平台多模型桌面 AI 客户端。**Lazu** 已内置在其官方模型服务商列表中，无需手动配置接口地址。
+
+## 1. 在 DeepChat 中启用 Lazu
+
+1. 打开 **DeepChat**，进入 **设置 → 模型服务商**。
+2. 在内置服务商列表中找到 **Lazu** 并开启。
+3. 填入在 [Lazu 控制台](https://lazu.ai/console/token)创建的 API Key。
+4. DeepChat 会自动从 `https://api.lazu.ai/v1/models` 拉取最新模型列表，并通过 `PublicProviderConf` 同步模型能力与价格元信息。
+
+## 2. 默认配置参数
+
+| 配置项 | 默认值 |
+| --- | --- |
+| **Provider ID** | `lazu` |
+| **Base URL** | `https://api.lazu.ai/v1` |
+| **获取 Key 地址** | `https://lazu.ai/console/token` |
+| **模型列表发现** | 通过 `GET /v1/models` 自动同步 |

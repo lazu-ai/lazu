@@ -151,6 +151,8 @@ const organizationNode = {
   sameAs: [
     env.repoUrl,
     'https://x.com/try_lazu',
+    'https://stackshare.io/lazu',
+    'https://devhunt.org/tool/lazu',
     ...(env.communityUrl ? [env.communityUrl] : []),
   ],
 };

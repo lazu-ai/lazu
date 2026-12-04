@@ -71,6 +71,7 @@ Lazu 是一个自带账本与单卡视频推理加速的开源 AI 网关。一�
 | **[cc-connect](https://github.com/chenhg5/cc-connect)** | 已内置 Lazu 预设（覆盖 Claude Code、Codex `wire_api: "responses"`、OpenCode），运行 `cc-connect provider presets` 即可选用 | [cc-connect 指南](https://lazu.ai/docs/zh/integrations/cc-connect) |
 | **[llama.vscode](https://github.com/ggml-org/llama.vscode)** | 已内置在 OpenAI 兼容服务商选择器中（`https://api.lazu.ai`），选定并填入 Key 即可拉取模型 | [llama.vscode 指南](https://lazu.ai/docs/zh/integrations/llama-vscode) |
 | **[cockpit-tools](https://github.com/jlcodes99/cockpit-tools)** | 已内置 Claude Code、Claude Desktop 与 Codex（原生 Responses API）的 Lazu 预设 | [cockpit-tools 指南](https://lazu.ai/docs/zh/integrations/cockpit-tools) |
+| **[DeepChat](https://github.com/ThinkInAIXYZ/deepchat)** | 已内置 **Lazu** 模型服务商（`https://api.lazu.ai/v1`），填入 Key 自动同步 `/v1/models` | [DeepChat 指南](https://lazu.ai/docs/zh/integrations/deepchat) |
 | **[PublicProviderConf](https://github.com/ThinkInAIXYZ/PublicProviderConf)** | 已接入实时 `lazu` 数据源（同步自 `GET https://lazu.ai/api/pricing`），供下游客户端自动读取 | [接入总览](https://lazu.ai/docs/zh/integrations/overview) |
 
 ### 主流编程 Agent 与客户端
