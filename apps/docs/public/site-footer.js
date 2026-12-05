@@ -134,16 +134,18 @@
   var SOURCE_URL = "https://github.com/lazu-ai/lazu";
   var SUPPORT_EMAIL = "support@lazu.ai";
 
-  // apps/docs/pages/compare, in the web footer's order.
+  // apps/docs/pages/compare, in the web footer's order. Paths keep their
+  // leading /compare/ prefix: the brand check exempts these routes only in
+  // that spelling (matching PublicFooter.tsx).
   var COMPARISONS = [
-    ["litellm", "LiteLLM"],
-    ["new-api", "New API"],
-    ["one-api", "One API"],
-    ["openrouter", "OpenRouter"],
-    ["portkey", "Portkey"],
-    ["helicone", "Helicone"],
-    ["bifrost", "Bifrost"],
-    ["kong", "Kong AI Gateway"],
+    ["/compare/litellm", "LiteLLM"],
+    ["/compare/new-api", "New API"],
+    ["/compare/one-api", "One API"],
+    ["/compare/openrouter", "OpenRouter"],
+    ["/compare/portkey", "Portkey"],
+    ["/compare/helicone", "Helicone"],
+    ["/compare/bifrost", "Bifrost"],
+    ["/compare/kong", "Kong AI Gateway"],
   ];
 
   // The community link the build names (VITE_BRAND_COMMUNITY_URL), handed
@@ -238,7 +240,7 @@
         t.compare,
         COMPARISONS.map(function (entry) {
           return [
-            docsPath("/compare/" + entry[0], locale),
+            docsPath(entry[0], locale),
             t.compareWith.replace("{{name}}", entry[1]),
           ];
         }).concat([
