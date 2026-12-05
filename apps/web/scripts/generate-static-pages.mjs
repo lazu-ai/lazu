@@ -154,6 +154,7 @@ const organizationNode = {
     'https://stackshare.io/lazu',
     'https://devhunt.org/tool/lazu',
     'https://www.saashub.com/lazu',
+    'https://alternativeto.net/software/lazu/about/',
     ...(env.communityUrl ? [env.communityUrl] : []),
   ],
 };
