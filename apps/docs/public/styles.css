@@ -2926,41 +2926,46 @@ html.dark .vocs_Pre span[style*="--shiki-dark"] {
 }
 
 /* ── Site footer ─────────────────────────────────────────────────────
-   The locked public footer (public-web-system #15), mounted under every
-   docs page by site-footer.js. Rules mirror
-   apps/web/src/components/marketing/public-footer.css. */
+   The public footer, mounted under every docs page by site-footer.js.
+   Type, colours and the legal line mirror
+   apps/web/src/components/marketing/public-footer.css (P1 Pure Neutral &
+   Elevated Charcoal); the docs follow the reader's theme. In the content
+   column the brand takes its own row above the five link columns. */
 .lazu-public-footer {
-  background: linear-gradient(
-    180deg,
-    var(--lazu-page) 0%,
-    var(--lazu-page-bottom) 100%
-  );
   border-top: 1px solid var(--lazu-border);
   color: var(--lazu-ink);
   font-family: var(--lazu-font-sans);
+  font-size: 16px;
+  line-height: normal;
+}
+
+.lazu-public-footer--docs {
+  background: transparent;
+  margin: 8px auto 0;
+  width: 100%;
+  max-width: 720px;
 }
 
 .lazu-public-footer__inner {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 48px;
-  margin: 0 auto;
-  max-width: 1160px;
-  padding: 56px 0 0;
+  gap: 36px;
+  padding: 48px 0 32px;
 }
 
 .lazu-public-footer__grid {
   display: grid;
-  gap: 24px;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  font-size: 13px;
+  gap: 32px 24px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .lazu-public-footer__brand {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  grid-column: span 2;
+  gap: 12px;
+  grid-column: 1 / -1;
 }
 
 .lazu-public-footer__brand a {
@@ -2970,7 +2975,7 @@ html.dark .vocs_Pre span[style*="--shiki-dark"] {
 
 .lazu-public-footer__logo {
   display: block;
-  height: 30px;
+  height: 28px;
   width: auto;
 }
 
@@ -2985,113 +2990,72 @@ html.dark .lazu-public-footer__logo--dark {
 
 .lazu-public-footer__brand p {
   color: var(--lazu-text-muted);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 12.5px;
+  line-height: 1.65;
   margin: 0;
-  max-width: 300px;
+  max-width: 360px;
 }
 
 .lazu-public-footer__col {
   display: flex;
   flex-direction: column;
-  font-size: 14px;
-  gap: 12px;
+  gap: 9px;
 }
 
 .lazu-public-footer__eyebrow {
-  color: var(--lazu-text-muted);
-  font-family: var(--lazu-font-mono);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  color: var(--lazu-ink);
+  font-weight: 600;
+  margin-bottom: 2px;
 }
 
 .lazu-public-footer a {
-  color: var(--lazu-ink);
+  color: var(--lazu-text-muted);
   text-decoration: none;
 }
 
-.lazu-public-footer a:hover {
-  color: var(--lazu-evidence-strong);
+.lazu-public-footer a:hover,
+.lazu-public-footer a.is-strong {
+  color: var(--lazu-ink);
 }
 
 .lazu-public-footer a.is-mono {
   font-family: var(--lazu-font-mono);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .lazu-public-footer__legal {
   align-items: center;
   border-top: 1px solid var(--lazu-border);
-  color: var(--lazu-text-muted);
+  color: var(--lazu-text-faint);
   display: flex;
-  font-size: 13px;
-  gap: 16px;
-  min-height: 64px;
+  flex-wrap: wrap;
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+  gap: 8px 20px;
+  padding-top: 18px;
 }
 
 .lazu-public-footer__line {
   flex: 1;
 }
 
-/* Docs: the footer sits in the content column between the fixed sidebar
-   and the fixed outline, so the brand takes its own row above the four
-   link columns and the block keeps the column's width. */
-.lazu-public-footer--docs {
-  background: transparent;
-  margin: 8px auto 0;
-  width: 100%;
-  max-width: 720px;
-}
-
-.lazu-public-footer--docs .lazu-public-footer__inner {
-  gap: 40px;
-  max-width: none;
-  padding: 48px 0 0;
-}
-
-.lazu-public-footer--docs .lazu-public-footer__grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  row-gap: 32px;
-}
-
-.lazu-public-footer--docs .lazu-public-footer__brand {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 1240px) {
-  .lazu-public-footer:not(.lazu-public-footer--docs)
-    .lazu-public-footer__inner {
-    padding-left: 40px;
-    padding-right: 40px;
-  }
-}
-
 @media (max-width: 900px) {
   .lazu-public-footer__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 32px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 600px) {
   .lazu-public-footer__inner {
-    gap: 36px;
-    padding: 40px 0 0;
+    gap: 32px;
+    padding: 40px 0 28px;
   }
 
-  .lazu-public-footer__legal {
-    flex-wrap: wrap;
-    padding: 16px 0;
+  .lazu-public-footer__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .lazu-public-footer__line {
     flex-basis: 100%;
-  }
-}
-
-@media (max-width: 640px) {
-  .lazu-public-footer--docs .lazu-public-footer__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
