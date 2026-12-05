@@ -1,8 +1,8 @@
 # E-mails — 邮件体系
 
-> **Locked:** 2026-09-30 by owner approval（付款邮件 2026-09-23 锁定、2026-09-27 修订为一封；周报/月报 2026-09-30 锁定）
+> **Locked:** 2026-09-30 业务规则锁定；**2026-12-05 视觉语言同步至 F1 · 清风纸境（纯中性零衬线）**
 > **Selected direction:** C · 分层（墨头 · 纸面 · 运维）
-> **Inherits:** [BRAND.md](BRAND.md)（Seal 标志与色彩）、[console.md](console.md)（状态面与团队项目账单）
+> **Inherits:** [BRAND.md](BRAND.md)（K2 标志与 F1 纯中性色板）、[console.md](console.md)（状态面与团队项目账单）
 > **Implementation:** `internal/common/mail.go` + `internal/common/email_templates/mail.html`
 > （付款邮件仍是 `internal/model/email_templates/payment.html`）
 
@@ -21,18 +21,17 @@ Lazu 发出的每一封邮件都属于三层之一。层由「这封信的新闻
 
 ## 2. 共用规则
 
-- **外框**：640px，地面 `#f2f2ef`，页脚在卡片外：左 `Lazu.ai`，右 联系支持 / Contact support。配置了
+- **外框**：640px，地面 `#FAFAFA`（纯中性零黄偏，取代旧版 `#f2f2ef`），卡片纯白 `#FFFFFF`、`12px` 圆角、`1px solid #EFEFEF` 极轻发丝边；页脚在卡片外：左 `Lazu.ai`，右 联系支持 / Contact support。配置了
   `site.community_url` 时，右侧先放社区链接（按域名叫 Telegram / Discord，认不出就叫 社区 / Community），
   再用 `·` 隔开联系支持。运维页脚左侧是 `lazu-backend@<NODE_NAME>`，右侧打开控制台，不带社区链接。不写「系统邮件，请勿回复」「© 年份」「感谢一路相伴」。
 - **标题行**：用户邮件不加 `[Lazu]` 前缀，直接说事（「Lazu 余额只剩 $3.20」「Panda 邀请你加入 北辰实验室」）。
   运维邮件统一 `[Lazu ops]` 前缀。
 - **预览文字**：每封都有 preheader，写标题没说完的半句。
-- **眉行**：等宽 11px、`.16em` 大写英文，不翻译：`VERIFY EMAIL`、`LOW BALANCE`、`PROJECT UPDATE`……
+- **安静克制的头部标签**：不堆砌喧闹的全大写等宽装饰眉标，采用冷静自然的标签或简短上下文标识（运维邮件保留等宽 `ALERT` / `WARN` 标记以便值班快速扫读）。
 - **Logo**：墨头用 Primary Paper（`lazu-email-logo-paper.png`），纸面用 Primary Graphite（`lazu-email-logo.png`），
   运维不放 Logo。旧的方块标记 `lazu-email-mark.png` 退役（文件保留给已发出的旧邮件）。
-- **字体**：衬线（回退 Georgia）只给墨头的金额与比例；中文标题用系统无衬线 600；编号、Key、验证码、运维值用等宽。
-- **颜色**：墨 `#202329`、纸 `#fbfaf7`；长春花蓝只给验证码与次要链接；运维的 ALERT / WARN 只染那一个词
-  （`#b42318` / `#b54708`）。
+- **字体**：全站 **100% 零衬线**（淘汰旧版 Georgia 衬线）：金额、比例、标题与正文统一使用系统无衬线 600/400（`tabular-nums`）；编号、Key、验证码、运维值用等宽字体。
+- **颜色（F1 纯中性零品牌色相）**：墨 `#141414`、正文主墨 `#111111` / 次字 `#737373`、卡片 `#FFFFFF`、外底 `#FAFAFA`、发丝线 `#EFEFEF`（彻底淘汰旧版暖米灰 `#fbfaf7`/`#202329` 与长春花蓝，验证码采用纯中性 `#FAFAFA` + `#EFEFEF` 边框 + `#111111` 粗等宽数字）；运维的 ALERT / WARN 只染那一个词（`#C81E1E` / `#B45309`）。
 - **动作**：每封最多一个墨色主按钮 + 一个文字链接。墨头层的按钮上方有一条发丝线（手机上隐藏）。
 - **钱**：一律 `$1,234.50`，调整额带正负号。不用全角 `＄`、不写六位小数。
 - **深色**：沿用付款邮件的深色规则。
@@ -125,17 +124,16 @@ Lazu 发出的每一封邮件都属于三层之一。层由「这封信的新闻
 | 事实 | 3–4 栏网格，标签 12px，值 15px | 逐行，发丝线分隔，行高 14px 上下内边距 |
 | 主按钮 | 墨底纸字，高 48px，圆角 10px | 通栏 |
 
-- 墨头 = `--lazu-action` `#202329`；主视觉纸色 `#fbfaf7`，副文 72% 纸色，眉行 62% 纸色。
-- 正文 = `--lazu-surface-solid` `#fdfdfc`，发丝线 `--lazu-border`，次要链接 `--lazu-evidence-strong`。
+- 墨头 = `--lazu-action` `#141414`；主视觉柔和纸白 `#EDEDED` / `#FFFFFF`，副文 `#A3A3A3`，标签 `#8E8E93`。
+- 正文 = `#FFFFFF`，发丝线 `#EFEFEF`，次要链接 `#111111` 带 `#C8C8C8` 下划线（零蓝色）。
 - 字体：金额、正文、标签、按钮统一使用 Geist / 系统无衬线 CJK（`tabular-nums`，100% 零衬线）；编号、充值 ID 用 Geist Mono / 系统等宽。
-- 眉行是机器语域：mono 11px（手机 10px）、`.16em` 大写，**不翻译**（同 `paper-states.md`）。
 - 页脚在卡片**外**：左 `Lazu.ai`，右 Contact support / 联系支持，12px。不加付款印章、对勾徽章或其他装饰。
-- **深色模式**：模板声明 light only，但客户端可能强制深色，应读作：墨头 `#2c2c2f`、正文 `#232325`、文字 `#f1f1f2` / `#a4a4a7`、主按钮纸底墨字（`#f1f1f2` / `#1a1a1b`）、链接 `#9fb6f7`。
+- **深色模式（Elevated Charcoal）**：模板声明 light only，但客户端可能强制深色，应读作：外底 `#111112`、墨头 `#0D0D0E`、正文卡 `#171718`、发丝线 `rgb(255 255 255 / 8%)`、文字 `#EDEDED` / `#8E8E93`、主按钮纸底墨字（`#EDEDED` / `#111112`）、链接 `#EDEDED`。
 
 ### 7.3 实现约束
 
 - 表格布局 + 行内样式；墨头同时写 `bgcolor` 属性，保证 Outlook 等客户端的底色。
-- 字体回退：衬线 `Georgia, 'Times New Roman', serif`，正文 `-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif`。
+- 字体回退（100% 零衬线）：正文与金额 `-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif`，编号/验证码 `ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace`。
 - Logo 用托管的 **PNG**（Gmail / Outlook 不渲染 SVG），由 `assets/logo/generate-assets.mjs` 生成。
 - 按钮链接指向 Lazu 自己的登录后单据跳转地址；后端每次打开时从 Stripe 读取当前 hosted Invoice 页或 Receipt URL 再跳转。
 - 模板共用付款邮件外壳，不再借用 `project_membership.html`；英文邮件不得带中文页脚。
@@ -143,7 +141,7 @@ Lazu 发出的每一封邮件都属于三层之一。层由「这封信的新闻
 
 ### 7.4 Stripe 配置（后台，一次性）
 
-- **Branding**：品牌色 `#F2F2EF`，强调色 `#202329`；图标 `assets/logo/raster/graphite/lazu-graphite-512.png`，Logo `assets/logo/raster/lazu-primary-graphite-1280w.png`。
+- **Branding**：地面色 `#FAFAFA`，强调色 `#141414`；图标 `assets/logo/raster/graphite/lazu-graphite-512.png`，Logo `assets/logo/raster/lazu-primary-graphite-1280w.png`。
 - **Business details**：公开名称 Lazu、网站、客服邮箱；卡账单描述 `LAZU`。
 - **Customer emails**：关闭「成功的付款」与自动发送已确定 Invoice，保留「退款」，避免一次付款收两三封。
 - **Invoice 默认支付方式**：关闭 Bank transfer，避免 `send_invoice` PDF 印出虚拟收款账号与转账说明；企业对公电汇按单单独开启。
@@ -180,11 +178,11 @@ Stripe 的 Invoice PDF 即使在付款后仍印着 `Amount due` 与 `Pay online`
 ### 8.2 版式
 
 - 沿用 §7.2 墨头规范；眉行 mono 11px `.16em` 大写不翻译（`WEEKLY · SEP 22 – 28` / `MONTHLY · SEP 2026`）。
-- 墨头：标签 → 衬线主数字 96px → 旁注涨跌与上期金额 → 一句解释变化来源（差额最大的模型）。
-- **一排三格**：钱包余额（14 格「未来两周」进度，< 7 天警示色 `#b3821b`）｜比官方价少付（绿色 `#3f7957`）｜成功率。
+- 墨头：标签 → `Geist / 无衬线 600` 主数字 96px（`tabular-nums`）→ 旁注涨跌与上期金额 → 一句解释变化来源（差额最大的模型）。
+- **一排三格**：钱包余额（14 格「未来两周」进度，< 7 天警示色 `#B45309`）｜比官方价少付（绿色 `#15803D`）｜成功率。
 - **每日图**：浅灰细柱 = Tokens（`--lazu-chart-3`），墨色平滑线 = 花费（`--lazu-chart-1`），最高点打点；对比基线（`--lazu-chart-2` 虚线）；后端渲染为 @2x PNG。
 - **对比表**：花费、请求、Tokens、缓存命中、平均每次请求、Agent 会话。涨跌用墨色箭头；变好用绿，失败用红。
-- **模型**与**调用来源**：每行两根条（上期 `#dcdcd7`、本期 `#23262d`）+ 本期金额 + 差额；调用来源按 Claude Code / Codex / 直接调用 API 统计。
+- **模型**与**调用来源**：每行两根条（上期 `#D4D4D4`、本期 `#141414`）+ 本期金额 + 差额；调用来源按 Claude Code / Codex / 直接调用 API 统计。
 - 主按钮一个：「查看上周用量 / 查看 9 月用量」；月报另有「下载 CSV →」。
 
 ### 8.3 存档与实现
