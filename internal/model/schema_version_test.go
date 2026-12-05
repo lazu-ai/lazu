@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -217,5 +218,59 @@ func TestInterruptedFreshSchemaCanResumeWithoutOpeningLegacyUpgrade(t *testing.T
 	}
 	if err := runSchemaMigrations(db, schemaVersionPrimary, func() error { return nil }); err != nil {
 		t.Fatalf("retry: %v", err)
+	}
+}
+
+type schemaCheckProbeV1 struct {
+	ID       uint   `gorm:"primaryKey"`
+	Name     string `gorm:"type:varchar(64);not null;default:''"`
+	Computed int64  `gorm:"->;-:migration"`
+}
+
+func (schemaCheckProbeV1) TableName() string { return "schema_check_probe" }
+
+type schemaCheckProbeV2 struct {
+	ID       uint   `gorm:"primaryKey"`
+	Name     string `gorm:"type:varchar(64);not null;default:''"`
+	ExtraCol string `gorm:"type:varchar(32);not null;default:''"`
+	Computed int64  `gorm:"->;-:migration"`
+}
+
+func (schemaCheckProbeV2) TableName() string { return "schema_check_probe" }
+
+func TestValidateModelsInStoreDetectsDriftAndSkipsIgnoredMigrationFields(t *testing.T) {
+	db := withSchemaVersionTestDB(t)
+	ctx := context.Background()
+
+	if err := validateModelsInStore(ctx, "Core", db, []interface{}{&schemaCheckProbeV1{}}); err == nil || !strings.Contains(err.Error(), "schema_check_probe") {
+		t.Fatalf("expected missing table error, got %v", err)
+	}
+	if err := db.AutoMigrate(&schemaCheckProbeV1{}); err != nil {
+		t.Fatalf("migrate v1: %v", err)
+	}
+	// Computed has -:migration and is absent from the database; validation must pass.
+	if err := validateModelsInStore(ctx, "Core", db, []interface{}{&schemaCheckProbeV1{}}); err != nil {
+		t.Fatalf("expected v1 validation to pass, got %v", err)
+	}
+	// Adding a migrated column without running migration must fail naming table.column.
+	if err := validateModelsInStore(ctx, "Core", db, []interface{}{&schemaCheckProbeV2{}}); err == nil || !strings.Contains(err.Error(), "schema_check_probe.extra_col") {
+		t.Fatalf("expected missing column schema_check_probe.extra_col, got %v", err)
+	}
+}
+
+func TestValidateStoreSchemaModelsPassesAfterAutoMigrate(t *testing.T) {
+	core := withSchemaVersionTestDB(t)
+	telemetry, err := gorm.Open(sqlite.Open("file:"+strings.ReplaceAll(t.Name(), "/", "_")+"_telemetry?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open telemetry sqlite: %v", err)
+	}
+	if err := core.AutoMigrate(coreSchemaModels()...); err != nil {
+		t.Fatalf("migrate core models: %v", err)
+	}
+	if err := telemetry.AutoMigrate(telemetrySchemaModels()...); err != nil {
+		t.Fatalf("migrate telemetry models: %v", err)
+	}
+	if err := ValidateStoreSchemaModels(context.Background(), core, telemetry); err != nil {
+		t.Fatalf("expected full migrated schema to validate, got %v", err)
 	}
 }

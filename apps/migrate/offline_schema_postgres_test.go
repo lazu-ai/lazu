@@ -106,6 +106,12 @@ func TestOfflineSchemaCommandWithoutRedis(t *testing.T) {
 					t.Fatalf("schema %s version = %d", check.scope, version.Version)
 				}
 			}
+			t.Setenv("DATABASE_URL", coreURL)
+			t.Setenv("TELEMETRY_DATABASE_URL", telemetryURL)
+			t.Setenv("LOG_SQL_DSN", "")
+			if err := checkConfiguredSchemas(context.Background(), model.SchemaVersionCurrent); err != nil {
+				t.Fatalf("schema-check failed after full offline schema migration: %v", err)
+			}
 			if withHistory {
 				var rollup model.DigestUsageHour
 				if err := telemetry.Where("model_name = ?", "offline-digest-model").First(&rollup).Error; err != nil {

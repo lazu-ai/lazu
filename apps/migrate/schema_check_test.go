@@ -201,3 +201,15 @@ func TestSchemaCheckPostgresAllowsDistinctActualStores(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSchemaCheckCurrentVersionRejectsMissingModelTables(t *testing.T) {
+	core := schemaCheckFixture(t, "core-current-missing", "primary", model.SchemaVersionCurrent)
+	telemetry := schemaCheckFixture(t, "telemetry-current-missing", "log", model.SchemaVersionCurrent)
+	t.Setenv("DATABASE_URL", core)
+	t.Setenv("TELEMETRY_DATABASE_URL", "")
+	t.Setenv("LOG_SQL_DSN", telemetry)
+	err := checkConfiguredSchemas(context.Background(), model.SchemaVersionCurrent)
+	if err == nil || !strings.Contains(err.Error(), "missing expected tables/columns") {
+		t.Fatalf("expected schema-check to reject missing model tables at current version, got %v", err)
+	}
+}
