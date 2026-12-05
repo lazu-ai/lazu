@@ -492,6 +492,11 @@ func checkConfiguredSchemas(ctx context.Context, expected int) error {
 			return err
 		}
 	}
+	if expected == model.SchemaVersionCurrent {
+		if err := model.ValidateStoreSchemaModels(ctx, stores[0].db, stores[1].db); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

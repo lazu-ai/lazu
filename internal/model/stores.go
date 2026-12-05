@@ -35,6 +35,63 @@ var TelemetryTables = []string{
 	"telemetry_financial_receipts",
 }
 
+func coreSchemaModels() []interface{} {
+	return append([]interface{}{
+		&Channel{},
+		&Token{},
+		&User{}, &TelemetryCleanupJob{},
+		&UserIdentity{},
+		&SignupAttribution{},
+		&Project{},
+		&ProjectMember{},
+		&ProjectInvite{},
+		&BudgetRequest{},
+		&ProjectRemoval{},
+		&ProjectRemovalKey{},
+		&ProjectBudgetHistory{}, &ProjectNotification{}, &TokenCredential{}, &TokenRotation{},
+		&Option{},
+		&Ability{},
+		&RouteHealthState{},
+		&AdminAuditLog{},
+		&AccountDeletion{},
+		&OptionAuditLog{},
+		&TokenAuditLog{},
+
+		&TopUp{},
+		&ProjectAutoReload{},
+
+		&Model{},
+		&ModelInfoReview{},
+		&ModelMetadata{},
+		&Vendor{},
+		&PrefillGroup{},
+		&ProviderCostPrice{},
+		&ModelSellPrice{},
+		&PricePlan{},
+		&PricePlanRule{},
+		&WalletLedger{},
+		&SettlementFailure{},
+		&SettlementOutbox{},
+		&DecisionGenerationRefund{},
+		&SpendBudget{},
+		&SpendBudgetAlert{},
+		&SpendBudgetReservation{},
+		&SpendBudgetCharge{}, &ProjectSpend{}, &ProjectDataMigration{},
+		&EphemeralCredential{},
+		&EphemeralCredentialAudit{},
+		&MediaJob{},
+		&Announcement{},
+		&AnnouncementUserState{},
+		&ReleaseDeployment{},
+		&File{},
+
+		&ChannelProbeBudget{},
+		&ChannelProbeClaim{},
+		&RouteObservation{},
+		&RouteObservationCheck{},
+	}, append(RedisLedgerModels(), extensions.coreModels...)...)
+}
+
 func telemetrySchemaModels() []interface{} {
 	return append([]interface{}{
 		&Log{}, &RoutingDecision{}, &RoutingOutcome{}, &RoutingAttemptOutcome{},
