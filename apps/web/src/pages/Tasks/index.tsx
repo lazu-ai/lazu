@@ -105,7 +105,7 @@ export const formatTaskCost = (microusd: number) => {
 };
 
 /** "10-20 12:05:16" in local time, as the log shows times this year. */
-export const formatTaskTime = (unix?: number) => {
+const formatTaskTime = (unix?: number) => {
   if (!unix) return '—';
   const d = new Date(unix * 1000);
   const pad = (n: number) => String(n).padStart(2, '0');

@@ -414,7 +414,7 @@ so the two occupy the
 }
 
 /* No padding of its own: the console stage already pads by
-   `--shell-content-padding` (24px, 12px on mobile), and adding 24px here put
+   `--shell-content-padding` (24px, 16px on mobile), and adding 24px here put
    the outline's first row 24px below the first row of the page it precedes —
    so every console page hopped up by that much when it arrived. */
 .console-route-loading {

@@ -244,6 +244,14 @@ export default function WorkspaceOverview({
   const { t, i18n } = useTranslation();
   const query = useOverviewQuery('self', range);
   const data = query.data;
+  /* With failures in the window, 调用日志 opens on them, in the same window. */
+  const failuresHref = data?.totals?.error_count
+    ? `/console/usage?${new URLSearchParams({
+        type: '5',
+        start_timestamp: String(data.start ?? 0),
+        end_timestamp: String(data.end ?? 0),
+      })}`
+    : '/console/usage';
   const pending = query.isPending;
   const exhausted = balance !== undefined && balance <= 0;
   const { labels, titles, partial } = useMemo(
@@ -417,7 +425,7 @@ export default function WorkspaceOverview({
               })}
               aside={
                 canInspectUsage ? (
-                  <Link className='ovc__link' to='/console/usage'>
+                  <Link className='ovc__link' to={failuresHref}>
                     {t(`${ns}.callLogs`, { defaultValue: '调用日志 ›' })}
                   </Link>
                 ) : null

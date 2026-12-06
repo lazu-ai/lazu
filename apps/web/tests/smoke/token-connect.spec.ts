@@ -146,7 +146,8 @@ async function setupConnection(
   });
   await expectRouteReady(page, '/console/token');
   if (access) return;
-  await page.getByRole('button', { name: '接入', exact: true }).first().click();
+  await page.locator('.tok-more').first().click();
+  await page.getByRole('menuitem', { name: '接入', exact: true }).click();
   await expect(page.locator('.tok-connect')).toBeVisible();
 }
 
@@ -161,7 +162,7 @@ test('each model slot carries its own lane, and only where there is one', async 
   // The default model is Anthropic's, whose agent lane takes any client: both
   // sides of the switch are live and both quote their own rate.
   const main = slot('tok-connect-model');
-  await expect(main.getByRole('radio', { name: /标准/ })).toHaveAttribute(
+  await expect(main.getByRole('radio', { name: /稳定/ })).toHaveAttribute(
     'aria-checked',
     'true',
   );
@@ -325,16 +326,16 @@ test('connection saves only changed fields with the opened version', async ({
   await expect(page.locator('.tok-connect')).toHaveCount(0);
 });
 
-test('default create form fits a laptop viewport and keeps 800px width on scope expand', async ({
+test('default create form fits a laptop viewport and keeps 580px width on scope expand', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await setupConnection(page);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '创建密钥', exact: true }).click();
+  await page.getByRole('button', { name: '+ 创建 Key', exact: true }).click();
   const modal = page.locator('.tok-create-modal');
   await expect(
-    modal.getByRole('button', { name: '创建', exact: true }),
+    modal.getByRole('button', { name: '创建并接入', exact: true }),
   ).toBeInViewport();
   await expect(modal.locator('#token-quota')).toHaveValue('100');
   await expect(
@@ -349,18 +350,19 @@ test('default create form fits a laptop viewport and keeps 800px width on scope 
 
   await expect
     .poll(async () => Math.round((await modal.boundingBox())?.width ?? 0))
-    .toBe(800);
+    .toBe(580);
   const box = await modal.boundingBox();
   if (!box) throw new Error('create dialog has no box');
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(720 + 1);
-  await modal.locator('.tok-create__more').scrollIntoViewIfNeeded();
-  await expect(modal.locator('.tok-create__more')).toBeInViewport();
+  const more = modal.locator('[aria-controls="token-create-advanced"]');
+  await more.scrollIntoViewIfNeeded();
+  await expect(more).toBeInViewport();
 
-  await modal.getByRole('switch', { name: '可用模型' }).click();
-  await expect(modal.locator('.tok-scope2')).toBeVisible();
+  await modal.getByRole('switch', { name: '模型范围' }).click();
+  await expect(modal.locator('.tok-scope3')).toBeVisible();
   const expandedBox = await modal.boundingBox();
-  expect(Math.round(expandedBox!.width)).toBe(800);
+  expect(Math.round(expandedBox!.width)).toBe(580);
 });
 
 /* The chat entry point was one item of the row's "…" menu, and that menu is
@@ -378,11 +380,11 @@ test('unticking a model sends the everything-except scope', async ({
 }) => {
   await setupConnection(page);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '创建密钥', exact: true }).click();
+  await page.getByRole('button', { name: '+ 创建 Key', exact: true }).click();
   const modal = page.locator('.tok-create-modal');
   await modal.locator('#token-name').fill('Except scope');
-  await modal.getByRole('switch', { name: '可用模型' }).click();
-  const scope = modal.locator('.tok-scope2');
+  await modal.getByRole('switch', { name: '模型范围' }).click();
+  const scope = modal.locator('.tok-scope3');
   await scope.getByRole('searchbox', { name: '搜索模型' }).fill('gpt-6-astra');
   const astra = scope.getByRole('checkbox', { name: 'gpt-6-astra' });
   await expect(astra).toBeChecked();
@@ -394,7 +396,7 @@ test('unticking a model sends the everything-except scope', async ({
       request.method() === 'POST' &&
       new URL(request.url()).pathname === '/api/token/',
   );
-  await modal.getByRole('button', { name: '创建', exact: true }).click();
+  await modal.getByRole('button', { name: '创建并接入', exact: true }).click();
   const payload = (await requestPromise).postDataJSON();
   expect(payload.model_limits_enabled).toBe(true);
   expect(payload.model_limits).toBe('*,-gpt-6-astra');
@@ -409,12 +411,15 @@ for (const untickAll of [false, true]) {
   }) => {
     await setupConnection(page);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: '创建密钥', exact: true }).click();
+    await page.getByRole('button', { name: '+ 创建 Key', exact: true }).click();
     const modal = page.locator('.tok-create-modal');
     await modal.locator('#token-name').fill('Scope regression');
-    await modal.getByRole('switch', { name: '可用模型' }).click();
-    const scope = modal.locator('.tok-scope2');
-    const create = modal.getByRole('button', { name: '创建', exact: true });
+    await modal.getByRole('switch', { name: '模型范围' }).click();
+    const scope = modal.locator('.tok-scope3');
+    const create = modal.getByRole('button', {
+      name: '创建并接入',
+      exact: true,
+    });
     const writes: string[] = [];
     page.on('request', (request) => {
       if (
@@ -425,10 +430,15 @@ for (const untickAll of [false, true]) {
     });
 
     if (untickAll) {
-      const groups = scope.locator('.tok-scope2__ghead [role="checkbox"]');
-      const count = await groups.count();
+      // Untick every model, maker by maker.
+      const makers = scope.locator('.tok-scope3__maker');
+      const count = await makers.count();
       for (let index = 0; index < count; index += 1) {
-        await groups.nth(index).click();
+        await makers.nth(index).click();
+        const ticked = scope.locator(
+          '.tok-scope3__models [role="checkbox"][aria-checked="true"]',
+        );
+        while ((await ticked.count()) > 0) await ticked.first().click();
       }
       await create.click();
       await expect(scope.getByRole('alert')).toBeVisible();
@@ -506,7 +516,8 @@ test('external import keeps the dialog open and retries without stale saves', as
     product: 'claude-code',
   });
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '接入', exact: true }).first().click();
+  await page.locator('.tok-more').first().click();
+  await page.getByRole('menuitem', { name: '接入', exact: true }).click();
   await expect(
     dialog.getByRole('button', { name: '在 CC Switch 里导入', exact: true }),
   ).toBeVisible();

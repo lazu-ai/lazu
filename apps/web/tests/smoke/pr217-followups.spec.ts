@@ -79,9 +79,7 @@ test('a complete routing outage links to failures in the dashboard window', asyn
         : undefined,
   });
   await expectRouteReady(page, '/console');
-  const failures = page
-    .locator('.ov-needs a')
-    .filter({ hasText: '次请求失败' });
+  const failures = page.locator('.ovc__link').filter({ hasText: '调用日志' });
   await expect(failures).toBeVisible();
   const href = new URL(
     (await failures.getAttribute('href'))!,
@@ -133,10 +131,8 @@ test('key usage queries immutable identity and labels expired keys', async ({
     },
   });
   await expectRouteReady(page, '/console/token');
-  await page
-    .getByRole('row', { name: /prod/ })
-    .locator('.lazu-table__expand-toggle')
-    .click();
+  await page.getByRole('button', { name: 'prod 的更多操作' }).click();
+  await page.getByRole('menuitem', { name: '查看用量' }).click();
   await expect(page.locator('.tok-usage')).toBeVisible();
   await expect.poll(() => ids.length).toBe(2);
   expect(ids).toEqual(['tok_test_owner', 'tok_test_owner']);

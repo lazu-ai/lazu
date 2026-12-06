@@ -2,18 +2,36 @@
 import { expect, test } from '@playwright/test';
 import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
 
+/** Each row ends in one ⋯ menu; this opens it and picks an item. */
+async function rowAction(page, name, item) {
+  await page
+    .getByRole('button', { name: `${name} 的更多操作` })
+    .first()
+    .click();
+  await page.getByRole('menuitem', { name: item, exact: true }).click();
+}
+
 test('token management route renders with mocked token data', async ({
   page,
 }) => {
   const app = await setupMockedApp(page);
   await expectRouteReady(page, '/console/token');
-  // Each quota cell reads used on the left and the budget on the right.
-  const finite = page.locator('.tok-quota:not(.is-unlimited)').first();
-  await expect(finite.locator('.tok-quota__used')).toHaveText('$0');
-  await expect(finite.locator('.tok-quota__total')).toHaveText('$0.5');
-  const unlimited = page.locator('.tok-quota.is-unlimited').first();
-  await expect(unlimited.locator('.tok-quota__used')).toHaveText('$2.5');
-  await expect(unlimited.locator('.tok-quota__total')).toHaveText('不限');
+  // 已用 / 额度 reads the period cap first, with its period as a pill; a Key
+  // with no budget reads 不限 and has no bar.
+  const capped = page
+    .locator('tbody tr', {
+      has: page.locator('.tok-keyname__text', { hasText: /^Smoke token$/ }),
+    })
+    .locator('.tok-q');
+  await expect(capped.locator('.tok-q__used')).toHaveText('$1.40');
+  await expect(capped.locator('.tok-q__total')).toHaveText('/ $20');
+  await expect(capped.locator('.tok-pill')).toHaveText('每天');
+  await expect(capped.locator('.tok-q__bar')).toBeVisible();
+  const open = page.locator('.tok-q.tok-q--open').first();
+  await expect(open.locator('.tok-q__used')).toHaveText('$2.50');
+  await expect(open.locator('.tok-q__total')).toHaveText('/ 不限');
+  await expect(open.locator('.tok-q__bar')).toHaveCount(0);
+  await expect(page.locator('.tok-count')).toHaveText('2 把 Key');
   await app.expectNoUnexpectedErrors();
 });
 
@@ -40,11 +58,7 @@ test('token editor remains dismissible while token details load', async ({
   });
   await expectRouteReady(page, '/console/token');
 
-  await page
-    .getByRole('row', { name: /Smoke token/ })
-    .first()
-    .getByRole('button', { name: '编辑', exact: true })
-    .click();
+  await rowAction(page, 'Smoke token', '编辑');
   const modal = page.locator('.lazu-modal-content');
   await expect(modal).toBeVisible();
   await expect(modal.locator('.lazu-modal-close')).toBeEnabled();
@@ -53,24 +67,20 @@ test('token editor remains dismissible while token details load', async ({
   await app.expectNoUnexpectedErrors();
 });
 
-test('token table migrates saved columns and keeps fields in mobile cards', async ({
+test('a phone lists one card per key with its key, scope and spend', async ({
   page,
 }) => {
   const app = await setupMockedApp(page);
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'page-console-token-columns',
-      JSON.stringify({ key: true }),
-    );
-  });
   await expectRouteReady(page, '/console/token');
   await expect(page.getByRole('columnheader', { name: '密钥' })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.lazu-card-list__item').first()).toContainText(
-    '密钥',
-  );
+  const card = page.locator('.tok-card').first();
+  await expect(card).toContainText('Smoke token');
+  await expect(card.locator('.tok-key')).toBeVisible();
+  await expect(card).toContainText('全部模型');
+  await expect(card).toContainText('$1.40');
   await app.expectNoUnexpectedErrors();
 });
 
@@ -85,81 +95,54 @@ test('column visibility stays hidden while the table uses mobile cards', async (
   await app.expectNoUnexpectedErrors();
 });
 
-test('selecting the filtered page never includes hidden API keys', async ({
+test('selecting the page never keeps a key the search has hidden', async ({
   page,
 }) => {
+  const enabled = {
+    id: 1,
+    name: 'Enabled token',
+    key: 'sk-enabled',
+    status: 1,
+    unlimited_quota: true,
+    used_quota: 0,
+    remain_quota: 0,
+    created_time: 1735689600,
+  };
+  const other = { ...enabled, id: 2, name: 'Other token', key: 'sk-other' };
   const app = await setupMockedApp(page, {
     payloadFor: (url) => {
       const requestUrl = new URL(url);
-      if (['/api/token', '/api/token/'].includes(requestUrl.pathname)) {
-        const status = requestUrl.searchParams.get('status');
-        const enabled = {
-          id: 1,
-          name: 'Enabled token',
-          key: 'sk-enabled',
-          status: 1,
-          unlimited_quota: true,
-          used_quota: 0,
-          remain_quota: 0,
-          created_time: 1735689600,
-        };
-        const disabled = {
-          id: 2,
-          name: 'Disabled token from another unfiltered page',
-          key: 'sk-disabled',
-          status: 2,
-          unlimited_quota: true,
-          used_quota: 0,
-          remain_quota: 0,
-          created_time: 1735689600,
-        };
-        // The overview walks every Key in pages of 100; it sees both, which
-        // is what gives the status tabs their counts.
-        if (requestUrl.searchParams.get('size') === '100') {
-          return {
-            success: true,
-            message: '',
-            data: {
-              items: [enabled, disabled],
-              page: 1,
-              page_size: 100,
-              total: 2,
-            },
-          };
-        }
-        return {
-          success: true,
-          message: '',
-          data: {
-            items:
-              status === '2'
-                ? [disabled]
-                : status === '1'
-                  ? [enabled]
-                  : [enabled],
-            page: 1,
-            page_size: 10,
-            total: status ? 1 : 2,
-          },
-        };
-      }
-      return undefined;
+      if (
+        !['/api/token', '/api/token/', '/api/token/search'].includes(
+          requestUrl.pathname,
+        )
+      )
+        return undefined;
+      const keyword = requestUrl.searchParams.get('keyword') || '';
+      const items = [enabled, other].filter((item) =>
+        item.name.toLowerCase().includes(keyword.toLowerCase()),
+      );
+      // The search answers a bare list; the plain list answers a page.
+      return {
+        success: true,
+        message: '',
+        data:
+          requestUrl.pathname === '/api/token/search'
+            ? items
+            : { items, page: 1, page_size: 10, total: items.length },
+      };
     },
   });
   await expectRouteReady(page, '/console/token');
 
-  await page.getByRole('radio', { name: /^已禁用/ }).click();
-  await expect(
-    page.getByRole('row', { name: /Disabled token from another/ }),
-  ).toBeVisible();
-  await expect(page.getByRole('row', { name: /Enabled token/ })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: /选择当前页/ }).click();
+  await expect(page.locator('.tok-selection__count')).toHaveText('已选 2 把');
+  await page.getByRole('button', { name: '取消选择', exact: true }).click();
 
+  await page.getByRole('textbox', { name: '关键词' }).fill('Other');
+  await expect(page.getByRole('row', { name: /Enabled token/ })).toHaveCount(0);
   await page.getByRole('checkbox', { name: /选择当前页/ }).click();
   await expect(page.locator('.tok-selection__count')).toHaveText('已选 1 把');
-
-  await page.getByRole('button', { name: '取消选择', exact: true }).click();
-  await page.getByRole('radio', { name: /^已启用/ }).click();
-  await expect(page.locator('.tok-selection__count')).toHaveCount(0);
   await app.expectNoUnexpectedErrors();
 });
 
@@ -184,10 +167,7 @@ test('deleting a key waits out the undo countdown before sending', async ({
   await expectRouteReady(page, '/console/token');
 
   // 撤销 inside the countdown: the row comes back and nothing is sent.
-  await page
-    .getByRole('button', { name: /^删除 Smoke token/ })
-    .first()
-    .click();
+  await rowAction(page, 'Smoke token', '删除');
   await expect(page.locator('.is-undo-pending').first()).toBeVisible();
   await expect(page.locator('.lazu-undo-toast')).toContainText(
     '已删除 Smoke token',
@@ -198,10 +178,7 @@ test('deleting a key waits out the undo countdown before sending', async ({
   expect(deletes).toHaveLength(0);
 
   // Left alone, the countdown ends and the deletion goes out once.
-  await page
-    .getByRole('button', { name: /^删除 Smoke token/ })
-    .first()
-    .click();
+  await rowAction(page, 'Smoke token', '删除');
   await page.clock.runFor(11_000);
   await expect.poll(() => deletes.length).toBe(1);
   expect(deletes[0]).toMatch(/\/api\/token\/1\/?$/);

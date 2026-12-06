@@ -8,7 +8,8 @@ import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
 
 const openKeyEditor = async (page) => {
   await expectRouteReady(page, '/console/token');
-  await page.getByRole('button', { name: '编辑', exact: true }).first().click();
+  await page.locator('.tok-more').first().click();
+  await page.getByRole('menuitem', { name: '编辑', exact: true }).click();
   const modal = page.locator('.lazu-modal-content');
   await expect(modal).toBeVisible();
   // On a phone the editor slides up as a sheet; measure once it has landed.
@@ -24,7 +25,7 @@ test('dialogs are labelled by their title and open on content, not the close but
   const app = await setupMockedApp(page);
   await openKeyEditor(page);
 
-  const dialog = page.getByRole('dialog', { name: /编辑密钥/ });
+  const dialog = page.getByRole('dialog', { name: /编辑 API Key/ });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('.lazu-modal-close')).toHaveAttribute(
     'aria-label',
@@ -45,7 +46,7 @@ test('a form error is announced through the input it belongs to', async ({
 
   const name = modal.locator('#token-name');
   await name.fill('');
-  await modal.getByRole('button', { name: '保存修改' }).click();
+  await modal.getByRole('button', { name: '保存更改' }).click();
   await expect(name).toHaveAttribute('aria-invalid', 'true');
   await expect(name).toHaveAttribute('aria-describedby', 'token-name-error');
   await expect(modal.locator('#token-name-error')).toBeVisible();
@@ -72,18 +73,14 @@ test.describe('phone layouts', () => {
   }) => {
     const app = await setupMockedApp(page);
     const modal = await openKeyEditor(page);
-    const money = modal
-      .locator('.tok-create__quota .tok-create__money')
-      .first();
+    const money = modal.locator('.tok-f__quota .tok-create__money').first();
     const prefix = await money.locator('> span').boundingBox();
     const input = await money.locator('input').boundingBox();
     expect(prefix.y).toBeGreaterThanOrEqual(input.y);
     expect(prefix.y + prefix.height).toBeLessThanOrEqual(
       input.y + input.height + 1,
     );
-    const presets = modal.locator(
-      '.tok-create__quota .tok-create__presets > *',
-    );
+    const presets = modal.locator('.tok-f__quota .tok-create__presets > *');
     const tops = await presets.evaluateAll((nodes) =>
       nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
     );

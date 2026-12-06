@@ -1171,5 +1171,3 @@ function relativeTime(unix: number, locale: string): string {
     day: 'numeric',
   }).format(new Date(unix * 1000));
 }
-
-export { relativeTime };

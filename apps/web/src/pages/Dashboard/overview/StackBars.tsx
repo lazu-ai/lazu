@@ -3,7 +3,7 @@
    token variables from the neutral chart ramp; only failures use danger. */
 import { useState } from 'react';
 
-export type StackSeries = {
+type StackSeries = {
   key: string;
   label: string;
   /** A CSS colour, always a token variable. */

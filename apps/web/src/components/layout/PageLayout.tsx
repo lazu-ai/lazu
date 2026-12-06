@@ -174,7 +174,7 @@ const PageLayout = () => {
   );
 
   const contentPadding = useMemo(() => {
-    if (isMobile) return '12px';
+    if (isMobile) return '16px';
     if (isTablet) return '16px';
     return '24px';
   }, [isMobile, isTablet]);

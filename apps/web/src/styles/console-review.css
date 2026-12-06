@@ -23,13 +23,6 @@
   line-height: 1.05;
   letter-spacing: -0.02em;
 }
-/* Every head sits on a rule. With peer views the tab row draws it; without
-   them the head does. (console.css says the same for unscoped pages; this file
-   loads after it, so the review pages need it stated here too.) */
-.console-page-shell.console-review:not([data-has-tabs]) > .console-page-topbar {
-  border-bottom: 1px solid var(--lazu-border);
-  padding-bottom: 16px;
-}
 
 .console-page-shell.console-review > .console-page-body {
   padding-top: 22px;
@@ -732,4 +725,22 @@ body:has(.console-review) .lazu-modal-content:not(.whats-new-panel, .cmdk) {
 
 .lazu-daily-bars {
   margin: 0;
+}
+/* F1 phone head (P01–P07): the title and its one action share a row, and the
+   page body runs edge to edge inside the 16px shell padding. */
+@media (max-width: 767px) {
+  .console-page-shell.console-review > .console-page-topbar {
+    align-items: center;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+  .console-page-shell.console-review
+    > .console-page-topbar
+    > .console-page-topbar__actions {
+    margin-top: 0;
+    width: auto;
+  }
+  .console-page-shell.console-review > .console-page-body {
+    padding-inline: 0;
+  }
 }
