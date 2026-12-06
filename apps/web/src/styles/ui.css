@@ -2245,7 +2245,10 @@
   .lazu-empty__slot {
     align-items: center;
     background-color: var(--lazu-surface);
-    background-image: radial-gradient(var(--lazu-dot-grid) 1px, transparent 1px);
+    background-image: radial-gradient(
+      var(--lazu-dot-grid) 1px,
+      transparent 1px
+    );
     background-size: 16px 16px;
     border: 1px solid var(--lazu-border);
     border-radius: var(--lazu-radius-surface);

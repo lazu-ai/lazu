@@ -86,9 +86,6 @@
 
   /* ===== 布局尺寸 ===== */
   --header-height: 64px;
-  --sidebar-width: 180px;
-  --sidebar-width-collapsed: 60px;
-  --sidebar-current-width: var(--sidebar-width);
   --max-content-width: 1680px;
 
   /* ===== 颜色系统 - 亮色模式 (Warm Paper) ===== */
@@ -149,10 +146,6 @@ body[theme-mode='dark'] {
 
   color: var(--app-text-strong);
   background: var(--app-bg);
-}
-
-body.sidebar-collapsed {
-  --sidebar-current-width: var(--sidebar-width-collapsed);
 }
 
 /* ==================== 全局基础样式 ==================== */
@@ -1978,10 +1971,6 @@ body[theme-mode='dark'] .dashboard-overview__stats div {
   .console-page-body,
   .app-shell-v2--console .console-route-shell {
     padding: 16px;
-  }
-
-  .app-shell-v2--console .console-page-topbar {
-    display: none;
   }
 
   .app-shell-v2--console .console-page-body {

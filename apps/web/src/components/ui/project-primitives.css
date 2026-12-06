@@ -1250,77 +1250,6 @@
 
 /* ---------------------------------------------------------- switcher */
 
-/* Top-bar shape: the first crumb of "<project> › <group>". No border and no
-   surface at rest — a bordered control here would read as a button you press
-   to do something, when what it is is the name of where you are standing. */
-.pj-crumb {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 9px;
-  color: var(--lazu-ink);
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  gap: 8px;
-  height: 30px;
-  max-width: 260px;
-  padding: 0 8px 0 6px;
-  transition: background-color var(--lazu-motion-fast) var(--lazu-ease-direct);
-}
-
-.pj-crumb:hover,
-.pj-crumb[aria-expanded='true'] {
-  background: var(--lazu-surface-selected);
-}
-
-.pj-crumb:focus-visible {
-  box-shadow: var(--ui-focus-ring);
-  outline: none;
-}
-
-.pj-crumb__sq {
-  align-items: center;
-  background: var(--lazu-surface-selected);
-  border-radius: 6px;
-  color: var(--lazu-ink);
-  display: inline-flex;
-  flex: none;
-  font-size: 10px;
-  font-weight: 700;
-  height: 20px;
-  justify-content: center;
-  width: 20px;
-}
-
-.pj-crumb__sq[data-shared] {
-  background: var(--lazu-evidence-soft);
-  color: var(--lazu-evidence-strong);
-}
-
-.pj-crumb__name {
-  font-size: 13px;
-  font-weight: 560;
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pj-crumb__chev {
-  color: var(--lazu-text-faint);
-  flex: none;
-}
-
-.pj-crumb:hover .pj-crumb__chev {
-  color: var(--lazu-text-muted);
-}
-
-.pj-menu__eb--head {
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
 .pj-menu__rule {
   background: var(--lazu-border);
   height: 1px;
@@ -1716,17 +1645,6 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   width: 100%;
-}
-
-/* Lift the sticky save bar above the fixed mobile tab bar, the way the
-   console's own sticky action bars are lifted in shell.css. */
-@media (max-width: 768px) {
-  .pj-savebar[data-sticky] {
-    bottom: calc(
-      var(--mobile-console-tab-height, 64px) + env(safe-area-inset-bottom) +
-        12px
-    );
-  }
 }
 
 /* ----------------------------------------------------------------- modal */

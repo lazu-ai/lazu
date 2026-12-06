@@ -11,14 +11,14 @@ import {
   DropdownMenuTrigger,
 } from '../../ui/dropdown-menu';
 
-const LANGUAGE_OPTIONS = [
+export const LANGUAGE_OPTIONS = [
   { value: 'en', label: 'English', shortLabel: 'EN' },
   { value: 'zh', label: '简体中文', shortLabel: 'ZH' },
   { value: 'zh-TW', label: '繁體中文', shortLabel: '繁' },
   { value: 'ja', label: '日本語', shortLabel: 'JA' },
 ];
 
-const normalizeLanguage = (language?: string | null) => {
+export const normalizeLanguage = (language?: string | null) => {
   if (!language) return 'en';
   const lower = String(language).replace(/_/g, '-');
   if (/^zh[-]?(tw|hk|hant|mo)/i.test(lower)) return 'zh-TW';
@@ -27,7 +27,6 @@ const normalizeLanguage = (language?: string | null) => {
 
 type ChromeControlsProps = {
   className?: string;
-  compact?: boolean;
   /** `icon`: one ghost button that switches to the other theme, as on the
    *  public pages; `pill` (default): the console's two-segment toggle. */
   theme?: 'icon' | 'pill';
@@ -35,7 +34,6 @@ type ChromeControlsProps = {
 
 const ChromeControls = ({
   className = '',
-  compact = false,
   theme = 'pill',
 }: ChromeControlsProps) => {
   const { i18n, t } = useTranslation();
@@ -57,15 +55,7 @@ const ChromeControls = ({
   };
 
   return (
-    <div
-      className={[
-        'chrome-controls',
-        compact ? 'chrome-controls--compact' : '',
-        className,
-      ]
-        .filter(Boolean)
-        .join(' ')}
-    >
+    <div className={['chrome-controls', className].filter(Boolean).join(' ')}>
       {theme === 'icon' ? (
         <Button
           type='button'
@@ -90,7 +80,7 @@ const ChromeControls = ({
             type='button'
             variant='ghost'
             size='sm'
-            className='headerbar-lang-trigger chrome-controls__language-trigger'
+            className='chrome-controls__language-trigger'
             aria-label={t('common.changeLanguage')}
           >
             <Globe2 size={15} />

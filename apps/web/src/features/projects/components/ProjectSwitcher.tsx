@@ -1,18 +1,16 @@
-/* The project switcher (S9). It is shown whenever the switch is on, even with
- * a single project: this is the only place the console says out loud that you
+/* The project switcher. It is shown whenever the switch is on, even with a
+ * single project: this is the only place the console says out loud that you
  * are standing in a project at all, and a solo owner who never sees it has no
  * way to learn that the thing has a name, a balance and room for other people.
  * Switching only changes what the console shows; it never changes what a Key
  * charges.
  *
- * Two shapes. `sidebar` is the bordered card it began as. `topbar` is the
- * first crumb of the console's "<project> › <group>" line: the project's name
- * is said once, where the reader looks to learn where they are, instead of
- * twice — once in a card above the nav and once in the bar. The menu is the
- * same in both, and gains the two things the card could not hold: a way to
- * start sharing, and the project's settings. */
+ * Two shapes. On its own it is the bordered card the phone's account sheet
+ * shows. Given an `anchor`, it has no trigger of its own: the desktop account
+ * menu opens it beside the account button. The menu is the same in both, with
+ * a way to start sharing and the project's settings. */
 import { Check, ChevronDown, Plus, Settings2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../../../components/ui/button';
@@ -30,11 +28,16 @@ import type { ProjectSummary } from '../types';
 const initial = (name: string) => (name.trim()[0] || '?').toUpperCase();
 
 export function ProjectSwitcher({
+  anchor,
   onNavigate,
-  variant = 'sidebar',
+  onOpenChange,
+  open: controlledOpen,
 }: {
+  /** Opens beside this element instead of rendering a trigger. */
+  anchor?: RefObject<HTMLElement | null>;
   onNavigate?: () => void;
-  variant?: 'sidebar' | 'topbar';
+  onOpenChange?: (open: boolean) => void;
+  open?: boolean;
 }) {
   const { t } = useTranslation(['projects', 'translation'], {
     nsMode: 'fallback',
@@ -52,7 +55,12 @@ export function ProjectSwitcher({
     isOwner,
     isSoloOwner,
   } = useProject();
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const [pending, setPending] = useState<ProjectSummary | null>(null);
   const [switching, setSwitching] = useState<ProjectSummary | null>(null);
   const [focusIndex, setFocusIndex] = useState(0);
@@ -169,29 +177,8 @@ export function ProjectSwitcher({
         if (!next) setPending(null);
       }}
     >
-      <PopoverTrigger>
-        {variant === 'topbar' ? (
-          <button
-            aria-expanded={open}
-            aria-haspopup='listbox'
-            className='pj-crumb'
-            data-owns-chrome=''
-            type='button'
-          >
-            <span
-              className='pj-crumb__sq'
-              data-shared={current.isShared || undefined}
-            >
-              {initial(currentName)}
-            </span>
-            <b className='pj-crumb__name'>{currentName}</b>
-            <ChevronDown
-              aria-hidden='true'
-              className='pj-crumb__chev'
-              size={14}
-            />
-          </button>
-        ) : (
+      {anchor ? null : (
+        <PopoverTrigger>
           <button
             aria-haspopup='listbox'
             aria-expanded={open}
@@ -217,10 +204,11 @@ export function ProjectSwitcher({
               size={14}
             />
           </button>
-        )}
-      </PopoverTrigger>
+        </PopoverTrigger>
+      )}
       <PopoverContent
         align='start'
+        anchor={anchor}
         className='pj-menu'
         side='bottom'
         sideOffset={6}
@@ -255,9 +243,7 @@ export function ProjectSwitcher({
           </div>
         ) : (
           <div ref={listRef} role='listbox' onKeyDown={onKeyDown} tabIndex={-1}>
-            <div className='pj-menu__eb pj-menu__eb--head'>
-              {t('projects.switcher.heading')}
-            </div>
+            <div className='pj-menu__eb'>{t('projects.switcher.heading')}</div>
             {projects.map((project, index) => {
               const isCurrent = project.id === current.id;
               return (

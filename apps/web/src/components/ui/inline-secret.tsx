@@ -49,7 +49,10 @@ export function InlineSecret({
 
   useEffect(() => {
     if (secret === null) return;
-    const timer = window.setTimeout(() => setSecret(null), revealSeconds * 1000);
+    const timer = window.setTimeout(
+      () => setSecret(null),
+      revealSeconds * 1000,
+    );
     return () => window.clearTimeout(timer);
   }, [secret, revealSeconds]);
 

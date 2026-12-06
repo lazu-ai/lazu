@@ -9,9 +9,11 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigationType } from 'react-router-dom';
+import { isApplePlatform, isEditableTarget } from './commandChannel';
 import ConsoleScopeBar from './ConsoleScopeBar';
 import ConsoleTopBar from './ConsoleTopBar';
 import ChromeControls from './headerbar/ChromeControls';
+import HelpSheet from './HelpSheet';
 import MobileConsoleChrome from './MobileConsoleChrome';
 import { isAppOwnedPath, normalizeShellPath } from './route-shell';
 import {
@@ -37,6 +39,7 @@ import {
 } from '../../helpers/utils';
 import { MOBILE_BREAKPOINT, useIsMobile } from '../../hooks/common/useIsMobile';
 import { useRoutePrefetch } from '../../lib/route-prefetch';
+import { useWhatsNewAutoOpen } from '../announcements/useWhatsNewAutoOpen';
 import WhatsNewDialog from '../announcements/WhatsNewDialog';
 import ErrorBoundary from '../common/ErrorBoundary';
 import PublicFooter from '../marketing/PublicFooter';
@@ -91,6 +94,23 @@ const AUTH_SHELL_OWNED_CONTROLS_ROUTES = [
 
 const PUBLIC_NO_FOOTER_ROUTES = ['/', '/quickstart'];
 
+const SIDEBAR_COLLAPSED_KEY = 'lazu.sidebar.collapsed';
+
+const readSidebarCollapsed = () => {
+  try {
+    return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+/* Console-only effects that need a signed-in reader: a critical announcement
+   opens the updates panel by itself. */
+const ConsoleEffects = () => {
+  useWhatsNewAutoOpen();
+  return null;
+};
+
 const PageLayout = () => {
   // A hovered or focused link starts its destination's chunk, so the click
   // lands on a module that is already in memory instead of waiting for one.
@@ -103,7 +123,19 @@ const PageLayout = () => {
   // Marketing layout is CSS-responsive and has no mobile console chrome.
   // Avoid a synchronous media-store update interrupting its hydration.
   const isMobile = useIsMobile(!isMarketingRoute);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] =
+    useState(readSidebarCollapsed);
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((previous) => {
+      const next = !previous;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        // Private mode: the fold lasts for this page only.
+      }
+      return next;
+    });
+  }, []);
   const { i18n, t } = useTranslation();
   const actualTheme = useActualTheme();
   const navigationType = useNavigationType();
@@ -117,25 +149,9 @@ const PageLayout = () => {
   const scrollPositionsRef = useRef(
     new Map<string, { content: number; window: number }>(),
   );
-  const restoreMobileMenuFocusRef = useRef(false);
   // The live region owns no React children. Updating its text must not
   // re-render App after the destination has already painted.
   const routeAnnouncementRef = useRef<HTMLParagraphElement | null>(null);
-  const closeMobileDrawer = useCallback((restoreFocus = true) => {
-    restoreMobileMenuFocusRef.current = restoreFocus;
-    setDrawerOpen(false);
-  }, []);
-
-  useEffect(() => {
-    if (drawerOpen || !restoreMobileMenuFocusRef.current) return;
-    restoreMobileMenuFocusRef.current = false;
-    window.setTimeout(() => {
-      document
-        .querySelector<HTMLButtonElement>('.mobile-console-menu-trigger')
-        ?.focus();
-    }, 0);
-  }, [drawerOpen]);
-
   useEffect(() => {
     debouncedResizeRef.current = debounce((width) => {
       setWindowWidth(width);
@@ -190,7 +206,7 @@ const PageLayout = () => {
   // wear the same header as the marketing site.
   const showPublicHeader =
     !isAuthRoute && !isConsoleRoute && !isMarketingRoute && !isSurfaceRoute;
-  const renderSider = isConsoleRoute;
+  const renderSider = isConsoleRoute && !isMobile;
   const showShellChromeControls =
     isAuthRoute && !AUTH_SHELL_OWNED_CONTROLS_ROUTES.includes(pathname);
   const showFooter =
@@ -236,10 +252,6 @@ const PageLayout = () => {
   }, [location.key]);
 
   useEffect(() => {
-    document.body.classList.remove('sidebar-collapsed');
-  }, []);
-
-  useEffect(() => {
     const handleOffline = () =>
       recordStatusIssue({
         dedupeKey: STATUS_ISSUE_OFFLINE,
@@ -253,10 +265,21 @@ const PageLayout = () => {
     return () => window.removeEventListener('offline', handleOffline);
   }, [i18n]);
 
+  /* ⌘B (Ctrl+B off Apple platforms) folds the desktop sidebar, except while
+     the reader is typing. */
   useEffect(() => {
-    restoreMobileMenuFocusRef.current = false;
-    setDrawerOpen(false);
-  }, [location.pathname]);
+    if (!isConsoleRoute || isMobile) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const modifier = isApplePlatform() ? event.metaKey : event.ctrlKey;
+      if (!modifier || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'b') return;
+      if (isEditableTarget(event.target)) return;
+      event.preventDefault();
+      toggleSidebar();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isConsoleRoute, isMobile, toggleSidebar]);
 
   useEffect(() => {
     const previousKey = previousLocationKeyRef.current;
@@ -407,6 +430,7 @@ const PageLayout = () => {
         isConsoleRoute ? 'app-shell-v2--console' : '',
         surface?.shellClassName ?? '',
         isAuthRoute ? 'app-shell-v2--auth' : '',
+        renderSider && sidebarCollapsed ? 'app-shell-v2--folded' : '',
         'app-shell-v2--bare',
       ]
         .filter(Boolean)
@@ -416,10 +440,11 @@ const PageLayout = () => {
           '--shell-content-padding': shouldInnerPadding
             ? contentPadding
             : '0px',
-          '--shell-main-offset':
-            !isMobile && renderSider ? 'var(--sidebar-current-width)' : '0px',
-          '--shell-top-offset': showMobileConsoleChrome
-            ? 'var(--mobile-console-top-height)'
+          '--shell-main-offset': renderSider
+            ? 'var(--sidebar-current-width)'
+            : '0px',
+          '--shell-top-offset': isConsoleRoute
+            ? 'var(--shell-topbar-height)'
             : '0px',
         } as CSSProperties
       }
@@ -428,48 +453,17 @@ const PageLayout = () => {
         <ChromeControls className='app-shell-global-controls' />
       ) : null}
 
-      {showMobileConsoleChrome ? (
-        <MobileConsoleChrome
-          placement='top'
-          pathname={location.pathname}
-          search={location.search}
-          drawerOpen={drawerOpen}
-          onMenuToggle={() => setDrawerOpen((prev) => !prev)}
-        />
-      ) : null}
+      {showMobileConsoleChrome ? <MobileConsoleChrome /> : null}
+      {isConsoleRoute && !isMobile ? <ConsoleTopBar /> : null}
 
       <div className='app-shell-body-v2'>
-        {isMobile && isConsoleRoute ? (
-          <button
-            type='button'
-            aria-label={t('legacy.i18n.close_sidebar.7b6118813a')}
-            aria-hidden={!drawerOpen}
-            className='app-shell-sidebar__scrim'
-            data-state={drawerOpen ? 'open' : 'closed'}
-            onClick={() => closeMobileDrawer(true)}
-            tabIndex={drawerOpen ? 0 : -1}
-          />
-        ) : null}
-
         {renderSider ? (
-          <aside
-            aria-hidden={isMobile && !drawerOpen}
-            className='app-shell-sidebar app-shell-sidebar--split'
-            data-mobile={isMobile ? 'true' : undefined}
-            data-state={!isMobile || drawerOpen ? 'open' : 'closed'}
-          >
-            <SiderBar
-              onNavigate={() => {
-                if (isMobile) closeMobileDrawer(false);
-              }}
-            />
+          <aside className='app-shell-sidebar'>
+            <SiderBar collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
           </aside>
         ) : null}
 
-        <main
-          className='app-shell-main'
-          data-mobile-drawer-open={isMobile && drawerOpen ? 'true' : undefined}
-        >
+        <main className='app-shell-main'>
           {showPublicHeader ? <PublicHeader /> : null}
           <section
             ref={contentRef}
@@ -487,9 +481,6 @@ const PageLayout = () => {
                 key={location.pathname}
               >
                 {isConsoleRoute ? <ConsoleScopeBar /> : null}
-                {/* Where you are, plus theme, language, updates and the
-                    account — the controls the console had nowhere to put. */}
-                {isConsoleRoute && !isMobile ? <ConsoleTopBar /> : null}
                 {isConsoleRoute && removedNotice ? (
                   <ProjectRemovedNotice />
                 ) : (
@@ -502,13 +493,6 @@ const PageLayout = () => {
         </main>
       </div>
 
-      {showMobileConsoleChrome ? (
-        <MobileConsoleChrome
-          placement='bottom'
-          pathname={location.pathname}
-          search={location.search}
-        />
-      ) : null}
       <p
         ref={routeAnnouncementRef}
         className='sr-only'
@@ -518,6 +502,12 @@ const PageLayout = () => {
       {/* On a phone the status button lives in the top bar instead. */}
       {isConsoleRoute && !showMobileConsoleChrome ? (
         <StatusCenter className='app-shell-status-center' />
+      ) : null}
+      {isConsoleRoute ? (
+        <>
+          <ConsoleEffects />
+          <HelpSheet />
+        </>
       ) : null}
       <WhatsNewDialog />
       <ReportProblemDialog />

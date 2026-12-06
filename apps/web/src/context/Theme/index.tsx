@@ -100,7 +100,7 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
       themeColor.content = isDarkroomHome
         ? '#000000'
         : actualTheme === 'dark'
-          ? '#0a0a0b'
+          ? '#0d0d0e'
           : '#ffffff';
     }
 

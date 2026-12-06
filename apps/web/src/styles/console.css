@@ -536,44 +536,11 @@ a.lazu-evidence:hover {
   min-width: 140px;
 }
 
-@media (max-width: 767px) {
-  body:has(
-      :is(
-        .token-page-table,
-        .usage-page--log-first,
-        .users-page--compact,
-        .health-page--compact,
-        .model-ops-page--compact,
-        .search-services-page,
-        .settings-page,
-        .wallet-page,
-        .platform-overview
-      )
-    )
-    .app-shell-v2--console
-    .console-page-topbar:has(.console-page-topbar__actions) {
-    display: flex;
-    flex-direction: row;
-    justify-content: flex-end;
-    margin: 0 0 16px;
-    padding: 0;
-    min-height: 0;
-  }
-  body:has(
-      :is(
-        .token-page-table,
-        .usage-page--log-first,
-        .users-page--compact,
-        .health-page--compact,
-        .model-ops-page--compact,
-        .search-services-page,
-        .settings-page,
-        .wallet-page,
-        .platform-overview
-      )
-    )
-    .console-page-topbar__copy {
-    display: none;
+/* Below 900px the head stacks: title first, its actions under it, both from
+   the left edge. */
+@media (max-width: 900px) {
+  .console-page-topbar,
+  .console-page-shell.console-review > .console-page-topbar {
+    align-items: stretch;
   }
 }
-

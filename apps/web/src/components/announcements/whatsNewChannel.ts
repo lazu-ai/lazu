@@ -1,5 +1,5 @@
-// The open channel between the What's New entry points (version plate in the
-// sidebar brand row, version plate in the mobile topbar) and the panel itself.
+// The open channel between the What's New entry points (the account menu,
+// the phone's account sheet, the help sheet's changelog row) and the panel.
 //
 // It lives in its own module so an entry point can request the panel without
 // importing the panel — the panel pulls in the markdown renderer and the whole

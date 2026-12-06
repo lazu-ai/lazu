@@ -1,276 +1,276 @@
-/* Console top bar — where you are, and the controls that belong to no page.
- *
- * No background and no bottom rule: the page head's tab line below is the
- * console's only horizontal rule, and a second one directly above it would
- * box the head in. The bar is 52px so the project switcher's 30px trigger has
- * 11px of air on each side. */
+/* Console top bar (brand/console.md §1, Shell 2): one 58px bar across the
+ * window on the sidebar's surface, a hairline under it. Left the account
+ * button, centre search, right the public site's pages, the balance and the
+ * one top-up button. The account menu (.shell-menu) and the avatar are shared
+ * with the phone's top bar and sheets. */
 
 .console-topbar {
   align-items: center;
+  background: var(--lazu-sidebar);
+  border-bottom: 1px solid var(--lazu-border);
   box-sizing: border-box;
-  display: flex;
-  flex: none;
+  display: grid;
   gap: 16px;
-  height: 52px;
-  justify-content: space-between;
-  padding: 0 4px 0 0;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 440px) minmax(0, 1fr);
+  height: var(--lazu-topbar-height);
+  left: 0;
+  padding: 0 16px 0 12px;
+  position: fixed;
+  right: 0;
+  top: 0;
+  z-index: 50;
 }
 
-.console-topbar__where {
+.console-topbar__left {
   align-items: center;
   display: flex;
-  gap: 6px;
   min-width: 0;
 }
 
-.console-topbar__sep {
-  color: var(--lazu-text-faint);
-  font-size: 12px;
-}
-
-.console-topbar__section {
-  color: var(--lazu-text-muted);
-  font-size: 12.5px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.console-topbar__section:hover {
-  color: var(--lazu-ink);
-}
-
-/* ── Tools ───────────────────────────────────────────────────────────── */
-
-.console-topbar__tools {
-  align-items: center;
-  display: flex;
-  flex: none;
-  gap: 2px;
-}
-
-.console-topbar__tool {
+/* The account button: avatar, where you are standing, a chevron. */
+.console-topbar__avatar {
   align-items: center;
   background: transparent;
   border: 0;
-  border-radius: 10px;
-  color: var(--lazu-text-muted);
-  cursor: pointer;
-  display: inline-flex;
-  height: 32px;
-  justify-content: center;
-  padding: 0;
-  position: relative;
-  /* The community entry is a link, not a button. */
-  text-decoration: none;
-  transition:
-    background-color var(--lazu-motion-fast) var(--lazu-ease-direct),
-    color var(--lazu-motion-fast) var(--lazu-ease-direct);
-  width: 32px;
-}
-
-.console-topbar__tool:hover,
-.console-topbar__tool[data-popup-open] {
-  background: var(--lazu-surface-muted);
+  border-radius: var(--lazu-radius-control);
   color: var(--lazu-ink);
-}
-
-.console-topbar__tool:focus-visible,
-.console-topbar__avatar:focus-visible {
-  box-shadow: var(--ui-focus-ring);
-  outline: none;
-}
-
-/* Unread announcements. The dot expands once when it appears rather than
-   blinking: a gateway console is read all day, and a permanent blink is a
-   thing people learn to stop seeing. */
-.console-topbar__unread {
-  animation: console-topbar-ping 2.4s var(--lazu-ease-direct) 1;
-  background: var(--lazu-evidence);
-  border-radius: var(--lazu-radius-pill);
-  height: 6px;
-  position: absolute;
-  right: 7px;
-  top: 7px;
-  width: 6px;
-}
-
-@keyframes console-topbar-ping {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 transparent;
-  }
-
-  20% {
-    box-shadow: 0 0 0 0
-      color-mix(in srgb, var(--lazu-evidence) 45%, transparent);
-  }
-
-  55% {
-    box-shadow: 0 0 0 6px transparent;
-  }
-}
-
-.console-topbar__divider {
-  background: var(--lazu-border);
-  height: 18px;
-  margin: 0 8px 0 6px;
-  width: 1px;
-}
-
-.console-topbar__avatar {
-  align-items: center;
-  background: var(--lazu-action);
-  border: 0;
-  border-radius: var(--lazu-radius-pill);
-  color: var(--lazu-on-action);
   cursor: pointer;
   display: inline-flex;
-  font-size: 11px;
-  font-weight: 700;
-  height: 28px;
-  justify-content: center;
-  padding: 0;
-  width: 28px;
+  font: inherit;
+  gap: 8px;
+  height: var(--lazu-control-height);
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 8px 0 5px;
 }
 
-/* ── Menus ───────────────────────────────────────────────────────────── */
-
-.console-topbar__menu.lazu-dropdown-content {
-  min-width: 180px;
-  padding: 6px;
+.console-topbar__avatar[aria-expanded='true'],
+.console-topbar__avatar[data-popup-open] {
+  background: var(--lazu-control-ghost);
 }
 
-.console-topbar__item.lazu-dropdown-item {
-  align-items: center;
-  border-radius: 10px;
-  display: flex;
-  font-size: 12.5px;
-  gap: 10px;
-  padding: 8px 10px;
-  text-align: left;
+.console-topbar__avatar:focus-visible {
+  outline: 2px solid var(--lazu-focus);
+  outline-offset: 1px;
 }
 
-/* The label takes the row; only a trailing meta (a language code, the build
-   number) sits against the right edge. */
-.console-topbar__item.lazu-dropdown-item > span {
-  flex: 1;
-}
-
-.console-topbar__item.lazu-dropdown-item > .console-topbar__item-meta,
-.console-topbar__item.lazu-dropdown-item > .console-topbar__version {
-  flex: none;
-}
-
-.console-topbar__item.lazu-dropdown-item svg {
-  color: var(--lazu-text-faint);
-  flex: none;
-}
-
-.console-topbar__item--quiet.lazu-dropdown-item,
-.console-topbar__item-meta {
-  color: var(--lazu-text-muted);
-}
-
-.console-topbar__item--danger.lazu-dropdown-item {
-  color: var(--lazu-danger);
-}
-
-.console-topbar__item--danger.lazu-dropdown-item svg {
-  color: currentcolor;
-}
-
-.console-topbar__item--danger.lazu-dropdown-item[data-highlighted] {
-  background: var(--lazu-danger-soft);
-}
-
-.console-topbar__item-meta,
-.console-topbar__version {
-  color: var(--lazu-text-faint);
-  font-family: var(--lazu-font-mono);
-  font-size: 11px;
-}
-
-/* Upstream notice required by the upstream project's license terms; kept verbatim. */
-.console-topbar__attribution {
-  color: var(--lazu-text-faint);
-  font-size: 11px;
-  line-height: 1.45;
-  margin: 0 10px 6px;
-  max-width: 220px;
-}
-
-.console-topbar__rule {
-  background: var(--lazu-border);
-  height: 1px;
-  margin: 4px 6px;
-}
-
-.console-topbar__who {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 10px 8px;
-}
-
-.console-topbar__who b {
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.console-topbar__who small {
-  color: var(--lazu-text-faint);
-  font-size: 11.5px;
+.console-topbar__place {
+  font-size: 13px;
+  font-weight: 550;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .console-topbar__tool {
-    transition: none;
+.console-topbar__chev {
+  color: var(--lazu-text-faint);
+  flex: none;
+}
+
+.shell-avatar {
+  align-items: center;
+  background: var(--lazu-action);
+  border-radius: var(--lazu-radius-pill);
+  color: var(--lazu-on-action);
+  display: inline-flex;
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  height: 24px;
+  justify-content: center;
+  position: relative;
+  width: 24px;
+}
+
+/* Unread updates: a dot on the avatar, outlined in the bar's surface. */
+.shell-avatar__dot {
+  background: var(--lazu-danger);
+  border: 2px solid var(--lazu-sidebar);
+  border-radius: var(--lazu-radius-pill);
+  height: 9px;
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 9px;
+}
+
+/* Search: a quiet field that opens the ⌘K palette. */
+.console-topbar__search {
+  align-items: center;
+  background: var(--lazu-surface-muted);
+  border: 1px solid transparent;
+  border-radius: var(--lazu-radius-control);
+  color: var(--lazu-text-faint);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 12.5px;
+  gap: 8px;
+  height: 32px;
+  padding: 0 6px 0 11px;
+  width: 100%;
+}
+
+.console-topbar__search span {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-topbar__search kbd {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-control);
+  border-radius: var(--lazu-radius-badge);
+  color: var(--lazu-text-muted);
+  font: 500 11px var(--lazu-font-mono);
+  padding: 1px 5px;
+}
+
+.console-topbar__search:focus-visible {
+  outline: 2px solid var(--lazu-focus);
+  outline-offset: 1px;
+}
+
+.console-topbar__right {
+  align-items: center;
+  display: flex;
+  gap: 14px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.console-topbar__links {
+  align-items: center;
+  display: flex;
+  gap: 14px;
+}
+
+.console-topbar__links a {
+  color: var(--lazu-ink-body);
+  font-size: 12.5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.console-topbar__divider {
+  background: var(--lazu-border-strong);
+  height: 16px;
+  width: 1px;
+}
+
+.console-topbar__balance {
+  color: var(--lazu-ink);
+  font: 600 12.5px var(--lazu-font-mono);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .console-topbar__avatar:hover {
+    background: var(--lazu-control-ghost);
   }
 
-  .console-topbar__unread {
-    animation: none;
+  .console-topbar__search:hover {
+    border-color: var(--lazu-border-control);
+  }
+
+  .console-topbar__links a:hover,
+  .console-topbar__balance:hover {
+    color: var(--lazu-ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 }
 
-/* The mobile console has its own top chrome; this bar is desktop-only. */
-@media (max-width: 767px) {
-  .console-topbar {
+/* Narrow desktops keep search and the money; the site links go first. */
+@media (max-width: 1180px) {
+  .console-topbar__links,
+  .console-topbar__divider {
     display: none;
   }
 }
 
-.console-topbar__tool--labelled {
-  width: auto;
-  gap: var(--lazu-space-2);
-  padding-inline: var(--lazu-space-2);
-  font-size: var(--lazu-row-label);
+/* The account menu, on a desktop; its header is shared with the phone's
+   account sheet. */
+.shell-menu {
+  min-width: 232px;
 }
 
-/* Keep all tool labels at intermediate desktop widths by giving the location
-   its own row. The mobile chrome takes over below 768px. */
-@media (min-width: 768px) and (max-width: 1100px) {
-  .console-topbar {
-    height: auto;
-    min-height: 52px;
-    flex-wrap: wrap;
-    gap: var(--lazu-space-2);
-    padding-block: var(--lazu-space-2);
-  }
+.shell-menu__who {
+  align-items: center;
+  border-bottom: 1px solid var(--lazu-border);
+  display: flex;
+  gap: 10px;
+  margin: 0 0 4px;
+  padding: 8px 9px 10px;
+}
 
-  .console-topbar > nav {
-    flex-basis: 100%;
-    min-width: 0;
-  }
+.shell-menu__who > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 
-  .console-topbar__tools {
-    margin-left: auto;
-  }
+.shell-menu__who b {
+  color: var(--lazu-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
 
-  .console-topbar__section {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+.shell-menu__who small {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-menu .lazu-dropdown-item > svg {
+  color: var(--lazu-text-muted);
+  flex: none;
+}
+
+.shell-menu__meta {
+  color: var(--lazu-text-faint);
+  font-size: 12px;
+  margin-left: auto;
+  max-width: 120px;
+  overflow: hidden;
+  padding-left: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-menu__meta--mono {
+  color: var(--lazu-ink-body);
+  font-family: var(--lazu-font-mono);
+}
+
+.shell-menu__meta + svg {
+  margin-left: 2px;
+}
+
+.shell-menu__check {
+  margin-left: auto;
+}
+
+.shell-menu__dot {
+  background: var(--lazu-danger);
+  border-radius: var(--lazu-radius-pill);
+  height: 6px;
+  margin-left: auto;
+  width: 6px;
+}
+
+.shell-menu__rule {
+  background: var(--lazu-border);
+  height: 1px;
+  margin: 4px 0;
+}
+
+.shell-menu .shell-menu__danger,
+.shell-menu .shell-menu__danger > svg {
+  color: var(--lazu-danger);
 }

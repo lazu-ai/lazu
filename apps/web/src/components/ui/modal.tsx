@@ -61,7 +61,7 @@ const TABBABLE =
  * puts Tab one step from the first control. Touch opens keep the default so
  * phones do not raise the keyboard.
  */
-export function pickInitialFocus(
+function pickInitialFocus(
   popup: HTMLElement | null,
   openType: string,
 ): HTMLElement | true {
@@ -78,10 +78,7 @@ export function pickInitialFocus(
   const candidates = Array.from(
     popup.querySelectorAll<HTMLElement>(TABBABLE),
   ).filter(
-    (node) =>
-      visible(node) &&
-      !node.classList.contains('lazu-modal-close') &&
-      !node.classList.contains('lazu-drawer-close'),
+    (node) => visible(node) && !node.classList.contains('lazu-modal-close'),
   );
   const field = candidates.find((node) =>
     node.matches(
