@@ -21,10 +21,10 @@
 2. **两种暗色，各有分工。**
    - **官网首页**：`#000000` 纯黑，让建筑摄影与环境视频融入屏幕黑边。
    - **控制台、目录、阅读面**：深炭 `#111112` 画布、`#171718` 卡片、`#0D0D0E` 顶栏与侧栏，正文 `#EDEDED`。避免纯黑配纯白造成的眩光。
-3. **两档容器宽度。**
-   - **`980px` 展示宽度**：总览、钱包、个人设置、关于、FAQ 等"一眼读结论"的页面。
-   - **`1240px` 工作台宽度**：用量与日志（含视频任务）、API Keys、模型状态、模型目录与运营表。顶栏与侧栏不变，只拓宽主区；高密度靠合并列与行内展开承载，不缩小字号。
-4. **壳层与减噪。** 顶栏 `58px`、可折叠侧栏 `208px ⇄ 56px`（规格见 §4 与 [console.md](console.md) §1）。顶栏辅控件为无框柔灰底；多指标合并为一张发丝线分格的 KPI 卡；每屏最多 1 个实墨主按钮。
+3. **两档容器宽度与大气感留白。** 大气感来自克制的比例与留白，而非颜色装饰：
+   - **`980px` 展示宽度**：总览、钱包、个人设置、关于、FAQ 等"一眼读结论"的页面。在桌面主区占约 `62%–68%`，两侧留出大面积 `#FAFAFA` 呼吸空地；页顶 `36px` 留白、区块间距 `22–24px`、卡内边距 `20–28px`，单张摘要卡保留约 `50%–60%` 空白（每张卡只放 1 个重点数字或极少条目，绝不往总览塞密集表格）。
+   - **`1240px` 工作台宽度**：用量与日志（含视频任务）、API Keys、模型状态、模型目录与运营表。顶栏与侧栏不变，只拓宽主区；页顶 `32px` 留白、区块间距 `18px`，高密度靠合并列与行内展开承载，不缩小字号、不压扁行高。
+4. **壳层与减噪。** 顶栏 `58px`、可折叠侧栏 `208px ⇄ 56px`（规格见 §4 与 [console.md](console.md) §1）。顶栏与侧栏保持极轻发丝线、零厚墙感；顶栏辅控件为无框柔灰底；展示页 KPI 用独立舒展白卡（不压成紧凑窄格）；每屏最多 1 个实墨主按钮。
 5. **零品牌色相。** 不设装饰性品牌主色：链接、焦点、选中、图表一律中性墨色；不用蓝色信息标签或蓝色日期区间，不用粉红警报框，浅色页不出现大面积黑块。颜色只表达真实运行状态（§3.3）。图标统一 `1.5px` 单色线框；视频预览保持无遮挡 `16:9`，不压角标或水印。
 6. **圆角阶梯（公开页与控制台共用）。**
 
@@ -43,7 +43,7 @@
    - **等宽（`--lazu-font-mono`）**：代码、接口路径、模型 ID、单价、Request ID 与数字列用 `Geist Mono`（`"Geist Mono Variable"`），配 `tabular-nums`。
    - **无衬线到底**：全站不用衬线体；不堆全大写等宽眉标，等宽字只给真实数据。
    - **加载**：Webfont 全部本地自托管 OFL 1.1 `woff2`，不外链字体 CDN；深色开启 `-webkit-font-smoothing: antialiased`；邮件用系统无衬线字栈。
-8. **总览上新横幅（可选）。** 仅控制台总览顶部，高 `144–156px`、`12px` 圆角的暗房建筑摄影条，带 `1 / 2 ‹ › ×`，用于旗舰模型发布或降价，关闭后不再弹出。
+8. **总览上新横幅（可选）。** 仅控制台总览顶部，高 `144–156px`、宽与下方 `980px` 内容对齐、`12px` 圆角的暗房建筑摄影条：必须使用 Lazu 自有建筑/海岸实景摄影配暗角渐层与 §3.2 4 级灰白叠字，带 `1 / 2 ‹ › ×`，用于旗舰模型发布或降价，关闭后不再弹出。严禁降级为无摄影底图的扁平纯黑文字条或彩色营销海报。
 
 ---
 
@@ -104,7 +104,7 @@
 
 图表全部纯中性，不用彩虹色或绿色柱。
 
-1. **单序列柱图**：默认 `#D4D4D4`（深色 `#2A2A2E` / `#3A3A3D`），峰值或聚焦 `#141414`（深色 `#EDEDED`）；旁边配可点击的 Top Models 列表，点选后图表只显示该模型。
+1. **平滑曲线面积图（总览默认）与单序列柱图**：总览消耗趋势优先采用 `1.5px` 实墨平滑曲线（`#141414` / 深色 `#EDEDED`）配 `8% → 0%` 同色渐隐底影与微弱水平基线；按日/按月柱图默认 `#D4D4D4`（深色 `#2A2A2E` / `#3A3A3D`），峰值或聚焦 `#141414`（深色 `#EDEDED`），旁边可配可点击的 Top Models 列表联动筛选。
 2. **多系列堆叠**：5 阶中性灰 `#141414` / `#525252` / `#9A9A9A` / `#D4D4D4` / 45° 斜纹（深色 `#EDEDED` / `#9E9EA3` / `#636368` / `#3A3A3D` / 斜纹），段间留 `2px` 底色间隙；悬停图例时只突出当前系列。
 3. **双折线对比**：本期实线 `#141414`（深色 `#EDEDED`），对比期虚线 `#8C8C8C`（深色 `#6E6E73`）。
 4. **异常**：只有真实异常点（402 / 5xx 尖峰）可以标 `#C81E1E`（深色 `#E5484D`）。
@@ -223,4 +223,5 @@ Every page (public web, auth, console, docs) follows six phone and touch rules e
 - `brand/` holds only the active specification, canonical tokens, and reproducible asset scripts.
 - When a decision changes, rewrite the affected text in place; do not keep superseded wording, option codes from rejected rounds, or "replaces the old…" notes (Git keeps history).
 - Local review captures go in `.local-results/` and are deleted once the task finishes.
+- Design canvases and multi-option page comparisons are always built as independent 1:1 full-viewport desktop artboards (`1600×980`), never shrunk into miniature multi-up grids inside a single board, so margins, typography, and spaciousness are judged at true scale.
 - Before removing or renaming any file in `brand/`, update references across `AGENTS.md`, `CONTRIBUTING.md`, code comments, and verify with `make test-docs`.
