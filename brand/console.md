@@ -20,8 +20,8 @@ Governs every `/console/*` surface, the console interaction contract, feedback s
   - **账户:** 钱包 (a project member sees 我的预算), 个人设置.
   - **平台管理** (by role, never through a scope switch): 组织, 模型运营, 运营, 设置.
   - An API-key pass sees only 模型, 模型状态, 用量与日志 and 个人设置. Modules a deployment turns off disappear from all three places at once.
-- **Widths:** `980px` for 总览, 钱包, 个人设置; `1240px` for 用量与日志, API Keys, 模型状态, 模型 and every platform table.
-- **Spatial rhythm** ([BRAND.md](BRAND.md) §2.3): `980px` display pages keep `36px` top padding, `22–24px` section gaps and `20–28px` card padding, with at most six blocks (banner excluded), at most three rows per summary card and no wide multi-column tables on primary views (billing and receipt histories use compact lists); `1240px` workspace pages keep `32px` top padding, `18px` section gaps, rows of at least `44px`, at most seven default columns and a one-line toolbar.
+- **Widths:** every console page fills the main area (right of the sidebar, below the top bar) with `28–32px` side padding and no `980px` / `1240px` cap; content caps at `1440px`, centred, only when the main area is wider than `1504px`. Single-column form pages (个人设置, payment and onboarding flows) keep a centred `980px` stage.
+- **Spatial rhythm** ([BRAND.md](BRAND.md) §2.3): display pages (总览, 钱包) keep `36px` top padding, `22–24px` section gaps and `20–28px` card padding, with at most six blocks (banner excluded), at most three rows per summary card and no wide multi-column tables on primary views (billing and receipt histories use compact lists), laid out as multi-column cards across the full width; workspace pages keep `32px` top padding, `18px` section gaps, rows of at least `44px`, at most seven default columns and a one-line toolbar.
 - **Type & icons:** Page titles `Geist 600` `22–26px` (`-0.025em`), kept on phone; money `Geist 600` + `tabular-nums`, scaling down rather than wrapping; `Geist Mono` only for IDs, endpoints, prices, code, formulas and chart axes; icons `1.5px` monochrome strokes.
 - **Help and updates:** `帮助与支持` is one centered dialog (a bottom sheet on phone): community, docs, model status, report a problem, contact support, then the build's changelog and version, source, GitHub star, issue link and upstream notice in quiet rows. A critical announcement opens `最新动态` once a day on its own.
 - **Sign-out:** both the menu item and the sidebar icon ask once in a compact confirmation dialog (`退出登录？`, `取消` + danger `退出`).
@@ -60,9 +60,9 @@ No full-text search over logs or docs. Signed out, the palette searches 页面, 
 
 ---
 
-## 3. Overview (`/console`, `980px`)
+## 3. Overview (`/console`)
 
-1. **Release banner (optional):** the `144–156px` architectural photography banner from [BRAND.md](BRAND.md) §2.8, aligned to `980px` above the heading (real photography + dark scrim + 4-tier off-white type, never a flat solid-black text strip).
+1. **Release banner (optional):** the `144–156px` architectural photography banner from [BRAND.md](BRAND.md) §2.8, as wide as the content below, above the heading (real photography + dark scrim + 4-tier off-white type, never a flat solid-black text strip).
 2. **Head:** one-line `Geist 600` heading + caption on the left; timezone, filter and range (`24 小时 / 7 天 / 30 天 / 90 天 / 自定义`, compared with the previous equal range) on the right. Counts compact to `k / M / B` (`components/ui/metric-format.ts`). Peer views `总览 / 用量趋势 / 按模型` underneath.
 3. **Conditional notice (`NeedsLine`):** shown only when data crosses a threshold (runway < 7 days, a Key at its 402 cap, success rate < 99%) as a capsule notice; an account-wide stop (balance zero) uses Alert D. Never a standing "all healthy" banner.
 4. **KPI cards:** five independent, spacious white cards (`gap: 14px`, `min-height: 112px`, `18px` padding) — `总花费` · `请求数` · `Token 总量` · `缓存命中率` (`成功率` when errors occur) · `可用余额与续航` — each with label, `22–24px` tabular figure, period change or hint, and a whisper `1.4px` monochrome sparkline on the primary trend cells.
@@ -73,7 +73,7 @@ No full-text search over logs or docs. Signed out, the palette searches 页面, 
 
 ---
 
-## 4. Usage & logs (`/console/usage`, `1240px`)
+## 4. Usage & logs (`/console/usage`)
 
 Three peer views; Agent sessions and async generation are never merged into one table.
 
@@ -118,20 +118,20 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 
 ## 6. Wallet, Health, API Keys
 
-### 6.1 Wallet (`/console/wallet`, `980px`)
+### 6.1 Wallet (`/console/wallet`)
 
 - Peer views `充值` and `账单`, read from the wallet ledger and top-up orders; opens on the user's last checkout amount.
 - **`充值`:** two cards side by side (stacked on phone): a `360px` balance card (large tabular figure, `余额偏低` below the threshold, low-balance mail switch) and an amount card (`3×2` presets + `自定义`, ink outline on the selected tile, a direct `前往支付 $20.00` button with no extra confirmation; a contact slot when no payment method is configured).
 - **`账单`:** balance + CSV export → 6-month `每月消耗` bars → month table (`入账 · 消耗 · 月末结余`, `本月` badge) → 6-month `充值记录` (rows expand in place; `历史记录` opens a `780px` dialog). A month shows `期初 · 入账 · 消耗 · 结余`, daily bars and a 10-row day table + `显示全部`. A day opens a `560px` dialog (per-model rows, log link, 前一天 / 后一天; a failed read shows `—`, never `0`). The URL keeps `?tab=bill&month=&day=&top_up_id=`.
 
-### 6.2 Model health (`/console/health`, `1240px`)
+### 6.2 Model health (`/console/health`)
 
 - One card per model with each lane's status, a 7-day 24-tick probe history and metrics (3 columns, 2 below `1100px`, 1 on phone; families stay expanded in maker order).
 - **Probes:** probes count together with customer traffic; each tick shows only what was measured in its own `bucket_seconds` slice (normally 2h; 6h for image and video), never carried forward. Status follows the router's live breaker verdict, in the status colors of [BRAND.md](BRAND.md) §3.3. Broken outputs count against availability; `暂无数据` is not healthy. Upstream pools, vendor shares and uncheckable hatched ticks are admin-only.
 - **Metrics:** LLM `可用率 · 首字 p50/p95 · 输出 tok/s` (`截断` only at ≥ 2%); embedding, rerank, audio `可用率 · 延迟 p50/p95`; image and video `可用率 · 生成耗时 p50/p95 · 失败自动退差`; search `可用率 · 响应 p50/p95` per provider.
 - Single-lane models omit lane labels; discount-only models say `仅 Agent 专线` once in the card head; healthy families omit summaries; healthy lanes may use shape + an sr-only label, degraded or down lanes keep visible words (`自动回切稳定`). Each timeline is one Tab stop (`Left/Right`, `Home/End`, `Escape`).
 
-### 6.3 API Keys (`/console/token`, `1240px`)
+### 6.3 API Keys (`/console/token`)
 
 - **Address strip:** when extra API addresses are enabled (`全球加速 https://api.lazu.ai` / `国内直连 https://cn.lazu.ai`), a hairline strip below the page head copies each in one click; addresses not enabled are refused with `address_not_enabled` (`LZ-2307`).
 - **402 notice:** when a Key hits its monthly cap, a capsule notice sits above the filter bar (`<key> 已达到本月预算上限，后续请求返回 402 且不重试，其余密钥不受影响` + `调整上限 →`).
@@ -147,11 +147,11 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 
 - **Rows:** `label | value + actions | explanation`, action beside the value; a single column below `640px`.
 - **Personal:** one `760px` column inside the `980px` stage, `1fr | 288px` rows, three cards (`账号`, `邮件`, `数据`); switches save immediately. Language, theme and sign-out live in the account menu, not here.
-- **Platform:** four tabs (`Accounts & access`, `Billing`, `Models & upstreams`, `Observability`), one group mounted at a time in the `1240px` stage; an unsaved-switch guard; long templates preview in one line and edit in a dialog. Deployment credentials show as one status line only where actionable (mail test-send, probe override; none on Billing). Account tiers live under `Accounts & access` as `速率与等级` (never `档位`).
+- **Platform:** four tabs (`Accounts & access`, `Billing`, `Models & upstreams`, `Observability`), one group mounted at a time across the full main area; an unsaved-switch guard; long templates preview in one line and edit in a dialog. Deployment credentials show as one status line only where actionable (mail test-send, probe override; none on Billing). Account tiers live under `Accounts & access` as `速率与等级` (never `档位`).
 
 ### 7.2 Customer accounts (`/console/organizations`)
 
-- Customer ledger (platform members excluded) at `1240px` with 6 server-side filters and a `1160px` two-column detail dialog (`J` / `K` for neighbours; a full-screen sheet on phone). Left (`380px`): avatar, badges, inline edits (`余额 / 专属折扣 / 速率 / 接入地址 / 显示名称 / 备注`), a 30-day peak-rate gauge (warning ≥ 60%, danger ≥ 90%) and account actions. Right: 30-day metrics and bars, spend by model, tabs `API Keys / 账本 / 会话`, pending orders with a `补单` confirmation.
+- Customer ledger (platform members excluded) across the full main area with 6 server-side filters and a `1160px` two-column detail dialog (`J` / `K` for neighbours; a full-screen sheet on phone). Left (`380px`): avatar, badges, inline edits (`余额 / 专属折扣 / 速率 / 接入地址 / 显示名称 / 备注`), a 30-day peak-rate gauge (warning ≥ 60%, danger ≥ 90%) and account actions. Right: 30-day metrics and bars, spend by model, tabs `API Keys / 账本 / 会话`, pending orders with a `补单` confirmation.
 
 ### 7.3 Model operations (`/console/model-ops`)
 
@@ -172,7 +172,7 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 
 ## 8. Shared page rules
 
-- **Model directory (`/models`, `/console/models`):** `1240px`; one headline price per card; badges only for exceptions; context rounds to one decimal (`1M`, never `1000k`); un-overlaid `16:9` video previews.
+- **Model directory (`/models`, `/console/models`):** `1240px` on the public page, the full main area in the console; one headline price per card; badges only for exceptions; context rounds to one decimal (`1M`, never `1000k`); un-overlaid `16:9` video previews.
 - **Legal pages (`/privacy`, `/terms`):** page head + a chapter rail that follows scroll + mono enumerators; links keep the URL locale prefix.
 - **Key inspector:** `/console/key` redirects to the Keys table with inline per-Key usage; the public `/key` stays for Key Pass users.
 - **References:** `apps/web/src/components/layout/PageLayout.tsx`, `apps/web/src/styles/ui.css`, `brand/tokens/colors.css`, `brand/tokens/ui.css`, `brand/tokens/data-viz.css`.
