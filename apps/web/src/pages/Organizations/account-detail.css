@@ -6,7 +6,7 @@
 
 @media (min-width: 768px) {
   body .lazu-modal-content.acd-dialog:not(.whats-new-panel) {
-    border-radius: 20px;
+    border-radius: var(--lazu-radius-overlay);
     height: min(960px, calc(100dvh - 48px));
     max-height: calc(100dvh - 48px);
     max-width: none;

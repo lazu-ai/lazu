@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   applyLanePeak,
   contextLengthOf,
@@ -635,6 +635,24 @@ export function ModelCatalogPlaza({
   const isPublic = mode === 'public';
 
   const catalog = useQuery(catalogQueryOptions(mode));
+
+  /* The ⌘K palette links here with ?model=<id>: open that model's detail
+     once the catalog has it, then drop the parameter. */
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedModel = isPublic ? '' : searchParams.get('model') || '';
+  useEffect(() => {
+    if (!requestedModel || !catalog.data) return;
+    const found = catalog.data.find((model) => model.id === requestedModel);
+    if (found) setSelected(found);
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('model');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [catalog.data, requestedModel]);
 
   // A background refresh that fails keeps the directory already on screen;
   // only a load with nothing to show becomes an error.

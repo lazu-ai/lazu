@@ -2928,8 +2928,8 @@ html.dark .vocs_Pre span[style*="--shiki-dark"] {
 /* ── Site footer ─────────────────────────────────────────────────────
    The public footer, mounted under every docs page by site-footer.js.
    Type, colours and the legal line mirror
-   apps/web/src/components/marketing/public-footer.css (P1 Pure Neutral &
-   Elevated Charcoal); the docs follow the reader's theme. In the content
+   apps/web/src/components/marketing/public-footer.css (F1 neutral light and
+   charcoal dark); the docs follow the reader's theme. In the content
    column the brand takes its own row above the five link columns. */
 .lazu-public-footer {
   border-top: 1px solid var(--lazu-border);

@@ -93,7 +93,7 @@ export function AppToaster() {
       closeButton
       expand={false}
       mobileOffset={{ bottom: 'var(--app-toast-mobile-bottom, 16px)' }}
-      position='bottom-right'
+      position='bottom-center'
       toastOptions={{
         classNames: {
           toast: 'app-toast',

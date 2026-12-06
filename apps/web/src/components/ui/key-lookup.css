@@ -64,3 +64,15 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* The loading frame's date field: the trigger is a small button, which grows
+   to a 40px tap target on phones (styles/ui.css). */
+.key-lookup__date-skeleton {
+  height: var(--lazu-control-height);
+}
+
+@media (max-width: 720px) {
+  .key-lookup__date-skeleton {
+    height: 40px;
+  }
+}

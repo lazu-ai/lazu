@@ -8,8 +8,8 @@ export type ConsoleRouteMeta = {
   label: string;
   match: string;
   /** A route whose name differs by audience carries the customer wording here.
-   *  Render sites resolve it with `consoleRouteLabelKeys`, so the desktop
-   *  sidebar, the mobile top bar and the route announcement always agree. */
+   *  Render sites resolve it with `consoleRouteLabelKeys`, so the 404
+   *  suggestion and the route announcement always agree. */
   customerFallback?: string;
   customerLabel?: string;
 };
@@ -90,26 +90,6 @@ export const CONSOLE_ROUTE_META: readonly ConsoleRouteMeta[] = [
   { match: '/console/token', icon: 'token', label: 'nav.apiKeys' },
   { match: '/console', icon: 'detail', label: 'nav.sidebarDashboard' },
 ];
-
-/* Which sidebar group a console route belongs to. The top bar says where you
- * are as "<project> › <group>", so the group name has to come from the same
- * source the sidebar uses rather than from a second, drifting list. */
-export type ConsoleSectionKey = 'workspace' | 'project' | 'account' | 'admin';
-
-const SECTION_BY_PREFIX: ReadonlyArray<[string, ConsoleSectionKey]> = [
-  ['/console/project', 'project'],
-  ['/console/wallet', 'account'],
-  ['/console/personal', 'account'],
-  ['/console/organizations', 'admin'],
-  ['/console/price-plans', 'admin'],
-  ['/console/model-ops', 'admin'],
-  ['/console/ops', 'admin'],
-  ['/console/setting', 'admin'],
-];
-
-export const resolveConsoleSection = (pathname: string): ConsoleSectionKey =>
-  SECTION_BY_PREFIX.find(([prefix]) => isPathWithin(pathname, prefix))?.[1] ??
-  'workspace';
 
 export const isPathWithin = (pathname: string, target: string) =>
   pathname === target || pathname.startsWith(`${target}/`);

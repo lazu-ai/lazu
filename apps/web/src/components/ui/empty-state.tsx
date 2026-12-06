@@ -1,16 +1,11 @@
-/* Nothing here yet — and, when possible, somewhere to put the first thing.
- *
- * The dashed slot is the whole design: in an interface a dashed outline
- * already reads as "something goes here", so the empty state becomes a target
- * rather than an apology, and the first action lives inside it. Read-only or
- * filtered empty results have no such action, so they stay as quiet text
- * instead of promising an add/drop target that does not exist.
- *
- * The icon-in-a-box that used to sit here is gone. A new Workspace shows this
- * card on nearly every page at once, and an illustration repeated eight times
- * down a session stops being a picture and becomes furniture.
+/* 9E3 empty state (brand/BRAND.md §4.1): a dot-grid card, one title, an
+ * optional line and the first action. With an action it carries the K2 crest;
+ * read-only or filtered results get no crest and no promise of an action
+ * (a filter with no matches offers 清空筛选). Loading and failures use
+ * loading-state / error-state, never this.
  */
 import React from 'react';
+import { LazuMark } from '../../brand/LazuMark';
 import { cn } from '../../lib/cn';
 import type { LucideIcon } from 'lucide-react';
 
@@ -19,8 +14,8 @@ type EmptyStateIcon = LucideIcon | React.ReactElement;
 type EmptyStateProps = Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> & {
   action?: React.ReactNode;
   description?: React.ReactNode;
-  /* Accepted for source compatibility with existing call sites; the empty
-     state carries no figure, so it is not rendered. */
+  /* Accepted from existing call sites and not rendered: the crest is the
+     only figure. */
   icon?: EmptyStateIcon;
   title?: React.ReactNode;
 };
@@ -46,7 +41,12 @@ export function EmptyState({
   return (
     <div className={cn('lazu-empty', className)} {...props}>
       {action ? (
-        <div className='lazu-empty__slot'>{content}</div>
+        <div className='lazu-empty__slot'>
+          <span className='lazu-empty__crest' aria-hidden='true'>
+            <LazuMark size={18} />
+          </span>
+          {content}
+        </div>
       ) : (
         <div className='lazu-empty__plain'>{content}</div>
       )}

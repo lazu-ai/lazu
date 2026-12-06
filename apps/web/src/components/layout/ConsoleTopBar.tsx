@@ -1,522 +1,292 @@
-/* The console's top bar.
+/* The console's top bar on a desktop (brand/console.md §1, Shell 2).
  *
- * Everything a reader needs that is not navigation: where they are standing,
- * and the handful of controls that used to be scattered or missing. Before
- * this bar, theme and language only existed on the login screen, the
- * announcement unread state rode on a version plate wedged into the sidebar's
- * brand row, and the account had no entry at all beyond a logout icon.
- *
- * It sits inside the main column rather than across the whole window, so the
- * sidebar keeps its own top edge, and it paints no surface of its own: the
- * page head's tab rule below is the only line, and a bar with a background
- * would read as a second one.
- */
+ * One 58px bar across the window, above the sidebar. Left: the account
+ * button, named after where the reader is standing (the project, or the
+ * account itself); its menu holds the project switch, wallet, settings,
+ * language, theme, updates, help and sign-out. Centre: search, which opens
+ * the ⌘K palette. Right: the public site's four pages, the balance and the
+ * one top-up button. */
 import {
+  ArrowLeftRight,
   Bell,
+  Check,
+  ChevronDown,
+  ChevronRight,
   CircleHelp,
   Globe2,
   LogOut,
   Moon,
-  Send,
+  Search,
   Settings,
   Sun,
   Wallet,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import './console-topbar.css';
-import { resolveConsoleSection } from './routeMeta';
+import { isApplePlatform, openCommandPalette } from './commandChannel';
+import { LANGUAGE_OPTIONS } from './headerbar/ChromeControls';
+import { openHelpSheet } from './HelpSheet';
 import { preloadConsoleRoute } from './routePreload';
-import { useConsoleScope } from '../../context/ConsoleScope';
-import { useStatus } from '../../context/Status';
-import { useActualTheme, useSetTheme } from '../../context/Theme';
-import { useSession } from '../../context/User';
+import { useConsoleNav } from './useConsoleNav';
+import { useShellAccount } from './useShellAccount';
+import { useSignOut } from './useSignOut';
 import { ProjectSwitcher } from '../../features/projects/components/ProjectSwitcher';
-import { useProject } from '../../features/projects/ProjectContext';
-import { API } from '../../helpers/api';
+import { getDocsPageURL } from '../../helpers/brandUrls';
 import {
-  getCommunityPlatform,
-  getCommunityURL,
-  getDocsBaseURL,
-  getSupportEmail,
-} from '../../helpers/brandUrls';
-import { githubNewIssueURL } from '../../helpers/sourceLinks';
-import {
-  starSource,
-  takeSourceStarResultFromLocation,
-  type SourceStarOutcome,
-} from '../../helpers/sourceStar';
-import { UPSTREAM_NOTICE, UPSTREAM_URL } from '../../helpers/upstream';
-import { showError, showSuccess } from '../../helpers/utils';
-import { useAnnouncementsUnread } from '../../hooks/common/useAnnouncementsUnread';
-import { useSidebar } from '../../hooks/common/useSidebar';
-import { formatVersionLabel } from '../announcements/versionLabel';
+  localizedMarketingPath,
+  type MarketingLocale,
+} from '../../helpers/marketingLocale';
 import { openWhatsNewDialog } from '../announcements/whatsNewChannel';
-import { openReportProblem } from '../support/reportChannel';
+import { Button } from '../ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 
-const LANGUAGES = [
-  { label: 'English', shortLabel: 'EN', value: 'en' },
-  { label: '简体中文', shortLabel: 'ZH', value: 'zh' },
-  { label: '繁體中文', shortLabel: '繁', value: 'zh-TW' },
-  { label: '日本語', shortLabel: 'JA', value: 'ja' },
-];
-
-const normalizeLanguage = (language?: string | null) => {
-  if (!language) return 'en';
-  const lower = String(language).replace(/_/g, '-');
-  if (/^zh[-]?(tw|hk|hant|mo)/i.test(lower)) return 'zh-TW';
-  return lower.split('-')[0].toLowerCase();
-};
-
-const initial = (name: string) => (name.trim()[0] || '?').toUpperCase();
-
 const ConsoleTopBar = () => {
-  const { i18n, t } = useTranslation(['projects', 'translation'], {
-    nsMode: 'fallback',
-  });
-  const location = useLocation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
-  const project = useProject();
-  const userSession = useSession();
-  const statusState = useStatus();
-  const { activeScope } = useConsoleScope();
-  const actualTheme = useActualTheme();
-  const rawSetTheme = useSetTheme();
-  const setTheme =
-    typeof rawSetTheme === 'function' ? rawSetTheme : () => undefined;
-  const user = userSession.user;
-  const { hasUnread } = useAnnouncementsUnread(Boolean(user));
-  const { isModuleVisible } = useSidebar();
-  const [loggingOut, setLoggingOut] = useState(false);
+  const account = useShellAccount();
+  const { docsHref } = useConsoleNav();
+  const { requestSignOut, signOutDialog } = useSignOut();
+  const accountRef = useRef<HTMLButtonElement>(null);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const locale = account.activeLanguage.value as MarketingLocale;
 
-  const isDark = actualTheme === 'dark';
-  const language = normalizeLanguage(i18n.language);
-  const activeLanguage =
-    LANGUAGES.find((option) => option.value === language) ?? LANGUAGES[0];
-  const versionLabel = formatVersionLabel(statusState?.status?.version);
-  /* Same order as the sidebar and the public header: a deployment that points
-     documentation elsewhere at build time wins over the server's default, and
-     the brand default is the floor. There is no in-app /docs route to fall
-     back to. */
-  const docsHref =
-    import.meta.env.VITE_BRAND_DOCS_URL ||
-    statusState?.status?.docs_link ||
-    getDocsBaseURL();
-  /* AGPL-3.0 asks a network service to offer its source to its users. The
-     link appears once the deployment says where that source is published. */
-  const sourceHref = statusState?.status?.source_url;
-  /* Issues have a known address only on a GitHub repository; a source link on
-     any other host keeps its own menu entry and offers no issue shortcut. */
-  const issueHref = githubNewIssueURL(sourceHref);
-  /* A deployment with a star-only GitHub App can star its repository for the
-     person after one authorization; the outcome arrives as a toast. */
-  const canStar = Boolean(statusState?.status?.source_star);
-  const reportStar = useCallback(
-    (outcome: SourceStarOutcome) => {
-      if (outcome === 'starred') {
-        showSuccess(
-          t('console.topbar.starDone', { defaultValue: '已点 Star，谢谢！' }),
-        );
-      } else if (outcome === 'already') {
-        showSuccess(
-          t('console.topbar.starAlready', {
-            defaultValue: '你已经点过 Star，谢谢！',
-          }),
-        );
-      } else if (outcome === 'failed') {
-        showError(
-          t('console.topbar.starFailed', {
-            defaultValue: '没能在 GitHub 点上 Star。',
-          }),
-        );
-      }
-    },
-    [t],
-  );
-  const starRepository = async () => reportStar(await starSource());
-  /* A blocked popup sends the whole page on the trip; it comes back here
-     with the outcome in the address. */
-  useEffect(() => {
-    const returned = takeSourceStarResultFromLocation();
-    if (returned) reportStar(returned);
-  }, [reportStar]);
-  /* The community link exists only when the build names one; support mail
-     always has an address (the brand default when the build sets none). */
-  const communityHref = getCommunityURL();
-  /* Named after the app it opens when the host says which ("Telegram"), so
-     the reader knows where the click goes; any other link is 社区. */
-  const communityName = getCommunityPlatform(communityHref);
-  const communityLabel =
-    communityName ??
-    t('console.topbar.communityShort', { defaultValue: '社区' });
-  const communityHint = communityName
-    ? t('console.topbar.communityHint', {
-        defaultValue: '加入 {{name}} 交流群',
-        name: communityName,
-      })
-    : t('console.topbar.community', { defaultValue: '加入社区' });
-  const supportEmail = getSupportEmail();
-  /* An API-key pass has no wallet of its own, and a deployment can switch the
-     page off entirely; /console/wallet refuses both. The sidebar and the
-     mobile tab bar hide the entry on the same two tests, so this menu does. */
-  const showWallet =
-    activeScope.kind !== 'key_pass' && isModuleVisible('account', 'wallet');
-  /* A deployment can switch model status off, and its route then redirects to
-     the catalogue — so the shortcut goes wherever the sidebar's entry goes,
-     including away. */
-  const showModelStatus = isModuleVisible('workspace', 'channel_health');
-
-  const section = resolveConsoleSection(location.pathname);
-  const sectionLabel = {
-    account: t('nav.sidebarAccount', { defaultValue: '账户' }),
-    admin: t('nav.platformAdmin', { defaultValue: '平台管理' }),
-    project: t('projects.nav.groupSolo', { defaultValue: '团队' }),
-    workspace: t('nav.sidebarWorkspace', { defaultValue: '工作台' }),
-  }[section];
-  const sectionHref = {
-    account: '/console/personal',
-    admin: '/console/organizations',
-    project: '/console/project/members',
-    workspace: '/console',
-  }[section];
-
-  /* A menu item is not an anchor, so the document-level prefetcher never sees
-     it: without this the route's chunk only starts downloading on the click,
-     and its data cannot start until the chunk has evaluated. */
+  /* A menu item is not an anchor, so the document-level prefetcher never
+     sees it: start the route's chunk on hover, not on the click. */
   const go = (to: string) => {
     preloadConsoleRoute(to);
     navigate(to);
   };
+  const prefetch = (to: string) => ({
+    onFocus: () => preloadConsoleRoute(to),
+    onMouseEnter: () => preloadConsoleRoute(to),
+  });
 
-  const changeLanguage = (next: string) => {
-    localStorage.setItem('i18nextLng', next);
-    i18n.changeLanguage(next);
-  };
-
-  const handleLogout = useCallback(async () => {
-    setLoggingOut(true);
-    try {
-      await API.get('/api/user/logout');
-    } catch {
-      // The session may already be gone server-side; the client-side cleanup
-      // below is what actually signs this browser out.
-    }
-    userSession.signOut();
-    localStorage.removeItem('user');
-    navigate('/login');
-  }, [navigate, t, userSession]);
-
-  const viewerName = project.viewerName || user?.username || '';
+  const siteLinks = [
+    { href: localizedMarketingPath('/', locale), label: t('nav.home') },
+    { href: localizedMarketingPath('/models', locale), label: t('nav.models') },
+    { href: docsHref, label: t('nav.docs'), outbound: true },
+    {
+      href: getDocsPageURL('/compare/overview', locale),
+      label: t('nav.compare'),
+      outbound: true,
+    },
+  ];
 
   return (
-    <div className='console-topbar'>
-      <nav aria-label={t('console.topbar.where', { defaultValue: '位置' })}>
-        <div className='console-topbar__where'>
-          <ProjectSwitcher variant='topbar' />
-          <span aria-hidden='true' className='console-topbar__sep'>
-            ›
-          </span>
-          <Link className='console-topbar__section' to={sectionHref}>
-            {sectionLabel}
-          </Link>
-        </div>
-      </nav>
-
-      <div className='console-topbar__tools'>
-        <button
-          aria-label={t('console.topbar.updates', { defaultValue: '最新动态' })}
-          className='console-topbar__tool console-topbar__tool--labelled'
-          data-owns-chrome=''
-          onClick={() => openWhatsNewDialog()}
-          type='button'
-        >
-          <Bell aria-hidden='true' size={15} />
-          <span>{t('console.topbar.updates')}</span>
-          {hasUnread ? (
-            <span aria-hidden='true' className='console-topbar__unread' />
-          ) : null}
-        </button>
-
-        <button
-          aria-checked={isDark}
-          aria-label={
-            isDark
-              ? t('legacy.i18n.switch_to_light_mode.dcb754383b')
-              : t('legacy.i18n.switch_to_dark_mode.3688be13be')
-          }
-          className='console-topbar__tool console-topbar__tool--labelled'
-          data-owns-chrome=''
-          onClick={() => setTheme(isDark ? 'light' : 'dark')}
-          role='switch'
-          type='button'
-        >
-          {isDark ? (
-            <Moon aria-hidden='true' size={15} />
-          ) : (
-            <Sun aria-hidden='true' size={15} />
-          )}
-          <span>
-            {t(
-              isDark
-                ? 'page.console.personal.theme.dark'
-                : 'page.console.personal.theme.light',
-            )}
-          </span>
-        </button>
-
+    <header className='console-topbar'>
+      <div className='console-topbar__left'>
         <DropdownMenu>
           <DropdownMenuTrigger>
             <button
-              aria-label={t('common.changeLanguage')}
-              className='console-topbar__tool console-topbar__tool--labelled'
-              data-owns-chrome=''
-              type='button'
-            >
-              <Globe2 aria-hidden='true' size={15} />
-              <span>{activeLanguage.shortLabel}</span>
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align='end' className='console-topbar__menu'>
-            {LANGUAGES.map((option) => (
-              <DropdownMenuItem
-                className='console-topbar__item'
-                key={option.value}
-                onSelect={() => changeLanguage(option.value)}
-              >
-                <span>{option.label}</span>
-                {option.value === activeLanguage.value ? (
-                  <span className='console-topbar__item-meta'>
-                    {option.shortLabel}
-                  </span>
-                ) : null}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        {/* The community sits in the bar itself, not only in Help: people
-            who want to ask other people rarely think to open a menu called
-            帮助 for it. Absent when the build names no community. */}
-        {communityHref ? (
-          <a
-            aria-label={communityHint}
-            className='console-topbar__tool console-topbar__tool--labelled'
-            data-owns-chrome=''
-            href={communityHref}
-            rel='noopener noreferrer'
-            target='_blank'
-            title={communityHint}
-          >
-            <Send aria-hidden='true' size={15} />
-            <span>{communityLabel}</span>
-          </a>
-        ) : null}
-
-        {/* Help is also where the build number lives. A gateway's version
-            matters when something is wrong, which is exactly when someone
-            opens this menu — it does not need a permanent plate of its own. */}
-        <DropdownMenu>
-          <DropdownMenuTrigger>
-            <button
-              aria-label={t('console.topbar.help', { defaultValue: '帮助' })}
-              className='console-topbar__tool console-topbar__tool--labelled'
-              data-owns-chrome=''
-              type='button'
-            >
-              <CircleHelp aria-hidden='true' size={15} />
-              <span>{t('console.topbar.help')}</span>
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align='end' className='console-topbar__menu'>
-            <DropdownMenuItem
-              className='console-topbar__item'
-              onSelect={() => window.open(docsHref, '_blank', 'noopener')}
-            >
-              <span>{t('nav.docs', { defaultValue: '文档' })}</span>
-            </DropdownMenuItem>
-            {showModelStatus ? (
-              <DropdownMenuItem
-                className='console-topbar__item'
-                onMouseEnter={() => preloadConsoleRoute('/console/health')}
-                onFocus={() => preloadConsoleRoute('/console/health')}
-                onSelect={() => go('/console/health')}
-              >
-                <span>
-                  {t('nav.modelStatus', { defaultValue: '模型状态' })}
-                </span>
-              </DropdownMenuItem>
-            ) : null}
-            {communityHref ? (
-              <DropdownMenuItem
-                className='console-topbar__item'
-                onSelect={() =>
-                  window.open(communityHref, '_blank', 'noopener')
-                }
-              >
-                <span>
-                  {communityName
-                    ? t('console.topbar.communityNamed', {
-                        defaultValue: '{{name}} 交流群',
-                        name: communityName,
-                      })
-                    : communityHint}
-                </span>
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuItem
-              className='console-topbar__item'
-              onSelect={() => openReportProblem()}
-            >
-              <span>
-                {t('console.topbar.reportProblem', {
-                  defaultValue: '报告问题',
-                })}
-              </span>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className='console-topbar__item'
-              onSelect={() => {
-                window.location.href = `mailto:${supportEmail}`;
-              }}
-            >
-              <span>
-                {t('console.topbar.contactSupport', {
-                  defaultValue: '联系支持',
-                })}
-              </span>
-            </DropdownMenuItem>
-            {versionLabel ? (
-              <>
-                <div className='console-topbar__rule' />
-                <DropdownMenuItem
-                  className='console-topbar__item console-topbar__item--quiet'
-                  onSelect={() => openWhatsNewDialog()}
-                >
-                  <span>
-                    {t('console.topbar.changelog', {
-                      defaultValue: '更新日志',
-                    })}
-                  </span>
-                  <span className='console-topbar__version'>
-                    {versionLabel}
-                  </span>
-                </DropdownMenuItem>
-              </>
-            ) : null}
-            <div className='console-topbar__rule' />
-            {sourceHref ? (
-              <DropdownMenuItem
-                className='console-topbar__item console-topbar__item--quiet'
-                onSelect={() => window.open(sourceHref, '_blank', 'noopener')}
-              >
-                <span>
-                  {t('console.topbar.source', { defaultValue: '源代码' })}
-                </span>
-              </DropdownMenuItem>
-            ) : null}
-            {canStar ? (
-              <DropdownMenuItem
-                className='console-topbar__item console-topbar__item--quiet'
-                onSelect={() => void starRepository()}
-              >
-                <span>
-                  {t('console.topbar.star', {
-                    defaultValue: '到 GitHub 点个 Star',
-                  })}
-                </span>
-              </DropdownMenuItem>
-            ) : null}
-            {issueHref ? (
-              <DropdownMenuItem
-                className='console-topbar__item console-topbar__item--quiet'
-                onSelect={() => window.open(issueHref, '_blank', 'noopener')}
-              >
-                <span>
-                  {t('console.topbar.reportIssue', {
-                    defaultValue: '反馈问题',
-                  })}
-                </span>
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuItem
-              className='console-topbar__item console-topbar__item--quiet'
-              onSelect={() => window.open(UPSTREAM_URL, '_blank', 'noopener')}
-            >
-              <span className='console-topbar__attribution'>
-                {UPSTREAM_NOTICE}
-              </span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <span aria-hidden='true' className='console-topbar__divider' />
-
-        <DropdownMenu>
-          <DropdownMenuTrigger>
-            <button
-              aria-label={t('console.topbar.account', {
-                defaultValue: '账户',
-              })}
+              aria-label={t('console.topbar.account', { defaultValue: '账户' })}
               className='console-topbar__avatar'
               data-owns-chrome=''
+              ref={accountRef}
               type='button'
             >
-              {initial(viewerName || 'U')}
+              <span className='shell-avatar'>
+                {account.initial}
+                {account.hasUnread ? (
+                  <span aria-hidden='true' className='shell-avatar__dot' />
+                ) : null}
+              </span>
+              <span className='console-topbar__place'>{account.placeName}</span>
+              <ChevronDown
+                aria-hidden='true'
+                className='console-topbar__chev'
+                size={14}
+              />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align='end' className='console-topbar__menu'>
-            {viewerName ? (
-              <div className='console-topbar__who'>
-                <b>{viewerName}</b>
-                {typeof user?.email === 'string' && user.email ? (
-                  <small>{user.email}</small>
+          <DropdownMenuContent align='start' className='shell-menu'>
+            <div className='shell-menu__who'>
+              <span className='shell-avatar'>{account.initial}</span>
+              <span>
+                <b>{account.viewerName}</b>
+                {account.email ? <small>{account.email}</small> : null}
+              </span>
+            </div>
+            {account.canSwitchProject ? (
+              <DropdownMenuItem onSelect={() => setSwitcherOpen(true)}>
+                <ArrowLeftRight aria-hidden='true' size={15} />
+                <span>{t('shell.account.switchProject')}</span>
+                <span className='shell-menu__meta'>{account.placeName}</span>
+              </DropdownMenuItem>
+            ) : null}
+            {account.showWallet ? (
+              <DropdownMenuItem
+                {...prefetch('/console/wallet')}
+                onSelect={() => go('/console/wallet')}
+              >
+                <Wallet aria-hidden='true' size={15} />
+                <span>{t('nav.wallet', { defaultValue: '钱包' })}</span>
+                {account.balance ? (
+                  <span className='shell-menu__meta shell-menu__meta--mono'>
+                    {account.balance}
+                  </span>
                 ) : null}
-              </div>
+              </DropdownMenuItem>
             ) : null}
             <DropdownMenuItem
-              className='console-topbar__item'
-              onMouseEnter={() => preloadConsoleRoute('/console/personal')}
-              onFocus={() => preloadConsoleRoute('/console/personal')}
+              {...prefetch('/console/personal')}
               onSelect={() => go('/console/personal')}
             >
-              <Settings aria-hidden='true' size={14} />
+              <Settings aria-hidden='true' size={15} />
               <span>
                 {t('nav.personalSettings', { defaultValue: '个人设置' })}
               </span>
             </DropdownMenuItem>
-            {showWallet ? (
-              <DropdownMenuItem
-                className='console-topbar__item'
-                onMouseEnter={() => preloadConsoleRoute('/console/wallet')}
-                onFocus={() => preloadConsoleRoute('/console/wallet')}
-                onSelect={() => go('/console/wallet')}
+            <div className='shell-menu__rule' />
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Globe2 aria-hidden='true' size={15} />
+                <span>{t('common.changeLanguage')}</span>
+                <span className='shell-menu__meta'>
+                  {account.activeLanguage.label}
+                </span>
+                <ChevronRight aria-hidden='true' size={14} />
+              </DropdownMenuSubTrigger>
+              <DropdownMenuContent
+                align='start'
+                className='shell-menu'
+                side='right'
+                sideOffset={4}
               >
-                <Wallet aria-hidden='true' size={14} />
-                <span>{t('nav.wallet', { defaultValue: '钱包' })}</span>
-              </DropdownMenuItem>
-            ) : null}
-            <div className='console-topbar__rule' />
+                {LANGUAGE_OPTIONS.map((option) => (
+                  <DropdownMenuItem
+                    key={option.value}
+                    onSelect={() => account.changeLanguage(option.value)}
+                  >
+                    <span>{option.label}</span>
+                    {option.value === account.activeLanguage.value ? (
+                      <Check
+                        aria-hidden='true'
+                        className='shell-menu__check'
+                        size={14}
+                      />
+                    ) : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenuSub>
             <DropdownMenuItem
-              className='console-topbar__item console-topbar__item--danger'
-              disabled={loggingOut}
-              onSelect={() => void handleLogout()}
+              onSelect={() =>
+                account.setTheme(account.isDark ? 'light' : 'dark')
+              }
             >
-              <LogOut aria-hidden='true' size={14} />
+              {account.isDark ? (
+                <Moon aria-hidden='true' size={15} />
+              ) : (
+                <Sun aria-hidden='true' size={15} />
+              )}
+              <span>{t('shell.account.theme')}</span>
+              <span className='shell-menu__meta'>
+                {t(
+                  account.isDark
+                    ? 'page.console.personal.theme.dark'
+                    : 'page.console.personal.theme.light',
+                )}
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => openWhatsNewDialog()}>
+              <Bell aria-hidden='true' size={15} />
+              <span>
+                {t('console.topbar.updates', { defaultValue: '最新动态' })}
+              </span>
+              {account.hasUnread ? (
+                <span aria-hidden='true' className='shell-menu__dot' />
+              ) : null}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => openHelpSheet()}>
+              <CircleHelp aria-hidden='true' size={15} />
+              <span>
+                {t('console.topbar.helpSheet', { defaultValue: '帮助与支持' })}
+              </span>
+            </DropdownMenuItem>
+            <div className='shell-menu__rule' />
+            <DropdownMenuItem
+              className='shell-menu__danger'
+              onSelect={requestSignOut}
+            >
+              <LogOut aria-hidden='true' size={15} />
               <span>
                 {t('session.confirmLogout', { defaultValue: '退出' })}
               </span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {account.canSwitchProject ? (
+          <ProjectSwitcher
+            anchor={accountRef}
+            onOpenChange={setSwitcherOpen}
+            open={switcherOpen}
+          />
+        ) : null}
       </div>
-    </div>
+
+      <button
+        aria-keyshortcuts='Meta+K Control+K'
+        className='console-topbar__search'
+        data-owns-chrome=''
+        onClick={openCommandPalette}
+        type='button'
+      >
+        <Search aria-hidden='true' size={14} />
+        <span>{t('shell.search.placeholder')}</span>
+        <kbd>{isApplePlatform() ? '⌘K' : 'Ctrl K'}</kbd>
+      </button>
+
+      <div className='console-topbar__right'>
+        <nav
+          aria-label={t('shell.siteLinks')}
+          className='console-topbar__links'
+        >
+          {siteLinks.map((link) => (
+            <a
+              href={link.href}
+              key={link.label}
+              rel={link.outbound ? 'noopener noreferrer' : undefined}
+              target={link.outbound ? '_blank' : undefined}
+            >
+              {link.label}
+            </a>
+          ))}
+        </nav>
+        {account.showWallet ? (
+          <>
+            <span aria-hidden='true' className='console-topbar__divider' />
+            {account.balance ? (
+              <Link
+                aria-label={t('shell.balance', {
+                  amount: account.balance,
+                })}
+                className='console-topbar__balance'
+                to='/console/wallet'
+              >
+                {account.balance}
+              </Link>
+            ) : null}
+            <Button
+              render={<Link to='/console/wallet' />}
+              size='sm'
+              variant='secondary'
+            >
+              {t('shell.topUp')}
+            </Button>
+          </>
+        ) : null}
+      </div>
+      {signOutDialog}
+    </header>
   );
 };
 

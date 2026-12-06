@@ -88,18 +88,19 @@ for (const entry of cases) {
     // public page that follows the theme.
     await page.goto('/faq', { waitUntil: 'networkidle' });
     await expect(page.locator('.lazu-public-header')).toBeVisible();
-    const publicLogo = page.locator('.lazu-landing__brand .brand-logo');
+    const publicLogo = page.locator('.lazu-landing__brand .brand-logo:visible');
     const publicLogoBox = await publicLogo.boundingBox();
-    // BRAND.md § 5: the Primary lockup is never shown under 28px tall,
-    // which keeps the serif wordmark's cap height above its 17px floor.
+    // BRAND.md §5: the wordmark's cap height stays at or above 16px.
     expect(publicLogoBox?.height).toBeGreaterThanOrEqual(28);
-    // The header carries the Primary lockup from the generator: the seal's
-    // circular container on the 80-unit canvas, never a page-local rebuild.
+    // The header carries the K2 lockup from the generator, never a page-local
+    // rebuild.
     const publicLogoSource = decodeURIComponent(
       (await publicLogo.getAttribute('src')) ?? '',
     );
-    expect(publicLogoSource).toMatch(/viewBox="-15 0 \d+ 80"/);
-    expect(publicLogoSource).toContain('<circle cx="512" cy="512" r="512"');
+    expect(publicLogoSource).toMatch(/viewBox="-10 0 \d+ 80"/);
+    expect(publicLogoSource).toContain(
+      '<rect x="8.5" y="8.5" width="13" height="13"',
+    );
     await expect(page.locator('.lazu-landing__brand > span')).toHaveCount(0);
     const navControlsFit = await page
       .locator('.lazu-landing__nav')
@@ -133,11 +134,10 @@ for (const entry of cases) {
       };
     });
     expect(contract.theme).toBe(entry.theme);
-    // G1 (BRAND.md, locked 2026-10-06): flat neutral ground and an ink
-    // primary action. The retired Kumo warm orange must not return.
-    expect(contract.page).toBe(entry.theme === 'dark' ? '#0f0f11' : '#f5f5f6');
+    // F1 (BRAND.md §3.1): achromatic canvas and an ink primary action.
+    expect(contract.page).toBe(entry.theme === 'dark' ? '#111112' : '#fafafa');
     expect(contract.action).toBe(
-      entry.theme === 'dark' ? '#ececee' : '#202329',
+      entry.theme === 'dark' ? '#ededed' : '#141414',
     );
     expect(contract.font).toContain('Geist');
     expect(contract.overflow).toBeLessThanOrEqual(1);

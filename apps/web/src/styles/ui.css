@@ -13,7 +13,6 @@
   .lazu-pagination-button,
   .lazu-tag-remove,
   .lazu-modal-close,
-  .lazu-drawer-close,
   .lazu-toolbar-button {
     transition:
       background-color var(--ui-motion-base) var(--ui-ease-direct),
@@ -32,11 +31,11 @@
     align-items: center;
     appearance: none;
     border: 1px solid transparent;
-    border-radius: var(--ui-radius-md);
+    border-radius: var(--lazu-radius-control);
     cursor: pointer;
     display: inline-flex;
     font-family: var(--font-ui);
-    font-weight: 600;
+    font-weight: 500;
     gap: var(--ui-space-2);
     justify-content: center;
     line-height: 1;
@@ -44,24 +43,27 @@
     white-space: nowrap;
   }
 
+  /* Keyboard focus: a 2px ink ring 2px off the control; fields use the
+     3px focus glow instead (see .lazu-input). */
   .lazu-button:focus-visible,
   .lazu-icon-button:focus-visible,
-  .lazu-input:focus-visible,
-  .lazu-textarea:focus-visible,
-  .lazu-select-trigger:focus-visible,
-  .lazu-date-trigger:focus-visible,
   .lazu-checkbox:focus-visible,
   .lazu-switch:focus-visible,
   .lazu-pagination-button:focus-visible,
   .lazu-tag-remove:focus-visible,
   .lazu-modal-close:focus-visible,
-  .lazu-drawer-close:focus-visible,
   .lazu-toolbar-button:focus-visible {
+    outline: 2px solid var(--lazu-focus);
+    outline-offset: 2px;
+  }
+
+  .lazu-input:focus-visible,
+  .lazu-textarea:focus-visible,
+  .lazu-select-trigger:focus-visible,
+  .lazu-date-trigger:focus-visible {
     box-shadow: var(--ui-focus-ring);
   }
 
-  .lazu-button:disabled,
-  .lazu-icon-button:disabled,
   .lazu-input:disabled,
   .lazu-textarea:disabled,
   .lazu-select-trigger:disabled,
@@ -72,10 +74,26 @@
     opacity: 0.52;
   }
 
+  /* Disabled buttons are their own fill, not a faded version of the variant,
+     so they never read as a lighter primary. */
+  .lazu-button:is(:disabled, [aria-disabled='true']):not(
+      [data-status='loading']
+    ),
+  .lazu-icon-button:disabled {
+    background: var(--lazu-control-disabled);
+    border-color: transparent;
+    color: var(--lazu-control-disabled-fg);
+    cursor: not-allowed;
+  }
+
+  .lazu-button[data-status='loading'] {
+    cursor: progress;
+  }
+
   .lazu-button--xs,
   .lazu-icon-button--xs {
-    height: 26px;
-    min-width: 26px;
+    height: 24px;
+    min-width: 24px;
     padding: 0 var(--ui-space-2);
     font-size: 12px;
   }
@@ -83,138 +101,139 @@
   .lazu-button--sm,
   .lazu-icon-button--sm,
   .lazu-select-trigger--sm {
-    height: var(--ui-control-height-sm);
-    min-width: var(--ui-control-height-sm);
-    padding: 0 var(--ui-space-3);
-    font-size: 13px;
+    height: var(--lazu-control-height-sm);
+    min-width: var(--lazu-control-height-sm);
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   .lazu-button--md,
   .lazu-icon-button--md,
   .lazu-select-trigger--md,
   .lazu-date-trigger {
-    height: var(--ui-control-height);
-    min-width: var(--ui-control-height);
-    padding: 0 var(--ui-space-4);
-    font-size: 14px;
+    height: var(--lazu-control-height);
+    min-width: var(--lazu-control-height);
+    padding: 0 14px;
+    font-size: 12.5px;
   }
 
   .lazu-button--lg,
   .lazu-icon-button--lg,
   .lazu-select-trigger--lg {
-    height: var(--ui-control-height-lg);
-    min-width: var(--ui-control-height-lg);
-    padding: 0 var(--ui-space-5);
-    font-size: 15px;
+    height: var(--lazu-control-height-lg);
+    min-width: var(--lazu-control-height-lg);
+    padding: 0 18px;
+    font-size: 13.5px;
   }
 
   .lazu-icon-button {
     padding: 0;
   }
 
-  /* The primary action is ink everywhere, not only inside console pages:
-     --ui-accent is the teal evidence colour, never a button fill. */
+  /* 1A: one ink primary per task area; secondary is white with a hairline;
+     ghost is a frameless soft fill; danger is a red hairline or solid red. */
   .lazu-button--primary,
   .lazu-icon-button--primary {
     background: var(--lazu-action);
-    color: var(--ui-accent-contrast);
+    color: var(--lazu-on-action);
   }
 
-  .lazu-button--primary:hover,
-  .lazu-icon-button--primary:hover {
-    background: var(--lazu-action-hover);
-  }
-
-  /* Kumo secondary actions stay on the base surface with a hairline border. */
   .lazu-button--secondary,
-  .lazu-icon-button--secondary {
-    background: var(--ui-surface);
-    border: 1px solid var(--ui-border);
-    color: var(--ui-text);
+  .lazu-icon-button--secondary,
+  .lazu-button--soft,
+  .lazu-icon-button--soft {
+    background: var(--lazu-surface);
+    border-color: var(--lazu-border-control);
+    color: var(--lazu-ink);
   }
 
-  .lazu-button--secondary:hover,
-  .lazu-icon-button--secondary:hover,
-  .lazu-toolbar-button:hover {
-    background: var(--ui-bg);
-    border-color: var(--ui-text-secondary);
+  .lazu-button--ghost {
+    background: var(--lazu-control-ghost);
+    color: var(--lazu-ink-body);
   }
 
-  .lazu-button--ghost,
+  /* Icon ghosts sit in rows and toolbars, so they fill only on hover. */
   .lazu-icon-button--ghost,
   .lazu-toolbar-button {
     background: transparent;
-    color: var(--ui-text-secondary);
-  }
-
-  .lazu-button--ghost:hover,
-  .lazu-icon-button--ghost:hover {
-    background: var(--ui-bg-muted);
-    color: var(--ui-text);
+    color: var(--lazu-ink-body);
   }
 
   .lazu-button--ghost-danger,
   .lazu-icon-button--ghost-danger {
     background: transparent;
-    color: var(--ui-danger);
-  }
-
-  .lazu-button--ghost-danger:hover,
-  .lazu-icon-button--ghost-danger:hover {
-    background: color-mix(in srgb, var(--ui-danger) 12%, transparent);
-    color: var(--ui-danger);
-  }
-
-  .lazu-button--soft,
-  .lazu-icon-button--soft {
-    background: var(--ui-bg-raised);
-    border: 1px solid var(--ui-border);
-    color: var(--ui-text);
-  }
-
-  .lazu-button--soft:hover,
-  .lazu-icon-button--soft:hover {
-    background: var(--ui-bg-muted);
-    border-color: var(--ui-border-strong);
+    color: var(--lazu-danger);
   }
 
   .lazu-button--soft-danger,
   .lazu-icon-button--soft-danger {
-    background: var(--ui-bg-raised);
-    border: 1px solid var(--ui-border);
-    color: var(--ui-danger);
-  }
-
-  .lazu-button--soft-danger:hover,
-  .lazu-icon-button--soft-danger:hover {
-    background: color-mix(in srgb, var(--ui-danger) 8%, var(--ui-bg-raised));
-    border-color: color-mix(in srgb, var(--ui-danger) 38%, var(--ui-border));
-    color: var(--ui-danger);
+    background: var(--lazu-surface);
+    border-color: var(--lazu-danger-edge);
+    color: var(--lazu-danger);
   }
 
   .lazu-button--danger,
   .lazu-icon-button--danger {
-    background: var(--ui-danger);
+    background: var(--lazu-danger);
     color: var(--lazu-on-danger);
-  }
-
-  .lazu-button--danger:hover,
-  .lazu-icon-button--danger:hover {
-    filter: brightness(0.94);
   }
 
   .lazu-button--success,
   .lazu-icon-button--success {
-    background: var(--ui-success);
+    background: var(--lazu-success);
     color: var(--lazu-on-success);
   }
 
   .lazu-button--link {
     background: transparent;
-    color: var(--ui-accent);
+    color: var(--lazu-ink);
     height: auto;
     min-width: 0;
     padding: 0;
+    text-decoration: underline;
+    text-decoration-color: var(--lazu-link-underline);
+    text-underline-offset: 3px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .lazu-button--primary:hover:not(:disabled),
+    .lazu-icon-button--primary:hover:not(:disabled) {
+      background: var(--lazu-action-hover);
+    }
+
+    :is(
+        .lazu-button--secondary,
+        .lazu-icon-button--secondary,
+        .lazu-button--soft,
+        .lazu-icon-button--soft
+      ):hover:not(:disabled) {
+      background: var(--lazu-surface-hover);
+      border-color: var(--lazu-border-strong);
+    }
+
+    .lazu-button--ghost:hover:not(:disabled),
+    .lazu-icon-button--ghost:hover:not(:disabled),
+    .lazu-toolbar-button:hover:not(:disabled) {
+      background: var(--lazu-control-ghost-hover);
+      color: var(--lazu-ink);
+    }
+
+    :is(
+        .lazu-button--ghost-danger,
+        .lazu-icon-button--ghost-danger,
+        .lazu-button--soft-danger,
+        .lazu-icon-button--soft-danger
+      ):hover:not(:disabled) {
+      background: var(--lazu-danger-soft);
+    }
+
+    :is(.lazu-button--danger, .lazu-icon-button--danger):hover:not(:disabled) {
+      filter: brightness(0.94);
+    }
+
+    .lazu-button--link:hover {
+      text-decoration-color: currentColor;
+    }
   }
 
   .lazu-button--full {
@@ -223,13 +242,6 @@
 
   .lazu-button svg {
     flex: 0 0 auto;
-  }
-
-  .lazu-button:active:not(:disabled),
-  .lazu-icon-button:active:not(:disabled),
-  .lazu-toolbar-button:active:not(:disabled) {
-    transform: scale(0.97);
-    transition-duration: var(--ui-motion-fast);
   }
 
   .lazu-button[data-status='success'] {
@@ -259,39 +271,52 @@
     white-space: nowrap;
   }
 
+  /* 8M1: a neutral 6px shell. Status shows only as a 5.5px dot inside it;
+     the shell itself never takes a colour. `solid` is the ink shell for the
+     stable lane. */
   .lazu-badge {
-    border: 1px solid var(--ui-border);
-    border-radius: var(--ui-radius-sm);
-    color: var(--ui-text-secondary);
-    font-size: 12px;
-    font-weight: 650;
+    background: var(--lazu-badge-bg);
+    border: 0;
+    border-radius: var(--lazu-radius-badge);
+    color: var(--lazu-badge-fg);
+    font-size: 11.5px;
+    font-weight: 500;
     gap: 6px;
-    line-height: 1;
-    padding: 5px 8px;
+    line-height: 1.35;
+    padding: 3px 8px;
+    width: fit-content;
   }
 
-  .lazu-badge--neutral {
-    background: var(--ui-bg-muted);
+  .lazu-badge--solid {
+    background: var(--lazu-action);
+    color: var(--lazu-on-action);
+    font-weight: 550;
   }
 
-  .lazu-badge--success {
-    background: color-mix(in srgb, var(--ui-success) 12%, transparent);
-    border-color: color-mix(in srgb, var(--ui-success) 30%, transparent);
-    color: var(--ui-success);
+  .lazu-badge--success::before,
+  .lazu-badge--warning::before,
+  .lazu-badge--danger::before {
+    border-radius: 999px;
+    content: '';
+    flex: none;
+    height: 5.5px;
+    width: 5.5px;
   }
 
-  .lazu-badge--warning {
-    background: color-mix(in srgb, var(--ui-warning) 14%, transparent);
-    border-color: color-mix(in srgb, var(--ui-warning) 30%, transparent);
-    /* Text uses the strong step: the base warning hue is under 3:1 on its
-       own wash in the light theme. */
-    color: var(--lazu-warning-strong);
+  .lazu-badge--success::before {
+    background: var(--lazu-ok-dot);
+  }
+
+  .lazu-badge--warning::before {
+    background: var(--lazu-warn-dot);
   }
 
   .lazu-badge--danger {
-    background: color-mix(in srgb, var(--ui-danger) 12%, transparent);
-    border-color: color-mix(in srgb, var(--ui-danger) 30%, transparent);
-    color: var(--ui-danger);
+    color: var(--lazu-danger);
+  }
+
+  .lazu-badge--danger::before {
+    background: var(--lazu-danger);
   }
 
   .lazu-card {
@@ -381,7 +406,7 @@
     color: white;
     display: inline-flex;
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     min-height: 18px;
     min-width: 18px;
     padding: 0 5px;
@@ -395,7 +420,7 @@
     display: inline-flex;
     flex: 0 0 auto;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
     justify-content: center;
     overflow: hidden;
   }
@@ -424,23 +449,52 @@
     min-width: 90px;
   }
 
-  /* Feedback · 纸上批注. LOCKED 2026-08-28, brand/console.md.
-     The sheet never changes color: semantics live in the icon and the title,
-     never in a fill, a thick rule, or a dashed edge. `.lazu-banner` is a legacy
-     alias kept so old markup keeps rendering the one canonical notice.
-     G1 (2026-10-06): a white sheet with a 1px ink edge, so it reads as a
-     note set on the page rather than another hairline card. */
+  /* 7C notice: a capsule on the card surface with the card frame. Semantics
+     live in the leading icon or mono prefix and the title, never in a fill or
+     an edge rule. It wraps to the card radius once it holds a description, and
+     the danger tone is Alert D: the same sheet with a crimson hairline.
+     `.lazu-banner` is older markup for the same notice. */
   .lazu-inline-notice,
   .lazu-banner {
-    align-items: start;
-    background: var(--ui-bg-raised);
+    align-items: center;
+    background: var(--lazu-notice-bg);
     border: 1px solid var(--lazu-notice-edge);
-    border-radius: var(--lazu-radius-notice);
-    color: var(--ui-text);
+    border-radius: var(--lazu-radius-pill);
+    color: var(--lazu-ink);
     display: grid;
     gap: 10px;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    padding: var(--ui-space-3) 14px;
+    padding: 9px 18px;
+  }
+
+  .lazu-inline-notice:has(.lazu-inline-notice__copy > span),
+  .lazu-banner:has(.lazu-banner__description) {
+    align-items: start;
+    border-radius: var(--lazu-radius-notice);
+    padding: 11px 16px;
+  }
+
+  .lazu-inline-notice--danger,
+  .lazu-banner--danger,
+  .lazu-banner--error {
+    background: var(--lazu-danger-hard-bg);
+    border-color: var(--lazu-danger-hard-border);
+  }
+
+  .lazu-inline-notice__prefix {
+    color: var(--lazu-text-muted);
+    font-family: var(--lazu-font-mono);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+
+  .lazu-inline-notice--danger .lazu-inline-notice__prefix {
+    color: var(--lazu-danger);
+  }
+
+  .lazu-inline-notice--warning .lazu-inline-notice__prefix {
+    color: var(--lazu-warning);
   }
 
   .lazu-inline-notice__icon,
@@ -488,9 +542,9 @@
 
   .lazu-inline-notice__copy > strong,
   .lazu-banner__title {
-    font-size: 13px;
-    font-weight: 650;
-    line-height: 1.4;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.45;
   }
 
   /* Only the states that ask for action tint their title. Success and info
@@ -569,6 +623,7 @@
   @media (max-width: 680px) {
     .lazu-inline-notice,
     .lazu-banner {
+      border-radius: var(--lazu-radius-notice);
       grid-template-columns: auto minmax(0, 1fr);
     }
 
@@ -584,17 +639,27 @@
     min-width: 120px;
   }
 
+  /* Budget and quota bars are single-ink: grey, ink from 80%, red only when
+     the limit is reached. */
   .lazu-progress__track {
-    background: var(--ui-bg-muted);
+    background: var(--lazu-progress-track);
     border-radius: 999px;
     flex: 1;
-    height: 8px;
+    height: 4px;
     overflow: hidden;
   }
 
   .lazu-progress__bar {
-    background: var(--ui-accent);
+    background: var(--lazu-progress-fill);
     height: 100%;
+  }
+
+  .lazu-progress[data-level='high'] .lazu-progress__bar {
+    background: var(--lazu-action);
+  }
+
+  .lazu-progress[data-level='full'] .lazu-progress__bar {
+    background: var(--lazu-danger);
   }
 
   .lazu-progress__label {
@@ -706,7 +771,7 @@
   .lazu-form-section__title {
     color: var(--ui-text);
     font-size: 15px;
-    font-weight: 750;
+    font-weight: 600;
     margin: 0 0 var(--ui-space-1);
   }
 
@@ -911,14 +976,14 @@
   }
 
   .lazu-tag {
-    background: var(--ui-bg-raised);
-    border: 1px solid var(--ui-border);
-    border-radius: var(--ui-radius-sm);
-    color: var(--ui-text);
+    background: var(--lazu-badge-bg);
+    border: 0;
+    border-radius: var(--lazu-radius-badge);
+    color: var(--lazu-badge-fg);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     gap: 6px;
-    height: 26px;
+    height: 24px;
     padding: 0 8px;
   }
 
@@ -937,26 +1002,27 @@
   }
 
   .lazu-tag-remove:hover {
-    background: var(--ui-bg-muted);
-    color: var(--ui-text);
+    background: var(--lazu-control-ghost-hover);
+    color: var(--lazu-ink);
   }
 
   .lazu-status-dot {
     gap: 7px;
   }
 
+  /* ● ok, ◆ warn, × down: the shape carries the state with the colour. */
   .lazu-status-dot__dot {
     border-radius: var(--ui-radius-pill);
-    height: 8px;
-    width: 8px;
+    height: 7px;
+    width: 7px;
   }
 
   .lazu-status-dot--success .lazu-status-dot__dot {
-    background: var(--ui-success);
+    background: var(--lazu-ok-dot);
   }
 
   .lazu-status-dot--warning .lazu-status-dot__dot {
-    background: var(--ui-warning);
+    background: var(--lazu-warn-dot);
     border-radius: 1px;
     transform: rotate(45deg);
   }
@@ -988,7 +1054,7 @@
   }
 
   .lazu-status-dot--info .lazu-status-dot__dot {
-    background: var(--ui-accent);
+    background: var(--lazu-ink);
   }
 
   .lazu-status-dot--neutral .lazu-status-dot__dot {
@@ -1006,22 +1072,23 @@
     font-weight: 650;
   }
 
-  /* Inputs retain their base field recipe; Select owns its surface below. */
+  /* 5C fields: a 6px box with a clear #CCC edge; focus is an ink edge with a
+     faint 3px glow, an error a red edge with a red glow. */
   .lazu-input,
   .lazu-textarea,
   .lazu-select-trigger {
-    background: var(--ui-bg);
-    border: 1px solid var(--ui-border-strong);
-    border-radius: var(--ui-radius-md);
-    color: var(--ui-text);
+    background: var(--lazu-surface);
+    border: 1px solid var(--lazu-border-input);
+    border-radius: var(--lazu-radius-input);
+    color: var(--lazu-ink);
     font-family: var(--font-ui);
-    font-size: 14px;
+    font-size: 13px;
     outline: none;
     width: 100%;
   }
 
   .lazu-input {
-    height: 38px;
+    height: var(--lazu-input-height);
     padding: 0 12px;
   }
 
@@ -1036,16 +1103,13 @@
     color: var(--ui-text-tertiary);
   }
 
-  .lazu-input:hover,
-  .lazu-textarea:hover,
-  .lazu-select-trigger:hover {
-    border-color: var(--ui-border-strong);
-  }
-
   .lazu-input:focus-visible,
   .lazu-textarea:focus-visible,
-  .lazu-select-trigger:focus-visible {
-    border-color: var(--ui-accent);
+  .lazu-select-trigger:focus-visible,
+  .lazu-input:focus,
+  .lazu-textarea:focus {
+    border-color: var(--lazu-focus);
+    box-shadow: 0 0 0 3px var(--lazu-focus-ring);
   }
 
   .lazu-input[aria-invalid='true'],
@@ -1059,8 +1123,8 @@
   .lazu-input[aria-invalid='true']:focus-visible,
   .lazu-textarea[aria-invalid='true']:focus-visible,
   .lazu-select-trigger[aria-invalid='true']:focus-visible {
-    border-color: var(--ui-danger);
-    box-shadow: 0 0 0 3px var(--ui-danger-soft);
+    border-color: var(--lazu-danger);
+    box-shadow: 0 0 0 3px var(--lazu-danger-soft);
   }
 
   .lazu-field-message {
@@ -1084,10 +1148,10 @@
   .lazu-checkbox {
     align-items: center;
     appearance: none;
-    background: var(--ui-bg);
-    border: 1.5px solid var(--ui-text-secondary);
+    background: var(--lazu-surface);
+    border: 1.5px solid var(--lazu-border-input);
     border-radius: 5px;
-    color: var(--ui-accent-contrast);
+    color: var(--lazu-on-action);
     cursor: pointer;
     display: inline-flex;
     flex: 0 0 18px;
@@ -1098,39 +1162,10 @@
     width: 18px;
   }
 
-  /* Auth surfaces (login / register / reset) want the terms checkbox to
-   read as "you must click this" — accent fill + halo. Other contexts
-   (settings, tables, model cards) need the checkbox to look like a
-   neutral optional control, so the accent treatment is scoped to
-   .auth-terms only. */
-  .auth-terms .lazu-checkbox,
-  .auth-terms .lazu-checkbox:not([data-checked]) {
-    background: var(--ui-accent-soft);
-    border: 1.5px solid var(--ui-accent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-accent) 8%, transparent);
-    transition:
-      border-color var(--ui-motion-base) var(--ui-ease-direct),
-      box-shadow var(--ui-motion-base) var(--ui-ease-direct),
-      color var(--ui-motion-base) var(--ui-ease-direct),
-      transform var(--ui-motion-base) var(--ui-ease-direct);
-  }
-
-  .auth-terms .lazu-checkbox:not([data-checked]):hover {
-    background: var(--ui-bg);
-    border-color: var(--ui-accent-hover);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 12%, transparent);
-  }
-
-  .auth-terms .lazu-checkbox[data-checked]:hover {
-    background: var(--ui-accent);
-    border-color: var(--ui-accent);
-    box-shadow: none;
-  }
-
   .lazu-checkbox[data-checked],
   .lazu-checkbox[data-indeterminate] {
-    background: var(--ui-accent);
-    border: 1.5px solid var(--ui-accent);
+    background: var(--lazu-action);
+    border: 1.5px solid var(--lazu-action);
     box-shadow: none;
   }
 
@@ -1143,9 +1178,8 @@
     font-size: 14px;
   }
 
-  /* The one switch: a 36×20 track, evidence teal when on and 18% ink when
-     off, a 16px white knob. Every on/off setting uses it; segmented choices
-     and expand toggles are different controls. */
+  /* The one switch: a 36×20 track, ink when on and 18% ink when off, a 16px
+     knob. Segmented choices and expand toggles are different controls. */
   .lazu-switch {
     align-items: center;
     background: color-mix(in srgb, var(--lazu-ink) 18%, transparent);
@@ -1163,7 +1197,7 @@
   }
 
   .lazu-switch[data-checked] {
-    background: var(--lazu-evidence);
+    background: var(--lazu-action);
   }
 
   .lazu-switch[data-disabled] {
@@ -1172,9 +1206,9 @@
   }
 
   .lazu-switch__thumb {
-    background: #fff;
+    background: var(--lazu-control-knob);
     border-radius: 50%;
-    box-shadow: 0 1px 2px rgb(20 22 28 / 18%);
+    box-shadow: var(--lazu-shadow-panel);
     display: block;
     height: 16px;
     transform: translateX(0);
@@ -1187,8 +1221,6 @@
   }
 
   .lazu-select-trigger {
-    background: var(--lazu-surface);
-    border-color: var(--lazu-border);
     justify-content: space-between;
   }
 
@@ -1204,18 +1236,14 @@
     color: var(--ui-text-tertiary);
   }
 
-  /* A floating surface is opaque. --ui-bg-elevated resolves to
-     --lazu-surface-raised, which is 78% alpha: it is meant to sit ON the page
-     and let the warm ground through, so menus rendered over page content
-     showed the rows they were covering straight through the options. */
+  /* Floating surfaces are opaque raised sheets. */
   .lazu-select-content,
   .lazu-dropdown-content,
-  .lazu-tooltip-content,
   .lazu-popover-content {
-    background: var(--lazu-surface-solid);
-    border: 1px solid var(--ui-border);
-    box-shadow: var(--ui-shadow-lg);
-    color: var(--ui-text);
+    background: var(--lazu-surface-raised);
+    border: 1px solid var(--lazu-border-control);
+    box-shadow: var(--lazu-shadow-menu);
+    color: var(--lazu-ink-body);
     z-index: 110;
   }
 
@@ -1224,12 +1252,11 @@
     z-index: 110;
   }
 
-  /* Menus and popovers are one sheet of paper: control radius, a hairline,
-     4px inset, 8px rows. Never a pill. */
+  /* Menus: a 10px sheet, 5px inset, 7px rows. */
   .lazu-select-content,
   .lazu-dropdown-content,
   .lazu-popover-content {
-    border-radius: var(--lazu-radius-control);
+    border-radius: var(--lazu-radius-menu);
     min-width: 180px;
     padding: 4px;
     transform-origin: var(--transform-origin, center);
@@ -1317,11 +1344,11 @@
   .lazu-select-item,
   .lazu-dropdown-item {
     align-items: center;
-    border-radius: var(--lazu-radius-badge);
-    color: var(--ui-text);
+    border-radius: 7px;
+    color: var(--lazu-ink-body);
     cursor: pointer;
     display: flex;
-    font-size: 13px;
+    font-size: 12.5px;
     gap: 8px;
     min-height: 32px;
     outline: none;
@@ -1336,7 +1363,8 @@
 
   .lazu-select-item[data-highlighted],
   .lazu-dropdown-item[data-highlighted] {
-    background: var(--ui-bg-muted);
+    background: var(--lazu-surface-hover);
+    color: var(--lazu-ink);
   }
 
   .lazu-multi-select-content {
@@ -1361,11 +1389,12 @@
     width: 100%;
   }
 
-  /* The picked row is tinted evidence teal and carries the check. */
+  /* The picked row is a neutral fill with a trailing check, never a hue. */
   .lazu-select-item[data-selected],
   .lazu-multi-select-item[data-selected] {
-    background: color-mix(in srgb, var(--lazu-evidence) 11%, transparent);
-    color: var(--lazu-evidence);
+    background: var(--lazu-surface-selected);
+    color: var(--lazu-ink);
+    font-weight: 550;
   }
 
   .lazu-multi-select-item:disabled {
@@ -1375,7 +1404,7 @@
 
   .lazu-multi-select-check {
     align-items: center;
-    color: var(--ui-accent);
+    color: var(--lazu-ink);
     display: inline-flex;
     flex: 0 0 16px;
     justify-content: center;
@@ -1394,18 +1423,27 @@
     padding: 8px 9px;
   }
 
+  /* Tooltip: the ink/paper reversal at 7px and 11.5px, no arrow. */
   .lazu-tooltip-content {
-    border-radius: var(--ui-radius-md);
-    font-size: 12px;
+    background: var(--lazu-toast-bg);
+    border: 0;
+    border-radius: var(--lazu-radius-tooltip);
+    color: var(--lazu-toast-fg);
+    font-size: 11.5px;
+    font-weight: 550;
+    line-height: 1.4;
     max-width: 280px;
-    padding: 7px 9px;
+    padding: 4px 9px;
+    z-index: 110;
   }
 
+  /* 6A: local filters use a frameless segment track; peer views use the
+     line variant, a 2px ink underline outside the card. */
   .lazu-tabs-list {
     align-items: center;
-    background: var(--ui-bg-muted);
-    border: 1px solid var(--ui-border);
-    border-radius: var(--ui-radius-lg);
+    background: var(--lazu-surface-muted);
+    border: 0;
+    border-radius: var(--lazu-radius-control);
     display: inline-flex;
     gap: 2px;
     padding: 3px;
@@ -1417,16 +1455,16 @@
     align-items: center;
     background: transparent;
     border: 0;
-    border-radius: var(--ui-radius-md);
-    color: var(--ui-text-secondary);
+    border-radius: 6px;
+    color: var(--lazu-text-muted);
     cursor: pointer;
     display: inline-flex;
     flex-shrink: 0;
     font-family: var(--font-ui);
-    font-size: 13px;
-    font-weight: 650;
+    font-size: 12.5px;
+    font-weight: 500;
     gap: 7px;
-    height: 30px;
+    height: 28px;
     padding: 0 12px;
     white-space: nowrap;
     transition:
@@ -1437,9 +1475,45 @@
   }
 
   .lazu-tabs-trigger[data-active] {
-    background: var(--ui-bg-raised);
-    box-shadow: var(--ui-shadow-sm);
-    color: var(--ui-text);
+    background: var(--lazu-surface-raised);
+    box-shadow: var(--lazu-shadow-panel);
+    color: var(--lazu-ink);
+    font-weight: 550;
+  }
+
+  .lazu-tabs-list--line {
+    background: transparent;
+    border-bottom: 1px solid var(--lazu-border);
+    border-radius: 0;
+    gap: 22px;
+    padding: 0;
+    width: 100%;
+  }
+
+  .lazu-tabs-list--line .lazu-tabs-trigger {
+    border-radius: 0;
+    height: auto;
+    padding: 10px 2px;
+    position: relative;
+  }
+
+  .lazu-tabs-list--line .lazu-tabs-trigger[data-active] {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .lazu-tabs-list--line .lazu-tabs-trigger[data-active]::after {
+    background: var(--lazu-action);
+    bottom: -1px;
+    content: '';
+    height: 2px;
+    left: 0;
+    position: absolute;
+    right: 0;
+  }
+
+  .lazu-tabs-list--line .lazu-tabs-indicator {
+    display: none;
   }
 
   .lazu-accordion-item {
@@ -1462,7 +1536,7 @@
     display: flex;
     font-family: var(--font-ui);
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 600;
     gap: 14px;
     justify-content: space-between;
     line-height: 1.4;
@@ -1538,16 +1612,14 @@
     padding: 16px 20px 20px;
   }
 
-  .lazu-modal-overlay,
-  .lazu-drawer-overlay {
+  .lazu-modal-overlay {
     background: var(--lazu-overlay-scrim);
     inset: 0;
     position: fixed;
     z-index: 80;
   }
 
-  .lazu-modal-viewport,
-  .lazu-drawer-viewport {
+  .lazu-modal-viewport {
     inset: 0;
     position: fixed;
     z-index: 90;
@@ -1559,32 +1631,31 @@
     z-index: 95;
   }
 
-  .lazu-modal-overlay[data-open],
-  .lazu-drawer-overlay[data-open] {
+  .lazu-modal-overlay[data-open] {
     animation: lazu-overlay-motion var(--ui-motion-base) var(--ui-ease-direct)
       both;
   }
 
-  .lazu-modal-overlay[data-closed],
-  .lazu-drawer-overlay[data-closed] {
+  .lazu-modal-overlay[data-closed] {
     animation: lazu-overlay-exit var(--ui-motion-base) var(--ui-ease-direct)
       both;
   }
 
-  .lazu-modal-content,
-  .lazu-drawer-content {
-    background: var(--ui-bg-elevated);
-    border: 1px solid var(--ui-border);
-    box-shadow: var(--ui-shadow-lg);
-    color: var(--ui-text);
+  /* 4C dialog: a 14px raised sheet; header and footer stay put while the
+     body scrolls, and the footer sits on its own soft band. */
+  .lazu-modal-content {
+    background: var(--lazu-surface-raised);
+    border: 1px solid var(--lazu-border-card);
+    box-shadow: var(--lazu-shadow-overlay);
+    color: var(--lazu-ink);
     position: fixed;
     z-index: 90;
   }
 
   .lazu-modal-content {
-    border-radius: var(--ui-radius-xl);
+    border-radius: var(--lazu-radius-overlay);
     left: 50%;
-    max-height: calc(100vh - 48px);
+    max-height: calc(100dvh - 48px);
     max-width: min(92vw, 560px);
     overflow: auto;
     padding: 22px;
@@ -1610,64 +1681,6 @@
     max-width: min(96vw, 920px);
   }
 
-  .lazu-drawer-content {
-    bottom: 0;
-    max-width: min(92vw, 420px);
-    overflow: auto;
-    top: 0;
-    width: 100%;
-  }
-
-  .lazu-drawer-content--wide {
-    max-width: min(96vw, 680px);
-  }
-
-  .lazu-drawer-content--right {
-    right: 0;
-  }
-
-  .lazu-drawer-content--left {
-    left: 0;
-  }
-
-  .lazu-drawer-content--right[data-open] {
-    animation: lazu-drawer-right-motion var(--ui-motion-slow)
-      var(--ui-ease-direct) both;
-  }
-
-  .lazu-drawer-content--right[data-closed] {
-    animation: lazu-drawer-right-exit var(--ui-motion-slow)
-      var(--ui-ease-direct) both;
-  }
-
-  .lazu-drawer-content--left[data-open] {
-    animation: lazu-drawer-left-motion var(--ui-motion-slow)
-      var(--ui-ease-direct) both;
-  }
-
-  .lazu-drawer-content--left[data-closed] {
-    animation: lazu-drawer-left-exit var(--ui-motion-slow) var(--ui-ease-direct)
-      both;
-  }
-
-  @keyframes lazu-overlay-motion {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
-
-  @keyframes lazu-overlay-exit {
-    from {
-      opacity: 1;
-    }
-    to {
-      opacity: 0;
-    }
-  }
-
   @keyframes lazu-modal-motion {
     from {
       opacity: 0;
@@ -1690,73 +1703,33 @@
     }
   }
 
-  @keyframes lazu-drawer-right-motion {
-    from {
-      transform: translateX(100%);
-    }
-    to {
-      transform: translateX(0);
-    }
-  }
-
-  @keyframes lazu-drawer-right-exit {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(100%);
-    }
-  }
-
-  @keyframes lazu-drawer-left-motion {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(0);
-    }
-  }
-
-  @keyframes lazu-drawer-left-exit {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(-100%);
-    }
-  }
-
-  .lazu-modal-header,
-  .lazu-drawer-header {
+  .lazu-modal-header {
     display: grid;
     gap: 6px;
     margin-bottom: 18px;
     padding-right: 34px;
   }
 
-  .lazu-modal-title,
-  .lazu-drawer-title {
-    color: var(--ui-text);
-    font-family: var(--font-brand);
-    font-size: 18px;
-    font-weight: 720;
-    line-height: 1.25;
+  .lazu-modal-title {
+    color: var(--lazu-ink);
+    font-family: var(--font-ui);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
   }
 
-  .lazu-modal-description,
-  .lazu-drawer-description {
+  .lazu-modal-description {
     color: var(--ui-text-secondary);
     font-size: 13px;
     line-height: 1.5;
   }
 
-  .lazu-modal-body,
-  .lazu-drawer-body {
+  .lazu-modal-body {
     color: var(--ui-text);
   }
 
-  .lazu-modal-footer,
-  .lazu-drawer-footer {
+  .lazu-modal-footer {
     align-items: center;
     display: flex;
     gap: 8px;
@@ -1764,12 +1737,11 @@
     margin-top: 18px;
   }
 
-  .lazu-modal-close,
-  .lazu-drawer-close {
+  .lazu-modal-close {
     align-items: center;
     background: transparent;
     border: 0;
-    border-radius: var(--ui-radius-md);
+    border-radius: var(--lazu-radius-control);
     color: var(--ui-text-tertiary);
     cursor: pointer;
     display: inline-flex;
@@ -1781,8 +1753,7 @@
     width: 30px;
   }
 
-  .lazu-modal-close:hover,
-  .lazu-drawer-close:hover {
+  .lazu-modal-close:hover {
     background: var(--ui-bg-muted);
     color: var(--ui-text);
   }
@@ -1799,7 +1770,7 @@
     color: var(--lazu-on-danger);
     display: inline-flex;
     font-size: 9px;
-    font-weight: 750;
+    font-weight: 600;
     height: 17px;
     justify-content: center;
     min-width: 17px;
@@ -1855,121 +1826,50 @@
     margin-top: 4px;
   }
 
-  /* ---------------------------------------------------------------------
-     Status page — 404 / 403 / crash / off / one-shot outcomes. A large mark,
-     one title, one sentence, one pill, two actions. See status-page.tsx.
-     --------------------------------------------------------------------- */
+  /* 10N3 status page: 404 / 403 / crash / off / one-shot outcomes. The full
+     Lazu lockup, a mono status line, one title, one sentence, the context
+     pill, a way back and up to three direct links. See status-page.tsx. */
   .lazu-status-page {
     align-items: center;
     display: flex;
     justify-content: center;
-    min-height: min(720px, calc(100vh - var(--shell-top-offset, 0px)));
+    min-height: min(720px, calc(100dvh - var(--shell-top-offset, 0px)));
     padding: var(--ui-space-5);
     position: relative;
   }
 
-  /* Standalone routes sit on the Yunmu ground themselves: three warm-paper
-     layers, two ambient lights and the masked 64px grid, exactly as the
-     console shell paints it. */
   .lazu-status-page--ground {
-    background:
-      radial-gradient(
-        circle at 6% 4%,
-        var(--lazu-ambient-cool),
-        transparent 46%
-      ),
-      radial-gradient(
-        circle at 86% 8%,
-        var(--lazu-ambient-warm),
-        transparent 40%
-      ),
-      linear-gradient(
-        180deg,
-        var(--lazu-page-top) 0%,
-        var(--lazu-page) 56%,
-        var(--lazu-page-bottom) 100%
-      );
-    background-attachment: fixed;
-    /* The route stage begins below the shell header. A full 100vh here makes
-       every 404 / 403 surface one header taller than its available viewport. */
-    min-height: calc(100vh - var(--shell-top-offset, 0px));
+    background: var(--lazu-page);
     min-height: calc(100dvh - var(--shell-top-offset, 0px));
-  }
-
-  .lazu-status-page--ground::before {
-    background:
-      linear-gradient(var(--lazu-grid-line) 1px, transparent 1px),
-      linear-gradient(90deg, var(--lazu-grid-line) 1px, transparent 1px);
-    background-size: 64px 64px;
-    content: '';
-    inset: 0;
-    mask-image: radial-gradient(circle at center, black 28%, transparent 78%);
-    opacity: var(--lazu-grid-opacity);
-    pointer-events: none;
-    position: fixed;
   }
 
   .lazu-status-page__body {
     display: grid;
-    gap: 12px;
-    isolation: isolate;
+    gap: 11px;
     justify-items: center;
-    position: relative;
     text-align: center;
-    width: min(100%, 420px);
-    z-index: 1;
+    width: min(100%, 500px);
   }
 
-  /* A faint evidence-blue light behind the mark; the only colour on the
-     page besides the ink button. */
-  .lazu-status-page__body::before {
-    background: radial-gradient(
-      closest-side,
-      var(--lazu-evidence-soft),
-      transparent
-    );
-    content: '';
-    height: 190px;
-    left: 50%;
-    pointer-events: none;
-    position: absolute;
-    top: -44px;
-    transform: translateX(-50%);
-    width: min(340px, 100%);
-    z-index: -1;
+  .lazu-status-page__logo {
+    display: flex;
+    margin-bottom: 4px;
   }
 
   .lazu-status-page__mark {
-    background: linear-gradient(
-      180deg,
-      var(--lazu-ink) 30%,
-      var(--lazu-text-faint)
-    );
-    background-clip: text;
-    color: transparent;
-    font-family: var(--lazu-font-display);
-    font-size: clamp(72px, 14vw, 108px);
-    font-variant-numeric: lining-nums;
-    font-weight: 600;
-    letter-spacing: -0.04em;
-    letter-spacing: -0.02em;
-    line-height: 0.9;
-    margin-bottom: 8px;
-    /* Room for the italic overhang, which background-clip would crop. */
-    padding-inline: 0.08em;
-    -webkit-background-clip: text;
-  }
-
-  .lazu-status-page__mark--word {
-    font-style: italic;
+    color: var(--lazu-text-muted);
+    font-family: var(--lazu-font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
   }
 
   .lazu-status-page__title {
     color: var(--lazu-ink);
     font-family: var(--lazu-font-sans);
-    font-size: 22px;
+    font-size: 23px;
     font-weight: 600;
-    letter-spacing: -0.005em;
+    letter-spacing: -0.025em;
     line-height: 1.3;
     margin: 0;
     text-wrap: balance;
@@ -1978,47 +1878,99 @@
   .lazu-status-page__description {
     color: var(--lazu-text-muted);
     display: grid;
-    font-size: 14px;
+    font-size: 13px;
     gap: 6px;
-    line-height: 1.7;
+    line-height: 1.6;
     margin: 0;
-    max-width: 380px;
+    max-width: 430px;
     text-wrap: pretty;
   }
 
   .lazu-status-page__pill {
     background: var(--lazu-surface-muted);
-    border: 1px solid var(--lazu-border);
-    border-radius: var(--lazu-radius-pill);
-    color: var(--lazu-text-muted);
+    border-radius: var(--lazu-radius-badge);
+    color: var(--lazu-ink-body);
     font-family: var(--lazu-font-mono);
     font-size: 12px;
     line-height: 1.4;
     max-width: 100%;
     overflow-wrap: anywhere;
-    padding: 5px 12px;
+    padding: 4px 10px;
   }
 
   .lazu-status-page__actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
     justify-content: center;
-    margin-top: 8px;
+    margin-top: 4px;
   }
 
   .lazu-status-page__hint {
-    border-top: 1px solid var(--lazu-border);
     color: var(--lazu-text-muted);
     font-size: 13px;
-    margin-top: 12px;
-    padding-top: 14px;
-    width: 100%;
   }
 
   .lazu-status-page__hint a {
-    color: var(--lazu-evidence);
+    color: var(--lazu-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--lazu-link-underline);
     text-underline-offset: 3px;
+  }
+
+  .lazu-status-page__links {
+    display: grid;
+    gap: 11px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 16px;
+    width: 100%;
+  }
+
+  .lazu-status-page__link {
+    background: var(--lazu-surface);
+    border: 1px solid var(--lazu-border-card);
+    border-radius: var(--lazu-radius-menu);
+    color: var(--lazu-ink);
+    display: grid;
+    gap: 3px;
+    padding: 13px 15px;
+    text-align: left;
+    text-decoration: none;
+  }
+
+  .lazu-status-page__link strong {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .lazu-status-page__link span {
+    color: var(--lazu-text-muted);
+    font-family: var(--lazu-font-mono);
+    font-size: 11px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .lazu-status-page__link:hover {
+      border-color: var(--lazu-border-strong);
+    }
+  }
+
+  @media (max-width: 767px) {
+    .lazu-status-page__actions > .lazu-button:first-child {
+      height: var(--lazu-touch-target);
+      width: 100%;
+    }
+
+    .lazu-status-page__links {
+      grid-template-columns: 1fr;
+    }
+
+    .lazu-status-page__link {
+      align-items: center;
+      display: flex;
+      justify-content: space-between;
+      min-height: 48px;
+    }
   }
 
   .lazu-auth-progress {
@@ -2214,12 +2166,8 @@
     }
   }
 
-  /* ---------------------------------------------------------------------
-     Card states — loading, empty, error inside a surface.
-     These appear dozens of times a day, so they carry no figure at all:
-     a hairline spinner, a dashed slot, a broken rule. The paper vocabulary
-     (folded / sealed / torn) belongs to the full-screen states only.
-     --------------------------------------------------------------------- */
+  /* Card states: loading (a hairline spinner), empty (9E3) and an error
+     inside a surface. Loading and errors never fall into the empty state. */
   .lazu-empty,
   .lazu-loading,
   .lazu-error {
@@ -2291,31 +2239,57 @@
     font-weight: 500;
   }
 
-  /* Empty · actionable states use a slot with the first action inside it;
-     read-only results stay as plain text. The slot itself is not a control,
-     so it takes no hover state — only its button responds to the pointer. */
+  /* 9E3 empty: a card with a faint 16px dot grid. With a first action it
+     carries the K2 crest; a read-only or filtered result goes without. */
   .lazu-empty__plain,
   .lazu-empty__slot {
     align-items: center;
+    background-color: var(--lazu-surface);
+    background-image: radial-gradient(
+      var(--lazu-dot-grid) 1px,
+      transparent 1px
+    );
+    background-size: 16px 16px;
+    border: 1px solid var(--lazu-border);
+    border-radius: var(--lazu-radius-surface);
     display: grid;
-    gap: 6px;
+    gap: 7px;
     justify-items: center;
+    padding: 28px 18px;
+    width: min(560px, 100%);
   }
 
-  .lazu-empty__slot {
-    border: 1px dashed var(--lazu-border-strong);
-    border-radius: var(--lazu-radius-control);
-    padding: 28px;
-    width: min(340px, 100%);
+  .lazu-empty__crest {
+    align-items: center;
+    background: var(--lazu-surface-raised);
+    border: 1px solid var(--lazu-border-card);
+    border-radius: var(--lazu-radius-menu);
+    display: flex;
+    height: 36px;
+    justify-content: center;
+    margin-bottom: 4px;
+    width: 36px;
   }
 
-  /* Error · a white card drawn with one ink line; the state shows only in
-     the icon and the title colour. Retry sits at the right end. */
+  .lazu-empty .lazu-state-title {
+    font-size: 14px;
+  }
+
+  .lazu-empty .lazu-state-description {
+    font-size: 11.5px;
+  }
+
+  .lazu-empty .lazu-state-actions {
+    margin-top: 4px;
+  }
+
+  /* Error inside a surface: a card with a crimson hairline; the state shows
+     in the icon and the title. Retry sits at the right end. */
   .lazu-error__card {
     align-items: flex-start;
-    background: var(--lazu-surface-solid);
-    border: 1px solid var(--lazu-ink);
-    border-radius: var(--lazu-radius-control);
+    background: var(--lazu-surface);
+    border: 1px solid var(--lazu-danger-edge);
+    border-radius: var(--lazu-radius-surface);
     display: flex;
     gap: 10px;
     padding: 14px 16px;
@@ -2383,19 +2357,32 @@
     margin-right: auto;
   }
 
+  /* 6A page numbers: frameless 28px cells under the table, the current
+     page in ink. */
   .lazu-pagination-button {
-    background: var(--ui-bg);
-    border-color: var(--ui-border-strong);
-    color: var(--ui-text-secondary);
-    height: 30px;
-    min-width: 30px;
-    padding: 0 9px;
+    background: transparent;
+    border-color: transparent;
+    border-radius: 7px;
+    color: var(--lazu-text-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    height: 28px;
+    min-width: 28px;
+    padding: 0 8px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .lazu-pagination-button:hover:not(:disabled, [data-active='true']) {
+      background: var(--lazu-control-ghost);
+      color: var(--lazu-ink);
+    }
   }
 
   .lazu-pagination-button[data-active='true'] {
-    background: var(--ui-text);
-    border-color: var(--ui-text);
-    color: var(--ui-bg);
+    background: var(--lazu-action);
+    border-color: var(--lazu-action);
+    color: var(--lazu-on-action);
   }
 
   .lazu-page-header {
@@ -2448,13 +2435,15 @@
     gap: 8px;
   }
 
+  /* F1 card: white, 12px, the card frame and a 4% hairline shadow (none in
+     dark); dividers inside use the lighter inner hairline. */
   .lazu-data-surface,
   .lazu-data-card {
-    background: var(--ui-bg-raised);
-    border: 1px solid var(--ui-border);
-    border-radius: var(--ui-radius-lg);
-    box-shadow: var(--ui-shadow-sm);
-    color: var(--ui-text);
+    background: var(--lazu-surface);
+    border: 1px solid var(--lazu-border-card);
+    border-radius: var(--lazu-radius-surface);
+    box-shadow: var(--lazu-shadow-panel);
+    color: var(--lazu-ink);
   }
 
   .lazu-data-surface {
@@ -2473,9 +2462,9 @@
 
   .lazu-data-surface__title,
   .lazu-data-card__title {
-    font-family: var(--font-brand);
-    font-size: 15px;
-    font-weight: 720;
+    font-family: var(--font-ui);
+    font-size: 14px;
+    font-weight: 600;
   }
 
   .lazu-data-surface__description,
@@ -2522,19 +2511,20 @@
   }
 
   .lazu-table th {
-    background: var(--ui-bg-muted);
-    color: var(--ui-text-tertiary);
+    background: var(--lazu-page);
+    color: var(--lazu-text-muted);
     font-size: var(--lazu-row-label);
-    font-weight: 760;
+    font-weight: 500;
   }
 
   .lazu-table td {
-    color: var(--ui-text);
+    color: var(--lazu-ink);
     font-size: var(--lazu-row-text);
   }
 
-  .lazu-table tr:hover td {
-    background: color-mix(in srgb, var(--ui-bg-muted) 58%, transparent);
+  /* 8M1 row hover: the whole row takes the soft fill, never an edge mark. */
+  .lazu-table tbody tr:hover td {
+    background: var(--lazu-surface-hover);
   }
 
   /* Pin the row-actions column so it stays reachable when a wide table
@@ -2548,20 +2538,13 @@
   }
 
   .lazu-table td.lazu-table__actions-col {
-    background: var(--ui-bg-raised);
+    background: var(--lazu-surface);
     box-shadow: -10px 0 8px -8px
-      color-mix(in srgb, var(--ui-text) 16%, transparent);
+      color-mix(in srgb, var(--lazu-ink) 16%, transparent);
   }
 
-  /* The muted tone is translucent ink, so stack the row's hover wash on
-     an opaque sheet: the pinned cell must hide what scrolls beneath it. */
-  .lazu-table tr:hover td.lazu-table__actions-col {
-    background:
-      linear-gradient(
-        color-mix(in srgb, var(--ui-bg-muted) 58%, transparent),
-        color-mix(in srgb, var(--ui-bg-muted) 58%, transparent)
-      ),
-      var(--ui-bg-raised);
+  .lazu-table tbody tr:hover td.lazu-table__actions-col {
+    background: var(--lazu-surface-hover);
   }
 
   .lazu-table--clickable tbody tr {
@@ -2946,7 +2929,7 @@
   .card-table-v2__mobile-label {
     color: var(--ui-text-tertiary);
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .card-table-v2__mobile-value {
@@ -2989,18 +2972,16 @@
     position: relative;
   }
 
+  /* DateRange trigger: the 5C field look. */
   .lazu-date-trigger {
-    background: var(--ui-bg);
-    border-color: var(--ui-border-strong);
-    color: var(--ui-text);
+    background: var(--lazu-surface);
+    border-color: var(--lazu-border-input);
+    border-radius: var(--lazu-radius-input);
+    color: var(--lazu-ink);
+    font-weight: 500;
     justify-content: flex-start;
     min-width: 210px;
     padding: 0 12px;
-  }
-
-  .lazu-date-trigger:hover {
-    background: var(--ui-bg-muted);
-    border-color: var(--ui-border-strong);
   }
 
   .lazu-date-trigger span {
@@ -3014,6 +2995,7 @@
   }
 
   .lazu-calendar-popover {
+    border-radius: var(--lazu-radius-surface);
     width: auto;
   }
 
@@ -3025,9 +3007,10 @@
     min-width: 284px;
   }
 
+  /* Calendar: ends of a range in ink, the days between on a soft fill. */
   .lazu-calendar {
-    --rdp-accent-color: var(--ui-accent);
-    --rdp-day_button-border-radius: var(--ui-radius-sm);
+    --rdp-accent-color: var(--lazu-action);
+    --rdp-day_button-border-radius: 5px;
     color: var(--ui-text);
     font-family: var(--font-ui);
     min-width: 284px;
@@ -3042,7 +3025,7 @@
 
   .lazu-calendar__caption {
     font-size: 13px;
-    font-weight: 760;
+    font-weight: 600;
   }
 
   .lazu-calendar__month-caption {
@@ -3065,9 +3048,9 @@
   .lazu-calendar__nav-button {
     align-items: center;
     background: transparent;
-    border: 1px solid var(--ui-border);
-    border-radius: var(--ui-radius-sm);
-    color: var(--ui-text-secondary);
+    border: 0;
+    border-radius: 7px;
+    color: var(--lazu-text-muted);
     display: inline-flex;
     height: 28px;
     justify-content: center;
@@ -3092,9 +3075,9 @@
   }
 
   .lazu-calendar__weekday {
-    color: var(--ui-text-tertiary);
+    color: var(--lazu-text-muted);
     font-size: 11px;
-    font-weight: 760;
+    font-weight: 500;
     height: 28px;
     text-align: center;
   }
@@ -3107,7 +3090,7 @@
   .lazu-calendar__day-button {
     background: transparent;
     border: 1px solid transparent;
-    border-radius: var(--ui-radius-sm);
+    border-radius: 5px;
     color: var(--ui-text);
     font: inherit;
     height: 32px;
@@ -3119,21 +3102,22 @@
   }
 
   .lazu-calendar__day--today .lazu-calendar__day-button {
-    border-color: var(--ui-border-strong);
-    color: var(--ui-accent);
-    font-weight: 760;
+    border-color: var(--lazu-border-strong);
+    font-weight: 600;
   }
 
   .lazu-calendar__day--selected .lazu-calendar__day-button,
   .lazu-calendar__day--range-start .lazu-calendar__day-button,
   .lazu-calendar__day--range-end .lazu-calendar__day-button {
-    background: var(--ui-accent);
-    color: var(--ui-accent-contrast);
+    background: var(--lazu-action);
+    color: var(--lazu-on-action);
+    font-weight: 600;
   }
 
   .lazu-calendar__day--range-middle .lazu-calendar__day-button {
-    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
-    color: var(--ui-accent);
+    background: var(--lazu-surface-selected-strong);
+    border-radius: 0;
+    color: var(--lazu-ink);
   }
 
   .lazu-calendar__day--outside,
@@ -3175,8 +3159,8 @@
 
   .lazu-upload__dropzone:hover,
   .lazu-upload__dropzone.is-active {
-    background: color-mix(in srgb, var(--ui-accent) 7%, var(--ui-bg-raised));
-    border-color: var(--ui-accent);
+    background: var(--lazu-surface-hover);
+    border-color: var(--lazu-ink);
   }
 
   .lazu-upload__dropzone.is-rejected {
@@ -3210,7 +3194,7 @@
 
   .lazu-upload__title {
     font-size: 14px;
-    font-weight: 760;
+    font-weight: 600;
   }
 
   .lazu-upload__description,
@@ -3492,8 +3476,7 @@
   }
 
   @media (max-width: 767px) {
-    .lazu-modal-content,
-    .lazu-drawer-content {
+    .lazu-modal-content {
       padding: 16px;
     }
 
@@ -3513,9 +3496,7 @@
     .lazu-dropdown-content,
     .lazu-popover-content,
     .lazu-modal-overlay,
-    .lazu-drawer-overlay,
     .lazu-modal-content,
-    .lazu-drawer-content,
     .lazu-accordion-content {
       animation: none;
     }
@@ -3559,6 +3540,7 @@
   }
 
   .lazu-modal-content--stack > .lazu-modal-footer {
+    background: var(--lazu-dialog-footer);
     border-top: 1px solid var(--lazu-border);
     flex: none;
     margin: 0;
@@ -3580,7 +3562,7 @@
   @media (max-width: 767px) {
     .lazu-modal-content.lazu-modal-content--sheet {
       border-bottom: 0;
-      border-radius: 20px 20px 0 0;
+      border-radius: var(--lazu-radius-sheet) var(--lazu-radius-sheet) 0 0;
       bottom: var(--lazu-keyboard-inset, 0px);
       display: flex;
       flex-direction: column;
@@ -3632,7 +3614,7 @@
     }
 
     .lazu-modal-content--sheet > .lazu-modal-footer {
-      background: var(--ui-bg-elevated);
+      background: var(--lazu-dialog-footer);
       border-top: 1px solid var(--lazu-border);
       flex: none;
       margin: 0;

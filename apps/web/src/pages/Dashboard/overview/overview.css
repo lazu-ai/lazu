@@ -80,11 +80,11 @@
 .ov-panel {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
-  border-radius: 14px;
+  border-radius: var(--lazu-radius-surface);
   box-sizing: border-box;
   min-width: 0;
 }
-/* G1: a white sheet with an ink edge and an ink label — the one row on the
+/* A card-surface notice (BRAND.md §3.3) with an ink label — the one row on the
    page that asks for something. */
 .ov-needs {
   border-color: var(--lazu-notice-edge);

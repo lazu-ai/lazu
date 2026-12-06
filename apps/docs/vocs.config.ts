@@ -54,7 +54,7 @@ const publicAsset = (name: string) => {
 };
 
 // Brand is the only visual source. Vocs maps its required theme keys onto the
-// generated Warm Graphite & Porcelain tokens loaded from /brand.generated.css.
+// generated F1 tokens loaded from /brand.generated.css.
 const lightTokens = {
   background: "var(--lazu-page)",
   background2: "var(--lazu-surface)",

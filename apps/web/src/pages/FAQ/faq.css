@@ -127,7 +127,7 @@
 }
 
 .faq-page__toc a {
-  color: var(--lazu-text-secondary, var(--lazu-ink));
+  color: var(--lazu-ink-body);
   font-size: 13px;
   padding: 3px 0;
   text-decoration: none;

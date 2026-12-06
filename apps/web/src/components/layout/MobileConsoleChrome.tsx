@@ -1,200 +1,354 @@
+/* The console's chrome on a phone (brand/console.md §1, Shell 2). One top
+ * bar: the account button (named after the project or the account), service
+ * status, search, the balance and the menu. The account button and the menu
+ * each open a bottom sheet; nothing slides in from a side and there is no
+ * bottom tab bar. */
 import {
-  BarChart3,
-  CreditCard,
-  Grid2X2,
-  KeyRound,
+  ArrowUpRight,
+  Bell,
+  BookOpen,
+  ChevronDown,
+  CircleHelp,
+  LogOut,
   Menu,
-  Package,
-  type LucideIcon,
+  Search,
+  Settings,
+  Wallet,
 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
-import MobileHelpSheet from './MobileHelpSheet';
-import {
-  consoleRouteLabelKeys,
-  isUsageLogsPath,
-  resolveConsoleRouteMeta,
-} from './routeMeta';
+import { Link, useLocation } from 'react-router-dom';
+import './console-topbar.css';
+import { openCommandPalette } from './commandChannel';
+import { LANGUAGE_OPTIONS } from './headerbar/ChromeControls';
+import { openHelpSheet } from './HelpSheet';
+import { isNavigationPathActive } from './routeMeta';
 import { preloadConsoleRoute } from './routePreload';
-import { useConsoleScope } from '../../context/ConsoleScope';
-import { useSession } from '../../context/User';
-import { useSidebar } from '../../hooks/common/useSidebar';
-import VersionPlate from '../announcements/VersionPlate';
+import { useConsoleNav } from './useConsoleNav';
+import { useShellAccount } from './useShellAccount';
+import { useSignOut } from './useSignOut';
+import { ThemedBrandLogo } from '../../brand';
+import { ProjectSwitcher } from '../../features/projects/components/ProjectSwitcher';
+import { getDocsPageURL } from '../../helpers/brandUrls';
+import { getLucideIcon } from '../../helpers/lucide';
+import {
+  localizedMarketingPath,
+  type MarketingLocale,
+} from '../../helpers/marketingLocale';
+import { openWhatsNewDialog } from '../announcements/whatsNewChannel';
+import { Modal } from '../ui/modal';
 import { StatusCenter } from '../ui/status-center';
 
-/* The five tabs carry the sidebar's own names, in the sidebar's order, so a
-   phone and a desktop never call the same page two things. 个人设置 sits behind
-   the avatar in the top bar. */
-const BOTTOM_TABS = [
-  {
-    to: '/console',
-    labelKey: 'nav.sidebarDashboard',
-    fallback: '总览',
-    icon: Grid2X2,
-    exact: true,
-    section: 'workspace',
-    module: 'detail',
-  },
-  {
-    to: '/console/models',
-    labelKey: 'nav.sidebarModels',
-    fallback: '模型',
-    icon: Package,
-  },
-  {
-    to: '/console/token',
-    labelKey: 'nav.apiKeys',
-    fallback: 'API Keys',
-    icon: KeyRound,
-    section: 'workspace',
-    module: 'token',
-  },
-  {
-    to: '/console/usage?tab=logs',
-    labelKey: 'nav.sidebarUsage',
-    fallback: '用量与日志',
-    icon: BarChart3,
-    match: '/console/usage',
-    queryTab: 'logs',
-    section: 'workspace',
-    module: 'usage',
-  },
-  {
-    to: '/console/wallet',
-    labelKey: 'nav.wallet',
-    fallback: '钱包',
-    icon: CreditCard,
-    section: 'account',
-    module: 'wallet',
-  },
-] satisfies Array<{
-  exact?: boolean;
-  fallback: string;
-  icon: LucideIcon;
-  labelKey: string;
-  match?: string;
-  module?: string;
-  queryTab?: string;
-  section?: string;
-  to: string;
-}>;
-
-type MobileConsoleChromeProps = {
-  drawerOpen?: boolean;
-  onMenuToggle?: () => void;
-  pathname: string;
-  placement?: 'top' | 'bottom';
-  search?: string;
+type SheetRowProps = {
+  children: ReactNode;
+  icon: ReactNode;
+  meta?: ReactNode;
+  onClick?: () => void;
+  to?: string;
 };
 
-const MobileConsoleChrome = ({
-  placement,
-  pathname,
-  search = '',
-  onMenuToggle,
-  drawerOpen,
-}: MobileConsoleChromeProps) => {
-  const { t } = useTranslation();
-  const userSession = useSession();
-  const { isModuleVisible } = useSidebar();
-  const { availableScopes } = useConsoleScope();
-  const platformUser = availableScopes.some(
-    (scope) => scope.plane === 'platform',
+const SheetRow = ({ children, icon, meta, onClick, to }: SheetRowProps) => {
+  const body = (
+    <>
+      {icon}
+      <span className='shell-sheet__label'>{children}</span>
+      {meta ? <span className='shell-sheet__meta'>{meta}</span> : null}
+    </>
   );
+  return to ? (
+    <Link
+      className='shell-sheet__row'
+      onClick={onClick}
+      onFocus={() => preloadConsoleRoute(to)}
+      onPointerEnter={() => preloadConsoleRoute(to)}
+      to={to}
+    >
+      {body}
+    </Link>
+  ) : (
+    <button className='shell-sheet__row' onClick={onClick} type='button'>
+      {body}
+    </button>
+  );
+};
 
-  if (placement === 'bottom') {
-    return (
-      <nav
-        className='mobile-console-tabbar'
-        aria-label={t('legacy.i18n.mobile_console_navigation.05ece7334d')}
-      >
-        {BOTTOM_TABS.filter(
-          ({ module, section }) =>
-            !module || !section || isModuleVisible(section, module),
-        ).map(
-          ({ to, labelKey, fallback, icon: Icon, exact, match, queryTab }) => {
-            const target = match ?? to;
-            const active = queryTab
-              ? isUsageLogsPath(pathname, search)
-              : exact
-                ? pathname === target
-                : pathname.startsWith(target);
-            return (
-              <Link
-                key={to}
-                to={to}
-                className={`mobile-console-tabbar__item ${active ? 'is-active' : ''}`}
-                onFocus={() => preloadConsoleRoute(to.split('?')[0])}
-                onPointerEnter={() => preloadConsoleRoute(to.split('?')[0])}
-              >
-                <Icon size={20} strokeWidth={1.7} aria-hidden='true' />
-                <span>{t(labelKey, { defaultValue: fallback })}</span>
-              </Link>
-            );
-          },
-        )}
-      </nav>
-    );
-  }
+const MobileConsoleChrome = () => {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const account = useShellAccount();
+  const { docsHref, gatewayHref, sections } = useConsoleNav();
+  const { requestSignOut, signOutDialog } = useSignOut();
+  const [sheet, setSheet] = useState<'account' | 'nav' | null>(null);
+  const close = () => setSheet(null);
+  const locale = account.activeLanguage.value as MarketingLocale;
+  const signOutLabel = t('session.confirmLogout', { defaultValue: '退出' });
+  const signOut = () => {
+    close();
+    requestSignOut();
+  };
 
-  const title = resolveConsoleRouteMeta(pathname);
-  // The same predicate the sidebar uses, so the top bar never disagrees with
-  // the drawer beside it or with the page heading below it.
-  const routeName = consoleRouteLabelKeys(title, platformUser);
-  // Home is the one route whose name depends on who is reading: an operator
-  // lands on the platform overview, everyone else on their own 总览.
-  const titleLabel =
-    pathname === '/console' && platformUser
-      ? t('console.scope.platformLabel', { defaultValue: 'Admin console' })
-      : t(routeName.label, { defaultValue: routeName.fallback });
-  const user =
-    userSession.user && typeof userSession.user === 'object'
-      ? (userSession.user as { display_name?: string; username?: string })
-      : undefined;
-  const initial = (user?.display_name || user?.username || '?')
-    .trim()
-    .charAt(0)
-    .toUpperCase();
+  const siteLinks = [
+    { href: localizedMarketingPath('/', locale), label: t('nav.home') },
+    { href: localizedMarketingPath('/models', locale), label: t('nav.models') },
+    { href: docsHref, label: t('nav.docs'), outbound: true },
+    {
+      href: getDocsPageURL('/compare/overview', locale),
+      label: t('nav.compare'),
+      outbound: true,
+    },
+  ];
 
   return (
     <header className='mobile-console-topbar'>
-      <div className='mobile-console-toolbar'>
-        {onMenuToggle ? (
-          <button
-            type='button'
-            className='mobile-console-menu-trigger'
-            aria-label={
-              drawerOpen
-                ? t('legacy.i18n.collapse_menu.1617b91983')
-                : t('legacy.i18n.expand_menu.95bdb0ab15')
-            }
-            aria-expanded={Boolean(drawerOpen)}
-            onClick={onMenuToggle}
-          >
-            <Menu size={18} />
-          </button>
-        ) : null}
-        <div className='mobile-console-title'>
-          <span>{titleLabel}</span>
-        </div>
-        <div className='mobile-console-actions'>
-          {/* Only the page name and a few icons live up here: service status
-              (it used to float over the content, bottom-right), the product
-              updates plate and Help. Theme and language are in the drawer. */}
-          <StatusCenter placement='inline' />
-          <VersionPlate variant='mobile' />
-          <MobileHelpSheet />
+      <button
+        aria-expanded={sheet === 'account'}
+        aria-haspopup='dialog'
+        aria-label={t('console.topbar.account', { defaultValue: '账户' })}
+        className='console-topbar__avatar mobile-console-account'
+        onClick={() => setSheet('account')}
+        type='button'
+      >
+        <span className='shell-avatar'>
+          {account.initial}
+          {account.hasUnread ? (
+            <span aria-hidden='true' className='shell-avatar__dot' />
+          ) : null}
+        </span>
+        <span className='console-topbar__place'>{account.placeName}</span>
+        <ChevronDown
+          aria-hidden='true'
+          className='console-topbar__chev'
+          size={14}
+        />
+      </button>
+      <div className='mobile-console-actions'>
+        <StatusCenter placement='inline' />
+        <button
+          aria-label={t('shell.search.label')}
+          className='mobile-console-icon'
+          onClick={openCommandPalette}
+          type='button'
+        >
+          <Search aria-hidden='true' size={18} />
+        </button>
+        {account.balance ? (
           <Link
-            to='/console/personal'
-            className='mobile-console-avatar'
-            aria-label={t('nav.personalSettings', {
-              defaultValue: '个人设置',
-            })}
+            aria-label={t('shell.balance', { amount: account.balance })}
+            className='console-topbar__balance'
+            to='/console/wallet'
           >
-            {initial}
+            {account.balance}
           </Link>
-        </div>
+        ) : null}
+        <button
+          aria-expanded={sheet === 'nav'}
+          aria-haspopup='dialog'
+          aria-label={t('shell.nav.open')}
+          className='mobile-console-icon mobile-console-menu-trigger'
+          onClick={() => setSheet('nav')}
+          type='button'
+        >
+          <Menu aria-hidden='true' size={18} />
+        </button>
       </div>
+
+      <Modal
+        body={
+          <div className='shell-sheet'>
+            <div className='shell-menu__who'>
+              <span className='shell-avatar'>{account.initial}</span>
+              <span>
+                <b>{account.viewerName}</b>
+                {account.email ? <small>{account.email}</small> : null}
+              </span>
+            </div>
+            {account.canSwitchProject ? (
+              <ProjectSwitcher onNavigate={close} />
+            ) : null}
+            <div className='shell-sheet__group'>
+              {account.showWallet ? (
+                <SheetRow
+                  icon={<Wallet aria-hidden='true' size={17} />}
+                  meta={account.balance}
+                  onClick={close}
+                  to='/console/wallet'
+                >
+                  {t('nav.wallet', { defaultValue: '钱包' })}
+                </SheetRow>
+              ) : null}
+              <SheetRow
+                icon={<Settings aria-hidden='true' size={17} />}
+                onClick={close}
+                to='/console/personal'
+              >
+                {t('nav.personalSettings', { defaultValue: '个人设置' })}
+              </SheetRow>
+              <SheetRow
+                icon={<Bell aria-hidden='true' size={17} />}
+                meta={
+                  account.hasUnread ? (
+                    <span aria-hidden='true' className='shell-menu__dot' />
+                  ) : null
+                }
+                onClick={() => {
+                  close();
+                  openWhatsNewDialog();
+                }}
+              >
+                {t('console.topbar.updates', { defaultValue: '最新动态' })}
+              </SheetRow>
+              <SheetRow
+                icon={<CircleHelp aria-hidden='true' size={17} />}
+                onClick={() => {
+                  close();
+                  openHelpSheet();
+                }}
+              >
+                {t('console.topbar.helpSheet', { defaultValue: '帮助与支持' })}
+              </SheetRow>
+            </div>
+            <div
+              aria-label={t('common.changeLanguage')}
+              className='shell-sheet__segment'
+              role='group'
+            >
+              {LANGUAGE_OPTIONS.map((option) => (
+                <button
+                  aria-pressed={option.value === account.activeLanguage.value}
+                  key={option.value}
+                  onClick={() => account.changeLanguage(option.value)}
+                  type='button'
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <div
+              aria-label={t('shell.account.theme')}
+              className='shell-sheet__segment'
+              role='group'
+            >
+              {(['light', 'dark'] as const).map((mode) => (
+                <button
+                  aria-pressed={account.isDark === (mode === 'dark')}
+                  key={mode}
+                  onClick={() => account.setTheme(mode)}
+                  type='button'
+                >
+                  {t(`page.console.personal.theme.${mode}`)}
+                </button>
+              ))}
+            </div>
+            <button
+              className='shell-sheet__row shell-sheet__row--danger'
+              onClick={signOut}
+              type='button'
+            >
+              <LogOut aria-hidden='true' size={17} />
+              <span className='shell-sheet__label'>{signOutLabel}</span>
+            </button>
+          </div>
+        }
+        onOpenChange={(open) => setSheet(open ? 'account' : null)}
+        open={sheet === 'account'}
+        title={t('console.topbar.account', { defaultValue: '账户' })}
+      />
+
+      <Modal
+        body={
+          <div className='shell-sheet'>
+            <button
+              className='shell-sheet__search'
+              onClick={() => {
+                close();
+                openCommandPalette();
+              }}
+              type='button'
+            >
+              <Search aria-hidden='true' size={16} />
+              <span>{t('shell.search.placeholder')}</span>
+            </button>
+            {sections.map((section) => (
+              <section className='shell-sheet__section' key={section.key}>
+                <h3>{section.label}</h3>
+                <div className='shell-sheet__grid'>
+                  {section.items.map((item) =>
+                    item.href ? (
+                      <a
+                        className='shell-sheet__tile'
+                        href={item.href}
+                        key={item.itemKey}
+                        onClick={close}
+                        rel='noopener noreferrer'
+                        target='_blank'
+                      >
+                        <BookOpen aria-hidden='true' size={16} />
+                        <span>{item.label}</span>
+                        <ArrowUpRight aria-hidden='true' size={13} />
+                      </a>
+                    ) : (
+                      <Link
+                        aria-current={
+                          isNavigationPathActive(
+                            location.pathname,
+                            item.to ?? '',
+                          )
+                            ? 'page'
+                            : undefined
+                        }
+                        className='shell-sheet__tile'
+                        key={item.itemKey}
+                        onClick={close}
+                        to={item.to ?? '/console'}
+                      >
+                        {getLucideIcon(item.iconKey, false)}
+                        <span>{item.label}</span>
+                      </Link>
+                    ),
+                  )}
+                </div>
+              </section>
+            ))}
+            <section className='shell-sheet__section'>
+              <h3>{t('shell.siteLinks')}</h3>
+              <div className='shell-sheet__grid'>
+                {siteLinks.map((link) => (
+                  <a
+                    className='shell-sheet__tile'
+                    href={link.href}
+                    key={link.label}
+                    rel={link.outbound ? 'noopener noreferrer' : undefined}
+                    target={link.outbound ? '_blank' : undefined}
+                  >
+                    <span>{link.label}</span>
+                    {link.outbound ? (
+                      <ArrowUpRight aria-hidden='true' size={13} />
+                    ) : null}
+                  </a>
+                ))}
+              </div>
+            </section>
+            <div className='shell-sheet__foot'>
+              <Link aria-label='Lazu' onClick={close} to={gatewayHref}>
+                <ThemedBrandLogo alt='Lazu' size='inline' />
+              </Link>
+              <button
+                className='shell-sheet__signout'
+                onClick={signOut}
+                type='button'
+              >
+                <LogOut aria-hidden='true' size={15} />
+                <span>{signOutLabel}</span>
+              </button>
+            </div>
+          </div>
+        }
+        onOpenChange={(open) => setSheet(open ? 'nav' : null)}
+        open={sheet === 'nav'}
+        sheet='full'
+        title={t('shell.nav.title')}
+      />
+      {signOutDialog}
     </header>
   );
 };

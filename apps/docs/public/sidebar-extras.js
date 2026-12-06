@@ -5,7 +5,7 @@
 //      top nav (per the v2 design), with a fallback instance at the bottom
 //      of the sidebar for the mobile drawer (CSS hides it on desktop).
 //   2. POST / GET method badges on the sidebar's endpoint nav items.
-//   3. The top bar's brand: the Seal lockup goes to the main site home, the
+//   3. The top bar's brand: the K2 lockup goes to the main site home, the
 //      DOCS tag beside it to the docs home, and "Models" to the main site's
 //      model pages in the active locale.
 //
@@ -238,7 +238,7 @@
     });
   }
 
-  // The Seal lockup is the site's, not the docs': it goes to the main site
+  // The K2 lockup is the site's, not the docs': it goes to the main site
   // home with a full page load, and the mono DOCS tag beside it becomes its
   // own link to the docs home. Vocs renders the lockup as a router link to
   // the docs home; the capture-phase click handler below overrides where it

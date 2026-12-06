@@ -79,7 +79,7 @@ editable in the console under **系统设置 › 计费 › 余额不足时**:
 | Telegram alerts, business events and answer bot          | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OPS_CHAT`, `TELEGRAM_EVENTS_CHAT`, `TELEGRAM_EVENTS_TIMEZONE`, `TELEGRAM_UPDATES`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_ANSWER_MODEL`, `TELEGRAM_ANSWER_API_KEY`, `TELEGRAM_ANSWER_CHATS`; see [Telegram](#telegram)                                                                                                                                                                                                       |
 | Separate browser origins                                 | `FRONTEND_BASE_URL`, and exact `CORS_ALLOW_ORIGINS` where needed; see the sign-in guidance below                                                                                                                                                                                                                                                                                                                                                           |
 | Cloudflare edge purge on deploy                          | `CF_API_TOKEN` (a token scoped to Zone → Cache Purge for the site's zone) and `CF_ZONE_ID`; see below                                                                                                                                                                                                                                                                                                                                                      |
-| Support address and community link on the web pages      | `VITE_BRAND_SUPPORT_EMAIL`, `VITE_BRAND_COMMUNITY_URL`: build arguments of the frontend image (`apps/web/Dockerfile`), because the public pages are prerendered. The community link appears in the public footer, the console top bar and Help menu (the phone's Help sheet too) and the Organization schema. The docs image (`apps/docs/Dockerfile`) takes `VITE_BRAND_COMMUNITY_URL` as well and shows it beside GitHub in its top bar. Empty shows none |
+| Support address and community link on the web pages      | `VITE_BRAND_SUPPORT_EMAIL`, `VITE_BRAND_COMMUNITY_URL`: build arguments of the frontend image (`apps/web/Dockerfile`), because the public pages are prerendered. The community link appears in the public footer, the console's Help and support dialog (opened from the account menu) and the Organization schema. The docs image (`apps/docs/Dockerfile`) takes `VITE_BRAND_COMMUNITY_URL` as well and shows it beside GitHub in its top bar. Empty shows none |
 | Popular models in the public footer                      | `VITE_BRAND_FOOTER_MODELS`: a build argument of the frontend image, comma-separated `<model page>=<label>` pairs where the page is the path under `/models` (`anthropic/claude-opus-5-5=Claude Opus 5.5`). The footer lists them with a link to the whole catalog. Name only models your catalog publishes, or the links answer 404. Empty shows no such column                                                                                            |
 | Community link in mail footers and the low-balance error | `site.community_url` in the backend config (an https link). User mail footers link it before the support address; the `insufficient_quota` error says where to top up (once `site.web_origin` or `FRONTEND_BASE_URL` is set) and where to ask. Separate from the web build argument on purpose, so each entry can carry its own invite link and the operator can tell which one brought a member                                                           |
 
@@ -253,7 +253,7 @@ edge for up to five minutes.
 
 ## Problem reports
 
-The console's **报告问题** (in the Help menu, and on any error notice that
+The console's **报告问题** (in Help and support, and on any error notice that
 shows an error number and request ID) mails a report to `site.support_email`,
 or to the admin alert address when that is empty. The report carries the
 reader's words, their account, the error number with its catalog code, the
@@ -394,7 +394,8 @@ OIDC ID token and nonce before using its subject and verified email.
 ### Starring the published source from the site
 
 With `site.source_url` pointing at a GitHub repository, the star button in
-the public header and on the landing page, and the console's Help menu, can
+the public header and on the landing page, and the console's Help and
+support dialog, can
 star it for a visitor without leaving the site.
 A web page cannot star on its own: the visitor authorizes a GitHub App once,
 in a popup, and the backend stars the repository with the token it is handed.

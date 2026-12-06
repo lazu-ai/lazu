@@ -6,7 +6,7 @@
 
 .console-card {
   border: 1px solid var(--app-border) !important;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--lazu-shadow-panel);
   transition:
     transform var(--duration-base) var(--ease-out),
     box-shadow var(--duration-base) var(--ease-out),
@@ -15,10 +15,9 @@
 
 .console-card:hover {
   border-color: var(--app-border-strong) !important;
-  box-shadow: var(--shadow-md);
 }
 
-/* ==================== Dashboard v3 — "Warm Paper" redesign ==================== */
+/* ==================== Dashboard v3 ==================== */
 /* Ported from the archived dashboard prototype. Scoped under `.dashv3-*`
  * classes. The full dashboard page renders inside <div class="dashv3-root">
  * which wires the lit-bloom backdrop and namespace context. */

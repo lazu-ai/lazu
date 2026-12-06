@@ -7,7 +7,7 @@
 
 @media (min-width: 768px) {
   body .lazu-modal-content.mo-dialog.mdl-dialog:not(.whats-new-panel) {
-    border-radius: 20px;
+    border-radius: var(--lazu-radius-overlay);
     /* One height from the first frame: loading, the overview and the form
        all fill it, so the dialog never grows as its data arrives. */
     height: min(820px, calc(100dvh - 48px));
@@ -137,7 +137,7 @@
 }
 
 .mdl-lanes-wait .lazu-skeleton {
-  border-radius: 16px;
+  border-radius: var(--lazu-radius-surface);
 }
 
 /* ---- 资料 overview ---------------------------------------------------- */
@@ -277,7 +277,7 @@
 
 .mdl-lane {
   border: 1px solid var(--lazu-border);
-  border-radius: 16px;
+  border-radius: var(--lazu-radius-surface);
   display: flex;
   flex-direction: column;
   gap: 16px;

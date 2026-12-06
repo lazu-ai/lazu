@@ -106,13 +106,13 @@ const Loading = () => {
                 <span className='lazu-label'>
                   {t('legacy.i18n.api_key.5df1d83e18')}
                 </span>
-                <Skeleton height={38} width='100%' />
+                <Skeleton height={36} width='100%' />
               </div>
               <div className='lazu-field'>
                 <span className='lazu-label'>
                   {t('legacy.i18n.date_range.3783f29c30')}
                 </span>
-                <Skeleton height={38} width='100%' />
+                <Skeleton className='key-lookup__date-skeleton' width='100%' />
               </div>
               <Skeleton height={40} width={64} />
             </div>

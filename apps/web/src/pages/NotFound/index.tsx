@@ -49,6 +49,19 @@ const NotFound = () => {
       }
       description={t('page.notFound.description')}
       ground
+      links={
+        signedIn
+          ? [
+              { label: t('nav.sidebarDashboard'), to: '/console' },
+              { label: t('nav.apiKeys'), to: '/console/token' },
+              { label: t('nav.docs'), to: '/docs' },
+            ]
+          : [
+              { label: t('nav.home'), to: '/' },
+              { label: t('nav.models'), to: '/models' },
+              { label: t('nav.docs'), to: '/docs' },
+            ]
+      }
       hint={
         suggestion ? (
           <Trans

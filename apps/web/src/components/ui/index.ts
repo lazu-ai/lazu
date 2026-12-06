@@ -22,11 +22,12 @@ export {
   DatePicker,
   DateRangePicker,
 } from './date-picker';
-export { Drawer, DrawerClose, DrawerTrigger } from './drawer';
 export {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from './dropdown-menu';
 export {

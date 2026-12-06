@@ -1,10 +1,8 @@
-/* Lazu Pure Neutral Monochrome data grammar (P1 · LOCKED 2026-12-01).
-   100% achromatic neutral ramp for all charts (zero yellow/teal/rainbow):
-   - Single-series default: --lazu-chart-1 + --lazu-chart-peak linked to Top Models list.
-   - Multi-model stacked (max 5 steps + 2px gap + hover/click isolation):
-     series-1..4 + diagonal hatch for "Other".
-   - Dual-line: solid --lazu-chart-series-1 vs dashed --lazu-chart-2; muted crimson anomaly dot ONLY on errors.
-   Legacy --lazu-data-* tokens are mapped onto the pure neutral ramp so no chart renders rainbow hues. */
+/* Lazu chart tokens: a neutral ramp only (brand/BRAND.md §3.4).
+   Single series uses --lazu-chart-1 with --lazu-chart-peak for the focused bar;
+   stacked series use series-1..4 plus a diagonal hatch for "Other"; a
+   comparison line is dashed --lazu-chart-2. Only real anomalies use
+   --lazu-chart-anomaly. */
 :root {
   --lazu-chart-series-1: #141414;
   --lazu-chart-series-2: #525252;
@@ -12,15 +10,7 @@
   --lazu-chart-series-4: #d4d4d4;
   --lazu-chart-anomaly: #c81e1e;
 
-  /* Compatibility aliases mapped to pure neutral monochrome steps */
-  --lazu-data-orange: var(--lazu-chart-series-1);
-  --lazu-data-blue: var(--lazu-chart-series-2);
-  --lazu-data-teal: var(--lazu-chart-series-1);
-  --lazu-data-plum: var(--lazu-chart-series-3);
-  --lazu-data-clay: var(--lazu-chart-series-2);
-  --lazu-data-olive: var(--lazu-chart-series-3);
-  --lazu-data-steel: var(--lazu-chart-series-4);
-  --lazu-data-grid: #eeeeee;
+  --lazu-data-grid: #efefef;
   --lazu-data-area: rgb(17 17 17 / 6%);
 }
 
@@ -33,13 +23,6 @@ body[theme-mode="dark"] {
   --lazu-chart-series-4: #3a3a3d;
   --lazu-chart-anomaly: #e5484d;
 
-  --lazu-data-orange: var(--lazu-chart-series-1);
-  --lazu-data-blue: var(--lazu-chart-series-2);
-  --lazu-data-teal: var(--lazu-chart-series-1);
-  --lazu-data-plum: var(--lazu-chart-series-3);
-  --lazu-data-clay: var(--lazu-chart-series-2);
-  --lazu-data-olive: var(--lazu-chart-series-3);
-  --lazu-data-steel: var(--lazu-chart-series-4);
   --lazu-data-grid: #222225;
   --lazu-data-area: rgb(237 237 237 / 8%);
 }

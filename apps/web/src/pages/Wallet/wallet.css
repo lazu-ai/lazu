@@ -764,7 +764,7 @@
 /* ---- 充值记录 as a dialog ------------------------------------------------ */
 
 .lazu-modal-content.wal-topups-dialog {
-  border-radius: 14px;
+  border-radius: var(--lazu-radius-overlay);
   display: flex;
   flex-direction: column;
   max-height: min(86dvh, 760px);
@@ -934,7 +934,7 @@
 /* ---- the day dialog ----------------------------------------------------- */
 
 .lazu-modal-content.wal-day {
-  border-radius: 14px;
+  border-radius: var(--lazu-radius-overlay);
   display: flex;
   flex-direction: column;
   max-width: min(92vw, 560px);

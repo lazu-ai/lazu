@@ -479,7 +479,7 @@ test('workspace docs stay visible when every workspace module is disabled', asyn
   });
   await expectRouteReady(page, '/console/wallet');
 
-  const navigation = page.getByRole('navigation');
+  const navigation = page.getByRole('complementary');
   await expect(navigation.getByRole('link', { name: /文档/ })).toBeVisible();
   await expect(
     navigation.locator(
@@ -489,7 +489,7 @@ test('workspace docs stay visible when every workspace module is disabled', asyn
   await app.expectNoUnexpectedErrors();
 });
 
-test('mobile navigation closes through the scrim and restores focus', async ({
+test('mobile navigation sheet closes on Escape and restores focus', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -501,11 +501,11 @@ test('mobile navigation closes through the scrim and restores focus', async ({
   await trigger.click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
-  const scrim = page.locator('.app-shell-sidebar__scrim');
-  await expect(scrim).toBeVisible();
-  await scrim.click({ position: { x: 350, y: 200 } });
+  const sheet = page.getByRole('dialog', { name: '导航' });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
 
-  await expect(scrim).toBeHidden();
+  await expect(sheet).toBeHidden();
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await expect(trigger).toBeFocused();
   await expect
@@ -564,27 +564,21 @@ test('console navigation resets push scroll, restores pop scroll, and focuses co
   await app.expectNoUnexpectedErrors();
 });
 
-test('mobile Models stays inside console and drawer navigation focuses the destination', async ({
+test('mobile Models stays inside console and sheet navigation focuses the destination', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const app = await setupMockedApp(page);
   await expectRouteReady(page, '/console');
 
-  // The Models tab follows the sidebar to the model plaza (/console/models);
-  // the legacy marketplace route still exists but is no longer navigation.
-  await page
-    .locator('.mobile-console-tabbar a[href="/console/models"]')
-    .click();
-  await expect(page).toHaveURL(/\/console\/models$/);
-  await expect(page.locator('.mobile-console-topbar')).toBeVisible();
-  await expect(page.locator('.mobile-console-tabbar')).toBeVisible();
-
   const trigger = page.locator('.mobile-console-menu-trigger');
   await trigger.click();
-  await page
-    .locator('.app-shell-sidebar .sidebar-v2__item[href="/console/wallet"]')
-    .click();
+  await page.locator('.shell-sheet__tile[href="/console/models"]').click();
+  await expect(page).toHaveURL(/\/console\/models$/);
+  await expect(page.locator('.mobile-console-topbar')).toBeVisible();
+
+  await trigger.click();
+  await page.locator('.shell-sheet__tile[href="/console/wallet"]').click();
   await expect(page).toHaveURL(/\/console\/wallet$/);
   await expect(page.locator('.app-shell-content')).toBeFocused();
   await expect(trigger).not.toBeFocused();

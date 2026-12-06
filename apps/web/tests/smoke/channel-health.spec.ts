@@ -639,7 +639,7 @@ test('an operator reads the same page as everyone else', async ({ page }) => {
 /* The mobile top bar takes its name from the route table rather than from the
  * page heading, so it has to follow the same audience rule — otherwise a
  * customer reads 通道健康 above a page titled 模型状态. */
-test('the mobile top bar names the page the way the customer reads it', async ({
+test('the phone page title names the page the way the customer reads it', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, {
@@ -649,8 +649,9 @@ test('the mobile top bar names the page the way the customer reads it', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await expectRouteReady(page, '/console/health');
 
-  const bar = page.locator('.mobile-console-topbar, header').first();
-  await expect(bar).toContainText('模型状态');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(
+    '模型状态',
+  );
   await expect(page.getByText('通道健康')).toHaveCount(0);
 
   await app.expectNoUnexpectedErrors();

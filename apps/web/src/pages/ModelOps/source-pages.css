@@ -8,7 +8,7 @@
   --src-line-soft: color-mix(in srgb, var(--lazu-border) 60%, transparent);
   --src-head-bg: var(--lazu-surface-muted);
   --src-control-border: var(--lazu-border-strong);
-  --src-text-2: var(--lazu-text-secondary);
+  --src-text-2: var(--lazu-ink-body);
 }
 
 /* Breadcrumb above the title: it rides in the head's description slot. */

@@ -7,7 +7,7 @@ published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version.
 */
 
-/* Landing surface. Runs on the canonical G1 tokens over the body's flat
+/* Landing surface. Runs on the canonical brand tokens over the body's flat
    ground — the page no longer carries its own colour layer. These local aliases exist only because the
    shared <PublicHeader /> reads them. */
 .lazu-landing {
@@ -234,12 +234,11 @@ body[theme-mode='dark'] .lazu-landing {
 }
 
 /* Ink on paper (paper on ink in the dark theme). Hover only lifts; it never
-   recolours or glows — BRAND.md § 02 rule 2. */
+   recolours or glows. */
 .lazu-landing__btn--primary {
   --b-bg: var(--accent);
   --b-edge: var(--accent);
   --b-fg: var(--accent-ink);
-  box-shadow: var(--lazu-shadow-action);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -660,17 +659,6 @@ body[theme-mode='dark'] .lazu-theme-toggle .lazu-theme-toggle__sun {
     grid-row: 2;
     justify-self: end;
   }
-}
-
-.brand-logo.lazu-logo--dark,
-html.dark .brand-logo.lazu-logo--light,
-body[theme-mode='dark'] .brand-logo.lazu-logo--light {
-  display: none;
-}
-
-html.dark .brand-logo.lazu-logo--dark,
-body[theme-mode='dark'] .brand-logo.lazu-logo--dark {
-  display: block;
 }
 
 /* ============== Home (final 1) ==============
@@ -1765,8 +1753,8 @@ a.lazu-home__tool:hover .lazu-home__tool-name {
 }
 
 /* The global selection colours follow the visitor's theme, so in light theme
-   they paint light-mode wash over this always-black page. Lock darkroom S1
-   Warm Graphite Wash here (matches dark --lazu-selection-bg/fg in colors.css). */
+   they paint light-mode wash over this always-black page. Lock the darkroom
+   S1 neutral wash here (matches dark --lazu-selection-bg/fg in colors.css). */
 .lazu-home ::selection,
 :is(html.is-darkroom-home, body:has(.lazu-home))
   :is(.lazu-public-header, .lazu-public-footer)

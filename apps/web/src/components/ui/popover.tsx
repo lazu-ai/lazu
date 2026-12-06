@@ -24,32 +24,38 @@ PopoverTrigger.displayName = 'PopoverTrigger';
 type PopoverContentProps = PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
-    'align' | 'alignOffset' | 'side' | 'sideOffset'
+    'align' | 'alignOffset' | 'anchor' | 'side' | 'sideOffset'
   >;
 
 export const PopoverContent = React.forwardRef<
   HTMLDivElement,
   PopoverContentProps
->(({ align, alignOffset, className, side, sideOffset = 6, ...props }, ref) => {
-  // Portalled to body, so it carries the page's control recipe itself.
-  const appearance = useControlAppearanceClass();
-  return (
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Positioner
-        align={align}
-        alignOffset={alignOffset}
-        className='lazu-popup-positioner'
-        side={side}
-        sideOffset={sideOffset}
-      >
-        <PopoverPrimitive.Popup
-          ref={ref}
-          className={cn('lazu-popover-content', appearance, className)}
-          {...props}
-        />
-      </PopoverPrimitive.Positioner>
-    </PopoverPrimitive.Portal>
-  );
-});
+>(
+  (
+    { align, alignOffset, anchor, className, side, sideOffset = 6, ...props },
+    ref,
+  ) => {
+    // Portalled to body, so it carries the page's control recipe itself.
+    const appearance = useControlAppearanceClass();
+    return (
+      <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Positioner
+          align={align}
+          alignOffset={alignOffset}
+          anchor={anchor}
+          className='lazu-popup-positioner'
+          side={side}
+          sideOffset={sideOffset}
+        >
+          <PopoverPrimitive.Popup
+            ref={ref}
+            className={cn('lazu-popover-content', appearance, className)}
+            {...props}
+          />
+        </PopoverPrimitive.Positioner>
+      </PopoverPrimitive.Portal>
+    );
+  },
+);
 
 PopoverContent.displayName = 'PopoverContent';

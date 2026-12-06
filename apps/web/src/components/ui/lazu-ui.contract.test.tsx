@@ -124,13 +124,13 @@ describe('Lazu UI Brand contracts', () => {
     expect(html).toContain('GET /console/modles');
     expect(html).toContain('Go to console');
     expect(html).toContain('Did you mean Models?');
-    // An HTTP code is set upright; the mark is decorative to assistive tech
+    // The mono status line is decorative to assistive tech
     // because the title already says the same thing in words.
     expect(html).toContain('aria-hidden="true" class="lazu-status-page__mark"');
     expect(html).not.toContain('role="alert"');
   });
 
-  it('sets a word mark in italic and leaves out empty slots', () => {
+  it('marks a word status and leaves out empty slots', () => {
     const html = renderToStaticMarkup(
       <StatusPage
         description='Refreshing usually fixes it.'

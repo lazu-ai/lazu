@@ -12,6 +12,7 @@ import {
   Copy,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useDebouncedCallback } from 'use-debounce';
 import { AccessAddressStrip } from './access-addresses';
 import { ConnectModal } from './connect/ConnectModal';
@@ -148,6 +149,30 @@ const Token = () => {
     attentionFilter ? 'all' : statusFilter,
   );
   const overview = useTokenOverview();
+  /* The ⌘K palette links here with ?create=1 (open the create dialog) or
+     ?q=<name> (show that key). Each is read once, then dropped from the
+     address. */
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const create = searchParams.get('create') === '1';
+    const keyword = searchParams.get('q');
+    if (!create && keyword === null) return;
+    if (create) openCreate();
+    if (keyword !== null) {
+      const next = { keyword, token: '' };
+      tokens.setDraftFilters(next);
+      tokens.setFilters(next);
+    }
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('create');
+        next.delete('q');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searchParams]);
   /* 删除 runs at once and offers a 10-second undo instead of a dialog;
      the row reads 删除中 until the request actually goes out. */
   const undoPending = useUndoPending();

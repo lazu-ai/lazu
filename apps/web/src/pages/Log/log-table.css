@@ -109,8 +109,8 @@
 .logv2-card {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
-  border-radius: 18px;
-  box-shadow: var(--yunmu-shadow);
+  border-radius: var(--lazu-radius-surface);
+  box-shadow: var(--lazu-shadow-panel);
   padding: 10px 16px;
 }
 
@@ -327,7 +327,7 @@
 
 .logv2-seg__button[data-active='true'] {
   background: var(--lazu-surface);
-  box-shadow: var(--yunmu-shadow);
+  box-shadow: var(--lazu-shadow-panel);
   color: var(--lazu-ink);
 }
 
@@ -630,7 +630,7 @@
 .logv2-summary {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
-  border-radius: 18px;
+  border-radius: var(--lazu-radius-surface);
   display: grid;
   gap: 16px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -667,7 +667,7 @@
   align-items: stretch;
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
-  border-radius: 18px;
+  border-radius: var(--lazu-radius-surface);
   box-sizing: border-box;
   display: flex;
   gap: 32px;
@@ -1024,11 +1024,11 @@
 }
 
 :is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='image'] {
-  background: var(--lazu-data-plum);
+  background: var(--lazu-chart-series-3);
 }
 
 :is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='audio'] {
-  background: var(--lazu-data-teal);
+  background: var(--lazu-chart-series-1);
 }
 
 :is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='tool'] {

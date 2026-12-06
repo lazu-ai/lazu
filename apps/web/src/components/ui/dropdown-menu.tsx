@@ -75,3 +75,20 @@ export const DropdownMenuItem = React.forwardRef<
 ));
 
 DropdownMenuItem.displayName = 'DropdownMenuItem';
+
+/* A nested menu (the account menu's language list). The submenu's popup is a
+   DropdownMenuContent like any other. */
+export const DropdownMenuSub = DropdownMenuPrimitive.SubmenuRoot;
+
+export const DropdownMenuSubTrigger = React.forwardRef<
+  HTMLElement,
+  DropdownMenuPrimitive.SubmenuTrigger.Props
+>(({ className, ...props }, ref) => (
+  <DropdownMenuPrimitive.SubmenuTrigger
+    ref={ref}
+    className={cn('lazu-dropdown-item', className)}
+    {...props}
+  />
+));
+
+DropdownMenuSubTrigger.displayName = 'DropdownMenuSubTrigger';

@@ -71,9 +71,8 @@ const WhatsNewDialog = () => {
     [announcementLocale, user],
   );
 
-  // The panel is opened only on request now. The daily interrupt popup is
-  // retired: its once-per-day throttle moved onto the version plate's pulse
-  // (see VersionPlate.tsx), so the console never steals focus on load.
+  // The panel opens on request; the one exception is a critical
+  // announcement, which opens it at most once a day (useWhatsNewAutoOpen.ts).
   useEffect(() => {
     const handleOpen = (event: Event) => {
       if (!user) return;

@@ -2,26 +2,6 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { setupMockedApp } from './helpers/mock-app';
 
-for (const path of ['/models', '/models/', '/MODELS']) {
-  test(`${path} retains one application header and the original catalogue type`, async ({
-    page,
-  }) => {
-    await setupMockedApp(page);
-    await page.goto(path);
-    await expect(page.locator('.app-shell-header')).toHaveCount(1);
-    await expect(page.locator('.lazu-public-header')).toHaveCount(0);
-    await expect(page.locator('.plaza-card').first()).toBeVisible();
-    const type = await page
-      .locator('.plaza-laneblock__now')
-      .first()
-      .evaluate((el) => getComputedStyle(el).fontFamily);
-    expect(type).not.toContain('Instrument Serif');
-    await expect(page.locator('.plaza-page h1')).toHaveCSS(
-      'font-family',
-      /Geist/,
-    );
-  });
-}
 for (const path of ['/invite', '/invite/a/b', '/login/typo', '/payment/typo']) {
   test(`${path} has only public chrome`, async ({ page }) => {
     await page.goto(path);
@@ -153,20 +133,20 @@ for (const width of [768, 900, 1100, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await setupMockedApp(page, { language: 'ja' });
     await page.goto('/console/model-ops');
-    const where = page.locator('.console-topbar__where');
-    const tools = page.locator('.console-topbar__tools');
-    await expect(where).toBeVisible();
-    await expect(tools).toBeVisible();
-    const a = await where.boundingBox();
-    const b = await tools.boundingBox();
-    expect(a && b).toBeTruthy();
-    expect(a!.x + a!.width <= b!.x || a!.y + a!.height <= b!.y).toBe(true);
-    expect(b!.x + b!.width).toBeLessThanOrEqual(width);
-    for (const label of await tools
-      .locator('.console-topbar__tool--labelled > span')
-      .all()) {
-      await expect(label).toBeVisible();
+    const account = page.locator('.console-topbar__avatar');
+    const search = page.locator('.console-topbar__search');
+    const right = page.locator('.console-topbar__right');
+    for (const part of [account, search, right])
+      await expect(part).toBeVisible();
+    const boxes = await Promise.all(
+      [account, search, right].map((part) => part.boundingBox()),
+    );
+    for (let i = 1; i < boxes.length; i++) {
+      expect(boxes[i - 1]!.x + boxes[i - 1]!.width).toBeLessThanOrEqual(
+        boxes[i]!.x,
+      );
     }
+    expect(boxes[2]!.x + boxes[2]!.width).toBeLessThanOrEqual(width);
   });
 }
 

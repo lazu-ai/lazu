@@ -11,7 +11,7 @@ type QuotaUsageMeterProps = {
   tooltip?: string;
 };
 
-/* Amounts draw in ink like the figures beside them (BRAND.md G1 rule 4);
+/* Amounts draw in ink like the figures beside them (BRAND.md §3.5);
    teal is for charts and selection. */
 const toneClasses = {
   accent: 'bg-[var(--lazu-ink)]',

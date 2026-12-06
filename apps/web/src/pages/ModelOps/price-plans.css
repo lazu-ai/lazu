@@ -80,7 +80,7 @@
 }
 
 .pp-back:hover {
-  color: var(--lazu-text);
+  color: var(--lazu-ink);
 }
 
 .pp-grid {
@@ -295,7 +295,7 @@
 .pp-search input {
   background: transparent;
   border: 0;
-  color: var(--lazu-text);
+  color: var(--lazu-ink);
   flex: 1;
   font: inherit;
   font-size: 13px;

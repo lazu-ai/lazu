@@ -104,7 +104,6 @@ types src/components/common/ScrollableContainer.tsx ScrollableContainerHandle
 types src/components/common/announcement/AnnouncementTimeline.tsx AnnouncementTimelineProps
 types src/components/common/charts/VChart.tsx VChartProps
 types src/components/layout/routeMeta.ts ConsoleRouteMeta
-types src/components/layout/routeMeta.ts ConsoleSectionKey
 types src/components/layout/routeMeta.ts RouteTransitionKind
 types src/components/layout/sidebarVisibility.ts SidebarVisibilityItem
 types src/components/settings/TelegramLinkField.tsx TelegramLinkStatus

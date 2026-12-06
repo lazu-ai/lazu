@@ -8,31 +8,38 @@ Governs every `/console/*` surface, the console interaction contract, feedback s
 
 ## 1. Shell (Shell 2)
 
-- **Topbar (`58px`, `--lazu-sidebar`).**
-  - **Left:** avatar + account menu (`Personal ⌄`). The menu holds the project switcher (shown only when the user belongs to ≥ 2 projects), quick links, language, theme and sign out.
-  - **Center:** borderless `⌘K` search field on `--lazu-surface-muted` (see §1.1).
-  - **Right:** cross-surface links `首页 · 模型 · 文档 · 对比`, a hairline divider, the live balance and a secondary `充值` button. No other icons.
-  - Signed-out public pages show the full Lazu logo at the top left instead of the account menu.
-- **Sidebar (`208px ⇄ 56px`, `--lazu-sidebar`).** Single level, no nested `< 返回` menus. `⇤ / ⇥` toggle at the top and `⌘B` to collapse; collapsed items show a Tooltip on hover. Bottom left carries the Lazu wordmark (the K2 icon when collapsed, linking home); bottom right carries the sign-out icon. Active item uses `--lazu-surface-selected` + ink text, never a stripe. Platform-admin entries sit in a lower section of the sidebar, shown by role rather than through a scope switch.
-- **Navigation:** 用量总览 (`/console`), API Keys (`/console/token`), 请求日志 (`/console/usage`), 视频任务 (`/console/usage?tab=tasks`), 钱包余额 (`/console/wallet`), 模型健康 (`/console/health`), 偏好设置 (`/console/personal`). Models (`/models`) and Docs stay reachable from the topbar regardless of module flags.
-- **Widths:** `980px` for 总览, 钱包, 偏好设置; `1240px` for 请求日志, API Keys, 模型健康, 视频任务, 模型目录 and every platform table.
-- **Type & icons:** Page titles `Geist 600` `22–26px` (`-0.025em`); money `Geist 600` + `tabular-nums`, scaling down rather than wrapping; `Geist Mono` only for IDs, endpoints, prices, code, formulas and chart axes; icons `1.5px` monochrome strokes.
-- **Phone:** see [BRAND.md](BRAND.md) §4.3.
+- **Topbar (`58px`, `--lazu-sidebar`), one bar across the window above the sidebar.**
+  - **Left:** the account button — avatar initial, the name of where the reader stands (the project, or the account itself) and `⌄`; a dot on the avatar marks unread updates. Its menu: name and email, `切换项目` (only with ≥ 2 projects), `钱包` with the balance, `个人设置`, then `语言` (submenu), `主题`, `最新动态`, `帮助与支持`, then `退出`.
+  - **Center:** borderless search field on `--lazu-surface-muted` with the `⌘K` / `Ctrl K` hint; it opens the palette (§1.1).
+  - **Right:** cross-surface links `首页 · 模型 · 文档 · 对比` (hidden below `1180px`), a hairline divider, the live balance and a secondary `充值` button. No other icons.
+  - Signed-out public pages show the full Lazu logo at the top left instead of the account button.
+- **Sidebar (`208px ⇄ 56px`, `--lazu-sidebar`).** Single level, no nested `< 返回` menus. The `⇤ / ⇥` toggle sits in the first group's head and `⌘B` / `Ctrl B` folds it; the choice persists per browser. Folded items show a Tooltip on hover and focus. Bottom left carries the Lazu wordmark (the K2 icon when folded), linking to the console home; bottom right carries the sign-out icon. Active item uses `--lazu-surface-selected` + ink text, never a stripe.
+- **Navigation** (one list, `components/layout/useConsoleNav.ts`, shared by the sidebar, the phone menu and the palette):
+  - **工作台:** 总览 (`/console`), 模型 (`/console/models`), 模型状态 (`/console/health`), API Keys (`/console/token`), 用量与日志 (`/console/usage`), 文档 (outbound).
+  - **Project group** (managers of a shared project; a solo owner sees 成员与预算 only): 成员与预算, 项目设置 (owner).
+  - **账户:** 钱包 (a project member sees 我的预算), 个人设置.
+  - **平台管理** (by role, never through a scope switch): 组织, 模型运营, 运营, 设置.
+  - An API-key pass sees only 模型, 模型状态, 用量与日志 and 个人设置. Modules a deployment turns off disappear from all three places at once.
+- **Widths:** `980px` for 总览, 钱包, 个人设置; `1240px` for 用量与日志, API Keys, 模型状态, 模型 and every platform table.
+- **Type & icons:** Page titles `Geist 600` `22–26px` (`-0.025em`), kept on phone; money `Geist 600` + `tabular-nums`, scaling down rather than wrapping; `Geist Mono` only for IDs, endpoints, prices, code, formulas and chart axes; icons `1.5px` monochrome strokes.
+- **Help and updates:** `帮助与支持` is one centered dialog (a bottom sheet on phone): community, docs, model status, report a problem, contact support, then the build's changelog and version, source, GitHub star, issue link and upstream notice in quiet rows. A critical announcement opens `最新动态` once a day on its own.
+- **Sign-out:** both the menu item and the sidebar icon ask once in a compact confirmation dialog (`退出登录？`, `取消` + danger `退出`).
+- **Phone (`< 768px`):** one `56px` top bar — account button left; status light, search, balance and `☰` right. The account button opens the account sheet (who, project switch, wallet, settings, updates, help, language and theme segments, sign out); `☰` opens the full-height navigation sheet (search, the groups above as two-column `44px` tiles, the four site links, Lazu logo and sign out at the foot). No drawer, no bottom tab bar. See [BRAND.md](BRAND.md) §4.3.
 
 ### 1.1 Global search (`⌘K`)
 
-Opens a centered command dialog (`⌘K` / `Ctrl+K`, or the topbar field; `🔍` opens it as a full-height sheet on phone). Arrow keys move, `Enter` opens, `Esc` closes. Results are grouped, and every source already exists on the client or behind an existing endpoint:
+`components/layout/CommandPalette.tsx`, loaded on first open. `⌘K` / `Ctrl K` toggles it anywhere except sign-in and full-screen surfaces; the topbar field and the phone's search button open it too. Desktop: a `600px` dialog pinned at `12dvh` from the top. Phone: a full-height sheet with a `16px` input and `44px` rows. `↑ ↓` move, `Enter` opens, `Esc` closes; `Backspace` in an empty field steps back from the language list. Results are grouped; every source already exists on the client or behind an existing endpoint:
 
-| Group    | Source                                                             | Opens                 |
-| -------- | ------------------------------------------------------------------ | --------------------- |
-| 页面     | Console routes, filtered by role                                   | The page              |
-| 操作     | Fixed list: 创建密钥, 充值, 切换主题, 切换语言, 退出               | The dialog or action  |
-| 模型     | `/api/pricing`                                                     | Model detail          |
-| API Keys | The user's Key list                                                | That Key              |
-| 请求     | A pasted request ID, looked up via `/api/log/self/search?keyword=` | The log row, expanded |
-| 文档     | A short fixed list of key pages, plus `在文档中搜索 "…"`           | The docs page         |
+| Group | Source                                                                                     | Opens                                                       |
+| ----- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| 页面  | The navigation above, plus 首页, 模型, 对比                                                | The page                                                    |
+| 操作  | 创建密钥, 充值, 切换主题, 切换语言 (a nested list), 退出                                   | The dialog or action                                        |
+| 模型  | The model catalog (`/api/user/models/catalog`; signed out `/models.json`), up to 6         | `/console/models?model=` detail; signed out the public page |
+| Keys  | `/api/token/search?keyword=`, up to 5                                                      | `/console/token?q=` filtered to that Key                    |
+| 请求  | A pasted `req_…` ID, previewed with the existing log lookup                                | `/console/usage?tab=logs&request=`, the record opened       |
+| 文档  | 快速开始, Claude Code, Codex, API 参考, 错误码, 计费, plus `在文档中搜索 "…"` (docs `?q=`) | The docs page                                               |
 
-No full-text search over logs or docs. Signed-out public pages search 页面, 模型 and 文档 only.
+No full-text search over logs or docs. Signed out, the palette searches 页面, 模型 and 文档 only.
 
 ---
 
@@ -167,5 +174,4 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 - **Model directory (`/models`, `/console/models`):** `1240px`; one headline price per card; badges only for exceptions; context rounds to one decimal (`1M`, never `1000k`); un-overlaid `16:9` video previews.
 - **Legal pages (`/privacy`, `/terms`):** page head + a chapter rail that follows scroll + mono enumerators; links keep the URL locale prefix.
 - **Key inspector:** `/console/key` redirects to the Keys table with inline per-Key usage; the public `/key` stays for Key Pass users.
-- **Sign-out confirmation:** a compact `210px` popover (`10px` radius) with a soft-danger confirm, used by both the account menu and the sidebar icon.
 - **References:** `apps/web/src/components/layout/PageLayout.tsx`, `apps/web/src/styles/ui.css`, `brand/tokens/colors.css`, `brand/tokens/ui.css`, `brand/tokens/data-viz.css`.

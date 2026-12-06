@@ -26,10 +26,10 @@ type SilentGetConfig = NonNullable<Parameters<typeof API.get>[1]> & {
 const UNSEEN_LIMIT = 20;
 
 /**
- * Shared unread-announcement state for every surface that shows the version
- * plate (sidebar brand row, mobile topbar).
+ * Shared unread-announcement state for the account button's unread dot and
+ * the automatic opening of critical announcements.
  *
- * Both plates read one cached answer per account, so mounting them on every
+ * Every reader shares one cached answer per account, so mounting them on every
  * page switch asks the server nothing new. The answer is refreshed when the
  * tab returns after a few minutes and on ANNOUNCEMENTS_UPDATED_EVENT, which
  * the What's New panel dispatches after dismissing items — that event is the

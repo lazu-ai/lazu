@@ -29,15 +29,14 @@ for (const theme of ['light', 'dark'] as const) {
         'background-color',
         'rgba(0, 0, 0, 0)',
       );
-      await expect(select).toHaveCSS('min-height', '38px');
-      await expect(select).toHaveCSS('padding-left', '12px');
-      await expect(select).toHaveCSS('padding-right', '12px');
+      await expect(select).toHaveCSS('height', '34px');
+      await expect(select).toHaveCSS('border-radius', '6px');
       const cancel = dialog.getByRole('button', {
         name: 'Cancel',
         exact: true,
       });
-      await expect(cancel).toHaveCSS('border-radius', '12px');
-      await expect(cancel).toHaveCSS('min-height', '30px');
+      await expect(cancel).toHaveCSS('border-radius', '8px');
+      await expect(cancel).toHaveCSS('height', '28px');
       // Header and footer are pinned; only the body scrolls.
       await expect(dialog).toHaveCSS('display', 'flex');
       await expect(dialog.locator('.lazu-modal-body')).toHaveCSS(
@@ -53,16 +52,16 @@ for (const theme of ['light', 'dark'] as const) {
         page.getByRole('option', { name: 'Webhook', exact: true }),
       ).toBeVisible();
       // The list is portalled to body but keeps the page's control recipe,
-      // on one sheet of paper at control radius.
+      // on one raised sheet at menu radius.
       const list = page.locator('.lazu-select-content');
       await expect(list).toHaveClass(/console-review-controls/);
-      await expect(list).toHaveCSS('border-radius', '12px');
+      await expect(list).toHaveCSS('border-radius', '10px');
       await page.keyboard.press('Escape');
       await cancel.click();
       await expect(dialog).not.toBeVisible();
     });
 
-    test('there is one switch: 36 by 20, teal when on', async ({ page }) => {
+    test('there is one switch: 36 by 20, ink when on', async ({ page }) => {
       await page.goto('/console/personal');
       const on = page.locator('.lazu-switch[data-checked]').first();
       await expect(on).toBeVisible();
@@ -110,18 +109,18 @@ for (const theme of ['light', 'dark'] as const) {
         const value = (name: string) => style.getPropertyValue(name).trim();
         return {
           hover: value('--app-row-hover'),
-          surface: value('--lazu-surface-muted'),
+          surfaceHover: value('--lazu-surface-hover'),
           active: value('--app-row-active'),
           selected: value('--lazu-surface-selected'),
-          accent: value('--lazu-action-soft'),
+          focusRing: value('--lazu-focus-ring'),
           ring: value('--app-focus-ring'),
         };
       });
-      expect(colors.hover).toBe(colors.surface);
-      // Selected rows take the neutral selected fill (BRAND.md P1 palette);
-      // the action's soft tint is kept for the focus ring.
+      // Rows hover and select on the neutral fills; the focus ring is the
+      // field glow.
+      expect(colors.hover).toBe(colors.surfaceHover);
       expect(colors.active).toBe(colors.selected);
-      expect(colors.ring).toBe(`0 0 0 3px ${colors.accent}`);
+      expect(colors.ring).toBe(`0 0 0 3px ${colors.focusRing}`);
     });
   });
 }
@@ -151,7 +150,9 @@ test('below 768px a dialog is a bottom sheet with a 44px close', async ({
   await expect(page.locator('.lazu-modal-grabber')).toHaveCount(0);
 });
 
-test('mobile sign-out signs out from the drawer at once', async ({ page }) => {
+test('mobile sign-out asks once from the navigation sheet', async ({
+  page,
+}) => {
   let logouts = 0;
   await page.setViewportSize({ width: 390, height: 844 });
   await setupMockedApp(page, {
@@ -166,7 +167,11 @@ test('mobile sign-out signs out from the drawer at once', async ({ page }) => {
   });
   await page.goto('/console/models');
   await page.locator('.mobile-console-menu-trigger').click();
-  await page.locator('.sidebar-v2__logout').click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: 'Sign out?' });
+  await expect(confirm).toBeVisible();
+  expect(logouts).toBe(0);
+  await confirm.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect.poll(() => logouts).toBe(1);
   await expect(page).toHaveURL(/\/login/);
 });

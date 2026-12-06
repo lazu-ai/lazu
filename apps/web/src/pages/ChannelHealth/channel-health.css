@@ -801,7 +801,7 @@
   white-space: nowrap;
 }
 
-/* A notice on the paper (BRAND.md G1 rule 7): white, one ink edge, and the
+/* A notice on the paper (BRAND.md §3.3): card surface, one hairline frame, and the
    state carried only by the dot and the lead's colour — never a tinted box. */
 .chealth-banner {
   align-items: center;

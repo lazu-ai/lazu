@@ -1,23 +1,7 @@
 @import '../../components/ui/project-primitives.css';
 
-/* The mobile shell supplies the title, but project actions must stay reachable. */
+/* On a phone the project actions wrap under the title. */
 @media (max-width: 767px) {
-  .app-shell-v2--console
-    .pj-page
-    > .console-page-topbar:has(.console-page-topbar__actions) {
-    display: flex;
-    justify-content: flex-end;
-    padding: 0;
-    margin-bottom: var(--lazu-space-4);
-  }
-
-  .app-shell-v2--console
-    .pj-page
-    > .console-page-topbar
-    > .console-page-topbar__copy {
-    display: none;
-  }
-
   .pj-page .console-page-topbar__actions {
     flex-wrap: wrap;
   }

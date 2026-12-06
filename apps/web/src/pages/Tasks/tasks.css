@@ -154,7 +154,7 @@
 .tasks-detail__placeholder {
   aspect-ratio: 16 / 9;
   background: #0f0f11;
-  border-radius: 14px;
+  border-radius: var(--lazu-radius-surface);
   display: block;
   object-fit: contain;
   width: 100%;
@@ -419,7 +419,7 @@
 .tasks-start {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
-  border-radius: 20px;
+  border-radius: var(--lazu-radius-surface);
   display: flex;
   min-height: 371px;
   overflow: hidden;
@@ -435,7 +435,7 @@
 
 .tasks-start__ghosts {
   border: 1px dashed color-mix(in srgb, var(--lazu-ink) 16%, transparent);
-  border-radius: 14px;
+  border-radius: var(--lazu-radius-surface);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -564,7 +564,7 @@
 /* The code window keeps its dark face in both themes. */
 .tasks-start__window {
   background: #18181b;
-  border-radius: 14px;
+  border-radius: var(--lazu-radius-surface);
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test';
 import { setupMockedApp } from './helpers/mock-app';
 
 const RELEASE_VERSION = 'v0.7.2';
-// Ad-hoc deployments can still report a SHA, so the plate keeps an honest
-// short-hash fallback instead of inventing a semantic release number.
+// Ad-hoc deployments can still report a SHA, so the changelog row keeps an
+// honest short-hash fallback instead of inventing a semantic release number.
 const BUILD_SHA = 'ea8fcffa2b604266eec4962b7d84c0902c826f18';
 const SHORT_SHA = 'ea8fcff';
 const ANNOUNCEMENT_COPY = {
@@ -68,7 +68,7 @@ const ANNOUNCEMENTS = [
 ];
 
 /* Announcement routes with server-like memory: dismissing empties the unseen
-   feed, which is what lets the test prove the plate's dot actually clears. */
+   feed, which is what lets the test prove the avatar's dot actually clears. */
 const announcementRoutes = () => {
   let dismissed = false;
   return async (url) => {
@@ -97,6 +97,22 @@ const announcementRoutes = () => {
   };
 };
 
+const UPDATES = /最新动态|最新動態|What’s new|最新情報/;
+
+/* The account menu holds 最新动态 on a desktop; the account sheet on a phone. */
+const openWhatsNew = async (page) => {
+  await page.locator('.console-topbar__avatar').click();
+  await page.getByRole('menuitem', { name: UPDATES }).click();
+};
+
+const openWhatsNewOnPhone = async (page) => {
+  await page.locator('.mobile-console-account').click();
+  await page.locator('.shell-sheet__row', { hasText: UPDATES }).click();
+};
+
+const unreadDot = (page) =>
+  page.locator('.console-topbar__avatar .shell-avatar__dot');
+
 const gotoConsole = async (page) => {
   await page.goto('/console', { waitUntil: 'domcontentloaded' });
   await page
@@ -104,8 +120,8 @@ const gotoConsole = async (page) => {
     .catch(() => {});
 };
 
-test.describe('What’s New version plate', () => {
-  test('sidebar plate opens the announcement panel and clears unread', async ({
+test.describe('What’s New panel', () => {
+  test('the account menu opens the announcement panel and clears unread', async ({
     page,
   }) => {
     const app = await setupMockedApp(page, {
@@ -114,13 +130,8 @@ test.describe('What’s New version plate', () => {
     });
     await gotoConsole(page);
 
-    // Formal releases show the semantic version published by the deploy.
-    const plate = page.locator('.sidebar-v2__brand-row .version-plate');
-    await expect(plate).toBeVisible();
-    await expect(plate).toHaveText(RELEASE_VERSION);
-    await expect(plate).toHaveClass(/has-unread/);
-
-    await plate.click();
+    await expect(unreadDot(page)).toBeVisible();
+    await openWhatsNew(page);
 
     const panel = page.locator('.whats-new-panel');
     await expect(panel).toBeVisible();
@@ -130,7 +141,7 @@ test.describe('What’s New version plate', () => {
     await expect(panel.locator('.lazu-modal-close')).toHaveAccessibleName(
       '关闭',
     );
-    // Header meta restates the build so the panel and its entry agree.
+    // Formal releases show the semantic version published by the deploy.
     await expect(panel.locator('.whats-new-panel__meta')).toContainText(
       RELEASE_VERSION,
     );
@@ -163,11 +174,11 @@ test.describe('What’s New version plate', () => {
     await expect(cards.nth(3).locator('time')).toHaveText('2026-09-30');
     await expect(panel.locator('.announcement-card__unread')).toHaveCount(2);
 
-    // Marking read is the completion action: it closes the panel and the plate
-    // drops its dot.
+    // Marking read is the completion action: it closes the panel and the
+    // avatar drops its dot.
     await panel.locator('.whats-new-panel__mark-read').click();
     await expect(panel).toBeHidden();
-    await expect(plate).toHaveClass(/is-read/);
+    await expect(unreadDot(page)).toHaveCount(0);
 
     await app.expectNoUnexpectedErrors();
   });
@@ -181,19 +192,18 @@ test.describe('What’s New version plate', () => {
     });
     await gotoConsole(page);
 
-    const plate = page.locator('.sidebar-v2__brand-row .version-plate');
-    await plate.click();
+    await openWhatsNew(page);
     await expect(page.locator('.whats-new-panel')).toBeVisible();
 
     await page.keyboard.press('Escape');
     await expect(page.locator('.whats-new-panel')).toBeHidden();
     // Glancing is not reading — the unread state has to survive a dismiss.
-    await expect(plate).toHaveClass(/has-unread/);
+    await expect(unreadDot(page)).toBeVisible();
 
     await app.expectNoUnexpectedErrors();
   });
 
-  test('mobile topbar carries the plate as a bell beside the page name', async ({
+  test('a phone opens the panel from the account sheet as a bottom sheet', async ({
     page,
   }) => {
     await page.setViewportSize({ height: 780, width: 390 });
@@ -203,14 +213,7 @@ test.describe('What’s New version plate', () => {
     });
     await gotoConsole(page);
 
-    // A bell: the version number is not drawn next to the page name on a
-    // phone (it pushed the name into an ellipsis) but stays in the label.
-    const plate = page.locator('.mobile-console-actions .version-plate');
-    await expect(plate).toBeVisible();
-    await expect(plate).not.toContainText(SHORT_SHA);
-    await expect(plate).toHaveAttribute('aria-label', new RegExp(SHORT_SHA));
-
-    await plate.click();
+    await openWhatsNewOnPhone(page);
     const panel = page.locator('.whats-new-panel');
     await expect(panel).toBeVisible();
     // Bottom sheet: the panel sits on the viewport floor, not beside a sidebar
@@ -230,7 +233,7 @@ test.describe('What’s New version plate', () => {
     await app.expectNoUnexpectedErrors();
   });
 
-  test('plate stays hidden when the gateway reports no build', async ({
+  test('help drops the changelog row when the gateway reports no build', async ({
     page,
   }) => {
     const app = await setupMockedApp(page, {
@@ -238,12 +241,14 @@ test.describe('What’s New version plate', () => {
       status: { version: '' },
     });
     await gotoConsole(page);
-
-    await expect(page.locator('.version-plate')).toHaveCount(0);
+    await page.locator('.console-topbar__avatar').click();
+    await page.getByRole('menuitem', { name: '帮助与支持' }).click();
+    await expect(page.locator('.help-sheet')).toBeVisible();
+    await expect(page.locator('.help-sheet__version')).toHaveCount(0);
     await app.expectNoUnexpectedErrors();
   });
 
-  test('plate falls back to a short SHA for an ad-hoc deployment', async ({
+  test('the changelog row falls back to a short SHA for an ad-hoc deployment', async ({
     page,
   }) => {
     const app = await setupMockedApp(page, {
@@ -251,14 +256,13 @@ test.describe('What’s New version plate', () => {
       status: { version: BUILD_SHA },
     });
     await gotoConsole(page);
-
-    await expect(
-      page.locator('.sidebar-v2__brand-row .version-plate'),
-    ).toHaveText(SHORT_SHA);
+    await page.locator('.console-topbar__avatar').click();
+    await page.getByRole('menuitem', { name: '帮助与支持' }).click();
+    await expect(page.locator('.help-sheet__version')).toHaveText(SHORT_SHA);
     await app.expectNoUnexpectedErrors();
   });
 
-  test('critical announcements open the update panel once without a plate click', async ({
+  test('critical announcements open the update panel once on their own', async ({
     page,
   }) => {
     const critical = {
@@ -346,7 +350,7 @@ test.describe('What’s New version plate', () => {
         localStorage.setItem('i18nextLng', locale);
       }, expectation.locale);
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.locator('.sidebar-v2__brand-row .version-plate').click();
+      await openWhatsNew(page);
       const panel = page.locator('.whats-new-panel');
       await expect(panel.locator('.whats-new-panel__title')).toContainText(
         expectation.panelTitle,
@@ -398,7 +402,7 @@ test.describe('What’s New version plate', () => {
       status: { version: RELEASE_VERSION },
     });
     await gotoConsole(page);
-    await page.locator('.sidebar-v2__brand-row .version-plate').click();
+    await openWhatsNew(page);
     const action = page.locator('.whats-new-panel__mark-read');
     await expect(action).toBeEnabled();
     await action.click();
@@ -420,7 +424,7 @@ test('review pages preserve the original mobile announcement sheet geometry', as
   const measurements = [];
   for (const route of ['/console/models', '/console/model-ops']) {
     await page.goto(route);
-    await page.locator('.mobile-console-actions .version-plate').click();
+    await openWhatsNewOnPhone(page);
     const panel = page.locator('.whats-new-panel');
     await expect(panel).toBeVisible();
     measurements.push(
