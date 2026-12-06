@@ -431,8 +431,12 @@
         "text": "全站正文，一个文件读完"
       },
       {
+        "path": "/models.json",
+        "text": "所有模型、美元价格与能力（JSON）"
+      },
+      {
         "path": "/api/pricing",
-        "text": "所有模型的实时价格与能力（JSON）"
+        "text": "同一份价格的旧格式，为已有集成保留"
       },
       {
         "path": "/docs",

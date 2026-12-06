@@ -33,7 +33,7 @@ const ns = 'page.console.channelHealth';
 /** The console's one window: a week, drawn status-page style. */
 const HEALTH_WINDOW = '7d' as const;
 
-type LaneFilter = 'all' | 'stable' | 'eco';
+type LaneFilter = 'all' | 'stable' | 'agent';
 /** One route of a source as the weight call names it, with the weight it
  *  held before, so lowering it can be taken back. */
 type LaneRoute = { lane: 'cheap' | 'direct'; model: string; weight: number };
@@ -292,8 +292,8 @@ export function ChannelHealthPage() {
 
   const laneLabel = useCallback(
     (lane: string) =>
-      lane === 'eco'
-        ? t(`${ns}.lane.eco`, { defaultValue: 'Agent' })
+      lane === 'agent'
+        ? t(`${ns}.lane.agent`, { defaultValue: 'Agent' })
         : t(`${ns}.lane.stable`, { defaultValue: '稳定' }),
     [t],
   );
@@ -504,7 +504,7 @@ export function ChannelHealthPage() {
 
   const runFloor = async (provider: ChannelHealthProvider) => {
     const routes: LaneRoute[] = liveLanes(provider).map((lane) => ({
-      lane: lane.lane === 'eco' ? 'cheap' : 'direct',
+      lane: lane.lane === 'agent' ? 'cheap' : 'direct',
       model: lane.model_name,
       weight: lane.weight,
     }));
@@ -603,7 +603,7 @@ export function ChannelHealthPage() {
         unwrap<unknown>(
           await API.post(`/api/channel/${provider.channel_id}/probe`, {
             model_name: lane.model_name,
-            lane: lane.lane === 'eco' ? 'cheap' : 'direct',
+            lane: lane.lane === 'agent' ? 'cheap' : 'direct',
           }),
         );
         notify.success(
@@ -752,8 +752,8 @@ export function ChannelHealthPage() {
               label: t(`${ns}.filter.stable`, { defaultValue: '仅稳定' }),
             },
             {
-              value: 'eco',
-              label: t(`${ns}.filter.eco`, { defaultValue: '仅 Agent 专线' }),
+              value: 'agent',
+              label: t(`${ns}.filter.agent`, { defaultValue: '仅 Agent 专线' }),
             },
           ]}
         />

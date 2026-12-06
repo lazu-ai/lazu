@@ -15,5 +15,6 @@ Lazu 是一個相容 OpenAI 的 AI 閘道：一把 Key 呼叫各家主流模型�
 
 - `/llms.txt` — 全站索引：頁面、文件、模型
 - `/llms-full.txt` — 全站內文，一個檔案讀完
-- `/api/pricing` — 所有模型的即時價格與能力（JSON）
+- `/models.json` — 所有模型、美元價格與能力（JSON）
+- `/api/pricing` — 同一份價格的舊格式，為既有整合保留
 - `/docs` — 接入文件，每頁都有 .md 版本

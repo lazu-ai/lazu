@@ -40,6 +40,7 @@ func CORS() gin.HandlerFunc {
 			"Deprecation",
 			"Link",
 			"Retry-After",
+			"Sunset",
 			"X-Lazu-Cost-Usd",
 			"X-Lazu-Error",
 			EffortAppliedHeader,

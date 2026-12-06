@@ -1,5 +1,6 @@
+import { publicLane } from '../../lib/lane';
 import type { ImagePricing } from '../../lib/image-pricing';
-export type LaneKey = 'eco' | 'stable';
+export type LaneKey = 'agent' | 'stable';
 export type PeakCalendar = { years: number[]; holidays: string[] };
 
 export type LaneHealthBucket = {
@@ -29,6 +30,8 @@ export type Lane = {
   };
   input_per_million?: number;
   key: LaneKey;
+  /** The lane's public name; absent from older APIs. */
+  lane?: string;
   output_per_million?: number;
   peak_calendar?: PeakCalendar | null;
   peak_hours_utc?: string | null;
@@ -159,7 +162,7 @@ export const laneFromChannelGroup = (group?: string): LaneKey =>
   String(group || '')
     .trim()
     .toLowerCase() === 'cheap'
-    ? 'eco'
+    ? 'agent'
     : 'stable';
 
 export const readCatalogItems = (payload: unknown): CatalogModel[] => {
@@ -441,9 +444,12 @@ export const resolveLanes = (model: CatalogModel): Lane[] => {
   if (model.lanes?.length) {
     return model.lanes.map((lane) => ({
       ...lane,
+      // The catalog's `key` still says "eco" for the agent lane; `lane` has
+      // the public name. Older APIs send only `key`.
+      key: publicLane(lane.lane ?? lane.key),
       your_price:
         lane.your_price ??
-        model.your_prices_by_group?.[lane.key === 'eco' ? 'cheap' : 'direct'],
+        model.your_prices_by_group?.[lane.key === 'agent' ? 'cheap' : 'direct'],
     }));
   }
   const list = listPriceOf(model.pricing);

@@ -319,7 +319,7 @@ func recordSessionBatchTx(tx *gorm.DB, logs []Log) error {
 					return err
 				}
 			case sessionLaneEco:
-				if err := addTelemetryCounters(telemetryDelta{&item.EcoRequests, 1}); err != nil {
+				if err := addTelemetryCounters(telemetryDelta{&item.AgentRequests, 1}); err != nil {
 					return err
 				}
 			case sessionLaneFallback:

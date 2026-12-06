@@ -442,7 +442,7 @@ func SearchModelsWithFilters(keyword string, vendor string, status string, tier 
 				OR model_ops_prices.second_usd IS NOT NULL)
 	)`
 	directPriceExists := strings.Replace(priceExists, "AND model_ops_prices.active = ?", "AND model_ops_prices.channel_group = 'direct' AND model_ops_prices.active = ?", 1)
-	cheapPriceExists := strings.Replace(priceExists, "AND model_ops_prices.active = ?", "AND model_ops_prices.channel_group = 'cheap' AND model_ops_prices.active = ?", 1)
+	agentPriceExists := strings.Replace(priceExists, "AND model_ops_prices.active = ?", "AND model_ops_prices.channel_group = 'cheap' AND model_ops_prices.active = ?", 1)
 	switch strings.TrimSpace(tier) {
 	case "unpriced":
 		db = db.Where("NOT "+priceExists, true)
@@ -450,7 +450,7 @@ func SearchModelsWithFilters(keyword string, vendor string, status string, tier 
 		db = db.Where("NOT "+directPriceExists, true)
 	case "cheapMissingSource":
 		abilityGroup := "model_ops_abilities." + abilityGroupCol()
-		db = db.Where(cheapPriceExists, true).
+		db = db.Where(agentPriceExists, true).
 			Where(`NOT EXISTS (
 				SELECT 1 FROM abilities model_ops_abilities
 				WHERE model_ops_abilities.model = models.model_name

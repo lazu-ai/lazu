@@ -155,7 +155,7 @@ func appendCatalogVendorRoutedModels(modelNames []string, modelLanes model.Token
 	vendorGroups = vendorGroups.Normalize()
 	modelLanes = modelLanes.Normalize()
 
-	routesCheap := func(modelName string) bool {
+	routesAgent := func(modelName string) bool {
 		_, desired, _ := model.LaneCandidatesForModel(modelName, modelLanes, vendorGroups)
 		return desired == model.ChannelLaneAgent
 	}
@@ -165,7 +165,7 @@ func appendCatalogVendorRoutedModels(modelNames []string, modelLanes model.Token
 	cheapModels := stringSet(model.GetGroupEnabledModels(model.ChannelLaneAgent))
 	filtered := make([]string, 0, len(modelNames))
 	for _, modelName := range modelNames {
-		if routesCheap(modelName) {
+		if routesAgent(modelName) {
 			if _, priced := model.GetActiveModelSellPrice(modelName, model.ChannelLaneAgent); !priced || !cheapModels[modelName] || !model.IsValidChannelLane(model.ChannelLaneAgent) {
 				continue
 			}
@@ -189,10 +189,10 @@ func appendCatalogVendorRoutedModels(modelNames []string, modelLanes model.Token
 		if _, ok := seen[modelName]; ok {
 			continue
 		}
-		if !routesCheap(modelName) {
+		if !routesAgent(modelName) {
 			continue
 		}
-		if _, hasCheapPrice := model.GetActiveModelSellPrice(modelName, model.ChannelLaneAgent); !hasCheapPrice {
+		if _, hasAgentPrice := model.GetActiveModelSellPrice(modelName, model.ChannelLaneAgent); !hasAgentPrice {
 			continue
 		}
 		seen[modelName] = struct{}{}
@@ -1278,6 +1278,7 @@ func buildCatalogLanes(
 		}
 		catalogLane := dto.ModelCatalogLane{
 			Key:              catalogLaneKey(group),
+			Lane:             model.PublicLaneName(group),
 			Available:        available,
 			Pricing:          listPrice,
 			InputPerMillion:  listPrice.InputPerMillion,

@@ -1,6 +1,6 @@
 ---
 title: "モデル一覧 API：GET /v1/models"
-description: OpenAI-compatible /v1/models と、より詳しい /api/models/catalog を使うべき場面。
+description: OpenAI 互換のモデル探索（カタログ形式）と、/models.json や /api/models/catalog を使うべき場面。
 ---
 
 import {
@@ -18,59 +18,73 @@ import {
   method="GET"
   path="/v1/models"
   title="モデル一覧"
-  description="現在の API Key で利用できるモデルを flat OpenAI-compatible shape で返します。routing、pricing、modality、usage metadata には /api/models/catalog を使ってください。"
+  description="OpenAI 互換のモデル探索。カタログ形式を返します。各レコードは id、object、owned_by に加えて価格、レーン、コンテキスト、機能を持ちます。"
   aside={
     <EndpointRail
       endpoint="models"
       extra={
         <MiniCard title="使う場面">
-          SDK が <code>client.models.list()</code> を呼び、OpenAI list shape を期待する場合。
+          SDK が <code>client.models.list()</code> を呼ぶとき、またはツールが base URL からモデルを探索するとき。
         </MiniCard>
       }
     />
   }
 >
 
-## どちらの endpoint を使うべきか
+## どのモデルエンドポイントを使うべきか
 
 <EndpointGrid>
   <EndpointTile title="/v1/models">
-    既存 SDK や tools 向けの OpenAI-compatible model list。
+    SDK とツール向けの OpenAI 互換探索。価格は定価で、キー付きでは <code>your_price</code> がそのキーの価格です。
+  </EndpointTile>
+  <EndpointTile title="/models.json">
+    キー不要の同じ公開カタログで、1 分間キャッシュされます。クローラー、比較サイト、エージェント向け。
   </EndpointTile>
   <EndpointTile title="/api/models/catalog">
-    agents、routing、pricing、modalities、endpoint support、parameters、
-    usage/cache metadata のための rich catalog。
+    API キー 1 本のカタログ：そのキーで呼べるモデルだけを返し、<code>pricing</code> はそのキーの実際の価格、エンドポイントもキーに合わせます。
   </EndpointTile>
 </EndpointGrid>
 
-## Response fields
+## レスポンスフィールド
 
 <FieldList>
   <Field name="object" type="string">
     常に <code>list</code>。
   </Field>
   <Field name="data" type="object[]">
-    現在の API Key でアクセスできる model records。
+    モデルレコード。
   </Field>
   <Field name="data[].id" type="string">
-    Model ID。
-  </Field>
-  <Field name="data[].object" type="string">
-    通常 <code>model</code>。
+    モデル ID。
   </Field>
   <Field name="data[].owned_by" type="string">
-    provider または owner label。
+    提供元のラベル。
+  </Field>
+  <Field name="data[].accessible" type="boolean">
+    キー付きのとき：このキーで呼べるかどうか。
+  </Field>
+  <Field name="data[].pricing" type="object">
+    定価。単位は 100 万トークンあたりの米ドル（または 1 回・1 秒あたり）。
+  </Field>
+  <Field name="data[].your_price" type="object">
+    キー付きのとき：このキーの価格が定価と異なる場合に返ります。
+  </Field>
+  <Field name="data[].lanes[]" type="object[]">
+    モデルが販売されているレーン。<code>lane</code> は <code>stable</code> か <code>agent</code>、<code>key</code> は旧名（<code>stable</code> または <code>eco</code>）です。
+  </Field>
+  <Field name="data[].lanes[].health" type="object">
+    <code>?include=health</code> のときだけ返ります。
   </Field>
 </FieldList>
 
-## Filtering behavior
+## どのモデルが並ぶか
 
-モデルが表示される条件：
+1. キーなし：公開中のすべてのモデルを定価で。
+2. キー付き：公開中のすべてのモデル。<code>accessible</code> がこのキーで呼べるものを示します。
+3. Anthropic クライアント（<code>x-api-key</code> と <code>anthropic-version</code>）には Anthropic の一覧形式で、このキーで呼べるモデルだけを返します。
 
-1. 少なくとも 1 つの usable Lazu channel で enabled。
-2. 現在の API Key がアクセス可能。
-3. token model restrictions により除外されていない。
+予定している変更：2027-03-06 から、キー付きのリクエストはそのキーで呼べるモデルだけを返します（Anthropic 形式と同じ）。公開モデルの全一覧は <code>/models.json</code> を読んでください。
 
-agent が適切に選ぶ必要がある場合は、先に [モデルカタログ](/ja/models/catalog) を読んでください。
+エージェントが適切に選ぶ必要がある場合は、まず [モデルカタログ](/ja/models/catalog) を読んでください。
 
 </EndpointPage>

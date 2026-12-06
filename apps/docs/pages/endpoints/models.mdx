@@ -1,6 +1,6 @@
 ---
 title: "Models list API: GET /v1/models"
-description: OpenAI-compatible /v1/models plus guidance on when to use the richer /api/models/catalog.
+description: OpenAI-compatible model discovery in the catalog shape, plus when to use /models.json or /api/models/catalog instead.
 ---
 
 import {
@@ -18,31 +18,30 @@ import {
   method="GET"
   path="/v1/models"
   title="Models list"
-  description="List models available to the current API key in the flat OpenAI-compatible shape. For routing, pricing, modality and usage metadata, use /api/models/catalog instead."
+  description="OpenAI-compatible model discovery. It returns the catalog shape: each record has id, object and owned_by plus prices, lanes, context and capabilities."
   aside={
     <EndpointRail
       endpoint="models"
       extra={
-
-<MiniCard title="Use this when">
-Your SDK calls <code>client.models.list()</code> and expects the
-OpenAI list shape.
-</MiniCard>
-}
-/>
-}
-
+        <MiniCard title="Use this when">
+          Your SDK calls <code>client.models.list()</code>, or a tool discovers models from the base URL.
+        </MiniCard>
+      }
+    />
+  }
 >
 
 ## Which model endpoint should I use?
 
 <EndpointGrid>
   <EndpointTile title="/v1/models">
-    OpenAI-compatible model list for existing SDKs and tools.
+    OpenAI-compatible discovery for SDKs and tools. Prices are list prices; with a key, <code>your_price</code> is that key's price.
+  </EndpointTile>
+  <EndpointTile title="/models.json">
+    The same public catalog without a key, cached for a minute. For crawlers, comparison sites and agents.
   </EndpointTile>
   <EndpointTile title="/api/models/catalog">
-    Rich token-scoped catalog for agents, routing, pricing, modalities, endpoint
-    support, parameters and usage/cache metadata.
+    The catalog for one API key: only models the key can call, <code>pricing</code> is the key's own price, endpoints are fitted to the key.
   </EndpointTile>
 </EndpointGrid>
 
@@ -53,26 +52,38 @@ OpenAI list shape.
     Always <code>list</code>.
   </Field>
   <Field name="data" type="object[]">
-    Accessible model records for the current API key.
+    Model records.
   </Field>
   <Field name="data[].id" type="string">
     Model ID.
   </Field>
-  <Field name="data[].object" type="string">
-    Usually <code>model</code>.
-  </Field>
   <Field name="data[].owned_by" type="string">
     Provider or owner label.
   </Field>
+  <Field name="data[].accessible" type="boolean">
+    Sent with a key: whether this key may call the model.
+  </Field>
+  <Field name="data[].pricing" type="object">
+    List price, USD per million tokens (or per call / per second).
+  </Field>
+  <Field name="data[].your_price" type="object">
+    Sent with a key: the price this key pays, when it differs.
+  </Field>
+  <Field name="data[].lanes[]" type="object[]">
+    Lanes the model is sold on. <code>lane</code> is <code>stable</code> or <code>agent</code>; <code>key</code> is the older name (<code>stable</code> or <code>eco</code>).
+  </Field>
+  <Field name="data[].lanes[].health" type="object">
+    Only with <code>?include=health</code>.
+  </Field>
 </FieldList>
 
-## Filtering behavior
+## What it lists
 
-A model appears here only when:
+1. Without a key: every published model, at list price.
+2. With a key: every published model; <code>accessible</code> marks the ones this key may call.
+3. Anthropic clients (<code>x-api-key</code> with <code>anthropic-version</code>) get the Anthropic list shape, with only the models the key can call.
 
-1. It is enabled on at least one usable Lazu channel.
-2. The current API key is allowed to access it.
-3. The token's model restrictions do not exclude it.
+Scheduled change: from 2027-03-06, a request with a key lists only the models that key can call, as the Anthropic shape already does. Read <code>/models.json</code> for the full public list.
 
 If an agent needs to choose well, read [Model catalog](/models/catalog) first.
 

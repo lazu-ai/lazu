@@ -163,3 +163,29 @@ func TestAgentLaneTakesCurrentNameFromOldDefaults(t *testing.T) {
 		t.Fatalf("operator name lost: %+v", lane)
 	}
 }
+
+func TestNormalizeLaneSlugAcceptsPublicNames(t *testing.T) {
+	cases := map[string]string{"stable": LaneSlugDirect, " Agent ": LaneSlugAgent, "eco": LaneSlugAgent, "cheap": LaneSlugAgent, "direct": LaneSlugDirect, "custom-lane": "custom-lane"}
+	for in, want := range cases {
+		if got := NormalizeLaneSlug(in); got != want {
+			t.Fatalf("NormalizeLaneSlug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPublicLaneName(t *testing.T) {
+	cases := map[string]string{"direct": "stable", "": "stable", "cheap": "agent", "eco": "agent", "agent": "agent", "custom-lane": "custom-lane"}
+	for in, want := range cases {
+		if got := PublicLaneName(in); got != want {
+			t.Fatalf("PublicLaneName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestCustomLaneCannotTakeAPublicName(t *testing.T) {
+	for _, slug := range []string{"stable", "agent", "eco"} {
+		if _, err := sanitizeChannelLanes([]ChannelLane{{Slug: LaneSlugDirect, Enabled: true}, {Slug: LaneSlugAgent, Enabled: true}, {Slug: slug, Name: "x", Enabled: true}}); err == nil {
+			t.Fatalf("custom lane %q was accepted", slug)
+		}
+	}
+}

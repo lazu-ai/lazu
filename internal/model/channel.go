@@ -29,6 +29,12 @@ func NormalizeChannelLane(group string) string {
 	return setting.NormalizeLaneSlug(group)
 }
 
+// PublicLaneName is the lane's public name: "stable" or "agent" for the
+// builtin lanes, the slug for a custom lane.
+func PublicLaneName(group string) string {
+	return setting.PublicLaneName(group)
+}
+
 // IsValidChannelLane reports whether new traffic may use the lane. A lane that
 // was stopped is still *known* (its prices and discounts resolve) but is no
 // longer routable, so callers on the request path fall back to 稳定.

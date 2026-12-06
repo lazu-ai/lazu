@@ -5,6 +5,15 @@ description: "Lazu API、模型目錄和文件的更新記錄，依時間倒序�
 
 # 更新日誌
 
+## 2026-12-06 — 通道命名、模型列表與預定變更
+
+- 兩條通道統一命名為 `stable`（穩定線）與 `agent`（Agent 專線）：API Key 的通道設定（`group`、`vendor_groups`、`model_lanes`）、價格方案與渠道設定都接受這兩個名稱。舊名繼續有效、含義不變：`direct` 即 stable，`cheap` 與 `eco` 即 agent。自訂通道不能再使用這些名稱。
+- 模型目錄（`/v1/models`、`/models.json`、`/api/models/catalog`、`/api/user/models/catalog`）新增 `lanes[].lane`，提供通道的公開名稱。`lanes[].key` 在 2027-03-06 前維持 `stable` / `eco`，之後與 `lane` 相同。
+- 預定於 2027-03-06：回傳通道的欄位（API Key 的 `group`、`vendor_groups`，以及 `lanes[].key`）從 `direct` / `cheap` / `eco` 改為 `stable` / `agent`；帶 API Key 呼叫 `/v1/models` 時只列出這把 Key 能呼叫的模型，與 Anthropic 格式一致。完整公開列表請讀 `/models.json`。
+- 已棄用，2027-03-06 及之後移除：`GET /api/v1/models/info`（改用 `/models.json`）與 `GET /api/user/models`（改用 `/api/user/models/catalog`）。在此之前兩者照常回應，並帶 `Deprecation` 與 `Sunset` 回應標頭。
+- `/api/pricing` 為既有整合保持不變；新整合請讀 `/models.json`。
+- `/v1/models` 文件已改為描述它實際回傳的目錄格式。
+
 ## 2026-11-24 — 多實例下的信箱驗證
 
 - 信箱登入與註冊驗證碼、換綁信箱時的兩組驗證碼，以及密碼重設連結，現在共用同一套驗證儲存。每組驗證碼或連結 10 分鐘內有效，只能使用一次。

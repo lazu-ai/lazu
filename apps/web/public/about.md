@@ -15,5 +15,6 @@ Lazu is an OpenAI-compatible AI gateway: one key for the major models, a quota f
 
 - `/llms.txt` — Site index: pages, docs and models
 - `/llms-full.txt` — The whole site in one file
-- `/api/pricing` — Live prices and capabilities of every model (JSON)
+- `/models.json` — Live models, prices in USD and capabilities (JSON)
+- `/api/pricing` — The same prices in the older pricing format, kept for existing integrations
 - `/docs` — Integration docs; every page has a .md version

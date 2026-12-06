@@ -5,6 +5,15 @@ description: "Lazu API、モデルカタログ、ドキュメントの変更を�
 
 # 更新履歴
 
+## 2026-12-06 — レーン名、モデル一覧、予定している変更
+
+- 2 つのレーンの名前を `stable` と `agent` に統一しました。API キーのレーン設定（`group`、`vendor_groups`、`model_lanes`）、価格プラン、チャネル設定のいずれもこの名前を受け付けます。旧名も同じレーンとして引き続き有効です（`direct` は stable、`cheap` と `eco` は agent）。カスタムレーンにはこれらの名前を使えなくなりました。
+- モデルカタログ（`/v1/models`、`/models.json`、`/api/models/catalog`、`/api/user/models/catalog`）に公開名を示す `lanes[].lane` を追加しました。`lanes[].key` は 2027-03-06 まで `stable` / `eco` のままで、その後は `lane` と同じ値になります。
+- 2027-03-06 に予定している変更：レーンを返すフィールド（API キーの `group`、`vendor_groups`、`lanes[].key`）は `direct` / `cheap` / `eco` から `stable` / `agent` に変わります。API キー付きの `/v1/models` は、Anthropic 形式と同じく、そのキーで呼べるモデルだけを返します。公開モデルの全一覧は `/models.json` を読んでください。
+- 非推奨（2027-03-06 以降に削除）：`GET /api/v1/models/info`（`/models.json` へ）と `GET /api/user/models`（`/api/user/models/catalog` へ）。それまでは従来どおり応答し、`Deprecation` と `Sunset` ヘッダーを付けます。
+- `/api/pricing` は既存の連携のためにそのまま残します。新しい連携は `/models.json` を読んでください。
+- `/v1/models` のドキュメントを、実際に返すカタログ形式に合わせて更新しました。
+
 ## 2026-11-24 — 複数 API レプリカでのメール認証
 
 - メールによるログインと登録の認証コード、メールアドレス変更時の 2 つの確認コード、パスワード再設定リンクが、同じ認証ストアを使うようになりました。いずれも有効期限は 10 分で、1 回だけ使用できます。

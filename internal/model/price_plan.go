@@ -290,6 +290,11 @@ func normalizePricePlan(plan *PricePlan, rules []PricePlanRule) ([]PricePlanRule
 	if plan.Name == "" {
 		return nil, errors.New("plan name is required")
 	}
+	// The public lane names ("stable", "agent") are accepted and stored as
+	// the lane slugs.
+	if lanes := strings.ToLower(strings.TrimSpace(plan.Lanes)); lanes != "" && lanes != PricePlanLanesAll {
+		plan.Lanes = NormalizeChannelLane(lanes)
+	}
 	switch plan.Lanes {
 	case PricePlanLanesDirect, PricePlanLanesAgent, PricePlanLanesAll:
 	case "":

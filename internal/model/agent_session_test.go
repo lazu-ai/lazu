@@ -259,7 +259,7 @@ func TestAgentSessionOfficialLanesAndStatus(t *testing.T) {
 	if summary.FailedSessions != 0 || summary.AmountMicrousd != 1_000 || summary.OfficialMicrousd != 1_000 {
 		t.Fatalf("summary: %+v", summary)
 	}
-	if len(s.Models) != 1 || s.Models[0].EcoRequests != 1 || s.Models[0].FallbackRequests != 1 || s.Models[0].StableRequests != 0 {
+	if len(s.Models) != 1 || s.Models[0].AgentRequests != 1 || s.Models[0].FallbackRequests != 1 || s.Models[0].StableRequests != 0 {
 		t.Fatalf("lanes: %+v", s.Models)
 	}
 	if _, failedTotal, _, _ := ListAgentSessions(AgentSessionQuery{UserID: 7, Num: 20, OnlyFailed: true}); failedTotal != 0 {
@@ -309,7 +309,7 @@ func TestAgentSessionOfficialLanesAndStatus(t *testing.T) {
 	if err := db.Where("session_pk = ?", s.ID).First(&model).Error; err != nil {
 		t.Fatalf("reload model: %v", err)
 	}
-	if model.EcoRequests != 1 || model.FallbackRequests != 1 || model.OfficialMicrousd != 1_000 {
+	if model.AgentRequests != 1 || model.FallbackRequests != 1 || model.OfficialMicrousd != 1_000 {
 		t.Fatalf("backfill model: %+v", model)
 	}
 }

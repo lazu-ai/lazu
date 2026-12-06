@@ -5,6 +5,15 @@ description: "What changed in the Lazu API, the model catalog and these docs, ne
 
 # Changelog
 
+## 2026-12-06 — Lane names, model lists and scheduled changes
+
+- The two lanes are named `stable` and `agent` everywhere you write one: API key lane settings (`group`, `vendor_groups`, `model_lanes`), price plans and channel settings accept them. The older names keep working and mean the same lanes: `direct` is stable, `cheap` and `eco` are agent. A custom lane can no longer use these names.
+- The model catalog (`/v1/models`, `/models.json`, `/api/models/catalog`, `/api/user/models/catalog`) adds `lanes[].lane` with the public name. `lanes[].key` keeps `stable` / `eco` until 2027-03-06 and then sends the same value as `lane`.
+- Scheduled for 2027-03-06: responses that return a lane (`group` and `vendor_groups` on API keys, `lanes[].key`) switch from `direct` / `cheap` / `eco` to `stable` / `agent`; `/v1/models` with an API key lists only the models that key can call, as the Anthropic format already does. Read `/models.json` for the full public list.
+- Deprecated, removal on or after 2027-03-06: `GET /api/v1/models/info` (use `/models.json`) and `GET /api/user/models` (use `/api/user/models/catalog`). Both answer with `Deprecation` and `Sunset` headers until then.
+- `/api/pricing` stays as it is for existing integrations; new integrations read `/models.json`.
+- The `/v1/models` docs now describe the catalog shape it returns.
+
 ## 2026-11-24 — Email verification across API replicas
 
 - Email sign-in and sign-up codes, both proofs for an address change, and password reset links now share one verification store. Each expires after ten minutes and works once.

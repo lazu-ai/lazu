@@ -11,7 +11,7 @@ import type { VideoPricing } from '../../lib/video-pricing';
 
 export type BillingMode = 'per_call' | 'per_second' | 'per_token';
 
-export type LaneKey = 'eco' | 'stable';
+export type LaneKey = 'agent' | 'stable';
 
 export type LanePrice = {
   image_pricing?: ImagePricing;
@@ -49,7 +49,7 @@ export type LanePrice = {
 export type PricedModel = {
   cost_input_per_million?: number | null;
   cost_output_per_million?: number | null;
-  eco?: LanePrice;
+  agent?: LanePrice;
   model_name: string;
   stable?: LanePrice;
   tier_thresholds?: string | null;
@@ -154,13 +154,13 @@ export const groupSellPrices = (rows: SellPriceRow[]): PricedModel[] => {
   const byName = new Map<string, PricedModel>();
   const seen = new Set<string>();
   rows.forEach((row) => {
-    const lane = row.channel_group === 'cheap' ? 'eco' : 'stable';
+    const lane = row.channel_group === 'cheap' ? 'agent' : 'stable';
     const laneKey = `${row.model_name}:${lane}`;
     if (seen.has(laneKey)) return;
     seen.add(laneKey);
     const current = byName.get(row.model_name) || {
       model_name: row.model_name,
-      eco: emptyLane(),
+      agent: emptyLane(),
       stable: emptyLane(),
     };
     current[lane] = toLane(row);
@@ -257,7 +257,7 @@ export const lanePayload = (
     ...base,
     ...editedFields(model[lane] || emptyLane(), laneBillingMode(model, lane)),
     model_name: model.model_name,
-    channel_group: lane === 'eco' ? 'cheap' : 'direct',
+    channel_group: lane === 'agent' ? 'cheap' : 'direct',
     active: true,
     source: 'manual',
   };

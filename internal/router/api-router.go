@@ -2,6 +2,7 @@ package router
 
 import (
 	"strconv"
+	"time"
 
 	"github.com/lazu-ai/lazu/internal/controller"
 	filecontroller "github.com/lazu-ai/lazu/internal/controller/files"
@@ -42,7 +43,7 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			credentialRoute.POST("/ephemeral", controller.IssueEphemeralCredential)
 		}
-		apiRouter.GET("/v1/models/info", controller.GetPublicModelList)
+		apiRouter.GET("/v1/models/info", middleware.Deprecated(modelListDeprecatedSince, modelListSunset, "/models.json"), controller.GetPublicModelList)
 		apiRouter.GET("/reset_password", middleware.MailSendRateLimit(), controller.SendPasswordResetEmail)
 		apiRouter.POST("/user/reset/v2", middleware.LoginRateLimit(), controller.ResetPasswordV2)
 		apiRouter.POST("/stripe/webhook", controller.StripeWebhook)
@@ -136,7 +137,7 @@ func SetApiRouter(router *gin.Engine) {
 				selfRoute.GET("/self/username/check", middleware.UsernameCheckRateLimit(), controller.CheckSelfUsername)
 				selfRoute.DELETE("/self/identities/:provider", controller.DeleteSelfIdentity)
 				selfRoute.GET("/self", controller.GetSelf)
-				selfRoute.GET("/models", controller.GetUserModels)
+				selfRoute.GET("/models", middleware.Deprecated(modelListDeprecatedSince, modelListSunset, "/api/user/models/catalog"), controller.GetUserModels)
 				selfRoute.GET("/models/catalog", controller.ListUserModelCatalog)
 				selfRoute.PUT("/self", controller.UpdateSelf)
 				selfRoute.PUT("/self/language", controller.UpdateSelfLanguage)
@@ -459,3 +460,11 @@ func SetApiRouter(router *gin.Engine) {
 		}
 	}
 }
+
+// Two model lists left over from older pages: the public model info list and
+// the session's bare model names. Both answer until the sunset date; the
+// changelog announces it.
+var (
+	modelListDeprecatedSince = time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+	modelListSunset          = time.Date(2027, 3, 6, 0, 0, 0, 0, time.UTC)
+)

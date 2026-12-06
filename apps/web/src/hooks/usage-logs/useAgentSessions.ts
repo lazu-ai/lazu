@@ -10,6 +10,7 @@ import {
 import { createSearchParams } from '../../components/ui/table-tools';
 import { API } from '../../helpers/api';
 import { unwrap } from '../../lib/api-error';
+import { publicLane } from '../../lib/lane';
 import { queryKeys } from '../../lib/query-keys';
 
 export type AgentSessionRange = '24h' | '7d' | '30d' | '90d';
@@ -120,8 +121,8 @@ export type AgentSessionRequest = {
   error?: string;
   failed: boolean;
   kind: string;
-  /** stable / eco / fallback; absent when the request reached no lane. */
-  lane?: 'stable' | 'eco' | 'fallback';
+  /** stable / agent / fallback; absent when the request reached no lane. */
+  lane?: 'stable' | 'agent' | 'fallback';
   model_name: string;
   /** Fair list-price comparison; absent when there is none. */
   official_microusd?: number;
@@ -236,7 +237,15 @@ async function fetchAgentSessionDetail(
     ...data,
     first_message: data.first_message || '',
     models: Array.isArray(data.models) ? data.models : [],
-    requests: Array.isArray(data.requests) ? data.requests : [],
+    requests: Array.isArray(data.requests)
+      ? data.requests.map((request) => ({
+          ...request,
+          lane:
+            !request.lane || request.lane === 'fallback'
+              ? request.lane
+              : publicLane(request.lane),
+        }))
+      : [],
     threads: Array.isArray(data.threads) ? data.threads : [],
   };
 }

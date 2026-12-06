@@ -1269,7 +1269,7 @@ func TestCheapUnavailableClassification(t *testing.T) {
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
 			c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
-			abortUnavailableCheapModel(c, tc.name, tc.missingPrice)
+			abortUnavailableAgentModel(c, tc.name, tc.missingPrice)
 			if w.Code != tc.status {
 				t.Fatalf("got %d: %s", w.Code, w.Body.String())
 			}
@@ -1315,7 +1315,7 @@ func TestCheapUnavailableCachedClassificationDoesNotQueryCore(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(recorder)
 		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
-		abortUnavailableCheapModel(c, tc.name, tc.missingPrice)
+		abortUnavailableAgentModel(c, tc.name, tc.missingPrice)
 		if recorder.Code != tc.status {
 			t.Fatalf("%s: %d %s", tc.name, recorder.Code, recorder.Body.String())
 		}

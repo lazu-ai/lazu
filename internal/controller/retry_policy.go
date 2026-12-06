@@ -232,9 +232,9 @@ func planRelayRetry(c *gin.Context, err *types.LazuError, attempt int, elapsed t
 	// another agent-lane channel may carry a different price, and switching silently
 	// would bill the customer for something they did not choose. Once the switch
 	// budget is spent, the remaining retries stay in place.
-	cheapLane := common.GetContextKeyString(c, constant.ContextKeyUsingGroup) == model.ChannelLaneAgent
+	agentLane := common.GetContextKeyString(c, constant.ContextKeyUsingGroup) == model.ChannelLaneAgent
 	switch {
-	case cheapLane:
+	case agentLane:
 		if types.IsChannelError(err) {
 			// Nothing else may serve this lane, and the channel itself is the
 			// problem, so another send cannot help.

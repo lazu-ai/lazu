@@ -36,7 +36,7 @@ const modelCard = (page, model) =>
 const laneRow = (page, model, lane) =>
   modelCard(page, model)
     .locator(
-      `.chealth-lane[data-lane="${lane === 'Agent' ? 'eco' : 'stable'}"]`,
+      `.chealth-lane[data-lane="${lane === 'Agent' ? 'agent' : 'stable'}"]`,
     )
     .first();
 

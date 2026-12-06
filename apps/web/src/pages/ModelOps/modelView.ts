@@ -130,8 +130,8 @@ export function buildModelViews({
        models use cheap for Keys without an explicit lane choice. */
     let blockReason: string | null = null;
     const hasDirectPrice = laneHasAnyPrice(direct);
-    const hasCheapPrice = laneHasAnyPrice(cheap);
-    if (!hasDirectPrice && !hasCheapPrice) {
+    const hasAgentPrice = laneHasAnyPrice(cheap);
+    if (!hasDirectPrice && !hasAgentPrice) {
       blockReason = t(`${ns}.models.blockedNoPrice`, {
         defaultValue: '没有任何档位售价，上架后请求会按 $0 计费',
       });
