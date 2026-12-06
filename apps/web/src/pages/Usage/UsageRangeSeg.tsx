@@ -42,10 +42,13 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
 export function UsageRangeSeg({
   calendar = true,
   className,
+  compact = false,
 }: {
   /* The phone filter sheet puts the calendar on its own row. */
   calendar?: boolean;
   className?: string;
+  /* The phone page head: 24h / 7 天 / 30 天 only, no calendar. */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const narrow = useIsMobile();
@@ -60,19 +63,21 @@ export function UsageRangeSeg({
       onKeyDown={moveFocus}
       role='toolbar'
     >
-      {USAGE_RANGE_PRESETS.map((preset) => (
-        <button
-          aria-pressed={range.preset === preset}
-          className='logv2-seg__button'
-          data-active={range.preset === preset ? 'true' : undefined}
-          key={preset}
-          onClick={() => setPreset(preset)}
-          type='button'
-        >
-          {usageRangeLabel(preset, t)}
-        </button>
-      ))}
-      {calendar ? (
+      {(compact ? USAGE_RANGE_PRESETS.slice(0, 3) : USAGE_RANGE_PRESETS).map(
+        (preset) => (
+          <button
+            aria-pressed={range.preset === preset}
+            className='logv2-seg__button'
+            data-active={range.preset === preset ? 'true' : undefined}
+            key={preset}
+            onClick={() => setPreset(preset)}
+            type='button'
+          >
+            {compact && preset === '24h' ? '24h' : usageRangeLabel(preset, t)}
+          </button>
+        ),
+      )}
+      {calendar && !compact ? (
         <InteractiveTimePicker
           align='start'
           compact

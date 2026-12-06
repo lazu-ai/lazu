@@ -40,70 +40,12 @@
   gap: 8px;
 }
 
-.logv2-filters__spacer {
-  margin-left: auto;
-}
-
-.logv2-chip-field {
-  align-items: center;
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  border-radius: 999px;
-  display: inline-flex;
-  gap: 6px;
-  max-width: 100%;
-  min-width: 0;
-  padding: 3px 12px;
-}
-
-.logv2-chip-field__label {
-  color: var(--lazu-text-faint);
-  flex: none;
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-
-.logv2-chip-field :is(input, button, select) {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  color: var(--lazu-ink);
-  font-size: 12.5px;
-  height: 24px;
-  min-height: 0;
-  min-width: 0;
-  padding: 0;
-}
-
-.logv2-chip-field input::placeholder {
-  color: var(--lazu-text-faint);
-}
-
-.logv2-chip-field .lazu-date-picker,
-.logv2-chip-field .lazu-select {
-  min-width: 0;
-}
-
-.logv2-chip-field .lazu-date-trigger {
-  justify-content: flex-start;
-  min-width: 0;
-}
-
 .logv2-chip-field--search {
   min-width: 200px;
 }
 
 .logv2-chip-field--search input {
   width: 100%;
-}
-
-.logv2-filters__more {
-  border-top: 1px solid var(--lazu-border);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 10px;
 }
 
 .logv2-card {
@@ -277,24 +219,6 @@
   color: var(--lazu-warning-strong);
 }
 
-.logv2-chip--filter {
-  background: var(--lazu-evidence-soft);
-  color: var(--lazu-evidence);
-  font-size: 11.5px;
-  padding: 3px 6px 3px 11px;
-}
-
-.logv2-chip__close {
-  background: none;
-  border: 0;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  line-height: 1;
-  padding: 0 4px;
-}
-
 /* Segmented control — pill track, the active pane floats on paper.
    Used for 范围 (platform / self) and 明细 / 用户. */
 .logv2-seg {
@@ -336,11 +260,6 @@
   color: var(--lazu-text-muted);
   display: inline-flex;
   gap: 8px;
-}
-
-.logv2-scope__label {
-  font-size: 12px;
-  white-space: nowrap;
 }
 
 /* Identity cell — initials disc + name over #uid. */
@@ -464,21 +383,6 @@
   padding: 16px 18px;
 }
 
-/* Approved filter rhythm: view first, date/control row below, compact summary. */
-.usage-log-page .logv2-view-tabs {
-  flex-basis: 100%;
-  border-bottom: 1px solid var(--lazu-border);
-  padding-bottom: 12px;
-  margin-bottom: 4px;
-}
-.usage-log-page .logv2-chip-field {
-  border-radius: var(--lazu-radius-control);
-  min-height: 38px;
-  padding: 0 12px;
-}
-.usage-log-page .logv2-chip-field :is(input, button, select) {
-  height: 36px;
-}
 .usage-log-page .logv2-filters__row {
   gap: 12px;
 }
@@ -486,42 +390,7 @@
   padding: 12px 0;
   margin-bottom: 12px;
 }
-/* One task strip, one primary filter row; detailed model/key fields expand below. */
-.usage-page--log-first .logv2-view-tabs {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  flex-wrap: wrap;
-}
-.usage-page--log-first .logv2-view-tools {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.usage-page--log-first .logv2-view-tabs > .logv2-seg {
-  background: transparent;
-  border-radius: 0;
-  padding: 0;
-  gap: 24px;
-}
-.usage-page--log-first .logv2-view-tabs > .logv2-seg .logv2-seg__button {
-  border-radius: 0;
-  padding: 10px 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  box-shadow: none;
-}
-.usage-page--log-first
-  .logv2-view-tabs
-  > .logv2-seg
-  .logv2-seg__button[data-active='true'] {
-  border-bottom-color: var(--lazu-text);
-  background: transparent;
-}
+
 .usage-page--log-first .logv2-filters {
   width: 100%;
 }
@@ -535,10 +404,7 @@
   min-width: 160px;
   max-width: 300px;
 }
-.usage-page--log-first .logv2-filters__more .logv2-chip-field {
-  width: 100%;
-  min-width: 0;
-}
+
 .usage-page--log-first .console-compact-stats {
   padding: 4px 0 14px;
 }
@@ -598,11 +464,6 @@
 
 .logv2-chip--tier {
   color: var(--lazu-text-muted);
-}
-
-.logv2-receipt__tier {
-  color: var(--lazu-ink);
-  font-weight: 500;
 }
 
 .logv2-receipt__tiernote {
@@ -920,179 +781,12 @@
   font-weight: 500;
 }
 
-.logv2-m3__main {
-  display: grid;
-  gap: 28px;
-  grid-template-columns: 220px minmax(0, 1fr) 380px;
-}
-
-.logv2-m3__charge {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.logv2-m3__amount {
-  font-family: var(--font-mono, monospace);
-  font-size: 32px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-}
-
-.logv2-m3__official {
-  color: var(--lazu-text-muted);
-  font-size: 12.5px;
-}
-
-.logv2-m3__official s {
-  font-family: var(--font-mono, monospace);
-}
-
-.logv2-m3__saved {
-  color: var(--lazu-success);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.logv2-m3__fallback {
-  color: var(--lazu-warning-strong);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.logv2-m3__bars {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  min-width: 0;
-  padding-top: 6px;
-}
-
-.logv2-m3__bar {
-  align-items: start;
-  display: grid;
-  gap: 14px;
-  grid-template-columns: 44px minmax(0, 1fr);
-}
-
-.logv2-m3__track {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.logv2-m3__seg {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.logv2-m3__seg i {
-  border-radius: 2px;
-  display: block;
-  height: 10px;
-}
-
-/* One colour per kind of charge, shared by the cost bar and the ledger
-   swatches so a segment can be traced to its line. */
-:is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='input'] {
-  background: var(--lazu-ink);
-}
-
-:is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='wait'] {
-  background: color-mix(in srgb, var(--lazu-text-faint) 60%, transparent);
-}
-
-:is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='cacheRead'] {
-  background: color-mix(in srgb, var(--lazu-text-faint) 50%, transparent);
-}
-
-:is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='cacheWrite'] {
-  background: color-mix(in srgb, var(--lazu-text-faint) 88%, transparent);
-}
-
-:is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='cacheWrite1h'] {
-  background: var(--lazu-text-muted);
-}
-
-:is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='output'] {
-  background: var(--lazu-evidence);
-}
-
-:is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='image'] {
-  background: var(--lazu-chart-series-3);
-}
-
-:is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='audio'] {
-  background: var(--lazu-chart-series-1);
-}
-
-:is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='tool'] {
-  background: color-mix(in srgb, var(--lazu-evidence) 35%, transparent);
-}
-
-:is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='min'] {
-  background: var(--lazu-border-strong);
-}
-
-.logv2-m3__seg span {
-  color: var(--lazu-text-muted);
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-
-.logv2-m3__seg b,
-.logv2-m3__facts b {
-  color: var(--lazu-ink);
-  font-weight: 500;
-}
-
-.logv2-m3__seg b {
-  font-family: var(--font-mono, monospace);
-}
-
-.logv2-m3__note {
-  color: var(--lazu-text-muted);
-  font-size: 11.5px;
-  line-height: 1.6;
-  margin: 0 0 0 58px;
-}
-
 .logv2-m3__content {
   color: var(--lazu-text-muted);
   font-size: 12.5px;
   line-height: 1.6;
   margin: 0;
   white-space: pre-wrap;
-}
-
-.logv2-m3__facts {
-  align-items: center;
-  border-top: 1px solid var(--lazu-border);
-  color: var(--lazu-text-muted);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 12.5px;
-  gap: 10px 22px;
-  padding-top: 12px;
-}
-
-.logv2-m3__fact {
-  white-space: nowrap;
-}
-
-.logv2-m3__spacer {
-  flex-grow: 1;
-}
-
-.logv2-m3__rid {
-  align-items: center;
-  display: inline-flex;
-  gap: 8px;
 }
 
 .logv2-m3__fail {
@@ -1124,43 +818,6 @@
   padding: 10px 12px;
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-@media (max-width: 767px) {
-  .logv2-m3__main,
-  .logv2-m3__bar {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .logv2-m3__bar {
-    gap: 6px;
-  }
-
-  .logv2-m3__note {
-    margin-left: 0;
-  }
-
-  .logv2-m3__seg span {
-    white-space: normal;
-  }
-
-  /* A name-only label on a thin segment would stack a letter per line; the
-     line under the bars already names it. */
-  .logv2-m3__segname {
-    display: none;
-  }
-
-  .logv2-m3__rid {
-    flex-wrap: wrap;
-  }
-
-  .logv2-m3__rid b {
-    word-break: break-all;
-  }
-
-  .logv2-m3__fact {
-    white-space: normal;
-  }
 }
 
 /* The summary strip reads before the filters, as on the approved canvas. */
@@ -1218,35 +875,6 @@
   padding: 0;
 }
 
-/* F2 price ledger (canvas AhofMZpvkcdzABHogRGEMq): 数量 × 单价 = 金额 per
-   line, the operators written once in the header, numbers right-aligned. */
-.logv2-ledger {
-  align-self: start;
-  background: var(--lazu-surface-solid);
-  border: 1px solid var(--lazu-border);
-  border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 10px 16px 12px;
-}
-
-.logv2-ledger__row {
-  align-items: center;
-  column-gap: 8px;
-  display: grid;
-  font-size: 12.5px;
-  grid-template-columns: minmax(0, 1fr) 62px 72px 70px;
-  min-height: 28px;
-}
-
-.logv2-ledger__row > span:not(:first-child) {
-  font-family: var(--font-mono, monospace);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-
 .logv2-ledger__row--head {
   color: var(--lazu-text-faint);
   font-size: 11px;
@@ -1257,56 +885,8 @@
   font-family: inherit;
 }
 
-.logv2-ledger__label {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  min-width: 0;
-  padding: 4px 0;
-}
-
-.logv2-ledger__label i {
-  border-radius: 2px;
-  display: inline-block;
-  flex: none;
-  height: 8px;
-  width: 8px;
-}
-
 .logv2-ledger__label--sum {
   padding-left: 16px;
-}
-
-.logv2-ledger__unit {
-  color: var(--lazu-text-muted);
-}
-
-.logv2-ledger__off {
-  color: var(--lazu-success);
-}
-
-.logv2-ledger__surcharge {
-  color: var(--lazu-warning-strong);
-}
-
-.logv2-ledger__tag {
-  align-items: center;
-  background: var(--lazu-warning-soft);
-  border-radius: 6px;
-  color: var(--lazu-warning-strong);
-  display: inline-flex;
-  font-size: 10.5px;
-  font-weight: 500;
-  height: 18px;
-  padding: 0 6px;
-}
-
-.logv2-ledger__rule {
-  background: var(--lazu-border-strong);
-  height: 1px;
-  margin: 4px 0;
-  opacity: 0.7;
 }
 
 .logv2-ledger__rule--strong {
@@ -1320,48 +900,15 @@
   min-height: 34px;
 }
 
-.logv2-ledger__foot {
-  color: var(--lazu-text-muted);
-  font-size: 11.5px;
-  line-height: 1.5;
-  margin: 0;
-  padding-top: 6px;
-}
-
-@media (min-width: 768px) and (max-width: 1100px) {
-  .logv2-m3__main {
-    grid-template-columns: 220px minmax(0, 1fr);
-  }
-
-  .logv2-m3__main > .logv2-ledger {
-    grid-column: 1 / -1;
-    max-width: 480px;
-  }
-}
-
 /* A phone has no room for four columns: each line becomes its name over
    "数量 × 单价 = 金额", the operators written inline instead of in a header. */
 @media (max-width: 767px) {
-  .logv2-m3__main > .logv2-ledger {
-    max-width: none;
-  }
-
   .logv2-ledger__row--head {
     display: none;
   }
 
-  .logv2-ledger__row {
-    column-gap: 6px;
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
-  }
-
   .logv2-ledger__row--item {
     padding-bottom: 4px;
-  }
-
-  .logv2-ledger__row--item .logv2-ledger__label {
-    grid-column: 1 / -1;
-    padding-bottom: 0;
   }
 
   .logv2-ledger__row--item > span:nth-child(2) {
@@ -1393,41 +940,6 @@
 .usage-head-tools:empty,
 .usage-head-tools__slot:empty {
   display: none;
-}
-
-.logv2-search {
-  align-items: center;
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-control);
-  color: var(--lazu-text-faint);
-  display: inline-flex;
-  flex: 1 1 220px;
-  gap: 8px;
-  height: 36px;
-  max-width: 340px;
-  min-width: 160px;
-  padding: 0 12px;
-}
-
-.logv2-search:focus-within {
-  border-color: var(--lazu-evidence);
-  box-shadow: 0 0 0 3px var(--lazu-evidence-soft);
-}
-
-.logv2-search input {
-  background: transparent;
-  border: 0;
-  color: var(--lazu-ink);
-  flex: 1;
-  font: inherit;
-  font-size: 13px;
-  min-width: 0;
-  outline: 0;
-}
-
-.logv2-search input::placeholder {
-  color: var(--lazu-text-faint);
 }
 
 .logv2-filters__view {
@@ -1476,23 +988,6 @@
 .logv2-filter-pop__hint {
   color: var(--lazu-text-faint);
   font-size: 12px;
-}
-
-.logv2-filter-pop__check {
-  align-items: center;
-  color: var(--lazu-ink);
-  cursor: pointer;
-  display: flex;
-  font-size: 13px;
-  gap: 8px;
-  min-height: 32px;
-}
-
-.logv2-filter-pop__check input {
-  accent-color: var(--lazu-evidence);
-  height: 16px;
-  margin: 0;
-  width: 16px;
 }
 
 /* The phone filter sheet (UsageLogFilters, SessionsView): one section per
@@ -1628,64 +1123,15 @@
   .logv2-filters__row > .lazu-button {
     margin-left: auto;
   }
-  .logv2-search {
-    flex: 1 1 100%;
-    max-width: none;
-    min-width: 0;
-    order: 1;
-  }
+
   .usage-head-tools {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+  }
+  .usage-head-refresh {
     display: none;
   }
-}
-
-/* A failed request (canvas 2B): the row and the line under it share a faint
-   red wash, and the line says what went wrong without opening the detail. */
-.logv2-row[data-failed='true'] td,
-.logv2-failrow td {
-  background: color-mix(in srgb, var(--lazu-danger) 5%, transparent);
-}
-
-.logv2-row[data-failed='true'] td {
-  border-bottom: 0;
-}
-
-.logv2-failrow {
-  cursor: pointer;
-}
-
-.logv2-table tbody .logv2-failrow td {
-  padding-top: 0;
-}
-
-.logv2-failnote {
-  align-items: baseline;
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 13px;
-  gap: 6px 16px;
-  white-space: normal;
-}
-
-.logv2-failnote__raw {
-  background: none;
-  border: 0;
-  color: var(--lazu-evidence);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  padding: 0;
-}
-
-.logv2-failnote__raw:hover {
-  color: var(--lazu-evidence-strong);
-  text-decoration: underline;
-}
-
-.logv2-failnote__code {
-  color: var(--lazu-text-muted);
-  font-family: var(--lazu-font-mono);
-  font-size: 11px;
 }
 
 /* --- F1 API 调用 (boards OR1 / OR2 / LG_1) -------------------------------- */
@@ -1803,12 +1249,16 @@
   font-size: 12px;
 }
 
-/* Lane tags: Agent is a grey shell, 稳定 an ink one. */
+/* Lane tags: Agent is a grey shell, 稳定 an ink one; no dot. */
 .logv2-lane {
   border-radius: 6px;
   font-weight: 400;
   gap: 0;
   margin-left: 6px;
+}
+
+.logv2-lane .logv2-lane__dot {
+  display: none;
 }
 
 .logv2-lane--agent {
@@ -2049,4 +1499,111 @@
 .usage-head-refresh.lazu-button:hover {
   background: var(--lazu-surface-hover);
   color: var(--lazu-ink);
+}
+
+/* Phones: each request is a card; 展开详情 opens it as a full sheet. */
+.logv2-pcards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.logv2-pcard {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-surface);
+  box-sizing: border-box;
+  color: var(--lazu-ink);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  font: inherit;
+  gap: 8px;
+  padding: 14px;
+  text-align: left;
+  width: 100%;
+}
+
+.logv2-pcard__line {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.logv2-pcard__line .logv2-modelcell {
+  min-width: 0;
+}
+
+.logv2-pcard__cost {
+  flex: none;
+  font-family: var(--lazu-font-mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.logv2-pcard__sub {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+}
+
+.logv2-pcard__foot {
+  border-top: 1px solid var(--lazu-border);
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  padding-top: 10px;
+}
+
+.logv2-pcard__foot > b {
+  color: var(--lazu-ink);
+  flex: none;
+  font-weight: 500;
+}
+
+.logv2-pcard__ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The detail sheet: the figures two by two, the facts as cards. */
+.logv2-psheet {
+  background: transparent;
+  padding: 0;
+}
+
+.logv2-psheet .logv2-d__col {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-surface);
+  padding: 14px;
+}
+
+.logv2-psheet__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.logv2-psheet__foot > span {
+  align-items: center;
+  color: var(--lazu-text-muted);
+  display: flex;
+  font-size: 12.5px;
+  justify-content: space-between;
+}
+
+.logv2-psheet__foot b {
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-weight: 500;
+}
+
+.logv2-psheet__foot > .lazu-button {
+  justify-content: center;
+  width: 100%;
 }

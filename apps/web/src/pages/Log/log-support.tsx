@@ -1946,3 +1946,73 @@ export function UsageLogFilters({
     </form>
   );
 }
+
+/** A request on a phone: model and cost, Key and time with the tokens, then
+ *  the speed (or why nothing was charged) beside 展开详情, which opens the
+ *  detail as a sheet. */
+export function PhoneLogCard({
+  ctx,
+  record,
+}: {
+  ctx: LogCellContext;
+  record: LogRecord;
+}) {
+  const { onOpen, t } = ctx;
+  const type = Number(record.type);
+  const prompt = renderLogCell(LOG_COLUMN_KEYS.PROMPT, record, ctx);
+  const completion = renderLogCell(LOG_COLUMN_KEYS.COMPLETION, record, ctx);
+  const tokens =
+    prompt === EMPTY_CELL && completion === EMPTY_CELL ? (
+      EMPTY_CELL
+    ) : (
+      <>
+        {prompt} → {completion}
+      </>
+    );
+  const firstMs = firstTokenMsOf(record.otherParsed);
+  const speed = outputSpeed(record);
+  const reason = typeof record.reason === 'string' ? record.reason : '';
+  const foot = isPendingMediaLog(record)
+    ? renderLogCell(LOG_COLUMN_KEYS.SPEED, record, ctx)
+    : type === 5
+      ? [
+          t('page.console.log.phone.notCharged', { defaultValue: '未扣费' }),
+          reason ? <ReasonChip code={reason} compact key='r' /> : null,
+        ]
+      : [
+          record.is_stream && firstMs > 0
+            ? `TTFT ${formatSeconds(firstMs / 1000)}`
+            : latencyLabel(record),
+          speed > 0 ? `${speed.toLocaleString()} tok/s` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+  const time = String(record.timestamp2string ?? '').slice(11, 16);
+  return (
+    <button
+      className='logv2-pcard'
+      data-owns-chrome
+      onClick={() => onOpen(record)}
+      type='button'
+    >
+      <span className='logv2-pcard__line'>
+        {renderLogCell(LOG_COLUMN_KEYS.MODEL, record, ctx)}
+        <b className='logv2-pcard__cost'>
+          {renderLogCell(LOG_COLUMN_KEYS.COST, record, ctx)}
+        </b>
+      </span>
+      <span className='logv2-pcard__line logv2-pcard__sub'>
+        <span className='logv2-pcard__ellipsis'>
+          {[record.token_name, time].filter(Boolean).join(' · ')}
+        </span>
+        <span>{tokens}</span>
+      </span>
+      <span className='logv2-pcard__line logv2-pcard__foot'>
+        <span className='logv2-pcard__ellipsis'>{foot}</span>
+        <b>
+          {t('page.console.log.phone.open', { defaultValue: '展开详情 ›' })}
+        </b>
+      </span>
+    </button>
+  );
+}

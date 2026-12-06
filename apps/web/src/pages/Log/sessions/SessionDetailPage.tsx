@@ -8,11 +8,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   SK,
   type SessionLane,
-  cacheRatio,
   clockSecondsText,
   durationText,
-  officialSaving,
-  pct,
   sessionClient,
   sessionLanes,
   shortSessionId,
@@ -22,13 +19,9 @@ import {
 import SessionActivity, {
   type ActivityCall,
   type CallRange,
+  SessionKpis,
 } from './SessionActivity';
-import {
-  SessionCost,
-  SessionLaneChip,
-  sessionStatus,
-  sessionTitle,
-} from './SessionsView';
+import { SessionLaneChip, sessionTitle } from './SessionsView';
 import { AgentBadge, agentName } from '../../../components/ui/agent-badge';
 import { Button } from '../../../components/ui/button';
 import {
@@ -59,8 +52,6 @@ import './sessions.css';
 import type { TFunction } from 'i18next';
 
 const CALL_PAGE = 50;
-const QUOTE_CLAMP_CHARS = 280;
-const QUOTE_CLAMP_LINES = 5;
 
 function downloadFile(name: string, type: string, content: string) {
   const blob = new Blob([content], { type });
@@ -153,16 +144,16 @@ export default function SessionDetailPage() {
         <Link className='ses-link' to={usageHref}>
           {t(`${SK}.detail.crumbUsage`, { defaultValue: '用量与日志' })}
         </Link>
-        <span aria-hidden='true'>/</span>
+        <span aria-hidden='true'>›</span>
         <Link className='ses-link' to={sessionsHref}>
           {t(`${SK}.tabs.sessions`, { defaultValue: 'Agent 会话' })}
         </Link>
-        <span aria-hidden='true'>/</span>
+        <span aria-hidden='true'>›</span>
         <span className='sd-crumb-current'>
           {pending || !detail ? (
-            <PendingValue chars={16} />
+            <PendingValue chars={8} />
           ) : (
-            sessionTitle(detail.session, t)
+            shortSessionId(detail.session.session_id) || detail.session.id
           )}
         </span>
       </nav>
@@ -201,11 +192,7 @@ export default function SessionDetailPage() {
       ) : (
         <>
           <DetailHead admin={admin} copyText={copyText} detail={detail} t={t} />
-          <DetailKpis detail={detail} t={t} />
-          <div className='sd-mid'>
-            <FirstMessage copyText={copyText} detail={detail} t={t} />
-            <ModelsPanel detail={detail} t={t} />
-          </div>
+          <SessionKpis detail={detail} t={t} />
           {!detail ? (
             <>
               <PendingBlock height={210} />
@@ -250,12 +237,15 @@ export default function SessionDetailPage() {
               />
             </>
           ) : (
-            <div className='ses-panel ses-aged'>
-              {t(`${SK}.detail.aged`, {
-                defaultValue:
-                  '当前没有可读取的请求明细，可能未记录或已超过保留期；上方合计来自保留的会话汇总。',
-              })}
-            </div>
+            <>
+              <ModelsPanel detail={detail} t={t} />
+              <div className='ses-panel ses-aged'>
+                {t(`${SK}.detail.aged`, {
+                  defaultValue:
+                    '当前没有可读取的请求明细，可能未记录或已超过保留期；上方合计来自保留的会话汇总。',
+                })}
+              </div>
+            </>
           )}
         </>
       )}
@@ -290,7 +280,6 @@ function DetailHead({
   }
   const session = detail.session;
   const client = sessionClient(session);
-  const status = sessionStatus(session, t);
   const title = detail.first_message
     ? detail.first_message.split('\n').find((line) => line.trim()) ||
       detail.first_message
@@ -304,27 +293,35 @@ function DetailHead({
       <span className='sd-head__agent' key='agent'>
         <AgentBadge client={client} size='sm' />
         {agentName(client)}
-        {session.client_version ? ` ${session.client_version}` : ''}
+        {session.client_version ? (
+          <span className='sd-mono sd-head__ver'>{session.client_version}</span>
+        ) : null}
       </span>
     ) : null,
     <span key='span'>
       <span className='sd-mono'>
         {spanText(session.started_at, session.last_at)}
       </span>
-      {t(`${SK}.detail.durationParen`, {
-        defaultValue: '（{{duration}}）',
-        duration: durationText(session.last_at - session.started_at, t),
-      })}
     </span>,
-    session.token_name ? <span key='key'>Key {session.token_name}</span> : null,
-    <span
-      className='sv-status'
-      data-tone={status.tone}
-      key='status'
-      title={status.hint}
-    >
-      {status.label}
+    <span className='sd-mono' key='duration'>
+      {durationText(session.last_at - session.started_at, t)}
     </span>,
+    session.token_name ? (
+      <span className='sd-mono' key='key'>
+        {session.token_name}
+      </span>
+    ) : null,
+    detail.first_message ? (
+      <button
+        className='sd-head__copy'
+        data-owns-chrome
+        key='first'
+        onClick={() => copyText(detail.first_message)}
+        type='button'
+      >
+        {t(`${SK}.detail.copyFirst`, { defaultValue: '复制首条消息' })}
+      </button>
+    ) : null,
   ].filter(Boolean);
   return (
     <header className='sd-head'>
@@ -346,7 +343,7 @@ function DetailHead({
           onClick={() => copyText(session.session_id)}
           variant='secondary'
         >
-          {t(`${SK}.detail.copyId`, { defaultValue: '复制会话编号' })}
+          {t(`${SK}.detail.copyId`, { defaultValue: '复制 Session ID' })}
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger>
@@ -388,206 +385,6 @@ function DetailHead({
   );
 }
 
-function DetailKpis({
-  detail,
-  t,
-}: {
-  detail?: AgentSessionDetail;
-  t: TFunction;
-}) {
-  const session = detail?.session;
-  const saving = session ? officialSaving(session) : null;
-  const paidShare = saving ? Math.max(0, 100 - saving.pct) : null;
-  const status = session ? sessionStatus(session, t) : null;
-  const hit = session
-    ? cacheRatio(session.cached_tokens, session.prompt_tokens)
-    : null;
-  const subagentAmount = (detail?.threads ?? [])
-    .filter((thread) => thread.thread_id)
-    .reduce((sum, thread) => sum + thread.amount_microusd, 0);
-  const subagentShare =
-    session && session.amount_microusd > 0
-      ? subagentAmount / session.amount_microusd
-      : null;
-  const value = (chars: number, render: () => string) =>
-    session ? render() : <PendingValue chars={chars} />;
-  return (
-    <div className='sv-summary'>
-      <div className='sv-kpi sv-kpi--spend'>
-        <span className='sv-kpi__top'>
-          <span className='sv-kpi__label'>
-            {t(`${SK}.kpi.spend`, { defaultValue: '花费' })}
-          </span>
-          {saving ? (
-            <b className='sv-kpi__saved'>
-              {t(`${SK}.kpi.saved`, {
-                amount: formatMicroUsd(saving.saved),
-                defaultValue: '比官方价省 {{amount}}（{{pct}}%）',
-                pct: saving.pct,
-              })}
-            </b>
-          ) : null}
-        </span>
-        <span className='sv-kpi__lead'>
-          <strong className='sv-kpi__value'>
-            {value(6, () => formatMicroUsd(session?.amount_microusd))}
-          </strong>
-          {saving ? (
-            <span className='sv-kpi__official'>
-              {t(`${SK}.kpi.official`, { defaultValue: '官方价' })}{' '}
-              <s>{formatMicroUsd(saving.official)}</s>
-            </span>
-          ) : null}
-        </span>
-        {paidShare !== null ? (
-          <span
-            aria-hidden='true'
-            className='sv-savebar'
-            style={{
-              gridTemplateColumns: `${paidShare}fr ${100 - paidShare}fr`,
-            }}
-          >
-            <i />
-            <i />
-          </span>
-        ) : null}
-      </div>
-      <div className='sv-kpi'>
-        <span className='sv-kpi__label'>
-          {t(`${SK}.list.col.usage`, { defaultValue: '用量' })}
-        </span>
-        <strong className='sv-kpi__value'>
-          {value(5, () =>
-            formatCount(
-              (session?.prompt_tokens ?? 0) + (session?.completion_tokens ?? 0),
-            ),
-          )}
-        </strong>
-        <span className='sv-kpi__note'>
-          {value(14, () =>
-            t(`${SK}.list.callsCache`, {
-              defaultValue: '{{n}} 次调用 · 缓存 {{pct}}',
-              n: formatCount(session?.request_count),
-              pct: pct(hit),
-            }),
-          )}
-        </span>
-      </div>
-      <div className='sv-kpi'>
-        <span className='sv-kpi__label'>
-          {t(`${SK}.detail.result`, { defaultValue: '结果' })}
-        </span>
-        <strong className='sv-kpi__value' data-tone={status?.tone}>
-          {status ? status.label : <PendingValue chars={4} />}
-        </strong>
-        <span className='sv-kpi__note'>
-          {value(12, () =>
-            t(`${SK}.detail.resultNote`, {
-              defaultValue: '{{ok}} 次成功 · {{failed}} 次失败',
-              failed: session?.error_count ?? 0,
-              ok: formatCount(
-                (session?.request_count ?? 0) - (session?.error_count ?? 0),
-              ),
-            }),
-          )}
-        </span>
-      </div>
-      <div className='sv-kpi'>
-        <span className='sv-kpi__label'>
-          {t(`${SK}.detail.subagents`, { defaultValue: '子代理' })}
-        </span>
-        <strong className='sv-kpi__value'>
-          {value(3, () =>
-            t(`${SK}.detail.subagentCount`, {
-              defaultValue: '{{n}} 个',
-              n: session?.subagent_count ?? 0,
-            }),
-          )}
-        </strong>
-        <span className='sv-kpi__note'>
-          {value(10, () =>
-            subagentShare && subagentShare > 0
-              ? t(`${SK}.detail.subagentShare`, {
-                  defaultValue: '花掉这个会话的 {{pct}}',
-                  pct: pct(subagentShare),
-                })
-              : t(`${SK}.detail.noSubagent`, {
-                  defaultValue: '没有用到子代理',
-                }),
-          )}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function FirstMessage({
-  copyText,
-  detail,
-  t,
-}: {
-  copyText: (value: unknown) => void;
-  detail?: AgentSessionDetail;
-  t: TFunction;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const text = detail?.first_message ?? '';
-  const long =
-    text.length > QUOTE_CLAMP_CHARS ||
-    text.split('\n').length > QUOTE_CLAMP_LINES;
-  return (
-    <section className='sd-card'>
-      <div className='sd-card__head'>
-        <h2 className='sd-card__title'>
-          {t(`${SK}.detail.firstMessage`, { defaultValue: '首条消息' })}
-        </h2>
-        <Button
-          disabled={!text}
-          onClick={() => copyText(text)}
-          size='sm'
-          variant='secondary'
-        >
-          {t(`${SK}.detail.copy`, { defaultValue: '复制' })}
-        </Button>
-      </div>
-      {!detail ? (
-        <PendingBlock height={108} />
-      ) : text ? (
-        <blockquote
-          className='ses-quote'
-          data-clamped={long && !expanded ? '' : undefined}
-        >
-          {text}
-        </blockquote>
-      ) : (
-        <blockquote className='ses-quote ses-dim'>
-          {t(`${SK}.detail.noFirstMessage`, {
-            defaultValue: '这个会话没有记录到首条消息。',
-          })}
-        </blockquote>
-      )}
-      <span className='ses-note'>
-        {t(`${SK}.detail.firstMessageNote`, {
-          defaultValue:
-            '首条消息仅在已采集且未超过保留期时可用，仅你本人和平台管理员可见。',
-        })}
-        {long ? (
-          <button
-            data-owns-chrome
-            className='ses-textlink'
-            onClick={() => setExpanded((value) => !value)}
-            type='button'
-          >
-            {expanded
-              ? t(`${SK}.detail.collapse`, { defaultValue: '收起' })
-              : t(`${SK}.detail.expand`, { defaultValue: '展开全文' })}
-          </button>
-        ) : null}
-      </span>
-    </section>
-  );
-}
-
 function ModelsPanel({
   detail,
   t,
@@ -596,7 +393,6 @@ function ModelsPanel({
   t: TFunction;
 }) {
   const models = detail?.models ?? [];
-  const total = models.reduce((sum, model) => sum + model.amount_microusd, 0);
   return (
     <section className='sd-card'>
       <div className='sd-card__head'>
@@ -613,46 +409,46 @@ function ModelsPanel({
           })}
         </span>
       ) : (
-        <div className='sd-models'>
-          {models.map((model) => (
-            <div className='sd-model' key={model.model_name}>
-              <div className='sd-model__name'>
-                <span className='sd-model__label'>
-                  <span className='sv-mono sv-ellipsis'>
-                    {model.model_name}
+        <table className='sd-mtable'>
+          <thead>
+            <tr>
+              <th>{t(`${SK}.detail.colModel`, { defaultValue: '模型' })}</th>
+              <th className='sv-right'>
+                {t(`${SK}.detail.colRequests`, { defaultValue: '请求' })}
+              </th>
+              <th className='sv-right'>
+                {t(`${SK}.detail.colSpend`, { defaultValue: '花费' })}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {models.map((model) => (
+              <tr key={model.model_name}>
+                <td>
+                  <span className='sd-mtable__name'>
+                    <span className='sv-mono sv-ellipsis'>
+                      {model.model_name}
+                    </span>
+                    {sessionLanes([model]).map(({ count, lane }) => (
+                      <SessionLaneChip
+                        count={lane === 'fallback' ? count : undefined}
+                        key={lane}
+                        lane={lane}
+                        t={t}
+                      />
+                    ))}
                   </span>
-                  {sessionLanes([model]).map(({ count, lane }) => (
-                    <SessionLaneChip
-                      count={lane === 'fallback' ? count : undefined}
-                      key={lane}
-                      lane={lane}
-                      t={t}
-                    />
-                  ))}
-                </span>
-                <span aria-hidden='true' className='sd-model__bar'>
-                  <i
-                    style={{
-                      width: `${total > 0 ? (model.amount_microusd / total) * 100 : 0}%`,
-                    }}
-                  />
-                </span>
-              </div>
-              <span className='sv-sub sv-right'>
-                {t(`${SK}.detail.modelCalls`, {
-                  defaultValue: '{{n}} 次调用',
-                  n: formatCount(model.request_count),
-                })}
-              </span>
-              <SessionCost
-                amount={model.amount_microusd}
-                compared={model.compared_microusd}
-                official={model.official_microusd}
-                t={t}
-              />
-            </div>
-          ))}
-        </div>
+                </td>
+                <td className='sv-mono sv-right'>
+                  {formatCount(model.request_count)}
+                </td>
+                <td className='sv-mono sv-right'>
+                  {formatMicroUsd(model.amount_microusd)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </section>
   );
@@ -660,8 +456,16 @@ function ModelsPanel({
 
 type CallFilter = 'all' | 'failed';
 
-const threadName = (request: { thread_id: string }) =>
-  request.thread_id ? shortThreadId(request.thread_id) : 'main';
+const threadName = (request: { thread_id: string }, t: TFunction) =>
+  request.thread_id
+    ? t(`${SK}.activity.subagent`, {
+        defaultValue: 'Subagent · {{name}}',
+        name: shortThreadId(request.thread_id),
+      })
+    : t(`${SK}.activity.main`, { defaultValue: '主线程' });
+
+/** "529 overloaded" → "529": the status code says enough in the row. */
+const errorCode = (error: string) => /^\d{3}\b/.exec(error)?.[0] ?? error;
 
 /** The activity view above and the call table below share one selection:
  *  a bar opens its call's receipt, a work segment narrows the table. */
@@ -732,8 +536,10 @@ function ActivityAndCalls({
         detail={detail}
         onPickCall={pickCall}
         onPickRange={pickRange}
+        segments
         t={t}
       />
+      <ModelsPanel detail={detail} t={t} />
       <CallsTable
         admin={admin}
         copyText={copyText}
@@ -849,7 +655,7 @@ function CallsTable({
                     ? t(`${SK}.detail.allThreads`, {
                         defaultValue: '全部线程',
                       })
-                    : threadName({ thread_id: thread })}
+                    : threadName({ thread_id: thread }, t)}
                   <ChevronDown aria-hidden='true' size={13} />
                 </button>
               </DropdownMenuTrigger>
@@ -862,7 +668,7 @@ function CallsTable({
                     key={item.thread_id || 'main'}
                     onSelect={() => setThread(item.thread_id)}
                   >
-                    {threadName(item)}
+                    {threadName(item, t)}
                     {item.thread_id ? ` · ${item.kind || 'subagent'}` : ''}
                     {' · '}
                     {t(`${SK}.detail.modelCalls`, {
@@ -966,7 +772,10 @@ function CallRow({
   t: TFunction;
 }) {
   const openable = Boolean(request.request_id);
-  const kind = request.kind && request.kind !== 'main' ? request.kind : '';
+  const kind =
+    request.kind && request.kind !== 'main' && request.kind !== 'subagent'
+      ? request.kind
+      : '';
   return (
     <>
       {/* The row is a pointer shortcut; the time button is its keyboard
@@ -999,7 +808,7 @@ function CallRow({
         )}
         <span className='sd-call__thread'>
           <span className='sv-ellipsis' title={request.thread_id || undefined}>
-            {threadName(request)}
+            {threadName(request, t)}
           </span>
           {kind ? <span className='lz-kind-tag'>{kind}</span> : null}
         </span>
@@ -1019,42 +828,23 @@ function CallRow({
         <span className='sv-mono sv-right sv-muted'>
           {`${request.duration_seconds}s`}
         </span>
-        <span>
-          {request.failed ? (
-            <span
-              className='sv-status sd-call__error'
-              data-tone='danger'
-              title={request.error || undefined}
-            >
-              {request.error
-                ? t(`${SK}.detail.failedWith`, {
-                    defaultValue: '失败 · {{error}}',
-                    error: request.error,
-                  })
-                : t(`${SK}.detail.failed`, { defaultValue: '失败' })}
-            </span>
-          ) : (
-            <span className='sv-status' data-tone='ok'>
-              {t(`${SK}.status.ok`, { defaultValue: '成功' })}
-            </span>
-          )}
+        <span
+          className='sd-call__status'
+          data-failed={request.failed || undefined}
+          title={request.failed ? request.error || undefined : undefined}
+        >
+          {request.failed
+            ? request.error
+              ? t(`${SK}.detail.failedWith`, {
+                  defaultValue: '失败 · {{error}}',
+                  error: errorCode(request.error),
+                })
+              : t(`${SK}.detail.failed`, { defaultValue: '失败' })
+            : t(`${SK}.status.ok`, { defaultValue: '成功' })}
         </span>
-        {request.failed && request.amount_microusd <= 0 ? (
-          <span className='sv-two sv-right'>
-            <span className='sv-money'>{formatMicroUsd(0)}</span>
-            <span className='sv-sub'>
-              {t(`${SK}.detail.notCharged`, { defaultValue: '未扣费' })}
-            </span>
-          </span>
-        ) : (
-          <SessionCost
-            amount={request.amount_microusd}
-            compared={request.official_microusd ? request.amount_microusd : 0}
-            official={request.official_microusd}
-            quiet
-            t={t}
-          />
-        )}
+        <span className='sv-mono sv-right sd-call__cost'>
+          {formatMicroUsd(Math.max(0, request.amount_microusd))}
+        </span>
       </div>
       {isOpen && request.request_id ? (
         <CallReceipt

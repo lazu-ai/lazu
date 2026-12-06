@@ -1,4 +1,4 @@
-import { Activity, RefreshCw, Settings, X } from 'lucide-react';
+import { Copy, RefreshCw, Settings, X } from 'lucide-react';
 import React, {
   useCallback,
   useContext,
@@ -19,6 +19,7 @@ import {
 import {
   LogDetailPanel,
   NUMERIC_LOG_COLUMNS,
+  PhoneLogCard,
   UsageLogFilters as UsageLogFiltersPanel,
   downloadUsageLogs,
   readBlobDownloadError,
@@ -30,10 +31,10 @@ import {
 } from './log-support';
 import { SK } from './sessions/session-format';
 import SessionsView from './sessions/SessionsView';
+import { FilteredEmpty, LogsOnboarding } from './usage-empty';
+import useOnboarding from '../../components/onboarding/useOnboarding';
 import { Button } from '../../components/ui/button';
-import { DataTableShell } from '../../components/ui/data-table-shell';
 import { DropdownMenuItem } from '../../components/ui/dropdown-menu';
-import { EmptyState } from '../../components/ui/empty-state';
 import { Modal } from '../../components/ui/modal';
 import { Pagination } from '../../components/ui/pagination';
 import { PendingValue } from '../../components/ui/pending';
@@ -52,7 +53,11 @@ import { rejectionLabelKey } from '../../features/projects/rejections';
 import { formatMoney } from '../../helpers/money';
 import { asMicroUSD } from '../../helpers/money';
 import { showError } from '../../helpers/utils';
-import { useUsageRange } from '../../hooks/usage-logs/usageRange';
+import { useIsMobile } from '../../hooks/common/useIsMobile';
+import {
+  type UsageRangePreset,
+  useUsageRange,
+} from '../../hooks/usage-logs/usageRange';
 import {
   LOG_COLUMN_KEYS,
   useSpendBudgetsQuery,
@@ -65,7 +70,6 @@ import './log-table.css';
 import type { ConsoleColumnMeta } from '../../components/ui/table-tools';
 import type { UsageProjectScope } from '../../hooks/usage-logs/usageProjectScope';
 import type { UsageUserAggregateRow } from '../../hooks/usage-logs/useUsageLogsQuery';
-import type { ColumnDef } from '@tanstack/react-table';
 
 /* How a log row is identified for selection. requestIdentity is the public
    request id and can be empty; the table already keys rows by `key`, so that is
@@ -156,7 +160,7 @@ function ProjectScopeChips({
 const Token = () => {
   const logs = useUsageLogsQuery();
   const { t } = logs;
-  const { range } = useUsageRange();
+  const { range, setPreset } = useUsageRange();
   /* The stat answers spend for the whole range; the rows below a
      失败 or other non-consume filter cost nothing. */
   const listSpend = ['', '0', '2'].includes(logs.filters.logType || '')
@@ -200,6 +204,8 @@ const Token = () => {
     },
     [searchParams, setSearchParams],
   );
+  const narrow = useIsMobile();
+  const { state: onboarding } = useOnboarding();
   const [viewMode, setViewMode] = useState<LogViewMode>('requests');
   const [selectedRequest, setSelectedRequest] = useState<LogRecord | null>(
     null,
@@ -443,34 +449,63 @@ const Token = () => {
     }),
     [logs, selectRequest, selectedRequestId, t],
   );
-  const mobileRequestColumns = useMemo<ColumnDef<LogRecord, unknown>[]>(
-    () => [
-      ...columnMeta.map(
-        (column): ColumnDef<LogRecord, unknown> => ({
-          id: column.id,
-          header: String(column.label || column.id),
-          cell: ({ row }) =>
-            renderLogCell(column.id, row.original, cellContext),
-        }),
-      ),
-      {
-        id: 'receipt',
-        header: t('page.console.log.detail.open', { defaultValue: '详情' }),
-        cell: ({ row }: { row: { original: LogRecord } }) => (
-          <Button
-            size='xs'
-            variant='ghost'
-            onClick={(event) => {
-              event.stopPropagation();
-              selectRequest(row.original);
-            }}
-          >
-            {t('page.console.log.detail.open', { defaultValue: '详情' })}
-          </Button>
-        ),
-      },
-    ],
-    [cellContext, columnMeta, selectRequest, t],
+  /* A new account sees how to make its first call; a range or filter with
+     nothing in it says so and offers the way back. */
+  const firstRun =
+    !logs.isLoading &&
+    logs.usageLogs.length === 0 &&
+    !logs.filtersActive &&
+    onboarding?.has_request === false;
+  const widerPreset = (
+    { '24h': '7d', '7d': '30d', '30d': '90d' } as Record<
+      string,
+      UsageRangePreset | undefined
+    >
+  )[range.preset];
+  const filteredEmpty = (
+    <FilteredEmpty
+      actions={
+        logs.filtersActive || widerPreset ? (
+          <>
+            {logs.filtersActive ? (
+              <Button
+                onClick={logs.resetFilters}
+                size='sm'
+                type='button'
+                variant='secondary'
+              >
+                {t('page.console.usage.empty.clearFilters', {
+                  defaultValue: '清空全部筛选',
+                })}
+              </Button>
+            ) : null}
+            {widerPreset ? (
+              <Button
+                onClick={() => setPreset(widerPreset)}
+                size='sm'
+                type='button'
+                variant='ghost'
+              >
+                {t('page.console.usage.empty.widen', {
+                  defaultValue: '切到过去 {{range}}',
+                  range: t(`${SK}.range.${widerPreset}`),
+                })}
+              </Button>
+            ) : null}
+          </>
+        ) : null
+      }
+      title={
+        range.preset === 'custom'
+          ? t('page.console.usage.empty.noneCustom', {
+              defaultValue: '这段时间没有符合条件的调用',
+            })
+          : t('page.console.usage.empty.noneInRange', {
+              defaultValue: '过去 {{range}}没有符合条件的调用',
+              range: t(`${SK}.range.${range.preset}`),
+            })
+      }
+    />
   );
 
   const exportLogs = async (format: 'csv' | 'xlsx') => {
@@ -694,6 +729,8 @@ const Token = () => {
             t={t}
             totalMicrousd={userRowsTotalMicrousd}
           />
+        ) : firstRun ? (
+          <LogsOnboarding />
         ) : (
           <div className='usage-investigation'>
             <div className='usage-investigation__master'>
@@ -789,15 +826,7 @@ const Token = () => {
                           <td
                             colSpan={columnVisibility.visibleColumns.length + 1}
                           >
-                            <EmptyState
-                              icon={<Activity size={24} />}
-                              title={t(
-                                'legacy.i18n.no_results_found.3f5746269e',
-                              )}
-                              description={t(
-                                'page.console.log.emptyDescription',
-                              )}
-                            />
+                            {filteredEmpty}
                           </td>
                         </tr>
                       ) : (
@@ -914,32 +943,88 @@ const Token = () => {
                 {/* The card list gets the same disclosure as the table: the
                     detail belongs to one row and opens under it, on either
                     layout. */}
-                <DataTableShell
-                  columns={mobileRequestColumns}
-                  data={logs.usageLogs}
-                  empty={
-                    <EmptyState
-                      icon={<Activity size={24} />}
-                      title={t('legacy.i18n.no_results_found.3f5746269e')}
-                      description={t('page.console.log.emptyDescription')}
-                    />
-                  }
-                  loading={logs.isLoading}
-                  mobileColumns={mobileRequestColumns}
-                  onRowClick={selectRequest}
-                  renderExpanded={(record: LogRecord) => (
-                    <div className='logv2-receipt'>
-                      <LogDetailPanel
+                <div className='logv2-card'>
+                  <LogHistogram
+                    loading={logs.statLoading}
+                    preset={range.preset}
+                    range={range}
+                    stat={logs.stat}
+                  />
+                </div>
+                {logs.isLoading ? (
+                  <div aria-hidden='true' className='logv2-pcards'>
+                    {Array.from({ length: 4 }, (_, index) => (
+                      <span className='logv2-pcard' key={index}>
+                        <PendingValue chars={24} />
+                        <PendingValue chars={18} />
+                        <PendingValue chars={14} />
+                      </span>
+                    ))}
+                  </div>
+                ) : logs.usageLogs.length === 0 ? (
+                  filteredEmpty
+                ) : (
+                  <div className='logv2-pcards'>
+                    {logs.usageLogs.map((record: LogRecord) => (
+                      <PhoneLogCard
+                        ctx={cellContext}
+                        key={String(record.key)}
                         record={record}
-                        t={t}
-                        copyText={logs.copyText}
-                        isAdminUser={logs.isAdminUser}
                       />
-                    </div>
-                  )}
-                  rowKey='key'
-                  selectedRowKey={selectedRequest?.key ?? null}
-                />
+                    ))}
+                  </div>
+                )}
+                {narrow && selectedRequest ? (
+                  <Modal
+                    body={
+                      <div className='logv2-receipt logv2-psheet'>
+                        <LogDetailPanel
+                          record={selectedRequest}
+                          t={t}
+                          copyText={logs.copyText}
+                          isAdminUser={logs.isAdminUser}
+                        />
+                      </div>
+                    }
+                    closeLabel={t('common.close')}
+                    description={[
+                      selectedRequest.timestamp2string,
+                      selectedRequest.token_name,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    footer={
+                      selectedRequestId ? (
+                        <div className='logv2-psheet__foot'>
+                          <span>
+                            <span>Request ID</span>
+                            <b>{selectedRequestId}</b>
+                          </span>
+                          <Button
+                            onClick={() => logs.copyText(selectedRequestId)}
+                            type='button'
+                            variant='primary'
+                          >
+                            <Copy aria-hidden='true' size={15} />
+                            {t('page.console.log.phone.copyId', {
+                              defaultValue: '复制 Request ID',
+                            })}
+                          </Button>
+                        </div>
+                      ) : null
+                    }
+                    onOpenChange={(open) => {
+                      if (!open) selectRequest(selectedRequest);
+                    }}
+                    open
+                    sheet='full'
+                    title={renderLogCell(
+                      LOG_COLUMN_KEYS.MODEL,
+                      selectedRequest,
+                      cellContext,
+                    )}
+                  />
+                ) : null}
                 <div className='logv2-foot logv2-mobile-foot'>
                   <span>
                     {logs.isLoading ? (

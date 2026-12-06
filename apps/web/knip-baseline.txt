@@ -54,7 +54,6 @@ exports src/pages/Console/Ops/mailShared.tsx statusTone
 exports src/pages/Dashboard/overview/overview-api.ts viewerTzMinutes
 exports src/pages/Dashboard/overview/overview-parts.tsx rangeMetaLabel
 exports src/pages/FAQ/FAQSchema.tsx default
-exports src/pages/Log/sessions/SessionsView.tsx SessionKindTags
 exports src/pages/Log/sessions/session-format.ts dayText
 exports src/pages/Log/sessions/session-format.ts timeRangeText
 exports src/pages/ModelOps/ModelLedger.tsx lanePriceText

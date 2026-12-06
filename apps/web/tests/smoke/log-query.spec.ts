@@ -279,16 +279,18 @@ test('opening a request detail does not move the reader', async ({ page }) => {
   await app.expectNoUnexpectedErrors();
 });
 
-test('usage log keeps default-hidden fields in mobile cards', async ({
-  page,
-}) => {
+test('a phone request card opens its detail as a sheet', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const app = await setupMockedApp(page);
   await expectRouteReady(page, '/console/usage?tab=logs');
+  const card = page.locator('button.logv2-pcard').first();
+  await expect(card).toContainText('Smoke token');
+  await card.click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('heading', { name: '请求' })).toBeVisible();
+  await expect(sheet).toContainText('req-smoke-usage');
   await expect(
-    page.locator('.lazu-card-list__item').first().getByText('输入', {
-      exact: true,
-    }),
+    sheet.getByRole('button', { name: /复制 Request ID/ }),
   ).toBeVisible();
   await app.expectNoUnexpectedErrors();
 });

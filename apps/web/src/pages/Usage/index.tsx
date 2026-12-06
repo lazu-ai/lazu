@@ -89,9 +89,10 @@ export default function UsagePage() {
         actions={
           <div className='usage-head-tools'>
             <div className='usage-head-tools__slot' ref={setHeadSlot} />
-            {narrow ? null : (
-              <UsageRangeSeg className='usage-seg usage-range--head' />
-            )}
+            <UsageRangeSeg
+              className='usage-seg usage-range--head'
+              compact={narrow}
+            />
           </div>
         }
         tabs={

@@ -98,6 +98,7 @@ for (const role of [100, 1]) {
     });
     await page.goto('/console/usage?scope=platform&view=sessions');
     await page.locator('.sv-time').first().click();
+    await page.getByRole('link', { name: /打开完整会话/ }).click();
     await expect(page).toHaveURL(
       new RegExp(
         `/console/usage/sessions/ses_integrity\\?scope=${role === 100 ? 'platform' : 'self'}$`,

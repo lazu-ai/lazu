@@ -824,6 +824,13 @@ export function useUsageLogsQuery() {
       statQuery.refetch();
     },
     resetFilters,
+    /** Any filter set beyond the defaults (the range is not a filter). */
+    filtersActive: (() => {
+      const defaults = getDefaultUsageLogFilters();
+      return (Object.keys(defaults) as (keyof UsageLogFilters)[]).some(
+        (key) => key !== 'dateRange' && filters[key] !== defaults[key],
+      );
+    })(),
     setPage,
     setPageSize: (nextSize: number) => {
       localStorage.setItem('page-size', String(nextSize));

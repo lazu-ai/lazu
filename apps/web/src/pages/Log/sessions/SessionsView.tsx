@@ -1,13 +1,16 @@
 /* 用量与日志 · Agent 会话: one row per task an agent ran, with the range's
- * totals above it. Requests that carried no session id are not agent
- * sessions; they live only in the API 调用 tab. */
-import { SlidersHorizontal, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+ * totals above it; a row opens in place to the session's figures and
+ * activity. Requests that carried no session id are not agent sessions;
+ * they live only in the API 调用 tab. */
+import { RefreshCw } from 'lucide-react';
+import { useContext, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   SK,
   type SessionLane,
   cacheRatio,
+  durationText,
   officialSaving,
   pct,
   rangeLabel,
@@ -15,25 +18,23 @@ import {
   sessionLanes,
   sessionState,
   sessionTimeline,
+  shortSessionId,
   spanText,
   startText,
 } from './session-format';
+import SessionActivity, {
+  type ActivityCall,
+  SessionKpis,
+} from './SessionActivity';
 import { AgentBadge, agentName } from '../../../components/ui/agent-badge';
-import { Button } from '../../../components/ui/button';
-import { EmptyState } from '../../../components/ui/empty-state';
+import { Button, buttonVariants } from '../../../components/ui/button';
 import { ErrorState } from '../../../components/ui/error-state';
 import {
   formatCount,
   formatMicroUsd,
 } from '../../../components/ui/metric-format';
-import { Modal } from '../../../components/ui/modal';
 import { Pagination } from '../../../components/ui/pagination';
 import { PendingValue } from '../../../components/ui/pending';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '../../../components/ui/popover';
 import { Select, SelectItem } from '../../../components/ui/select';
 import { useDelayedReveal } from '../../../hooks/common/useDelayedReveal';
 import { useIsMobile } from '../../../hooks/common/useIsMobile';
@@ -42,12 +43,11 @@ import {
   type AgentSessionListItem,
   type AgentSessionListSummary,
   type AgentSessionRange,
+  useAgentSessionDetailQuery,
   useAgentSessionsQuery,
 } from '../../../hooks/usage-logs/useAgentSessions';
-import {
-  UsageRangeCalendarRow,
-  UsageRangeSeg,
-} from '../../Usage/UsageRangeSeg';
+import { UsageHeadSlotContext } from '../../Usage/headSlot';
+import { FilteredEmpty, SessionsOnboarding } from '../usage-empty';
 import '../log-table.css';
 import './sessions.css';
 import type { TFunction } from 'i18next';
@@ -74,42 +74,6 @@ function SearchIcon() {
         strokeWidth='1.5'
       />
     </svg>
-  );
-}
-
-const KIND_NAMES: Record<string, string> = {
-  compact: '上下文压缩',
-  review: '代码审查',
-  subagent: '子代理',
-};
-
-/** subagent ×4 / compact ×2 / review ×1 — only the ones that happened. */
-export function SessionKindTags({
-  session,
-  t,
-}: {
-  session: AgentSessionListItem;
-  t: TFunction;
-}) {
-  const tags: [string, number][] = [
-    ['subagent', session.subagent_count],
-    ['compact', session.compact_count],
-    ['review', session.review_count],
-  ];
-  return (
-    <>
-      {tags
-        .filter(([, count]) => count > 0)
-        .map(([kind, count]) => (
-          <span
-            className='lz-kind-tag'
-            key={kind}
-            title={t(`${SK}.kind.${kind}`, { defaultValue: KIND_NAMES[kind] })}
-          >
-            {kind} ×{count}
-          </span>
-        ))}
-    </>
   );
 }
 
@@ -187,52 +151,13 @@ export function SessionLaneChip({
   );
 }
 
-/** 实扣 over 官方价 + 省 N%, or a plain note when there is no comparison. */
-export function SessionCost({
-  amount,
-  compared,
-  official,
-  quiet = false,
-  t,
-}: {
-  amount: number;
-  compared?: number;
-  official?: number;
-  /** One API call without a list price says nothing rather than a note. */
-  quiet?: boolean;
-  t: TFunction;
-}) {
-  const saving = officialSaving({
-    compared_microusd: compared,
-    official_microusd: official,
-  });
-  return (
-    <span className='sv-two sv-right'>
-      <span className='sv-money'>{formatMicroUsd(amount)}</span>
-      {saving ? (
-        <span className='sv-saving'>
-          <s>{formatMicroUsd(saving.official)}</s>{' '}
-          <b>
-            {t(`${SK}.list.savedPct`, {
-              defaultValue: '省 {{pct}}%',
-              pct: saving.pct,
-            })}
-          </b>
-        </span>
-      ) : !official && !quiet ? (
-        <span className='sv-sub'>
-          {t(`${SK}.list.noOfficial`, { defaultValue: '无官方价' })}
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
 function SpendCell({
+  narrow,
   pending,
   summary,
   t,
 }: {
+  narrow: boolean;
   pending: boolean;
   summary?: AgentSessionListSummary;
   t: TFunction;
@@ -242,37 +167,38 @@ function SpendCell({
     ? Math.max(0, Math.min(100, 100 - saving.pct))
     : null;
   return (
-    <div className='sv-kpi sv-kpi--spend'>
+    <div className='sv-kpi'>
       <span className='sv-kpi__top'>
         <span className='sv-kpi__label'>
           {t(`${SK}.kpi.spend`, { defaultValue: '花费' })}
         </span>
-        {saving ? (
-          <b className='sv-kpi__saved'>
+        {saving && !narrow ? (
+          <span className='sv-kpi__saved'>
             {t(`${SK}.kpi.saved`, {
               amount: formatMicroUsd(saving.saved),
               defaultValue: '比官方价省 {{amount}}（{{pct}}%）',
               pct: saving.pct,
             })}
-          </b>
-        ) : null}
-      </span>
-      <span className='sv-kpi__lead'>
-        <strong className='sv-kpi__value'>
-          {pending || !summary ? (
-            <PendingValue chars={6} />
-          ) : (
-            formatMicroUsd(summary.amount_microusd)
-          )}
-        </strong>
-        {saving ? (
-          <span className='sv-kpi__official'>
-            {t(`${SK}.kpi.official`, { defaultValue: '官方价' })}{' '}
-            <s>{formatMicroUsd(saving.official)}</s>
           </span>
         ) : null}
       </span>
-      {paidShare !== null ? (
+      <strong className='sv-kpi__value'>
+        {pending || !summary ? (
+          <PendingValue chars={6} />
+        ) : (
+          formatMicroUsd(summary.amount_microusd)
+        )}
+      </strong>
+      {narrow ? (
+        <span className='sv-kpi__note'>
+          {saving
+            ? t(`${SK}.kpi.savedShort`, {
+                defaultValue: '比官方省 {{pct}}%',
+                pct: saving.pct,
+              })
+            : null}
+        </span>
+      ) : paidShare !== null ? (
         <span
           aria-hidden='true'
           className='sv-savebar'
@@ -291,11 +217,16 @@ function SpendCell({
 function PendingRow({ admin }: { admin: boolean }) {
   return (
     <div aria-hidden='true' className='sv-row' data-admin={admin || undefined}>
-      <PendingValue chars={11} />
       <span className='sv-two'>
-        <span className='sv-track' />
+        <PendingValue chars={5} />
         <span className='sv-sub'>
-          <PendingValue chars={14} />
+          <PendingValue chars={5} />
+        </span>
+      </span>
+      <span className='sv-two'>
+        <PendingValue chars={26} />
+        <span className='sv-sub'>
+          <PendingValue chars={15} />
         </span>
       </span>
       {admin ? (
@@ -306,29 +237,21 @@ function PendingRow({ admin }: { admin: boolean }) {
           </span>
         </span>
       ) : null}
-      <span className='sv-two'>
-        <PendingValue chars={26} />
-        <span className='sv-sub'>
-          <PendingValue chars={15} />
-        </span>
-      </span>
       <span className='sv-agent'>
-        <span className='lz-agent-badge' data-ghost data-size='sm'>
-          &nbsp;
-        </span>
-        <PendingValue chars={8} />
+        <PendingValue chars={10} />
       </span>
+      <span className='sv-track' />
       <span className='sv-two sv-right'>
-        <PendingValue chars={11} />
+        <PendingValue chars={5} />
         <span className='sv-sub'>
-          <PendingValue chars={14} />
+          <PendingValue chars={11} />
         </span>
       </span>
       <PendingValue chars={4} />
       <span className='sv-two sv-right'>
         <PendingValue chars={5} />
         <span className='sv-sub'>
-          <PendingValue chars={10} />
+          <PendingValue chars={5} />
         </span>
       </span>
     </div>
@@ -346,14 +269,14 @@ export default function SessionsView({ admin, t }: Props) {
       ? { endTimestamp: shared.end, startTimestamp: shared.start }
       : {};
   const narrow = useIsMobile();
-  const [moreOpen, setMoreOpen] = useState(false);
+  const headSlot = useContext(UsageHeadSlotContext);
   const [client, setClient] = useState('');
   const [tokenName, setTokenName] = useState('');
   const [userId, setUserId] = useState('');
-  const [result, setResult] = useState<'' | 'failed' | 'ok'>('');
   const [draft, setDraft] = useState('');
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
+  const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setKeyword(draft.trim()), 300);
@@ -362,23 +285,13 @@ export default function SessionsView({ admin, t }: Props) {
 
   useEffect(() => {
     setPage(1);
-  }, [
-    shared.start,
-    shared.end,
-    client,
-    tokenName,
-    userId,
-    result,
-    keyword,
-    admin,
-  ]);
+  }, [shared.start, shared.end, client, tokenName, userId, keyword, admin]);
 
   const list = useAgentSessionsQuery({
     admin,
     client,
     keyword,
     page,
-    result: result || undefined,
     pageSize: PAGE_SIZE,
     range,
     ...windowParams,
@@ -434,160 +347,112 @@ export default function SessionsView({ admin, t }: Props) {
     ? cacheRatio(summary.cached_tokens, summary.prompt_tokens)
     : null;
 
-  /* The row has the status (全部 / 成功 / 有失败), the search and 筛选; Agent,
-     Key and the operator's user filter sit behind 筛选 and show as chips
-     once set. */
+  /* Agent and Key (and the operator's user) sit in the row as menus. A phone
+     keeps the search alone, as the board has it. */
   const allValue = '__all';
-  const userLabel =
-    userOptions.find((option) => option.value === userId)?.label ||
-    `#${userId}`;
-  const chips: Array<{ clear: () => void; key: string; label: string }> = [];
-  if (client)
-    chips.push({
-      clear: () => setClient(''),
-      key: 'client',
-      label: agentName(client),
-    });
-  if (tokenName)
-    chips.push({
-      clear: () => setTokenName(''),
-      key: 'token',
-      label: t('page.console.log.filter.chipKey', { value: tokenName }),
-    });
-  if (admin && userId)
-    chips.push({
-      clear: () => setUserId(''),
-      key: 'user',
-      label: t('page.console.log.filter.userChip', { name: userLabel }),
-    });
-  const clearConditions = () => {
-    setTokenName('');
-    setUserId('');
-    setClient('');
-  };
   const choice = (
+    label: string,
     value: string,
     options: { label: string; value: string }[],
     allLabel: string,
     onPick: (value: string) => void,
-  ) =>
-    narrow ? (
-      <div className='logv2-sheet__options' role='radiogroup'>
-        {[{ label: allLabel, value: '' }, ...options].map((option) => (
-          <button
-            aria-checked={value === option.value}
-            data-owns-chrome
-            className='logv2-sheet__option'
-            key={option.value || allValue}
-            onClick={() => onPick(option.value)}
-            role='radio'
-            type='button'
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-    ) : (
-      <Select
-        onValueChange={(next) =>
-          onPick(String(next) === allValue ? '' : String(next))
-        }
-        value={value || allValue}
-      >
-        <SelectItem value={allValue}>{allLabel}</SelectItem>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </Select>
-    );
-  const moreFields = (
-    <>
-      <div className='logv2-filter-pop__field'>
-        <span className='logv2-filter-pop__label'>Agent</span>
-        {choice(
-          client,
-          clientOptions,
-          t(`${SK}.list.allClients`, { defaultValue: '全部 Agent' }),
-          setClient,
-        )}
-      </div>
-      {admin ? (
-        <div className='logv2-filter-pop__field'>
-          <span className='logv2-filter-pop__label'>
-            {t('page.console.log.column.user')}
-          </span>
-          {choice(
-            userId,
-            userOptions,
-            t(`${SK}.list.allUsers`, { defaultValue: '全部用户' }),
-            setUserId,
-          )}
-        </div>
-      ) : null}
-      <div className='logv2-filter-pop__field'>
-        <span className='logv2-filter-pop__label'>Key</span>
-        {choice(
-          tokenName,
-          keyOptions,
-          t(`${SK}.list.allKeys`, { defaultValue: '全部 Key' }),
-          setTokenName,
-        )}
-        <span className='logv2-filter-pop__hint'>
-          {t('page.console.log.filter.keysInRange')}
-        </span>
-      </div>
-    </>
-  );
-  const statusOptions: Array<['' | 'failed' | 'ok', string]> = [
-    ['', t('page.console.usage.status.all')],
-    ['ok', t('page.console.usage.status.ok')],
-    ['failed', t('page.console.usage.status.hasFailed')],
-  ];
-  const statusSwitch = (
-    <span
-      aria-label={t('page.console.usage.status.label')}
-      className='logv2-seg usage-seg'
-      role='group'
+  ) => (
+    <Select
+      aria-label={label}
+      className='sv-select'
+      onValueChange={(next) =>
+        onPick(String(next) === allValue ? '' : String(next))
+      }
+      value={value || allValue}
     >
-      {statusOptions.map(([value, label]) => (
-        <button
-          aria-pressed={result === value}
-          className='logv2-seg__button'
-          data-active={result === value ? 'true' : undefined}
-          key={value || 'all'}
-          onClick={() => setResult(value)}
-          type='button'
-        >
-          {label}
-        </button>
+      <SelectItem value={allValue}>{allLabel}</SelectItem>
+      {options.map((option) => (
+        <SelectItem key={option.value} value={option.value}>
+          {option.label}
+        </SelectItem>
       ))}
-    </span>
+    </Select>
   );
-  const moreButton = (
-    <Button
-      className='usage-filter-button'
-      onClick={narrow ? () => setMoreOpen(true) : undefined}
-      size='sm'
-      type='button'
-      variant='secondary'
-    >
-      <SlidersHorizontal aria-hidden='true' size={14} />
-      {t('page.console.log.filter.more', { defaultValue: '筛选' })}
-      {chips.length ? (
-        <span className='logv2-filter-count'>{chips.length}</span>
-      ) : null}
-    </Button>
+  const agentChoice = choice(
+    'Agent',
+    client,
+    clientOptions,
+    t(`${SK}.list.allClients`, { defaultValue: '全部 Agent' }),
+    setClient,
   );
+  const userChoice = admin
+    ? choice(
+        t('page.console.log.column.user'),
+        userId,
+        userOptions,
+        t(`${SK}.list.allUsers`, { defaultValue: '全部用户' }),
+        setUserId,
+      )
+    : null;
+  const keyChoice = choice(
+    'Key',
+    tokenName,
+    keyOptions,
+    t(`${SK}.list.allKeys`, { defaultValue: '全部 Key' }),
+    setTokenName,
+  );
+  const search = (
+    <label className='ses-search'>
+      <SearchIcon />
+      <input
+        aria-label={t(`${SK}.list.searchAria`, { defaultValue: '搜索会话' })}
+        onChange={(event) => setDraft(event.target.value)}
+        placeholder={t(`${SK}.list.searchPlaceholder`, {
+          defaultValue: '搜索首条消息或 Session ID',
+        })}
+        type='search'
+        value={draft}
+      />
+    </label>
+  );
+  const refresh = headSlot
+    ? createPortal(
+        <Button
+          aria-label={t('page.console.log.action.refresh', {
+            defaultValue: '刷新',
+          })}
+          className='usage-head-refresh'
+          onClick={() => void list.refetch()}
+          size='sm'
+          variant='ghost'
+        >
+          <RefreshCw aria-hidden='true' size={15} />
+        </Button>,
+        headSlot,
+      )
+    : null;
+
+  /* Nothing in the range and nothing filtered: show how to connect an
+     agent. A search or a menu with no matches says so in the table. */
+  const filtered = Boolean(client || tokenName || userId || keyword);
+  if (!pending && !list.isError && items.length === 0 && !filtered) {
+    return (
+      <div className='ses'>
+        {refresh}
+        <SessionsOnboarding />
+      </div>
+    );
+  }
+  const clearAll = () => {
+    setClient('');
+    setTokenName('');
+    setUserId('');
+    setDraft('');
+    setKeyword('');
+  };
 
   const kpiValue = (chars: number, value: () => string) =>
     pending || !summary ? <PendingValue chars={chars} /> : value();
 
   return (
     <div className='ses' data-hold={pending && !revealed ? '' : undefined}>
+      {refresh}
       <div className='sv-summary'>
-        <SpendCell pending={pending} summary={summary} t={t} />
         <div className='sv-kpi'>
           <span className='sv-kpi__label'>
             {t(`${SK}.kpi.sessions`, { defaultValue: 'Agent 会话' })}
@@ -598,170 +463,104 @@ export default function SessionsView({ admin, t }: Props) {
           <span className='sv-kpi__note'>
             {kpiValue(8, () =>
               t(`${SK}.kpi.subagents`, {
-                defaultValue: '子代理 {{n}} 个',
+                defaultValue: 'Subagent {{n}} 个',
                 n: summary?.subagents ?? 0,
               }),
             )}
           </span>
         </div>
-        <div className='sv-kpi'>
-          <span className='sv-kpi__label'>
-            {t(`${SK}.kpi.calls`, { defaultValue: 'API 调用' })}
-          </span>
-          <strong className='sv-kpi__value'>
-            {kpiValue(5, () => formatCount(summary?.request_count))}
-          </strong>
-          <span className='sv-kpi__note'>
-            {kpiValue(10, () =>
-              summary?.median_requests == null
-                ? '—'
-                : t(`${SK}.kpi.medianCalls`, {
-                    defaultValue: '每个会话中位 {{n}} 次',
-                    n: formatCount(summary.median_requests),
-                  }),
-            )}
-          </span>
-        </div>
-        <div className='sv-kpi'>
-          <span className='sv-kpi__label'>
-            {t(`${SK}.kpi.tokens`, { defaultValue: 'Token 数' })}
-          </span>
-          <strong className='sv-kpi__value'>
-            {kpiValue(5, () => formatCount(summary?.tokens))}
-          </strong>
-          <span className='sv-kpi__note'>
-            {kpiValue(8, () =>
-              hit === null
-                ? '—'
-                : t(`${SK}.list.cacheHit`, {
-                    defaultValue: '缓存命中 {{pct}}',
-                    pct: pct(hit),
-                  }),
-            )}
-          </span>
-        </div>
-      </div>
-
-      <div className='ses-filters'>
-        {statusSwitch}
-        <label className='ses-search'>
-          <SearchIcon />
-          <input
-            aria-label={t(`${SK}.list.searchAria`, {
-              defaultValue: '搜索会话',
-            })}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder={t(`${SK}.list.searchPlaceholder`, {
-              defaultValue: '搜索首条消息、会话编号',
-            })}
-            type='search'
-            value={draft}
-          />
-        </label>
-        {narrow ? (
-          moreButton
-        ) : (
-          <Popover open={moreOpen} onOpenChange={setMoreOpen}>
-            <PopoverTrigger>{moreButton}</PopoverTrigger>
-            <PopoverContent align='end' className='logv2-filter-pop'>
-              {moreFields}
-              <div className='logv2-filter-pop__foot'>
-                <span className='logv2-filter-pop__hint' />
-                <Button
-                  onClick={clearConditions}
-                  size='sm'
-                  type='button'
-                  variant='ghost'
-                >
-                  {t('page.console.log.filter.resetAll')}
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-        )}
-      </div>
-      {chips.length ? (
-        <div className='logv2-filter-chips ses-chips'>
-          {chips.map((chip) => (
-            <span className='logv2-filter-chip' key={chip.key}>
-              {chip.label}
-              <button
-                aria-label={t('page.console.log.filter.removeChip', {
-                  defaultValue: '移除 {{label}}',
-                  label: chip.label,
-                })}
-                onClick={chip.clear}
-                type='button'
-              >
-                <X aria-hidden='true' size={12} />
-              </button>
-            </span>
-          ))}
-          <button
-            className='logv2-filter-clear'
-            onClick={clearConditions}
-            type='button'
-          >
-            {t('page.console.log.filter.clearAll', {
-              defaultValue: '清除全部',
-            })}
-          </button>
-        </div>
-      ) : null}
-      {narrow ? (
-        <Modal
-          body={
-            <div className='logv2-sheet'>
-              <section className='logv2-sheet__section'>
-                <h3 className='logv2-filter-pop__label'>
-                  {t('page.console.usage.range.title')}
-                </h3>
-                <UsageRangeSeg calendar={false} />
-                <UsageRangeCalendarRow />
-              </section>
-              {moreFields}
+        {narrow ? null : (
+          <>
+            <div className='sv-kpi'>
+              <span className='sv-kpi__label'>
+                {t(`${SK}.kpi.calls`, { defaultValue: 'API 调用' })}
+              </span>
+              <strong className='sv-kpi__value'>
+                {kpiValue(5, () =>
+                  (summary?.request_count ?? 0).toLocaleString('en-US'),
+                )}
+              </strong>
+              <span className='sv-kpi__note'>
+                {kpiValue(10, () =>
+                  summary?.median_requests == null
+                    ? '—'
+                    : t(`${SK}.kpi.medianCalls`, {
+                        defaultValue: '每个会话中位 {{n}} 次',
+                        n: formatCount(summary.median_requests),
+                      }),
+                )}
+              </span>
             </div>
-          }
-          closeLabel={t('common.close')}
-          footer={
-            <>
-              <Button onClick={clearConditions} type='button' variant='ghost'>
-                {t('page.console.log.filter.resetAll')}
-              </Button>
-              <Button
-                onClick={() => setMoreOpen(false)}
-                type='button'
-                variant='primary'
-              >
-                {t('page.console.log.filter.showCount', { count: total })}
-              </Button>
-            </>
-          }
-          onOpenChange={setMoreOpen}
-          open={moreOpen}
-          sheet
-          title={t('page.console.log.filter.more', { defaultValue: '筛选' })}
-        />
-      ) : null}
+            <div className='sv-kpi'>
+              <span className='sv-kpi__label'>
+                {t(`${SK}.kpi.tokens`, { defaultValue: 'Token' })}
+              </span>
+              <strong className='sv-kpi__value'>
+                {kpiValue(5, () => formatCount(summary?.tokens))}
+              </strong>
+              <span className='sv-kpi__note'>
+                {kpiValue(8, () =>
+                  hit === null
+                    ? '—'
+                    : t(`${SK}.list.cacheHit`, {
+                        defaultValue: '缓存命中 {{pct}}',
+                        pct: pct(hit),
+                      }),
+                )}
+              </span>
+            </div>
+          </>
+        )}
+        <SpendCell narrow={narrow} pending={pending} summary={summary} t={t} />
+      </div>
 
-      <div className='sv-table'>
+      {narrow ? (
+        <div className='ses-filters'>{search}</div>
+      ) : (
+        <div className='ses-filters'>
+          {agentChoice}
+          {userChoice}
+          {keyChoice}
+          <span className='ses-filters__gap' />
+          {search}
+        </div>
+      )}
+
+      {narrow && !pending && !list.isError && items.length > 0 ? (
+        <div className='sv-pcards'>
+          {items.map((session) => (
+            <SessionCard
+              admin={admin}
+              key={session.id}
+              session={session}
+              t={t}
+            />
+          ))}
+        </div>
+      ) : null}
+      <div
+        className='sv-table'
+        hidden={narrow && !pending && !list.isError && items.length > 0}
+      >
         <div className='sv-scroll'>
           <div className='sv-row sv-row--head' data-admin={admin || undefined}>
             <span>{t(`${SK}.list.col.start`)}</span>
-            <span>{t(`${SK}.list.col.timeline`)}</span>
-            {admin ? (
-              <span>
-                {t(`${SK}.list.col.userKey`, { defaultValue: '用户 · Key' })}
-              </span>
-            ) : null}
             <span
               title={t(`${SK}.list.col.sessionHint`, {
                 defaultValue: '取这个会话的第一条消息',
               })}
             >
-              {t(`${SK}.list.col.session`, { defaultValue: '会话' })}
+              {t(`${SK}.list.col.firstMessage`, { defaultValue: '首条消息' })}
             </span>
+            {admin ? (
+              <span>
+                {t(`${SK}.list.col.userKey`, { defaultValue: '用户 · Key' })}
+              </span>
+            ) : null}
             <span>{t(`${SK}.list.col.agent`, { defaultValue: 'Agent' })}</span>
+            <span>
+              {t(`${SK}.list.col.activity`, { defaultValue: '活动' })}
+            </span>
             <span className='sv-right'>
               {t(`${SK}.list.col.usage`, { defaultValue: '用量' })}
             </span>
@@ -792,13 +591,21 @@ export default function SessionsView({ admin, t }: Props) {
             </div>
           ) : items.length === 0 ? (
             <div className='ses-state'>
-              <EmptyState
-                description={t(`${SK}.list.emptyDescription`, {
-                  defaultValue:
-                    '用 Claude Code、Codex、OpenCode 这类 agent 调用时，每个会话会在这里成为一行。',
-                })}
-                title={t(`${SK}.list.emptyTitle`, {
-                  defaultValue: '这段时间没有 Agent 会话',
+              <FilteredEmpty
+                actions={
+                  <Button
+                    onClick={clearAll}
+                    size='sm'
+                    type='button'
+                    variant='secondary'
+                  >
+                    {t(`${SK}.list.clearAll`, {
+                      defaultValue: '清空搜索与筛选',
+                    })}
+                  </Button>
+                }
+                title={t(`${SK}.list.noMatch`, {
+                  defaultValue: '没有匹配的 Agent 会话',
                 })}
               />
             </div>
@@ -806,29 +613,33 @@ export default function SessionsView({ admin, t }: Props) {
             items.map((session) => (
               <SessionRow
                 admin={admin}
+                isOpen={open === session.id}
                 key={session.id}
+                onToggle={() =>
+                  setOpen((value) => (value === session.id ? null : session.id))
+                }
                 session={session}
                 t={t}
               />
             ))
           )}
         </div>
-        <div className='sv-foot'>
-          <span>
-            {pending || !summary ? (
-              <PendingValue chars={16} />
-            ) : (
-              t(`${SK}.list.footer`, {
-                defaultValue: '最近 {{range}} · {{sessions}} 个会话',
-                range:
-                  shared.preset === 'custom'
-                    ? shared.label
-                    : rangeLabel(range, t),
-                sessions: summary.sessions,
-              })
-            )}
-          </span>
-          {total > PAGE_SIZE ? (
+        {total > PAGE_SIZE ? (
+          <div className='sv-foot'>
+            <span>
+              {pending || !summary ? (
+                <PendingValue chars={16} />
+              ) : (
+                t(`${SK}.list.footer`, {
+                  defaultValue: '最近 {{range}} · {{sessions}} 个会话',
+                  range:
+                    shared.preset === 'custom'
+                      ? shared.label
+                      : rangeLabel(range, t),
+                  sessions: summary.sessions,
+                })
+              )}
+            </span>
             <Pagination
               currentPage={page}
               onPageChange={setPage}
@@ -836,8 +647,8 @@ export default function SessionsView({ admin, t }: Props) {
               showTotal={false}
               total={total}
             />
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -845,44 +656,88 @@ export default function SessionsView({ admin, t }: Props) {
 
 function SessionRow({
   admin,
+  isOpen,
+  onToggle,
   session,
   t,
 }: {
   admin: boolean;
+  isOpen: boolean;
+  onToggle: () => void;
   session: AgentSessionListItem;
   t: TFunction;
 }) {
-  const navigate = useNavigate();
   const client = sessionClient(session);
   const status = sessionStatus(session, t);
   const hit = cacheRatio(session.cached_tokens, session.prompt_tokens);
-  const href = sessionDetailHref(session.id, admin);
-  const lanes = sessionLanes(session.models);
-  const [firstModel, ...otherModels] = session.models;
+  const saving = officialSaving(session);
+  const stableOnly =
+    session.models.length > 0 &&
+    sessionLanes(session.models).every(({ lane }) => lane === 'stable');
   const timeline = sessionTimeline(session, t);
+  const meta = [
+    shortSessionId(session.session_id) || session.id,
+    session.subagent_count > 0 ? `Subagent ${session.subagent_count}` : '',
+    session.compact_count > 0 ? `Compact ${session.compact_count}` : '',
+  ].filter(Boolean);
   return (
-    // The whole row is a pointer shortcut; the time link is its keyboard
-    // handle, as in the 请求 table.
-    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-    <div
-      className='sv-row'
-      data-admin={admin || undefined}
-      onClick={() => navigate(href)}
-    >
-      <Link
-        className='sv-time'
-        onClick={(event) => event.stopPropagation()}
-        title={spanText(session.started_at, session.last_at)}
-        to={href}
+    <>
+      {/* The whole row is a pointer shortcut; the time button is its
+          keyboard handle, as in the API 调用 table. */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+      <div
+        className='sv-row'
+        data-admin={admin || undefined}
+        data-open={isOpen || undefined}
+        onClick={onToggle}
       >
-        {startText(session.started_at)}
-      </Link>
-      <span className='sv-two'>
+        <span className='sv-two'>
+          <button
+            aria-expanded={isOpen}
+            className='sv-time'
+            data-owns-chrome
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggle();
+            }}
+            title={spanText(session.started_at, session.last_at)}
+            type='button'
+          >
+            {startText(session.started_at, t)}
+          </button>
+          <span className='sv-sub'>
+            {durationText(session.last_at - session.started_at, t)}
+          </span>
+        </span>
+        <span className='sv-two'>
+          <span className='sv-ellipsis' title={sessionTitle(session, t)}>
+            {sessionTitle(session, t)}
+          </span>
+          <span className='sv-meta sv-mono sv-ellipsis'>
+            {meta.join(' · ')}
+          </span>
+        </span>
+        {admin ? (
+          <span className='sv-two'>
+            <span className='sv-ellipsis'>{session.username || '—'}</span>
+            <span className='sv-sub sv-ellipsis'>
+              {session.token_name || '—'}
+            </span>
+          </span>
+        ) : null}
+        <span>
+          <span className='sv-agent'>
+            <AgentBadge client={client} size='sm' />
+            <span className='sv-ellipsis'>
+              {client ? agentName(client) : '—'}
+            </span>
+          </span>
+        </span>
         <span
           aria-label={timeline.caption}
           className='sv-track'
           role='img'
-          title={spanText(session.started_at, session.last_at)}
+          title={timeline.detail}
         >
           {timeline.bars.map((bar, index) => (
             <span
@@ -892,78 +747,172 @@ function SessionRow({
             />
           ))}
         </span>
-        {/* The caption rounds to fit the column; its title has the exact
-            figures. */}
-        <span className='sv-sub sv-ellipsis' title={timeline.detail}>
-          {timeline.caption}
+        <span className='sv-two sv-right'>
+          <span className='sv-mono'>{formatCount(session.tokens)}</span>
+          <span className='sv-sub'>
+            {t(`${SK}.list.callsCacheShort`, {
+              defaultValue: '{{n}} 次 · 缓存 {{pct}}',
+              n: formatCount(session.request_count),
+              pct: pct(hit),
+            })}
+          </span>
+        </span>
+        <span>
+          <span
+            className='sv-state'
+            data-tone={status.tone}
+            title={status.hint}
+          >
+            <i aria-hidden='true' />
+            {status.label}
+          </span>
+        </span>
+        <span className='sv-two sv-right'>
+          <span className='sv-money'>
+            {formatMicroUsd(session.amount_microusd)}
+          </span>
+          <span className='sv-sub'>
+            {saving
+              ? t(`${SK}.list.savedPct`, {
+                  defaultValue: '省 {{pct}}%',
+                  pct: saving.pct,
+                })
+              : stableOnly
+                ? t(`${SK}.list.stableLane`, { defaultValue: '稳定线路' })
+                : t(`${SK}.list.noOfficial`, { defaultValue: '无官方价' })}
+          </span>
+        </span>
+      </div>
+      {isOpen ? <SessionPeek admin={admin} session={session} t={t} /> : null}
+    </>
+  );
+}
+
+/** The open row: the session's four figures and its activity, with the way
+ *  to its own page. */
+function SessionPeek({
+  admin,
+  session,
+  t,
+}: {
+  admin: boolean;
+  session: AgentSessionListItem;
+  t: TFunction;
+}) {
+  const navigate = useNavigate();
+  const href = sessionDetailHref(session.id, admin);
+  const query = useAgentSessionDetailQuery({ admin, id: session.id });
+  const detail = query.data;
+  const calls = useMemo<ActivityCall[]>(
+    () =>
+      (detail?.requests ?? []).map((request, index) => ({
+        key: request.request_id || `${request.created_at}-${index}`,
+        request,
+      })),
+    [detail?.requests],
+  );
+  return (
+    <div className='sv-peek'>
+      <div className='sv-peek__head'>
+        <span className='sv-peek__title'>{sessionTitle(session, t)}</span>
+        <Link
+          className={buttonVariants({ size: 'sm', variant: 'secondary' })}
+          to={href}
+        >
+          {t(`${SK}.list.openFull`, { defaultValue: '打开完整会话 →' })}
+        </Link>
+      </div>
+      <SessionKpis detail={detail} t={t} />
+      {detail ? (
+        <SessionActivity
+          calls={calls}
+          detail={detail}
+          onPickCall={() => navigate(href)}
+          t={t}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** A session on a phone: its first message, the agent and what it spawned,
+ *  the activity track with the status, then usage and spend. It opens the
+ *  session's own page. */
+function SessionCard({
+  admin,
+  session,
+  t,
+}: {
+  admin: boolean;
+  session: AgentSessionListItem;
+  t: TFunction;
+}) {
+  const client = sessionClient(session);
+  const status = sessionStatus(session, t);
+  const hit = cacheRatio(session.cached_tokens, session.prompt_tokens);
+  const saving = officialSaving(session);
+  const timeline = sessionTimeline(session, t);
+  const spawned = [
+    session.subagent_count > 0 ? `Subagent ${session.subagent_count}` : '',
+    session.compact_count > 0 ? `Compact ${session.compact_count}` : '',
+  ].filter(Boolean);
+  return (
+    <Link className='sv-pcard' to={sessionDetailHref(session.id, admin)}>
+      <span className='sv-pcard__title'>{sessionTitle(session, t)}</span>
+      <span className='sv-pcard__line'>
+        <span className='sv-agent'>
+          <AgentBadge client={client} size='sm' />
+          <span className='sv-ellipsis'>
+            {client ? agentName(client) : '—'}
+          </span>
+        </span>
+        <span className='sv-mono sv-sub'>
+          {spawned.length
+            ? spawned.join(' · ')
+            : durationText(session.last_at - session.started_at, t)}
         </span>
       </span>
-      {admin ? (
-        <span className='sv-two'>
-          <span className='sv-ellipsis'>{session.username || '—'}</span>
-          <span className='sv-sub sv-ellipsis'>
-            {session.token_name || '—'}
-          </span>
-        </span>
-      ) : null}
-      <span className='sv-two'>
-        <span className='sv-ellipsis' title={sessionTitle(session, t)}>
-          {sessionTitle(session, t)}
-        </span>
-        {/* The models, their lanes and the session's kinds share the line
-            under the title, so the list fits the card without scrolling. */}
-        <span className='sv-meta'>
-          <span
-            className='sv-mono sv-ellipsis'
-            title={session.models.map((model) => model.model_name).join(', ')}
-          >
-            {firstModel ? firstModel.model_name : '—'}
-            {otherModels.length > 0 ? ` +${otherModels.length}` : ''}
-          </span>
-          {lanes.map(({ count, lane }) => (
-            <SessionLaneChip
-              count={lane === 'fallback' ? count : undefined}
-              key={lane}
-              lane={lane}
-              t={t}
+      <span className='sv-pcard__line'>
+        <span aria-label={timeline.caption} className='sv-track' role='img'>
+          {timeline.bars.map((bar, index) => (
+            <span
+              className='sv-track__seg'
+              key={index}
+              style={{ left: `${bar.left}%`, width: `${bar.width}%` }}
             />
           ))}
-          {session.subagent_count +
-            session.compact_count +
-            session.review_count >
-          0 ? (
-            <SessionKindTags session={session} t={t} />
-          ) : null}
         </span>
-      </span>
-      <span className='sv-agent'>
-        <AgentBadge client={client} size='sm' />
-        <span className='sv-ellipsis'>{client ? agentName(client) : '—'}</span>
-      </span>
-      <span className='sv-two sv-right'>
-        <span className='sv-mono'>
-          {formatCount(session.prompt_tokens)} →{' '}
-          {formatCount(session.completion_tokens)}
-        </span>
-        <span className='sv-sub'>
-          {t(`${SK}.list.callsCache`, {
-            defaultValue: '{{n}} 次调用 · 缓存 {{pct}}',
-            n: formatCount(session.request_count),
-            pct: pct(hit),
-          })}
-        </span>
-      </span>
-      <span>
-        <span className='sv-status' data-tone={status.tone} title={status.hint}>
+        <span className='sv-state' data-tone={status.tone}>
+          <i aria-hidden='true' />
           {status.label}
         </span>
       </span>
-      <SessionCost
-        amount={session.amount_microusd}
-        compared={session.compared_microusd}
-        official={session.official_microusd}
-        t={t}
-      />
-    </div>
+      <span className='sv-pcard__line'>
+        <span className='sv-mono sv-sub'>
+          {[
+            formatCount(session.tokens),
+            t(`${SK}.activity.calls`, {
+              count: session.request_count,
+              defaultValue: '{{count}} 次',
+            }),
+            pct(hit),
+          ].join(' · ')}
+        </span>
+        <span>
+          <span className='sv-money'>
+            {formatMicroUsd(session.amount_microusd)}
+          </span>
+          {saving ? (
+            <span className='sv-sub'>
+              {' '}
+              {t(`${SK}.list.savedPct`, {
+                defaultValue: '省 {{pct}}%',
+                pct: saving.pct,
+              })}
+            </span>
+          ) : null}
+        </span>
+      </span>
+    </Link>
   );
 }
