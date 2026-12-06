@@ -325,6 +325,7 @@ export const LOG_COLUMN_KEYS = {
   REASON: 'reason',
   RETRY: 'retry',
   SESSION: 'session',
+  SPEED: 'speed',
   TIME: 'time',
   TOKEN: 'token',
   TYPE: 'type',

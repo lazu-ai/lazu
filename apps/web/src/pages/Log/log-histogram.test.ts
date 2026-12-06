@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { spendBuckets } from './SpendCard';
+import { spendBuckets } from './log-histogram';
 
 const local = (y: number, m: number, d: number, h = 0) =>
   new Date(y, m - 1, d, h).getTime() / 1000;
 
-describe('spend card buckets', () => {
+describe('log histogram buckets', () => {
   it('folds hours into local days and fills the empty ones', () => {
     const { buckets, hourly } = spendBuckets(
       [

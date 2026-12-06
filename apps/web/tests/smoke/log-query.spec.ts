@@ -194,7 +194,10 @@ test('usage log deep link fetches a receipt outside the current page', async ({
     '/console/usage?tab=logs&request=req-health-deep-link',
   );
   await expect(
-    page.getByLabel('Selected request receipt').getByText('deep-link-model'),
+    page
+      .getByLabel('Selected request receipt')
+      .getByText('deep-link-model')
+      .first(),
   ).toBeVisible();
   expect(requestedReceipt).toBe(true);
   await app.expectNoUnexpectedErrors();
@@ -283,7 +286,7 @@ test('usage log keeps default-hidden fields in mobile cards', async ({
   const app = await setupMockedApp(page);
   await expectRouteReady(page, '/console/usage?tab=logs');
   await expect(
-    page.locator('.lazu-card-list__item').first().getByText('输入 → 输出', {
+    page.locator('.lazu-card-list__item').first().getByText('输入', {
       exact: true,
     }),
   ).toBeVisible();
@@ -433,7 +436,8 @@ test('both log downloads use the exact window and project filters shown in the l
     const requested = page.waitForRequest(
       (r) => new URL(r.url()).pathname === '/api/data/export',
     );
-    await page.getByRole('button', { name: '导出', exact: true }).click();
+    // 导出 lives in the table's gear menu, under the columns.
+    await page.getByRole('button', { name: '列', exact: true }).click();
     await page.getByRole('menuitem', { name: new RegExp(format, 'i') }).click();
     const exported = new URL((await requested).url()).searchParams;
     for (const [key, value] of filters) {

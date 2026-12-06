@@ -16,7 +16,7 @@ import {
 
 export const USAGE_RANGE_PRESETS = ['24h', '7d', '30d', '90d'] as const;
 export type UsageRangePreset = (typeof USAGE_RANGE_PRESETS)[number];
-const DEFAULT_USAGE_RANGE: UsageRangePreset = '7d';
+const DEFAULT_USAGE_RANGE: UsageRangePreset = '24h';
 
 /** Address-bar keys that belong to the range; tab switches keep them. */
 const USAGE_RANGE_PARAMS = [
@@ -157,6 +157,7 @@ function readUsageRange(
   const days = params.get('days');
   if (days === '1') return presetRange('24h', now);
   if (days === '30') return presetRange('30d', now);
+  if (days === '7') return presetRange('7d', now);
   return presetRange(DEFAULT_USAGE_RANGE, now);
 }
 

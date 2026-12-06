@@ -173,12 +173,18 @@ export function MetricPill({
 
 export function ColumnVisibilityMenu({
   columns,
+  extra,
+  icon,
   iconOnly = false,
   onChange,
   t,
   value,
 }: {
   columns: ConsoleColumnMeta[];
+  /** More menu items under the columns, after a rule (export, say). */
+  extra?: ReactNode;
+  /** The trigger's icon when iconOnly; columns by default. */
+  icon?: ReactNode;
   /** A bare icon, for a menu that lives in the table's own header row. */
   iconOnly?: boolean;
   onChange: (columnId: string, checked: unknown) => void;
@@ -197,7 +203,7 @@ export function ColumnVisibilityMenu({
             aria-label={t('page.console.tables.columns')}
             className='lazu-column-menu-icon hidden md:inline-flex'
           >
-            <Columns3 aria-hidden='true' size={15} />
+            {icon ?? <Columns3 aria-hidden='true' size={15} />}
           </Button>
         ) : (
           <Button
@@ -224,6 +230,12 @@ export function ColumnVisibilityMenu({
             </Checkbox>
           </DropdownMenuItem>
         ))}
+        {extra ? (
+          <>
+            <div aria-hidden='true' className='lazu-menu-rule' />
+            {extra}
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

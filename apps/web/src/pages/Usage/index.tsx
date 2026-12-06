@@ -88,10 +88,10 @@ export default function UsagePage() {
         title={t('page.console.usage.title')}
         actions={
           <div className='usage-head-tools'>
+            <div className='usage-head-tools__slot' ref={setHeadSlot} />
             {narrow ? null : (
               <UsageRangeSeg className='usage-seg usage-range--head' />
             )}
-            <div className='usage-head-tools__slot' ref={setHeadSlot} />
           </div>
         }
         tabs={

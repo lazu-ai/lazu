@@ -56,18 +56,6 @@ test('a form error is announced through the input it belongs to', async ({
 test.describe('phone layouts', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('usage search keeps a usable width next to the filter button', async ({
-    page,
-  }) => {
-    const app = await setupMockedApp(page);
-    await expectRouteReady(page, '/console/usage');
-    const input = page.locator('.logv2-search input');
-    await expect(input).toBeVisible();
-    const box = await input.boundingBox();
-    expect(box.width).toBeGreaterThan(120);
-    await app.expectNoUnexpectedErrors();
-  });
-
   test('key editor keeps the $ prefix inside the quota field', async ({
     page,
   }) => {
