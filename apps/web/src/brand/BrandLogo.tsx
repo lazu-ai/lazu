@@ -34,6 +34,7 @@ const SIZE_CLASS = {
   header: 'brand-logo--header',
   sidebar: 'brand-logo--sidebar',
   compact: 'brand-logo--compact',
+  inline: 'brand-logo--inline',
   hero: 'brand-logo--hero',
   footer: 'brand-logo--footer',
 };
@@ -56,7 +57,7 @@ const getLogoAsset = (variant: LogoVariant, tone: LogoTone) => {
 };
 
 /**
- * BrandLogo renders only sanctioned Seal logo combinations.
+ * BrandLogo renders only the sanctioned K2 lockups (BRAND.md §5).
  *
  * Usage:
  * <BrandLogo variant="primary" tone="graphite" size="header" />

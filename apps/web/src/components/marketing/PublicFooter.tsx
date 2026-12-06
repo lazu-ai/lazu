@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import './public-footer.css';
-import ThemedBrandLogo from './ThemedBrandLogo';
+import ThemedBrandLogo from '../../brand/ThemedBrandLogo';
 import { webExtensions } from '../../extensions';
 import {
   getCommunityURL,

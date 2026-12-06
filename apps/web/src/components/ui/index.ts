@@ -22,7 +22,6 @@ export {
   DatePicker,
   DateRangePicker,
 } from './date-picker';
-export { Drawer, DrawerClose, DrawerTrigger } from './drawer';
 export {
   DropdownMenu,
   DropdownMenuContent,

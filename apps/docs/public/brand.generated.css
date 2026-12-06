@@ -47,6 +47,11 @@
   --lazu-text-faint: #8c8c8c;
   --lazu-link-underline: #c8c8c8;
 
+  /* K2 mark tones (BRAND.md §5). */
+  --lazu-mark-ink: #111111;
+  --lazu-mark-signal: #3d3d3d;
+  --lazu-mark-echo: #b2b2b2;
+
   /* Text over photography, four tiers. */
   --lazu-hero-ink-1: #f8f8f6;
   --lazu-hero-ink-2: #e7e5e0;
@@ -92,6 +97,8 @@
   /* Budget bars: grey, ink at >= 80%, danger only at 100%. */
   --lazu-progress-track: #efefef;
   --lazu-progress-fill: #737373;
+  /* 9E3 empty state: a faint 16px dot grid. */
+  --lazu-dot-grid: #dfdfdf;
 
   /* Executable code and protocol workbenches stay charcoal in both themes. */
   --lazu-code-bg: #0b0b0c;
@@ -201,6 +208,10 @@ body[theme-mode="dark"] {
   --lazu-text-faint: #6e6e73;
   --lazu-link-underline: rgb(255 255 255 / 30%);
 
+  --lazu-mark-ink: #ededed;
+  --lazu-mark-signal: #c2c2c7;
+  --lazu-mark-echo: #505056;
+
   --lazu-action: #ededed;
   --lazu-action-hover: #ffffff;
   --lazu-action-soft: rgb(255 255 255 / 12%);
@@ -235,6 +246,7 @@ body[theme-mode="dark"] {
   --lazu-chip-fg: #9a9aa0;
   --lazu-progress-track: rgb(255 255 255 / 9%);
   --lazu-progress-fill: #71717a;
+  --lazu-dot-grid: rgb(255 255 255 / 8%);
 
   --lazu-code-bg: #0b0b0c;
   --lazu-code-bar: #141416;

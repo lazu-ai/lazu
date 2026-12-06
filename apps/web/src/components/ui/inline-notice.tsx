@@ -11,6 +11,9 @@ export type InlineNoticeProps = Omit<
   actions?: React.ReactNode;
   description?: React.ReactNode;
   icon?: React.ReactNode;
+  /** A short mono marker such as `402`, `48h` or `STOP`, shown in place of
+      the icon. */
+  prefix?: React.ReactNode;
   title: React.ReactNode;
   tone?: InlineNoticeTone;
 };
@@ -23,15 +26,16 @@ const NOTICE_ICON: Record<InlineNoticeTone, typeof Info> = {
 };
 
 /**
- * The one canonical in-page notice — brand/console.md.
- * Shape carries the semantic alongside color so the state survives both a
- * grayscale print and a color-blind reader.
+ * The in-page notice (7C, brand/BRAND.md §3.3). The icon or prefix and the
+ * title carry the state alongside colour, so it survives grayscale and
+ * colour-blind reading. Copy runs fact → impact → one action.
  */
 export function InlineNotice({
   actions,
   className,
   description,
   icon,
+  prefix,
   title,
   tone = 'info',
   ...props
@@ -48,9 +52,13 @@ export function InlineNotice({
       role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'}
       {...props}
     >
-      <span className='lazu-inline-notice__icon'>
-        {icon ?? <ToneIcon aria-hidden='true' size={16} />}
-      </span>
+      {prefix ? (
+        <span className='lazu-inline-notice__prefix'>{prefix}</span>
+      ) : (
+        <span className='lazu-inline-notice__icon'>
+          {icon ?? <ToneIcon aria-hidden='true' size={16} />}
+        </span>
+      )}
       <span className='lazu-inline-notice__copy'>
         <strong>{title}</strong>
         {description ? <span>{description}</span> : null}

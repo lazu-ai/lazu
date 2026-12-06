@@ -64,7 +64,7 @@
 .headerbar-theme-menu {
   min-width: 260px;
   padding: 6px;
-  border-radius: 14px;
+  border-radius: var(--lazu-radius-menu);
   border: 1px solid var(--app-border);
   background: var(--app-surface);
   box-shadow: var(--shadow-lg);

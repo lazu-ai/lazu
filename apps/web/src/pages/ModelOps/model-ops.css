@@ -871,7 +871,7 @@
 
 .mo-ltable {
   border: 1px solid var(--lazu-border);
-  border-radius: 14px;
+  border-radius: var(--lazu-radius-surface);
   overflow: hidden;
 }
 

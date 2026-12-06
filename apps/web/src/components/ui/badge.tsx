@@ -7,6 +7,7 @@ const badgeVariants = cva('lazu-badge', {
   variants: {
     variant: {
       neutral: 'lazu-badge--neutral',
+      solid: 'lazu-badge--solid',
       success: 'lazu-badge--success',
       warning: 'lazu-badge--warning',
       danger: 'lazu-badge--danger',

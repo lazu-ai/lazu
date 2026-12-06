@@ -31,7 +31,7 @@
 
 .usage-range .dashv3-tp-btn--compact[data-open] {
   background: var(--lazu-surface);
-  box-shadow: var(--yunmu-shadow);
+  box-shadow: var(--lazu-shadow-panel);
   color: var(--lazu-ink);
 }
 
@@ -39,7 +39,7 @@
    reads as dates rather than a preset. */
 .usage-range .dashv3-tp-btn--compact[data-accent] {
   background: var(--lazu-surface);
-  box-shadow: var(--yunmu-shadow);
+  box-shadow: var(--lazu-shadow-panel);
   color: var(--lazu-evidence);
 }
 

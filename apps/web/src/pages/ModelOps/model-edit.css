@@ -209,7 +209,7 @@
 .mdl-preview {
   background: var(--lazu-surface-solid);
   border: 1px solid var(--lazu-border);
-  border-radius: 16px;
+  border-radius: var(--lazu-radius-surface);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -241,7 +241,7 @@
 
 .mdl-changes {
   background: var(--lazu-surface-solid);
-  border-radius: 14px;
+  border-radius: var(--lazu-radius-surface);
   padding: 14px 16px;
 }
 

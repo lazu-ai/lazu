@@ -137,6 +137,23 @@
   height: 30px;
 }
 
+/* Themed lockups render both tones; the theme shows one. */
+.brand-logo.lazu-logo--dark,
+html.dark .brand-logo.lazu-logo--light,
+body[theme-mode='dark'] .brand-logo.lazu-logo--light {
+  display: none;
+}
+
+html.dark .brand-logo.lazu-logo--dark,
+body[theme-mode='dark'] .brand-logo.lazu-logo--dark {
+  display: block;
+}
+
+.brand-logo--inline {
+  width: auto;
+  height: 24px;
+}
+
 .brand-logo--compact {
   width: 24px;
   height: 24px;

@@ -1077,7 +1077,7 @@
   align-items: flex-start;
   background: var(--lazu-surface-raised);
   border: 1px solid var(--lazu-border);
-  border-radius: 14px;
+  border-radius: var(--lazu-radius-surface);
   display: flex;
   gap: 10px;
   margin: 2px 0 10px;

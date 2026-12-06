@@ -661,17 +661,6 @@ body[theme-mode='dark'] .lazu-theme-toggle .lazu-theme-toggle__sun {
   }
 }
 
-.brand-logo.lazu-logo--dark,
-html.dark .brand-logo.lazu-logo--light,
-body[theme-mode='dark'] .brand-logo.lazu-logo--light {
-  display: none;
-}
-
-html.dark .brand-logo.lazu-logo--dark,
-body[theme-mode='dark'] .brand-logo.lazu-logo--dark {
-  display: block;
-}
-
 /* ============== Home (final 1) ==============
    The home page is the darkroom: pure black in either theme, photographs
    carry the statement, status is told by small dots and plain table text.

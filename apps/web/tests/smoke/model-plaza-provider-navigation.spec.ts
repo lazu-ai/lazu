@@ -104,7 +104,7 @@ test('provider logo navigation stays usable in dark and narrow layouts', async (
   await expect(page.locator('body')).toHaveAttribute('theme-mode', 'dark');
   await expect(page.locator('.plaza-provider-nav')).toBeVisible();
   await page.screenshot({
-    path: resolve(SCREENSHOT_DIR, 'yunmu-models-dark.png'),
+    path: resolve(SCREENSHOT_DIR, 'models-dark.png'),
   });
 
   await page.setViewportSize({ height: 900, width: 430 });
@@ -128,7 +128,7 @@ test('provider logo navigation stays usable in dark and narrow layouts', async (
   await expect(page.locator('.plaza-card')).toHaveCount(4);
   await page.screenshot({
     fullPage: true,
-    path: resolve(SCREENSHOT_DIR, 'yunmu-models-dark-narrow.png'),
+    path: resolve(SCREENSHOT_DIR, 'models-dark-narrow.png'),
   });
   await app.expectNoUnexpectedErrors();
 });

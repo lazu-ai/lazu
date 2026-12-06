@@ -983,7 +983,7 @@ button.ops-chip {
 
 .ops-cover__code {
   background: #20242c;
-  border-radius: 18px;
+  border-radius: var(--lazu-radius-surface);
   color: #c9cbd1;
   display: flex;
   flex-direction: column;

@@ -2375,7 +2375,7 @@ body:has(.console-review)
 .tok-address {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
-  border-radius: 18px;
+  border-radius: var(--lazu-radius-surface);
   display: grid;
   grid-template-columns: 112px repeat(
       var(--tok-address-count, 2),
@@ -2553,7 +2553,7 @@ body:has(.console-review)
 .console-page-shell.console-review.token-page-table .lazu-data-surface {
   background: var(--lazu-surface-solid);
   border: 1px solid var(--lazu-border);
-  border-radius: 18px;
+  border-radius: var(--lazu-radius-surface);
   overflow: hidden;
 }
 

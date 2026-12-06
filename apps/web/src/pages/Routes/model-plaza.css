@@ -156,7 +156,7 @@
 .plaza-card {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
-  border-radius: 18px;
+  border-radius: var(--lazu-radius-surface);
   box-shadow:
     0 1px 2px rgb(50 56 70 / 5%),
     0 12px 30px rgb(50 56 70 / 8%);
@@ -783,7 +783,7 @@ body[theme-mode='dark'] .plaza-card:hover {
    --lazu-code-* tokens are for; syntax colors are fixed against it. */
 .plaza-code__panel {
   background: var(--lazu-code-bg);
-  border-radius: 14px;
+  border-radius: var(--lazu-radius-input);
   overflow: hidden;
 }
 

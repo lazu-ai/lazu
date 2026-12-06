@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import Reveal from './Reveal';
 import SourceStarButton from './SourceStarButton';
-import ThemedBrandLogo from './ThemedBrandLogo';
+import ThemedBrandLogo from '../../brand/ThemedBrandLogo';
 import { useStatus } from '../../context/Status';
 import { useActualTheme, useSetTheme } from '../../context/Theme';
 import { useSession } from '../../context/User';
