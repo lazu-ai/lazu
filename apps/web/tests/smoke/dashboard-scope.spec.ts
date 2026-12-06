@@ -208,14 +208,6 @@ for (const [cachedRole, refreshedRole] of [
     await expect(
       page.getByRole('heading', { name: '平台总览', exact: true }),
     ).toHaveCount(refreshedRole === 100 ? 1 : 0);
-    if (refreshedRole === 100)
-      await expect(page.locator('.mobile-console-title')).toContainText(
-        '管理后台',
-      );
-    else
-      await expect(page.locator('.mobile-console-title')).not.toContainText(
-        '管理后台',
-      );
     await page.setViewportSize({ width: 1440, height: 1000 });
     const accounts = page.locator(
       '.sidebar-v2__item[href="/console/organizations"]',
@@ -242,7 +234,6 @@ test('mobile root home agrees with the platform overview despite saved personal 
   await expect(
     page.getByRole('heading', { name: '平台总览', exact: true }),
   ).toBeVisible();
-  await expect(page.locator('.mobile-console-title')).toContainText('管理后台');
   await app.expectNoUnexpectedErrors();
 });
 

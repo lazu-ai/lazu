@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
 
-test('报告问题 in the Help menu sends the reader’s words and the page', async ({
+test('报告问题 in the help dialog sends the reader’s words and the page', async ({
   page,
 }) => {
   let reported = null;
@@ -21,10 +21,14 @@ test('报告问题 in the Help menu sends the reader’s words and the page', as
   });
 
   await expectRouteReady(page, '/console/personal');
-  await page.getByRole('button', { name: '帮助' }).click();
-  await page.getByRole('menuitem', { name: '报告问题' }).click();
+  await page.locator('.console-topbar__avatar').click();
+  await page.getByRole('menuitem', { name: '帮助与支持' }).click();
+  await page
+    .getByRole('dialog', { name: '帮助与支持' })
+    .getByRole('button', { name: '报告问题' })
+    .click();
 
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog', { name: '报告问题' });
   await expect(dialog).toBeVisible();
   const send = dialog.getByRole('button', { name: '发送' });
   await expect(send).toBeDisabled();
@@ -43,15 +47,14 @@ test('报告问题 in the Help menu sends the reader’s words and the page', as
   await app.expectNoUnexpectedErrors();
 });
 
-test('a phone reaches 报告问题 through the Help sheet in its top bar', async ({
-  page,
-}) => {
+test('a phone reaches 报告问题 through the account sheet', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const app = await setupMockedApp(page);
 
   await expectRouteReady(page, '/console/personal');
+  await page.locator('.mobile-console-account').click();
   await page
-    .locator('.mobile-console-topbar')
+    .getByRole('dialog', { name: '账户' })
     .getByRole('button', { name: '帮助与支持' })
     .click();
 

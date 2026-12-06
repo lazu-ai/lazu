@@ -131,7 +131,7 @@ test('shared invitation waits for settings and resets on reopening', async ({
   await expect(page.locator('#pj-invite-email')).toHaveValue('');
 });
 
-test('desktop sign-out runs from the account menu at once', async ({
+test('desktop sign-out runs from the account menu after one confirmation', async ({
   page,
 }) => {
   let logouts = 0;
@@ -148,6 +148,10 @@ test('desktop sign-out runs from the account menu at once', async ({
   await page.goto('/console/models');
   await page.locator('.console-topbar__avatar').click();
   await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Sign out?' })
+    .getByRole('button', { name: 'Sign out', exact: true })
+    .click();
   await expect.poll(() => logouts).toBe(1);
   await expect(page).toHaveURL(/\/login/);
 });

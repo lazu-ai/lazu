@@ -25,7 +25,8 @@ for (const [name, route] of Object.entries(routes)) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1280, height: 800 });
     await expectRouteReady(page, `/console/${route}`);
-    await page.getByRole('switch', { name: '切换到深色模式' }).click();
+    await page.locator('.console-topbar__avatar').click();
+    await page.getByRole('menuitem', { name: /主题/ }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
     await page.screenshot({
       animations: 'disabled',

@@ -7,7 +7,7 @@ published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version.
 */
 
-/* Landing surface. Runs on the canonical G1 tokens over the body's flat
+/* Landing surface. Runs on the canonical brand tokens over the body's flat
    ground — the page no longer carries its own colour layer. These local aliases exist only because the
    shared <PublicHeader /> reads them. */
 .lazu-landing {
@@ -1753,8 +1753,8 @@ a.lazu-home__tool:hover .lazu-home__tool-name {
 }
 
 /* The global selection colours follow the visitor's theme, so in light theme
-   they paint light-mode wash over this always-black page. Lock darkroom S1
-   Warm Graphite Wash here (matches dark --lazu-selection-bg/fg in colors.css). */
+   they paint light-mode wash over this always-black page. Lock the darkroom
+   S1 neutral wash here (matches dark --lazu-selection-bg/fg in colors.css). */
 .lazu-home ::selection,
 :is(html.is-darkroom-home, body:has(.lazu-home))
   :is(.lazu-public-header, .lazu-public-footer)

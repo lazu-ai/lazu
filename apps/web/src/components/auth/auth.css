@@ -1,4 +1,4 @@
-/* Sign-in form column (G2, 2026-11-30).
+/* Sign-in form column (brand/public-web.md, login).
  *
  * The split around it (blueprint column, photograph) is AuthFrame's and lives
  * in styles/shell.css, because the /login route fallback draws it before this
@@ -179,7 +179,7 @@
   margin-top: 6px;
 }
 
-/* Primary action is ink on paper (BRAND.md § 02), not the evidence hue that
+/* Primary action is ink on paper (BRAND.md §3.5), not the evidence hue that
    --ui-accent aliases. */
 .auth-page-shell .lazu-button--primary {
   background: var(--lazu-ink);

@@ -30,7 +30,7 @@ test('inline key reveal keeps the table stable and opens no dialog', async ({
   );
 });
 
-test('logout signs out at once, without a confirmation', async ({ page }) => {
+test('logout asks once, then signs out', async ({ page }) => {
   let logouts = 0;
   await setupMockedApp(page, {
     payloadFor: (raw: string) => {
@@ -44,6 +44,11 @@ test('logout signs out at once, without a confirmation', async ({ page }) => {
   await expectRouteReady(page, '/console/token');
   await page.locator('.console-topbar__avatar').click();
   await page.getByRole('menuitem', { name: '退出', exact: true }).click();
+  expect(logouts).toBe(0);
+  await page
+    .getByRole('dialog', { name: '退出登录？' })
+    .getByRole('button', { name: '退出', exact: true })
+    .click();
   await expect.poll(() => logouts).toBe(1);
   await expect(page).toHaveURL(/\/login/);
 });

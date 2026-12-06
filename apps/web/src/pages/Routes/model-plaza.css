@@ -181,7 +181,7 @@
   transform: translateY(-2px);
 }
 
-/* Dark G1 surfaces carry no shadow, at rest or lifted. */
+/* Dark surfaces carry no shadow, at rest or lifted. */
 body[theme-mode='dark'] .plaza-card,
 body[theme-mode='dark'] .plaza-card:hover {
   box-shadow: none;

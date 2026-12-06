@@ -58,8 +58,8 @@ function PrivateRoute({
     return <Navigate to='/login' state={{ from: location }} />;
   }
   // Console access is gated by the site role, not by which scope the viewer
-  // happens to have selected (BRAND.md § 02 permissions: site role and org
-  // role are separate axes). A platform selection must not lock operators
+  // happens to have selected (brand/console.md §1 navigation: site role and
+  // console scope are separate axes). A platform selection must not lock operators
   // out of workspace pages, and refreshed roles apply immediately.
   if (availableScopes.some((scope) => scope.plane === 'platform')) {
     const platformOnly =

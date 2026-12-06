@@ -827,7 +827,7 @@ button.ops-chip {
   width: 1200px;
 }
 
-/* A cover is drawn art, not themed chrome: the G1 ground, flat and fixed. */
+/* A cover is drawn art, not themed chrome: the page ground, flat and fixed. */
 .ops-cover--paper {
   background: #f5f5f6;
   color: #22242a;
