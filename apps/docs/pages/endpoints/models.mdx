@@ -66,14 +66,23 @@ import {
   <Field name="data[].pricing" type="object">
     List price, USD per million tokens (or per call / per second).
   </Field>
+  <Field name="data[].official_pricing" type="object">
+    The maker's own list price, USD per million tokens, for comparison. Absent when the maker publishes none.
+  </Field>
   <Field name="data[].your_price" type="object">
     Sent with a key: the price this key pays, when it differs.
   </Field>
   <Field name="data[].lanes[]" type="object[]">
     Lanes the model is sold on. <code>lane</code> is <code>stable</code> or <code>agent</code>; <code>key</code> is the older name (<code>stable</code> or <code>eco</code>).
   </Field>
+  <Field name="data[].lanes[].client_only" type="string">
+    <code>codex</code> or <code>claude_code</code> when the lane only serves that client.
+  </Field>
   <Field name="data[].lanes[].health" type="object">
     Only with <code>?include=health</code>.
+  </Field>
+  <Field name="vendors[]" type="object[]">
+    The makers of the listed models; <code>data[].vendor_id</code> points at them.
   </Field>
 </FieldList>
 

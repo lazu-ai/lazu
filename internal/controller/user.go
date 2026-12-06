@@ -988,6 +988,10 @@ func GetSelf(c *gin.Context) {
 	// Extra API addresses opened to this account ride on the session payload,
 	// so the API Keys page knows whether to show them without a wait of its own.
 	responseData["access_addresses"] = selfAccessAddresses(id)
+	// The account's request-rate ceiling, also on /api/pricing for readers
+	// that predate this field.
+	rpm, tpm := setting.AccountRateLimit(user.HasToppedUp, user.RPMLimit, user.TPMLimit)
+	responseData["rate_limit_ceiling"] = gin.H{"rpm": rpm, "tpm": tpm, "enabled": setting.ModelRequestRateLimitEnabled}
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

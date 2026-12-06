@@ -9,6 +9,7 @@ description: "Lazu API、模型目录和文档的更新记录，按时间倒序�
 
 - 两条通道统一命名为 `stable`（稳定线）和 `agent`（Agent 专线）：API Key 的通道设置（`group`、`vendor_groups`、`model_lanes`）、价格方案和渠道设置都接受这两个名字。旧名继续有效、含义不变：`direct` 即 stable，`cheap` 和 `eco` 即 agent。自定义通道不能再使用这些名字。
 - 模型目录（`/v1/models`、`/models.json`、`/api/models/catalog`、`/api/user/models/catalog`）新增 `lanes[].lane`，给出通道的公开名。`lanes[].key` 在 2027-03-06 前保持 `stable` / `eco`，之后与 `lane` 相同。
+- 模型目录同时新增 `official_pricing`（厂商自己的标价，美元 / 百万 token）、`vendor_id` 和 `vendors` 列表、视频模型的 `video_capabilities`，以及通道只服务 Codex 或 Claude Code 时的 `lanes[].client_only`。按每 token 存的标价现在在模型页上按每百万显示，不再被略去。
 - 预定于 2027-03-06：返回通道的字段（API Key 的 `group`、`vendor_groups`，以及 `lanes[].key`）从 `direct` / `cheap` / `eco` 改为 `stable` / `agent`；带 API Key 调用 `/v1/models` 时只列出这把 Key 能调用的模型，与 Anthropic 格式一致。完整公开列表请读 `/models.json`。
 - 已弃用，2027-03-06 及之后删除：`GET /api/v1/models/info`（改用 `/models.json`）和 `GET /api/user/models`（改用 `/api/user/models/catalog`）。在此之前两者照常返回，并带 `Deprecation` 与 `Sunset` 响应头。
 - `/api/pricing` 为已有集成保持不变；新集成请读 `/models.json`。

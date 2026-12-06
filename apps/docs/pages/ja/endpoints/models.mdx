@@ -66,14 +66,23 @@ import {
   <Field name="data[].pricing" type="object">
     定価。単位は 100 万トークンあたりの米ドル（または 1 回・1 秒あたり）。
   </Field>
+  <Field name="data[].official_pricing" type="object">
+    メーカー自身が公表している定価（100 万トークンあたりの米ドル）。比較用で、公表がなければ返りません。
+  </Field>
   <Field name="data[].your_price" type="object">
     キー付きのとき：このキーの価格が定価と異なる場合に返ります。
   </Field>
   <Field name="data[].lanes[]" type="object[]">
     モデルが販売されているレーン。<code>lane</code> は <code>stable</code> か <code>agent</code>、<code>key</code> は旧名（<code>stable</code> または <code>eco</code>）です。
   </Field>
+  <Field name="data[].lanes[].client_only" type="string">
+    そのレーンが 1 種類のクライアントだけに対応するとき <code>codex</code> または <code>claude_code</code>。
+  </Field>
   <Field name="data[].lanes[].health" type="object">
     <code>?include=health</code> のときだけ返ります。
+  </Field>
+  <Field name="vendors[]" type="object[]">
+    並んでいるモデルのメーカー。<code>data[].vendor_id</code> がそのどれかを指します。
   </Field>
 </FieldList>
 

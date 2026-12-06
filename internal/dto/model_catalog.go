@@ -12,6 +12,29 @@ type ModelCatalogResponse struct {
 	Object             string                      `json:"object"`
 	Data               []ModelCatalogItem          `json:"data"`
 	YourPricingContext *ModelCatalogPricingContext `json:"your_pricing_context,omitempty"`
+	// Vendors are the makers the listed models belong to; items point at them
+	// through vendor_id.
+	Vendors []ModelCatalogVendor `json:"vendors,omitempty"`
+}
+
+// ModelCatalogVendor is a model maker as the catalog names it.
+type ModelCatalogVendor struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Icon        string `json:"icon,omitempty"`
+}
+
+// ModelCatalogOfficialPricing is the maker's own published list price, in USD
+// per million tokens, for comparison with what lazu charges. Fields the maker
+// publishes no figure for are left out.
+type ModelCatalogOfficialPricing struct {
+	Currency    string                   `json:"currency"`
+	Input       *float64                 `json:"input,omitempty"`
+	Output      *float64                 `json:"output,omitempty"`
+	CacheRead   *float64                 `json:"cache_read,omitempty"`
+	CacheWrite  *float64                 `json:"cache_write,omitempty"`
+	ContextTier *ModelCatalogContextTier `json:"context_tier,omitempty"`
 }
 
 type ModelCatalogItem struct {
@@ -37,6 +60,9 @@ type ModelCatalogItem struct {
 	ContextLength          int64                          `json:"context_length"`
 	MaxOutputTokens        int64                          `json:"max_output_tokens"`
 	Pricing                ModelCatalogPricing            `json:"pricing"`
+	OfficialPricing        *ModelCatalogOfficialPricing   `json:"official_pricing,omitempty"`
+	VendorID               string                         `json:"vendor_id,omitempty"`
+	VideoCapabilities      *VideoCapabilities             `json:"video_capabilities,omitempty"`
 	Lanes                  []ModelCatalogLane             `json:"lanes,omitempty"`
 	YourPrice              *ModelCatalogPricing           `json:"your_price,omitempty"`
 	YourPricesByGroup      map[string]ModelCatalogPricing `json:"your_prices_by_group,omitempty"`
@@ -144,9 +170,12 @@ type ModelCatalogLane struct {
 	// Key is the older lane key ("stable" or "eco"); Lane is the lane's public
 	// name ("stable" or "agent"). Both are sent until Key takes the public
 	// names; see the changelog.
-	Key              string                  `json:"key"`
-	Lane             string                  `json:"lane"`
-	Available        bool                    `json:"available"`
+	Key       string `json:"key"`
+	Lane      string `json:"lane"`
+	Available bool   `json:"available"`
+	// ClientOnly names the one client every source on this lane admits
+	// (codex, claude_code); empty when any client may use it.
+	ClientOnly       string                  `json:"client_only,omitempty"`
 	Pricing          ModelCatalogPricing     `json:"pricing"`
 	InputPerMillion  *float64                `json:"input_per_million,omitempty"`
 	OutputPerMillion *float64                `json:"output_per_million,omitempty"`

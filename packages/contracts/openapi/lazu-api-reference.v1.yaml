@@ -2125,6 +2125,64 @@ components:
             $ref: "#/components/schemas/ModelCatalogItem"
         your_pricing_context:
           $ref: "#/components/schemas/ModelCatalogPricingContext"
+        vendors:
+          type: array
+          description: The makers the listed models belong to. Items point at them through `vendor_id`.
+          items:
+            $ref: "#/components/schemas/ModelCatalogVendor"
+    ModelCatalogVendor:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          example: vnd_01KSBR3YKNEXWBRPK7721EB2K7
+        name:
+          type: string
+          example: Anthropic
+        description:
+          type: string
+        icon:
+          type: string
+    ModelCatalogOfficialPricing:
+      type: object
+      description: The maker's own published list price in USD per million tokens, for comparison with what lazu charges. Prices the maker publishes no figure for are left out.
+      required:
+        - currency
+      properties:
+        currency:
+          type: string
+          example: USD
+        input:
+          type: number
+          format: double
+        output:
+          type: number
+          format: double
+        cache_read:
+          type: number
+          format: double
+        cache_write:
+          type: number
+          format: double
+        context_tier:
+          type: object
+          description: The maker's long-context price. Once a request's input passes `threshold` tokens, the whole request is priced at these rates.
+          properties:
+            threshold:
+              type: integer
+              format: int64
+            input:
+              type: number
+              format: double
+            output:
+              type: number
+              format: double
+            cache_read:
+              type: number
+              format: double
     ModelCatalogItem:
       type: object
       required:
@@ -2170,6 +2228,15 @@ components:
           type: string
         description_zh:
           type: string
+        vendor_id:
+          type: string
+          description: The maker, one of the response's `vendors`.
+        official_pricing:
+          $ref: "#/components/schemas/ModelCatalogOfficialPricing"
+        video_capabilities:
+          type: object
+          description: For video models, the durations, resolutions and inputs a generation request accepts.
+          additionalProperties: true
         modality:
           $ref: "#/components/schemas/ModelCatalogModality"
         input_modalities:
@@ -2543,6 +2610,12 @@ components:
         available:
           type: boolean
           description: Whether an enabled routing group can currently serve this lane.
+        client_only:
+          type: string
+          description: The one client every source on this lane admits; absent when any client may use it.
+          enum:
+            - codex
+            - claude_code
         pricing:
           $ref: "#/components/schemas/ModelCatalogPricing"
         your_price:
