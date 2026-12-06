@@ -367,7 +367,7 @@ func ModelsMarkdown(catalog Catalog) string {
 	fmt.Fprintf(&b, "<!-- Lazu · Model catalog · %s/models -->\n\n# Lazu model catalog\n\n", SiteOrigin)
 	fmt.Fprintf(&b, "%d models callable with one API key over native Anthropic, OpenAI, Gemini, and /v1/videos endpoints at `%s`. Prices in USD per million tokens; updated %s.\n", len(catalog.Models), APIOrigin, UpdatedLabel(catalog.UpdatedAt))
 	for _, group := range GroupByMaker(catalog.Models) {
-		fmt.Fprintf(&b, "\n## %s\n\n| Model | Stable (in / out) | Discount (in / out) | Context | Page |\n|---|---|---|---|---|\n", MakerName(group.Maker, "en"))
+		fmt.Fprintf(&b, "\n## %s\n\n| Model | Stable (in / out) | Agent (in / out) | Context | Page |\n|---|---|---|---|---|\n", MakerName(group.Maker, "en"))
 		for _, model := range group.Models {
 			pair := func(key string) string {
 				lane, ok := findLane(model, key)
@@ -389,7 +389,7 @@ func ModelsMarkdown(catalog Catalog) string {
 			if window == "" {
 				window = "—"
 			}
-			fmt.Fprintf(&b, "| `%s` | %s | %s | %s | [page](%s) · [md](%s.md) |\n", model.ID, pair("stable"), pair("eco"), window,
+			fmt.Fprintf(&b, "| `%s` | %s | %s | %s | [page](%s) · [md](%s.md) |\n", model.ID, pair("stable"), pair("agent"), window,
 				SiteOrigin+ModelPath(model), SiteOrigin+ModelPath(model))
 		}
 	}

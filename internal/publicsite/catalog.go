@@ -69,7 +69,11 @@ type Health struct {
 }
 
 type Lane struct {
+	// Key is the lane's public name, "stable" or "agent". ParseCatalog
+	// fills it from the catalog's lane field, or from the older key
+	// ("eco" is the agent lane) when a catalog has no lane field.
 	Key              string   `json:"key"`
+	Lane             string   `json:"lane,omitempty"`
 	Available        *bool    `json:"available,omitempty"`
 	Pricing          *Pricing `json:"pricing,omitempty"`
 	InputPerMillion  *float64 `json:"input_per_million,omitempty"`
@@ -138,6 +142,16 @@ func ParseCatalog(body []byte) (Catalog, error) {
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return Catalog{}, err
+	}
+	for _, model := range payload.Data {
+		for index := range model.Lanes {
+			lane := &model.Lanes[index]
+			if lane.Lane != "" {
+				lane.Key = lane.Lane
+			} else if lane.Key == "eco" {
+				lane.Key = "agent"
+			}
+		}
 	}
 	return Catalog{Models: payload.Data, UpdatedAt: time.Now().UTC()}, nil
 }

@@ -78,8 +78,8 @@ func EcoHarness(model Model) string {
 }
 
 func laneLabel(lane Lane, locale string) string {
-	if lane.Key == "eco" {
-		return T(locale, "lane.eco")
+	if lane.Key == "agent" {
+		return T(locale, "lane.agent")
 	}
 	return T(locale, "lane.stable")
 }
@@ -447,7 +447,7 @@ func code(value string) string {
 func buildLede(model Model, locale string) template.HTML {
 	makerName := MakerName(model.Maker, locale)
 	stable, hasStable := findLane(model, "stable")
-	eco, hasEco := findLane(model, "eco")
+	eco, hasEco := findLane(model, "agent")
 	var sentence string
 	escape := template.HTMLEscapeString
 	if hasStable {
@@ -517,7 +517,7 @@ func sameMoney(a, b float64) bool {
 
 func relatedPrices(model Model, locale string) string {
 	stable, hasStable := findLane(model, "stable")
-	eco, hasEco := findLane(model, "eco")
+	eco, hasEco := findLane(model, "agent")
 	pair := func(lane Lane) string {
 		list := LaneList(lane, model)
 		switch {

@@ -3,6 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API } from '../../helpers/api';
 import { apiErrorHandler, unwrap } from '../../lib/api-error';
+import {
+  catalogLaneSlug,
+  catalogPrice,
+  fetchUserModelCatalog,
+} from '../../lib/model-catalog';
 import { queryKeys } from '../../lib/query-keys';
 import type {
   PricePlan,
@@ -93,33 +98,30 @@ export function usePricingCatalogQuery(enabled: boolean) {
       rows: PricingRow[];
       vendors: PricingVendor[];
     }> => {
-      const response = await API.get('/api/pricing', {
-        skipErrorHandler: true,
-      });
-      const rows = unwrap<unknown>(response);
-      const body = response.data as { vendors?: unknown } | undefined;
-      if (!Array.isArray(rows)) throw new Error('Invalid pricing response');
-      const vendors = Array.isArray(body?.vendors) ? body.vendors : [];
+      const { items, vendors } = await fetchUserModelCatalog({ quiet: true });
       return {
-        rows: rows.filter(isRecord).map((row) => ({
-          input_per_mtok:
-            row.input_per_mtok == null ? null : Number(row.input_per_mtok),
-          lanes: Array.isArray(row.lanes)
-            ? row.lanes.filter(isRecord).map((lane) => ({
-                channel_group: String(lane.channel_group || ''),
-                input_per_mtok:
-                  lane.input_per_mtok == null
-                    ? null
-                    : Number(lane.input_per_mtok),
-              }))
-            : [],
-          model_name: String(row.model_name || ''),
-          official_input_price:
-            row.official_input_price == null
-              ? null
-              : Number(row.official_input_price),
-          vendor_id: row.vendor_id ? String(row.vendor_id) : undefined,
-        })),
+        rows: items.map((item) => {
+          const pricing = isRecord(item.pricing) ? item.pricing : {};
+          const official = isRecord(item.official_pricing)
+            ? item.official_pricing
+            : {};
+          return {
+            input_per_mtok: catalogPrice(pricing.input) ?? null,
+            lanes: Array.isArray(item.lanes)
+              ? item.lanes.filter(isRecord).map((lane) => ({
+                  channel_group: catalogLaneSlug(lane),
+                  input_per_mtok:
+                    catalogPrice(
+                      isRecord(lane.pricing) ? lane.pricing.input : undefined,
+                    ) ?? null,
+                }))
+              : [],
+            model_name: String(item.id || ''),
+            // Already USD per million; officialPerMtok passes it through.
+            official_input_price: catalogPrice(official.input) ?? null,
+            vendor_id: item.vendor_id ? String(item.vendor_id) : undefined,
+          };
+        }),
         vendors: vendors.filter(isRecord).map((vendor) => ({
           id: String(vendor.id || ''),
           name: String(vendor.name || vendor.id || ''),

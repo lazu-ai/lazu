@@ -18,6 +18,11 @@ import { asMicroUSD, type MicroUSD } from '../../helpers/money';
 import { microUSDToUSD, usdToMicroUSD } from '../../helpers/render';
 import { copy, showError } from '../../helpers/utils';
 import { apiErrorHandler, errorMessage, unwrap } from '../../lib/api-error';
+import {
+  catalogLaneSlug,
+  catalogPrice,
+  fetchUserModelCatalog,
+} from '../../lib/model-catalog';
 import { queryKeys } from '../../lib/query-keys';
 import { chatTemplateLeaksKey } from '../../pages/Token/chatTemplate';
 import type { RateLimitCeiling } from '../../constants/rate-limits';
@@ -561,80 +566,70 @@ export async function fetchAllTokenRecords(): Promise<TokenRecord[]> {
 }
 
 async function fetchTokenModels(): Promise<string[]> {
-  const models = unwrap<unknown>(await API.get('/api/user/models'));
-  return Array.isArray(models) ? models.map(String) : [];
+  const { items } = await fetchUserModelCatalog();
+  return items.map((item) => String(item.id || '')).filter(Boolean);
 }
 
 function normalizeModelLaneFacts(value: unknown): TokenModelLaneFact[] {
   if (!Array.isArray(value)) return [];
-  const rate = (raw: unknown) =>
-    raw != null && Number.isFinite(Number(raw)) ? Number(raw) : undefined;
-  const lanes: TokenModelLaneFact[] = [];
-  value.filter(isRecord).forEach((row) => {
-    const key = String(row.channel_group || '');
-    if (key !== 'cheap' && key !== 'direct') return;
-    lanes.push({
-      available: Boolean(row.available),
-      clientOnly: row.client_only ? String(row.client_only) : undefined,
-      inputPerMtok: rate(row.input_per_mtok),
-      key,
-      outputPerMtok: rate(row.output_per_mtok),
-    });
+  return value.filter(isRecord).map((lane) => {
+    const pricing = isRecord(lane.pricing) ? lane.pricing : {};
+    return {
+      available: Boolean(lane.available),
+      clientOnly: lane.client_only ? String(lane.client_only) : undefined,
+      inputPerMtok: catalogPrice(pricing.input),
+      key: catalogLaneSlug(lane),
+      outputPerMtok: catalogPrice(pricing.output),
+    };
   });
-  return lanes;
 }
 
 export async function fetchTokenVendorOptions(): Promise<TokenVendorOptions> {
-  const response = await API.get('/api/pricing');
-  // The catalog rows are `data`; the rate-limit ceiling and vendors sit beside it.
-  unwrap(response);
-  const payload = response?.data as ApiEnvelope<ApiRecord[]> & {
-    rate_limit_ceiling?: unknown;
-    vendors?: TokenVendorOptions['vendors'];
-  };
-  const models = (Array.isArray(payload.data) ? payload.data : [])
-    .filter(isRecord)
-    .map((row) => ({
-      contextLength:
-        Number(row.context_length) > 0 ? Number(row.context_length) : undefined,
-      endpointTypes: Array.isArray(row.supported_endpoint_types)
-        ? row.supported_endpoint_types.map(String)
-        : [],
-      inputPerMtok: Number.isFinite(Number(row.input_per_mtok))
-        ? Number(row.input_per_mtok)
-        : undefined,
-      lanes: normalizeModelLaneFacts(row.lanes),
-      maker: row.maker ? String(row.maker) : undefined,
-      makerRank: Number.isFinite(Number(row.maker_rank))
-        ? Number(row.maker_rank)
-        : undefined,
-      modalityOutput: Array.isArray(row.modality_output)
-        ? row.modality_output.map(String)
-        : undefined,
-      model: String(row.model_name || ''),
-      outputPerMtok: Number.isFinite(Number(row.output_per_mtok))
-        ? Number(row.output_per_mtok)
-        : undefined,
-      releasedAt:
-        row.released_at != null && Number.isFinite(Number(row.released_at))
-          ? Number(row.released_at)
+  // The catalog has the models and their makers; the account's rate-limit
+  // ceiling comes with the account.
+  const [{ items, vendors }, self] = await Promise.all([
+    fetchUserModelCatalog(),
+    API.get('/api/user/self').then((response) => unwrap<unknown>(response)),
+  ]);
+  const models = items
+    .map((item) => {
+      const capabilities = isRecord(item.capabilities) ? item.capabilities : {};
+      const pricing = isRecord(item.pricing) ? item.pricing : {};
+      const inputModalities = Array.isArray(item.input_modalities)
+        ? item.input_modalities.map(String)
+        : [];
+      return {
+        contextLength:
+          Number(item.context_length) > 0
+            ? Number(item.context_length)
+            : undefined,
+        endpointTypes: Array.isArray(item.supported_endpoint_types)
+          ? item.supported_endpoint_types.map(String)
+          : [],
+        inputPerMtok: catalogPrice(pricing.input),
+        lanes: normalizeModelLaneFacts(item.lanes),
+        maker: item.maker ? String(item.maker) : undefined,
+        makerRank: catalogPrice(item.maker_rank),
+        modalityOutput: Array.isArray(item.output_modalities)
+          ? item.output_modalities.map(String)
           : undefined,
-      tools: Boolean(
-        isRecord(row.capabilities) &&
-        row.capabilities.supports_function_calling,
-      ),
-      vendorID: row.vendor_id ? String(row.vendor_id) : undefined,
-      vision: Boolean(
-        (isRecord(row.capabilities) && row.capabilities.supports_vision) ||
-        (Array.isArray(row.modality_input) &&
-          row.modality_input.map(String).includes('image')),
-      ),
-    }))
+        model: String(item.id || ''),
+        outputPerMtok: catalogPrice(pricing.output),
+        releasedAt: catalogPrice(item.released_at),
+        tools: Boolean(capabilities.supports_function_calling),
+        vendorID: item.vendor_id ? String(item.vendor_id) : undefined,
+        vision: Boolean(
+          capabilities.supports_vision || inputModalities.includes('image'),
+        ),
+      };
+    })
     .filter((row) => row.model);
   return {
     models,
-    rateLimitCeiling: normalizeRateLimitCeiling(payload.rate_limit_ceiling),
-    vendors: Array.isArray(payload.vendors) ? payload.vendors : [],
+    rateLimitCeiling: normalizeRateLimitCeiling(
+      isRecord(self) ? self.rate_limit_ceiling : undefined,
+    ),
+    vendors,
   };
 }
 

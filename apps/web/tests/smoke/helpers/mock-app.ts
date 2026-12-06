@@ -1339,3 +1339,44 @@ export async function expectRouteReady(page, routePath) {
   await expect(page).toHaveURL(new RegExp(routePath.replace(/[/?]/g, '\\$&')));
   await expect(page.locator('#root')).toContainText(/\S/);
 }
+
+/** A /api/user/models/catalog response built from fixtures written as
+ *  /api/pricing rows, so a spec can keep its compact row fixtures. */
+export const catalogFromPricingRows = (
+  rows: Array<Record<string, unknown>>,
+  vendors: Array<Record<string, unknown>> = [],
+) => ({
+  object: 'list',
+  data: rows.map((row) => ({
+    id: row.model_name,
+    object: 'model',
+    owned_by: row.owner_by ?? '',
+    context_length: row.context_length,
+    supported_endpoint_types: row.supported_endpoint_types ?? [],
+    input_modalities: row.modality_input,
+    output_modalities: row.modality_output,
+    capabilities: row.capabilities ?? {},
+    pricing: {
+      currency: 'USD',
+      input: row.input_per_mtok,
+      output: row.output_per_mtok,
+    },
+    lanes: Array.isArray(row.lanes)
+      ? (row.lanes as Array<Record<string, unknown>>).map((lane) => ({
+          lane: lane.channel_group === 'cheap' ? 'agent' : 'stable',
+          available: lane.available,
+          client_only: lane.client_only,
+          pricing: {
+            currency: 'USD',
+            input: lane.input_per_mtok,
+            output: lane.output_per_mtok,
+          },
+        }))
+      : [],
+    maker: row.maker,
+    maker_rank: row.maker_rank,
+    released_at: row.released_at,
+    vendor_id: row.vendor_id,
+  })),
+  vendors,
+});
