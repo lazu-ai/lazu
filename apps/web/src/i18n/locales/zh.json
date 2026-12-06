@@ -3613,6 +3613,27 @@
     "shell.sidebar.label": "控制台导航",
     "shell.nav.open": "打开导航",
     "shell.nav.title": "导航",
-    "session.signOutTitle": "退出登录？"
+    "session.signOutTitle": "退出登录？",
+    "shell.action.createKey": "创建密钥",
+    "shell.action.toggleTheme": "切换主题",
+    "shell.request.open": "打开请求 {{id}}",
+    "shell.request.looking": "查找中…",
+    "shell.request.notFound": "日志里没有",
+    "shell.docs.quickstart": "快速开始",
+    "shell.docs.claudeCode": "接入 Claude Code",
+    "shell.docs.codex": "接入 Codex",
+    "shell.docs.api": "API 参考",
+    "shell.docs.errors": "错误码",
+    "shell.docs.billing": "计费",
+    "shell.docs.searchIn": "在文档中搜索“{{query}}”",
+    "shell.group.pages": "页面",
+    "shell.group.actions": "操作",
+    "shell.group.models": "模型",
+    "shell.group.requests": "请求",
+    "shell.group.docs": "文档",
+    "shell.search.empty": "没有匹配的结果",
+    "shell.search.move": "选择",
+    "shell.search.open": "打开",
+    "shell.search.back": "返回"
   }
 }

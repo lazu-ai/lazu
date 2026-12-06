@@ -3613,6 +3613,27 @@
     "shell.sidebar.label": "控制台導覽",
     "shell.nav.open": "開啟導覽",
     "shell.nav.title": "導覽",
-    "session.signOutTitle": "要登出嗎？"
+    "session.signOutTitle": "要登出嗎？",
+    "shell.action.createKey": "建立金鑰",
+    "shell.action.toggleTheme": "切換主題",
+    "shell.request.open": "開啟請求 {{id}}",
+    "shell.request.looking": "查詢中…",
+    "shell.request.notFound": "日誌裡沒有",
+    "shell.docs.quickstart": "快速開始",
+    "shell.docs.claudeCode": "接入 Claude Code",
+    "shell.docs.codex": "接入 Codex",
+    "shell.docs.api": "API 參考",
+    "shell.docs.errors": "錯誤碼",
+    "shell.docs.billing": "計費",
+    "shell.docs.searchIn": "在文件中搜尋「{{query}}」",
+    "shell.group.pages": "頁面",
+    "shell.group.actions": "操作",
+    "shell.group.models": "模型",
+    "shell.group.requests": "請求",
+    "shell.group.docs": "文件",
+    "shell.search.empty": "沒有相符的結果",
+    "shell.search.move": "選擇",
+    "shell.search.open": "開啟",
+    "shell.search.back": "返回"
   }
 }

@@ -66,7 +66,11 @@ export function useShellAccount() {
   return {
     activeLanguage,
     balance,
-    canSwitchProject: project.enabled && Boolean(project.current),
+    // Nothing to switch to with one project (brand/console.md §1).
+    canSwitchProject:
+      project.enabled &&
+      Boolean(project.current) &&
+      project.projects.length > 1,
     changeLanguage,
     email,
     hasUnread,

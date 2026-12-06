@@ -1,0 +1,229 @@
+/* The ⌘K palette (brand/console.md §1.1): a 600px dialog near the top of a
+ * desktop window, a full-height sheet on a phone. One field, the grouped
+ * results, and a hint line. */
+.lazu-modal-content.cmdk {
+  display: flex;
+  flex-direction: column;
+  max-height: min(560px, calc(100dvh - 96px));
+  overflow: hidden;
+  padding: 0;
+  width: min(600px, calc(100vw - 32px));
+}
+
+/* Pinned near the top so the field does not jump as results change. */
+@media (min-width: 768px) {
+  .lazu-modal-content.cmdk {
+    max-width: none;
+    top: 12dvh;
+    transform: translateX(-50%);
+  }
+
+  .lazu-modal-content.cmdk[data-open] {
+    animation: cmdk-in var(--lazu-motion-base) var(--lazu-ease-direct) both;
+  }
+
+  .lazu-modal-content.cmdk[data-closed] {
+    animation: cmdk-in var(--lazu-motion-fast) var(--lazu-ease-direct) reverse
+      both;
+  }
+}
+
+@keyframes cmdk-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lazu-modal-content.cmdk[data-open],
+  .lazu-modal-content.cmdk[data-closed] {
+    animation: none;
+  }
+}
+
+.cmdk__field {
+  align-items: center;
+  border-bottom: 1px solid var(--lazu-border);
+  color: var(--lazu-text-faint);
+  display: flex;
+  flex: none;
+  gap: 10px;
+  padding: 0 12px 0 16px;
+}
+
+.cmdk__field input {
+  background: transparent;
+  border: 0;
+  color: var(--lazu-ink);
+  flex: 1;
+  font: inherit;
+  font-size: 15px;
+  height: 52px;
+  min-width: 0;
+  outline: none;
+}
+
+.cmdk__field input::placeholder {
+  color: var(--lazu-text-faint);
+}
+
+.cmdk__back,
+.cmdk__esc {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--lazu-radius-input);
+  color: var(--lazu-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  justify-content: center;
+}
+
+.cmdk__back {
+  height: 28px;
+  margin-left: -6px;
+  width: 28px;
+}
+
+/* A desktop closes with esc (the hint line says so); a phone gets a word. */
+.cmdk__esc {
+  display: none;
+  font-size: 15px;
+  min-height: var(--lazu-touch-target);
+  padding: 0 4px;
+}
+
+.cmdk__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.cmdk__group {
+  color: var(--lazu-text-faint);
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 10px 10px 4px;
+}
+
+.cmdk__item {
+  align-items: center;
+  border-radius: var(--lazu-radius-control);
+  color: var(--lazu-ink-body);
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+}
+
+.cmdk__item[aria-selected='true'] {
+  background: var(--lazu-surface-hover);
+  color: var(--lazu-ink);
+}
+
+.cmdk__icon {
+  align-items: center;
+  color: var(--lazu-text-muted);
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 16px;
+}
+
+.cmdk__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmdk__hint {
+  align-items: center;
+  color: var(--lazu-text-faint);
+  display: inline-flex;
+  flex: none;
+  font-size: 12px;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmdk__out {
+  color: var(--lazu-text-faint);
+  flex: none;
+}
+
+.cmdk__empty {
+  color: var(--lazu-text-muted);
+  font-size: 13px;
+  margin: 0;
+  padding: 28px 12px;
+  text-align: center;
+}
+
+.cmdk__foot {
+  align-items: center;
+  background: var(--lazu-dialog-footer);
+  border-top: 1px solid var(--lazu-border);
+  color: var(--lazu-text-faint);
+  display: flex;
+  flex: none;
+  font-size: 11.5px;
+  gap: 16px;
+  padding: 8px 16px;
+}
+
+.cmdk__foot span {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.cmdk__foot kbd {
+  align-items: center;
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-control);
+  border-radius: var(--lazu-radius-badge);
+  color: var(--lazu-text-muted);
+  display: inline-flex;
+  font: 500 10.5px var(--lazu-font-mono);
+  height: 18px;
+  justify-content: center;
+  min-width: 18px;
+  padding: 0 4px;
+}
+
+@media (max-width: 767px) {
+  .lazu-modal-content.cmdk {
+    max-height: none;
+    width: 100%;
+  }
+
+  .cmdk__field input {
+    font-size: 16px;
+  }
+
+  .cmdk__esc {
+    display: inline-flex;
+  }
+
+  .cmdk__item {
+    min-height: var(--lazu-touch-target);
+    font-size: 15px;
+  }
+
+  .cmdk__foot {
+    display: none;
+  }
+}

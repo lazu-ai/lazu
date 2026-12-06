@@ -10,6 +10,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { isApplePlatform, isEditableTarget } from './commandChannel';
+import CommandPaletteHost from './CommandPaletteHost';
 import ConsoleScopeBar from './ConsoleScopeBar';
 import ConsoleTopBar from './ConsoleTopBar';
 import ChromeControls from './headerbar/ChromeControls';
@@ -509,6 +510,7 @@ const PageLayout = () => {
           <HelpSheet />
         </>
       ) : null}
+      {!isAuthRoute && !isSurfaceRoute ? <CommandPaletteHost /> : null}
       <WhatsNewDialog />
       <ReportProblemDialog />
     </div>

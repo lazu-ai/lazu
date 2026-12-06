@@ -3613,6 +3613,27 @@
     "shell.sidebar.label": "コンソールナビゲーション",
     "shell.nav.open": "ナビゲーションを開く",
     "shell.nav.title": "ナビゲーション",
-    "session.signOutTitle": "ログアウトしますか？"
+    "session.signOutTitle": "ログアウトしますか？",
+    "shell.action.createKey": "キーを作成",
+    "shell.action.toggleTheme": "テーマを切り替え",
+    "shell.request.open": "リクエスト {{id}} を開く",
+    "shell.request.looking": "検索中…",
+    "shell.request.notFound": "ログにありません",
+    "shell.docs.quickstart": "クイックスタート",
+    "shell.docs.claudeCode": "Claude Code を設定",
+    "shell.docs.codex": "Codex を設定",
+    "shell.docs.api": "API リファレンス",
+    "shell.docs.errors": "エラー",
+    "shell.docs.billing": "課金",
+    "shell.docs.searchIn": "ドキュメントで「{{query}}」を検索",
+    "shell.group.pages": "ページ",
+    "shell.group.actions": "操作",
+    "shell.group.models": "モデル",
+    "shell.group.requests": "リクエスト",
+    "shell.group.docs": "ドキュメント",
+    "shell.search.empty": "一致する結果はありません",
+    "shell.search.move": "移動",
+    "shell.search.open": "開く",
+    "shell.search.back": "戻る"
   }
 }

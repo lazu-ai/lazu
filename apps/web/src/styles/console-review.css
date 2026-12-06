@@ -507,15 +507,15 @@
 }
 
 body:has(.console-review)
-  .lazu-modal-content:not(.whats-new-panel):not(.lazu-modal-content--wide):not(
-    .lazu-modal-content--xwide
-  ) {
+  .lazu-modal-content:not(.whats-new-panel, .cmdk):not(
+    .lazu-modal-content--wide
+  ):not(.lazu-modal-content--xwide) {
   width: min(600px, calc(100vw - 32px));
   max-width: calc(100vw - 32px);
 }
 /* Review chrome for every dialog; the three bands themselves (pinned header
    and footer, scrolling body) come from .lazu-modal-content--stack in ui.css. */
-body:has(.console-review) .lazu-modal-content:not(.whats-new-panel) {
+body:has(.console-review) .lazu-modal-content:not(.whats-new-panel, .cmdk) {
   padding: 0;
   max-height: min(86dvh, calc(100dvh - 48px));
   border-radius: var(--lazu-radius-overlay);

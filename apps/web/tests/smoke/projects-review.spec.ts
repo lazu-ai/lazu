@@ -190,16 +190,21 @@ test('root project switch survives the platform home and key navigation', async 
     100,
   );
   await page.goto('/console/token');
-  await page.locator('button.pj-space').click();
+  await page.locator('.console-topbar__avatar').click();
+  await page.getByRole('menuitem', { name: /Switch project/ }).click();
   await page
     .locator('[data-project-item]')
     .filter({ hasText: 'Second project' })
     .click();
   await expect(page).toHaveURL(/\/console$/);
-  await expect(page.locator('button.pj-space')).toContainText('Second project');
+  await expect(page.locator('.console-topbar__place')).toContainText(
+    'Second project',
+  );
   await expect(page.locator('.ov-page')).toBeVisible();
   await page.locator('.sidebar-v2__item[href="/console/token"]').click();
-  await expect(page.locator('button.pj-space')).toContainText('Second project');
+  await expect(page.locator('.console-topbar__place')).toContainText(
+    'Second project',
+  );
   await expect
     .poll(() =>
       page.evaluate(() => localStorage.getItem('lazu:console-scope:u_ada')),
@@ -934,7 +939,9 @@ test('wallet deep link selects the credited project and removes the one-time sel
   );
   await page.goto('/console/wallet?project_id=p_second');
   await expect(page).toHaveURL(/\/console\/wallet$/);
-  await expect(page.locator('button.pj-space')).toContainText('Second project');
+  await expect(page.locator('.console-topbar__place')).toContainText(
+    'Second project',
+  );
 });
 
 test('unavailable wallet deep link does not show the selected project balance', async ({
