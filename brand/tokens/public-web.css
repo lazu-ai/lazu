@@ -1,4 +1,5 @@
-/* Lazu public web tokens — P1 · Pure Neutral & Elevated Charcoal (LOCKED 2026-12-01; Typography Geist 600 + zero-KB native CJK). */
+/* Lazu public web tokens (brand/public-web.md). Colors come from colors.css;
+   the homepage alone runs on a pure #000000 darkroom. */
 :root {
   /* 01–03 · typography */
   --lazu-web-font-display: var(--lazu-font-sans); /* @kind font */
@@ -27,16 +28,12 @@
   --lazu-web-header-height: 58px;
   --lazu-web-announcement-height: 32px;
   --lazu-web-footer-columns: 4; /* @kind other */
-  --lazu-web-mobile-sheet-radius: 16px;
-  --lazu-web-mobile-sheet-max-height: 82dvh; /* @kind other */
 
   /* 26–40 · public components */
   --lazu-web-field-height: 44px;
   --lazu-web-button-height: 40px;
   --lazu-web-badge-radius: var(--lazu-radius-badge);
   --lazu-web-table-row-height: 48px;
-  --lazu-web-side-sheet-width: min(520px, 92vw);
-  --lazu-web-toast-center-width: min(440px, calc(100vw - 32px));
 
   /* 31 · authentication split: a blueprint form column and a photograph.
      The column keeps 35% of the width, never less than the form needs. */
@@ -55,7 +52,4 @@
     transparent
   ); /* @kind color */
   --lazu-web-photo-ground: #0b0b0a;
-
-  /* The public landing runs on the canonical P1 tokens (BRAND.md § 3) with a pure #000000
-     Cinema Darkroom homepage; anything the landing still needs aliases --lazu-* directly. */
 }

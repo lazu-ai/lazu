@@ -1024,11 +1024,11 @@
 }
 
 :is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='image'] {
-  background: var(--lazu-data-plum);
+  background: var(--lazu-chart-series-3);
 }
 
 :is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='audio'] {
-  background: var(--lazu-data-teal);
+  background: var(--lazu-chart-series-1);
 }
 
 :is(.logv2-m3__seg i, .logv2-ledger__label i)[data-tone='tool'] {

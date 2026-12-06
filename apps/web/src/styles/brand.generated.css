@@ -6,49 +6,51 @@
  */
 
 /* source: brand/tokens/colors.css */
-/* Lazu canonical color tokens — P1 · Pure Neutral & Elevated Charcoal (纯净中性白盒 × 深炭暗房).
-   LOCKED 2026-12-01 (refines 2026-11-30 G2 Warm Graphite & Porcelain):
-   - Light mode: 100% achromatic neutral (R = G = B, zero yellow/beige cast, zero blue tint).
-     Outer shell/sidebar #F7F7F7 frames pure-white #FFFFFF inset workspace & cards with whisper #EEEEEE hairlines.
-   - Dark mode: Elevated Charcoal (#0A0A0B shell, #111112 main canvas, #171718 cards, #EDEDED soft white ink)
-     to prevent OLED dead-black halation during long console sessions; the Homepage retains pure #000000 Cinema Darkroom.
-   - Zero brand hue: no emerald-teal wash, no vermilion chrome dot, no blue info tags, no pastel pink fills,
-     and no jarring solid-black D2 alert slabs. Alerts use Solution A (whisper hairline + muted crimson dot) by default,
-     escalating to Solution D (pure surface + subtle 22–30% crimson hairline) only for account-wide hard stops. */
+/* Lazu color tokens — F1 清风纸境 (light) × Elevated Charcoal (dark).
+   Values and their roles are specified in brand/BRAND.md §3; code references
+   these variables, never the literals. Light mode is strictly R = G = B; color
+   appears only for real runtime state. The homepage keeps its own #000000
+   darkroom (brand/tokens/public-web.css). */
 :root {
   color-scheme: light;
 
-  /* ground: pure-white workspace (#FFFFFF) framed by neutral shell/sidebar (#F7F7F7),
-     borderless light-control fill (#F4F4F4), neutral selection (#ECECEC), whisper hairline (#EEEEEE) */
-  --lazu-page: #ffffff;
-  --lazu-page-top: #ffffff;
-  --lazu-page-bottom: #ffffff;
+  /* Ground: white topbar and sidebar around a #FAFAFA canvas of white cards. */
+  --lazu-page: #fafafa;
+  --lazu-page-top: #fafafa;
+  --lazu-page-bottom: #fafafa;
   --lazu-ambient-cool: transparent;
   --lazu-ambient-warm: transparent;
   --lazu-grid-line: transparent;
   --lazu-grid-opacity: 0;
+  --lazu-sidebar: #ffffff;
 
   --lazu-surface: #ffffff;
   --lazu-surface-solid: #ffffff;
+  /* inset = the ledger well inside an expanded row. */
+  --lazu-surface-inset: #f7f7f7;
+  /* muted = frameless controls: search field, segment track, neutral notes. */
   --lazu-surface-muted: #f4f4f4;
-  /* raised = dialogs, popovers, and elevated sheets. */
+  /* raised = dialogs, menus and date panels. */
   --lazu-surface-raised: #ffffff;
-  /* selected = pure neutral fill for active nav, selected rows, and highlight rows. */
-  --lazu-surface-selected: #ececec;
-  /* Console outer shell & sidebar use pure neutral #F7F7F7 (R = G = B, zero yellow cast). */
-  --lazu-sidebar: #f7f7f7;
-  --lazu-border: #eeeeee;
+  --lazu-surface-hover: #f7f7f7;
+  --lazu-surface-selected: #f1f1f1;
+  --lazu-surface-selected-strong: #ececec;
+
+  --lazu-border: #efefef;
+  --lazu-border-card: #e5e5e5;
+  --lazu-border-control: #e6e6e6;
+  --lazu-border-input: #cccccc;
   --lazu-border-strong: #dfdfdf;
   --lazu-focus: #141414;
+  --lazu-focus-ring: rgb(20 20 20 / 9%);
 
-  /* 4-tier pure neutral light ink ramp */
   --lazu-ink: #111111;
   --lazu-ink-body: #404040;
-  --lazu-text-muted: #737373;
-  --lazu-text-faint: #9a9a9a;
+  --lazu-text-muted: #6e6e6e;
+  --lazu-text-faint: #8c8c8c;
   --lazu-link-underline: #c8c8c8;
 
-  /* Hero & architectural photography 4-tier warm-neutral overlay scale (used on darkroom photography) */
+  /* Text over photography, four tiers. */
   --lazu-hero-ink-1: #f8f8f6;
   --lazu-hero-ink-2: #e7e5e0;
   --lazu-hero-ink-3: #d6d3cb;
@@ -56,30 +58,47 @@
   --lazu-hero-eyebrow: #a8a29e;
   --lazu-hero-sub: #9c978f;
 
-  /* primary action & structural interactive accent = pure neutral ink (zero hue) */
   --lazu-action: #141414;
   --lazu-action-hover: #000000;
   --lazu-action-soft: rgb(17 17 17 / 8%);
   --lazu-on-action: #ffffff;
 
-  /* Text selection (::selection · S1 Neutral Graphite Wash):
-     zero-hue neutral wash with AAA contrast; never glaring solid-white inversion bars on darkroom. */
+  /* Button fills besides the ink primary. */
+  --lazu-control-ghost: #f3f3f3;
+  --lazu-control-ghost-hover: #ebebeb;
+  --lazu-control-disabled: #f4f4f4;
+  --lazu-control-disabled-fg: #a3a3a3;
+
   --lazu-selection-bg: rgb(17 17 17 / 12%);
   --lazu-selection-fg: #000000;
 
-  /* Structural accent aliases kept for backwards compatibility; mapped to zero-hue ink. */
+  /* Neutral ink used where older code still says "evidence". */
   --lazu-evidence: #141414;
   --lazu-evidence-strong: #000000;
   --lazu-evidence-soft: rgb(17 17 17 / 7%);
 
   --lazu-on-success: #ffffff;
   --lazu-on-danger: #ffffff;
-  --lazu-overlay-scrim: rgb(10 10 11 / 42%);
+  --lazu-overlay-scrim: rgb(17 17 17 / 24%);
+  --lazu-dialog-footer: #fafafa;
   --lazu-control-knob: #ffffff;
   --lazu-shadow-panel: 0 1px 2px rgb(0 0 0 / 4%);
+  --lazu-shadow-overlay: 0 18px 42px rgb(0 0 0 / 10%);
+  --lazu-shadow-menu: 0 10px 26px rgb(0 0 0 / 8%);
+  --lazu-shadow-toast: 0 12px 28px rgb(0 0 0 / 16%);
 
-  /* Deep charcoal code blocks & protocol workbenches */
+  /* 8M1 badge shells: neutral fill; status shows only as a 5.5px dot. */
+  --lazu-badge-bg: #f2f2f2;
+  --lazu-badge-fg: #262626;
+  --lazu-chip-bg: #f3f3f3;
+  --lazu-chip-fg: #666666;
+  /* Budget bars: grey, ink at >= 80%, danger only at 100%. */
+  --lazu-progress-track: #efefef;
+  --lazu-progress-fill: #737373;
+
+  /* Executable code and protocol workbenches stay charcoal in both themes. */
   --lazu-code-bg: #0b0b0c;
+  --lazu-code-bar: #141416;
   --lazu-workbench-bg: #111112;
   --lazu-docs-code-string: #15803d;
   --lazu-docs-code-keyword: #404040;
@@ -94,39 +113,37 @@
   --lazu-code-flag: #a8c9b4;
   --lazu-code-strong: #ededed;
 
-  /* Pure neutral monochrome charts: default bar, peak bar, companion dashed, faint volume.
-     Only genuine anomalies/failures use --lazu-danger. */
+  /* Charts: default bar, focused peak, dashed comparison, faint volume. */
   --lazu-chart-1: #d4d4d4;
   --lazu-chart-peak: #141414;
-  --lazu-chart-2: #9a9a9a;
+  --lazu-chart-2: #8c8c8c;
   --lazu-chart-3: #e5e5e5;
 
-  /* Status semantics · Alert A (whisper hairline + muted dot) & G3 (zero-box table text) */
   --lazu-success: #15803d;
-  --lazu-ok-dot: #16a34a;
+  --lazu-ok-dot: #3d8b62;
   --lazu-success-soft: rgb(21 128 61 / 10%);
   --lazu-warning: #b45309;
-  --lazu-warn-dot: #d97706;
+  --lazu-warn-dot: #c27803;
   --lazu-warning-soft: rgb(180 83 9 / 10%);
   --lazu-warning-strong: #92400e;
   --lazu-danger: #c81e1e;
   --lazu-danger-soft: rgb(200 30 30 / 8%);
+  --lazu-danger-edge: rgb(200 30 30 / 24%);
 
-  /* Account-wide hard-stop alert (Solution D: pure surface + subtle crimson hairline, never pastel pink or black slab) */
+  /* Alert D: account-wide hard stop on a plain card with a crimson hairline. */
   --lazu-danger-hard-bg: #ffffff;
   --lazu-danger-hard-fg: #111111;
   --lazu-danger-hard-border: rgb(200 30 30 / 24%);
   --lazu-danger-hard-mark: #c81e1e;
   --lazu-danger-hard-tag: #c81e1e;
 
-  /* Neutral info (zero blue/indigo) */
   --lazu-info: #111111;
   --lazu-info-soft: #f4f4f4;
-  /* Regular notices (Solution A) sit on #FAFAFA / #FFFFFF with a whisper hairline. */
-  --lazu-notice-bg: #fafafa;
-  --lazu-notice-edge: #eeeeee;
+  /* 7C notice capsules sit on the card surface with the card frame. */
+  --lazu-notice-bg: #ffffff;
+  --lazu-notice-edge: #e5e5e5;
 
-  /* Feedback · toast reads as the crisp ink / paper reversal. */
+  /* Toast and tooltip: ink sheet on light, paper sheet on dark. */
   --lazu-toast-bg: #141414;
   --lazu-toast-fg: #ededed;
   --lazu-toast-fg-muted: rgb(237 237 237 / 64%);
@@ -154,9 +171,7 @@ html.dark,
 body[theme-mode="dark"] {
   color-scheme: dark;
 
-  /* P1 Elevated Charcoal Darkroom: outer shell #0A0A0B, main workspace #111112,
-     cards #171718, dialogs #1E1E20, soft white ink #EDEDED (zero dead-black halation).
-     Note: The marketing Homepage retains pure #000000 Cinema Darkroom independently. */
+  /* Elevated Charcoal: no pure black, so long sessions do not halate. */
   --lazu-page: #111112;
   --lazu-page-top: #111112;
   --lazu-page-bottom: #111112;
@@ -164,22 +179,29 @@ body[theme-mode="dark"] {
   --lazu-ambient-warm: transparent;
   --lazu-grid-line: transparent;
   --lazu-grid-opacity: 0;
+  --lazu-sidebar: #0d0d0e;
 
   --lazu-surface: #171718;
   --lazu-surface-solid: #171718;
-  --lazu-surface-muted: #1f1f21;
-  /* raised = dialogs and popovers, one step above card surface */
+  --lazu-surface-inset: #111112;
+  --lazu-surface-muted: #1a1a1c;
   --lazu-surface-raised: #1e1e20;
-  --lazu-surface-selected: #242426;
-  --lazu-sidebar: #0a0a0b;
-  --lazu-border: rgb(255 255 255 / 8%);
+  --lazu-surface-hover: #1e1e21;
+  --lazu-surface-selected: #202022;
+  --lazu-surface-selected-strong: #242426;
+
+  --lazu-border: rgb(255 255 255 / 7.5%);
+  --lazu-border-card: rgb(255 255 255 / 9%);
+  --lazu-border-control: rgb(255 255 255 / 12%);
+  --lazu-border-input: rgb(255 255 255 / 18%);
   --lazu-border-strong: rgb(255 255 255 / 15%);
   --lazu-focus: #ededed;
+  --lazu-focus-ring: rgb(237 237 237 / 14%);
 
   --lazu-ink: #ededed;
   --lazu-ink-body: #c4c4c6;
   --lazu-text-muted: #8e8e93;
-  --lazu-text-faint: #636368;
+  --lazu-text-faint: #6e6e73;
   --lazu-link-underline: rgb(255 255 255 / 30%);
 
   --lazu-action: #ededed;
@@ -187,7 +209,11 @@ body[theme-mode="dark"] {
   --lazu-action-soft: rgb(255 255 255 / 12%);
   --lazu-on-action: #111112;
 
-  /* Darkroom ::selection (S1 Neutral Wash, AAA contrast without solid-white bars) */
+  --lazu-control-ghost: #1e1e20;
+  --lazu-control-ghost-hover: #262629;
+  --lazu-control-disabled: #1a1a1c;
+  --lazu-control-disabled-fg: #525258;
+
   --lazu-selection-bg: rgb(237 237 237 / 20%);
   --lazu-selection-fg: #ffffff;
 
@@ -198,10 +224,23 @@ body[theme-mode="dark"] {
   --lazu-on-success: #0b0b0c;
   --lazu-on-danger: #0b0b0c;
   --lazu-overlay-scrim: rgb(0 0 0 / 64%);
+  --lazu-dialog-footer: #141416;
   --lazu-control-knob: #111112;
-  /* Dark surfaces separate by charcoal elevation and whisper hairline, never drop shadows. */
+  /* Dark surfaces separate by tone and hairline; only floating layers cast. */
   --lazu-shadow-panel: none;
+  --lazu-shadow-overlay: 0 24px 60px rgb(0 0 0 / 58%);
+  --lazu-shadow-menu: 0 14px 36px rgb(0 0 0 / 48%);
+  --lazu-shadow-toast: 0 12px 32px rgb(0 0 0 / 50%);
+
+  --lazu-badge-bg: #222226;
+  --lazu-badge-fg: #d4d4d8;
+  --lazu-chip-bg: #222226;
+  --lazu-chip-fg: #9a9aa0;
+  --lazu-progress-track: rgb(255 255 255 / 9%);
+  --lazu-progress-fill: #71717a;
+
   --lazu-code-bg: #0b0b0c;
+  --lazu-code-bar: #141416;
   --lazu-workbench-bg: #0e0e10;
   --lazu-docs-code-string: #86efac;
   --lazu-docs-code-keyword: #d4d4d8;
@@ -210,20 +249,20 @@ body[theme-mode="dark"] {
 
   --lazu-chart-1: #3a3a3d;
   --lazu-chart-peak: #ededed;
-  --lazu-chart-2: #636368;
-  --lazu-chart-3: #242426;
+  --lazu-chart-2: #6e6e73;
+  --lazu-chart-3: #2a2a2e;
 
   --lazu-success: #4ade80;
-  --lazu-ok-dot: #4ade80;
+  --lazu-ok-dot: #52b788;
   --lazu-success-soft: rgb(74 222 128 / 14%);
   --lazu-warning: #fbbf24;
-  --lazu-warn-dot: #fbbf24;
+  --lazu-warn-dot: #e09f3e;
   --lazu-warning-soft: rgb(251 191 36 / 14%);
   --lazu-warning-strong: #fbbf24;
   --lazu-danger: #e5484d;
   --lazu-danger-soft: rgb(229 72 77 / 14%);
+  --lazu-danger-edge: rgb(229 72 77 / 32%);
 
-  /* Account-wide hard-stop alert in dark mode (Solution D: elevated charcoal + subtle 30% crimson hairline) */
   --lazu-danger-hard-bg: #171718;
   --lazu-danger-hard-fg: #ededed;
   --lazu-danger-hard-border: rgb(229 72 77 / 30%);
@@ -231,11 +270,10 @@ body[theme-mode="dark"] {
   --lazu-danger-hard-tag: #e5484d;
 
   --lazu-info: #ededed;
-  --lazu-info-soft: #1f1f21;
+  --lazu-info-soft: #1a1a1c;
   --lazu-notice-bg: #171718;
   --lazu-notice-edge: rgb(255 255 255 / 9%);
 
-  /* Dark reverses the reversal: toast becomes crisp light sheet. */
   --lazu-toast-bg: #ededed;
   --lazu-toast-fg: #111112;
   --lazu-toast-fg-muted: rgb(17 17 18 / 64%);
@@ -244,17 +282,14 @@ body[theme-mode="dark"] {
   --lazu-toast-warning: #b45309;
   --lazu-toast-success: #15803d;
   --lazu-toast-info: #404040;
-  --lazu-shadow-toast: 0 12px 32px rgb(0 0 0 / 50%), 0 2px 6px rgb(0 0 0 / 32%);
 }
 
 /* source: brand/tokens/data-viz.css */
-/* Lazu Pure Neutral Monochrome data grammar (P1 · LOCKED 2026-12-01).
-   100% achromatic neutral ramp for all charts (zero yellow/teal/rainbow):
-   - Single-series default: --lazu-chart-1 + --lazu-chart-peak linked to Top Models list.
-   - Multi-model stacked (max 5 steps + 2px gap + hover/click isolation):
-     series-1..4 + diagonal hatch for "Other".
-   - Dual-line: solid --lazu-chart-series-1 vs dashed --lazu-chart-2; muted crimson anomaly dot ONLY on errors.
-   Legacy --lazu-data-* tokens are mapped onto the pure neutral ramp so no chart renders rainbow hues. */
+/* Lazu chart tokens: a neutral ramp only (brand/BRAND.md §3.4).
+   Single series uses --lazu-chart-1 with --lazu-chart-peak for the focused bar;
+   stacked series use series-1..4 plus a diagonal hatch for "Other"; a
+   comparison line is dashed --lazu-chart-2. Only real anomalies use
+   --lazu-chart-anomaly. */
 :root {
   --lazu-chart-series-1: #141414;
   --lazu-chart-series-2: #525252;
@@ -262,15 +297,7 @@ body[theme-mode="dark"] {
   --lazu-chart-series-4: #d4d4d4;
   --lazu-chart-anomaly: #c81e1e;
 
-  /* Compatibility aliases mapped to pure neutral monochrome steps */
-  --lazu-data-orange: var(--lazu-chart-series-1);
-  --lazu-data-blue: var(--lazu-chart-series-2);
-  --lazu-data-teal: var(--lazu-chart-series-1);
-  --lazu-data-plum: var(--lazu-chart-series-3);
-  --lazu-data-clay: var(--lazu-chart-series-2);
-  --lazu-data-olive: var(--lazu-chart-series-3);
-  --lazu-data-steel: var(--lazu-chart-series-4);
-  --lazu-data-grid: #eeeeee;
+  --lazu-data-grid: #efefef;
   --lazu-data-area: rgb(17 17 17 / 6%);
 }
 
@@ -283,22 +310,14 @@ body[theme-mode="dark"] {
   --lazu-chart-series-4: #3a3a3d;
   --lazu-chart-anomaly: #e5484d;
 
-  --lazu-data-orange: var(--lazu-chart-series-1);
-  --lazu-data-blue: var(--lazu-chart-series-2);
-  --lazu-data-teal: var(--lazu-chart-series-1);
-  --lazu-data-plum: var(--lazu-chart-series-3);
-  --lazu-data-clay: var(--lazu-chart-series-2);
-  --lazu-data-olive: var(--lazu-chart-series-3);
-  --lazu-data-steel: var(--lazu-chart-series-4);
   --lazu-data-grid: #222225;
   --lazu-data-area: rgb(237 237 237 / 8%);
 }
 
 /* source: brand/tokens/ui.css */
-/* Lazu product UI tokens — Kumo Native / Warm Utility. LOCKED 2026-07-11. */
+/* Lazu UI tokens: type, radii, sizes and motion (brand/BRAND.md §2 and §4). */
 :root {
-  /* 6-language typography baseline (LOCKED 2026-12-01 · Direction A2):
-     Geist handles Latin / European diacritics / numerals across all locales;
+  /* Geist handles Latin / European diacritics / numerals across all locales;
      Geist Mono handles code, prices, paths, and tabular figures;
      CJK falls back to zero-KB OS native gothic stacks via :lang() below.
      "@fontsource-variable/*" registers "* Variable" in apps/web; docs registers
@@ -309,16 +328,19 @@ body[theme-mode="dark"] {
   --lazu-font-mono:
     "Geist Mono Variable", "Geist Mono", ui-monospace, "SFMono-Regular", Menlo,
     Consolas, monospace; /* @kind font */
-  /* 100% zero-serif UI (LOCKED 2026-12-03): display headings and status marks
-     use Geist Variable at weight 600 with tight tracking. */
+  /* No serif anywhere: display headings are Geist at 600 with tight tracking. */
   --lazu-font-display: var(--lazu-font-sans); /* @kind font */
 
-  /* Yunmu 2026-08: controls 12 / cards 18 / overlays 20 — the console reads
-     as soft paper sheets, not squared panels. */
-  --lazu-radius-control: 12px;
-  --lazu-radius-surface: 18px;
-  --lazu-radius-overlay: 20px;
-  --lazu-radius-badge: 8px;
+  /* Radius ladder: input and badge 6, control 8, tooltip 7, menu and toast 10,
+     card 12, dialog 14, phone sheet top 20. */
+  --lazu-radius-input: 6px;
+  --lazu-radius-badge: 6px;
+  --lazu-radius-tooltip: 7px;
+  --lazu-radius-control: 8px;
+  --lazu-radius-menu: 10px;
+  --lazu-radius-surface: 12px;
+  --lazu-radius-overlay: 14px;
+  --lazu-radius-sheet: 20px;
   --lazu-radius-pill: 999px;
   /* Data marks — heatmap cells, status dots, legend swatches. Small enough to
      read as a plotted mark rather than a control, so it is its own step below
@@ -334,57 +356,38 @@ body[theme-mode="dark"] {
   --lazu-space-7: 28px;
   --lazu-space-8: 32px;
 
-  --lazu-control-height-sm: 30px;
+  --lazu-control-height-sm: 28px;
   --lazu-control-height: 34px;
-  --lazu-control-height-lg: 38px;
+  --lazu-control-height-lg: 40px;
+  --lazu-input-height: 36px;
+  --lazu-touch-target: 44px;
   --lazu-row-height: 40px;
-  --lazu-sidebar-width: 244px;
 
-  /* Compact account confirmation, approved in PR #247. */
-  --lazu-confirmation-width: 210px;
-  --lazu-confirmation-radius: 14px;
-  --lazu-confirmation-button-height: 28px;
+  /* Shell 2: topbar, and the sidebar expanded / collapsed. */
+  --lazu-topbar-height: 58px;
+  --lazu-sidebar-width: 208px;
+  --lazu-sidebar-width-collapsed: 56px;
 
-  /* One list row, everywhere — locked 2026-08-28.
-     Six specs had drifted apart (shared table 9/12, model ops 10/15,
-     announcements 11/14, wallet 10/16 + 14/18 + 16/20, organizations 13/17),
-     and none of them landed on the spacing scale above. These two are
-     space-3 and space-4, and every record list in the console uses them:
-     organizations, wallet, usage & logs, API keys, model ops, announcements.
-     Settings rows are NOT list rows — they keep their own locked 240/56
-     measurements from the settings surface spec. */
+  /* One record-list row everywhere (organizations, wallet, usage, keys, model
+     ops, announcements). Settings rows keep their own measurements. */
   --lazu-row-padding-y: var(--lazu-space-3);
   --lazu-row-padding-x: var(--lazu-space-4);
   --lazu-row-text: 13px;
   --lazu-row-label: 12px;
 
-  /* Model status C′ cards, owner-selected 2026-09-27. */
+  /* Model status cards. */
   --lazu-health-model-text: 12.5px;
   --lazu-health-meta-text: 11.5px;
   --lazu-health-label-text: 11px;
   --lazu-health-metric-text: 10.5px;
 
-  --lazu-icon-stroke: 1.5; /* @kind other */
-  --lazu-hairline: 1px;
-  --lazu-shadow-overlay: 0 18px 42px rgba(46, 43, 36, 0.12);
-  --lazu-shadow-drawer: -16px 0 40px rgb(20 25 35 / 14%);
-  --lazu-shadow-action: 0 6px 14px rgba(180, 83, 42, 0.16);
-
-  /* Feedback system — locked 2026-08-28, see console.md.
-     Notices sit on paper at control radius; toast is the inverted sheet and
-     keeps its own tighter radius so it never reads as a page surface. */
+  /* Notices wrap to the card radius; toast keeps the menu radius. */
   --lazu-radius-notice: 12px;
   --lazu-radius-toast: 10px;
   --lazu-notice-icon: 16px;
-  --lazu-shadow-toast:
-    0 12px 32px rgba(32, 35, 41, 0.12), 0 2px 6px rgba(32, 35, 41, 0.06);
 
-  /* Data display typography — see BRAND.md & BRAND.md */
-  /* Selected September console / Docs heading scale. */
+  /* Headings and figures. */
   --lazu-heading-page: 28px;
-  --lazu-heading-docs: 38px;
-  --lazu-heading-section: 22px;
-  /* Seal Console continuation; Models and dense tables are excluded. */
   --lazu-console-heading-size: 26px;
   --lazu-console-money-size: 42px;
   --lazu-display-kpi: 34px;
@@ -396,25 +399,11 @@ body[theme-mode="dark"] {
   --lazu-motion-slow: 240ms; /* @kind other */
   --lazu-motion-loading-cycle: 1500ms; /* @kind other */
   --lazu-ease-direct: cubic-bezier(0.2, 0.8, 0.2, 1); /* @kind other */
-  --lazu-ease-mechanical: var(
-    --lazu-ease-direct
-  ); /* @kind other */ /* compatibility alias */
 }
 
-/* ---------------------------------------------------------------------------
- * Silent scroll — LOCKED 2026-08-22, BRAND.md § "02 云母 Yunmu (Console)" 规则 9.
- * Scroll containers never render a visible bar or track. A grey rail cutting
- * down a floating paper panel breaks the sheet illusion the whole system rests
- * on, and it is chrome the reader never asked for.
- *
- * Scrolling itself is untouched: wheel, trackpad, touch, keyboard (arrows /
- * PageUp / PageDown / Home / End) and programmatic scrollIntoView all still
- * work, and focus outlines still travel. Only the painted bar goes.
- *
- * This is the single canonical implementation — components must NOT re-declare
- * `scrollbar-width` / `::-webkit-scrollbar` locally, and must never paint a
- * thumb or track back in.
- * ------------------------------------------------------------------------ */
+/* Silent scroll (brand/BRAND.md §4.2): scroll containers paint no bar or
+   track; wheel, touch, keyboard and scrollIntoView still work. This is the only
+   place that styles scrollbars. */
 * {
   scrollbar-width: none; /* Firefox */
   -ms-overflow-style: none; /* legacy Edge */
@@ -431,16 +420,8 @@ body[theme-mode="dark"] {
   background: transparent;
 }
 
-/* Approved team-experience refinement, 2026-09-22. */
-:root {
-  --lazu-team-section-size: 18px;
-  --lazu-team-modal-radius: 16px;
-  --lazu-team-card-radius: 14px;
-  --lazu-team-control-radius: 8px;
-}
-
-/* Locale-specific CJK/KR sans fallbacks (LOCKED 2026-11-29).
-   Geist remains first everywhere so Latin tokens and numbers stay uniform. */
+/* Locale CJK and Korean fallbacks; Geist stays first so Latin and figures
+   match across locales. */
 :root:lang(zh-TW),
 :root:lang(zh-Hant) {
   --lazu-font-sans:
@@ -462,7 +443,8 @@ body[theme-mode="dark"] {
 }
 
 /* source: brand/tokens/public-web.css */
-/* Lazu public web tokens — P1 · Pure Neutral & Elevated Charcoal (LOCKED 2026-12-01; Typography Geist 600 + zero-KB native CJK). */
+/* Lazu public web tokens (brand/public-web.md). Colors come from colors.css;
+   the homepage alone runs on a pure #000000 darkroom. */
 :root {
   /* 01–03 · typography */
   --lazu-web-font-display: var(--lazu-font-sans); /* @kind font */
@@ -491,16 +473,12 @@ body[theme-mode="dark"] {
   --lazu-web-header-height: 58px;
   --lazu-web-announcement-height: 32px;
   --lazu-web-footer-columns: 4; /* @kind other */
-  --lazu-web-mobile-sheet-radius: 16px;
-  --lazu-web-mobile-sheet-max-height: 82dvh; /* @kind other */
 
   /* 26–40 · public components */
   --lazu-web-field-height: 44px;
   --lazu-web-button-height: 40px;
   --lazu-web-badge-radius: var(--lazu-radius-badge);
   --lazu-web-table-row-height: 48px;
-  --lazu-web-side-sheet-width: min(520px, 92vw);
-  --lazu-web-toast-center-width: min(440px, calc(100vw - 32px));
 
   /* 31 · authentication split: a blueprint form column and a photograph.
      The column keeps 35% of the width, never less than the form needs. */
@@ -519,7 +497,4 @@ body[theme-mode="dark"] {
     transparent
   ); /* @kind color */
   --lazu-web-photo-ground: #0b0b0a;
-
-  /* The public landing runs on the canonical P1 tokens (BRAND.md § 3) with a pure #000000
-     Cinema Darkroom homepage; anything the landing still needs aliases --lazu-* directly. */
 }

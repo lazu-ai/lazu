@@ -1,7 +1,6 @@
-/* Lazu product UI tokens — Kumo Native / Warm Utility. LOCKED 2026-07-11. */
+/* Lazu UI tokens: type, radii, sizes and motion (brand/BRAND.md §2 and §4). */
 :root {
-  /* 6-language typography baseline (LOCKED 2026-12-01 · Direction A2):
-     Geist handles Latin / European diacritics / numerals across all locales;
+  /* Geist handles Latin / European diacritics / numerals across all locales;
      Geist Mono handles code, prices, paths, and tabular figures;
      CJK falls back to zero-KB OS native gothic stacks via :lang() below.
      "@fontsource-variable/*" registers "* Variable" in apps/web; docs registers
@@ -12,16 +11,19 @@
   --lazu-font-mono:
     "Geist Mono Variable", "Geist Mono", ui-monospace, "SFMono-Regular", Menlo,
     Consolas, monospace; /* @kind font */
-  /* 100% zero-serif UI (LOCKED 2026-12-03): display headings and status marks
-     use Geist Variable at weight 600 with tight tracking. */
+  /* No serif anywhere: display headings are Geist at 600 with tight tracking. */
   --lazu-font-display: var(--lazu-font-sans); /* @kind font */
 
-  /* Yunmu 2026-08: controls 12 / cards 18 / overlays 20 — the console reads
-     as soft paper sheets, not squared panels. */
-  --lazu-radius-control: 12px;
-  --lazu-radius-surface: 18px;
-  --lazu-radius-overlay: 20px;
-  --lazu-radius-badge: 8px;
+  /* Radius ladder: input and badge 6, control 8, tooltip 7, menu and toast 10,
+     card 12, dialog 14, phone sheet top 20. */
+  --lazu-radius-input: 6px;
+  --lazu-radius-badge: 6px;
+  --lazu-radius-tooltip: 7px;
+  --lazu-radius-control: 8px;
+  --lazu-radius-menu: 10px;
+  --lazu-radius-surface: 12px;
+  --lazu-radius-overlay: 14px;
+  --lazu-radius-sheet: 20px;
   --lazu-radius-pill: 999px;
   /* Data marks — heatmap cells, status dots, legend swatches. Small enough to
      read as a plotted mark rather than a control, so it is its own step below
@@ -37,57 +39,38 @@
   --lazu-space-7: 28px;
   --lazu-space-8: 32px;
 
-  --lazu-control-height-sm: 30px;
+  --lazu-control-height-sm: 28px;
   --lazu-control-height: 34px;
-  --lazu-control-height-lg: 38px;
+  --lazu-control-height-lg: 40px;
+  --lazu-input-height: 36px;
+  --lazu-touch-target: 44px;
   --lazu-row-height: 40px;
-  --lazu-sidebar-width: 244px;
 
-  /* Compact account confirmation, approved in PR #247. */
-  --lazu-confirmation-width: 210px;
-  --lazu-confirmation-radius: 14px;
-  --lazu-confirmation-button-height: 28px;
+  /* Shell 2: topbar, and the sidebar expanded / collapsed. */
+  --lazu-topbar-height: 58px;
+  --lazu-sidebar-width: 208px;
+  --lazu-sidebar-width-collapsed: 56px;
 
-  /* One list row, everywhere — locked 2026-08-28.
-     Six specs had drifted apart (shared table 9/12, model ops 10/15,
-     announcements 11/14, wallet 10/16 + 14/18 + 16/20, organizations 13/17),
-     and none of them landed on the spacing scale above. These two are
-     space-3 and space-4, and every record list in the console uses them:
-     organizations, wallet, usage & logs, API keys, model ops, announcements.
-     Settings rows are NOT list rows — they keep their own locked 240/56
-     measurements from the settings surface spec. */
+  /* One record-list row everywhere (organizations, wallet, usage, keys, model
+     ops, announcements). Settings rows keep their own measurements. */
   --lazu-row-padding-y: var(--lazu-space-3);
   --lazu-row-padding-x: var(--lazu-space-4);
   --lazu-row-text: 13px;
   --lazu-row-label: 12px;
 
-  /* Model status C′ cards, owner-selected 2026-09-27. */
+  /* Model status cards. */
   --lazu-health-model-text: 12.5px;
   --lazu-health-meta-text: 11.5px;
   --lazu-health-label-text: 11px;
   --lazu-health-metric-text: 10.5px;
 
-  --lazu-icon-stroke: 1.5; /* @kind other */
-  --lazu-hairline: 1px;
-  --lazu-shadow-overlay: 0 18px 42px rgba(46, 43, 36, 0.12);
-  --lazu-shadow-drawer: -16px 0 40px rgb(20 25 35 / 14%);
-  --lazu-shadow-action: 0 6px 14px rgba(180, 83, 42, 0.16);
-
-  /* Feedback system — locked 2026-08-28, see console.md.
-     Notices sit on paper at control radius; toast is the inverted sheet and
-     keeps its own tighter radius so it never reads as a page surface. */
+  /* Notices wrap to the card radius; toast keeps the menu radius. */
   --lazu-radius-notice: 12px;
   --lazu-radius-toast: 10px;
   --lazu-notice-icon: 16px;
-  --lazu-shadow-toast:
-    0 12px 32px rgba(32, 35, 41, 0.12), 0 2px 6px rgba(32, 35, 41, 0.06);
 
-  /* Data display typography — see BRAND.md & BRAND.md */
-  /* Selected September console / Docs heading scale. */
+  /* Headings and figures. */
   --lazu-heading-page: 28px;
-  --lazu-heading-docs: 38px;
-  --lazu-heading-section: 22px;
-  /* Seal Console continuation; Models and dense tables are excluded. */
   --lazu-console-heading-size: 26px;
   --lazu-console-money-size: 42px;
   --lazu-display-kpi: 34px;
@@ -99,25 +82,11 @@
   --lazu-motion-slow: 240ms; /* @kind other */
   --lazu-motion-loading-cycle: 1500ms; /* @kind other */
   --lazu-ease-direct: cubic-bezier(0.2, 0.8, 0.2, 1); /* @kind other */
-  --lazu-ease-mechanical: var(
-    --lazu-ease-direct
-  ); /* @kind other */ /* compatibility alias */
 }
 
-/* ---------------------------------------------------------------------------
- * Silent scroll — LOCKED 2026-08-22, BRAND.md § "02 云母 Yunmu (Console)" 规则 9.
- * Scroll containers never render a visible bar or track. A grey rail cutting
- * down a floating paper panel breaks the sheet illusion the whole system rests
- * on, and it is chrome the reader never asked for.
- *
- * Scrolling itself is untouched: wheel, trackpad, touch, keyboard (arrows /
- * PageUp / PageDown / Home / End) and programmatic scrollIntoView all still
- * work, and focus outlines still travel. Only the painted bar goes.
- *
- * This is the single canonical implementation — components must NOT re-declare
- * `scrollbar-width` / `::-webkit-scrollbar` locally, and must never paint a
- * thumb or track back in.
- * ------------------------------------------------------------------------ */
+/* Silent scroll (brand/BRAND.md §4.2): scroll containers paint no bar or
+   track; wheel, touch, keyboard and scrollIntoView still work. This is the only
+   place that styles scrollbars. */
 * {
   scrollbar-width: none; /* Firefox */
   -ms-overflow-style: none; /* legacy Edge */
@@ -134,16 +103,8 @@
   background: transparent;
 }
 
-/* Approved team-experience refinement, 2026-09-22. */
-:root {
-  --lazu-team-section-size: 18px;
-  --lazu-team-modal-radius: 16px;
-  --lazu-team-card-radius: 14px;
-  --lazu-team-control-radius: 8px;
-}
-
-/* Locale-specific CJK/KR sans fallbacks (LOCKED 2026-11-29).
-   Geist remains first everywhere so Latin tokens and numbers stay uniform. */
+/* Locale CJK and Korean fallbacks; Geist stays first so Latin and figures
+   match across locales. */
 :root:lang(zh-TW),
 :root:lang(zh-Hant) {
   --lazu-font-sans:

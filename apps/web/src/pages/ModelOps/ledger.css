@@ -647,7 +647,7 @@
 }
 
 .mo-dim-field__label {
-  color: var(--lazu-text);
+  color: var(--lazu-ink);
   display: block;
   font-size: 12px;
   font-weight: 600;
@@ -667,7 +667,7 @@
 }
 
 .mo-swatch.is-active {
-  box-shadow: 0 0 0 2px var(--lazu-text);
+  box-shadow: 0 0 0 2px var(--lazu-ink);
 }
 
 .mo-swatch--evidence,

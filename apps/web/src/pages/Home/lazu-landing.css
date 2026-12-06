@@ -234,12 +234,11 @@ body[theme-mode='dark'] .lazu-landing {
 }
 
 /* Ink on paper (paper on ink in the dark theme). Hover only lifts; it never
-   recolours or glows — BRAND.md § 02 rule 2. */
+   recolours or glows. */
 .lazu-landing__btn--primary {
   --b-bg: var(--accent);
   --b-edge: var(--accent);
   --b-fg: var(--accent-ink);
-  box-shadow: var(--lazu-shadow-action);
 }
 
 @media (hover: hover) and (pointer: fine) {

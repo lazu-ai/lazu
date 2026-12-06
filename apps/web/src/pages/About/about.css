@@ -88,7 +88,7 @@
 }
 
 .about-page__note {
-  color: var(--lazu-ink-2, var(--lazu-ink));
+  color: var(--lazu-ink-body);
   font-size: 17px;
   line-height: 1.75;
   margin: 0;

@@ -24,7 +24,7 @@
   --ui-surface-2: var(--lazu-surface-muted);
   --ui-surface-muted: var(--lazu-surface-muted);
   --ui-surface-raised: var(--lazu-surface-raised);
-  --ui-surface-hover: var(--lazu-surface-muted);
+  --ui-surface-hover: var(--lazu-surface-hover);
   --ui-bg-muted: var(--lazu-surface-muted);
   --ui-bg-raised: var(--lazu-surface-raised);
   --ui-bg-elevated: var(--lazu-surface-raised);
@@ -40,10 +40,9 @@
   --ui-text-faint: var(--lazu-text-faint);
   --ui-text-secondary: var(--lazu-text-muted);
   --ui-text-tertiary: var(--lazu-text-faint);
-  /* Warm Graphite & Porcelain: zero brand hue — switches, checkboxes,
-     selected tabs, focus, progress and links use warm graphite ink. */
+  /* No brand hue: switches, checkboxes, tabs, focus and links are ink. */
   --ui-focus: var(--lazu-focus);
-  --ui-focus-ring: 0 0 0 3px var(--lazu-action-soft);
+  --ui-focus-ring: 0 0 0 3px var(--lazu-focus-ring);
   --ui-accent: var(--lazu-evidence);
   --ui-accent-hover: var(--lazu-evidence-strong);
   --ui-accent-contrast: var(--lazu-on-action);
@@ -67,13 +66,13 @@
   --ui-space-5: var(--lazu-space-5);
   --ui-space-6: var(--lazu-space-6);
   --ui-radius-xs: var(--lazu-radius-badge);
-  --ui-radius-sm: var(--lazu-radius-badge);
+  --ui-radius-sm: var(--lazu-radius-input);
   --ui-radius-md: var(--lazu-radius-control);
   --ui-radius-lg: var(--lazu-radius-surface);
   --ui-radius-xl: var(--lazu-radius-overlay);
   --ui-radius-pill: var(--lazu-radius-pill);
   --ui-shadow-subtle: none;
-  --ui-shadow-sm: none;
+  --ui-shadow-sm: var(--lazu-shadow-panel);
   --ui-shadow-lg: var(--lazu-shadow-overlay);
   --ui-shadow-floating: var(--lazu-shadow-overlay);
   --ui-control-height-sm: var(--lazu-control-height-sm);
@@ -100,8 +99,8 @@
   --app-warning: var(--lazu-warning);
   --app-error: var(--lazu-danger);
   --app-info: var(--lazu-info);
-  --app-focus-ring: 0 0 0 3px var(--lazu-action-soft);
-  --app-row-hover: var(--lazu-surface-muted);
+  --app-focus-ring: 0 0 0 3px var(--lazu-focus-ring);
+  --app-row-hover: var(--lazu-surface-hover);
   --app-row-active: var(--lazu-surface-selected);
 
   --c-blue: var(--lazu-chart-series-2);
@@ -126,8 +125,8 @@
   object-fit: contain;
 }
 
-/* Primary lockup heights. The serif wordmark's cap height is 55% of the seal,
-   so 32px keeps the letters above the 17px floor set in logo-system.md. */
+/* Lockup heights keep the wordmark above its 16px cap-height floor
+   (BRAND.md §5). */
 .brand-logo--header {
   width: auto;
   height: 32px;
@@ -148,7 +147,6 @@
   height: 44px;
 }
 
-/* 28px is the Primary lockup's floor (BRAND.md § 5). */
 .brand-logo--footer {
   width: auto;
   height: 28px;
