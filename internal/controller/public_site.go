@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/publicsite"
 )
@@ -39,38 +40,29 @@ func publicCatalog() (publicsite.Catalog, error) {
 	if err != nil {
 		return publicsite.Catalog{}, err
 	}
-	official := map[string][2]float64{}
-	officialTiers := map[string]*publicsite.ContextTier{}
-	officialCache := map[string][2]float64{}
+	// The pages read the maker's list price the way the catalog API reports
+	// it (catalogOfficialPricing), so a figure stored per token is shown per
+	// million rather than dropped.
+	official := map[string]*dto.ModelCatalogOfficialPricing{}
 	for _, pricing := range model.GetPricing() {
-		officialCache[pricing.ModelName] = [2]float64{pricing.OfficialCacheReadPerMtok, pricing.OfficialCacheWritePerMtok}
-		if tier := pricing.OfficialContextTier; tier != nil && tier.Threshold > 0 {
-			officialTiers[pricing.ModelName] = &publicsite.ContextTier{Threshold: tier.Threshold, Input: tier.InputPerMtok,
-				Output: tier.OutputPerMtok, CacheRead: tier.CacheReadPerMtok, CacheWrite5m: tier.CacheWrite5mPerMtok, CacheWrite30m: tier.CacheWrite30mPerMtok, CacheWrite12h: tier.CacheWrite12hPerMtok}
-		}
-		// Official prices are USD per million tokens; anything under a
-		// thousandth of a dollar is a per-token figure that slipped through
-		// and is better left unshown than shown a million times too small.
-		if pricing.OfficialInputPrice >= 0.001 {
-			official[pricing.ModelName] = [2]float64{pricing.OfficialInputPrice, pricing.OfficialOutputPrice}
+		if price := catalogOfficialPricing(pricing); price != nil && price.Input != nil {
+			official[pricing.ModelName] = price
 		}
 	}
 	for index := range catalog.Models {
-		if price, ok := official[catalog.Models[index].ID]; ok {
-			catalog.Models[index].OfficialInput = price[0]
-			cache := officialCache[catalog.Models[index].ID]
-			if cache[0] > 0 {
-				value := cache[0]
-				catalog.Models[index].OfficialCacheRead = &value
-			}
-			if cache[1] > 0 {
-				value := cache[1]
-				catalog.Models[index].OfficialCacheWrite = &value
-			}
-			if price[1] >= 0.001 {
-				catalog.Models[index].OfficialOutput = price[1]
-			}
-			catalog.Models[index].OfficialTier = officialTiers[catalog.Models[index].ID]
+		price, ok := official[catalog.Models[index].ID]
+		if !ok {
+			continue
+		}
+		catalog.Models[index].OfficialInput = *price.Input
+		if price.Output != nil {
+			catalog.Models[index].OfficialOutput = *price.Output
+		}
+		catalog.Models[index].OfficialCacheRead = price.CacheRead
+		catalog.Models[index].OfficialCacheWrite = price.CacheWrite
+		if tier := price.ContextTier; tier != nil {
+			catalog.Models[index].OfficialTier = &publicsite.ContextTier{Threshold: tier.Threshold, Input: tier.Input, Output: tier.Output,
+				CacheRead: tier.CacheRead, CacheWrite5m: tier.CacheWrite5m, CacheWrite30m: tier.CacheWrite30m, CacheWrite12h: tier.CacheWrite12h}
 		}
 	}
 	// Without these dates the sitemap simply omits <lastmod>; the pages

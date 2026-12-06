@@ -291,8 +291,9 @@ func ListModelCatalog(c *gin.Context) {
 	sortCatalogItems(items)
 
 	c.JSON(http.StatusOK, dto.ModelCatalogResponse{
-		Object: "list",
-		Data:   items,
+		Object:  "list",
+		Data:    items,
+		Vendors: catalogVendors(items),
 	})
 }
 
@@ -477,7 +478,7 @@ func ListUserModelCatalog(c *gin.Context) {
 	})
 	projectProtocolEndpoints(c, items, []string{model.ChannelLaneDirect, model.ChannelLaneAgent})
 	sortCatalogItems(items)
-	c.JSON(http.StatusOK, dto.ModelCatalogResponse{Object: "list", Data: items})
+	c.JSON(http.StatusOK, dto.ModelCatalogResponse{Object: "list", Data: items, Vendors: catalogVendors(items)})
 }
 
 func ListModelDiscovery(c *gin.Context) {
@@ -573,6 +574,9 @@ type catalogBuildOptions struct {
 	includeHealth         bool
 	accessibleByModel     map[string]bool
 	availableLanesByModel map[string]map[string]bool
+	// laneClientOnly is model -> lane slug -> the one client every source on
+	// that lane admits; filled once per build from the routing cache.
+	laneClientOnly map[string]map[string]string
 	// healthByModelLane is model -> lane key -> health, populated alongside
 	// healthByModel when health is requested.
 	healthByModelLane map[string]map[string]dto.ModelCatalogHealth
@@ -615,6 +619,9 @@ func buildModelCatalogItemsWithOptions(modelNames []string, options catalogBuild
 	vendorByID := make(map[int]model.PricingVendor, len(model.GetVendors()))
 	for _, vendor := range model.GetVendors() {
 		vendorByID[vendor.InternalID] = vendor
+	}
+	if options.laneClientOnly == nil {
+		options.laneClientOnly = catalogLaneClientOnly()
 	}
 
 	metadataByModel := loadCatalogMetadataByModel(modelNames)
@@ -691,6 +698,9 @@ func buildModelCatalogItemsWithOptions(modelNames []string, options catalogBuild
 			ContextLength:          pricing.ContextLength,
 			MaxOutputTokens:        pricing.MaxOutputTokens,
 			Pricing:                catalogPricing,
+			OfficialPricing:        catalogOfficialPricing(pricing),
+			VendorID:               catalogVendorID(pricing, vendorByID),
+			VideoCapabilities:      pricing.VideoCapabilities,
 			Lanes:                  buildCatalogLanes(pricing, options),
 			UsageCapabilities:      buildCatalogUsageCapabilities(modelName, pricing, catalogPricing, vendorName, endpointTypes, modality),
 			SupportedParameters:    buildSupportedParameters(capabilities),
@@ -870,8 +880,9 @@ func buildModelDiscoveryResponseForNames(c *gin.Context, modelNames []string) (d
 	sortCatalogItems(items)
 
 	response := dto.ModelCatalogResponse{
-		Object: "list",
-		Data:   items,
+		Object:  "list",
+		Data:    items,
+		Vendors: catalogVendors(items),
 	}
 	if authenticated {
 		group := options.pricingContext.usingGroup
@@ -900,8 +911,9 @@ func buildPublicModelDiscoveryResponse() dto.ModelCatalogResponse {
 	})
 	sortCatalogItems(items)
 	return dto.ModelCatalogResponse{
-		Object: "list",
-		Data:   items,
+		Object:  "list",
+		Data:    items,
+		Vendors: catalogVendors(items),
 	}
 }
 
@@ -934,6 +946,91 @@ func stringSet(items []string) map[string]bool {
 		result[item] = true
 	}
 	return result
+}
+
+// catalogLaneClientOnly reads, per model and lane, the client a lane is
+// locked to, the same reading /api/pricing reports.
+func catalogLaneClientOnly() map[string]map[string]string {
+	result := make(map[string]map[string]string)
+	for modelName, lanes := range model.GetLaneServiceability() {
+		for lane, state := range lanes {
+			if state.ClientOnly == "" {
+				continue
+			}
+			if result[modelName] == nil {
+				result[modelName] = make(map[string]string, len(lanes))
+			}
+			result[modelName][lane] = state.ClientOnly
+		}
+	}
+	return result
+}
+
+// catalogOfficialPricing is the maker's list price in USD per million tokens,
+// or nil when the catalogue holds no input or output figure. The input and
+// output columns hold either unit (model.OfficialPerMtok); a zero is a
+// missing figure, not a free one.
+func catalogOfficialPricing(pricing model.Pricing) *dto.ModelCatalogOfficialPricing {
+	positive := func(value float64) *float64 {
+		if value <= 0 {
+			return nil
+		}
+		return &value
+	}
+	official := dto.ModelCatalogOfficialPricing{
+		Currency:   "USD",
+		Input:      positive(model.OfficialPerMtok(pricing.OfficialInputPrice)),
+		Output:     positive(model.OfficialPerMtok(pricing.OfficialOutputPrice)),
+		CacheRead:  positive(pricing.OfficialCacheReadPerMtok),
+		CacheWrite: positive(pricing.OfficialCacheWritePerMtok),
+	}
+	if official.Input == nil && official.Output == nil {
+		return nil
+	}
+	if tier := pricing.OfficialContextTier; tier != nil && tier.Threshold > 0 {
+		official.ContextTier = &dto.ModelCatalogContextTier{
+			Threshold:     tier.Threshold,
+			Input:         tier.InputPerMtok,
+			Output:        tier.OutputPerMtok,
+			CacheRead:     tier.CacheReadPerMtok,
+			CacheWrite5m:  tier.CacheWrite5mPerMtok,
+			CacheWrite30m: tier.CacheWrite30mPerMtok,
+			CacheWrite12h: tier.CacheWrite12hPerMtok,
+			CacheWrite1h:  tier.CacheWrite1hPerMtok,
+		}
+	}
+	return &official
+}
+
+func catalogVendorID(pricing model.Pricing, vendorByID map[int]model.PricingVendor) string {
+	if pricing.VendorID != "" {
+		return pricing.VendorID
+	}
+	return vendorByID[pricing.InternalVendorID].PublicID
+}
+
+// catalogVendors lists the makers the items point at, in the vendor list's
+// order.
+func catalogVendors(items []dto.ModelCatalogItem) []dto.ModelCatalogVendor {
+	referenced := make(map[string]bool, len(items))
+	for _, item := range items {
+		if item.VendorID != "" {
+			referenced[item.VendorID] = true
+		}
+	}
+	vendors := make([]dto.ModelCatalogVendor, 0, len(referenced))
+	for _, vendor := range model.GetVendors() {
+		if vendor.PublicID == "" || !referenced[vendor.PublicID] {
+			continue
+		}
+		vendors = append(vendors, dto.ModelCatalogVendor{
+			ID:          vendor.PublicID,
+			Name:        vendor.Name,
+			Description: vendor.Description,
+			Icon:        vendor.Icon,
+		})
+	}
+	return vendors
 }
 
 func getCatalogLaneAvailability() map[string]map[string]bool {
@@ -1280,6 +1377,7 @@ func buildCatalogLanes(
 			Key:              catalogLaneKey(group),
 			Lane:             model.PublicLaneName(group),
 			Available:        available,
+			ClientOnly:       options.laneClientOnly[pricing.ModelName][group],
 			Pricing:          listPrice,
 			InputPerMillion:  listPrice.InputPerMillion,
 			OutputPerMillion: listPrice.OutputPerMillion,

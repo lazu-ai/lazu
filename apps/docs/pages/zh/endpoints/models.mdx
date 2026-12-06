@@ -66,14 +66,23 @@ import {
   <Field name="data[].pricing" type="object">
     标价，单位为美元 / 百万 token（或按次、按秒）。
   </Field>
+  <Field name="data[].official_pricing" type="object">
+    厂商自己公布的标价，单位为美元 / 百万 token，用来对比。厂商没有公布时不返回。
+  </Field>
   <Field name="data[].your_price" type="object">
     带 Key 时返回：这把 Key 的价格与标价不同时出现。
   </Field>
   <Field name="data[].lanes[]" type="object[]">
     模型在售的通道。<code>lane</code> 为 <code>stable</code>（稳定线）或 <code>agent</code>（Agent 专线）；<code>key</code> 是旧名（<code>stable</code> 或 <code>eco</code>）。
   </Field>
+  <Field name="data[].lanes[].client_only" type="string">
+    这条通道只服务一种客户端时为 <code>codex</code> 或 <code>claude_code</code>。
+  </Field>
   <Field name="data[].lanes[].health" type="object">
     仅在 <code>?include=health</code> 时返回。
+  </Field>
+  <Field name="vendors[]" type="object[]">
+    所列模型的厂商；<code>data[].vendor_id</code> 指向其中一项。
   </Field>
 </FieldList>
 
