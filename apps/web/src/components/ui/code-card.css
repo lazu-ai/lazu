@@ -1,0 +1,112 @@
+/* Code card (code-card.tsx). */
+.lz-code {
+  overflow: hidden;
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-surface);
+  background: var(--lazu-surface);
+  text-align: left;
+}
+.lz-code__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--lazu-border);
+}
+.lz-code__tabs {
+  display: flex;
+  align-self: stretch;
+  gap: 16px;
+}
+.lz-code__tab {
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--lazu-text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.lz-code__tab[aria-selected='true'] {
+  border-bottom-color: var(--lazu-ink);
+  color: var(--lazu-ink);
+  font-weight: 600;
+}
+.lz-code__title {
+  color: var(--lazu-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.lz-code__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-size: 11.5px;
+}
+.lz-code__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--lazu-border-control);
+  border-radius: var(--lazu-radius-input);
+  background: var(--lazu-surface);
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-sans);
+  font-size: 12px;
+  cursor: pointer;
+}
+.lz-code__body {
+  display: block;
+  margin: 0;
+  padding: 14px 16px 16px 0;
+  overflow-x: auto;
+  color: var(--lazu-ink-body);
+  font-family: var(--lazu-font-mono);
+  font-size: 12.5px;
+  line-height: 22px;
+  white-space: pre;
+}
+.lz-code__line {
+  display: flex;
+}
+.lz-code__ln {
+  flex: none;
+  width: 36px;
+  padding-right: 12px;
+  color: var(--lazu-text-faint);
+  text-align: right;
+  user-select: none;
+}
+.lz-code__body b {
+  color: var(--lazu-ink);
+  font-weight: 600;
+}
+.lz-code__comment {
+  color: var(--lazu-text-faint);
+  font-style: normal;
+}
+.lz-code__secret {
+  padding: 1px 6px;
+  border-radius: var(--lazu-radius-badge);
+  background: var(--lazu-surface-muted);
+  color: var(--lazu-ink);
+  font-weight: 600;
+}
+.lz-code__foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-top: 1px solid var(--lazu-border);
+  background: var(--lazu-surface-inset);
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+}

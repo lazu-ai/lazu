@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import PlatformOverview from './overview/PlatformOverview';
 import WorkspaceOverview from './overview/WorkspaceOverview';
+import { useConsoleNav } from '../../components/layout/useConsoleNav';
 import OnboardingStrip from '../../components/onboarding/OnboardingStrip';
 import OnboardingTakeover from '../../components/onboarding/OnboardingTakeover';
 import useOnboarding from '../../components/onboarding/useOnboarding';
@@ -59,7 +60,8 @@ const Dashboard = () => {
   });
   const projectId = project.enabled ? project.current?.id : undefined;
   const { isModuleVisible } = useSidebar();
-  const [range, setRange] = useState<OverviewRange>({ preset: '24h' });
+  const { docsHref } = useConsoleNav();
+  const [range, setRange] = useState<OverviewRange>({ preset: '30d' });
   // Team projects: a member's overview in a shared project is R6, not the
   // gateway overview; owner/admin keep the overview and grow 需要处理.
   const projectMemberView =
@@ -81,9 +83,9 @@ const Dashboard = () => {
   const showOnboardingStrip = Boolean(
     onboardingState?.active && onboardingState.has_request,
   );
-  const onboardingApiBaseURL = useMemo(
+  const onboardingApiBase = useMemo(
     () =>
-      `${getExternalAPIBaseURL(window.location.origin, window.location.hostname)}/v1`,
+      getExternalAPIBaseURL(window.location.origin, window.location.hostname),
     [],
   );
 
@@ -168,16 +170,6 @@ const Dashboard = () => {
           />
         ) : null,
       )}
-      {showOnboardingTakeover && onboardingState ? (
-        <OnboardingTakeover
-          accountLabel={[user?.display_name || user?.username, user?.email]
-            .filter(Boolean)
-            .join(' · ')}
-          apiBaseURL={onboardingApiBaseURL}
-          onDismiss={dismissOnboarding}
-          state={onboardingState}
-        />
-      ) : null}
       {showOnboardingStrip && onboardingState ? (
         <OnboardingStrip
           onDismiss={dismissOnboarding}
@@ -187,8 +179,18 @@ const Dashboard = () => {
       <WorkspaceOverview
         range={range}
         onRange={setRange}
-        onExport={exportUsage}
         balance={balance}
+        awaitingFirstCall={showOnboardingTakeover}
+        firstRun={
+          showOnboardingTakeover && onboardingState ? (
+            <OnboardingTakeover
+              apiBase={onboardingApiBase}
+              balance={balance}
+              docsHref={docsHref}
+              state={onboardingState}
+            />
+          ) : null
+        }
         appLinks={extensionSidebarEntries()
           .filter(
             (entry) =>
@@ -198,7 +200,7 @@ const Dashboard = () => {
           )
           .map((entry) => ({ href: entry.to, label: entry.label(t) }))}
         canInspectUsage={isModuleVisible('workspace', 'usage')}
-        canManageKeys={isModuleVisible('workspace', 'token')}
+        canTopUp={isModuleVisible('account', 'wallet')}
       />
       {project.enabled ? (
         <div className='pj-overview-extra' key={project.current?.id}>

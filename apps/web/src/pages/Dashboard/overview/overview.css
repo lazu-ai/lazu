@@ -575,3 +575,570 @@
     font-size: 12px;
   }
 }
+
+/* ── Workspace overview (locked 2026-12-06, brand/console.md) ─────────── */
+.ov-seg {
+  gap: 0;
+  padding: 2px;
+  border-radius: var(--lazu-radius-control);
+  background: var(--lazu-surface-muted);
+}
+.ov-seg__btn {
+  height: var(--lazu-control-height-sm);
+  padding: 0 11px;
+  font-size: 12.5px;
+  border-radius: var(--lazu-radius-input);
+}
+.ov-seg__btn[aria-pressed='true'] {
+  background: var(--lazu-surface);
+  font-weight: 550;
+  box-shadow: var(--lazu-shadow-panel);
+}
+.ov-seg .dashv3-tp-root {
+  display: inline-flex;
+}
+.ov-seg .dashv3-tp-btn--compact {
+  height: var(--lazu-control-height-sm);
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--lazu-radius-input);
+  background: none;
+  color: var(--lazu-text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ov-seg .dashv3-tp-btn--compact:hover {
+  color: var(--lazu-ink);
+}
+.ov-seg .dashv3-tp-btn--compact[data-accent] {
+  background: var(--lazu-surface);
+  color: var(--lazu-ink);
+  font-weight: 550;
+  box-shadow: var(--lazu-shadow-panel);
+}
+.ovw .ov-title {
+  font-size: 22px;
+  letter-spacing: -0.025em;
+}
+.ovw .ov-head {
+  align-items: center;
+}
+.ovw__app {
+  font-size: 13px;
+  margin-right: 6px;
+}
+
+/* Alert D: the one red notice, only when the balance is spent. */
+.ovw-stop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 18px 10px 20px;
+  border: 1px solid var(--lazu-danger-hard-border);
+  border-radius: var(--lazu-radius-surface);
+  background: var(--lazu-danger-hard-bg);
+  box-sizing: border-box;
+}
+.ovw-stop__tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--lazu-radius-badge);
+  background: var(--lazu-danger-soft);
+  color: var(--lazu-danger-hard-tag);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.ovw-stop__text {
+  flex: 1;
+  min-width: 0;
+  color: var(--lazu-danger-hard-fg);
+  font-size: 13.5px;
+}
+.ovw-stop__link {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ovw-stop__link:hover {
+  color: var(--lazu-ink);
+}
+.ovw-stop__cta {
+  display: inline-flex;
+  align-items: center;
+  height: var(--lazu-control-height);
+  padding: 0 16px;
+  border-radius: var(--lazu-radius-control);
+  background: var(--lazu-action);
+  color: var(--lazu-on-action);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* KPI cards: five independent cards, a sparkline top right. */
+.ovw-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+.ovk {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 18px 14px;
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-surface);
+  background: var(--lazu-surface);
+  box-shadow: var(--lazu-shadow-panel);
+}
+.ovk__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ovk__label {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+}
+.ovk__spark {
+  width: 52px;
+  height: 18px;
+  flex: none;
+  overflow: visible;
+}
+.ovk__spark polyline,
+.ovk__spark line {
+  fill: none;
+  stroke: var(--lazu-ink);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.ovk__spark line[data-empty] {
+  stroke: var(--lazu-border-strong);
+  stroke-dasharray: 2 3;
+}
+.ovk__value {
+  margin-top: 6px;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ovk[data-alert] .ovk__value,
+.ovk[data-alert] .ovk__delta {
+  color: var(--lazu-danger);
+}
+.ovk__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  min-height: 18px;
+}
+.ovk__delta {
+  color: var(--lazu-ink);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ovk__note {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Charts: two by two. */
+.ovw-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.ovc {
+  padding: 20px 22px 18px;
+  border-color: var(--lazu-border-card);
+  box-shadow: var(--lazu-shadow-panel);
+}
+.ovc__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.ovc__head strong {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.ovc__aside,
+.ovc__link {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+.ovc__link:hover {
+  color: var(--lazu-ink);
+}
+.ovb__plot {
+  display: flex;
+}
+.ovb__y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-right: 8px;
+  color: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+  line-height: 0;
+  text-align: right;
+}
+.ovb__area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.ovb__grid {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.ovb__grid i {
+  border-top: 1px dashed var(--lazu-data-grid);
+}
+.ovb__cols {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 100%;
+}
+.ovb__col {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100%;
+  min-width: 0;
+  transition: opacity var(--lazu-motion-fast, 150ms) ease;
+}
+.ovb__col[data-dim] {
+  opacity: 0.45;
+}
+.ovb__col[data-partial] {
+  opacity: 0.5;
+}
+.ovb__stack {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: var(--lazu-radius-datamark) var(--lazu-radius-datamark) 0 0;
+  overflow: hidden;
+}
+.ovb__stack i {
+  display: block;
+  flex-basis: 0;
+  min-height: 1px;
+}
+.ovb__x {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  margin: 6px 0 0 36px;
+  color: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+}
+.ovb__x span {
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+  white-space: nowrap;
+  text-align: center;
+}
+.ovb__legend {
+  display: flex;
+  gap: 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lazu-border);
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+}
+.ovb__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ovb__legend i,
+.ovb__tip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.ovb__tip {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 150px;
+  padding: 9px 11px;
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-tooltip);
+  background: var(--lazu-surface-raised);
+  box-shadow: var(--lazu-shadow-menu);
+  font-size: 12px;
+  pointer-events: none;
+}
+.ovb__tip strong {
+  font-weight: 600;
+}
+.ovb__tip span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lazu-text-muted);
+}
+.ovb__tip b {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-weight: 500;
+}
+
+/* 主力模型 + Agent 会话. */
+.ovw-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+.ovw-bottom[data-single] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ovw-models,
+.ovw-sessions {
+  border-color: var(--lazu-border-card);
+  box-shadow: var(--lazu-shadow-panel);
+  overflow: hidden;
+}
+.ovw-models__head {
+  padding: 18px 18px 0;
+  margin-bottom: 8px;
+}
+.ovw-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ovw-table th {
+  height: 38px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--lazu-border);
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  font-weight: 450;
+  text-align: right;
+  white-space: nowrap;
+}
+.ovw-table td {
+  height: 46px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--lazu-border);
+  color: var(--lazu-ink-body);
+  text-align: right;
+  white-space: nowrap;
+}
+.ovw-table th:first-child,
+.ovw-table td:first-child {
+  text-align: left;
+}
+.ovw-table tr:last-child td {
+  border-bottom: 0;
+}
+.ovw-table__name,
+.ovw-table__strong {
+  color: var(--lazu-ink) !important;
+  font-weight: 500;
+}
+.ovw-table__empty {
+  color: var(--lazu-text-muted) !important;
+  text-align: left !important;
+}
+.ovw-sessions {
+  padding: 20px 22px;
+}
+.ovw-sessions__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px 18px;
+  margin: 4px 0 0;
+}
+.ovw-sessions__grid dt {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+}
+.ovw-sessions__grid dd {
+  margin: 6px 0 0;
+  color: var(--lazu-ink);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+@media (max-width: 1180px) {
+  .ovw-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .ovw-charts,
+  .ovw-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ovw-mono {
+  font-family: var(--lazu-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.ovw-sessions__grid dd {
+  font-family: var(--lazu-font-sans);
+}
+.ovw-mlist {
+  margin: 0;
+  padding: 0 18px 4px;
+  list-style: none;
+}
+.ovw-mlist li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+.ovw-mlist li + li {
+  border-top: 1px solid var(--lazu-border);
+}
+.ovw-mlist__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.ovw-mlist__name {
+  color: var(--lazu-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.ovw-mlist__sub {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+}
+.ovw-mlist__amount {
+  color: var(--lazu-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.ovw-phead {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ovw-phead__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ovw-phead__range {
+  color: var(--lazu-text-muted);
+  font-size: 13px;
+}
+.ovw-phead__seg {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* Phone (P01): two cards a row, 成功率 as one wide row; one chart without
+   its value axis; 主力模型 as a list. */
+@media (max-width: 767px) {
+  .ovw {
+    gap: 14px;
+  }
+  .ovw-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .ovk {
+    padding: 14px 16px;
+  }
+  .ovk__spark {
+    display: none;
+  }
+  .ovk__value {
+    margin-top: 4px;
+    font-size: 21px;
+  }
+  .ovk__foot {
+    justify-content: flex-start;
+  }
+  .ovk[data-kpi='success'] {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .ovk[data-kpi='success'] .ovk__value {
+    margin: 0;
+    font-size: 17px;
+  }
+  .ovk[data-kpi='success'] .ovk__foot {
+    margin: 0 0 0 auto;
+  }
+  .ovw-charts > :not(:first-child) {
+    display: none;
+  }
+  .ovc {
+    padding: 16px;
+  }
+  .ovw .ovb__y {
+    display: none;
+  }
+  .ovw .ovb__x {
+    margin-left: 0;
+  }
+  .ovw .ovb__grid {
+    display: none;
+  }
+  .ovw .ovb__cols {
+    gap: 3px;
+  }
+  .ovw-stop {
+    flex-wrap: wrap;
+  }
+}
+.ovb__x span:last-child {
+  direction: rtl;
+  text-align: right;
+}
+.ovk__note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

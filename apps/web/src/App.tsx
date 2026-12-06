@@ -40,6 +40,7 @@ const PaymentReturn = lazy(() => import('./pages/PaymentReturn'));
 const PaymentDocument = lazy(() => import('./pages/PaymentDocument'));
 const Wallet = lazy(() => import('./pages/Wallet'));
 const Usage = lazy(() => import('./pages/Usage'));
+const TasksPage = lazy(() => import('./pages/Tasks/TasksPage'));
 const SessionDetail = lazy(
   () => import('./pages/Log/sessions/SessionDetailPage'),
 );
@@ -447,6 +448,23 @@ function App() {
             >
               <Suspense fallback={<Loading></Loading>} key={location.pathname}>
                 <Usage />
+              </Suspense>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path='/console/tasks'
+          element={
+            <PrivateRoute
+              allowedScopes={[
+                'workspace_manager',
+                'member',
+                'key_pass',
+                'platform',
+              ]}
+            >
+              <Suspense fallback={<Loading></Loading>} key={location.pathname}>
+                <TasksPage />
               </Suspense>
             </PrivateRoute>
           }

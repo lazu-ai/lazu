@@ -1,140 +1,169 @@
 /* First-run onboarding surfaces. Both states consume the locked Yunmu tokens
    so the guide reads as part of the console, not as an overlay on top of it. */
 
-.onb-takeover {
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-surface);
-  padding: var(--lazu-space-5) var(--lazu-space-6);
-  margin-bottom: var(--lazu-space-3);
-}
-
-.onb-takeover__title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--lazu-ink);
-  line-height: 1.4;
-  margin: 0;
-}
-
-.onb-takeover__sub {
-  font-size: 12px;
-  color: var(--lazu-text-faint);
-  margin-top: var(--lazu-space-1);
-  margin-bottom: var(--lazu-space-3);
-}
-
-.onb-takeover__body {
+/* Overview first run (E01): steps left on the dot grid, quick start right. */
+.onb-split {
   display: grid;
-  /* minmax(0, 1fr), not 1fr: a grid track's implicit min-width is its content's
-     min-content size, and the code sample's longest unbroken line is wide. With
-     plain 1fr the sample pushed the steps column down to ~50px and every step
-     title wrapped one character per line. The sample scrolls instead. */
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--lazu-space-3);
-  align-items: start;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  min-height: 484px;
+  overflow: hidden;
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-surface);
+  background: var(--lazu-surface);
 }
-
-.onb-takeover__body > * {
-  min-width: 0;
-}
-
-.onb-steps {
+.onb-split__start {
   display: flex;
   flex-direction: column;
-  list-style: none;
+  padding: 40px 40px 38px;
+  background-image: radial-gradient(var(--lazu-dot-grid) 1px, transparent 1px);
+  background-size: 16px 16px;
+  border-right: 1px solid var(--lazu-border);
+}
+.onb-split__crest {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 18px;
+}
+.onb-split__title {
+  margin: 0 0 18px;
+  color: var(--lazu-ink);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.onb-rows {
   margin: 0;
   padding: 0;
+  overflow: hidden;
+  list-style: none;
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-menu);
+  background: var(--lazu-surface);
 }
-
-.onb-step {
-  display: grid;
-  grid-template-columns: var(--lazu-space-5) 1fr;
-  gap: var(--lazu-space-2);
-  padding: var(--lazu-space-2) 0;
-  font-size: 12px;
-  align-items: start;
+.onb-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 16px;
 }
-
-.onb-step__num {
-  width: var(--lazu-space-5);
-  height: var(--lazu-space-5);
-  border-radius: var(--lazu-radius-pill);
-  display: grid;
-  place-items: center;
-  font-size: 10.5px;
-  font-weight: 700;
-  background: var(--lazu-evidence-soft);
-  color: var(--lazu-evidence-strong);
-  border: 1px solid var(--lazu-border);
+.onb-row + .onb-row {
+  border-top: 1px solid var(--lazu-border);
 }
-
-.onb-step__num[data-done='true'] {
-  background: var(--lazu-success);
-  border-color: var(--lazu-success);
+.onb-row__num {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--lazu-radius-badge);
+  background: var(--lazu-surface-muted);
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+.onb-row__num[data-done] {
+  background: var(--lazu-action);
   color: var(--lazu-on-action);
 }
-
-.onb-step__label {
-  font-weight: 600;
+.onb-row__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.onb-row__text strong {
   color: var(--lazu-ink);
+  font-size: 13px;
+  font-weight: 600;
 }
-
-.onb-step__hint {
-  display: block;
-  color: var(--lazu-text-faint);
+.onb-row__text small {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
 }
-
-.onb-code {
-  /* Code keeps a dark ground in both themes, so it uses the dedicated code
-     tokens rather than the action color, which inverts to paper in dark. */
-  background: var(--lazu-code-bg);
-  color: var(--lazu-code-text);
-  border-radius: var(--lazu-radius-control);
-  padding: var(--lazu-space-3) var(--lazu-space-4);
+.onb-row__go {
+  color: var(--lazu-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.onb-row__mono {
+  color: var(--lazu-text-muted);
   font-family: var(--lazu-font-mono);
   font-size: 12px;
-  line-height: 1.75;
-  overflow-x: auto;
-  margin: 0;
-  white-space: pre;
 }
-
-.onb-code__hint {
-  color: var(--lazu-text-faint);
-  font-size: 12px;
-  line-height: 1.5;
-  margin: var(--lazu-space-2) 0 0;
+.onb-row__muted {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
 }
-
-.onb-code__copy {
-  margin-top: var(--lazu-space-2);
-  font-size: 12px;
+.onb-split__spacer {
+  flex: 1;
+  min-height: 28px;
+}
+.onb-split__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.onb-split__docs {
+  margin-left: 6px;
+  color: var(--lazu-text-muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+.onb-split__docs:hover {
+  color: var(--lazu-ink);
+}
+.onb-split__code {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 36px;
+  background: var(--lazu-surface-inset);
+}
+.onb-split__code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.onb-split__code-head strong {
+  color: var(--lazu-ink);
+  font-size: 13px;
   font-weight: 600;
-  color: var(--lazu-evidence);
-  background: none;
+}
+.onb-split__addr {
+  color: var(--lazu-ink);
+  font-weight: 500;
+}
+.onb-split__copy {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 4px;
   border: 0;
-  padding: 0;
+  background: none;
+  color: var(--lazu-text-muted);
   cursor: pointer;
 }
-
-.onb-code__copy:hover {
-  color: var(--lazu-evidence-strong);
+@media (max-width: 960px) {
+  .onb-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .onb-split__start {
+    padding: 24px 20px;
+    border-right: 0;
+    border-bottom: 1px solid var(--lazu-border);
+  }
+  .onb-split__code {
+    padding: 20px;
+  }
 }
 
-.onb-takeover__actions {
-  align-items: center;
-  display: flex;
-  gap: var(--lazu-space-3);
-  margin-top: var(--lazu-space-4);
-}
-
-.onb-step__action {
-  margin-left: auto;
-}
-
-/* Downgraded strip: the same checklist once the account is past its empty
-   state, laid out with the KPI row's hairline column grammar. */
 .onb-strip {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
@@ -250,7 +279,6 @@
   color: var(--lazu-text-muted);
 }
 
-.onb-code__copy:focus-visible,
 .onb-dismiss:focus-visible,
 .onb-link:focus-visible {
   border-radius: var(--lazu-radius-badge);

@@ -256,7 +256,7 @@ for (const savedScope of [null, 'platform:operations']) {
       },
     });
     await expectRouteReady(page, '/console');
-    await expect(page.locator('.ov-kpis')).toBeVisible();
+    await expect(page.locator('.ovw-kpis')).toBeVisible();
     expect(scopes).toEqual(['self']);
     await expect(
       page.getByRole('heading', { name: '平台总览', exact: true }),

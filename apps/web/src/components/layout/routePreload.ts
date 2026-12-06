@@ -11,6 +11,7 @@ const consoleRouteLoaders: Record<string, () => Promise<unknown>> = {
   '/console/setting': () => import('../../pages/Setting'),
   '/console/token': () => import('../../pages/Token'),
   '/console/usage': () => import('../../pages/Usage'),
+  '/console/tasks': () => import('../../pages/Tasks/TasksPage'),
   '/console/wallet': () => import('../../pages/Wallet'),
   '/console/organizations': () => import('../../pages/Organizations'),
 };

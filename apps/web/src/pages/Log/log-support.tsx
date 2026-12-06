@@ -1334,7 +1334,7 @@ export function LogDetailPanel({
         {mediaJobId ? (
           <Link
             className='logv2-m3__fact logv2-link'
-            to={`/console/usage?tab=tasks&days=30&task=${encodeURIComponent(mediaJobId)}`}
+            to={`/console/tasks?days=30&task=${encodeURIComponent(mediaJobId)}`}
             onClick={(event) => event.stopPropagation()}
           >
             {t('page.console.log.detail.viewTask')}

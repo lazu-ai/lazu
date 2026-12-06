@@ -22,6 +22,7 @@ import {
   Megaphone,
   Search,
   SlidersHorizontal,
+  SquarePlay,
 } from 'lucide-react';
 import React from 'react';
 
@@ -59,6 +60,8 @@ export function getLucideIcon(
       return <BarChart3 {...commonProps} color={iconColor} />;
     case 'model_ranking':
       return <Trophy {...commonProps} color={iconColor} />;
+    case 'tasks':
+      return <SquarePlay {...commonProps} color={iconColor} />;
     case 'task':
       return <CheckSquare {...commonProps} color={iconColor} />;
     case 'topup':
