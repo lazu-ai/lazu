@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
+import {
+  catalogFromPricingRows,
+  expectRouteReady,
+  setupMockedApp,
+} from './helpers/mock-app';
 
 /** The catalog rows the dialog reads, with the lane shapes that decide what a
  *  model's lane control may offer:
@@ -100,21 +104,12 @@ async function setupConnection(
     status: { chats: chatURL ? [{ Chat: chatURL }] : [] },
     payloadFor: (url: string) => {
       const path = new URL(url).pathname;
-      if (path === '/api/user/models')
-        return {
-          success: true,
-          data: empty ? [] : models.map((model) => model.model_name),
-        };
-      if (path === '/api/pricing')
-        return {
-          success: true,
-          data: empty ? [] : models,
-          vendors: [
-            { id: 1, name: 'Anthropic' },
-            { id: 2, name: 'OpenAI' },
-            { id: 3, name: 'Google' },
-          ],
-        };
+      if (path === '/api/user/models/catalog')
+        return catalogFromPricingRows(empty ? [] : models, [
+          { id: 1, name: 'Anthropic' },
+          { id: 2, name: 'OpenAI' },
+          { id: 3, name: 'Google' },
+        ]);
       if (path.endsWith('/reveal'))
         return { success: true, data: { key: 'sk-fake-connection' } };
       if (path === '/api/token/')

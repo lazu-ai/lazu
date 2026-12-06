@@ -33,6 +33,7 @@ import {
   readApiError,
   unwrap,
 } from '../../lib/api-error';
+import { fetchUserModelCatalog } from '../../lib/model-catalog';
 import type { AxiosRequestConfig } from 'axios';
 
 /* A failed call becomes one LazuApiError. No response at all is a local
@@ -396,14 +397,10 @@ export const realProjectsClient: ProjectsClient = {
       { project_id: projectId },
       operationId,
     ),
-  listProjectModels: async (id) => {
-    const data = await get<string[] | { models?: string[] }>(
-      '/api/user/models',
-      {
-        project_id: id,
-      },
-    );
-    return Array.isArray(data) ? data : (data.models ?? []);
+  // Every published model; a project's Keys narrow it with their own limits.
+  listProjectModels: async () => {
+    const { items } = await fetchUserModelCatalog();
+    return items.map((item) => String(item.id || '')).filter(Boolean);
   },
 
   getMyBudget: (id) => get(`/api/project/${id}/my-budget`),

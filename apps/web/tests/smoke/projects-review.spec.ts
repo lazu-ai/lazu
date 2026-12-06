@@ -1,5 +1,9 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { fail as failWith, setupMockedApp } from './helpers/mock-app';
+import {
+  catalogFromPricingRows,
+  fail as failWith,
+  setupMockedApp,
+} from './helpers/mock-app';
 import {
   mockProjectsClient,
   mockSelfProjects,
@@ -137,19 +141,18 @@ async function setup(
       if (url.pathname.endsWith('/topups'))
         return ok({ items: [], total: 0, page: 1, page_size: 20 });
       if (url.pathname.endsWith('/auto-reload')) return ok(autoReloadOff);
-      if (url.pathname === '/api/user/models') return ok(['gpt-6-astra']);
-      if (url.pathname === '/api/pricing')
-        return {
-          ...ok([
+      if (url.pathname === '/api/user/models/catalog')
+        return catalogFromPricingRows(
+          [
             {
               model_name: 'gpt-6-astra',
               vendor_id: 2,
               supported_endpoint_types: ['openai', 'openai-response'],
               modality_output: ['text'],
             },
-          ]),
-          vendors: [{ id: 2, name: 'OpenAI' }],
-        };
+          ],
+          [{ id: 2, name: 'OpenAI' }],
+        );
       return undefined;
     },
   });
@@ -1168,7 +1171,7 @@ test('new Key stays copyable when the connection catalog fails', async ({
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   let created = false;
   await setup(page, (url, request) => {
-    if (created && url.pathname === '/api/pricing')
+    if (created && url.pathname === '/api/user/models/catalog')
       return failWith(500, 'internal_error');
     if (url.pathname === '/api/token/' && request.method() === 'POST') {
       created = true;
@@ -1708,7 +1711,7 @@ test('missing payment offers account switch in the wallet', async ({
   );
 });
 
-for (const failingPath of ['/api/pricing', '/api/user/models']) {
+for (const failingPath of ['/api/user/models/catalog']) {
   test(`connection preserves selection and avoids repeat reveal after ${failingPath} refetch failure`, async ({
     page,
     context,
@@ -1815,7 +1818,7 @@ test('catalog retry cannot resurrect an expired newly created secret', async ({
   let reveals = 0;
   let created = false;
   await setup(page, (url, request) => {
-    if (created && fail && url.pathname === '/api/pricing')
+    if (created && fail && url.pathname === '/api/user/models/catalog')
       return failWith(500, 'internal_error');
     if (url.pathname === '/api/token/' && request.method() === 'POST') {
       created = true;
@@ -1979,7 +1982,7 @@ test('expired fallback secret cannot be copied before the timer resumes', async 
   await page.clock.install();
   let created = false;
   await setup(page, (url, request) => {
-    if (created && url.pathname === '/api/pricing')
+    if (created && url.pathname === '/api/user/models/catalog')
       return failWith(500, 'internal_error');
     if (url.pathname === '/api/token/' && request.method() === 'POST') {
       created = true;
@@ -2099,9 +2102,14 @@ test('member catalog reserves space until models are known', async ({
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route('**/api/user/models*', async (route) => {
+  await page.route('**/api/user/models/catalog', async (route) => {
     await gate;
-    await route.fulfill({ json: ok(['gpt-6-astra', 'gpt-5.2']) });
+    await route.fulfill({
+      json: catalogFromPricingRows([
+        { model_name: 'gpt-6-astra' },
+        { model_name: 'gpt-5.2' },
+      ]),
+    });
   });
   await page.goto('/console/project/members');
   await page
