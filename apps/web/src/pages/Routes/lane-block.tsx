@@ -74,7 +74,7 @@ export function useLaneLabel() {
   return (lane: Lane) =>
     lane.key === 'stable'
       ? t('page.console.plaza.lane.stable', { defaultValue: '稳定' })
-      : t('page.console.plaza.lane.eco', { defaultValue: 'Agent' });
+      : t('page.console.plaza.lane.agent', { defaultValue: 'Agent' });
 }
 
 /** The colour key above the plaza grid and the modal's lanes. */

@@ -37,13 +37,13 @@ describe('model catalog normalization', () => {
       id: 'gpt-test',
       lanes: [
         { key: 'stable', pricing: { input_per_million: 1 } },
-        { key: 'eco', pricing: { input_per_million: 0.5 } },
+        { key: 'agent', pricing: { input_per_million: 0.5 } },
       ],
     };
 
     expect(resolveLanes(model)).toMatchObject([
       { key: 'stable', pricing: { input_per_million: 1 } },
-      { key: 'eco', pricing: { input_per_million: 0.5 } },
+      { key: 'agent', pricing: { input_per_million: 0.5 } },
     ]);
   });
 
@@ -57,7 +57,7 @@ describe('model catalog normalization', () => {
           your_price: { input_per_million: 0.9 },
         },
         {
-          key: 'eco',
+          key: 'agent',
           pricing: { input_per_million: 0.5 },
           your_price: { input_per_million: 0.25 },
         },
@@ -66,7 +66,7 @@ describe('model catalog normalization', () => {
 
     expect(resolveLanes(model)).toMatchObject([
       { key: 'stable', your_price: { input_per_million: 0.9 } },
-      { key: 'eco', your_price: { input_per_million: 0.25 } },
+      { key: 'agent', your_price: { input_per_million: 0.25 } },
     ]);
   });
 
@@ -80,7 +80,7 @@ describe('model catalog normalization', () => {
 
   it('applies the active lane multiplier to displayed prices', () => {
     const lane = {
-      key: 'eco' as const,
+      key: 'agent' as const,
       peak_hours_utc: '1-4',
       peak_multiplier: 1.5,
     };
@@ -167,7 +167,7 @@ describe('lane discount mark', () => {
   });
 
   it('prints the agent lane as a share of the official price', () => {
-    const eco = { key: 'eco' as const, input_per_million: 2.3 };
+    const eco = { key: 'agent' as const, input_per_million: 2.3 };
     expect(discountMarkOf(laneOfficialRatio(eco, model))).toEqual({
       kind: 'off',
       off: 77,
@@ -191,7 +191,7 @@ describe('lane discount mark', () => {
 
   it('marks nothing without an official price or above it', () => {
     expect(
-      laneOfficialRatio({ key: 'eco', input_per_million: 1 }, { id: 'x' }),
+      laneOfficialRatio({ key: 'agent', input_per_million: 1 }, { id: 'x' }),
     ).toBeUndefined();
     expect(discountMarkOf(1.4)).toBeNull();
   });

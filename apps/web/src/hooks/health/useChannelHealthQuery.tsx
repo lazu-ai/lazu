@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { API } from '../../helpers/api';
 import { getUserIdFromLocalStorage } from '../../helpers/utils';
 import { unwrap } from '../../lib/api-error';
+import { publicLane } from '../../lib/lane';
 import { queryKeys } from '../../lib/query-keys';
 import type { AxiosResponse } from 'axios';
 
@@ -96,7 +97,7 @@ export type ChannelHealthRow = {
   release_date?: string;
   /** Absent only on a snapshot written before kinds existed; read as 'llm'. */
   kind?: ChannelHealthKind;
-  /** 'stable' or 'eco' — the wire names the model catalog already uses. */
+  /** 'stable' or 'agent', read through publicLane. */
   lane: string;
   /** The lane's real registry slug. Admin-only, and the only safe thing to
    *  send back when writing to a route: `lane` collapses every non-agent lane
@@ -254,7 +255,22 @@ const readChannelHealth = (
   const payload = unwrap<ChannelHealthPayload | null>(response);
   // A 200 without data is not an empty board; the page shows its own copy.
   if (!payload) throw new Error('channel health response carried no data');
-  return payload;
+  // Lanes arrive under their older wire names ("eco"); the console uses the
+  // public names only.
+  return {
+    ...payload,
+    rows: (payload.rows || []).map((row) => ({
+      ...row,
+      lane: publicLane(row.lane),
+    })),
+    providers: payload.providers?.map((provider) => ({
+      ...provider,
+      lanes: (provider.lanes || []).map((lane) => ({
+        ...lane,
+        lane: publicLane(lane.lane),
+      })),
+    })),
+  };
 };
 
 export const channelHealthQueryKey = (window: ChannelHealthWindow) =>

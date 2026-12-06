@@ -267,7 +267,7 @@ func Distribute() func(c *gin.Context) {
 					}
 					modelsTried = append(modelsTried, resolvedModel)
 					if desiredLane == model.ChannelLaneAgent && len(candidates) == 0 {
-						abortUnavailableCheapModel(c, resolvedModel, true)
+						abortUnavailableAgentModel(c, resolvedModel, true)
 						return
 					}
 					reqCtx.CandidateGroups = candidates
@@ -300,7 +300,7 @@ func Distribute() func(c *gin.Context) {
 							abortProtocolUnsupported(c, unsupported)
 							return
 						}
-						abortUnavailableCheapModel(c, resolvedModel, false)
+						abortUnavailableAgentModel(c, resolvedModel, false)
 						return
 					}
 					if errors.As(err, &lastNoChan) {
@@ -1400,7 +1400,7 @@ func extractModelNameFromGeminiPath(path string) string {
 // Only queried on rejected requests. A configured but unavailable channel is
 // transient; an unoffered model is not. Missing prices on enabled offerings
 // are operator configuration errors, never a reason to charge another lane.
-func abortUnavailableCheapModel(c *gin.Context, modelName string, missingPrice bool) {
+func abortUnavailableAgentModel(c *gin.Context, modelName string, missingPrice bool) {
 	var configured, enabled int64
 	if common.MemoryCacheEnabled || (model.CoreDB() != nil && model.CoreDB().Dialector.Name() == "postgres") {
 		var ready bool

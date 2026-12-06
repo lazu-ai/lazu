@@ -41,10 +41,10 @@ export const bucketTone = (successRate: number | null): HealthTone => {
 };
 
 export const laneToKey = (lane: ModelOpsLane): LaneKey =>
-  lane === 'cheap' ? 'eco' : 'stable';
+  lane === 'cheap' ? 'agent' : 'stable';
 
 export const keyToLane = (key: LaneKey): ModelOpsLane =>
-  key === 'eco' ? 'cheap' : 'direct';
+  key === 'agent' ? 'cheap' : 'direct';
 
 export const LANE_ORDER: ModelOpsLane[] = ['direct', 'cheap'];
 
@@ -241,7 +241,7 @@ export function laneTitle(slug: string, names: LaneNames, t: TFunction) {
     return t(`${ns}.price.stableLane`, { defaultValue: '稳定线路' });
   }
   if (slug === 'cheap') {
-    return t(`${ns}.price.cheapLane`, { defaultValue: 'Agent 专线' });
+    return t(`${ns}.price.agentLane`, { defaultValue: 'Agent 专线' });
   }
   return t(`${ns}.price.laneName`, {
     defaultValue: '{{name}}线路',

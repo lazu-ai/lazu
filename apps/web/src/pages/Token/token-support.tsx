@@ -1527,7 +1527,7 @@ export function TokenFormDrawer({
                           ? t('page.console.token.form.laneDirect', {
                               defaultValue: '标准',
                             })
-                          : t('page.console.token.form.laneCheap', {
+                          : t('page.console.token.form.laneAgent', {
                               defaultValue: 'Agent 专线',
                             })}
                       </button>

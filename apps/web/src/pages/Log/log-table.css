@@ -822,7 +822,7 @@
   color: var(--lazu-ink);
 }
 
-.logv2-lane--eco {
+.logv2-lane--agent {
   background: var(--lazu-evidence-soft);
   color: var(--lazu-evidence-strong);
 }
@@ -844,7 +844,7 @@
   background: currentColor;
 }
 
-.logv2-lane--eco .logv2-lane__dot {
+.logv2-lane--agent .logv2-lane__dot {
   box-shadow: inset 0 0 0 1.5px currentColor;
 }
 

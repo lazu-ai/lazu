@@ -66,17 +66,43 @@ func cloneChannelLanes(src []ChannelLane) []ChannelLane {
 	return out
 }
 
-// NormalizeLaneSlug lowercases and trims, and maps the historical aliases for
-// the direct lane ("", "default", "auto") onto it. Anything else is passed
+// Public lane names. The two builtin lanes are stored as "direct" and
+// "cheap", slugs that are never renamed, but every public surface names them
+// "stable" and "agent". The catalog's older lane key "eco" also means the
+// agent lane.
+const (
+	LanePublicStable = "stable"
+	LanePublicAgent  = "agent"
+)
+
+// NormalizeLaneSlug lowercases and trims, and maps every accepted name of a
+// builtin lane onto its stored slug: "", "default", "auto" and "stable" are
+// the direct lane, "agent" and "eco" the agent lane. Anything else is passed
 // through unchanged so an unknown slug stays visible to the caller rather than
-// silently becoming the default.
+// silently becoming the default. Because a custom lane's slug goes through
+// here too, the public names can never be taken by a custom lane.
 func NormalizeLaneSlug(slug string) string {
 	s := strings.ToLower(strings.TrimSpace(slug))
 	switch s {
-	case "", "default", "auto":
+	case "", "default", "auto", LanePublicStable:
 		return LaneSlugDirect
+	case LanePublicAgent, "eco":
+		return LaneSlugAgent
 	}
 	return s
+}
+
+// PublicLaneName is the name a public surface shows for a lane: "stable" and
+// "agent" for the builtin lanes, the slug itself for a custom lane.
+func PublicLaneName(slug string) string {
+	switch s := NormalizeLaneSlug(slug); s {
+	case LaneSlugDirect:
+		return LanePublicStable
+	case LaneSlugAgent:
+		return LanePublicAgent
+	default:
+		return s
+	}
 }
 
 func ChannelLanes2JSONString() string {

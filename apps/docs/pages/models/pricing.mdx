@@ -5,7 +5,7 @@ description: "How Lazu prices each model: the stable lane on official APIs, the 
 
 # Pricing and lanes
 
-Available lanes and prices are shown in the model catalog. A model may expose one or more available lanes. The API values `direct` (stable lane) and `cheap` (agent lane) identify routing-price lanes; they do not by themselves certify a provider identity, compliance status, uptime or latency guarantee.
+Available lanes and prices are shown in the model catalog. A model may expose one or more available lanes. The lanes are named `stable` (stable lane) and `agent` (agent lane) everywhere you write one: API key settings, price plans and requests all accept these names. Older names are still accepted and mean the same lanes: `direct` for stable, `cheap` and `eco` for agent. Some responses still return the older names until 2027-03-06; the catalog already sends the public name in `lanes[].lane`. Lane names do not by themselves certify a provider identity, compliance status, uptime or latency guarantee.
 
 ## Stable lane and agent lane
 
@@ -23,7 +23,7 @@ curl --fail-with-body https://api.lazu.ai/api/models/catalog \
 
 ## Selection and fallback
 
-Inspect your API key settings and the model’s current lanes. Choosing the agent lane (`cheap`) is strict: if its price or a compatible channel is unavailable, the request fails. Once an agent-lane channel is selected, an upstream failure is returned without retrying another channel or falling back to direct. Select direct explicitly if you want stable-lane pricing and retries. Reference prices, when present, are for comparison only and are not the charge. Do not treat example prices or a past catalog response as a current quote.
+Inspect your API key settings and the model’s current lanes. Choosing the agent lane (`agent`) is strict: if its price or a compatible channel is unavailable, the request fails. Once an agent-lane channel is selected, an upstream failure is returned without retrying another channel or falling back to the stable lane. Select `stable` explicitly if you want stable-lane pricing and retries. Reference prices, when present, are for comparison only and are not the charge. Do not treat example prices or a past catalog response as a current quote.
 
 ## Price changes
 

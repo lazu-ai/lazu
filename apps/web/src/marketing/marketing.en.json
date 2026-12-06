@@ -438,8 +438,12 @@
         "text": "The whole site in one file"
       },
       {
+        "path": "/models.json",
+        "text": "Live models, prices in USD and capabilities (JSON)"
+      },
+      {
         "path": "/api/pricing",
-        "text": "Live prices and capabilities of every model (JSON)"
+        "text": "The same prices in the older pricing format, kept for existing integrations"
       },
       {
         "path": "/docs",

@@ -107,7 +107,7 @@ export function StatusBanner({
     if (rowKind(row) !== 'llm') return row.model_name;
     // The agent lane's name already ends in its own noun (Agent 专线), so it
     // does not take the 「…线路」 suffix the other lanes use.
-    if (row.lane === 'eco' && (!row.lane_slug || row.lane_slug === 'cheap')) {
+    if (row.lane === 'agent' && (!row.lane_slug || row.lane_slug === 'cheap')) {
       return t(`${ns}.banner.laneNameAgent`, {
         defaultValue: '{{model}} Agent 专线',
         model: row.model_name,
@@ -557,7 +557,7 @@ export const StatusBoard = memo(function StatusBoard({
   }, [formatters]);
 
   // Rows arrive in the catalog's display order (the operator's maker order,
-  // newest release first, stable before eco), so grouping keeps it as sent.
+  // newest release first, stable before agent), so grouping keeps it as sent.
   const sectionEntries = useMemo(() => {
     return sections
       .map((section) => {
@@ -621,7 +621,7 @@ export const StatusBoard = memo(function StatusBoard({
     return [...models.entries()].map(([name, lanes]) => ({
       name,
       lanes: [...lanes].sort(
-        (a, b) => Number(a.lane === 'eco') - Number(b.lane === 'eco'),
+        (a, b) => Number(a.lane === 'agent') - Number(b.lane === 'agent'),
       ),
     }));
   };
@@ -634,7 +634,7 @@ export const StatusBoard = memo(function StatusBoard({
     const two =
       (modelLanes.get(`${section.kind}::${model.name}`)?.size ?? 0) > 1;
     const onlyEco =
-      section.kind === 'llm' && !two && model.lanes[0]?.lane === 'eco';
+      section.kind === 'llm' && !two && model.lanes[0]?.lane === 'agent';
     // Two lanes show as two labelled blocks; only a discount-only model has
     // something the blocks cannot say.
     const tag = onlyEco

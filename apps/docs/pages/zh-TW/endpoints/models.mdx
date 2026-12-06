@@ -1,6 +1,6 @@
 ---
 title: "模型列表 API：GET /v1/models"
-description: OpenAI-compatible /v1/models，以及什麼時候應該改用更完整的 /api/models/catalog。
+description: OpenAI 相容的模型探索介面（目錄形狀），以及何時改用 /models.json 或 /api/models/catalog。
 ---
 
 import {
@@ -18,59 +18,73 @@ import {
   method="GET"
   path="/v1/models"
   title="模型列表"
-  description="以扁平 OpenAI-compatible shape 列出目前 API Key 可存取的模型。需要路由、價格、模態和 usage metadata 時，請使用 /api/models/catalog。"
+  description="OpenAI 相容的模型探索介面。回傳目錄形狀：每筆記錄有 id、object、owned_by，以及價格、通道、上下文與能力。"
   aside={
     <EndpointRail
       endpoint="models"
       extra={
-        <MiniCard title="適合場景">
-          你的 SDK 呼叫 <code>client.models.list()</code>，並期望 OpenAI list shape。
+        <MiniCard title="適用情境">
+          你的 SDK 呼叫 <code>client.models.list()</code>，或工具從 base URL 自動探索模型。
         </MiniCard>
       }
     />
   }
 >
 
-## 應該使用哪個模型 endpoint？
+## 應該使用哪個模型介面？
 
 <EndpointGrid>
   <EndpointTile title="/v1/models">
-    面向既有 SDK 和工具的 OpenAI-compatible 模型列表。
+    面向 SDK 與工具的 OpenAI 相容探索介面。價格為標價；帶 Key 時 <code>your_price</code> 是這把 Key 的價格。
+  </EndpointTile>
+  <EndpointTile title="/models.json">
+    同一份公開目錄，無需 Key，快取一分鐘。適合爬蟲、比價站與 Agent。
   </EndpointTile>
   <EndpointTile title="/api/models/catalog">
-    面向 agent、路由、計費、模態、endpoint 支援、參數和 usage/cache metadata
-    的完整目錄。
+    單把 API Key 的目錄：只列這把 Key 能呼叫的模型，<code>pricing</code> 是這把 Key 的實付價，介面依 Key 調整。
   </EndpointTile>
 </EndpointGrid>
 
-## 響應欄位
+## 回應欄位
 
 <FieldList>
   <Field name="object" type="string">
-    始終為 <code>list</code>。
+    固定為 <code>list</code>。
   </Field>
   <Field name="data" type="object[]">
-    目前 API Key 可存取的模型記錄。
+    模型記錄。
   </Field>
   <Field name="data[].id" type="string">
     模型 ID。
   </Field>
-  <Field name="data[].object" type="string">
-    通常為 <code>model</code>。
-  </Field>
   <Field name="data[].owned_by" type="string">
-    provider 或 owner 標籤。
+    廠商或歸屬標籤。
+  </Field>
+  <Field name="data[].accessible" type="boolean">
+    帶 Key 時回傳：這把 Key 能否呼叫該模型。
+  </Field>
+  <Field name="data[].pricing" type="object">
+    標價，單位為美元 / 百萬 token（或按次、按秒）。
+  </Field>
+  <Field name="data[].your_price" type="object">
+    帶 Key 時回傳：這把 Key 的價格與標價不同時出現。
+  </Field>
+  <Field name="data[].lanes[]" type="object[]">
+    模型在售的通道。<code>lane</code> 為 <code>stable</code>（穩定線）或 <code>agent</code>（Agent 專線）；<code>key</code> 是舊名（<code>stable</code> 或 <code>eco</code>）。
+  </Field>
+  <Field name="data[].lanes[].health" type="object">
+    僅在 <code>?include=health</code> 時回傳。
   </Field>
 </FieldList>
 
-## 過濾行為
+## 列出哪些模型
 
-模型只會在滿足以下條件時出現在這裡：
+1. 不帶 Key：所有已發布模型，依標價。
+2. 帶 Key：所有已發布模型；<code>accessible</code> 標出這把 Key 能呼叫的。
+3. Anthropic 用戶端（<code>x-api-key</code> 加 <code>anthropic-version</code>）取得 Anthropic 列表格式，只含這把 Key 能呼叫的模型。
 
-1. 至少有一個可用 Lazu channel 啟用了該模型。
-2. 目前 API Key 被允許存取該模型。
-3. Token 的模型限制沒有排除該模型。
+預定變更：自 2027-03-06 起，帶 Key 的請求只列出這把 Key 能呼叫的模型，與 Anthropic 格式一致。完整公開列表請讀 <code>/models.json</code>。
 
-如果 agent 需要做可靠選擇，請優先讀取 [模型目錄](/zh-TW/models/catalog)。
+如果 Agent 需要選擇合適模型，先閱讀 [模型目錄](/zh-TW/models/catalog)。
 
 </EndpointPage>

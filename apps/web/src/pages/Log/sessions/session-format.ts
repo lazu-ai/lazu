@@ -210,7 +210,7 @@ export const officialSaving = (figures: {
   return { official, pct, saved };
 };
 
-export type SessionLane = 'stable' | 'eco' | 'fallback';
+export type SessionLane = 'stable' | 'agent' | 'fallback';
 
 /** How many of a session's requests ran on each lane, across its models. */
 export const sessionLanes = (
@@ -220,13 +220,13 @@ export const sessionLanes = (
     stable_requests?: number;
   }[],
 ) => {
-  const counts = { eco: 0, fallback: 0, stable: 0 };
+  const counts = { agent: 0, fallback: 0, stable: 0 };
   for (const model of models) {
     counts.stable += Number(model.stable_requests) || 0;
-    counts.eco += Number(model.eco_requests) || 0;
+    counts.agent += Number(model.eco_requests) || 0;
     counts.fallback += Number(model.fallback_requests) || 0;
   }
-  return (['stable', 'eco', 'fallback'] as SessionLane[])
+  return (['stable', 'agent', 'fallback'] as SessionLane[])
     .filter((lane) => counts[lane] > 0)
     .map((lane) => ({ count: counts[lane], lane }));
 };

@@ -313,7 +313,7 @@ const retryCount = (record: LogRecord) => {
   return Array.isArray(useChannel) ? Math.max(0, useChannel.length - 1) : 0;
 };
 
-type LogLane = 'stable' | 'eco' | 'fallback';
+type LogLane = 'stable' | 'agent' | 'fallback';
 
 /** The lane a request ran on. The log's `group` is the lane slug; anything
  *  else (an old user-tier group, a top-up row) is not a lane and gets no tag. */
@@ -333,7 +333,7 @@ const logLane = (record: LogRecord | null): LogLane | null => {
   const group = String(record.group || record.otherParsed?.group || '')
     .trim()
     .toLowerCase();
-  if (group === 'cheap') return 'eco';
+  if (group === 'cheap') return 'agent';
   if (group !== 'direct') return null;
   // The gateway records the lane a Key asked for only when it had to serve
   // the request on the stable lane instead.
@@ -1569,7 +1569,7 @@ export function UsageLogFilters({
   const laneOptions: Array<{ label: string; value: string }> = [
     { label: t('page.console.log.lane.all'), value: '' },
     { label: t('page.console.log.lane.stable'), value: 'direct' },
-    { label: t('page.console.log.lane.eco'), value: 'cheap' },
+    { label: t('page.console.log.lane.agent'), value: 'cheap' },
   ];
   const pickLane = (value: string) => {
     form.setValue('group', value);

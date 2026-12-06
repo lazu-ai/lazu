@@ -42,7 +42,7 @@ export function LaneControl({
   const laneName = (lane: Lane) =>
     lane === 'direct'
       ? t('page.console.token.form.laneDirect', { defaultValue: '标准' })
-      : t('page.console.token.form.laneCheap', { defaultValue: 'Agent 专线' });
+      : t('page.console.token.form.laneAgent', { defaultValue: 'Agent 专线' });
 
   if (offer.kind === 'direct-only') {
     return (
@@ -62,7 +62,7 @@ export function LaneControl({
     return (
       <span className='tok-lane__only'>
         <span className='tok-lane__dot' aria-hidden='true' />
-        {t('page.console.token.connect.laneCheapOnly', {
+        {t('page.console.token.connect.laneAgentOnly', {
           defaultValue: '仅 Agent 专线',
         })}
         {offer.cheapPrice ? (
@@ -162,7 +162,7 @@ export function LaneTable({
   const laneName = (lane: Lane) =>
     lane === 'direct'
       ? t('page.console.token.form.laneDirect', { defaultValue: '标准' })
-      : t('page.console.token.form.laneCheap', { defaultValue: 'Agent 专线' });
+      : t('page.console.token.form.laneAgent', { defaultValue: 'Agent 专线' });
 
   return (
     <div className='tok-connect__field tok-connect__extras'>

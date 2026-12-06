@@ -313,7 +313,7 @@ type channelHealthProviderView struct {
 
 type channelHealthSummaryView struct {
 	StableSuccessRate *float64 `json:"stable_success_rate,omitempty"`
-	EcoSuccessRate    *float64 `json:"eco_success_rate,omitempty"`
+	AgentSuccessRate  *float64 `json:"eco_success_rate,omitempty"`
 	OutputTPS         *float64 `json:"output_tps,omitempty"`
 	ActiveIssues      int      `json:"active_issues"`
 	DegradedCount     int      `json:"degraded_count"`
@@ -2108,7 +2108,7 @@ func sortedChannelHealthSources(sources map[int]*channelHealthSourceView, laneTo
 func summarizeChannelHealth(rows []channelHealthLaneView) channelHealthSummaryView {
 	summary := channelHealthSummaryView{}
 	models := map[string]struct{}{}
-	var stableTotal, stableErrors, ecoTotal, ecoErrors int64
+	var stableTotal, stableErrors, agentTotal, agentErrors int64
 	var outputTokens, decodeMs float64
 
 	for _, row := range rows {
@@ -2130,8 +2130,8 @@ func summarizeChannelHealth(rows []channelHealthLaneView) channelHealthSummaryVi
 		samples := row.RequestCount + row.ProbeCount
 		errors := row.ErrorCount + row.ProbeErrorCount
 		if row.Lane == catalogLaneKey(model.ChannelLaneAgent) {
-			ecoTotal += samples
-			ecoErrors += errors
+			agentTotal += samples
+			agentErrors += errors
 		} else {
 			stableTotal += samples
 			stableErrors += errors
@@ -2146,7 +2146,7 @@ func summarizeChannelHealth(rows []channelHealthLaneView) channelHealthSummaryVi
 	summary.ModelCount = len(models)
 	summary.ActiveIssues = summary.DegradedCount + summary.OutageCount
 	summary.StableSuccessRate = successRate(stableTotal, stableErrors)
-	summary.EcoSuccessRate = successRate(ecoTotal, ecoErrors)
+	summary.AgentSuccessRate = successRate(agentTotal, agentErrors)
 	if decodeMs > 0 {
 		tps := outputTokens * 1000 / decodeMs
 		summary.OutputTPS = &tps

@@ -244,8 +244,8 @@ func TestSummarizeChannelHealthSplitsLanes(t *testing.T) {
 	if summary.StableSuccessRate == nil || *summary.StableSuccessRate < 0.998 {
 		t.Errorf("stable rate = %v, want ~0.999", summary.StableSuccessRate)
 	}
-	if summary.EcoSuccessRate == nil || *summary.EcoSuccessRate > 0.98 {
-		t.Errorf("eco rate = %v, want ~0.97", summary.EcoSuccessRate)
+	if summary.AgentSuccessRate == nil || *summary.AgentSuccessRate > 0.98 {
+		t.Errorf("eco rate = %v, want ~0.97", summary.AgentSuccessRate)
 	}
 }
 

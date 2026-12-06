@@ -109,7 +109,7 @@ type AgentSessionModel struct {
 	OfficialMicrousd int64  `json:"official_microusd" gorm:"not null;default:0"`
 	ComparedMicrousd int64  `json:"compared_microusd" gorm:"not null;default:0"`
 	StableRequests   int64  `json:"stable_requests" gorm:"not null;default:0"`
-	EcoRequests      int64  `json:"eco_requests" gorm:"not null;default:0"`
+	AgentRequests    int64  `json:"eco_requests" gorm:"column:eco_requests;not null;default:0"`
 	FallbackRequests int64  `json:"fallback_requests" gorm:"not null;default:0"`
 }
 

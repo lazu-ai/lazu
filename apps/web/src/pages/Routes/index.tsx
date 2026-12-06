@@ -165,7 +165,7 @@ function ExtraPriceChips({
           <small>
             {chip.lane.key === 'stable'
               ? t('page.console.plaza.lane.stable', { defaultValue: '稳定' })
-              : t('page.console.plaza.lane.eco', { defaultValue: 'Agent' })}
+              : t('page.console.plaza.lane.agent', { defaultValue: 'Agent' })}
           </small>
           {t(`page.console.plaza.detail.price.${chip.key}`, {
             defaultValue: chip.label,
@@ -205,7 +205,7 @@ function ContextTierTable({
   const laneLabel = (lane: Lane) =>
     lane.key === 'stable'
       ? t('page.console.plaza.lane.stableFull', { defaultValue: '稳定线路' })
-      : t('page.console.plaza.lane.ecoFull', { defaultValue: 'Agent 专线' });
+      : t('page.console.plaza.lane.agentFull', { defaultValue: 'Agent 专线' });
   const base = (lane: Lane, key: 'input' | 'output' | 'cache_read') =>
     applyLanePeak(
       priceOf(lane.your_price, key) ??

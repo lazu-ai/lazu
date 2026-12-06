@@ -50,7 +50,7 @@ const publishedDirect = {
 } as SellPriceRow;
 
 const model = (over: Partial<PricedModel> = {}): PricedModel => ({
-  eco: { enabled: false },
+  agent: { enabled: false },
   model_name: 'gpt-image-1',
   stable: {
     billing_mode: 'per_token',
@@ -102,13 +102,13 @@ describe('lanePayload', () => {
   it('maps the agent lane onto its stored channel group', () => {
     const payload = lanePayload(
       model({
-        eco: {
+        agent: {
           billing_mode: 'per_token',
           enabled: true,
           input_per_million: 0.1,
         },
       }),
-      'eco',
+      'agent',
     );
     expect(payload.channel_group).toBe('cheap');
     expect(payload.model_name).toBe('gpt-image-1');
@@ -142,7 +142,7 @@ describe('laneChanged', () => {
 
   it('is true for an edited price and for a brand-new lane', () => {
     expect(laneChanged(model(), 'stable', publishedDirect)).toBe(true);
-    expect(laneChanged(model(), 'eco')).toBe(true);
+    expect(laneChanged(model(), 'agent')).toBe(true);
   });
 });
 
@@ -160,10 +160,10 @@ describe('groupSellPrices', () => {
     ] as SellPriceRow[];
     const [grouped] = groupSellPrices(rows);
     expect(grouped.stable?.input_per_million).toBe(0.2);
-    expect(grouped.eco?.input_per_million).toBe(0.1);
-    expect(grouped.eco?.enabled).toBe(true);
+    expect(grouped.agent?.input_per_million).toBe(0.1);
+    expect(grouped.agent?.enabled).toBe(true);
     expect(laneBillingMode(grouped, 'stable')).toBe('per_token');
-    expect(laneBillingMode(grouped, 'eco')).toBe('per_token');
+    expect(laneBillingMode(grouped, 'agent')).toBe('per_token');
   });
 
   it('keeps different billing modes on each lane', () => {
@@ -177,7 +177,7 @@ describe('groupSellPrices', () => {
       },
     ]);
     expect(laneBillingMode(grouped, 'stable')).toBe('per_call');
-    expect(laneBillingMode(grouped, 'eco')).toBe('per_second');
+    expect(laneBillingMode(grouped, 'agent')).toBe('per_second');
   });
 });
 
