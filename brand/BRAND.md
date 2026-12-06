@@ -10,7 +10,7 @@
 2. **`brand/console.md`**：控制台无框顶栏/侧栏壳层、`980px / 1240px` 双宽舞台、顶部可关闭暗房上新横幅、总览、高密度工作台（请求日志 / API Keys / 模型健康 / 异步任务）、弹窗与反馈规范。
 3. **`brand/public-web.md`**：纯黑暗房官网首页、模型目录、登录分屏、Docs B 工作台与博客。
 4. **`brand/emails.md`**：全站邮件三层体系（墨头 / 纸面 / 运维），统一遵循 F1 纯净中性零衬线视觉语言。
-5. **`brand/tokens/`**：机器可读 CSS token（`colors.css`、`ui.css`、`public-web.css`、`data-viz.css`），单向同步至 `apps/web/src/styles/brand.generated.css` 与 `apps/docs/public/brand.generated.css`（待公共基础组件细项全部锁定后统一同步代码层 token）。
+5. **`brand/tokens/`**：机器可读 CSS token（`colors.css`、`ui.css`、`public-web.css`、`data-viz.css`），单向同步至 `apps/web/src/styles/brand.generated.css` 与 `apps/docs/public/brand.generated.css`（待前端实施波次按 §3.1 与 §4 目标值统一同步代码层 token）。
 6. **`brand/assets/`**：K2 Logo 母版/栅格/社交图、字体与可复现生成脚本。
 
 ---
@@ -19,21 +19,21 @@
 
 - **Definition:** `F1 清风纸境（#FFFFFF 通透无框顶栏与侧栏 × #FAFAFA 开阔纸白旷野 × 12px 极轻发丝白卡）× 深炭暗房（Elevated Charcoal Dark）× 首页纯黑剧场（#000000）`
 - **设计理念与核心原则：**
-  1. **100% 绝对中性浅色（彻底去黄、零蓝偏、零脏灰）**：浅色组严格保持 `R = G = B` 绝对无色相中性灰——单层无框顶栏与通透侧栏为纯白 `#FFFFFF`（激活导航柔填 `#F1F1F1`），主内容区为极轻开阔的 `#FAFAFA` 纸白旷野，卡片与表格容器为纯白 `#FFFFFF` 配 `12px` 圆角与极轻发丝线 `#EFEFEF`（强边框 `#DFDFDF`、近乎零投影），无框轻控件底 `#F4F4F4`，选中态 `#ECECEC`，主墨 `#111111` / 主 CTA `#141414`。取代此前 `#F7F7F7` 外壳嵌板与更早的暖石膏底，既彻底消除泛黄与冷蓝偏色，又避免满屏重框切块带来的紧绷感，让画面自带开阔通透的大气感。
+  1. **100% 绝对中性浅色（彻底去黄、零蓝偏、零脏灰）**：浅色组严格保持 `R = G = B` 绝对无色相中性灰——单层无框顶栏与通透侧栏为纯白 `#FFFFFF`（激活导航柔填 `#F1F1F1`），主内容区为极轻开阔的 `#FAFAFA` 纸白旷野，卡片与表格容器为纯白 `#FFFFFF` 配 `12px` 圆角、清晰外框 `#E5E5E5`（`--lazu-border-card`，1.21:1）+ 极微发丝投影 `0 1px 2px rgb(0 0 0 / 4%)`（内部表格与分区横线保持极轻 `#EFEFEF`，确保 Retina 屏通透的同时在普通低色域办公屏上卡片轮廓依旧分明），浅色行内展开计费账本使用 `#F7F7F7` 柔灰内嵌槽（`--lazu-surface-inset`，消除浅色页大黑块），无框轻控件底 `#F4F4F4`，选中态 `#F1F1F1`/`#ECECEC`，主墨 `#111111` / 主 CTA `#141414`。取代此前 `#F7F7F7` 外壳嵌板与更早的暖石膏底，既彻底消除泛黄与冷蓝偏色，又避免满屏重框切块带来的紧绷感，让画面自带开阔通透的大气感。
   2. **双层暗房分工（首页电影纯黑 + 控制台/阅读面深炭护眼）**：
      - **官网首页（Marketing Darkroom）**：保留 **`#000000` 纯黑电影暗房**，让建筑摄影与环境循环视频无缝融入屏幕黑边，保持最强视觉锋芒。
-     - **控制台、目录与长文阅读（Elevated Charcoal）**：顶栏与无框侧栏采用 **`#0D0D0E`**（激活导航 `#202022`），主画布旷野抬升为 **深炭 `#111112`**，卡片 **`#171718`**（`12px` 圆角 + `rgb(255 255 255 / 7.5%)` 极轻发丝边、零投影），浮层弹窗 **`#1E1E20`**，无框轻控件 **`#1A1A1C`**，选中态 **`#242426`**，代码块与行内账本 **`#0B0B0C`**，正文采用柔和亮白 **`#EDEDED`**（次字 `#8E8E93`）。既与纯黑首页气质一脉相承，又彻底消除 `#000000` 死黑配刺眼纯白字造成的眩光（Halation）与盯屏压抑感。
+     - **控制台、目录与长文阅读（Elevated Charcoal）**：顶栏与无框侧栏采用 **`#0D0D0E`**（激活导航 `#202022`），主画布旷野与行内凹陷账本采用 **深炭 `#111112`**，卡片 **`#171718`**（`12px` 圆角 + `rgb(255 255 255 / 9%)` 外框 / `7.5%` 内线、零投影），浮层弹窗 **`#1E1E20`**，无框轻控件 **`#1A1A1C`**，选中态 **`#202022`/`#242426`**，代码块保持 **`#0B0B0C`**，正文采用柔和亮白 **`#EDEDED`**（次字 `#8E8E93`，5.49:1）。既与纯黑首页气质一脉相承，又彻底消除 `#000000` 死黑配刺眼纯白字造成的眩光（Halation）与盯屏压抑感。
   3. **双容器宽度体系（外松内密，兼顾大气与高密度）**：
      - **大气展示宽度 `max-width: 980px`**（宽屏两侧自然留白）：用量总览、钱包充值、偏好设置、关于页、FAQ 等聚焦“一眼读清核心结论”的页面。
-     - **宽幅工作台 `max-width: 1240px`**（同一套无框顶栏与侧栏，主舞台平滑拓宽近 30%）：请求日志（`/console/usage`）、API Keys（`/console/token`）、模型健康探针（`/console/health`）、视频与异步任务（`/console/usage?tab=tasks`）、模型目录（`/models`）及平台运维表。高密度页依靠宽容器 + G3 无框合并列 + 行内深炭账本渐进披露承载最大数据量，绝不靠缩字号硬塞或丢失呼吸感。
-  4. **顶栏与侧栏清晰分工 + 去框减噪纪律**：
-     - **顶栏（`58px`，`#FFFFFF` / `#0D0D0E`）**：仅承载跨站全局入口（K2 标识 + 工作区上下文、`⌘K` 无框轻搜索、首页/模型/文档/对比全局跳转、主题与语言、账户入口）。
-     - **侧栏（`208px`，`#FFFFFF` / `#0D0D0E`）**：承载工作区单层平铺目录，无沉重底色墙或硬边框，绝不做强迫 `< 返回` 的深层迷宫子菜单。
-     - **去框减噪**：顶栏辅控件采用 `#F4F4F4` / `#1A1A1C` 无框柔填；多指标总览优先合并为发丝线统一网格；表格元数据（厂商、协议路径、额度规则）去药丸化，直接以次级等宽字与合并列排版；每屏最多 1 个实心墨主按钮（`#141414` / `#EDEDED`）。
-  5. **零品牌色相与真实媒体纪律**：全站不设装饰性品牌主彩——不使用翡翠青绿作链接/焦点/柱图/强调底染，不在品牌铬件或导航中加朱红点，不使用蓝色/靛蓝 info 标签，不使用淡粉红警报框（`#FEF2F2`/`#FECACA`），也不在浅色页横插大面积实心黑砖警告条。色彩严格只保留给真实运行状态（OK / WARN / 402·ERROR）。全站图标统一 `1.5px` 单色线框；视频生成样片与任务预览坚持纯净无遮挡 `16:9` 画幅（不在画面上压角标或水印）。
-  6. **两档克制圆角**：
-     - **公开官网 / 模型 / 文档 / 博客 / 登录**：`4px–6px` 建筑方角（焦点大卡、代码容器 `0px–4px`；常规按钮/输入框 `4px–6px`），支持轻量 `1px` 细网格与 `+` 十字准星锚点。
-     - **控制台（Console · F1 清风纸境）**：轻控件/按钮/输入框/筛选药丸 **`8px–9px`**、卡片/表格容器/顶部上新横幅 **`12px`**、居中弹窗浮层 **`12px–14px`**。
+     - **宽幅工作台 `max-width: 1240px`**（同一套无框顶栏与侧栏，主舞台平滑拓宽近 30%）：请求日志（`/console/usage`）、API Keys（`/console/token`）、模型健康探针（`/console/health`）、视频与异步任务（`/console/usage?tab=tasks`）、模型目录（`/models`）及平台运维表。高密度页依靠宽容器 + `8M1` 去彩中性柔壳与合并列 + 主题自适应行内账本渐进披露承载最大数据量，绝不靠缩字号硬塞或丢失呼吸感。
+  4. **Shell 2 + 2T2 顶栏与可折叠侧栏 + 去框减噪纪律**：
+     - **顶栏（`58px`，`#FFFFFF` / `#0D0D0E`）**：左上为纯中性头像全能下拉（`[Avatar] Personal ⌄`，收拢工作区切换、快捷跳转、语言、主题、退出登录），居中为无框柔灰 `⌘K` 全局搜索框，右侧清空多余图标仅留跨站链接（`首页 · 模型 · 文档 · 对比`）与 `2T2` 实时余额+充值按钮；未登录公开页顶栏左上展示官方完整 Lazu Logo。
+     - **可折叠侧栏（`208px ⇄ 56px`，`#FFFFFF` / `#0D0D0E`）**：单层平铺目录（顶部 `⇤/⇥` 折叠钮），底左展示完整 Lazu 字标（折叠至 `56px` 自动切换为完整 K2 矩阵图标，点击回首页），底右保留克制退出登录图标（点击弹二次确认）；绝不做强迫 `< 返回` 的深层迷宫子菜单。
+     - **去框减噪**：顶栏辅控件采用 `#F4F4F4` / `#1A1A1C` 无框柔填；多指标总览优先合并为发丝线统一网格；表格彻底去掉花哨红黄绿药丸底色（采用 `8M1` 全中性柔灰壳 + `5.5px` 低饱和微点，单行微芯片 ≤3 个）；每屏最多 1 个实心墨主按钮（`#141414` / `#EDEDED`）。
+  5. **零品牌色相与真实媒体纪律**：全站不设装饰性品牌主彩——不使用翡翠青绿作链接/焦点/柱图/强调底染，不在品牌铬件或导航中加朱红点，不使用蓝色/靛蓝 info 标签或蓝色日历区间，不使用淡粉红警报框（`#FEF2F2`/`#FECACA`），也不在浅色页横插大面积实心黑砖警告条或黑底计费账本。色彩严格只保留给真实运行状态（`7C` 胶囊前缀 / Alert D 柔红细边 / `8M1` `5.5px` 微点）。全站图标统一 `1.5px` 单色线框；视频生成样片与任务预览坚持纯净无遮挡 `16:9` 画幅（不在画面上压角标或水印）。
+  6. **全站统一阶梯圆角（消除公开页与控制台跨页跳变）**：
+     - **跨站共享锚点（零跳变）**：全站 `Shell 2` 顶栏控件与按钮统一 **`8px`**（`--lazu-radius-control`）；全站表单输入框（`5C`、登录、搜索筛选）与 `8M1` 中性微壳统一 **`6px`**（`--lazu-radius-input` / `--lazu-radius-badge`），公开页切入控制台顶栏纹丝不动。
+     - **容器气质区隔**：官网首页 Hero 摄影、蓝图区与文档代码容器保留偏锐利的建筑方角（`0px–6px`）；数据卡片工作台（`/models`、`/console/*`）统一采用 **`12px`** 柔和发丝白卡与 **`14px`** 居中弹窗浮层（`4C`），Tooltip 用 **`7px`**。
   7. **全站沉稳无衬线与同源等宽（A2 · `Geist` + `Geist Mono` + 0 KB 原生 CJK）**：
      - **无衬线主力（`--lazu-font-sans`）**：全站标题、正文、KPI 与金额统一使用本地自托管可变字体 **`Geist`**（`@fontsource-variable/geist` 注册为 `"Geist Variable"`；展示标题字重 `600`、拉丁字距 `-0.03em ~ -0.04em`，严禁 `800/900` 超粗体），东亚文字回退至 `0 KB` 系统原生黑体（`PingFang SC/TC`、`Hiragino Sans`、`Microsoft YaHei/JhengHei`、`Yu Gothic UI`；韩语 `Pretendard` 仅在启用 `/ko/` 路由时按需引入）。完整 `:lang()` 字栈定义于 `brand/tokens/ui.css`。
      - **同源等宽（`--lazu-font-mono`）**：代码、接口路径、模型 ID、单价、Request ID 与数字列统一使用本地自托管可变字体 **`Geist Mono`**（`@fontsource-variable/geist-mono` 注册为 `"Geist Mono Variable"`），配 `tabular-nums`。
@@ -53,18 +53,20 @@ Shared palette for Console, public web, Docs, and emails. Pages never invent pri
 | ---------------------------- | ----------------------------------------- | ---------------------------- | ---------------------------------- | ----------------------------------------------------------------------- |
 | Topbar & borderless sidebar  | `--lazu-sidebar`                          | `#FFFFFF`                    | `#0D0D0E`                          | 控制台无框顶栏（`58px`）与通透左侧栏（`208px`）、文档侧栏               |
 | Page canvas / open expanse   | `--lazu-page`                             | `#FAFAFA`                    | `#111112`                          | 控制台与宽幅工作台开阔主画布（官网首页独立保留 `#000000` 电影暗房）     |
-| Primary card / table surface | `--lazu-surface`                          | `#FFFFFF`                    | `#171718`                          | `12px` 极轻发丝白卡、表格卡片、表单卡、文档阅读区、合并 KPI 网格        |
-| Muted / ghost control fill   | `--lazu-surface-muted`                    | `#F4F4F4`                    | `#1A1A1C`                          | 无框 `⌘K` 搜索框、时间分段器底槽、中性 Info 标签、表头辅面              |
-| Dialog / popover             | `--lazu-surface-raised`                   | `#FFFFFF`                    | `#1E1E20`                          | 居中弹窗、浮层菜单、日期选择器                                          |
+| Primary card / table surface | `--lazu-surface`                          | `#FFFFFF`                    | `#171718`                          | `12px` 白卡、表格卡片、表单卡、文档阅读区、合并 KPI 网格                |
+| Inset ledger surface         | `--lazu-surface-inset`                    | `#F7F7F7`                    | `#111112`                          | 主题自适应行内展开计费账本（浅色柔灰内嵌槽 + 白卡，深色凹陷深炭）       |
+| Muted / ghost control fill   | `--lazu-surface-muted`                    | `#F4F4F4`                    | `#1A1A1C`                          | 无框 `⌘K` 搜索框、时间分段器底槽、`8M1` 中性微壳、表头辅面              |
+| Dialog / popover             | `--lazu-surface-raised`                   | `#FFFFFF`                    | `#1E1E20`                          | `4C` 居中弹窗、浮层菜单、日期选择器                                     |
 | Active nav / selected row    | `--lazu-surface-selected`                 | `#F1F1F1` / `#ECECEC`        | `#202022` / `#242426`              | 侧栏激活项（`#F1F1F1`/`#202022`）、表行选中、Lazu 对比行高亮            |
-| Whisper hairline (90%)       | `--lazu-border`                           | `#EFEFEF`                    | `rgb(255 255 255 / 7.5%)`          | 卡片、表格、分区极轻发丝线                                              |
-| Strong border (≤10%)         | `--lazu-border-strong`                    | `#DFDFDF`                    | `rgb(255 255 255 / 15%)`           | 悬停态、次强调边框、输入描边                                            |
-| Focus / ink edge             | `--lazu-focus`                            | `#141414`                    | `#EDEDED`                          | `focus-visible` 焦点环（`2px solid`，offset `2px`）                     |
-| Primary ink / CTA            | `--lazu-ink` / `--lazu-action`            | `#111111` / `#141414`        | `#EDEDED`                          | 主标题、主数值、主按钮底（文字 `#FFFFFF` / 深色 `#111112`）             |
+| Inner whisper hairline (90%) | `--lazu-border`                           | `#EFEFEF`                    | `rgb(255 255 255 / 7.5%)`          | 表格内部行线、KPI 内部分割、分区极轻发丝线                              |
+| Card outer frame             | `--lazu-border-card`                      | `#E5E5E5` + `4%` 微影        | `rgb(255 255 255 / 9%)`            | 浅色白卡外框（1.21:1 + `0 1px 2px rgb(0 0 0 / 4%)`，低色域屏轮廓清晰）  |
+| Input / strong border (≤10%) | `--lazu-border-input` / `--lazu-border-strong` | `#CCCCCC` / `#DFDFDF`   | `rgb(255 255 255 / 18%)` / `15%`   | `5C` 输入框清晰描边、悬停态、次按钮外框                                 |
+| Focus / ink edge             | `--lazu-focus` / `--lazu-focus-ring`      | `#141414` / `9%` 光晕        | `#EDEDED` / `14%` 光晕             | `focus-visible` 焦点环（`2px solid`）与 `5C` 输入 `3px` 淡聚焦外光晕    |
+| Primary ink / CTA            | `--lazu-ink` / `--lazu-action`            | `#111111` / `#141414`        | `#EDEDED`                          | 主标题、主数值、`1A` 主按钮底（文字 `#FFFFFF` / 深色 `#111112`）        |
 | Body ink                     | `--lazu-ink-body`                         | `#404040`                    | `#C4C4C6`                          | 段落正文、文档阅读正文、表格值                                          |
-| Muted ink                    | `--lazu-text-muted`                       | `#737373`                    | `#8E8E93`                          | 辅助说明、表头、次要元数据                                              |
-| Faint / subtle ink           | `--lazu-text-faint`                       | `#9A9A9A`                    | `#636368`                          | 占位符、快捷键、时间戳、页脚次级文字                                    |
-| Code / inline ledger         | `--lazu-code-bg`                          | `#0B0B0C` (outer `#111112`)  | `#0B0B0C`                          | 代码块、协议工作台、行内透明计费账本面板                                |
+| Muted ink (WCAG AA+)         | `--lazu-text-muted`                       | `#6E6E6E` (`5.10:1`)         | `#8E8E93` (`5.49:1`)               | 时间戳、占位符、表头、辅助说明、页脚链接（所有可读弱文字统一收敛至此）  |
+| Faint / decorative only      | `--lazu-text-faint`                       | `#767676` (`4.54:1`)         | `#8A8A8F` (`5.21:1`)               | 仅限装饰分隔符与禁用图标，严禁用于时间戳、占位符或页脚可读文案          |
+| Executable code block        | `--lazu-code-bg`                          | `#0B0B0C`                    | `#0B0B0C`                          | 代码块、cURL / SDK 协议工作台（与计费账本严格区分）                     |
 
 ### 3.2 Hero & architectural photography 4-tier warm-neutral overlay
 
@@ -77,23 +79,20 @@ Shared palette for Console, public web, Docs, and emails. Pages never invent pri
 | 3 · Control / Lead | `--lazu-hero-ink-3` / `--lazu-hero-ink-4` | `#D6D3CB` / `#C9C6BE` | 次按钮文字（`#D6D3CB`）、主副标题导语（`#C9C6BE`） |
 | 4 · Meta / Caption | `--lazu-hero-eyebrow` / `--lazu-hero-sub` | `#A8A29E` / `#9C978F` | 眉标（`#A8A29E`）、底部 4 栏说明小字（`#9C978F`）  |
 
-### 3.3 Status & alert semantics (Alert A + Alert D + G3)
+### 3.3 Status & alert semantics (7C Capsule Strip + Alert D + 8M1 Neutral Shells)
 
-色彩仅表达真实运行状态，且必须与形状或文字配对（绝不单靠颜色）。**严禁淡粉红框（`#FEF2F2`/`#FECACA`）、严禁在浅色页横插大面积实心黑砖警告条（旧 D2 正式退役）、严禁左侧彩条**。采用克制的两级告警与无框表格状态：
+色彩仅表达真实运行状态，且必须与形状或文字配对（绝不单靠颜色）。**严禁淡粉红框（`#FEF2F2`/`#FECACA`）、严禁在浅色页横插大面积实心黑砖警告条、严禁花花绿绿的彩色表格药丸底、严禁左侧彩条**：
 
-1. **Alert A — 常规告警、单 Key 预算触顶与 48h 留存提醒（默认标准）：**
-   - 容器保持与 F1 纸境融合的极轻底面：`#FFFFFF` 或 `#FAFAFA`（`--lazu-notice-bg`）+ `1px solid #EFEFEF`（`--lazu-notice-edge`）+ `#111111` 文字（深色 `#171718` + `rgb(255 255 255 / 9%)` + `#EDEDED` 文字），左侧 `7px` 收敛圆点 + 右侧纯文字动作链接（如 `调整上限 →`、`筛选即将过期 →`）：
-     - **OK / 正常：** `#16A34A`（文字 `#15803D`，深色 `#4ADE80`）
-     - **WARN / 预警：** `#D97706`（文字 `#B45309`，深色 `#FBBF24`）
+1. **7C — 常规告警、单 Key 预算触顶与 48h 留存提醒（默认标准）：**
+   - 容器保持与 F1 纸境融合的极轻底面：`#FFFFFF` 或 `#FAFAFA`（`--lazu-notice-bg`）+ `1px solid #E5E5E5`（深色 `#171718` + `rgb(255 255 255 / 9%)`），单行轻告警采用胶囊圆角（多行折行自动切 `12px` 圆角防变形），左侧带等宽语义前缀徽章（`402` / `48h`）+ 右侧纯文字动作链接（如 `调整上限 →`、`筛选即将过期 →`）：
+     - **OK / 正常：** 静默低饱和绿点 `#3D8B62`（文字 `#15803D`，深色点 `#52B788`）
+     - **WARN / 波动 / 留存：** 收敛琥珀点 `#C27803`（文字 `#B45309`，深色点 `#E09F3E`）
      - **402 触顶 / 错误：** 收敛深砖红 `#C81E1E`（深色柔红 `#E5484D`，禁用刺眼荧光红 `#EF4444`）
    - **INFO / 中性提示：** 零色相——使用 `#F4F4F4` 底 + `#111111` 字（深色 `#1A1A1C` + `#EDEDED`），禁止使用蓝色或靛蓝底。
 2. **Alert D — 全账号级高危阻断（仅限账户余额归零 / 服务彻底停摆）：**
-   - 保持纯纸面/炭灰底色不染粉红（浅色 `#FFFFFF` / 深色 `#171718`），仅将 `1px` 边框升级为低饱和柔红发丝边（`rgb(200 30 30 / 24%)` light / `rgb(229 72 77 / 30%)` dark）+ `#C81E1E` / `#E5484D` 圆点或线框标识 + 紧凑次按钮，在保持页面克制的前提下明确区分全账号停服优先级。
-3. **G3 — 密集表格单元格（瑞士无框排版）：**
-   - 模型列表、日志行、健康率表格内不套边框与药丸底，直接用形状 + 数值/短词：
-     - 正常：`● 99.9%` / `● 成功`（`#15803D` / 深色 `#4ADE80`）
-     - 降级 / 波动：`◆ 98.4%` / `◆ 局部波动`（`#B45309` / 深色 `#FBBF24`）
-     - 停机 / 失败：`× 402` / `× 失败`（`#C81E1E` / 深色 `#E5484D`）
+   - 保持纯纸面/炭灰底色不染粉红（浅色 `#FFFFFF` / 深色 `#171718`），仅将 `1px` 边框升级为低饱和柔红发丝边（`rgb(200 30 30 / 24%)` light / `rgb(229 72 77 / 30%)` dark）+ `STOP` 等宽标识 + 紧凑动作按钮，明确区分全账号停服优先级。
+3. **8M1 — 密集表格状态与线路微壳（去彩极简纯中性壳）：**
+   - 彻底剔除绿/黄/粉红彩色胶囊底与黄色进度条：线路、核心属性与运行态统一包裹在纯中性 `6px` 柔灰壳（`#F2F2F2` / `#222226`）内——**`稳定` 线路使用实墨壳（`#141414`/`#EDEDED`）**，**`Agent` 线路使用柔灰壳**；状态仅靠壳内 `5.5px` 低饱和微点表达（`• 正常` / `• 波动` / `• 已达上限` 砖红字），单行微芯片严格控制在 ≤3 个；预算进度条全程单色黑白灰（常态 `#737373`，高耗 ≥80% 加深为实墨 `#141414`/`#EDEDED`，仅 100% 停服转红）。健康率极密数字格亦可用无框 G3 排印（`● 99.9%` / `◆ 98.4%` / `× 402`）。
 
 ### 3.4 Pure Neutral monochrome charts
 
@@ -118,31 +117,61 @@ Shared palette for Console, public web, Docs, and emails. Pages never invent pri
 4. **Module surface mapping.**
    - **官网首页（`/`）：** 独立保持 `#000000` 纯黑电影暗房 + 建筑摄影/环境循环视频 + 4 级灰白叠字。
    - **公开模型广场 / 博客 / 登录：** 浅色 `#FAFAFA` / `#FFFFFF` 纯净中性画布 + `#EFEFEF` 发丝线 + `#0B0B0C` 协议工作台；深色 `#111112` 主画布 + `#171718` 卡片。
-   - **控制台（Console · F1 清风纸境）：** `#FFFFFF` 通透无框顶栏与侧栏 + `#FAFAFA` 开阔主画布 + `#FFFFFF` `12px` 极轻发丝白卡（深色 `#0D0D0E` 顶栏/侧栏 + `#111112` 主画布 + `#171718` 卡片）+ `980px` / `1240px` 双容器宽度 + 纯灰联动图表 + Alert A/D & G3 状态 + 行内深炭计费账本。
+   - **控制台（Console · F1 清风纸境）：** `#FFFFFF` 通透无框顶栏与可折叠侧栏（`Shell 2 + 2T2`）+ `#FAFAFA` 开阔主画布 + `#FFFFFF` `12px` 卡片（`#E5E5E5` 外框 + 4% 微影、`#EFEFEF` 内线）+ `#F7F7F7` 浅色内嵌计费账本（深色 `#0D0D0E` 顶栏/侧栏 + `#111112` 主画布与内嵌账本 + `#171718` 卡片）+ `980px` / `1240px` 双容器宽度 + 纯灰联动图表 + `7C` / Alert D & `8M1` 去彩中性壳状态。
    - **文档站（Docs）：** `#FFFFFF` 主阅读列 + `#FAFAFA`/`#FFFFFF` 无压迫侧栏 + `#0B0B0C` 接口工作台与代码块（深色 `#111112` 阅读列 + `#0D0D0E` 侧栏）。
-5. **Elevation.** Shadows express real elevation only (`0 1px 2px rgb(0 0 0 / 2%)` subtle lift or hairline-only on cards; real shadow on dialogs; zero shadows on dark cards).
-6. **Feedback & states.** Regular notices and single-Key cap alerts use Alert A (whisper hairline + muted dot); account-wide blocking stops use Alert D (subtle crimson hairline on pure surface); full details in [console.md](console.md).
+5. **Elevation.** Shadows express real elevation only (`0 1px 2px rgb(0 0 0 / 4%)` subtle card outline lift on light `#FAFAFA` for low-gamut legibility; neutral `0 18px 42px rgb(0 0 0 / 10%)` on dialogs; zero shadows on dark cards).
+6. **Feedback & states.** Regular notices and single-Key cap alerts use `7C` capsule strip; account-wide blocking stops use Alert D (subtle crimson hairline on pure surface); full details in [console.md](console.md).
 
 ---
 
-## 4. Shared component contracts
+## 4. Shared component contracts (10 Core + 6 Derived · LOCKED 2026-12-05)
 
 Canonical React primitives live in `apps/web/src/components/ui/`. Pages compose them and never fork private button, field, status, table or overlay systems.
 
-| Primitive               | Visual contract (F1 · 清风纸境)                                                                                                                               | Interaction & accessibility contract                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Button                  | `8px–9px` 轻圆角（公开页 `4px–6px`）；每任务区最多 1 个纯中性墨主按钮（`#141414` / `#EDEDED`）；`#EFEFEF`/`#DFDFDF` 极轻边 secondary；无框 `#F4F4F4` ghost | `focus-visible` ink ring (`2px solid`); distinct disabled/loading; loading exposes `aria-busy`; `variant` prop required         |
-| Field                   | `8px–9px` 圆角；`#FFFFFF`（深色 `#171718`）或顶栏搜索无框 `#F4F4F4`（深色 `#1A1A1C`）；`#141414` 焦点边框；错误态红边 + 说明文                                | Programmatic label; `aria-invalid` on errors; errors never colour-only                                                          |
-| Badge / status          | Alert A 极轻发丝卡 + `7px` 收敛圆点；Alert D 纯底 + 24%/30% 柔红边用于全账号停服；G3 无框纯文用于密表；`#F4F4F4` 中性标签（零蓝）                              | Healthy circle, degraded diamond, down cross/square; visible text accompanies operational status                                |
-| Table                   | `12px–16px` 行内距（`13px` 值，`12px` 表头/标签）；`1px #EFEFEF` 极轻横线；去药丸化合并列（`输入 → 输出`、`用时 · 首字`）                                     | Native header semantics; keyboard-reachable actions; horizontal scroll on narrow screens                                        |
-| Tabs                    | 同级视图 `2px` 墨色下划线；筛选切换用无框柔灰分段器（`8px–9px` 圆角，`#EFEFEF` / `#1A1A1C` 槽，`#FFFFFF` / `#242426` 激活块）                                | Arrow-key navigation from shared primitive; active state never colour-only                                                      |
-| Overlay                 | `12px–14px` 圆角；语义遮罩；居中弹窗（`#FFFFFF` / `#1E1E20`；`< 768px` 自动转底部全屏 Sheet）                                                                 | Popover for quick choices; centered dialogs for edits/confirmations; inline read-only details; **zero side drawers**            |
-| Empty / error / loading | 遵守 [console.md § Feedback & system states](console.md)；高频空态零花哨插画，附一行快速接入指令                                                               | Real progress when measurable; route skeleton; `prefers-reduced-motion` preserves essential feedback                            |
+### 4.1 Core foundational components (10 locked)
+
+| # | Primitive | Locked Spec | Visual contract (F1 · 清风纸境) | Interaction & accessibility contract |
+| - | --------- | ----------- | ------------------------------- | ------------------------------------ |
+| 01 | **Button** | **`1A`** | `8px` 清风微圆角（高 `28 / 34 / 40px`）；每任务区最多 1 个纯中性墨主按钮（`#141414` / `#EDEDED`）；白底 `#E6E6E6` 轻边 secondary；无框 `#F3F3F3` / `#1E1E20` ghost；柔红边 / 实红 danger | `focus-visible` ink ring (`2px solid`); distinct disabled/loading; loading locks width & exposes `aria-busy`; `variant` prop required |
+| 02 + 03 | **Topbar × Sidebar** | **`Shell 2 + 2T2`** | `58px` 无框顶栏：左上 `[Avatar] Personal ⌄` 全能下拉（工作区/跳转/语言/主题/退出）、居中无框 `⌘K` 搜索、右 `首页 · 模型 · 文档 · 对比 \| $128.40 + 充值`；可折叠单层侧栏 `208px ⇄ 56px`（底左完整 Lazu 字标、折叠切换完整 K2 图标，底右克制退出图标）；未登录公开页顶栏左上展示完整 Lazu Logo | `⌘B` 折叠快捷键；折叠态悬停显 `7C` Tooltip；退出动作弹轻量二次确认；全站顶栏控件统一 `8px` 跨页零跳变 |
+| 04 | **Dialog** | **`4C`** | `14px` 圆角居中弹窗（`#FFFFFF` / `#1E1E20`），`#FAFAFA`/`#141416` 柔灰固定操作底栏（左取消右主钮）；高危不可逆操作走 `GateModal` 精确输入名称校验；**全站严禁侧边抽屉** | Pinned header/footer, body scroll (`max-height: 86dvh`); `< 768px` auto-transforms to bottom full-screen sheet (`1/3 + 2/3` `44px` actions); no stacked double modals |
+| 05 | **Inputs & OTP** | **`5C`** | `6px` 工程清晰边框（`#CCCCCC` / `18%` 白）+ `3px` 淡聚焦外光晕（`--lazu-focus-ring`）+ 报错红光晕；纯中性墨开关；6 格连体单框 OTP | Programmatic label; `aria-invalid` on errors; touch devices enforce `>= 16px` + dual-theme `:-webkit-autofill`; single `autoComplete="one-time-code"` `<input>` |
+| 06 | **Tabs / Menu / Pagination** | **`6A`** | 同级视图用白卡外 `2px` 墨下划线；局部筛选用无框柔灰分段槽（`#EFEFEF` / `#1A1A1C`）；纯中性下拉菜单带勾选 `✓`；表格外底部极简数字页码 | Arrow-key tab navigation; URL-persisted tab/page state (`?tab=&page=`); menu selection strictly pure neutral (zero colored fill) |
+| 07 | **Alerts & Toast** | **`7C` + Alert D** | 常规单 Key/留存用胶囊状态徽章条（前缀 `402`/`48h` + 右文动作，多行自动切 `12px`）；全账号停服升级 Alert D 柔红细边；底部居中墨纸反转 Toast + 10s 倒计时细线 | Copy follows **事实 → 影响 → 一个动作**; undo toast binds `⌘/Ctrl+Z` + `keepalive` commit on leave; `role="alert"` for errors |
+| 08 | **Badges & Table Rows** | **`8M1`** | 线路（`稳定` 实墨壳 / `Agent` 柔灰壳）、规格微壳与状态统一为纯中性 `6px` 柔灰壳（零彩色底块）+ 壳内 `5.5px` 低饱和信号点；预算进度条全程单色黑白灰（常态 `#737373`、≥80% 加深实墨，仅 100% 停服转红）；行悬停整行柔灰底 `#F7F7F7`/`#1E1E21` | 单行属性微芯片严格 ≤3 个；表头原生语义；**严禁左侧彩条** |
+| 09 | **Empty States** | **`9E3`** | 极淡 `16px` 建筑点阵 + 官方完整正常 K2 徽印居中白卡，覆盖 4 类真实触发（零密钥 / 零调用 / 模块未用 / 筛选 0 匹配主动作切「清空全部筛选」） | 空表格隐藏表头；严格区分加载态 Skeleton 与红边 `ErrorState`（任何 5xx/超时严禁落入 `9E3`） |
+| 10 | **404 / 500 Error Pages** | **`10N3`** | 保留全局 `Shell 2` 顶栏与 `⌘K` 搜索 + **官方完整正常 Lazu Logo（严禁残缺/变色/歪斜变形）** + 冷静说明与路径纠偏按钮 + 3 个高频直达卡 + 500 同构条（含 Trace ID） | 编辑距离 ≤2 自动给出纠偏路由；500 带 `role="alert"` 与旧 chunk 单次自动重载；加载中绝不闪现 404 |
+
+### 4.2 Derived UI primitives (6 locked · 1:1 inherited from core)
+
+| Primitive | Derivation & visual contract | Interaction & accessibility contract |
+| --------- | ---------------------------- | ------------------------------------ |
+| **Select** | `5C` 触发框（`6px` 边框 + `3px` 聚焦光晕）+ `6A` 纯中性浮层菜单（`10px` 圆角、柔灰选中行 + 尾随 `✓`） | Keyboard arrows / Enter / Escape; `< 768px` transforms to `48px`-row bottom picker sheet |
+| **DateRange** | `5C` 触发框 + `12px` 日历面板；起止日实墨（`#141414`/`#EDEDED`）、区间内纯柔灰（`#EFEFEF`/`#242426`，**零蓝色区间**），左列附预设（`24h / 7d / 30d / 本月`） | Syncs range to URL query; keyboard grid nav; mobile bottom sheet |
+| **CopyButton** | `1A` 无框 Ghost 图标钮（`28–34px`），点按原地切 `✓`（`1.5s` 自动回退），锁宽不抖动 | Synchronous click gesture (Promise-backed `ClipboardItem` for async secrets, never after `await`); visible under `@media (hover: none)` |
+| **InlineSecret** | 默认 `Geist Mono` 脱敏（`sk-lz-••••9f2a`），明文态以 `#F4F4F4`/`#1E1E21` `6px` 柔壳包裹，右侧常显「眼睛显隐 + 复制」双图标 | Zero hover-only visibility; auto-hides revealed secret after 60s (30s in team views); never cached in browser storage |
+| **Tooltip** | 复用 `7C` 墨纸反转（浅页 `#141414` 墨底白字，深页 `#EDEDED` 纸底墨字），`7px` 圆角、`11.5px` 字、无大箭头 | Hover + keyboard focus; never hide critical info or primary explanations inside touch-inaccessible tooltips |
+| **CodeBlock** | 全站统一深炭 `#0B0B0C`（控制台 `10px` / 文档 `6px` 圆角），顶栏带语言切换（`cURL / Python / TypeScript`）+ 复制钮；低饱和暖沙/鼠尾草语法色（`--lazu-code-*`） | Strictly reserved for executable code & protocol snippets (never mixed with light-mode billing ledgers) |
 
 - **Motion:** `120–180ms` direct ease (spatial layout changes capped at `240ms`), zero bounce/spring.
 - **Tabular figures:** All KPIs, money amounts, rates, latencies and table numbers use `tabular-nums`.
 - **Silent scroll:** Global `*` rule at the end of `brand/tokens/ui.css` hides scrollbars without removing wheel/keyboard scroll; components never redeclare scrollbar rules.
 - **Verification:** `apps/web/src/components/ui/lazu-ui.contract.test.tsx`, `apps/web/scripts/check-brand-contract.mjs`, and `sync-brand-tokens.mjs --check`.
+
+### 4.3 Locked mobile `< 768px` (`390×844`) component adaptations
+
+手机端不是桌面等比缩放，全部 10 项核心组件与 6 项派生原语按统一触控规则变形，严守**「零侧边抽屉（全转底部 Sheet）+ 零横向滚动表格（8M1 卡片化）+ 零悬停隐藏操作」**：
+
+| Component | Locked mobile `< 768px` adaptation |
+| --------- | ---------------------------------- |
+| **Shell 2 + 2T2** | 顶栏精简为左 `Personal ⌄` + 右 `🔍 · $128.40 · ☰`（深色同步 `theme-color: #0D0D0E`）；点头像向上弹「账号全能 Bottom Sheet」，点 `☰` 向上弹「导航 Bottom Sheet」（顶部搜索 + 2 列 `44px` 工作台入口 + 4 跨站入口 + 底左完整 Lazu Logo + 底右退出）——**手机端同样绝不做左右滑入侧边抽屉** |
+| **1A Button** | 全宽 `44px` 主按钮或吸底 `1/3 取消 + 2/3 主钮` 分割栏（避让 Home Indicator）；表格与卡片行操作在 `@media (hover: none)` 下常显复制 / 编辑 / 吊销操作条 |
+| **4C Dialog** | 所有居中弹窗与 `GateModal` 自动无缝转为顶部 `20px` 圆角底部 Sheet（`max-height: 86dvh`、`100dvh` 基准、`44px` 关闭键、固定 `#FAFAFA`/`#141416` 底栏 + `env(safe-area-inset-bottom)`） |
+| **5C Inputs / OTP** | 所有可写输入框强制 `font-size: 16px` 彻底防 iOS 聚焦缩放；金额字段配 `inputMode="decimal"`；6 格连体单框 OTP 在 `390px` 满宽均匀撑开绝不折行，原生对接系统键盘快捷填充条 |
+| **6A Tabs / Menu / Pagination** | 同级 `2px` 下划线 Tab 横向静默滑动；分段槽撑满整宽；下拉选择与日期筛选转 `48px` 行高纯中性 Bottom Picker Sheet；数字页码精简为拇指友好三段式（`← 上一页 · 2/85 · 下一页 →`） |
+| **7C Alerts & Toast** | 单行胶囊告警在窄屏折行后自动切换 `12px` 圆角卡片（防变形），Alert D 全账号停服主钮满宽化；底部居中墨纸反转倒计时 Toast 悬浮于 Home 条上方 `16px`（遇吸底操作栏自动上移避让） |
+| **8M1 Badges & Table Rows** | 5 列宽表拆解为零横向滚动的三层垂直卡片行（首行名称 + `8M1` 中性状态微点壳、次行线路壳 + ≤2 微芯片、末行单色 3px 进度条 + 常显 `编辑`/`提额`），延续零彩底纪律 |
+| **9E3 Empty & 10N3 404/500** | `9E3` 紧凑居中确保 `390×844` 一屏露出满宽 `44px` 主按钮，严格隔离骨架屏与红边 `ErrorState`；`10N3` 保留手机 `Shell 2` 顶栏与官方正常完整 Lazu Logo，配满宽纠偏主钮、3 条 `48px` 纵向直达行与底部 500 同构条（含 Trace ID） |
 
 ### Mobile & touch invariants
 
