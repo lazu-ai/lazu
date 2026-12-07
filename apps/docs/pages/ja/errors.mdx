@@ -295,12 +295,6 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 | <a id="lz-7303"></a>`LZ-7303` | `channel_lane_invalid` | 400 | `invalid_request_error` | ティア「\{\{lane\}\}」は存在しません。チャネルは既存のティアのいずれか 1 つに属します。一覧から選択してください。 |
 | <a id="lz-7304"></a>`LZ-7304` | `channel_settings_invalid` | 400 | `invalid_request_error` | チャネルの追加設定を読み取れなかったため、保存されませんでした。JSON の形式と値を確認してください。 |
 | <a id="lz-7305"></a>`LZ-7305` | `channel_model_name_too_long` | 400 | `invalid_request_error` | 255 文字を超えるモデル名があるため、チャネルは保存されませんでした。短くするか削除してください。 |
-| <a id="lz-7306"></a>`LZ-7306` | `channel_not_multi_key` | 409 | `conflict_error` | このチャネルはキーが 1 つのため、キーを個別に管理できません。 |
-| <a id="lz-7307"></a>`LZ-7307` | `channel_key_index_invalid` | 400 | `invalid_request_error` | このキーはすでにチャネルにありません。キー一覧を再読み込みしてから、もう一度お試しください。 |
-| <a id="lz-7308"></a>`LZ-7308` | `channel_last_key` | 409 | `conflict_error` | チャネルの最後のキーのため削除できません。先に別のキーを追加するか、チャネルごと削除してください。 |
-| <a id="lz-7309"></a>`LZ-7309` | `channel_keys_none_eligible` | 409 | `conflict_error` | この操作に該当するキーがないため、何も変更されませんでした。 |
-| <a id="lz-7310"></a>`LZ-7310` | `channel_balance_unsupported` | 400 | `invalid_request_error` | このチャネルの種類、またはマルチキーのチャネルでは残高を照会できません。 |
-| <a id="lz-7311"></a>`LZ-7311` | `channel_balance_query_failed` | 502 | `api_error` | アップストリームから残高が返されませんでした。チャネルのキーと接続先 URL を確認してから、もう一度お試しください。 |
 | <a id="lz-7312"></a>`LZ-7312` | `channel_upstream_models_failed` | 502 | `api_error` | アップストリームからモデル一覧が返されませんでした。キーと接続先 URL を確認するか、モデルを手動で入力してください。 |
 | <a id="lz-7313"></a>`LZ-7313` | `channel_task_running` | 409 | `conflict_error` | 同じメンテナンス処理がすでに実行中のため、新たに開始しませんでした。完了してからもう一度お試しください。 |
 | <a id="lz-7314"></a>`LZ-7314` | `channel_test_failed` | 502 | `api_error` | チャネルのテストに失敗しました。アップストリームがエラーを返しました。キー、接続先 URL、テスト用モデルを確認してから、もう一度テストしてください。 |

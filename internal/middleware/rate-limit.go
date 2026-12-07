@@ -64,9 +64,8 @@ var (
 var inMemoryRateLimiter InMemoryRateLimiter
 
 var apiRateLimitBypassPaths = map[string]struct{}{
-	"/api/status":        {},
-	"/api/uptime/status": {},
-	"/health":            {},
+	"/api/status": {},
+	"/health":     {},
 }
 
 // Sliding log: the bucket keeps the timestamps of the last `limit` requests.

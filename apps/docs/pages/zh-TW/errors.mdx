@@ -295,12 +295,6 @@ X-Lazu-Request-Id: req_lazu_01KSBV4MC6THZ9TCZEM38KPYRX
 | <a id="lz-7303"></a>`LZ-7303` | `channel_lane_invalid` | 400 | `invalid_request_error` | 檔位「\{\{lane\}\}」不存在。每個渠道只屬於一個既有檔位，請從列表中選擇。 |
 | <a id="lz-7304"></a>`LZ-7304` | `channel_settings_invalid` | 400 | `invalid_request_error` | 渠道額外設定無法解析，沒有儲存。請檢查 JSON 格式和取值。 |
 | <a id="lz-7305"></a>`LZ-7305` | `channel_model_name_too_long` | 400 | `invalid_request_error` | 有模型名稱超過 255 個字元，渠道沒有儲存。請縮短或刪除它。 |
-| <a id="lz-7306"></a>`LZ-7306` | `channel_not_multi_key` | 409 | `conflict_error` | 這個渠道只有一個金鑰，不能逐一管理金鑰。 |
-| <a id="lz-7307"></a>`LZ-7307` | `channel_key_index_invalid` | 400 | `invalid_request_error` | 這個金鑰已不在渠道中。請重新整理金鑰列表後再試。 |
-| <a id="lz-7308"></a>`LZ-7308` | `channel_last_key` | 409 | `conflict_error` | 這是渠道的最後一個金鑰，不能刪除。請先新增其他金鑰，或直接刪除渠道。 |
-| <a id="lz-7309"></a>`LZ-7309` | `channel_keys_none_eligible` | 409 | `conflict_error` | 沒有符合這個操作的金鑰，渠道沒有變化。 |
-| <a id="lz-7310"></a>`LZ-7310` | `channel_balance_unsupported` | 400 | `invalid_request_error` | 這類渠道或多金鑰渠道不支援查詢餘額。 |
-| <a id="lz-7311"></a>`LZ-7311` | `channel_balance_query_failed` | 502 | `api_error` | 上游沒有回傳餘額。請檢查渠道金鑰和位址後再試。 |
 | <a id="lz-7312"></a>`LZ-7312` | `channel_upstream_models_failed` | 502 | `api_error` | 上游沒有回傳模型列表。請檢查金鑰和位址，或手動填寫模型。 |
 | <a id="lz-7313"></a>`LZ-7313` | `channel_task_running` | 409 | `conflict_error` | 同類維護工作正在執行，這次沒有啟動。請等它完成後再試。 |
 | <a id="lz-7314"></a>`LZ-7314` | `channel_test_failed` | 502 | `api_error` | 渠道測試沒有通過，上游回傳了錯誤。請檢查金鑰、位址和測試模型後再測一次。 |

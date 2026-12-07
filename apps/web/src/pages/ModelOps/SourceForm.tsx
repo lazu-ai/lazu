@@ -41,6 +41,7 @@ import {
 } from '../../hooks/channels/source-overrides';
 import {
   type ChannelFormValues,
+  type ChannelRecord,
   getDefaultChannelFormValues,
   useChannelDetailQuery,
   useChannelsQuery,
@@ -98,7 +99,6 @@ const ROUTING_SECTIONS = [
 type RoutingSection = (typeof ROUTING_SECTIONS)[number];
 
 type ChannelsQuery = ReturnType<typeof useChannelsQuery>;
-type ChannelRecord = ChannelsQuery['channels'][number];
 
 type OptionItem = { label: string; value: string };
 

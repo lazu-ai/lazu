@@ -112,18 +112,7 @@ func Run() {
 	service.StartDiskWatch()
 
 	if apiBackgroundTasksEnabled() {
-		if os.Getenv("CHANNEL_UPDATE_FREQUENCY") != "" {
-			frequency, err := strconv.Atoi(os.Getenv("CHANNEL_UPDATE_FREQUENCY"))
-			if err != nil {
-				common.FatalLog("failed to parse CHANNEL_UPDATE_FREQUENCY: " + err.Error())
-			}
-			common.SafeGo("channel-auto-update", func() {
-				controller.AutomaticallyUpdateChannels(frequency)
-			})
-		}
-
 		common.SafeGo("channel-auto-test", controller.AutomaticallyTestChannels)
-
 	}
 
 	if os.Getenv("ENABLE_PPROF") == "true" {

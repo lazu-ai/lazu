@@ -1,35 +1,16 @@
-import {
-  keepPreviousData,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { inferProtocolDialect } from './channelProtocolDialect';
 import { compactOverride, overrideFormText } from './source-overrides';
-import {
-  coerceItemsPayload,
-  createSearchParams,
-} from '../../components/ui/table-tools';
 import { notify } from '../../components/ui/toast';
-import { ITEMS_PER_PAGE } from '../../constants/common.constant';
 import { API } from '../../helpers/api';
-import { copy, showError, showSuccess } from '../../helpers/utils';
+import { showError, showSuccess } from '../../helpers/utils';
 import { apiErrorHandler, unwrap } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
 
 type LooseRecord = Record<string, unknown>;
 
-type ChannelFilters = {
-  group: string;
-  keyword: string;
-  model: string;
-  status: string;
-  type: string;
-};
-
-type ChannelRecord = LooseRecord & {
+export type ChannelRecord = LooseRecord & {
   id: number | string;
   key?: string;
   name?: string;
@@ -82,28 +63,10 @@ type OptionItem = {
   value: string;
 };
 
-type FetchChannelsParams = {
-  filters: ChannelFilters;
-  idSort: boolean;
-  page: number;
-  pageSize: number;
-  tagMode: boolean;
-};
-
-type PageData = {
-  items: ChannelRecord[];
-  meta?: LooseRecord;
-  page: number;
-  pageSize: number;
-  total: number;
-};
-
 type SaveChannelVariables = {
   editingChannel?: ChannelRecord | null;
   values: ChannelFormValues;
 };
-
-type BulkAction = 'deleteDisabled' | 'fix' | 'testAll' | 'updateBalance';
 
 const DEFAULT_CHANNEL_GROUP = 'direct';
 const DEFAULT_SOURCE_TYPE = 'unclassified';
@@ -127,20 +90,7 @@ const normalizeSourceType = (value: unknown): string => {
 const normalizeChannelGroup = (value: unknown): string =>
   String(value || '').trim() === 'cheap' ? 'cheap' : DEFAULT_CHANNEL_GROUP;
 
-const readBoolean = (key: string, fallback = false): boolean => {
-  const value = localStorage.getItem(key);
-  return value === null ? fallback : value === 'true';
-};
-
 const skipErrorHandlerConfig = { skipErrorHandler: true };
-
-const getInitialFilters = (): ChannelFilters => ({
-  keyword: '',
-  group: 'all',
-  model: '',
-  status: localStorage.getItem('channel-status-filter') || 'all',
-  type: 'all',
-});
 
 async function fetchGroups(): Promise<string[]> {
   const data = unwrap<unknown>(await API.get('/api/group/'));
@@ -421,59 +371,9 @@ export function useChannelDetailQuery(
   });
 }
 
-async function fetchChannels({
-  filters,
-  idSort,
-  page,
-  pageSize,
-  tagMode,
-}: FetchChannelsParams): Promise<PageData> {
-  const hasSearch = Boolean(
-    filters.keyword || filters.group !== 'all' || filters.model,
-  );
-  const endpoint = hasSearch ? '/api/channel/search' : '/api/channel/';
-  const query = createSearchParams({
-    p: page,
-    page_size: pageSize,
-    id_sort: idSort,
-    tag_mode: tagMode,
-    keyword: hasSearch ? filters.keyword : undefined,
-    group: hasSearch && filters.group !== 'all' ? filters.group : undefined,
-    model: hasSearch ? filters.model : undefined,
-    status: filters.status !== 'all' ? filters.status : undefined,
-    type: filters.type !== 'all' ? filters.type : undefined,
-  });
-  const response = await API.get(`${endpoint}?${query}`);
-  return coerceItemsPayload(
-    unwrap<unknown>(response),
-    page,
-    pageSize,
-  ) as PageData;
-}
-
-export function useChannelsQuery({ listEnabled = true } = {}) {
+export function useChannelsQuery() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [filters, setFilters] = useState(getInitialFilters);
-  const [draftFilters, setDraftFilters] = useState(getInitialFilters);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(() => {
-    return Number(localStorage.getItem('page-size')) || ITEMS_PER_PAGE;
-  });
-  const [idSort, setIdSort] = useState(() => readBoolean('id-sort'));
-  const [tagMode, setTagMode] = useState(() => readBoolean('enable-tag-mode'));
-
-  const params = useMemo(
-    () => ({ filters, idSort, page, pageSize, tagMode }),
-    [filters, idSort, page, pageSize, tagMode],
-  );
-
-  const channelsQuery = useQuery({
-    enabled: listEnabled,
-    queryKey: queryKeys.console.table('channels', params),
-    queryFn: () => fetchChannels(params),
-    placeholderData: keepPreviousData,
-  });
 
   const groupsQuery = useQuery({
     queryKey: queryKeys.console.detail('channels', 'groups'),
@@ -545,105 +445,12 @@ export function useChannelsQuery({ listEnabled = true } = {}) {
       showError(error, t('page.console.channel.form.fetchModelsFailed')),
   });
 
-  const bulkMutation = useMutation({
-    mutationFn: async (action: BulkAction) => {
-      let response;
-      if (action === 'testAll') {
-        response = await API.get('/api/channel/test');
-      } else if (action === 'deleteDisabled') {
-        response = await API.delete('/api/channel/disabled');
-      } else if (action === 'updateBalance') {
-        response = await API.get('/api/channel/update_balance');
-      } else if (action === 'fix') {
-        response = await API.post('/api/channel/fix');
-      }
-      return response ? unwrap<unknown>(response) : undefined;
-    },
-    onSuccess: () => {
-      notify.success(t('page.console.tables.actionSuccess'));
-      invalidate();
-    },
-    onError: apiErrorHandler,
-  });
-
-  const copyChannel = async (record: ChannelRecord) => {
-    const text = [record?.id, record?.name, record?.key]
-      .filter(Boolean)
-      .join(' ');
-    if (await copy(text)) {
-      notify.success(t('page.console.tables.copied'));
-    } else {
-      showError(t('page.console.tables.copyFailed'));
-    }
-  };
-
-  const submitFilters = () => {
-    localStorage.setItem('channel-status-filter', draftFilters.status);
-    setFilters(draftFilters);
-    setPage(1);
-  };
-
-  const resetFilters = () => {
-    const next = getInitialFilters();
-    setDraftFilters(next);
-    setFilters(next);
-    setPage(1);
-  };
-
-  const setPageSizeAndPersist = (nextSize: number) => {
-    localStorage.setItem('page-size', String(nextSize));
-    setPageSize(nextSize);
-    setPage(1);
-  };
-
-  const setIdSortAndPersist = (checked: boolean) => {
-    localStorage.setItem('id-sort', String(checked));
-    setIdSort(checked);
-    setPage(1);
-  };
-
-  const setTagModeAndPersist = (checked: boolean) => {
-    localStorage.setItem('enable-tag-mode', String(checked));
-    setTagMode(checked);
-    setPage(1);
-  };
-
-  const pageData = channelsQuery.data || {
-    items: [],
-    page,
-    pageSize,
-    total: 0,
-    meta: {},
-  };
-
   return {
-    bulkMutation,
-    channels: pageData.items,
-    copyChannel,
     channelModelOptions: modelOptionsQuery.data || [],
-    draftFilters,
     fetchUpstreamModelsMutation,
-    filters,
     groups: groupsQuery.data || [],
-    idSort,
-    isFetching: channelsQuery.isFetching,
-    isLoading: channelsQuery.isLoading,
-    page: pageData.page || page,
-    pageSize: pageData.pageSize || pageSize,
     refresh: () => invalidate(),
-    resetFilters,
     saveChannelMutation,
-    setDraftFilters,
-    setFilters,
-    setIdSort: setIdSortAndPersist,
-    setPage,
-    setPageSize: setPageSizeAndPersist,
-    setTagMode: setTagModeAndPersist,
-    submitFilters,
     t,
-    tagMode,
-    total: pageData.total,
-    typeCounts:
-      (pageData.meta?.type_counts as Record<string, number> | undefined) || {},
   };
 }

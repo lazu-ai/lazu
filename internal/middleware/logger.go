@@ -13,7 +13,6 @@ import (
 
 // 不记录日志的路径前缀
 var skipLogPaths = []string{
-	"/api/uptime/status",
 	"/api/option/",
 	"/api/status",
 	"/health",

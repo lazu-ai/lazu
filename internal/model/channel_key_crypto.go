@@ -20,7 +20,6 @@ import (
 )
 
 const channelKeyEnvelopePrefix = "lazu:v1:aesgcm:"
-const channelKeyDigestNoSearchMatch = "lazu:no-channel-key-digest-match"
 const MediaJobProviderCredentialSnapshotKey = "_provider_credential"
 
 var channelKeyAAD = []byte("lazu:channel-key:v1")
@@ -151,27 +150,6 @@ func channelKeyDigestEnvelope(digests []string) string {
 		return ""
 	}
 	return "\n" + strings.Join(digests, "\n") + "\n"
-}
-
-func channelKeyDigestSearchPattern(digest string) string {
-	if digest == "" {
-		return ""
-	}
-	return "%\n" + digest + "\n%"
-}
-
-func channelKeyDigestSearchValues(keyword string) (string, string, error) {
-	if strings.TrimSpace(keyword) == "" {
-		return "", "", nil
-	}
-	digest, err := channelKeyDigest(keyword)
-	if err != nil {
-		if errors.Is(err, errChannelKeyStableSecretRequired) {
-			return channelKeyDigestNoSearchMatch, channelKeyDigestSearchPattern(channelKeyDigestNoSearchMatch), nil
-		}
-		return "", "", err
-	}
-	return digest, channelKeyDigestSearchPattern(digest), nil
 }
 
 func encryptChannelKey(clearKey string) (string, error) {

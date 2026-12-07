@@ -59,45 +59,6 @@ func assertChannelError(t *testing.T, recorder *httptest.ResponseRecorder, statu
 	return body
 }
 
-func TestManageMultiKeysAnswersWithCatalogCodes(t *testing.T) {
-	db := setupModelOpsControllerTestDB(t)
-	single := model.Channel{Id: 51, PublicID: "single-key", Key: "sk-one", Name: "single", Type: constant.ChannelTypeOpenAI}
-	multi := model.Channel{Id: 52, PublicID: "multi-key", Key: "sk-a\nsk-b", Name: "multi", Type: constant.ChannelTypeOpenAI}
-	multi.ChannelInfo.IsMultiKey = true
-	multi.ChannelInfo.MultiKeySize = 2
-	if err := db.Create(&[]model.Channel{single, multi}).Error; err != nil {
-		t.Fatalf("create channels: %v", err)
-	}
-	manage := func(body string) *httptest.ResponseRecorder {
-		return callChannelHandler(t, ManageMultiKeys, http.MethodPost, "/api/channel/multi_key/manage", body, nil)
-	}
-
-	assertChannelError(t, manage(`{"channel_id":"missing","action":"get_key_status"}`),
-		http.StatusNotFound, types.ErrorCodeChannelNotFound)
-	assertChannelError(t, manage(`{"channel_id":"single-key","action":"disable_key","key_index":0}`),
-		http.StatusConflict, types.ErrorCodeChannelNotMultiKey)
-	body := assertChannelError(t, manage(`{"channel_id":"multi-key","action":"disable_key","key_index":5}`),
-		http.StatusBadRequest, types.ErrorCodeChannelKeyIndexInvalid)
-	if body.Error.Details["key_count"] != float64(2) {
-		t.Fatalf("key_count detail = %v, want 2", body.Error.Details["key_count"])
-	}
-	body = assertChannelError(t, manage(`{"channel_id":"multi-key","action":"enable_key"}`),
-		http.StatusBadRequest, types.ErrorCodeMissingRequiredParameter)
-	if body.Error.Details["action"] != "enable_key" || body.Error.Details["field"] != "key_index" {
-		t.Fatalf("missing index details = %v", body.Error.Details)
-	}
-	assertChannelError(t, manage(`{"channel_id":"multi-key","action":"delete_disabled_keys"}`),
-		http.StatusConflict, types.ErrorCodeChannelKeysNoneEligible)
-	assertChannelError(t, manage(`{"channel_id":"multi-key","action":"rotate"}`),
-		http.StatusBadRequest, types.ErrorCodeInvalidRequest)
-
-	// A success carries data for the console, never prose.
-	recorder := manage(`{"channel_id":"multi-key","action":"disable_key","key_index":1}`)
-	if recorder.Code != http.StatusOK || strings.Contains(recorder.Body.String(), "密钥") {
-		t.Fatalf("disable_key: %d %s", recorder.Code, recorder.Body.String())
-	}
-}
-
 func TestAddChannelRejectsUnknownLaneAndMode(t *testing.T) {
 	setupModelOpsControllerTestDB(t)
 	add := func(body string) *httptest.ResponseRecorder {
@@ -117,33 +78,14 @@ func TestAddChannelRejectsUnknownLaneAndMode(t *testing.T) {
 		http.StatusBadRequest, types.ErrorCodeChannelSettingsInvalid)
 }
 
-func TestUpdateChannelBalanceRejectsMultiKeyChannel(t *testing.T) {
-	db := setupModelOpsControllerTestDB(t)
-	multi := model.Channel{Id: 61, PublicID: "multi-balance", Key: "sk-a\nsk-b", Name: "multi", Type: constant.ChannelTypeOpenAI}
-	multi.ChannelInfo.IsMultiKey = true
-	multi.ChannelInfo.MultiKeySize = 2
-	if err := db.Create(&multi).Error; err != nil {
-		t.Fatalf("create channel: %v", err)
-	}
-	previous := common.MemoryCacheEnabled
-	common.MemoryCacheEnabled = false
-	t.Cleanup(func() { common.MemoryCacheEnabled = previous })
-
-	recorder := callChannelHandler(t, UpdateChannelBalance, http.MethodGet, "/api/channel/update_balance/multi-balance", "",
-		gin.Params{{Key: "id", Value: "multi-balance"}})
-	body := assertChannelError(t, recorder, http.StatusBadRequest, types.ErrorCodeChannelBalanceUnsupported)
-	if body.Error.Details["reason"] != "multi_key" {
-		t.Fatalf("reason detail = %v", body.Error.Details["reason"])
-	}
-}
-
 func TestUpstreamFailureCarriesStatusNotBody(t *testing.T) {
 	err := upstreamFailure(&upstreamStatusError{status: http.StatusUnauthorized}, types.ErrorCodeChannelUpstreamModelsFailed)
 	var apiErr *types.APIError
 	if !errors.As(err, &apiErr) || apiErr.Code != types.ErrorCodeChannelUpstreamModelsFailed || apiErr.Details["status"] != http.StatusUnauthorized {
 		t.Fatalf("upstream failure = %#v", err)
 	}
-	if got := upstreamFailure(errBalanceUnsupported, types.ErrorCodeChannelBalanceQueryFailed); !types.IsErrCode(got, types.ErrorCodeChannelBalanceUnsupported) {
+	coded := types.Err(types.ErrorCodeChannelNotFound, nil)
+	if got := upstreamFailure(coded, types.ErrorCodeChannelUpstreamModelsFailed); !types.IsErrCode(got, types.ErrorCodeChannelNotFound) {
 		t.Fatalf("a coded cause must keep its code, got %v", got)
 	}
 }

@@ -1105,9 +1105,6 @@ function payloadFor(
   if (pathname.includes('/stat')) return ok({});
   if (pathname.startsWith('/api/log')) return page([usageLog]);
   if (pathname.startsWith('/api/option')) return ok({});
-  if (pathname.startsWith('/api/uptime/status')) {
-    return ok({ overall_status: 'up', services: [] });
-  }
   if (pathname.startsWith('/api/home_page_content'))
     return ok({ enabled: false });
   if (pathname.startsWith('/api/workers')) return ok({});
