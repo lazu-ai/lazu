@@ -146,7 +146,7 @@ async function setupConnection(
   });
   await expectRouteReady(page, '/console/token');
   if (access) return;
-  await page.locator('.tok-more').first().click();
+  await page.locator('.tok-rowmore').first().click();
   await page.getByRole('menuitem', { name: '接入', exact: true }).click();
   await expect(page.locator('.tok-connect')).toBeVisible();
 }
@@ -516,7 +516,7 @@ test('external import keeps the dialog open and retries without stale saves', as
     product: 'claude-code',
   });
   await page.keyboard.press('Escape');
-  await page.locator('.tok-more').first().click();
+  await page.locator('.tok-rowmore').first().click();
   await page.getByRole('menuitem', { name: '接入', exact: true }).click();
   await expect(
     dialog.getByRole('button', { name: '在 CC Switch 里导入', exact: true }),

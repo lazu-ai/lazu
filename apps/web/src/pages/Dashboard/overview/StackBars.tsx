@@ -25,6 +25,8 @@ type Props = {
   legend?: boolean;
   /** The value axis on the left; off, only the guides remain. */
   axis?: boolean;
+  /** Most date labels under the bars; phones fit fewer. */
+  maxLabels?: number;
 };
 
 function niceMax(value: number): number {
@@ -47,6 +49,7 @@ export function StackBars({
   height = 160,
   legend = true,
   axis = true,
+  maxLabels = 7,
 }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const count = labels.length;
@@ -54,8 +57,10 @@ export function StackBars({
     series.reduce((sum, s) => sum + Math.max(0, s.values[i] || 0), 0),
   );
   const max = niceMax(Math.max(0, ...totals));
+  /* With nothing in the window the axis names only its zero. */
+  const flat = totals.every((value) => value <= 0);
   const ticks = [4, 3, 2, 1, 0].map((n) => (max * n) / 4);
-  const every = Math.max(1, Math.ceil(count / 7));
+  const every = Math.max(1, Math.ceil(count / maxLabels));
   const shown = labels.map(
     (label, i) => (count - 1 - i) % every === 0 && label,
   );
@@ -69,7 +74,7 @@ export function StackBars({
       <div className='ovb__plot' style={{ height }}>
         <div className='ovb__y' aria-hidden='true'>
           {ticks.map((tick) => (
-            <span key={tick}>{format(tick)}</span>
+            <span key={tick}>{flat && tick !== 0 ? '' : format(tick)}</span>
           ))}
         </div>
         <div className='ovb__area'>
@@ -129,10 +134,28 @@ export function StackBars({
           ) : null}
         </div>
       </div>
+      {/* Each label sits under its own bar; the first and last keep inside
+          the chart's edges. */}
       <div className='ovb__x' aria-hidden='true'>
-        {shown.map((label, i) => (
-          <span key={i}>{label || ''}</span>
-        ))}
+        {shown.map((label, i) =>
+          label ? (
+            <span
+              key={i}
+              style={
+                i === count - 1
+                  ? { right: 0 }
+                  : i === 0
+                    ? { left: 0 }
+                    : {
+                        left: `${((i + 0.5) / count) * 100}%`,
+                        transform: 'translateX(-50%)',
+                      }
+              }
+            >
+              {label}
+            </span>
+          ) : null,
+        )}
       </div>
       {legend && series.length > 1 ? (
         <div className='ovb__legend'>

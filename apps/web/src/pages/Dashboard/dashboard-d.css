@@ -45,9 +45,11 @@
   color: var(--lazu-ink);
 }
 
-@media (max-width: 720px) {
+/* Phones: the shell already insets the page by 16px, as on every other
+   console page. */
+@media (max-width: 767px) {
   .gateway-page {
     gap: 14px;
-    padding: 20px 16px 36px;
+    padding: 0 0 36px;
   }
 }

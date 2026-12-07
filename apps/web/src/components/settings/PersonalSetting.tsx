@@ -1318,7 +1318,6 @@ const PersonalSetting = () => {
               }
               editor={
                 <SetEditor>
-                  <p className='set-ed__t'>{t(`${ns}.session.quotaAlert`)}</p>
                   <form
                     className='grid gap-4'
                     onSubmit={notificationForm.handleSubmit((values) =>
@@ -1517,9 +1516,6 @@ const PersonalSetting = () => {
                 }
                 editor={
                   <SetEditor>
-                    <p className='set-ed__t'>
-                      {t(`${ns}.preference.timezone`)}
-                    </p>
                     <Field>
                       <Select
                         aria-label={t(`${ns}.preference.timezone`)}

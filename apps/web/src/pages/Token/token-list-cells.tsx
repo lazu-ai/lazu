@@ -172,6 +172,7 @@ export function quotaView(record: TokenRecord, t: TFunction) {
     return {
       used: usd(spent, false),
       total: usd(limit, true),
+      reached: spent >= limit,
       pill:
         spent >= limit
           ? reached
@@ -186,6 +187,7 @@ export function quotaView(record: TokenRecord, t: TFunction) {
     return {
       used: usd(microUSDToUSD(asMicroUSD(usedMicro)), false),
       total: unlimitedLabel,
+      reached: false,
       pill: '',
       share: null,
     };
@@ -195,6 +197,7 @@ export function quotaView(record: TokenRecord, t: TFunction) {
   return {
     used: usd(microUSDToUSD(asMicroUSD(usedMicro)), false),
     total: usd(microUSDToUSD(asMicroUSD(totalMicro)), true),
+    reached: remainMicro <= 0,
     pill:
       remainMicro <= 0
         ? reached
@@ -214,7 +217,10 @@ export function QuotaCell({
 }) {
   const view = quotaView(record, t);
   return (
-    <div className={cn('tok-q', view.share === null && 'tok-q--open')}>
+    <div
+      className={cn('tok-q', view.share === null && 'tok-q--open')}
+      data-reached={view.reached ? 'true' : undefined}
+    >
       <div className='tok-q__line'>
         <span className='tok-q__used'>{view.used}</span>
         <span className='tok-q__total'> / {view.total}</span>

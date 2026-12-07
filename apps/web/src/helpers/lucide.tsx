@@ -33,7 +33,7 @@ export function getLucideIcon(
   selected = false,
 ): React.ReactElement {
   const size = 16;
-  const strokeWidth = 2;
+  const strokeWidth = 1.5; // brand/console.md: 1.5px strokes
   const iconColor = 'currentColor';
   const commonProps = {
     size,

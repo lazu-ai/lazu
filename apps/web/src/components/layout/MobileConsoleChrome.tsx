@@ -83,8 +83,14 @@ const MobileConsoleChrome = () => {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const navOpen = sheet === 'nav';
 
+  /* Any navigation closes both sheets: a link, the back button, ⌘K. */
+  useEffect(() => {
+    setSheet(null);
+  }, [location.pathname, location.search]);
+
   /* The menu covers the page under the bar: the page stops scrolling,
-     Escape closes it and gives focus back to the menu button. */
+     Tab stays between the menu and its button, Escape closes it and gives
+     focus back to the button, and ⌘K closes it for the palette. */
   useEffect(() => {
     if (!navOpen) return;
     navRef.current?.focus();
@@ -92,6 +98,29 @@ const MobileConsoleChrome = () => {
     const overflow = root.style.overflow;
     root.style.overflow = 'hidden';
     const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        setSheet(null);
+        return;
+      }
+      if (event.key === 'Tab') {
+        const stops = [
+          triggerRef.current,
+          ...(navRef.current?.querySelectorAll<HTMLElement>(
+            'a[href], button',
+          ) ?? []),
+        ].filter((el): el is HTMLElement => Boolean(el));
+        const at = stops.indexOf(document.activeElement as HTMLElement);
+        const next = event.shiftKey
+          ? at <= 0
+            ? stops.length - 1
+            : at - 1
+          : at === -1 || at === stops.length - 1
+            ? 0
+            : at + 1;
+        event.preventDefault();
+        stops[next]?.focus();
+        return;
+      }
       if (event.key !== 'Escape') return;
       setSheet(null);
       triggerRef.current?.focus();

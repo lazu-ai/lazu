@@ -1162,3 +1162,53 @@ span.tk-start__key {
   cursor: default;
   opacity: 0.4;
 }
+
+/* Phones: the viewer keeps the shown item, 下载 and close in the bar; the
+   arrows sit over the picture's edges. The frame's state chip drops its
+   icon so it fits the 82px frame (P06). */
+@media (max-width: 767px) {
+  .tk-viewer {
+    grid-template-rows: 52px minmax(0, 1fr) 92px;
+  }
+  .tk-viewer__top {
+    gap: 8px;
+    padding: 0 8px 0 14px;
+  }
+  .tk-viewer__title span,
+  .tk-viewer__tools .tk-viewer__btn:not(.tk-viewer__btn--primary) {
+    display: none;
+  }
+  .tk-viewer__tools {
+    gap: 4px;
+  }
+  .tk-viewer__btn {
+    height: 32px;
+    padding: 0 10px;
+  }
+  .tk-viewer__mid {
+    padding: 0 12px;
+  }
+  .tk-viewer__nav[data-side='left'] {
+    left: 16px;
+  }
+  .tk-viewer__nav[data-side='right'] {
+    right: 16px;
+  }
+  .tk-viewer__strip {
+    gap: 16px;
+    overflow-x: auto;
+    padding-inline: 12px;
+    justify-content: flex-start;
+  }
+  .tk-frame__chip {
+    font-size: 11px;
+    gap: 0;
+    height: 22px;
+    max-width: calc(100% - 8px);
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+  .tk-frame__chip svg {
+    display: none;
+  }
+}

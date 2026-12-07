@@ -855,13 +855,13 @@
   min-height: 1px;
 }
 .ovb__x {
-  display: flex;
-  justify-content: space-between;
-  gap: 5px;
+  position: relative;
+  height: 14px;
   margin: 6px 0 0 36px;
   color: var(--lazu-text-faint);
   font-family: var(--lazu-font-mono);
   font-size: 11px;
+  line-height: 14px;
 }
 .ovb[data-axis='none'] .ovb__y {
   display: none;
@@ -872,11 +872,9 @@
 }
 
 .ovb__x span {
-  flex: 1;
-  min-width: 0;
-  overflow: visible;
+  position: absolute;
+  top: 0;
   white-space: nowrap;
-  text-align: center;
 }
 .ovb__legend {
   display: flex;
@@ -1083,6 +1081,9 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
 }
+.ovw-phead__seg[data-hidden='true'] {
+  display: none;
+}
 
 /* Phone (P01): two cards a row, 成功率 as one wide row; one chart without
    its value axis; 主力模型 as a list. */
@@ -1141,10 +1142,6 @@
   .ovw-stop {
     flex-wrap: wrap;
   }
-}
-.ovb__x span:last-child {
-  direction: rtl;
-  text-align: right;
 }
 .ovk__note {
   overflow: hidden;

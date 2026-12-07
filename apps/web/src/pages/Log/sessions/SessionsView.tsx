@@ -442,7 +442,7 @@ export default function SessionsView({ admin, t }: Props) {
   });
   const neverUsed = range === '90d' || ever.isError || ever.data?.total === 0;
   const widerPreset = (
-    { '24h': '7d', '7d': '30d', '30d': '90d' } as Record<
+    { '24h': '7d', '7d': '30d', '30d': narrow ? undefined : '90d' } as Record<
       string,
       AgentSessionRange | undefined
     >

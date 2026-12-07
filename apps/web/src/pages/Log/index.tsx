@@ -461,12 +461,14 @@ const Token = () => {
     logs.usageLogs.length === 0 &&
     !logs.filtersActive &&
     onboarding?.has_request === false;
-  const widerPreset = (
-    { '24h': '7d', '7d': '30d', '30d': '90d' } as Record<
-      string,
-      UsageRangePreset | undefined
-    >
-  )[range.preset];
+  const widerPreset =
+    /* Phones offer three presets, so 90 天 is not one to switch to. */
+    (
+      { '24h': '7d', '7d': '30d', '30d': narrow ? undefined : '90d' } as Record<
+        string,
+        UsageRangePreset | undefined
+      >
+    )[range.preset];
   const listError = logs.listError ? (
     <ErrorState
       action={
@@ -842,7 +844,7 @@ const Token = () => {
                           </tr>
                         ))
                       ) : logs.usageLogs.length === 0 ? (
-                        <tr>
+                        <tr data-empty>
                           <td
                             colSpan={columnVisibility.visibleColumns.length + 1}
                           >

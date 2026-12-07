@@ -8,7 +8,7 @@ import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
 
 const openKeyEditor = async (page) => {
   await expectRouteReady(page, '/console/token');
-  await page.locator('.tok-more').first().click();
+  await page.locator('.tok-rowmore').first().click();
   await page.getByRole('menuitem', { name: '编辑', exact: true }).click();
   const modal = page.locator('.lazu-modal-content');
   await expect(modal).toBeVisible();

@@ -164,6 +164,25 @@
   }
 }
 
+/* Phones (P08): the three steps and the way forward on the first screen;
+   the sample stays on the Keys page. */
+@media (max-width: 767px) {
+  .onb-split__start {
+    border-bottom: 0;
+  }
+  .onb-split__code,
+  .onb-split__docs {
+    display: none;
+  }
+  .onb-split__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .onb-split__actions > * {
+    width: 100%;
+  }
+}
+
 .onb-strip {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);

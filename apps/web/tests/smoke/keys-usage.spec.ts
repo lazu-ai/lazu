@@ -4,7 +4,7 @@ import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
 
 /** 查看用量 sits in each row's ⋯ menu and opens in a dialog. */
 async function openUsage(page, index = 0) {
-  await page.locator('.tok-more').nth(index).click();
+  await page.locator('.tok-rowmore').nth(index).click();
   await page.getByRole('menuitem', { name: '查看用量' }).click();
 }
 

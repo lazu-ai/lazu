@@ -570,12 +570,14 @@ export default function TasksPage() {
   /* An empty list names what was asked and offers the way back: clear the
      search and switches, or look further back (the E09 board). */
   const narrowed = Boolean(q || status || kind);
-  const widerPreset = (
-    { '24h': '7d', '7d': '30d', '30d': '90d' } as Record<
-      string,
-      UsageRangePreset | undefined
-    >
-  )[range.preset];
+  const widerPreset =
+    /* Phones offer three presets, so 90 天 is not one to switch to. */
+    (
+      { '24h': '7d', '7d': '30d', '30d': narrow ? undefined : '90d' } as Record<
+        string,
+        UsageRangePreset | undefined
+      >
+    )[range.preset];
   const rangeName = (preset: string) =>
     t(`page.console.log.session.range.${preset}`);
   const what = kind === 'video' || kind === 'image' ? kind : 'any';
@@ -654,7 +656,8 @@ export default function TasksPage() {
     <div className='tasks-page'>
       <div className='tasks-filters'>
         {uploads ? null : statusSwitch}
-        {narrow ? null : kindSwitch}
+        {/* Phones show the type switch only when one is picked, to clear it. */}
+        {narrow && !kind ? null : kindSwitch}
         {/* Searches as you type, like the other usage tabs. */}
         <form
           className='tasks-search'

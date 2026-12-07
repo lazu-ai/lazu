@@ -3,6 +3,7 @@
  * call, and the way to a Key. API 调用 shows a first request; Agent 会话 the
  * config for each agent. A filter with no matches uses the plain empty state
  * instead. */
+import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -12,6 +13,14 @@ import { AgentBadge } from '../../components/ui/agent-badge';
 import { Button, buttonVariants } from '../../components/ui/button';
 import { CodeCard } from '../../components/ui/code-card';
 import { getExternalAPIBaseURL } from '../../helpers/apiUrl';
+import { fetchTokenVendorOptions } from '../../hooks/tokens/useTokensQuery';
+import { queryKeys } from '../../lib/query-keys';
+import {
+  buildPicker,
+  defaultAliasModels,
+  defaultLightModel,
+  defaultModel,
+} from '../Token/connect/modelPicker';
 import { buildSnippet } from '../Token/connect/snippets';
 import { CONNECT_TOOLS, type ConnectToolId } from '../Token/connect/tools';
 import type { ReactNode } from 'react';
@@ -137,13 +146,37 @@ export function SessionsOnboarding() {
   const { docsHref } = useConsoleNav();
   const [tool, setTool] = useState<ConnectToolId>('claude-code');
   const picked = CONNECT_TOOLS.find((item) => item.id === tool);
+  /* The same catalog and defaults the Key wizard opens on, so the sample
+   * names real models instead of a placeholder. */
+  const catalog = useQuery({
+    queryKey: queryKeys.console.detail('tokens', 'vendor-options'),
+    queryFn: fetchTokenVendorOptions,
+    staleTime: 5 * 60 * 1000,
+  });
   const { code, file } = useMemo(() => {
     if (!picked) return { code: '', file: '' };
     const format = picked.formats[picked.formats.length - 1];
+    const picker = buildPicker({
+      facts: catalog.data?.models ?? [],
+      toolId: picked.id,
+      vendorNames: new Map(
+        (catalog.data?.vendors ?? []).map((vendor) => [
+          String(vendor.id),
+          String(vendor.name || ''),
+        ]),
+      ),
+    });
+    const model = defaultModel(picker);
     const lines = buildSnippet(
       picked,
       format,
-      { baseURL: apiBase(), key: KEY, light: '', model: '' },
+      {
+        baseURL: apiBase(),
+        key: KEY,
+        light: model ? defaultLightModel(picker, model) : '',
+        model,
+        ...(model ? defaultAliasModels(picker, model) : {}),
+      },
       t,
     ).split('\n');
     /* The snippet opens with a comment naming its file; the head says it. */
@@ -151,7 +184,7 @@ export function SessionsOnboarding() {
     return head
       ? { code: lines.slice(1).join('\n'), file: head[1] }
       : { code: lines.join('\n'), file: '' };
-  }, [picked, t]);
+  }, [catalog.data, picked, t]);
   const name = (id: ConnectToolId) =>
     AGENT_NAMES[id] || CONNECT_TOOLS.find((item) => item.id === id)?.name || id;
   return (

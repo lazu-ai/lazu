@@ -119,8 +119,8 @@ button.tokv2-chip.tokv2-chip--evi:hover {
 }
 
 .tokv2-seg__btn.is-on {
-  background: var(--lazu-surface-solid);
-  box-shadow: 0 1px 2px var(--lazu-border-strong);
+  background: var(--lazu-surface-raised);
+  box-shadow: var(--lazu-shadow-panel);
   color: var(--lazu-ink);
   font-weight: 600;
 }
@@ -1872,7 +1872,7 @@ body:has(.console-review)
   overflow-wrap: anywhere;
 }
 .tok-addr__copy,
-.tok-more {
+.tok-rowmore {
   align-items: center;
   background: none;
   border: 0;
@@ -1885,8 +1885,8 @@ body:has(.console-review)
   width: 28px;
 }
 .tok-addr__copy:hover,
-.tok-more:hover,
-.tok-more[data-popup-open] {
+.tok-rowmore:hover,
+.tok-rowmore[data-popup-open] {
   background: var(--lazu-surface-muted);
   color: var(--lazu-ink);
 }
@@ -2100,7 +2100,7 @@ body:has(.console-review)
 .tok-card__head .tok-pill {
   margin-top: 4px;
 }
-.tok-card__head .tok-more {
+.tok-card__head .tok-rowmore {
   border: 1px solid var(--lazu-border-card);
   border-radius: var(--lazu-radius-control);
   height: 32px;
@@ -2355,8 +2355,9 @@ body:has(.console-review)
 }
 .tok-form .tokv2-seg__btn.is-on,
 .tok-scope3 .tokv2-seg__btn.is-on {
-  background: var(--lazu-surface);
-  box-shadow: 0 1px 2px var(--lazu-border-strong);
+  /* Raised, so it stands above the muted track in the dark theme too. */
+  background: var(--lazu-surface-raised);
+  box-shadow: var(--lazu-shadow-panel);
 }
 .tok-form .tokv2-seg__btn:disabled {
   cursor: default;
@@ -2513,6 +2514,8 @@ body:has(.console-review)
   border-top: 1px solid var(--lazu-border);
   display: grid;
   gap: 16px;
+  /* One-line hints ellipsize instead of widening the column. */
+  grid-template-columns: minmax(0, 1fr);
   padding: 14px;
 }
 .tok-group .tok-collapse__inner > .tok-scope3 {
@@ -2684,6 +2687,12 @@ body:has(.console-review)
   .tok-form .tokv2-seg__btn {
     height: 36px;
   }
+  /* Six effort levels do not fit one row on a phone: two rows of three. */
+  .tokv2-seg.tok-f__effort {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
   .tok-f__quota {
     flex-wrap: wrap;
   }
@@ -2715,4 +2724,43 @@ body:has(.console-review)
   .tok-modal-foot .lazu-button--primary {
     flex: 1;
   }
+}
+
+/* A Key at its cap: the bar and its pill turn red; requests on it get 402. */
+.tok-q[data-reached='true'] .tok-q__bar i {
+  background: var(--lazu-danger);
+}
+.tok-q[data-reached='true'] .tok-pill {
+  border-color: var(--lazu-danger-hard-border);
+  color: var(--lazu-danger);
+}
+
+/* 402 notice (console.md §6.3): one capsule over the list. */
+.tok-cap-notice {
+  align-items: center;
+  background: var(--lazu-danger-hard-bg);
+  border: 1px solid var(--lazu-danger-hard-border);
+  border-radius: 999px;
+  color: var(--lazu-ink);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 4px 12px;
+  padding: 8px 16px;
+}
+.tok-cap-notice__tag {
+  color: var(--lazu-danger);
+  font-family: var(--lazu-font-mono);
+  font-weight: 600;
+}
+.tok-cap-notice__edit {
+  background: none;
+  border: 0;
+  color: var(--lazu-ink);
+  cursor: pointer;
+  font: inherit;
+  margin-left: auto;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

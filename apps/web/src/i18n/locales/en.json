@@ -3668,6 +3668,9 @@
     "page.console.token.create.periodCapRequired": "Enter an amount above 0",
     "page.console.log.session.list.noneInRange": "No agent sessions in the past {{range}}",
     "page.console.log.session.list.noneInWindow": "No agent sessions in this period",
-    "page.console.tasks.start.go": "Create in {{name}}"
+    "page.console.tasks.start.go": "Create in {{name}}",
+    "page.console.token.capNotice": "{{name}} has reached its limit. Further requests get 402 and are not retried; other keys are unaffected.",
+    "page.console.token.capAdjust": "Adjust limit →",
+    "page.console.token.scope.exceptChip": "All except {{count}}"
   }
 }

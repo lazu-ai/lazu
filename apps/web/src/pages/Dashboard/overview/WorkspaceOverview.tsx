@@ -83,7 +83,9 @@ function KpiCard({
 }) {
   const { t } = useTranslation();
   const change = kpi.change;
-  const arrow = change ? (change.value >= 0 ? '↑' : '↓') : '';
+  /* No movement reads as 0.0% without an arrow. */
+  const still = change ? Math.abs(change.value) < 0.0005 : false;
+  const arrow = !change || still ? '' : change.value > 0 ? '↑ ' : '↓ ';
   const amount = change
     ? change.kind === 'rel'
       ? `${Math.abs(change.value * 100).toFixed(1)}%`
@@ -115,7 +117,7 @@ function KpiCard({
         ) : (
           <>
             <span className='ovk__delta ovw-mono'>
-              {change ? `${arrow} ${amount}` : '—'}
+              {change ? `${arrow}${amount}` : '—'}
             </span>
             <span className='ovk__note'>
               {kpi.note ||
@@ -184,8 +186,10 @@ function buildKpis(
     a === null || b === null ? null : { kind: 'pt' as const, value: a - b };
   const cache = ratio(totals?.cached_tokens ?? 0, totals?.prompt_tokens ?? 0);
   const cachePrev = ratio(prev?.cached_tokens ?? 0, prev?.prompt_tokens ?? 0);
-  const success = totals?.success_rate ?? null;
-  const successPrev = prev?.success_rate ?? null;
+  /* No request settled in the window: there is no rate to show, and no
+     alarm to raise. */
+  const success = totals?.outcome_count ? (totals.success_rate ?? null) : null;
+  const successPrev = prev?.outcome_count ? (prev.success_rate ?? null) : null;
   const successAlert = success !== null && success < SUCCESS_TARGET;
   return [
     {
@@ -277,11 +281,18 @@ export default function WorkspaceOverview({
       : data?.bucket === 'week'
         ? t(`${ns}.chart.weeklySpend`, { defaultValue: '每周花费' })
         : t(`${ns}.chart.dailySpend`, { defaultValue: '每天花费' });
-  const common = { labels: axis, titles, partial, height: CHART_HEIGHT };
+
   const chart = (node: React.ReactNode) =>
     pending ? <PendingBlock height={CHART_HEIGHT + 22} /> : node;
 
   const narrow = useIsMobile();
+  const common = {
+    labels: axis,
+    titles,
+    partial,
+    height: CHART_HEIGHT,
+    maxLabels: narrow ? 4 : 7,
+  };
   const peak = Math.max(0, ...series.map((b) => b.amount_microusd));
   const presetLabel = (preset: string) =>
     t(`${ns}.range.${preset}`, { defaultValue: preset });
@@ -299,8 +310,10 @@ export default function WorkspaceOverview({
             </h1>
             <span className='ovw-phead__range'>{rangeCaption(range, t)}</span>
           </div>
+          {/* Before the first call there is no range to pick (P08). */}
           <div
             className='ov-seg ovw-phead__seg'
+            data-hidden={awaitingFirstCall ? 'true' : undefined}
             role='group'
             aria-label={t(`${ns}.range.group`, { defaultValue: '时间范围' })}
           >
@@ -378,7 +391,11 @@ export default function WorkspaceOverview({
       ) : null}
 
       <div className='ovw-kpis'>
-        {kpis.map((kpi) => (
+        {/* A phone before the first call keeps 总花费 and 请求数 (P08). */}
+        {(narrow && awaitingFirstCall
+          ? kpis.filter((kpi) => kpi.key === 'spend' || kpi.key === 'requests')
+          : kpis
+        ).map((kpi) => (
           <KpiCard
             key={kpi.key}
             kpi={
@@ -670,7 +687,7 @@ export default function WorkspaceOverview({
                         );
                       })
                     ) : (
-                      <tr>
+                      <tr data-empty>
                         <td className='ovw-table__empty' colSpan={5}>
                           {t(`${ns}.noTraffic`, {
                             defaultValue: '这段时间没有请求',

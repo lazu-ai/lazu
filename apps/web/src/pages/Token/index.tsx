@@ -365,6 +365,10 @@ const Token = () => {
   const hasFilters = Boolean(tokens.filters.keyword);
   const selectedCount = tokens.selectedIds.length;
   const visibleTokens = tokens.tokens;
+  /* The first enabled Key on this page that has hit its cap. */
+  const capped = visibleTokens.find(
+    (record) => tokenStatusCode(record) === 1 && quotaView(record, t).reached,
+  );
   /* No Key at all, and nothing typed: the list gives way to the first-Key
      panel, and the head offers the docs instead of 创建. */
   const firstKey =
@@ -405,7 +409,7 @@ const Token = () => {
         <DropdownMenuTrigger>
           <button
             type='button'
-            className='tok-more'
+            className='tok-rowmore'
             data-owns-chrome='true'
             aria-label={t('page.console.token.action.more', {
               defaultValue: '{{name}} 的更多操作',
@@ -736,6 +740,12 @@ const Token = () => {
                         defaultValue: '已过期',
                       })}
                     </span>
+                  ) : tokenStatusCode(record) === 2 ? (
+                    <span className='tok-pill'>
+                      {t('page.console.token.status.disabledShort', {
+                        defaultValue: '已停用',
+                      })}
+                    </span>
                   ) : view.pill ? (
                     <span className='tok-pill'>{view.pill}</span>
                   ) : null}
@@ -795,10 +805,34 @@ const Token = () => {
           )
         }
         summary={
-          <AccessAddressStrip
-            docsHref={firstKey ? undefined : docsHref}
-            t={t}
-          />
+          <>
+            <AccessAddressStrip
+              docsHref={firstKey ? undefined : docsHref}
+              t={t}
+            />
+            {capped ? (
+              <div className='tok-cap-notice' role='status'>
+                <span className='tok-cap-notice__tag'>402</span>
+                <span>
+                  {t('page.console.token.capNotice', {
+                    defaultValue:
+                      '{{name}} 已达到额度上限，后续请求返回 402 且不重试，其余密钥不受影响',
+                    name: capped.name,
+                  })}
+                </span>
+                <button
+                  data-owns-chrome
+                  className='tok-cap-notice__edit'
+                  onClick={() => editKey(capped)}
+                  type='button'
+                >
+                  {t('page.console.token.capAdjust', {
+                    defaultValue: '调整上限 →',
+                  })}
+                </button>
+              </div>
+            ) : null}
+          </>
         }
         toolbar={firstKey ? null : selectedCount ? selectionBar : searchBox}
         pagination={

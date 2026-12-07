@@ -3668,6 +3668,9 @@
     "page.console.token.create.periodCapRequired": "0 より大きい金額を入力してください",
     "page.console.log.session.list.noneInRange": "過去 {{range}}に Agent セッションはありません",
     "page.console.log.session.list.noneInWindow": "この期間に Agent セッションはありません",
-    "page.console.tasks.start.go": "{{name}} で生成"
+    "page.console.tasks.start.go": "{{name}} で生成",
+    "page.console.token.capNotice": "{{name}} は上限に達しました。以降のリクエストは 402 を返し、再試行されません。他のキーには影響しません。",
+    "page.console.token.capAdjust": "上限を調整 →",
+    "page.console.token.scope.exceptChip": "{{count}} 件を除くすべて"
   }
 }

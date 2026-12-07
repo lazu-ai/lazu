@@ -308,8 +308,18 @@ export default function SessionActivity({
         <div className='sa-axis' aria-hidden='true'>
           <span />
           <span className='sa-axis__ticks'>
-            {ticks.map((tick) => (
-              <span key={tick} style={{ left: `${toX(tick)}%` }}>
+            {ticks.map((tick, index) => (
+              <span
+                data-edge={
+                  index === 0
+                    ? 'start'
+                    : index === ticks.length - 1
+                      ? 'end'
+                      : undefined
+                }
+                key={tick}
+                style={{ left: `${toX(tick)}%` }}
+              >
                 {fmt(tick)}
               </span>
             ))}
@@ -463,9 +473,12 @@ export function SessionKpis({
                   defaultValue: '花掉会话的 {{pct}}',
                   pct: pct(subagentShare),
                 })
-              : t(`${SK}.detail.noSubagent`, {
-                  defaultValue: '没有用到子代理',
-                }),
+              : /* A count without priced threads says nothing more. */
+                session?.subagent_count
+                ? ''
+                : t(`${SK}.detail.noSubagent`, {
+                    defaultValue: '没有用到子代理',
+                  }),
           )}
         </span>
       </div>

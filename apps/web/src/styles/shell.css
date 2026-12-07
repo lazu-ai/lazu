@@ -60,6 +60,13 @@
   min-height: 100%;
 }
 
+/* Console pages fill the main area and stop at 1440px, centred, once the
+   main area is wider than that (brand/console.md, widths). */
+.app-shell-v2--console .app-route-stage {
+  margin-inline: auto;
+  max-width: 1440px;
+}
+
 .app-route-stage[data-transition='cross-surface'] {
   animation: lazu-route-crossfade var(--ui-motion-base) var(--ui-ease-direct)
     both;
@@ -399,18 +406,6 @@ body:has(.auth-page-shell) {
 
 .route-skeleton__gap {
   height: 10px;
-}
-
-/* Outside the console shell — /models,
-/key,
-/keyusage — the page these rows
-   stand in for is a `.console-page-shell`,
-which clears the header with a top
-   margin of its own. The outline takes the same margin,
-so the two occupy the
-   same line and the page does not drop 60px when its chunk lands. Inside the
-   console shell that margin is zero {
-  margin-top: calc(var(--header-height) - 4px);
 }
 
 /* No padding of its own: the console stage already pads by

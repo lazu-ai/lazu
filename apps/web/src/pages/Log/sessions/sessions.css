@@ -855,7 +855,86 @@
     }
 
     .sd-head {
+      /* Stacked, the text takes the width so a long title wraps. */
+      align-items: stretch;
       flex-direction: column;
+    }
+  }
+
+  /* ---- session detail on a phone ------------------------------------ */
+  /* Each lane puts its name and cost on one line and gives the track the
+     full width below; the axis keeps its two ends, the cards below already
+     name the pauses. The model table and the call toolbar wrap instead of
+     pushing the card wider. */
+  @media (max-width: 767px) {
+    .sa-lane {
+      grid-template-areas: 'name cost' 'track track';
+      grid-template-columns: minmax(0, 1fr) auto;
+      row-gap: 6px;
+    }
+
+    .sa-lane__name,
+    .sa-lane__cost {
+      align-items: baseline;
+      flex-direction: row;
+      gap: 8px;
+      transform: none;
+    }
+
+    .sa-lane__name {
+      grid-area: name;
+    }
+
+    .sa-lane__cost {
+      grid-area: cost;
+    }
+
+    .sa-track {
+      grid-area: track;
+    }
+
+    .sa-axis {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sa-axis > span:not(.sa-axis__ticks),
+    .sa-axis__ticks > .sa-axis__pause,
+    .sa-axis__ticks > span:not([class]):not([data-edge]) {
+      display: none;
+    }
+
+    .sa-axis__ticks > span[data-edge='start'] {
+      transform: none;
+    }
+
+    .sa-axis__ticks > span[data-edge='end'] {
+      transform: translateX(-100%);
+    }
+
+    .sd-mtable th,
+    .sd-mtable td {
+      padding-inline: 8px;
+      white-space: nowrap;
+    }
+
+    .sd-mtable td:first-child {
+      max-width: 0;
+      white-space: normal;
+      width: 100%;
+    }
+
+    .sd-mtable__name {
+      flex-wrap: wrap;
+      row-gap: 4px;
+    }
+
+    .sd-calls__head {
+      flex-wrap: wrap;
+      padding-inline: 16px;
+    }
+
+    .ses-seg button {
+      white-space: nowrap;
     }
   }
 
@@ -1228,4 +1307,8 @@ h2.sd-card__title {
 .ses-search:focus-within {
   border-color: var(--lazu-evidence);
   box-shadow: 0 0 0 3px var(--lazu-evidence-soft);
+}
+
+.sv-scroll:has(> .ses-state) > .sv-row--head {
+  display: none;
 }
