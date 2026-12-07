@@ -21,7 +21,7 @@ export {
   timestamp2string1,
 } from './utils';
 export { copy } from './clipboard';
-export { API, postSSE, updateAPI } from './api';
+export { API, updateAPI } from './api';
 export { getMicroUSDPerUSD, microUSDToUSD, usdToMicroUSD } from './render';
 export {
   rehypeSplitWordsIntoSpans,

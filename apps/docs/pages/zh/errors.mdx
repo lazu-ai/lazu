@@ -315,7 +315,6 @@ X-Lazu-Request-Id: req_lazu_01KSBV4MC6THZ9TCZEM38KPYRX
 | <a id="lz-7405"></a>`LZ-7405` | `email_test_recipient_missing` | 400 | `invalid_request_error` | 你的账号还没有邮箱，测试邮件无处可发。请先为账号绑定邮箱。 |
 | <a id="lz-7406"></a>`LZ-7406` | `email_recipients_required` | 400 | `invalid_request_error` | 还没有选择收件人，邮件没有发出。请选择用户，或选择发送给全部用户。 |
 | <a id="lz-7407"></a>`LZ-7407` | `announcement_email_content_missing` | 400 | `invalid_request_error` | 没有可以发送的公告。请填写标题和内容，或先发布一条公告。 |
-| <a id="lz-7408"></a>`LZ-7408` | `translation_token_missing` | 400 | `invalid_request_error` | 翻译需要用你自己的 API Key 调用模型，但你名下没有可用的 Key。请新建或启用一把 Key 后再试。 |
 | <a id="lz-7409"></a>`LZ-7409` | `feedback_request_not_found` | 404 | `not_found_error` | 你的账号下没有这个请求编号。请检查请求编号。 |
 | <a id="lz-7410"></a>`LZ-7410` | `database_unreachable` | 503 | `api_error` | 服务器连不上数据库。请检查数据库服务后再试。 |
 | <a id="lz-7411"></a>`LZ-7411` | `email_domain_not_allowed` | 400 | `invalid_request_error` | 这个邮箱域名不在允许范围内。请换用允许域名下的邮箱。 |
@@ -340,8 +339,6 @@ X-Lazu-Request-Id: req_lazu_01KSBV4MC6THZ9TCZEM38KPYRX
 | <a id="lz-7501"></a>`LZ-7501` | `model_name_taken` | 409 | `conflict_error` | 已有名为 \{\{model\}\} 的模型。请换一个名称，或直接编辑已有模型。 |
 | <a id="lz-7502"></a>`LZ-7502` | `vendor_name_taken` | 409 | `conflict_error` | 已有名为 \{\{vendor\}\} 的供应商。请换一个名称，或直接编辑已有供应商。 |
 | <a id="lz-7503"></a>`LZ-7503` | `prefill_group_name_taken` | 409 | `conflict_error` | 已有名为 \{\{name\}\} 的预填组。请换一个名称。 |
-| <a id="lz-7504"></a>`LZ-7504` | `model_sync_not_configured` | 503 | `api_error` | 这台服务器没有配置模型元数据同步。请在服务器环境变量中设置元数据地址后重启。 |
-| <a id="lz-7505"></a>`LZ-7505` | `model_sync_source_unavailable` | 502 | `api_error` | 无法读取 \{\{source\}\} 模型目录，这次没有同步任何内容。请稍后再试。 |
 | <a id="lz-7510"></a>`LZ-7510` | `lane_not_found` | 404 | `not_found_error` | 档位 \{\{lane\}\} 不存在。请刷新查看当前档位。 |
 | <a id="lz-7511"></a>`LZ-7511` | `lane_builtin_locked` | 409 | `conflict_error` | 档位 \{\{lane\}\} 是内置档位，不能停用或删除。 |
 | <a id="lz-7512"></a>`LZ-7512` | `lane_ever_enabled` | 409 | `conflict_error` | 档位 \{\{lane\}\} 曾经承载过流量，不能删除。请改为停用。 |

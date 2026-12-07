@@ -7,10 +7,7 @@ const (
 	ModelLifecycleActive    = "active"
 	ModelLifecycleRetired   = "retired"
 
-	ModelSourceManual     = "manual"
-	ModelSourceBasellm    = "basellm"
-	ModelSourceLiteLLM    = "litellm"
-	ModelSourceOpenRouter = "openrouter"
+	ModelSourceManual = "manual"
 )
 
 type RetiredModelRule struct {

@@ -6,7 +6,6 @@
   "email_test_recipient_missing": "你的账号还没有邮箱，测试邮件无处可发。请先为账号绑定邮箱。",
   "email_recipients_required": "还没有选择收件人，邮件没有发出。请选择用户，或选择发送给全部用户。",
   "announcement_email_content_missing": "没有可以发送的公告。请填写标题和内容，或先发布一条公告。",
-  "translation_token_missing": "翻译需要用你自己的 API Key 调用模型，但你名下没有可用的 Key。请新建或启用一把 Key 后再试。",
   "feedback_request_not_found": "你的账号下没有这个请求编号。请检查请求编号。",
   "database_unreachable": "服务器连不上数据库。请检查数据库服务后再试。",
   "email_domain_not_allowed": "这个邮箱域名不在允许范围内。请换用允许域名下的邮箱。",

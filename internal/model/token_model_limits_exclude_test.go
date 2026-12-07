@@ -63,31 +63,3 @@ func TestNormalizeTokenModelLimits(t *testing.T) {
 		}
 	}
 }
-
-func TestKeepStoredUpstreamSyncState(t *testing.T) {
-	stored := `{"cost_multiplier":0.5,"upstream_sync_state":{"checked_at":200,"new":["a"]}}`
-	channel := &Channel{OtherSettings: `{"cost_multiplier":0.7,"upstream_sync":{"interval_hours":6},"upstream_sync_state":{"checked_at":100}}`}
-	if err := keepStoredUpstreamSyncState(channel, stored); err != nil {
-		t.Fatal(err)
-	}
-	got := channel.GetOtherSettings()
-	if got.CostMultiplier != 0.7 || got.UpstreamSync == nil || got.UpstreamSync.IntervalHours != 6 {
-		t.Fatalf("the save's own settings must survive, got %+v", got)
-	}
-	if got.UpstreamSyncState == nil || got.UpstreamSyncState.CheckedAt != 200 || len(got.UpstreamSyncState.New) != 1 {
-		t.Fatalf("the stored state must win over the form's copy, got %+v", got.UpstreamSyncState)
-	}
-
-	fresh := &Channel{OtherSettings: `{"upstream_sync_state":{"checked_at":100}}`}
-	if err := keepStoredUpstreamSyncState(fresh, `{}`); err != nil {
-		t.Fatal(err)
-	}
-	if fresh.GetOtherSettings().UpstreamSyncState != nil {
-		t.Fatal("a form cannot plant state the gateway never wrote")
-	}
-
-	empty := &Channel{}
-	if err := keepStoredUpstreamSyncState(empty, stored); err != nil || empty.OtherSettings != "" {
-		t.Fatalf("a save without settings leaves the column alone, got %q, %v", empty.OtherSettings, err)
-	}
-}

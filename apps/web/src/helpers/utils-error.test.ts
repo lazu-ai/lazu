@@ -69,7 +69,7 @@ describe('error reporting across interceptor and caller', () => {
   it('enriches one toast and one status occurrence with the caller fallback', async () => {
     const error = failure();
     await API.post(
-      '/api/models/sync_upstream',
+      '/api/model_info/sync',
       {},
       {
         adapter: async () => {

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ListOrdered, Plus, Search } from 'lucide-react';
+import { ListOrdered, Plus, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { laneHasAnyPrice, laneNamesOf } from './formatters';
@@ -13,16 +13,9 @@ import ModelLedger from './ModelLedger';
 import ModelOpsNav from './ModelOpsNav';
 import { buildModelViews, type ModelRecord, type ModelView } from './modelView';
 import { findSellPriceRow, normalizeLaneSlug } from './sellPrices';
-import SyncPreviewModal from './SyncPreviewModal';
 import ModelUpdates from './UpdatesPage';
 import { Button } from '../../components/ui/button';
 import ConsolePage from '../../components/ui/console-page';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../../components/ui/dropdown-menu';
 import { Input } from '../../components/ui/input';
 import { Pagination } from '../../components/ui/pagination';
 import { notify } from '../../components/ui/toast';
@@ -36,7 +29,6 @@ import {
   useModelOpsPoolsQuery,
   useModelOpsSellPricesQuery,
   type ModelOpsLane,
-  type SyncPreviewKind,
 } from '../../hooks/models/useModelOpsQuery';
 import {
   useModelDetailQuery,
@@ -69,7 +61,6 @@ export default function ModelOpsPage() {
   ) as unknown as ApiRecord;
   const { t } = models;
 
-  const [syncKind, setSyncKind] = useState<SyncPreviewKind | null>(null);
   const [savingTier, setSavingTier] = useState(false);
   const [makersOpen, setMakersOpen] = useState(false);
   const reviewsQuery = useModelInfoReviewsQuery();
@@ -418,19 +409,6 @@ export default function ModelOpsPage() {
     }
   };
 
-  const runSync = async (kind: SyncPreviewKind) => {
-    setSyncKind(null);
-    if (kind === 'upstream') models.syncMutation.mutate();
-    if (kind === 'litellm') models.syncLiteLLMMutation.mutate();
-    if (kind === 'openrouter') models.syncOpenRouterMutation.mutate();
-  };
-
-  const syncBusy = Boolean(
-    models.syncMutation.isPending ||
-    models.syncLiteLLMMutation.isPending ||
-    models.syncOpenRouterMutation.isPending,
-  );
-
   const selectedIds = useMemo(
     () =>
       new Set<number | string>(
@@ -498,31 +476,6 @@ export default function ModelOpsPage() {
             <ListOrdered size={14} />
             {t(`${ns}.makers.open`, { defaultValue: '厂商顺序' })}
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger>
-              <Button loading={syncBusy} size='sm' variant='secondary'>
-                {t(`${ns}.action.sync`, { defaultValue: '同步' })}
-                <ChevronDown size={14} />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align='end'>
-              <DropdownMenuItem onSelect={() => setSyncKind('upstream')}>
-                {t(`${ns}.action.syncUpstream`, {
-                  defaultValue: '同步上游目录',
-                })}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setSyncKind('litellm')}>
-                {t(`${ns}.action.syncLiteLLM`, {
-                  defaultValue: '同步 LiteLLM',
-                })}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setSyncKind('openrouter')}>
-                {t(`${ns}.action.syncOpenRouter`, {
-                  defaultValue: '同步 OpenRouter',
-                })}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
           <Button
             size='sm'
             variant='secondary'
@@ -808,15 +761,6 @@ export default function ModelOpsPage() {
       ) : null}
 
       <MakerOrderDialog open={makersOpen} t={t} onOpenChange={setMakersOpen} />
-      <SyncPreviewModal
-        busy={syncBusy}
-        kind={syncKind}
-        t={t}
-        onConfirm={(kind) => void runSync(kind)}
-        onOpenChange={(open: boolean) => {
-          if (!open) setSyncKind(null);
-        }}
-      />
     </ConsolePage>
   );
 }

@@ -1,8 +1,7 @@
 import axios from 'axios';
-import { buildAPIURL, getAPIBaseURL } from './apiUrl';
+import { getAPIBaseURL } from './apiUrl';
 import { getUserIdFromLocalStorage, showError } from './utils';
 import i18n, { loadErrorsNamespace } from '../i18n/i18n';
-import { LazuApiError, readApiError } from '../lib/api-error';
 import type { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 
 type RequestConfig = AxiosRequestConfig & {
@@ -102,126 +101,6 @@ export function updateAPI() {
   syncAccountLanguage();
   writeSyncedTimezone('');
   syncAccountTimezone();
-}
-
-// 原来 components 中的 utility helper
-
-/**
- * Consumes a Server-Sent Events (SSE) stream from a POST endpoint.
- *
- * Axios cannot stream a response body, so this uses `fetch()` with a
- * `ReadableStream` reader. It replicates the auth/baseURL setup of the shared
- * axios `API` instance (VITE_REACT_APP_SERVER_URL base + X-Lazu-User header).
- *
- * The stream is read to completion. The promise resolves with the parsed `data`
- * of the final `event: done` frame, and rejects on an `event: error` frame
- * (or any transport/parse failure).
- */
-export async function postSSE<T = Record<string, unknown>>(
-  path: string,
-  body: unknown,
-): Promise<T> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'Cache-Control': 'no-store',
-  };
-  const userId = getUserIdFromLocalStorage();
-  if (userId !== -1) {
-    headers['X-Lazu-User'] = String(userId);
-  }
-
-  const response = await fetch(buildAPIURL(path), {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body ?? {}),
-  });
-
-  // A refusal before the stream starts is an ordinary error envelope; read it
-  // so the failure keeps its code, LZ number and request ID.
-  const failure = (body: unknown, status?: number) => {
-    const info = readApiError(body);
-    return new LazuApiError({
-      ...info,
-      status: status ?? info.status,
-      requestId:
-        info.requestId ||
-        response.headers.get('x-lazu-request-id') ||
-        response.headers.get('x-request-id') ||
-        '',
-    });
-  };
-
-  if (!response.ok || !response.body) {
-    let errorBody: unknown = null;
-    try {
-      errorBody = await response.json();
-    } catch {
-      // Not JSON: the status alone describes the failure.
-    }
-    throw failure(errorBody, response.status);
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let doneData: T | null = null;
-  let streamError: LazuApiError | null = null;
-
-  // Parses one SSE frame ("event: x\ndata: {...}") and records done/error state.
-  const handleFrame = (frame: string) => {
-    let eventName = 'message';
-    const dataLines: string[] = [];
-    for (const line of frame.split('\n')) {
-      if (line.startsWith('event:')) {
-        eventName = line.slice('event:'.length).trim();
-      } else if (line.startsWith('data:')) {
-        dataLines.push(line.slice('data:'.length).trim());
-      }
-    }
-    if (dataLines.length === 0) {
-      return;
-    }
-    const raw = dataLines.join('\n');
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return;
-    }
-    if (eventName === 'done') {
-      doneData = parsed as T;
-    } else if (eventName === 'error') {
-      // The frame carries the same error object as the console envelope.
-      streamError = failure(parsed, response.status);
-    }
-  };
-
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (value) {
-      buffer += decoder.decode(value, { stream: true });
-      let separatorIndex = buffer.indexOf('\n\n');
-      while (separatorIndex !== -1) {
-        handleFrame(buffer.slice(0, separatorIndex));
-        buffer = buffer.slice(separatorIndex + 2);
-        separatorIndex = buffer.indexOf('\n\n');
-      }
-    }
-    if (done) {
-      break;
-    }
-  }
-  if (buffer.trim()) {
-    handleFrame(buffer);
-  }
-
-  if (streamError) {
-    throw streamError;
-  }
-  if (doneData === null) {
-    throw new Error('Sync stream ended without a result');
-  }
-  return doneData;
 }
 
 // Remember the console language on the account so mail follows it. Signed-out

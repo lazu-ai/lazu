@@ -14,23 +14,18 @@ import { ProviderLogo } from '../../components/ui/provider-icons';
 import { groupByMaker, makerBrand, makerLabel } from '../../lib/model-makers';
 import type { SourceCatalog } from './sourceCatalog';
 import type { ChannelFormValues } from '../../hooks/channels/useChannelsQuery';
-import type { UpstreamSyncView } from '../../hooks/models/useSourceUpstream';
 import type { TFunction } from 'i18next';
 import type { UseFormReturn } from 'react-hook-form';
 
 const ns = 'page.console.modelOps.sourcePage.models';
 
-export type SourceModelStatusView = 'all' | 'gone' | 'new' | 'off' | 'on';
+type SourceModelStatusView = 'all' | 'off' | 'on';
 
 type SourceModelsTableProps = {
   catalog: SourceCatalog;
   disabled?: boolean;
   form: UseFormReturn<ChannelFormValues>;
-  initialView?: SourceModelStatusView;
-  onResolve: (body: { gone?: string[]; new?: string[] }) => void;
-  resolving?: boolean;
   t: TFunction;
-  upstream: UpstreamSyncView | null | undefined;
 };
 
 /** 来源 › 模型: grouped by maker with collapsible headers and a 2-column
@@ -40,30 +35,36 @@ export default function SourceModelsTable({
   catalog,
   disabled,
   form,
-  initialView = 'all',
-  onResolve,
-  resolving,
   t,
-  upstream,
 }: SourceModelsTableProps) {
   const models = form.watch('models') || [];
   const mappingText = form.watch('model_mapping') || '';
   const mapping = useMemo(() => parseModelMapping(mappingText), [mappingText]);
-  const state = upstream?.state ?? null;
+  const [knownModels, setKnownModels] = useState<string[]>([]);
+  useEffect(() => {
+    if (!models.length) return;
+    setKnownModels((prev) => {
+      const merged = new Set(prev);
+      let changed = false;
+      for (const name of models) {
+        if (!merged.has(name)) {
+          merged.add(name);
+          changed = true;
+        }
+      }
+      return changed ? Array.from(merged) : prev;
+    });
+  }, [models]);
   const rows = useMemo(
-    () => buildSourceModelRows(models, mapping, state, catalog.names),
-    [catalog.names, mapping, models, state],
+    () => buildSourceModelRows(models, mapping, knownModels),
+    [knownModels, mapping, models],
   );
 
   const [query, setQuery] = useState('');
-  const [view, setView] = useState<SourceModelStatusView>(initialView);
+  const [view, setView] = useState<SourceModelStatusView>('all');
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const [adding, setAdding] = useState(false);
   const [custom, setCustom] = useState('');
-
-  useEffect(() => {
-    setView(initialView);
-  }, [initialView]);
 
   const write = (next: {
     mapping: Record<string, string>;
@@ -110,8 +111,6 @@ export default function SourceModelsTable({
     (row: SourceModelRow) => boolean
   > = {
     all: () => true,
-    gone: (row) => row.status === 'gone',
-    new: (row) => row.status === 'new',
     off: (row) => !row.served,
     on: (row) => row.served,
   };
@@ -140,12 +139,6 @@ export default function SourceModelsTable({
     [catalog, shown],
   );
 
-  const newCount = state?.new?.length ?? 0;
-  const goneServed = rows.filter(
-    (row) => row.served && row.status === 'gone',
-  ).length;
-  const stoppedCount = state?.stopped?.length ?? 0;
-  const showBanner = newCount + goneServed + stoppedCount > 0;
   const filtered = Boolean(needle) || view !== 'all';
 
   const addCustom = () => {
@@ -158,7 +151,6 @@ export default function SourceModelsTable({
       names.map((name) => ({
         name,
         served: false,
-        status: 'unknown' as const,
         upstreamId: name,
       })),
     );
@@ -168,66 +160,6 @@ export default function SourceModelsTable({
 
   return (
     <div className='src-models'>
-      {showBanner ? (
-        <div className='src-banner' role='status'>
-          <strong>
-            {t(`${ns}.bannerTitle`, { defaultValue: '上游变化' })}
-          </strong>
-          <span>
-            {[
-              newCount
-                ? t(`${ns}.bannerNew`, {
-                    count: newCount,
-                    defaultValue: '新增 {{count}} 个',
-                  })
-                : null,
-              goneServed
-                ? t(`${ns}.bannerGone`, {
-                    count: goneServed,
-                    defaultValue: '下架 {{count}} 个',
-                  })
-                : null,
-              stoppedCount
-                ? t(`${ns}.bannerStopped`, {
-                    count: stoppedCount,
-                    defaultValue: '已自动停供 {{count}} 个',
-                  })
-                : null,
-            ]
-              .filter(Boolean)
-              .join('，')}
-          </span>
-          {newCount ? (
-            <Button
-              className='src-banner__first'
-              size='xs'
-              type='button'
-              variant='secondary'
-              onClick={() => setView('new')}
-            >
-              {t(`${ns}.showNew`, {
-                count: newCount,
-                defaultValue: '看新增 ({{count}})',
-              })}
-            </Button>
-          ) : null}
-          {goneServed + stoppedCount ? (
-            <Button
-              className={newCount ? undefined : 'src-banner__first'}
-              size='xs'
-              type='button'
-              variant='secondary'
-              onClick={() => setView('gone')}
-            >
-              {t(`${ns}.showGone`, {
-                count: goneServed + stoppedCount,
-                defaultValue: '看下架 ({{count}})',
-              })}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-
       <section className='src-panel'>
         <div className='src-toolbar'>
           <span className='lazu-input-affix src-search'>
@@ -253,8 +185,6 @@ export default function SourceModelsTable({
                 ['all', t(`${ns}.viewAll`, { defaultValue: '全部' })],
                 ['on', t(`${ns}.viewOn`, { defaultValue: '供货中' })],
                 ['off', t(`${ns}.viewOff`, { defaultValue: '未供货' })],
-                ['new', t(`${ns}.viewNew`, { defaultValue: '新增' })],
-                ['gone', t(`${ns}.viewGone`, { defaultValue: '下架' })],
               ] as Array<[SourceModelStatusView, string]>
             ).map(([key, label]) => (
               <button
@@ -341,34 +271,6 @@ export default function SourceModelsTable({
             >
               {t(`${ns}.bulkOff`, { defaultValue: '全部停止' })}
             </Button>
-            {view === 'new' ? (
-              <Button
-                className='src-bulk__end'
-                loading={resolving}
-                size='xs'
-                type='button'
-                variant='ghost'
-                onClick={() =>
-                  onResolve({ new: shown.map((row) => row.upstreamId) })
-                }
-              >
-                {t(`${ns}.dismissNew`, { defaultValue: '忽略这些' })}
-              </Button>
-            ) : null}
-            {view === 'gone' ? (
-              <Button
-                className='src-bulk__end'
-                loading={resolving}
-                size='xs'
-                type='button'
-                variant='ghost'
-                onClick={() =>
-                  onResolve({ gone: shown.map((row) => row.name) })
-                }
-              >
-                {t(`${ns}.dismissGone`, { defaultValue: '忽略这些' })}
-              </Button>
-            ) : null}
           </div>
         ) : null}
 
@@ -381,7 +283,7 @@ export default function SourceModelsTable({
             <div className='src-empty'>
               {rows.length === 0
                 ? t(`${ns}.emptyAll`, {
-                    defaultValue: '暂无模型，点右上角「查上游」或手动添加',
+                    defaultValue: '暂无模型，点右上角「手动添加」',
                   })
                 : t(`${ns}.emptyFiltered`, {
                     defaultValue: '无匹配模型',
@@ -446,10 +348,8 @@ export default function SourceModelsTable({
                   {isOpen ? (
                     <div className='src-mgroup__grid'>
                       {group.rows.map((row) => {
-                        const calls = upstream?.requests_7d?.[row.name];
                         const price = catalog.price(row.name);
                         const ctx = catalog.context(row.name);
-                        const goneOn = row.served && row.status === 'gone';
                         const priceCtx = [
                           price !== '—'
                             ? price
@@ -461,7 +361,7 @@ export default function SourceModelsTable({
 
                         return (
                           <div
-                            className={`src-mcard${row.served ? ' is-served' : ''}${goneOn ? ' is-gone' : ''}`}
+                            className={`src-mcard${row.served ? ' is-served' : ''}`}
                             key={`${row.name}\u0000${row.upstreamId}`}
                             role='row'
                             tabIndex={disabled ? -1 : 0}
@@ -511,20 +411,6 @@ export default function SourceModelsTable({
                                 <span className='src-mcard__id'>
                                   {row.name}
                                 </span>
-                                {row.status === 'new' ? (
-                                  <span className='src-status is-new'>
-                                    {t(`${ns}.badgeNew`, {
-                                      defaultValue: '新增',
-                                    })}
-                                  </span>
-                                ) : null}
-                                {row.status === 'gone' ? (
-                                  <span className='src-status is-gone'>
-                                    {t(`${ns}.badgeGone`, {
-                                      defaultValue: '下架',
-                                    })}
-                                  </span>
-                                ) : null}
                               </span>
                               <span className='src-mcard__sub'>
                                 <span>{priceCtx}</span>
@@ -535,14 +421,6 @@ export default function SourceModelsTable({
                                 ) : null}
                               </span>
                             </span>
-                            {row.served && calls !== undefined ? (
-                              <span
-                                className='src-mono src-mcard__calls'
-                                role='cell'
-                              >
-                                {calls.toLocaleString()}
-                              </span>
-                            ) : null}
                           </div>
                         );
                       })}

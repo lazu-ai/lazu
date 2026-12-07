@@ -331,7 +331,6 @@ message; the cause is recorded against the request ID.
 | <a id="lz-7405"></a>`LZ-7405` | `email_test_recipient_missing` | 400 | `invalid_request_error` | Your account has no email address, so there is nowhere to send the test. Add an email address to your account first. |
 | <a id="lz-7406"></a>`LZ-7406` | `email_recipients_required` | 400 | `invalid_request_error` | No recipients were chosen, so nothing was sent. Choose users or send to everyone. |
 | <a id="lz-7407"></a>`LZ-7407` | `announcement_email_content_missing` | 400 | `invalid_request_error` | There is no announcement to send. Enter a title and content, or publish an announcement first. |
-| <a id="lz-7408"></a>`LZ-7408` | `translation_token_missing` | 400 | `invalid_request_error` | Translation needs an API key of your own, and you have none that works. Create or enable a key, then try again. |
 | <a id="lz-7409"></a>`LZ-7409` | `feedback_request_not_found` | 404 | `not_found_error` | No request with this ID was found for your account. Check the request ID. |
 | <a id="lz-7410"></a>`LZ-7410` | `database_unreachable` | 503 | `api_error` | The server cannot reach its database. Check the database service and try again. |
 | <a id="lz-7411"></a>`LZ-7411` | `email_domain_not_allowed` | 400 | `invalid_request_error` | This email domain is not accepted here. Use an address from an allowed domain. |
@@ -356,8 +355,6 @@ message; the cause is recorded against the request ID.
 | <a id="lz-7501"></a>`LZ-7501` | `model_name_taken` | 409 | `conflict_error` | A model named \{\{model\}\} already exists. Choose another name or edit the existing model. |
 | <a id="lz-7502"></a>`LZ-7502` | `vendor_name_taken` | 409 | `conflict_error` | A vendor named \{\{vendor\}\} already exists. Choose another name or edit the existing vendor. |
 | <a id="lz-7503"></a>`LZ-7503` | `prefill_group_name_taken` | 409 | `conflict_error` | A prefill group named \{\{name\}\} already exists. Choose another name. |
-| <a id="lz-7504"></a>`LZ-7504` | `model_sync_not_configured` | 503 | `api_error` | Model metadata sync is not set up on this server. Set the metadata endpoint URLs in the server environment and restart it. |
-| <a id="lz-7505"></a>`LZ-7505` | `model_sync_source_unavailable` | 502 | `api_error` | The \{\{source\}\} catalog could not be read, so nothing was synced. Try again later. |
 | <a id="lz-7510"></a>`LZ-7510` | `lane_not_found` | 404 | `not_found_error` | Lane \{\{lane\}\} does not exist. Refresh to see the current lanes. |
 | <a id="lz-7511"></a>`LZ-7511` | `lane_builtin_locked` | 409 | `conflict_error` | Lane \{\{lane\}\} is built in, so it cannot be stopped or deleted. |
 | <a id="lz-7512"></a>`LZ-7512` | `lane_ever_enabled` | 409 | `conflict_error` | Lane \{\{lane\}\} has carried traffic before, so it cannot be deleted. Stop it instead. |

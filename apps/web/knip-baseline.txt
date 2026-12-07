@@ -134,7 +134,6 @@ types src/hooks/health/useChannelHealthQuery.tsx ChannelHealthWindow
 types src/hooks/models/useModelInfoQuery.ts ModelInfoReviews
 types src/hooks/models/useModelOpsQuery.tsx ModelOpsSourceObservationDetail
 types src/hooks/models/useModelOpsQuery.tsx ModelOpsSourceRules
-types src/hooks/models/useModelOpsQuery.tsx SyncPreviewData
 types src/hooks/usage-logs/usageLogOwnerScope.ts UsageLogOwnerScope
 types src/hooks/usage-logs/usageLogUrlRange.ts UsageLogUrlRange
 types src/hooks/usage-logs/useAgentSessions.ts AgentSessionList

@@ -4,7 +4,6 @@ import (
 	"math"
 	"time"
 
-	"github.com/lazu-ai/lazu/internal/common"
 	"gorm.io/gorm/clause"
 )
 
@@ -41,29 +40,6 @@ func EnsureModelMetadataForNames(names []string) error {
 		records = append(records, ModelMetadata{ModelName: name, FirstSeenAt: now})
 	}
 	return CoreDB().Clauses(clause.OnConflict{DoNothing: true}).Create(&records).Error
-}
-
-// EnsureModelMetadataWithReleasedAt creates or updates metadata for a model,
-// setting both FirstSeenAt and ReleasedAt. Used when admin manually adds a model.
-func EnsureModelMetadataWithReleasedAt(modelName string, releasedAt time.Time) {
-	if modelName == "" {
-		return
-	}
-	record := ModelMetadata{
-		ModelName:   modelName,
-		FirstSeenAt: releasedAt,
-		ReleasedAt:  &releasedAt,
-	}
-	result := CoreDB().Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "model_name"}},
-		DoUpdates: clause.Assignments(map[string]interface{}{
-			"released_at": releasedAt,
-			"updated_at":  releasedAt,
-		}),
-	}).Create(&record)
-	if result.Error != nil {
-		common.SysLog("failed to ensure model metadata for " + modelName + ": " + result.Error.Error())
-	}
 }
 
 // IncrementModelRequests records lifetime usage in the telemetry store.

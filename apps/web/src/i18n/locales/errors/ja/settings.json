@@ -6,7 +6,6 @@
   "email_test_recipient_missing": "アカウントにメールアドレスがないため、テストメールの送信先がありません。先にメールアドレスを登録してください。",
   "email_recipients_required": "宛先が選択されていないため、送信されませんでした。ユーザーを選ぶか、全員に送信を選んでください。",
   "announcement_email_content_missing": "送信できるお知らせがありません。タイトルと本文を入力するか、先にお知らせを公開してください。",
-  "translation_token_missing": "翻訳にはご自身の API Key が必要ですが、使える Key がありません。Key を作成または有効にしてから、もう一度お試しください。",
   "feedback_request_not_found": "このリクエスト ID はお使いのアカウントに見つかりません。リクエスト ID を確認してください。",
   "database_unreachable": "サーバーがデータベースに接続できません。データベースの状態を確認してから、もう一度お試しください。",
   "email_domain_not_allowed": "このメールドメインは利用できません。許可されたドメインのアドレスを使ってください。",

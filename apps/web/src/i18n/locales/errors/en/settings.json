@@ -6,7 +6,6 @@
   "email_test_recipient_missing": "Your account has no email address, so there is nowhere to send the test. Add an email address to your account first.",
   "email_recipients_required": "No recipients were chosen, so nothing was sent. Choose users or send to everyone.",
   "announcement_email_content_missing": "There is no announcement to send. Enter a title and content, or publish an announcement first.",
-  "translation_token_missing": "Translation needs an API key of your own, and you have none that works. Create or enable a key, then try again.",
   "feedback_request_not_found": "No request with this ID was found for your account. Check the request ID.",
   "database_unreachable": "The server cannot reach its database. Check the database service and try again.",
   "email_domain_not_allowed": "This email domain is not accepted here. Use an address from an allowed domain.",

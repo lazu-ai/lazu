@@ -315,7 +315,6 @@ X-Lazu-Request-Id: req_lazu_01KSBV4MC6THZ9TCZEM38KPYRX
 | <a id="lz-7405"></a>`LZ-7405` | `email_test_recipient_missing` | 400 | `invalid_request_error` | 你的帳號還沒有電子郵件，測試郵件無處可寄。請先為帳號綁定電子郵件。 |
 | <a id="lz-7406"></a>`LZ-7406` | `email_recipients_required` | 400 | `invalid_request_error` | 還沒有選擇收件人，郵件沒有寄出。請選擇使用者，或選擇寄給全部使用者。 |
 | <a id="lz-7407"></a>`LZ-7407` | `announcement_email_content_missing` | 400 | `invalid_request_error` | 沒有可以寄送的公告。請填寫標題和內容，或先發布一則公告。 |
-| <a id="lz-7408"></a>`LZ-7408` | `translation_token_missing` | 400 | `invalid_request_error` | 翻譯需要用你自己的 API Key 呼叫模型，但你名下沒有可用的 Key。請新增或啟用一把 Key 後再試。 |
 | <a id="lz-7409"></a>`LZ-7409` | `feedback_request_not_found` | 404 | `not_found_error` | 你的帳號下沒有這個請求編號。請檢查請求編號。 |
 | <a id="lz-7410"></a>`LZ-7410` | `database_unreachable` | 503 | `api_error` | 伺服器連不上資料庫。請檢查資料庫服務後再試。 |
 | <a id="lz-7411"></a>`LZ-7411` | `email_domain_not_allowed` | 400 | `invalid_request_error` | 這個電子郵件網域不在允許範圍內。請改用允許網域下的電子郵件。 |
@@ -340,8 +339,6 @@ X-Lazu-Request-Id: req_lazu_01KSBV4MC6THZ9TCZEM38KPYRX
 | <a id="lz-7501"></a>`LZ-7501` | `model_name_taken` | 409 | `conflict_error` | 已有名為 \{\{model\}\} 的模型。請換一個名稱，或直接編輯既有模型。 |
 | <a id="lz-7502"></a>`LZ-7502` | `vendor_name_taken` | 409 | `conflict_error` | 已有名為 \{\{vendor\}\} 的供應商。請換一個名稱，或直接編輯既有供應商。 |
 | <a id="lz-7503"></a>`LZ-7503` | `prefill_group_name_taken` | 409 | `conflict_error` | 已有名為 \{\{name\}\} 的預填組。請換一個名稱。 |
-| <a id="lz-7504"></a>`LZ-7504` | `model_sync_not_configured` | 503 | `api_error` | 這台伺服器沒有設定模型中繼資料同步。請在伺服器環境變數中設定中繼資料位址後重新啟動。 |
-| <a id="lz-7505"></a>`LZ-7505` | `model_sync_source_unavailable` | 502 | `api_error` | 無法讀取 \{\{source\}\} 模型目錄，這次沒有同步任何內容。請稍後再試。 |
 | <a id="lz-7510"></a>`LZ-7510` | `lane_not_found` | 404 | `not_found_error` | 檔位 \{\{lane\}\} 不存在。請重新整理查看目前的檔位。 |
 | <a id="lz-7511"></a>`LZ-7511` | `lane_builtin_locked` | 409 | `conflict_error` | 檔位 \{\{lane\}\} 是內建檔位，不能停用或刪除。 |
 | <a id="lz-7512"></a>`LZ-7512` | `lane_ever_enabled` | 409 | `conflict_error` | 檔位 \{\{lane\}\} 曾經承載過流量，不能刪除。請改為停用。 |
