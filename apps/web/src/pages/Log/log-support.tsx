@@ -1606,7 +1606,8 @@ export function UsageLogFilters({
   viewSwitcher,
   scope,
   scopeChip,
-  scopeNarrowed = false,
+  viewNarrowed = 0,
+  onResetView,
 }: {
   /* The page head, where 筛选 sits beside the range; inline without one. */
   headSlot?: HTMLElement | null;
@@ -1616,8 +1617,11 @@ export function UsageLogFilters({
   scope?: ReactNode;
   /* A removable chip naming the current scope when it is not the default. */
   scopeChip?: ReactNode;
-  /* 仅我自己 is on: it counts on the 筛选 button like any condition. */
-  scopeNarrowed?: boolean;
+  /* How many of those chips are on (仅我自己, 用户消费): they count on the
+     筛选 button like any condition. */
+  viewNarrowed?: number;
+  /* Puts 范围 and 视图 back to 平台全局 and 请求记录 for 清除全部. */
+  onResetView?: () => void;
 }) {
   const { t } = logs;
   /* On phones the lane switch and every condition move into one bottom
@@ -1667,31 +1671,23 @@ export function UsageLogFilters({
     logs.submitFilters({ ...logs.filters, ...patch });
   };
 
-  /* 清除全部 and 全部重置 take the conditions away; the time range and the
-     lane stay as they are. */
-  const conditionDefaults = {
-    channel: '',
-    logType: '0',
-    model_name: '',
-    token_name: '',
-  };
-  const clearConditions = () => {
+  /* 清除全部 (chip row and popover) and the phone sheet's 全部重置 take away
+     everything 筛选 counts: the conditions, the lane, 仅我自己 and 用户消费.
+     They apply at once; only the time range stays. */
+  const clearAll = () => {
     const next = {
       ...logs.filters,
-      ...conditionDefaults,
+      channel: '',
+      group: '',
+      logType: '0',
+      model_name: '',
+      token_name: '',
       user_id: '',
       username: '',
     };
     form.reset(next);
     logs.submitFilters(next);
-  };
-  const resetPopover = () => {
-    for (const [key, value] of Object.entries(conditionDefaults)) {
-      form.setValue(key as keyof typeof conditionDefaults, value);
-    }
-    form.setValue('username', '');
-    form.setValue('user_id', '');
-    if (narrow) void submit();
+    onResetView?.();
   };
 
   /* The page has no search box: model, member and Key are conditions behind
@@ -1793,7 +1789,7 @@ export function UsageLogFilters({
       clear: () => applyFilters({ user_id: '', username: '' }),
     });
   }
-  const moreCount = chips.length + (scopeNarrowed ? 1 : 0);
+  const moreCount = chips.length + viewNarrowed;
   const popoverDirty = () =>
     (
       ['logType', 'model_name', 'token_name', 'channel', 'username'] as const
@@ -1867,9 +1863,6 @@ export function UsageLogFilters({
           ))}
         </Select>
       )}
-      <span className='logv2-filter-pop__hint'>
-        {t('page.console.log.filter.keysInRange')}
-      </span>
     </div>
   );
 
@@ -2044,12 +2037,7 @@ export function UsageLogFilters({
         {keyField}
         {channelField}
         <div className='logv2-filter-pop__foot'>
-          <Button
-            type='button'
-            size='sm'
-            variant='ghost'
-            onClick={resetPopover}
-          >
+          <Button type='button' size='sm' variant='ghost' onClick={clearAll}>
             {t('page.console.log.filter.clearAll', {
               defaultValue: '清除全部',
             })}
@@ -2095,11 +2083,11 @@ export function UsageLogFilters({
               </button>
             </span>
           ))}
-          {chips.length ? (
+          {moreCount > 0 ? (
             <button
               type='button'
               className='logv2-filter-clear'
-              onClick={clearConditions}
+              onClick={clearAll}
             >
               {t('page.console.log.filter.clearAll', {
                 defaultValue: '清除全部',
@@ -2136,14 +2124,7 @@ export function UsageLogFilters({
           closeLabel={t('common.close')}
           footer={
             <>
-              <Button
-                type='button'
-                variant='ghost'
-                onClick={() => {
-                  resetPopover();
-                  pickLane('');
-                }}
-              >
+              <Button type='button' variant='ghost' onClick={clearAll}>
                 {t('page.console.log.filter.resetAll')}
               </Button>
               <Button

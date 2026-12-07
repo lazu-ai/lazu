@@ -3052,7 +3052,6 @@
     "page.console.usage.status.failed": "Failed",
     "page.console.log.filter.resetAll": "Reset all",
     "page.console.log.filter.allKeys": "All keys",
-    "page.console.log.filter.keysInRange": "Only keys with requests in this range",
     "page.console.log.filter.chipLane": "Lane: {{value}}",
     "page.console.log.filter.showCount": "Show {{count}}",
     "page.console.dashboard.timePicker.preset.today": "Today",

@@ -1030,16 +1030,23 @@
 
 .logv2-filter-pop {
   display: grid;
-  gap: 14px;
+  gap: 14px 10px;
+  grid-template-columns: max-content minmax(0, 1fr);
   padding: 16px;
   width: 380px;
 }
 
-/* In the popover each condition is one row: its name, then the control. */
+.logv2-filter-pop > * {
+  grid-column: 1 / -1;
+}
+
+/* In the popover each condition is one row: its name, then the control.
+   The rows share the popover's columns, so the name column is as wide as
+   the longest name in the current language. */
 .logv2-filter-pop > .logv2-filter-pop__field {
   align-items: center;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: 10px;
+  column-gap: 10px;
+  grid-template-columns: subgrid;
 }
 
 .logv2-filter-pop > .logv2-filter-pop__field > .logv2-seg {
@@ -1074,11 +1081,6 @@
   align-items: center;
   display: flex;
   justify-content: space-between;
-}
-
-.logv2-filter-pop__hint {
-  color: var(--lazu-text-faint);
-  font-size: 12px;
 }
 
 /* The phone filter sheet (UsageLogFilters, SessionsView): one section per

@@ -522,3 +522,56 @@ test('an operator opens on the platform log until the address asks for self', as
   await expect.poll(() => requestedLogPaths).toContain('/api/log/');
   await app.expectNoUnexpectedErrors();
 });
+
+test('清除全部 takes away everything 筛选 counts, scope and view included', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page);
+  await expectRouteReady(page, '/console/usage?tab=logs');
+  const count = page.locator('.logv2-filter-count');
+  const chips = page.locator('.logv2-filter-chip');
+
+  await page.getByRole('button', { name: /^筛选/ }).click();
+  await page.locator('#log-model-name').fill('claude');
+  await page
+    .getByRole('group', { name: '线路' })
+    .getByRole('button', { name: '稳定', exact: true })
+    .click();
+  await page.getByRole('button', { name: '用户消费', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(chips).toHaveCount(3);
+  await expect(count).toHaveText('3');
+
+  await page
+    .locator('.logv2-filter-chips')
+    .getByRole('button', { name: '清除全部', exact: true })
+    .click();
+  await expect(chips).toHaveCount(0);
+  await expect(count).toHaveCount(0);
+  await expect(page).not.toHaveURL(/view=users/);
+
+  // 仅我自己 counts too, and the popover's 清除全部 applies at once.
+  await page.goto('/console/usage?tab=logs&scope=self');
+  await expect(count).toHaveText('1');
+  await page.getByRole('button', { name: /^筛选/ }).click();
+  const pop = page.locator('.logv2-filter-pop');
+  // Every row's control starts on the same line, the Key picker included.
+  const left = async (control) => (await control.boundingBox())!.x;
+  const keyRow = pop
+    .locator('.logv2-filter-pop__field')
+    .filter({ has: page.locator('> span', { hasText: /^Key$/ }) });
+  const keyPicker = keyRow.locator('.lazu-select-trigger');
+  // The picker sits beside its name, not under it.
+  expect((await keyPicker.boundingBox())!.y).toBeLessThan(
+    (await keyRow.locator('> span').boundingBox())!.y + 8,
+  );
+  await expect(pop).not.toContainText('只列出');
+  expect(await left(keyPicker)).toBeCloseTo(
+    await left(pop.locator('#log-model-name')),
+    0,
+  );
+  await pop.getByRole('button', { name: '清除全部', exact: true }).click();
+  await expect(page).not.toHaveURL(/scope=self/);
+  await expect(count).toHaveCount(0);
+  await app.expectNoUnexpectedErrors();
+});
