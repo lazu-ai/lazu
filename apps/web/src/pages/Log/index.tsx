@@ -1,4 +1,11 @@
-import { Copy, RefreshCw, Settings, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  RefreshCw,
+  Settings,
+  X,
+} from 'lucide-react';
 import React, {
   useCallback,
   useContext,
@@ -51,8 +58,7 @@ import {
 } from '../../components/ui/table-tools';
 import { useConsoleScope } from '../../context/ConsoleScope';
 import { rejectionLabelKey } from '../../features/projects/rejections';
-import { formatMoney } from '../../helpers/money';
-import { asMicroUSD } from '../../helpers/money';
+import { asMicroUSD, formatMoney } from '../../helpers/money';
 import { showError } from '../../helpers/utils';
 import { useIsMobile } from '../../hooks/common/useIsMobile';
 import {
@@ -162,11 +168,6 @@ const Token = () => {
   const logs = useUsageLogsQuery();
   const { t } = logs;
   const { range, setPreset } = useUsageRange();
-  /* The stat answers spend for the whole range; the rows below a
-     失败 or other non-consume filter cost nothing. */
-  const listSpend = ['', '0', '2'].includes(logs.filters.logType || '')
-    ? Number(logs.stat.amount_microusd || 0)
-    : 0;
   const { availableScopes, setActiveScope } = useConsoleScope();
   const headSlot = useContext(UsageHeadSlotContext);
   const platformScope = availableScopes.find(
@@ -176,10 +177,13 @@ const Token = () => {
     (scope) => scope.plane === 'customer',
   );
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectLogScope = (scopeId: string) => {
-    setActiveScope(scopeId);
+  /* 平台全局 is the operator's default; 仅我自己 lives in the address only,
+     so it never sticks to the next visit. */
+  const selectLogScope = (plane: 'platform' | 'self') => {
+    if (plane === 'platform' && platformScope) setActiveScope(platformScope.id);
     const next = new URLSearchParams(searchParams);
-    next.delete('scope');
+    if (plane === 'self') next.set('scope', 'self');
+    else next.delete('scope');
     if (next.has('project_id')) {
       for (const key of [
         'project_id',
@@ -548,7 +552,7 @@ const Token = () => {
           aria-pressed={logs.isAdminUser}
           className='logv2-seg__button'
           data-active={logs.isAdminUser ? 'true' : undefined}
-          onClick={() => selectLogScope(platformScope.id)}
+          onClick={() => selectLogScope('platform')}
         >
           {t('page.console.log.scope.platform', {
             defaultValue: '平台全局',
@@ -560,7 +564,7 @@ const Token = () => {
           aria-pressed={!logs.isAdminUser}
           className='logv2-seg__button'
           data-active={!logs.isAdminUser ? 'true' : undefined}
-          onClick={() => selectLogScope(customerScope.id)}
+          onClick={() => selectLogScope('self')}
         >
           {t('page.console.log.scope.self', {
             defaultValue: '仅我自己',
@@ -580,12 +584,28 @@ const Token = () => {
           aria-label={t('page.console.log.scope.platform', {
             defaultValue: '平台全局',
           })}
-          onClick={() => selectLogScope(platformScope.id)}
+          onClick={() => selectLogScope('platform')}
         >
           <X aria-hidden='true' size={12} />
         </button>
       </span>
     ) : null;
+  /* 用户消费 is chosen inside 筛选 too, so a chip says it is on. */
+  const viewChip = showingUsers ? (
+    <span className='logv2-filter-chip'>
+      {t('page.console.log.filter.chipView', {
+        defaultValue: '视图：{{value}}',
+        value: t('page.console.log.view.users'),
+      })}
+      <button
+        type='button'
+        aria-label={t('page.console.log.view.detail')}
+        onClick={() => setUsersView(false)}
+      >
+        <X aria-hidden='true' size={12} />
+      </button>
+    </span>
+  ) : null;
 
   /* The head carries 刷新 beside 筛选 and the range; 列 and 导出 sit in the
      table's own gear menu. */
@@ -610,6 +630,41 @@ const Token = () => {
         headSlot,
       )
     : null;
+  /* 页底: the count, then what the range cost. The stat answers spend for
+     the whole range; under a 失败 or other non-consume filter the rows cost
+     nothing, so the spend is left out. */
+  const rangeSpend =
+    !logs.statLoading && ['', '0', '2'].includes(logs.filters.logType || '')
+      ? Number(logs.stat.amount_microusd || 0)
+      : null;
+  const rangeName = t(`page.console.overview.recent.${range.preset}`);
+  const footSummary = logs.isLoading ? (
+    <PendingValue chars={18} />
+  ) : (
+    [
+      t(
+        logs.totalAtLeast
+          ? 'page.console.log.footer.summaryAtLeast'
+          : 'page.console.log.footer.summary',
+        {
+          defaultValue: '共 {{total}} 条',
+          total: Number(logs.total).toLocaleString('en-US'),
+        },
+      ),
+      rangeSpend === null
+        ? ''
+        : t('page.console.log.footer.rangeSpend', {
+            cost: formatMoney(asMicroUSD(rangeSpend), 2),
+            defaultValue: '{{range}} {{cost}}',
+            range: rangeName,
+          }),
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  );
+  const hasNextLogPage = logs.totalAtLeast
+    ? logs.usageLogs.length >= logs.pageSize
+    : logs.page * logs.pageSize < logs.total;
   const gearMenu = (
     <ColumnVisibilityMenu
       extra={
@@ -704,7 +759,15 @@ const Token = () => {
                 headSlot={headSlot}
                 logs={logs}
                 scope={scopeSwitch}
-                scopeChip={scopeChip}
+                scopeNarrowed={Boolean(scopeChip)}
+                scopeChip={
+                  scopeChip || viewChip ? (
+                    <>
+                      {scopeChip}
+                      {viewChip}
+                    </>
+                  ) : null
+                }
                 viewSwitcher={
                   logs.isAdminUser && viewMode === 'requests' ? (
                     <span className='logv2-seg'>
@@ -786,15 +849,14 @@ const Token = () => {
                 />
                 {/* While the page is in flight the table holds a page's
                     worth of height, so the pager under it holds still. Once
-                    the answer is here the table is as tall as the answer:
-                    a page with three rows is three rows, not ten. */}
+                    the answer is here the table is as tall as its rows. */}
                 <div
                   className='logv2-scroll'
                   style={
                     {
                       '--logv2-page-rows': logs.isLoading
                         ? Math.min(logs.pageSize || 10, 10)
-                        : Math.max(logs.usageLogs.length, 2),
+                        : 0,
                     } as React.CSSProperties
                   }
                 >
@@ -930,22 +992,7 @@ const Token = () => {
                 </div>
                 {logs.total > logs.pageSize || logs.page > 1 ? (
                   <div className='logv2-foot'>
-                    <span>
-                      {logs.isLoading ? (
-                        <PendingValue chars={18} />
-                      ) : (
-                        t(
-                          logs.totalAtLeast
-                            ? 'page.console.log.footer.summaryAtLeast'
-                            : 'page.console.log.footer.summary',
-                          {
-                            cost: formatMoney(asMicroUSD(listSpend), 6),
-                            defaultValue: '共 {{total}} 条 · 消费 {{cost}}',
-                            total: compactNumber(logs.total),
-                          },
-                        )
-                      )}
-                    </span>
+                    <span className='logv2-foot__summary'>{footSummary}</span>
                     <Pagination
                       currentPage={logs.page}
                       pageSize={logs.pageSize}
@@ -954,6 +1001,7 @@ const Token = () => {
                       hasNextPage={logs.usageLogs.length >= logs.pageSize}
                       showTotal={false}
                       showSizeChanger
+                      sizeChangerLast
                       pageSizeOpts={DEFAULT_PAGE_SIZE_OPTIONS}
                       onPageChange={logs.setPage}
                       onPageSizeChange={logs.setPageSize}
@@ -1047,33 +1095,40 @@ const Token = () => {
                     )}
                   />
                 ) : null}
-                <div className='logv2-foot logv2-mobile-foot'>
-                  <span>
-                    {logs.isLoading ? (
-                      <PendingValue chars={18} />
-                    ) : (
-                      t(
-                        logs.totalAtLeast
-                          ? 'page.console.log.footer.summaryAtLeast'
-                          : 'page.console.log.footer.summary',
-                        {
-                          cost: formatMoney(asMicroUSD(listSpend), 6),
-                          defaultValue: '共 {{total}} 条 · 消费 {{cost}}',
-                          total: compactNumber(logs.total),
-                        },
-                      )
-                    )}
-                  </span>
-                  <Pagination
-                    currentPage={logs.page}
-                    pageSize={logs.pageSize}
-                    total={logs.total}
-                    totalAtLeast={logs.totalAtLeast}
-                    hasNextPage={logs.usageLogs.length >= logs.pageSize}
-                    showTotal={false}
-                    onPageChange={logs.setPage}
-                  />
-                </div>
+                {logs.total > logs.pageSize || logs.page > 1 ? (
+                  <div className='logv2-foot logv2-mobile-foot'>
+                    <span className='logv2-foot__summary'>{footSummary}</span>
+                    {/* A phone has room for one page at a time: step back or
+                        on, with the page you are on between. */}
+                    <nav
+                      className='logv2-mpager'
+                      aria-label={t('legacy.i18n.pagination.88b6b4f79a')}
+                    >
+                      <button
+                        type='button'
+                        disabled={logs.page <= 1}
+                        onClick={() => logs.setPage(logs.page - 1)}
+                        aria-label={t('legacy.i18n.previous_page.b41561d807')}
+                      >
+                        <ChevronLeft aria-hidden='true' size={16} />
+                      </button>
+                      <span>
+                        {t('page.console.log.footer.page', {
+                          defaultValue: '第 {{page}} 页',
+                          page: logs.page,
+                        })}
+                      </span>
+                      <button
+                        type='button'
+                        disabled={!hasNextLogPage}
+                        onClick={() => logs.setPage(logs.page + 1)}
+                        aria-label={t('legacy.i18n.next_page.67a246a344')}
+                      >
+                        <ChevronRight aria-hidden='true' size={16} />
+                      </button>
+                    </nav>
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

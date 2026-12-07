@@ -46,7 +46,7 @@ for (const savedScope of [null, 'workspace:removed', 'workspace:default']) {
   });
 }
 
-test('root returns to platform home without overwriting personal log selection', async ({
+test('root opens the log platform-wide and 仅我自己 does not stick', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, { consoleScope: null });
@@ -56,21 +56,22 @@ test('root returns to platform home without overwriting personal log selection',
   ).toBeVisible();
 
   await page.locator('.sidebar-v2__item[href="/console/usage"]').click();
+  await expect(page.getByText('范围：仅我自己')).toHaveCount(0);
   // The operator's scope switch lives in the 筛选 popover; a chip above the
   // table names it while it is set to 仅我自己.
   await page.getByRole('button', { name: /^筛选/ }).click();
   await page.getByRole('button', { name: '仅我自己', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/scope=self/);
   await expect(page.getByText('范围：仅我自己')).toBeVisible();
   await page.locator('.sidebar-v2__item[href="/console"]').click();
   await expect(
     page.getByRole('heading', { name: '平台总览', exact: true }),
   ).toBeVisible();
   await page.reload();
-  await expect(
-    page.getByRole('heading', { name: '平台总览', exact: true }),
-  ).toBeVisible();
   await page.locator('.sidebar-v2__item[href="/console/usage"]').click();
-  await expect(page.getByText('范围：仅我自己')).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: '用户' })).toBeVisible();
+  await expect(page.getByText('范围：仅我自己')).toHaveCount(0);
   await app.expectNoUnexpectedErrors();
 });
 

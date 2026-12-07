@@ -621,7 +621,12 @@ export function renderLogCell(
         className={count > 0 ? undefined : 'logv2-faint'}
         title={Array.isArray(useChannel) ? useChannel.join(' → ') : undefined}
       >
-        {count}
+        {count > 0
+          ? t('page.console.log.retryTimes', {
+              count,
+              defaultValue: '{{count}} 次',
+            })
+          : EMPTY_CELL}
       </span>
     );
   }
@@ -652,14 +657,17 @@ export function renderLogCell(
   if (columnId === LOG_COLUMN_KEYS.USERNAME) {
     if (!isAdminUser || !record.username) return EMPTY_CELL;
     return (
-      <UserIdentity
-        name={String(record.username)}
-        uid={record.user_id}
-        onSelect={(event) => {
+      <button
+        type='button'
+        className='logv2-link logv2-user'
+        title={`#${record.user_id}`}
+        onClick={(event: MouseEvent<HTMLButtonElement>) => {
           event.stopPropagation();
           showUserInfo(record.user_id);
         }}
-      />
+      >
+        {String(record.username)}
+      </button>
     );
   }
   return EMPTY_CELL;
@@ -1598,6 +1606,7 @@ export function UsageLogFilters({
   viewSwitcher,
   scope,
   scopeChip,
+  scopeNarrowed = false,
 }: {
   /* The page head, where 筛选 sits beside the range; inline without one. */
   headSlot?: HTMLElement | null;
@@ -1607,6 +1616,8 @@ export function UsageLogFilters({
   scope?: ReactNode;
   /* A removable chip naming the current scope when it is not the default. */
   scopeChip?: ReactNode;
+  /* 仅我自己 is on: it counts on the 筛选 button like any condition. */
+  scopeNarrowed?: boolean;
 }) {
   const { t } = logs;
   /* On phones the lane switch and every condition move into one bottom
@@ -1782,7 +1793,7 @@ export function UsageLogFilters({
       clear: () => applyFilters({ user_id: '', username: '' }),
     });
   }
-  const moreCount = chips.length;
+  const moreCount = chips.length + (scopeNarrowed ? 1 : 0);
   const popoverDirty = () =>
     (
       ['logType', 'model_name', 'token_name', 'channel', 'username'] as const
@@ -1951,6 +1962,19 @@ export function UsageLogFilters({
     </div>
   ) : null;
 
+  /* 请求记录 / 用户消费 sits under 范围: both say what the table is about
+     before any condition narrows it. */
+  const viewField = viewSwitcher ? (
+    <div className='logv2-filter-pop__field'>
+      <span className='logv2-filter-pop__label'>
+        {t('page.console.log.view.label', { defaultValue: '视图' })}
+      </span>
+      {viewSwitcher}
+    </div>
+  ) : null;
+  const viewRule =
+    scopeField || viewField ? <hr className='logv2-filter-pop__rule' /> : null;
+
   const laneSwitch = (
     <span
       className='logv2-seg'
@@ -2012,22 +2036,34 @@ export function UsageLogFilters({
       <PopoverTrigger>{moreButton}</PopoverTrigger>
       <PopoverContent align='end' className='logv2-filter-pop'>
         {scopeField}
+        {viewField}
+        {viewRule}
         {laneField}
         {logTypeField}
         {adminFields}
         {keyField}
         {channelField}
         <div className='logv2-filter-pop__foot'>
-          <span className='logv2-filter-pop__hint'>
-            {t('page.console.log.filter.applyOnClose')}
-          </span>
           <Button
             type='button'
             size='sm'
             variant='ghost'
             onClick={resetPopover}
           >
-            {t('page.console.log.filter.resetAll')}
+            {t('page.console.log.filter.clearAll', {
+              defaultValue: '清除全部',
+            })}
+          </Button>
+          <Button
+            type='button'
+            size='sm'
+            variant='primary'
+            onClick={() => {
+              setMoreOpen(false);
+              if (popoverDirty()) void submit();
+            }}
+          >
+            {t('page.console.log.filter.apply', { defaultValue: '应用' })}
           </Button>
         </div>
       </PopoverContent>
@@ -2041,11 +2077,6 @@ export function UsageLogFilters({
       onSubmit={submit}
     >
       {headSlot ? createPortal(filterControl, headSlot) : filterControl}
-      {viewSwitcher ? (
-        <div className='logv2-filters__row'>
-          <span className='logv2-filters__view'>{viewSwitcher}</span>
-        </div>
-      ) : null}
       {chips.length || scopeChip ? (
         <div className='logv2-filter-chips'>
           {scopeChip}
@@ -2095,6 +2126,7 @@ export function UsageLogFilters({
                 {laneSwitch}
               </section>
               {scopeField}
+              {viewField}
               {logTypeField}
               {adminFields}
               {keyField}

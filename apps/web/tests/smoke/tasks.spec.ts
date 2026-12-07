@@ -101,6 +101,7 @@ test('生成任务 lists each job with its result, status and cost, and opens it
   page,
 }) => {
   const app = await setupMockedApp(page, {
+    user: { id: 7, username: 'member', display_name: 'Member', role: 1 },
     payloadFor: (url) =>
       new URL(url).pathname === '/api/log/self/tasks'
         ? { data: tasks, message: '', success: true }
@@ -186,6 +187,7 @@ test('administrators see every account in the platform view, with the user', asy
 test('phones list jobs as cards and open one as a sheet', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const app = await setupMockedApp(page, {
+    user: { id: 7, username: 'member', display_name: 'Member', role: 1 },
     payloadFor: (url) =>
       new URL(url).pathname === '/api/log/self/tasks'
         ? { data: tasks, message: '', success: true }

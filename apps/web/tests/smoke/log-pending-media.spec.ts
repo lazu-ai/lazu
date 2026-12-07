@@ -27,6 +27,7 @@ test('a video job shows in the log as in progress from the moment it is accepted
 }) => {
   const logQueries = [];
   const app = await setupMockedApp(page, {
+    user: { id: 7, username: 'member', display_name: 'Member', role: 1 },
     payloadFor: (url) => {
       const { pathname } = new URL(url);
       if (pathname === '/api/log/self/') {
