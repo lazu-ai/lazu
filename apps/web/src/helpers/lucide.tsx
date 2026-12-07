@@ -1,20 +1,16 @@
 import {
-  LayoutDashboard,
   TerminalSquare,
   MessageSquare,
   Key,
-  BarChart3,
   Image as ImageIcon,
   CheckSquare,
   CreditCard,
   Receipt,
   Layers,
   Tag,
-  User,
   Users,
   Settings,
   CircleUser,
-  Package,
   Trophy,
   FileText,
   Activity,
@@ -23,6 +19,11 @@ import {
   Search,
   SlidersHorizontal,
   SquarePlay,
+  ChartLine,
+  LayoutGrid,
+  AlignLeft,
+  File,
+  Locate,
 } from 'lucide-react';
 import React from 'react';
 
@@ -41,8 +42,9 @@ export function getLucideIcon(
   };
 
   switch (key) {
+    /* The workspace and account rows follow the F1 boards. */
     case 'detail':
-      return <LayoutDashboard {...commonProps} color={iconColor} />;
+      return <ChartLine {...commonProps} color={iconColor} />;
     case 'playground':
       return <TerminalSquare {...commonProps} color={iconColor} />;
     case 'chat':
@@ -57,7 +59,9 @@ export function getLucideIcon(
       return <ImageIcon {...commonProps} color={iconColor} />;
     case 'log':
     case 'usage':
-      return <BarChart3 {...commonProps} color={iconColor} />;
+      return <AlignLeft {...commonProps} color={iconColor} />;
+    case 'docs':
+      return <File {...commonProps} color={iconColor} />;
     case 'model_ranking':
       return <Trophy {...commonProps} color={iconColor} />;
     case 'tasks':
@@ -76,9 +80,9 @@ export function getLucideIcon(
     case 'user':
       return <Building2 {...commonProps} color={iconColor} />;
     case 'personal':
-      return <User {...commonProps} color={iconColor} />;
+      return <Locate {...commonProps} color={iconColor} />;
     case 'model_market':
-      return <Package {...commonProps} color={iconColor} />;
+      return <LayoutGrid {...commonProps} color={iconColor} />;
     /* 模型运营 is the control layer over the same objects the workspace 模型 page
        displays — same family of icon, different weight. */
     case 'models':

@@ -11,21 +11,22 @@ Governs every `/console/*` surface, the console interaction contract, feedback s
 - **Topbar (`58px`, `--lazu-sidebar`), one bar across the window above the sidebar.**
   - **Left:** the account button — avatar initial, the name of where the reader stands (the project, or the account itself) and `⌄`; a dot on the avatar marks unread updates. Its menu: name and email, `切换项目` (only with ≥ 2 projects), `钱包` with the balance, `个人设置`, then `语言` (submenu), `主题`, `最新动态`, `帮助与支持`, then `退出`.
   - **Center:** borderless search field on `--lazu-surface-muted` with the `⌘K` / `Ctrl K` hint; it opens the palette (§1.1).
-  - **Right:** cross-surface links `首页 · 模型 · 文档 · 对比` (hidden below `1180px`), a hairline divider, the live balance and a secondary `充值` button. No other icons.
+  - **Right:** cross-surface links `首页 · 模型 · 文档 · 对比` (hidden below `1180px`), a hairline divider, the live balance (two decimals) and a secondary `充值` button. No other icons; service status appears only while something is wrong.
   - Signed-out public pages show the full Lazu logo at the top left instead of the account button.
 - **Sidebar (`208px ⇄ 56px`, `--lazu-sidebar`).** Single level, no nested `< 返回` menus. The `⇤ / ⇥` toggle sits in the first group's head and `⌘B` / `Ctrl B` folds it; the choice persists per browser. Folded items show a Tooltip on hover and focus. Bottom left carries the Lazu wordmark (the K2 icon when folded), linking to the console home; bottom right carries the sign-out icon. Active item uses `--lazu-surface-selected` + ink text, never a stripe.
 - **Navigation** (one list, `components/layout/useConsoleNav.ts`, shared by the sidebar, the phone menu and the palette):
-  - **工作台:** 总览 (`/console`), 模型 (`/console/models`), 模型状态 (`/console/health`), API Keys (`/console/token`), 用量与日志 (`/console/usage`), 文档 (outbound).
+  - **工作台:** 总览 (`/console`), 模型 (`/console/models`), 模型状态 (`/console/health`), API Keys (`/console/token`), 用量与日志 (`/console/usage`), 生成任务 (`/console/tasks`), 文档 (outbound).
+  - **Icons** (`helpers/lucide.tsx`): line chart, 2×2 grid, activity, key, three lines, play square, file; card and locate for 钱包 and 个人设置.
   - **Project group** (managers of a shared project; a solo owner sees 成员与预算 only): 成员与预算, 项目设置 (owner).
   - **账户:** 钱包 (a project member sees 我的预算), 个人设置.
   - **平台管理** (by role, never through a scope switch): 组织, 模型运营, 运营, 设置.
   - An API-key pass sees only 模型, 模型状态, 用量与日志 and 个人设置. Modules a deployment turns off disappear from all three places at once.
 - **Widths:** every console page fills the main area (right of the sidebar, below the top bar) with `28–32px` side padding and no `980px` / `1240px` cap; content caps at `1440px`, centred, only when the main area is wider than `1504px`. Single-column form pages (个人设置, payment and onboarding flows) keep a centred `980px` stage.
-- **Spatial rhythm** ([BRAND.md](BRAND.md) §2.3): display pages (总览, 钱包) keep `36px` top padding, `22–24px` section gaps and `20–28px` card padding, with at most six blocks (banner excluded), at most three rows per summary card and no wide multi-column tables on primary views (billing and receipt histories use compact lists), laid out as multi-column cards across the full width; workspace pages keep `32px` top padding, `18px` section gaps, rows of at least `44px`, at most seven default columns and a one-line toolbar.
+- **Spatial rhythm** ([BRAND.md](BRAND.md) §2.3): display pages (总览, 钱包) keep `36px` top padding, `22–24px` section gaps and `20–28px` card padding, with at most six blocks (banner excluded), at most three rows per summary card and no wide multi-column tables on primary views except the wallet's payment records, laid out as multi-column cards across the full width; workspace pages keep `32px` top padding, `18px` section gaps, rows of at least `44px`, at most seven default columns and a one-line toolbar.
 - **Type & icons:** Page titles `Geist 600` `22–26px` (`-0.025em`), kept on phone; money `Geist 600` + `tabular-nums`, scaling down rather than wrapping; `Geist Mono` only for IDs, endpoints, prices, code, formulas and chart axes; icons `1.5px` monochrome strokes.
 - **Help and updates:** `帮助与支持` is one centered dialog (a bottom sheet on phone): community, docs, model status, report a problem, contact support, then the build's changelog and version, source, GitHub star, issue link and upstream notice in quiet rows. A critical announcement opens `最新动态` once a day on its own.
 - **Sign-out:** both the menu item and the sidebar icon ask once in a compact confirmation dialog (`退出登录？`, `取消` + danger `退出`).
-- **Phone (`< 768px`):** one `56px` top bar — account button left; status light, search, balance and `☰` right. The account button opens the account sheet (who, project switch, wallet, settings, updates, help, language and theme segments, sign out); `☰` opens the full-height navigation sheet (search, the groups above as two-column `44px` tiles, the four site links, Lazu logo and sign out at the foot). No drawer, no bottom tab bar. See [BRAND.md](BRAND.md) §4.3.
+- **Phone (`< 768px`):** one `56px` top bar — account button left; search, the balance in a `26px` muted pill and `☰` right (the status button joins them only while something is wrong). The account button opens the account sheet (who, project switch, wallet, settings, updates, help, language and theme segments, sign out). `☰` turns into `✕` and the menu covers the page under the bar: the groups above as single-column `48px` rows with icons (the current one on `--lazu-surface-selected`), then `首页 · 模型 · 对比` and a red `退出登录` at the foot. Escape closes it and returns focus to `☰`. No drawer, no bottom tab bar. See [BRAND.md](BRAND.md) §4.3.
 
 ### 1.1 Global search (`⌘K`)
 
@@ -63,31 +64,29 @@ No full-text search over logs or docs. Signed out, the palette searches 页面, 
 ## 3. Overview (`/console`)
 
 1. **Release banner (optional):** the `144–156px` architectural photography banner from [BRAND.md](BRAND.md) §2.8, as wide as the content below, above the heading (real photography + dark scrim + 4-tier off-white type, never a flat solid-black text strip).
-2. **Head:** one-line `Geist 600` heading + caption on the left; timezone, filter and range (`24 小时 / 7 天 / 30 天 / 90 天 / 自定义`, compared with the previous equal range) on the right. Counts compact to `k / M / B` (`components/ui/metric-format.ts`). Peer views `总览 / 用量趋势 / 按模型` underneath.
-3. **Conditional notice (`NeedsLine`):** shown only when data crosses a threshold (runway < 7 days, a Key at its 402 cap, success rate < 99%) as a capsule notice; an account-wide stop (balance zero) uses Alert D. Never a standing "all healthy" banner.
-4. **KPI cards:** five independent, spacious white cards (`gap: 14px`, `min-height: 112px`, `18px` padding) — `总花费` · `请求数` · `Token 总量` · `缓存命中率` (`成功率` when errors occur) · `可用余额与续航` — each with label, `22–24px` tabular figure, period change or hint, and a whisper `1.4px` monochrome sparkline on the primary trend cells.
-5. **Two tall summary cards (`min-height: 218px`, `22–24px` padding):** **Top API Keys** (key name, `8M1` lane shell, monochrome spend bar, `已达上限` when capped, `管理 ›` → `/console/token`) and **主力模型** (top three models by spend with monochrome bars, `全部模型 ›` opens the `按模型` view; clicking a row filters the usage chart). Agent sessions live in 用量与日志, not on the overview.
-6. **Usage chart:** full-width smooth monochrome area curve (`1.5px` ink stroke + `8% → 0%` fade gradient, hairline horizontal guides); bar and stacked views per [BRAND.md](BRAND.md) §3.4.
-7. **Zero-request empty state:** the standard empty state with one-click Key creation and one copyable quick-connect command.
+2. **Head:** the heading on the left, only the range on the right (`24 小时 / 7 天 / 30 天 / 90 天 / 自定义`, compared with the previous equal range). Counts compact to `k / M / B` (`components/ui/metric-format.ts`).
+3. **Stop notice:** a spent balance shows one notice above the cards with `立即充值`; there is no standing "all healthy" banner.
+4. **KPI cards:** five cards — `总花费` · `请求数` · `Token` · `缓存命中率` · `成功率` — each with label, tabular figure, period change or hint and a dotted monochrome sparkline. Phones show two a row.
+5. **Charts:** four cards — spend, requests and failures (red only for real failures), token mix, cache hits. Phones keep the first.
+6. **主力模型 and Agent 会话:** the top models by spend with monochrome bars, and a summary card of Agent sessions linking to 用量与日志.
+7. **First run:** a new account sees one card split about `52 / 48`: on the dot grid, `发出你的第一条 API 请求` with three numbered steps (top up, create the first Key, call the address) and `+ 创建第一把 Key` / `前往充值` / `查看接入文档 ↗`; on the right a quick-start code card (`Claude Code / cURL / Python`, the Key placeholder in a pill, the default address in its footer).
 8. **Platform overview:** service quality (numeric cells, red below 99%), revenue / cost / gross margin, user growth and funnel (注册 → 首个请求 → 首次充值), worst-first model success list, and the top-up ledger.
 
 ---
 
-## 4. Usage & logs (`/console/usage`)
+## 4. Usage & logs (`/console/usage`), 生成任务 (`/console/tasks`)
 
-Three peer views; Agent sessions and async generation are never merged into one table.
+Two peer views under 用量与日志; generation tasks have their own page and sidebar entry (the old `?tab=tasks` and `?tab=files` links redirect there).
 
 1. **`API 调用` (`?tab=requests`):**
-   - One table card topped by a monochrome traffic histogram (`#E4E4E4` / `#2A2A2E` bars, ink peak, red bars only for real failures and 402), a summary strip (`实扣 · 请求 · RPM · 缓存命中`), search, a lane switch (`全部 / 稳定 / Agent`) and a status filter (`用户 / 通道 / 重试` for platform staff only).
-   - **Rows:** lane and status as neutral shells ([BRAND.md](BRAND.md) §3.3) — no `分组` column; `◆ 改走稳定` when a request was served on the stable lane instead of the one requested; failed rows are not painted. Merged columns `输入 → 输出` (`42.0K → 2.4K`) and `用时 · 首字` (`2.4s · 0.8s`). Amounts to 4 decimals (`$0.0418`; 6 below `$0.001`). Clicking a row expands its detail inline (the time cell carries `aria-expanded`; no `详情` column).
-   - **Inline ledger:** expands beneath the row on `--lazu-surface-inset` with an inner card, without repeating model, lane or time. Left (`220px`): 实扣 (`28–32px` mono) and the official-price comparison (`官方标价 ~~$x~~` / `已省 $y (z%)` in success text). Middle: monochrome time and cost-structure bars. Right (`380px`): `数量 × 单价 = 金额` per billed line (input, image, cache read/write 5m/1h, audio, output, per-call/tool, minimum charge, whole-order discount/surcharge, 实扣合计). Facts line in muted ink: 接口, 上游节点/IP, 推理强度, searchable `X-Request-Id` with copy. Failed requests lead with what happened, charge status and the upstream message. No raw-data toggle for anyone.
+   - Head: refresh and `筛选` beside the range, which defaults to 24 hours. No search box and no status switch: model, member, Key and log type are conditions behind `筛选`, shown as removable chips. Columns and export sit in the table's gear menu.
+   - A collapsible traffic strip (requests per hour or day; red only for real failures and 402) tops the table: time, model and lane, Key, cost, input, output, speed. A failure shows its status code after the lane and a retried request its retry count.
+   - **Rows:** lane and status as neutral shells ([BRAND.md](BRAND.md) §3.3); failed rows are not painted. Amounts to 4 decimals (`$0.0418`; 6 below `$0.001`). Clicking a row expands its detail inline (the time cell carries `aria-expanded`).
+   - **Open request:** six figures (TTFT, output speed, charge with the list-price saving, tokens with cache reads, retries, duration) and three fact columns: model, request (searchable `X-Request-Id` with copy), and the upstream timing or the media task. No retry timing, no raw-data toggle.
    - **Official-price comparison:** snapshotted at billing (`quote.official.total_microusd`); list prices apply to input and output only; skipped for long-context tiers, minimum charges, per-call models or missing list prices; hidden when the saving is below 1%; never repeated on list rows.
-2. **`Agent 会话` (`?tab=sessions` → `/console/usage/sessions/:id`):** KPI row (`活跃会话数` / `总轮次与子代理` / `缓存命中率` / `相对官方节省`); table with first-prompt title, model + mono tags (`main`, `subagent`, `compact`, `review`), retried/failed marks, turns with an activity sparkbar, cache ratio, cost and saving; a row opens the full-page thread view.
-3. **`视频与异步生成任务` (`?tab=tasks`):**
-   - Type filter `全部 / 视频 / 图像 / 参考图`.
-   - Four accounting cards matching settlement: `进行中任务` / `7 日已完成` / `当前预扣冻结 (Hold)` / `7 日实扣 / 失败已退 (Charge / Refund)`.
-   - An `expiring_soon` capsule notice (`48h`) when artifacts near expiry (`筛选即将过期 →`).
-   - Media-first rows: un-overlaid `16:9` thumbnails, prompt and specs (`minimax-h3 · 2K FlashVSR+ · 10s · 9 图 Ref2VA`), live progress, exact `Hold / 实扣 / 退差`, expiry countdown, download and retry.
+   - **Phone:** the histogram and summary cards, then one card per request that opens a full-screen sheet with a copy-Request-ID button; the range offers `24h / 7d / 30d`.
+2. **`Agent 会话` (`?tab=sessions` → `/console/usage/sessions/:id`):** a four-figure summary, agent / user / Key filters, rows with an activity track and a state dot; a row expands into the session's figures and activity, and phones show cards that open the session page. The session page has the same figures, a model table and call rows with status and cost.
+3. **`生成任务` (`/console/tasks`):** status (`全部 / 进行中 / 成功 / 失败`) and type (`全部类型 / 视频 / 图片 / 上传的文件`) switches with a search for Prompt or Task ID. Each row leads with a result frame (the image or video at its own ratio), then prompt, references, model and spec, state and cost (`Hold / 实扣 / 退差`). An open row shows the full prompt, references, actions (download, copy prompt, copy Task ID) and facts. The result and its references open in a dark viewer that steps through them. Phones show cards that open a full-screen sheet. An account that never generated anything gets a first-run card with its own Key in a cURL / Python sample.
 
 ---
 
@@ -110,7 +109,7 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 
 - **404 / 500 (`StatusPage`):** keeps the topbar and `⌘K`; full Lazu logo, mono status (`HTTP 404 · NOT FOUND`), `Geist 22/600` heading, one sentence, the suggested route (`lib/route-suggest.ts`, edit distance ≤ 2) plus `返回首页`, and three quick links (`/console`, `/console/token`, `/docs`). The 500 variant adds `role="alert"`, a mono trace ID and one automatic reload on stale chunks (`lib/stale-chunk.ts`). Never shown while loading.
 - **Loading:** a `15px` hairline spinner or a skeleton that matches the final layout (`AppLoading` for route switches, 300ms delay, still spins under `prefers-reduced-motion`).
-- **Empty (`EmptyState`):** `16px` dot grid + K2 mark + heading + one primary button. Four triggers: no Keys, no requests, an unused module (video, wallet), and a filter with zero matches (primary action becomes `清空全部筛选`). Empty tables hide their header row.
+- **Empty (`EmptyState`):** `16px` dot grid + K2 mark + heading + one primary button for a first run (no Keys, no requests, no tasks, no payments). A filter, search or range with nothing in it is a plain state in the table card instead: what was asked (`过去 24 小时没有符合条件的调用`, `没有匹配「…」的视频任务`), one line why, and `清空全部筛选` / `清空搜索与筛选` plus `切到过去 7 天`-style widening. Empty tables hide their header row.
 - **Error (`ErrorState`):** card with a soft crimson border (`rgb(200 30 30 / 28%)` / `34%` dark), heading, cause, retry and mono trace ID (`role="alert"`). Every 5xx or timeout renders this, never the empty state.
 - **Payment returns:** Stripe returns and payment links land on `/console/wallet?top_up_id=…`, pinning `topup-record.tsx` above the balance (confirming / credited / unpaid in one skeleton; `/payment/document` only redirects).
 
@@ -120,9 +119,11 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 
 ### 6.1 Wallet (`/console/wallet`)
 
-- Peer views `充值` and `账单`, read from the wallet ledger and top-up orders; opens on the user's last checkout amount.
-- **`充值`:** two cards side by side (stacked on phone): a `360px` balance card (large tabular figure, `余额偏低` below the threshold, low-balance mail switch) and an amount card (`3×2` presets + `自定义`, ink outline on the selected tile, a direct `前往支付 $20.00` button with no extra confirmation; a contact slot when no payment method is configured).
-- **`账单`:** balance + CSV export → 6-month `每月消耗` bars → month table (`入账 · 消耗 · 月末结余`, `本月` badge) → 6-month `充值记录` (rows expand in place; `历史记录` opens a `780px` dialog). A month shows `期初 · 入账 · 消耗 · 结余`, daily bars and a 10-row day table + `显示全部`. A day opens a `560px` dialog (per-model rows, log link, 前一天 / 后一天; a failed read shows `—`, never `0`). The URL keeps `?tab=bill&month=&day=&top_up_id=`.
+- One page, no tabs: the account wallet and a personal project's wallet share it; a shared project keeps its team wallet, and a member sees 我的预算.
+- **Top row:** a balance card (mono figure, how long it lasts at the 7-day average, and a 7-day spend line), an auto top-up summary (`已开启 / 已暂停 / 未开启 / 首次充值后可设置`, `设置 →` opens it in a dialog), and the top-up card: presets `$10 / $20 / $50 / $100 / $500` + `其他金额` as `46px` tiles (ink border on the selected one), the payment method, `充值后余额` and one `去支付 $20.00` button with no extra confirmation. Stripe is the only entry; its checkout offers the other methods. A deployment without payments shows a contact card instead.
+- **Spent balance:** a `余额已用完` band stops the page above the cards, the balance reads `已暂停扣费` and the top-up card becomes `立即充值`.
+- **付款记录:** the last 365 days as a table (time, method, paid, credited, status, Invoice, Receipt). An unpaid or expired order never shows a credit; a pending one offers `继续支付` and `取消订单`. `导出对账单` downloads one month's daily ledger as CSV. Phones show cards; the export moves into the page actions.
+- **Low-balance mail** is a switch in 个人设置 → 邮件, not on this page.
 
 ### 6.2 Model health (`/console/health`)
 
@@ -133,10 +134,10 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 
 ### 6.3 API Keys (`/console/token`)
 
-- **Address strip:** when extra API addresses are enabled (`全球加速 https://api.lazu.ai` / `国内直连 https://cn.lazu.ai`), a hairline strip below the page head copies each in one click; addresses not enabled are refused with `address_not_enabled` (`LZ-2307`).
+- **Address strip:** one hairline strip below the page head with the API address (`https://api.lazu.ai`) and a copy button.
 - **402 notice:** when a Key hits its monthly cap, a capsule notice sits above the filter bar (`<key> 已达到本月预算上限，后续请求返回 402 且不重试，其余密钥不受影响` + `调整上限 →`).
-- **List:** toolbar `14px` above the table card — status tabs with counts on the left (`启用中`, plus `已达上限` / `已停用` / `7 天内到期` when non-zero), search and sort on the right; the ink `创建密钥` button sits in the page head. Selecting rows swaps the toolbar for a selection bar (`停用 / 删除 / 取消`). The Key cell copies the full value on click (fetched on demand; falls back to inline reveal if the clipboard is denied); a revealed Key hides after 60s (30s in team views). Full secrets never appear in lists, caches or logs. Budget is a monochrome bar (red only at 100%); lane uses a neutral shell, model scope is mono text.
-- **Create & edit:** create is one compact dialog (`名称`, `额度` default `$50`, `有效期`, `线路` for OpenAI / Claude / Gemini resolved by `vendor_id`, and a collapsed `更多设置` with a two-pane `模型范围` and plain key/value `标签`). Creating a single Key opens the connect dialog right away. Edit opens an `880px` dialog.
+- **List:** a search box above the table card; the ink `创建密钥` button and a docs link sit in the page head. Plain cells: name, Key, scope, expiry, last used, and spent / limit with its period pill (a monochrome bar, red only at 100%). One `⋯` menu per row: connect, usage (a dialog), edit, regenerate, disable, delete. The Key cell copies the full value on click (fetched on demand; falls back to inline reveal if the clipboard is denied); a revealed Key hides after 60s (30s in team views). Full secrets never appear in lists, caches or logs. Phones show one card per Key. An account with no Keys gets a full-card first-Key state.
+- **Create & edit:** create is a `580px` dialog, edit a `780px` one: amount with `总额 / 每月 / 每日`, an effort cap as a segmented control, a lane per maker (resolved by `vendor_id`), a two-pane model scope picker (`全部 / 只允许 / 全部除了`) and one `更多设置` row. Creating a single Key opens the connect dialog right away. On a phone, edit is a full-screen sheet with a grouped card.
 - **Connect dialog (`880px`):** a left rail of 12 tools; `默认模型 / 轻量模型 / 线路` selectors from the live pricing catalog and endpoint markers (the light model defaults to the same vendor, free to override); custom-scheme import links only (a Key never travels in an `https://` URL); shell, installer and source snippets never embed the raw Key (prompted or read from `LAZU_API_KEY`; only local config files such as `settings.json` or `.env` include it). The footer saves `product` + `vendor_groups` via `PUT /api/token/?connect_only=true`.
 
 ---

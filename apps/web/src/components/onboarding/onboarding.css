@@ -4,7 +4,7 @@
 /* Overview first run (E01): steps left on the dot grid, quick start right. */
 .onb-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.075fr) minmax(0, 1fr);
   min-height: 484px;
   overflow: hidden;
   border: 1px solid var(--lazu-border-card);

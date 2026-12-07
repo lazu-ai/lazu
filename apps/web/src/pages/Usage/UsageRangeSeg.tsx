@@ -66,6 +66,7 @@ export function UsageRangeSeg({
       {(compact ? USAGE_RANGE_PRESETS.slice(0, 3) : USAGE_RANGE_PRESETS).map(
         (preset) => (
           <button
+            data-owns-chrome
             aria-pressed={range.preset === preset}
             className='logv2-seg__button'
             data-active={range.preset === preset ? 'true' : undefined}

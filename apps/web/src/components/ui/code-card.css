@@ -93,7 +93,7 @@
   font-style: normal;
 }
 .lz-code__secret {
-  padding: 1px 6px;
+  padding: 1px 4px;
   border-radius: var(--lazu-radius-badge);
   background: var(--lazu-surface-muted);
   color: var(--lazu-ink);

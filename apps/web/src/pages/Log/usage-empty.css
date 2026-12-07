@@ -99,6 +99,15 @@
   width: 100%;
 }
 
+.lazu-empty.usage-onb--plain .lazu-state-title {
+  font-size: 15px;
+}
+
+.lazu-empty.usage-onb--plain .lazu-state-description {
+  font-size: 13px;
+  max-width: 64ch;
+}
+
 .lazu-empty.usage-onb--plain .lazu-state-actions {
   display: flex;
   gap: 8px;

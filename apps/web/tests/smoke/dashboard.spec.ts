@@ -464,7 +464,7 @@ test('mobile navigation sheet closes on Escape and restores focus', async ({
   await trigger.click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
-  const sheet = page.getByRole('dialog', { name: '导航' });
+  const sheet = page.getByRole('navigation', { name: '导航' });
   await expect(sheet).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -536,12 +536,12 @@ test('mobile Models stays inside console and sheet navigation focuses the destin
 
   const trigger = page.locator('.mobile-console-menu-trigger');
   await trigger.click();
-  await page.locator('.shell-sheet__tile[href="/console/models"]').click();
+  await page.locator('.shell-nav__row[href="/console/models"]').click();
   await expect(page).toHaveURL(/\/console\/models$/);
   await expect(page.locator('.mobile-console-topbar')).toBeVisible();
 
   await trigger.click();
-  await page.locator('.shell-sheet__tile[href="/console/wallet"]').click();
+  await page.locator('.shell-nav__row[href="/console/wallet"]').click();
   await expect(page).toHaveURL(/\/console\/wallet$/);
   await expect(page.locator('.app-shell-content')).toBeFocused();
   await expect(trigger).not.toBeFocused();

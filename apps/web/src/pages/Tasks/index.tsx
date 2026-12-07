@@ -39,11 +39,15 @@ import { createSearchParams } from '../../components/ui/table-tools';
 import { API } from '../../helpers/api';
 import { useIsMobile } from '../../hooks/common/useIsMobile';
 import { getUsageProjectScope } from '../../hooks/usage-logs/usageProjectScope';
-import { useUsageRange } from '../../hooks/usage-logs/usageRange';
+import {
+  useUsageRange,
+  type UsageRangePreset,
+} from '../../hooks/usage-logs/usageRange';
 import { useUsageScope } from '../../hooks/usage-logs/useUsageScope';
 import { unwrap } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
 import { UserIdentity } from '../Log/log-support';
+import { FilteredEmpty } from '../Log/usage-empty';
 import '../Log/log-table.css';
 import './tasks.css';
 import type { TFunction } from 'i18next';
@@ -407,7 +411,7 @@ export default function TasksPage() {
   );
   /* A preset leaves the end open so tasks still running keep showing; a
      custom range closes it. */
-  const { range } = useUsageRange();
+  const { range, setPreset } = useUsageRange();
   const start = range.start;
   const end = range.preset === 'custom' ? range.end : undefined;
   useEffect(() => setPage(1), [start, end]);
@@ -558,9 +562,75 @@ export default function TasksPage() {
   const openTask =
     narrow && openId ? items.find((task) => task.id === openId) : undefined;
   const columns = admin ? 8 : 7;
-  const emptyText = query.isLoading
-    ? t('page.system.loading.title')
-    : t(`${TK}.empty`);
+  /* An empty list names what was asked and offers the way back: clear the
+     search and switches, or look further back (the E09 board). */
+  const narrowed = Boolean(q || status || kind);
+  const widerPreset = (
+    { '24h': '7d', '7d': '30d', '30d': '90d' } as Record<
+      string,
+      UsageRangePreset | undefined
+    >
+  )[range.preset];
+  const rangeName = (preset: string) =>
+    t(`page.console.log.session.range.${preset}`);
+  const what = kind === 'video' || kind === 'image' ? kind : 'any';
+  const clearAll = () => {
+    const next = new URLSearchParams(searchParams);
+    ['q', 'status', 'kind', 'task'].forEach((key) => next.delete(key));
+    setSearchParams(next, { replace: true });
+    setDraft('');
+    setPage(1);
+  };
+  const emptyState = query.isLoading ? (
+    <div className='tasks-empty'>{t('page.system.loading.title')}</div>
+  ) : (
+    <FilteredEmpty
+      actions={
+        narrowed || widerPreset ? (
+          <>
+            {narrowed ? (
+              <Button
+                onClick={clearAll}
+                size='sm'
+                type='button'
+                variant='secondary'
+              >
+                {t('page.console.log.session.list.clearAll')}
+              </Button>
+            ) : null}
+            {widerPreset ? (
+              <Button
+                onClick={() => setPreset(widerPreset)}
+                size='sm'
+                type='button'
+                variant='ghost'
+              >
+                {t('page.console.usage.empty.widen', {
+                  range: rangeName(widerPreset),
+                })}
+              </Button>
+            ) : null}
+          </>
+        ) : null
+      }
+      description={
+        q && range.preset !== 'custom'
+          ? t(`${TK}.noMatch.queryWhy.${what}`, {
+              range: rangeName(range.preset),
+            })
+          : undefined
+      }
+      title={
+        q
+          ? t(`${TK}.noMatch.query.${what}`, { q })
+          : !narrowed
+            ? t(`${TK}.empty`)
+            : range.preset === 'custom'
+              ? t(`${TK}.noMatch.custom`)
+              : t(`${TK}.noMatch.range`, { range: rangeName(range.preset) })
+      }
+    />
+  );
 
   return (
     <div className='tasks-page'>
@@ -600,7 +670,7 @@ export default function TasksPage() {
       ) : narrow ? (
         <div className='tk-pcards'>
           {items.length === 0 ? (
-            <div className='tasks-empty'>{emptyText}</div>
+            <div className='logv2-card tk-card'>{emptyState}</div>
           ) : null}
           {items.map((task) => (
             <PhoneCard
@@ -613,6 +683,8 @@ export default function TasksPage() {
             />
           ))}
         </div>
+      ) : items.length === 0 ? (
+        <div className='logv2-card tk-card'>{emptyState}</div>
       ) : (
         <div className='logv2-card tk-card'>
           <div className='logv2-scroll'>
@@ -648,13 +720,6 @@ export default function TasksPage() {
                 </tr>
               </thead>
               <tbody>
-                {items.length === 0 ? (
-                  <tr>
-                    <td className='tasks-empty' colSpan={columns}>
-                      {emptyText}
-                    </td>
-                  </tr>
-                ) : null}
                 {items.map((task) => {
                   const open = openId === task.id;
                   const state = taskState(task, nowSec, t);

@@ -5,7 +5,6 @@
  * alone when folded), which leads to the gateway's home, and sign-out. */
 import {
   ArrowUpRight,
-  BookOpen,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -61,7 +60,7 @@ const SiderBar = ({ collapsed, onToggle }: SiderBarProps) => {
           target='_blank'
         >
           <span className='sidebar-v2__item-icon'>
-            <BookOpen aria-hidden='true' size={16} />
+            {getLucideIcon('docs', false)}
           </span>
           <span className='sidebar-v2__item-label'>{item.label}</span>
           <ArrowUpRight

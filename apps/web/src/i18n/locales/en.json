@@ -3638,6 +3638,16 @@
     "page.console.wallet.view.methodName.wechat": "WeChat Pay",
     "page.console.wallet.view.methodName.card": "Card",
     "page.console.personal.mail.lowBalance": "Low-balance email",
-    "page.console.personal.hint.lowBalanceMail": "Sent when your balance drops below {{amount}}."
+    "page.console.personal.hint.lowBalanceMail": "Sent when your balance drops below {{amount}}.",
+    "shell.nav.close": "Close navigation",
+    "shell.signOut": "Sign out",
+    "page.console.tasks.noMatch.query.video": "No video tasks match “{{q}}”",
+    "page.console.tasks.noMatch.query.image": "No image tasks match “{{q}}”",
+    "page.console.tasks.noMatch.query.any": "No tasks match “{{q}}”",
+    "page.console.tasks.noMatch.queryWhy.video": "No video task in the last {{range}} has this prompt or task ID.",
+    "page.console.tasks.noMatch.queryWhy.image": "No image task in the last {{range}} has this prompt or task ID.",
+    "page.console.tasks.noMatch.queryWhy.any": "No task in the last {{range}} has this prompt or task ID.",
+    "page.console.tasks.noMatch.range": "No tasks match in the last {{range}}",
+    "page.console.tasks.noMatch.custom": "No tasks match in this period"
   }
 }

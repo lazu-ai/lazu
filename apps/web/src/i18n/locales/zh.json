@@ -3638,6 +3638,16 @@
     "page.console.wallet.view.methodName.wechat": "微信支付",
     "page.console.wallet.view.methodName.card": "银行卡",
     "page.console.personal.mail.lowBalance": "余额不足提醒",
-    "page.console.personal.hint.lowBalanceMail": "余额低于 {{amount}} 时发一封邮件。"
+    "page.console.personal.hint.lowBalanceMail": "余额低于 {{amount}} 时发一封邮件。",
+    "shell.nav.close": "关闭导航",
+    "shell.signOut": "退出登录",
+    "page.console.tasks.noMatch.query.video": "没有匹配「{{q}}」的视频任务",
+    "page.console.tasks.noMatch.query.image": "没有匹配「{{q}}」的图片任务",
+    "page.console.tasks.noMatch.query.any": "没有匹配「{{q}}」的任务",
+    "page.console.tasks.noMatch.queryWhy.video": "过去 {{range}}内的视频任务中没有包含该 Prompt 或 Task ID 的记录。",
+    "page.console.tasks.noMatch.queryWhy.image": "过去 {{range}}内的图片任务中没有包含该 Prompt 或 Task ID 的记录。",
+    "page.console.tasks.noMatch.queryWhy.any": "过去 {{range}}内的任务中没有包含该 Prompt 或 Task ID 的记录。",
+    "page.console.tasks.noMatch.range": "过去 {{range}}没有符合条件的任务",
+    "page.console.tasks.noMatch.custom": "这段时间没有符合条件的任务"
   }
 }

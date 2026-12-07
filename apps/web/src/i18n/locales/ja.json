@@ -3638,6 +3638,16 @@
     "page.console.wallet.view.methodName.wechat": "WeChat Pay",
     "page.console.wallet.view.methodName.card": "カード",
     "page.console.personal.mail.lowBalance": "残高不足のお知らせ",
-    "page.console.personal.hint.lowBalanceMail": "残高が {{amount}} を下回るとメールでお知らせします。"
+    "page.console.personal.hint.lowBalanceMail": "残高が {{amount}} を下回るとメールでお知らせします。",
+    "shell.nav.close": "ナビゲーションを閉じる",
+    "shell.signOut": "ログアウト",
+    "page.console.tasks.noMatch.query.video": "「{{q}}」に一致する動画タスクはありません",
+    "page.console.tasks.noMatch.query.image": "「{{q}}」に一致する画像タスクはありません",
+    "page.console.tasks.noMatch.query.any": "「{{q}}」に一致するタスクはありません",
+    "page.console.tasks.noMatch.queryWhy.video": "過去 {{range}}の動画タスクに、この Prompt または Task ID を含むものはありません。",
+    "page.console.tasks.noMatch.queryWhy.image": "過去 {{range}}の画像タスクに、この Prompt または Task ID を含むものはありません。",
+    "page.console.tasks.noMatch.queryWhy.any": "過去 {{range}}のタスクに、この Prompt または Task ID を含むものはありません。",
+    "page.console.tasks.noMatch.range": "過去 {{range}}に条件に合うタスクはありません",
+    "page.console.tasks.noMatch.custom": "この期間に条件に合うタスクはありません"
   }
 }

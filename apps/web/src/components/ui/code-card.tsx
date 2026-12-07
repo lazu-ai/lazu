@@ -61,21 +61,23 @@ function renderLine(line: string, secret: string | undefined, index: number) {
   }
   if (last < rest.length) out.push(rest.slice(last));
   if (!secret) return out;
-  // Wrap the secret wherever it landed inside a plain string piece.
-  return out.flatMap((piece, i) =>
-    typeof piece === 'string' && piece.includes(secret)
-      ? piece.split(secret).flatMap((part, j, all) =>
-          j < all.length - 1
-            ? [
-                part,
-                <span className='lz-code__secret' key={`s${index}-${i}-${j}`}>
-                  {secret}
-                </span>,
-              ]
-            : [part],
-        )
-      : [piece],
-  );
+  /* Wrap the secret wherever it landed inside a plain string piece; quotes
+     right around it go into the pill with it. */
+  return out.flatMap((piece, i) => {
+    if (typeof piece !== 'string' || !piece.includes(secret)) return [piece];
+    const parts = piece.split(secret);
+    return parts.flatMap((part, j) => {
+      if (j === parts.length - 1) return [part];
+      const quoted = part.endsWith('"') && parts[j + 1].startsWith('"');
+      if (quoted) parts[j + 1] = parts[j + 1].slice(1);
+      return [
+        quoted ? part.slice(0, -1) : part,
+        <span className='lz-code__secret' key={`s${index}-${i}-${j}`}>
+          {quoted ? `"${secret}"` : secret}
+        </span>,
+      ];
+    });
+  });
 }
 
 export function CodeCard({
