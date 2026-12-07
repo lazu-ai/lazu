@@ -13,6 +13,8 @@ import {
 import { OVERVIEW_PRESETS } from './overview-api';
 import { Metric, OverviewHeader } from './overview-parts';
 import { Sparkline, StackBars } from './StackBars';
+import { Button } from '../../../components/ui/button';
+import { ErrorState } from '../../../components/ui/error-state';
 import {
   formatCount,
   formatMicroUsd,
@@ -304,6 +306,7 @@ export default function WorkspaceOverview({
           >
             {OVERVIEW_PRESETS.map((preset) => (
               <button
+                data-owns-chrome
                 key={preset}
                 type='button'
                 className='ov-seg__btn'
@@ -357,6 +360,21 @@ export default function WorkspaceOverview({
             </>
           ) : null}
         </div>
+      ) : null}
+
+      {query.isError ? (
+        <ErrorState
+          action={
+            <Button
+              onClick={() => void query.refetch()}
+              size='sm'
+              variant='secondary'
+            >
+              {t('common.retry', { defaultValue: '重试' })}
+            </Button>
+          }
+          error={query.error}
+        />
       ) : null}
 
       <div className='ovw-kpis'>
@@ -670,7 +688,10 @@ export default function WorkspaceOverview({
                   <strong>
                     {t(`${ns}.agentSessions`, { defaultValue: 'Agent 会话' })}
                   </strong>
-                  <Link className='ovc__link' to='/console/usage/sessions'>
+                  <Link
+                    className='ovc__link'
+                    to='/console/usage?tab=logs&view=sessions'
+                  >
                     {t(`${ns}.view`, { defaultValue: '查看 ›' })}
                   </Link>
                 </div>

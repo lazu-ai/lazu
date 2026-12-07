@@ -1018,6 +1018,10 @@ export function useTokensQuery(
       modelsQuery.isFetching ||
       vendorOptionsQuery.isFetching,
     isLoading: tokensQuery.isLoading,
+    /* The list failed and there is nothing earlier to keep showing. */
+    listError:
+      tokensQuery.isError && !tokensQuery.data ? tokensQuery.error : null,
+    retryList: () => void tokensQuery.refetch(),
     manageTokenMutation,
     modelOptions,
     openChatLink,

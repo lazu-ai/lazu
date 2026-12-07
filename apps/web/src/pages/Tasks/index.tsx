@@ -34,6 +34,7 @@ import { TasksEmpty } from './TasksEmpty';
 import { TaskViewer } from './TaskViewer';
 import { UploadsTable, fetchUploads } from './UploadsTable';
 import { Button, buttonVariants } from '../../components/ui/button';
+import { ErrorState } from '../../components/ui/error-state';
 import { Modal } from '../../components/ui/modal';
 import { createSearchParams } from '../../components/ui/table-tools';
 import { API } from '../../helpers/api';
@@ -187,6 +188,8 @@ function TaskDetail({
                 className={buttonVariants({ variant: 'primary' })}
                 download
                 href={file}
+                rel='noreferrer'
+                target='_blank'
               >
                 <Download aria-hidden='true' size={15} />
                 {t(`${TK}.detail.download`)}
@@ -299,6 +302,8 @@ function DownloadButton({ t, task }: { t: TFunction; task: ConsoleTask }) {
       className='tk-dl'
       download
       href={file}
+      rel='noreferrer'
+      target='_blank'
       onClick={(event) => event.stopPropagation()}
     >
       <Download aria-hidden='true' size={14} />
@@ -583,6 +588,19 @@ export default function TasksPage() {
   };
   const emptyState = query.isLoading ? (
     <div className='tasks-empty'>{t('page.system.loading.title')}</div>
+  ) : query.isError && !query.data ? (
+    <ErrorState
+      action={
+        <Button
+          onClick={() => void query.refetch()}
+          size='sm'
+          variant='secondary'
+        >
+          {t('common.retry', { defaultValue: '重试' })}
+        </Button>
+      }
+      error={query.error}
+    />
   ) : (
     <FilteredEmpty
       actions={

@@ -296,7 +296,7 @@
 }
 
 .wl-tile--field:focus-within {
-  box-shadow: var(--lazu-focus-ring, 0 0 0 3px rgb(17 17 17 / 10%));
+  box-shadow: 0 0 0 3px var(--lazu-focus-ring);
 }
 
 .wl-topup__error {
@@ -725,7 +725,9 @@
     padding-top: 0;
   }
 
-  .wl-topup__method {
+  /* The phone names the method in the hint; the row stays only for a choice
+     or the billing link. */
+  .wl-topup__method[data-plain='true'] {
     display: none;
   }
 

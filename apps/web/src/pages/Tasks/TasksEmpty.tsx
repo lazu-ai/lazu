@@ -25,14 +25,32 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu';
 import { notify } from '../../components/ui/toast';
+import { useStatus } from '../../context/Status';
+import { extensionSidebarEntries } from '../../extensions';
 import { API } from '../../helpers/api';
 import { getDocsPageURL } from '../../helpers/brandUrls';
-import { copy } from '../../helpers/clipboard';
+import { copy, copyLater } from '../../helpers/clipboard';
 import { showError } from '../../helpers/utils';
+import { useSidebar } from '../../hooks/common/useSidebar';
 import { errorMessage, unwrap } from '../../lib/api-error';
 import { connectBaseURL } from '../Token/connect/ConnectModal';
 
 const TK = 'page.console.tasks.start';
+
+/** The extension surface that makes images, if this build has one: its
+ *  sidebar entry carries the image icon. */
+function useMediaSurface() {
+  const status = useStatus()?.status;
+  const { isModuleVisible } = useSidebar();
+  const { t } = useTranslation();
+  const entry = extensionSidebarEntries().find(
+    (item) =>
+      item.iconKey === 'image' &&
+      (item.enabled ? item.enabled(status) : true) &&
+      isModuleVisible('workspace', item.moduleKey),
+  );
+  return entry ? { href: entry.to, label: entry.label(t) } : null;
+}
 
 type StartKey = {
   canReveal: boolean;
@@ -62,6 +80,7 @@ const fullKey = (value: string) =>
 export function TasksEmpty() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  const surface = useMediaSurface();
   const [kind, setKind] = useState<SnippetKind>('video');
   const [lang, setLang] = useState<SnippetLang>('curl');
   const [picked, setPicked] = useState('');
@@ -130,8 +149,11 @@ export function TasksEmpty() {
       return;
     }
     try {
-      const value = await reveal(key);
-      if (await copy(code.replaceAll(KEY_SLOT, value)))
+      /* The write starts inside the click; the Key follows. */
+      const text = reveal(key).then((value) =>
+        code.replaceAll(KEY_SLOT, value),
+      );
+      if (await copyLater(text))
         notify.success(t('ui.code.copied', { defaultValue: '已复制' }));
       else showError(t('page.console.tables.copyFailed'));
     } catch (error) {
@@ -204,10 +226,18 @@ export function TasksEmpty() {
           </dl>
         </div>
         <div className='tk-start__actions'>
+          {surface ? (
+            <a
+              className={buttonVariants({ size: 'lg', variant: 'primary' })}
+              href={surface.href}
+            >
+              {t(`${TK}.go`, { name: surface.label })}
+            </a>
+          ) : null}
           <Button
             render={<Link to='/console/models' />}
             size='lg'
-            variant='primary'
+            variant={surface ? 'secondary' : 'primary'}
           >
             {t(`${TK}.browse`)}
           </Button>

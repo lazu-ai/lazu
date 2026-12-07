@@ -77,11 +77,15 @@ export const walletCsv = (
     .map((row) => row.map((cell) => csvCell(String(cell))).join(','))
     .join('\n');
 
+/* The byte-order mark tells Excel the file is UTF-8, or Chinese text opens
+   garbled; the URL is released after Safari has started the download. */
 export const downloadCsv = (name: string, body: string) => {
-  const blob = new Blob([body], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(['\uFEFF', body], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = name;
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(link.href);
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };

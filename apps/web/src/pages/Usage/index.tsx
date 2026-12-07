@@ -50,6 +50,14 @@ export default function UsagePage() {
       <Navigate to={`/console/tasks${query ? `?${query}` : ''}`} replace />
     );
   }
+  /* Older links named the two views as tabs. */
+  if (activeTab === 'sessions' || activeTab === 'requests') {
+    const next = new URLSearchParams(params);
+    next.set('tab', 'logs');
+    if (activeTab === 'sessions') next.set('view', 'sessions');
+    else next.delete('view');
+    return <Navigate to={`/console/usage?${next}`} replace />;
+  }
   if (!views.some((item) => item.tab === activeTab)) {
     return <Navigate to='/console/usage?tab=logs' replace />;
   }

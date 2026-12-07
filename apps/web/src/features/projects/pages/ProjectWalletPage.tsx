@@ -866,6 +866,7 @@ function OwnWallet() {
         }
         balanceUSD={balance}
         pending={wallet.isPending}
+        spent={spent}
         week={week}
       />
       {canTopUp ? (
@@ -922,7 +923,11 @@ function OwnWallet() {
       {project.isOwner ? (
         <Modal
           body={
-            <OwnerAutoReload autoReload={autoReload} openEditor={autoOpen} />
+            <OwnerAutoReload
+              autoReload={autoReload}
+              onCancel={() => setAutoOpen(false)}
+              openEditor={autoOpen}
+            />
           }
           className='wl-auto-dialog'
           onOpenChange={(open) => {
@@ -1323,9 +1328,11 @@ type OwnerAutoReloadHandle = ReturnType<typeof useOwnerAutoReload>;
 
 function OwnerAutoReload({
   autoReload,
+  onCancel,
   openEditor,
 }: {
   autoReload: OwnerAutoReloadHandle;
+  onCancel?: () => void;
   openEditor: boolean;
 }) {
   return (
@@ -1335,6 +1342,7 @@ function OwnerAutoReload({
       onSave={(settings) => void autoReload.save(settings)}
       onSaveCard={(settings) => void autoReload.saveCard(settings)}
       onTurnOff={() => void autoReload.turnOff()}
+      onCancel={onCancel}
       onTurnOn={(settings) => void autoReload.turnOn(settings)}
       openEditor={openEditor}
       pending={autoReload.pending}

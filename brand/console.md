@@ -78,14 +78,14 @@ No full-text search over logs or docs. Signed out, the palette searches 页面, 
 
 Two peer views under 用量与日志; generation tasks have their own page and sidebar entry (the old `?tab=tasks` and `?tab=files` links redirect there).
 
-1. **`API 调用` (`?tab=requests`):**
+1. **`API 调用` (`?tab=logs`):**
    - Head: refresh and `筛选` beside the range, which defaults to 24 hours. No search box and no status switch: model, member, Key and log type are conditions behind `筛选`, shown as removable chips. Columns and export sit in the table's gear menu.
    - A collapsible traffic strip (requests per hour or day; red only for real failures and 402) tops the table: time, model and lane, Key, cost, input, output, speed. A failure shows its status code after the lane and a retried request its retry count.
    - **Rows:** lane and status as neutral shells ([BRAND.md](BRAND.md) §3.3); failed rows are not painted. Amounts to 4 decimals (`$0.0418`; 6 below `$0.001`). Clicking a row expands its detail inline (the time cell carries `aria-expanded`).
    - **Open request:** six figures (TTFT, output speed, charge with the list-price saving, tokens with cache reads, retries, duration) and three fact columns: model, request (searchable `X-Request-Id` with copy), and the upstream timing or the media task. No retry timing, no raw-data toggle.
    - **Official-price comparison:** snapshotted at billing (`quote.official.total_microusd`); list prices apply to input and output only; skipped for long-context tiers, minimum charges, per-call models or missing list prices; hidden when the saving is below 1%; never repeated on list rows.
    - **Phone:** the histogram and summary cards, then one card per request that opens a full-screen sheet with a copy-Request-ID button; the range offers `24h / 7d / 30d`.
-2. **`Agent 会话` (`?tab=sessions` → `/console/usage/sessions/:id`):** a four-figure summary, agent / user / Key filters, rows with an activity track and a state dot; a row expands into the session's figures and activity, and phones show cards that open the session page. The session page has the same figures, a model table and call rows with status and cost.
+2. **`Agent 会话` (`?tab=logs&view=sessions` → `/console/usage/sessions/:id`):** a four-figure summary, agent / user / Key filters, rows with an activity track and a state dot; a row expands into the session's figures and activity, and phones show cards that open the session page. The session page has the same figures, a model table and call rows with status and cost.
 3. **`生成任务` (`/console/tasks`):** status (`全部 / 进行中 / 成功 / 失败`) and type (`全部类型 / 视频 / 图片 / 上传的文件`) switches with a search for Prompt or Task ID. Each row leads with a result frame (the image or video at its own ratio), then prompt, references, model and spec, state and cost (`Hold / 实扣 / 退差`). An open row shows the full prompt, references, actions (download, copy prompt, copy Task ID) and facts. The result and its references open in a dark viewer that steps through them. Phones show cards that open a full-screen sheet. An account that never generated anything gets a first-run card with its own Key in a cURL / Python sample.
 
 ---

@@ -816,6 +816,9 @@ export function useUsageLogsQuery() {
     isAdminUser: admin,
     isFetching: logsQuery.isFetching || statQuery.isFetching,
     isLoading: logsQuery.isLoading,
+    /* The list failed and there is nothing earlier to keep showing. */
+    listError: logsQuery.isError && !logsQuery.data ? logsQuery.error : null,
+    retryList: () => void logsQuery.refetch(),
     page: pageData.page || page,
     pageSize: pageData.pageSize || pageSize,
     project,

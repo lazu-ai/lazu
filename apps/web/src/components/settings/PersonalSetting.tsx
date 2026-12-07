@@ -481,6 +481,7 @@ const PersonalSetting = () => {
     },
     onSuccess: (_result, values) => {
       notificationForm.reset(values);
+      setExpanded(null);
       notify.success(t(`${ns}.notification.saved`));
       queryClient.invalidateQueries({ queryKey: queryKeys.user });
     },

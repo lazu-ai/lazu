@@ -990,9 +990,11 @@ function useLogMediaTask(jobId: string, admin: boolean) {
       project.project_id ?? '',
     ]),
     queryFn: async () => {
+      /* q matches inside prompts too, so a newer job can come first; read a
+         few and take the exact ID. */
       const search = createSearchParams({
         p: 1,
-        page_size: 1,
+        page_size: 10,
         project_id: project.project_id,
         q: jobId,
         token_id: project.token_id,
@@ -1008,6 +1010,13 @@ function useLogMediaTask(jobId: string, admin: boolean) {
     },
     enabled: Boolean(jobId),
     staleTime: 30_000,
+    // Keep looking while the job runs, as the list does.
+    refetchInterval: (state) => {
+      const status = state.state.data?.status;
+      return status && status !== 'succeeded' && status !== 'failed'
+        ? 10_000
+        : false;
+    },
   });
   return query.data ?? null;
 }
@@ -1214,7 +1223,7 @@ export function LogDetailPanel({
               ? `${rows[0].quantity} × ${rows[0].unit}`
               : undefined
         }
-        value={chargeLabel}
+        value={pending && !record.amount_microusd ? none : chargeLabel}
       />
       <DetailMini
         label={t(`${M}.submitTime`)}
@@ -1344,7 +1353,14 @@ export function LogDetailPanel({
           <DetailFact label='Task ID'>
             <Link
               className='logv2-link logv2-mono'
-              to={`/console/tasks?days=30&task=${encodeURIComponent(mediaJobId)}`}
+              to={`/console/tasks?${createSearchParams({
+                q: mediaJobId,
+                start_timestamp: String(
+                  Math.max(0, Number(record.created_at || 0) - 3600),
+                ),
+                end_timestamp: String(Math.floor(Date.now() / 1000) + 60),
+                task: mediaJobId,
+              })}`}
               onClick={(event) => event.stopPropagation()}
             >
               {mediaJobId} ↗
@@ -1660,10 +1676,10 @@ export function UsageLogFilters({
   };
   const resetPopover = () => {
     for (const [key, value] of Object.entries(conditionDefaults)) {
-      // The customer's search box owns the model name.
-      if (key === 'model_name' && !logs.isAdminUser) continue;
       form.setValue(key as keyof typeof conditionDefaults, value);
     }
+    form.setValue('username', '');
+    form.setValue('user_id', '');
     if (narrow) void submit();
   };
 
@@ -1716,7 +1732,7 @@ export function UsageLogFilters({
       clear: () => applyFilters({ group: '' }),
     });
   }
-  if (applied.logType && !['0', '2', '5'].includes(applied.logType)) {
+  if (applied.logType && applied.logType !== '0') {
     chips.push({
       key: 'logType',
       label: t('page.console.log.filter.chipLogType', {
@@ -1726,7 +1742,7 @@ export function UsageLogFilters({
       clear: () => applyFilters({ logType: '0' }),
     });
   }
-  if (logs.isAdminUser && applied.model_name) {
+  if (applied.model_name) {
     chips.push({
       key: 'model',
       label: t('page.console.log.filter.chipModel', {
@@ -1766,8 +1782,7 @@ export function UsageLogFilters({
       clear: () => applyFilters({ user_id: '', username: '' }),
     });
   }
-  // The username comes from the search box, so it is named but not counted.
-  const moreCount = chips.filter((chip) => chip.key !== 'user').length;
+  const moreCount = chips.length;
   const popoverDirty = () =>
     (
       ['logType', 'model_name', 'token_name', 'channel', 'username'] as const
@@ -1944,6 +1959,7 @@ export function UsageLogFilters({
     >
       {laneOptions.map((option) => (
         <button
+          data-owns-chrome
           type='button'
           key={option.value || 'all'}
           aria-pressed={values.group === option.value}

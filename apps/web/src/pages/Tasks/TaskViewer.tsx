@@ -47,7 +47,8 @@ export function TaskViewer({
   const item = items[index];
   const results = items.filter((entry) => entry.kind === 'result');
   const refs = items.filter((entry) => entry.kind === 'ref');
-  const file = taskFile(task);
+  /* Copy and download act on what is on screen, a reference included. */
+  const file = item?.url || taskFile(task);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -114,6 +115,8 @@ export function TaskViewer({
                 className='tk-viewer__btn tk-viewer__btn--primary'
                 download
                 href={file}
+                rel='noreferrer'
+                target='_blank'
               >
                 <Download aria-hidden='true' size={16} />
                 {t(`${TK}.detail.download`)}

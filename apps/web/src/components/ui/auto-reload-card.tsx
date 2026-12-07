@@ -59,6 +59,8 @@ type AutoReloadCardProps = {
   /* Opens the three numbers at once (the wallet does this when it lands from
      the notice's "change card" button). */
   openEditor?: boolean;
+  /* 取消 also leaves the surface, as a dialog does. */
+  onCancel?: () => void;
   className?: string;
 };
 
@@ -93,6 +95,7 @@ export function AutoReloadCard({
   onSave,
   onTurnOff,
   openEditor = false,
+  onCancel,
   className,
 }: AutoReloadCardProps) {
   const { t } = useTranslation();
@@ -300,7 +303,10 @@ export function AutoReloadCard({
               <span className='lazu-auto-reload__actions'>
                 <Button
                   disabled={busy}
-                  onClick={() => setDraft(draftOf(state))}
+                  onClick={() => {
+                    setDraft(draftOf(state));
+                    onCancel?.();
+                  }}
                   size='sm'
                   variant='ghost'
                 >
@@ -336,6 +342,7 @@ export function AutoReloadCard({
                 onClick={() => {
                   setEditing(false);
                   setDraft(draftOf(state));
+                  onCancel?.();
                 }}
                 size='sm'
                 variant='ghost'

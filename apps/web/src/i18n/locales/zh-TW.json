@@ -3365,7 +3365,7 @@
     "shell.search.open": "開啟",
     "shell.search.back": "返回",
     "nav.sidebarTasks": "生成任務",
-    "page.console.overview.agentSessions": "Agent 工作階段",
+    "page.console.overview.agentSessions": "Agent 會話",
     "page.console.overview.cache": "快取",
     "page.console.overview.cacheHit": "快取命中",
     "page.console.overview.cacheRate": "快取命中率",
@@ -3664,6 +3664,10 @@
     "page.console.log.media.tl.failed": "生成失敗",
     "page.console.log.media.tl.refund": "退回 {{amount}}",
     "page.console.personal.mail.alertOff": "郵件提醒已關閉",
-    "page.console.personal.mail.alertShort": "低於 ${{threshold}} 時發郵件"
+    "page.console.personal.mail.alertShort": "低於 ${{threshold}} 時發郵件",
+    "page.console.token.create.periodCapRequired": "填一個大於 0 的金額",
+    "page.console.log.session.list.noneInRange": "過去 {{range}}沒有 Agent 會話",
+    "page.console.log.session.list.noneInWindow": "這段時間沒有 Agent 會話",
+    "page.console.tasks.start.go": "去 {{name}} 生成"
   }
 }

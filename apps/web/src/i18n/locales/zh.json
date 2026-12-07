@@ -3664,6 +3664,10 @@
     "page.console.log.media.tl.failed": "生成失败",
     "page.console.log.media.tl.refund": "退回 {{amount}}",
     "page.console.personal.mail.alertOff": "邮件提醒已关闭",
-    "page.console.personal.mail.alertShort": "低于 ${{threshold}} 时发邮件"
+    "page.console.personal.mail.alertShort": "低于 ${{threshold}} 时发邮件",
+    "page.console.token.create.periodCapRequired": "填一个大于 0 的金额",
+    "page.console.log.session.list.noneInRange": "过去 {{range}}没有 Agent 会话",
+    "page.console.log.session.list.noneInWindow": "这段时间没有 Agent 会话",
+    "page.console.tasks.start.go": "去 {{name}} 生成"
   }
 }

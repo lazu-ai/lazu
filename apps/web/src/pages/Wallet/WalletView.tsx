@@ -121,12 +121,15 @@ type BalanceProps = {
   week: number[] | null;
   /** The auto top-up state and its link; absent where there is none. */
   auto?: ReactNode;
+  /** Paid before and now at zero. A new account's $0.00 stays neutral. */
+  spent: boolean;
 };
 
 export function WalletBalance({
   auto,
   balanceUSD,
   pending,
+  spent,
   week,
 }: BalanceProps) {
   const { t } = useTranslation();
@@ -155,7 +158,7 @@ export function WalletBalance({
         </span>
         <p
           className='wl-balance__value'
-          data-empty={empty ? 'true' : undefined}
+          data-empty={spent ? 'true' : undefined}
         >
           {pending || balanceUSD === null ? (
             <PendingValue chars={7} />
@@ -178,7 +181,7 @@ export function WalletBalance({
             )}
           </span>
         </div>
-        <WeekLine alarm={empty} week={week ?? []} />
+        <WeekLine alarm={spent} week={week ?? []} />
       </div>
       {auto ? <div className='wl-balance__auto'>{auto}</div> : null}
     </section>
@@ -296,7 +299,7 @@ export function WalletTopup({
     <section aria-labelledby='wl-topup-title' className='wl-card wl-topup'>
       <div className='wl-topup__head'>
         <h2 className='wl-h2' id='wl-topup-title'>
-          {empty ? t(`${NS}.topupNow`) : t(`${NS}.topup`)}
+          {empty && !first ? t(`${NS}.topupNow`) : t(`${NS}.topup`)}
         </h2>
         {hint ? <span className='wl-cap'>{hint}</span> : null}
       </div>
@@ -354,7 +357,10 @@ export function WalletTopup({
       ) : null}
       {note ? <p className='wl-cap'>{note}</p> : null}
       <div className='wl-topup__foot'>
-        <div className='wl-topup__method'>
+        <div
+          className='wl-topup__method'
+          data-plain={methods || methodExtra ? undefined : 'true'}
+        >
           <span className='wl-topup__method-label'>{t(`${NS}.method`)}</span>
           {methods ?? <span>{t(`${NS}.methodValue`)}</span>}
           {methodExtra}

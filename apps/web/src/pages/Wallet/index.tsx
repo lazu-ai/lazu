@@ -209,24 +209,24 @@ const WalletPage = () => {
     },
   });
 
-  /* The window is fixed for the visit so the list does not shift. */
-  const [window_] = useState(() => {
-    const end = Math.floor(Date.now() / 1000) + 60;
-    return { end, start: end - RECORDS_DAYS * 86_400 };
-  });
+  /* The window starts a year back and ends at each read, so a payment made
+     after the page opened still shows on the next refetch. */
+  const [recordsStart] = useState(
+    () => Math.floor(Date.now() / 1000) - RECORDS_DAYS * 86_400,
+  );
   const records = useQuery({
     queryKey: [
       ...queryKeys.console.detail('wallet', 'history'),
       'self',
-      window_.start,
+      recordsStart,
     ],
     queryFn: async () => {
       const res = await API.get('/api/user/topup/self', {
         params: {
-          end_timestamp: window_.end,
+          end_timestamp: Math.floor(Date.now() / 1000) + 60,
           p: 1,
           page_size: RECORDS_PAGE,
-          start_timestamp: window_.start,
+          start_timestamp: recordsStart,
         },
         skipErrorHandler: true,
       });
@@ -335,6 +335,7 @@ const WalletPage = () => {
       <WalletBalance
         balanceUSD={balance}
         pending={balancePending}
+        spent={spent}
         week={week}
       />
       {canRecharge ? (

@@ -89,6 +89,10 @@ test('a complete routing outage links to failures in the dashboard window', asyn
     'http://localhost',
   );
   expect(href.searchParams.get('type')).toBe('5');
+  await expect(page.locator('.ovw-sessions .ovc__link')).toHaveAttribute(
+    'href',
+    '/console/usage?tab=logs&view=sessions',
+  );
   expect(Number(href.searchParams.get('start_timestamp'))).toBeGreaterThan(0);
   expect(Number(href.searchParams.get('end_timestamp'))).toBeGreaterThan(
     Number(href.searchParams.get('start_timestamp')),

@@ -35,6 +35,7 @@ import { FilteredEmpty, LogsOnboarding } from './usage-empty';
 import useOnboarding from '../../components/onboarding/useOnboarding';
 import { Button } from '../../components/ui/button';
 import { DropdownMenuItem } from '../../components/ui/dropdown-menu';
+import { ErrorState } from '../../components/ui/error-state';
 import { Modal } from '../../components/ui/modal';
 import { Pagination } from '../../components/ui/pagination';
 import { PendingValue } from '../../components/ui/pending';
@@ -219,10 +220,13 @@ const Token = () => {
         rowIdentity(selectedRequest) === rowIdentity(record);
       setSelectedRequest(alreadyOpen ? null : record);
       setRequestRevealVersion((current) => current + 1);
+      /* Closing drops the request from the address too, or the deep-link
+         effect below would open it again. */
       const id = requestIdentity(record);
-      if (id) {
-        const next = new URLSearchParams(searchParams);
-        next.set('request', id);
+      const next = new URLSearchParams(searchParams);
+      if (alreadyOpen) next.delete('request');
+      else if (id) next.set('request', id);
+      if (next.toString() !== searchParams.toString()) {
         setSearchParams(next, { replace: true });
       }
     },
@@ -453,6 +457,7 @@ const Token = () => {
      nothing in it says so and offers the way back. */
   const firstRun =
     !logs.isLoading &&
+    !logs.listError &&
     logs.usageLogs.length === 0 &&
     !logs.filtersActive &&
     onboarding?.has_request === false;
@@ -462,6 +467,16 @@ const Token = () => {
       UsageRangePreset | undefined
     >
   )[range.preset];
+  const listError = logs.listError ? (
+    <ErrorState
+      action={
+        <Button onClick={logs.retryList} size='sm' variant='secondary'>
+          {t('common.retry', { defaultValue: '重试' })}
+        </Button>
+      }
+      error={logs.listError}
+    />
+  ) : null;
   const filteredEmpty = (
     <FilteredEmpty
       actions={
@@ -507,6 +522,7 @@ const Token = () => {
       }
     />
   );
+  const listEmpty = listError ?? filteredEmpty;
 
   const exportLogs = async (format: 'csv' | 'xlsx') => {
     try {
@@ -525,6 +541,7 @@ const Token = () => {
     platformScope && customerScope ? (
       <span className='logv2-seg'>
         <button
+          data-owns-chrome
           type='button'
           aria-pressed={logs.isAdminUser}
           className='logv2-seg__button'
@@ -536,6 +553,7 @@ const Token = () => {
           })}
         </button>
         <button
+          data-owns-chrome
           type='button'
           aria-pressed={!logs.isAdminUser}
           className='logv2-seg__button'
@@ -689,6 +707,7 @@ const Token = () => {
                   logs.isAdminUser && viewMode === 'requests' ? (
                     <span className='logv2-seg'>
                       <button
+                        data-owns-chrome
                         type='button'
                         aria-pressed={!showingUsers}
                         className='logv2-seg__button'
@@ -700,6 +719,7 @@ const Token = () => {
                         })}
                       </button>
                       <button
+                        data-owns-chrome
                         type='button'
                         aria-pressed={showingUsers}
                         className='logv2-seg__button'
@@ -826,7 +846,7 @@ const Token = () => {
                           <td
                             colSpan={columnVisibility.visibleColumns.length + 1}
                           >
-                            {filteredEmpty}
+                            {listEmpty}
                           </td>
                         </tr>
                       ) : (
@@ -962,7 +982,7 @@ const Token = () => {
                     ))}
                   </div>
                 ) : logs.usageLogs.length === 0 ? (
-                  filteredEmpty
+                  listEmpty
                 ) : (
                   <div className='logv2-pcards'>
                     {logs.usageLogs.map((record: LogRecord) => (

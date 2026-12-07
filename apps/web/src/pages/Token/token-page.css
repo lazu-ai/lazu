@@ -946,17 +946,23 @@ button.tokv2-chip.tokv2-chip--evi:hover {
 
 /* Keep the default create form and its actions visible on laptop screens. */
 body:has(.console-review)
-  .tok-create-modal.lazu-modal-content:not(.whats-new-panel)
+  .tok-create-modal.lazu-modal-content:not(.whats-new-panel):not(
+    .lazu-modal-content--sheet
+  )
   .lazu-modal-header {
   padding: 16px 24px 12px;
 }
 body:has(.console-review)
-  .tok-create-modal.lazu-modal-content:not(.whats-new-panel)
+  .tok-create-modal.lazu-modal-content:not(.whats-new-panel):not(
+    .lazu-modal-content--sheet
+  )
   .lazu-modal-body {
   padding: 16px 24px;
 }
 body:has(.console-review)
-  .tok-create-modal.lazu-modal-content:not(.whats-new-panel)
+  .tok-create-modal.lazu-modal-content:not(.whats-new-panel):not(
+    .lazu-modal-content--sheet
+  )
   .lazu-modal-footer {
   padding: 12px 24px;
 }
@@ -1770,8 +1776,9 @@ body:has(.console-review)
     var(--lazu-surface-solid);
 }
 
-/* Keep default Key creation and its advanced-settings entry visible on laptops. */
-@media (max-height: 760px) {
+/* Keep default Key creation and its advanced-settings entry visible on
+   laptops. Phones keep the sheet's own padding and safe area. */
+@media (min-width: 768px) and (max-height: 760px) {
   body:has(.console-review)
     .tok-create-modal:not(.tok-create-modal--edit):not(.tok-create-modal--team)
     .lazu-modal-header {

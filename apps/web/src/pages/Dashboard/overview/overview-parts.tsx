@@ -120,6 +120,7 @@ export function OverviewHeader({
         >
           {OVERVIEW_PRESETS.map((preset) => (
             <button
+              data-owns-chrome
               key={preset}
               type='button'
               className='ov-seg__btn'

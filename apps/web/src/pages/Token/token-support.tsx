@@ -58,7 +58,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import type { TFunction } from 'i18next';
 import type { UseFormReturn } from 'react-hook-form';
 
-const tokenFormSchema = z
+export const tokenFormSchema = z
   .object({
     allow_ips: z.string().optional(),
     expired_time: z
@@ -94,6 +94,8 @@ const tokenFormSchema = z
     tpm_limit: z.coerce.number().int().min(0),
     unlimited_quota: z.boolean(),
     vendor_groups: z.record(z.string(), z.enum(['direct', 'cheap'])),
+    /* Written by the connect dialog; the full edit sends it back as it is. */
+    model_lanes: z.record(z.string(), z.enum(['direct', 'cheap'])).optional(),
     vendor_limits: z.array(z.string()),
     vendor_limits_enabled: z.boolean(),
     model_scope_vendors: z.array(z.string()),
@@ -751,10 +753,8 @@ export function TokenFormDrawer({
   const submit = form.handleSubmit(
     async (formValues) => {
       // "自定义" with no date reaches the API as expired_time -1, i.e. a Key
-      // that never expires — the opposite of what the form shows. The segments
-      // only exist on the create form, so only creation is checked here.
+      // that never expires — the opposite of what the form shows.
       if (
-        !isEdit &&
         expiryChoice === 'custom' &&
         !(formValues.expired_time instanceof Date)
       ) {
@@ -767,6 +767,7 @@ export function TokenFormDrawer({
         });
         return;
       }
+      let next = formValues;
       if (formValues.model_limits_enabled) {
         const limits = formValues.model_limits.map(String);
         const mode = limits.includes('*') ? 'except' : 'only';
@@ -788,12 +789,7 @@ export function TokenFormDrawer({
         }
         // Switched on with nothing unticked is every model: save it as off.
         if (mode === 'except' && scopeNames(limits).length === 0) {
-          await save({
-            ...formValues,
-            model_limits_enabled: false,
-            model_limits: [],
-          });
-          return;
+          next = { ...next, model_limits_enabled: false, model_limits: [] };
         }
       }
       /* A monthly or daily budget is a period cap on a Key with no total. */
@@ -801,17 +797,26 @@ export function TokenFormDrawer({
         !isEdit &&
         !team &&
         createPeriod !== 'total' &&
-        !formValues.unlimited_quota
+        !next.unlimited_quota
       ) {
-        await save({
-          ...formValues,
+        const cap = Number(next.remain_quota) || 0;
+        if (cap <= 0) {
+          form.setError('remain_quota', {
+            type: 'manual',
+            message: t('page.console.token.create.periodCapRequired', {
+              defaultValue: '填一个大于 0 的金额',
+            }),
+          });
+          return;
+        }
+        next = {
+          ...next,
           period_cap_period: createPeriod,
-          period_cap_usd: Number(formValues.remain_quota) || 0,
+          period_cap_usd: cap,
           unlimited_quota: true,
-        });
-        return;
+        };
       }
-      await save(formValues);
+      await save(next);
     },
     (errors) => {
       // A field inside 更多设置 fails silently while the section is closed:
@@ -1381,6 +1386,9 @@ export function TokenFormDrawer({
           )}
         </div>
       </div>
+      <FieldMessage error>
+        {String(form.formState.errors.remain_quota?.message || '')}
+      </FieldMessage>
     </div>
   );
 

@@ -239,6 +239,7 @@ const MobileConsoleChrome = () => {
             >
               {LANGUAGE_OPTIONS.map((option) => (
                 <button
+                  data-owns-chrome
                   aria-pressed={option.value === account.activeLanguage.value}
                   key={option.value}
                   onClick={() => account.changeLanguage(option.value)}
@@ -255,6 +256,7 @@ const MobileConsoleChrome = () => {
             >
               {(['light', 'dark'] as const).map((mode) => (
                 <button
+                  data-owns-chrome
                   aria-pressed={account.isDark === (mode === 'dark')}
                   key={mode}
                   onClick={() => account.setTheme(mode)}

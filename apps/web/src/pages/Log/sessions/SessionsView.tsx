@@ -261,7 +261,7 @@ function PendingRow({ admin }: { admin: boolean }) {
 export default function SessionsView({ admin, t }: Props) {
   /* The range is the one the usage tabs share; a preset goes to the server
      by name so its window matches the summary's own. */
-  const { range: shared } = useUsageRange();
+  const { range: shared, setPreset } = useUsageRange();
   const range: AgentSessionRange =
     shared.preset === 'custom' ? '30d' : shared.preset;
   const windowParams =
@@ -428,9 +428,26 @@ export default function SessionsView({ admin, t }: Props) {
     : null;
 
   /* Nothing in the range and nothing filtered: show how to connect an
-     agent. A search or a menu with no matches says so in the table. */
+     agent, unless there were sessions before the range; then the table says
+     the range is empty and offers a wider one. A search or a menu with no
+     matches says so in the table too. */
   const filtered = Boolean(client || tokenName || userId || keyword);
-  if (!pending && !list.isError && items.length === 0 && !filtered) {
+  const idle = !pending && !list.isError && items.length === 0 && !filtered;
+  const ever = useAgentSessionsQuery({
+    admin,
+    enabled: idle && range !== '90d',
+    page: 1,
+    pageSize: 1,
+    range: '90d',
+  });
+  const neverUsed = range === '90d' || ever.isError || ever.data?.total === 0;
+  const widerPreset = (
+    { '24h': '7d', '7d': '30d', '30d': '90d' } as Record<
+      string,
+      AgentSessionRange | undefined
+    >
+  )[shared.preset];
+  if (idle && neverUsed) {
     return (
       <div className='ses'>
         {refresh}
@@ -536,6 +553,17 @@ export default function SessionsView({ admin, t }: Props) {
               t={t}
             />
           ))}
+          {total > PAGE_SIZE ? (
+            <div className='sv-pcards__pager'>
+              <Pagination
+                currentPage={page}
+                onPageChange={setPage}
+                pageSize={PAGE_SIZE}
+                showTotal={false}
+                total={total}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
       <div
@@ -587,6 +615,36 @@ export default function SessionsView({ admin, t }: Props) {
                   </button>
                 }
                 error={list.error}
+              />
+            </div>
+          ) : items.length === 0 && !filtered ? (
+            <div className='ses-state'>
+              <FilteredEmpty
+                actions={
+                  widerPreset ? (
+                    <Button
+                      onClick={() => setPreset(widerPreset)}
+                      size='sm'
+                      type='button'
+                      variant='secondary'
+                    >
+                      {t('page.console.usage.empty.widen', {
+                        defaultValue: '切到过去 {{range}}',
+                        range: t(`${SK}.range.${widerPreset}`),
+                      })}
+                    </Button>
+                  ) : null
+                }
+                title={
+                  shared.preset === 'custom'
+                    ? t(`${SK}.list.noneInWindow`, {
+                        defaultValue: '这段时间没有 Agent 会话',
+                      })
+                    : t(`${SK}.list.noneInRange`, {
+                        defaultValue: '过去 {{range}}没有 Agent 会话',
+                        range: t(`${SK}.range.${shared.preset}`),
+                      })
+                }
               />
             </div>
           ) : items.length === 0 ? (

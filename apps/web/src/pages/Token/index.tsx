@@ -53,6 +53,7 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu';
 import { EmptyState } from '../../components/ui/empty-state';
+import { ErrorState } from '../../components/ui/error-state';
 import { Input } from '../../components/ui/input';
 import { Modal } from '../../components/ui/modal';
 import { ConsoleTableFrame } from '../../components/ui/table-tools';
@@ -64,7 +65,8 @@ import {
 } from '../../features/projects/components/KeyAudienceModal';
 import { useProject } from '../../features/projects/ProjectContext';
 import { API } from '../../helpers/api';
-import { copy, showError, showSuccess } from '../../helpers/utils';
+import { copyLater } from '../../helpers/clipboard';
+import { showError, showSuccess } from '../../helpers/utils';
 import { useIsMobile } from '../../hooks/common/useIsMobile';
 import {
   useTokensQuery,
@@ -248,9 +250,13 @@ const Token = () => {
     if (record.id === undefined) return false;
     try {
       const known = revealed?.id === String(record.id) ? revealed.key : '';
-      const key = known || (await tokens.revealKey(record.id));
-      const ok = await copy(key);
+      /* The write starts inside the click; the value follows. */
+      const pending = known
+        ? Promise.resolve(known)
+        : tokens.revealKey(record.id);
+      const ok = await copyLater(pending);
       if (ok) return true;
+      const key = await pending;
       if (known) {
         showError(t('page.console.tables.copyFailed'));
         return false;
@@ -361,7 +367,8 @@ const Token = () => {
   const visibleTokens = tokens.tokens;
   /* No Key at all, and nothing typed: the list gives way to the first-Key
      panel, and the head offers the docs instead of 创建. */
-  const firstKey = !tokens.isLoading && !hasFilters && tokens.total === 0;
+  const firstKey =
+    !tokens.isLoading && !tokens.listError && !hasFilters && tokens.total === 0;
 
   useEffect(() => {
     tokens.setSelectedIds((current) =>
@@ -806,7 +813,16 @@ const Token = () => {
             : undefined
         }
       >
-        {firstKey ? (
+        {tokens.listError ? (
+          <ErrorState
+            action={
+              <Button onClick={tokens.retryList} size='sm' variant='secondary'>
+                {t('common.retry', { defaultValue: '重试' })}
+              </Button>
+            }
+            error={tokens.listError}
+          />
+        ) : firstKey ? (
           <EmptyState
             className='tok-first'
             title={t('page.console.token.empty.title', {

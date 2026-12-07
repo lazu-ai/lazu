@@ -3664,6 +3664,10 @@
     "page.console.log.media.tl.failed": "Generation failed",
     "page.console.log.media.tl.refund": "{{amount}} returned",
     "page.console.personal.mail.alertOff": "Email off",
-    "page.console.personal.mail.alertShort": "Email below ${{threshold}}"
+    "page.console.personal.mail.alertShort": "Email below ${{threshold}}",
+    "page.console.token.create.periodCapRequired": "Enter an amount above 0",
+    "page.console.log.session.list.noneInRange": "No agent sessions in the past {{range}}",
+    "page.console.log.session.list.noneInWindow": "No agent sessions in this period",
+    "page.console.tasks.start.go": "Create in {{name}}"
   }
 }

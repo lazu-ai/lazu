@@ -3664,6 +3664,10 @@
     "page.console.log.media.tl.failed": "生成失敗",
     "page.console.log.media.tl.refund": "{{amount}} を返金",
     "page.console.personal.mail.alertOff": "メール通知はオフ",
-    "page.console.personal.mail.alertShort": "${{threshold}} 未満でメール"
+    "page.console.personal.mail.alertShort": "${{threshold}} 未満でメール",
+    "page.console.token.create.periodCapRequired": "0 より大きい金額を入力してください",
+    "page.console.log.session.list.noneInRange": "過去 {{range}}に Agent セッションはありません",
+    "page.console.log.session.list.noneInWindow": "この期間に Agent セッションはありません",
+    "page.console.tasks.start.go": "{{name}} で生成"
   }
 }

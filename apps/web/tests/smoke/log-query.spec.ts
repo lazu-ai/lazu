@@ -232,9 +232,13 @@ test('usage receipt inspector is keyboard accessible and revealed on mobile', as
     )
     .toBe(true);
 
-  // The same control closes it again.
+  // The same control closes it again, and the address forgets it, so a
+  // refetch does not open it once more.
   await expect(inspectButton).toHaveAttribute('aria-expanded', 'true');
   await inspectButton.click();
+  await expect(detail).toHaveCount(0);
+  await expect(page).not.toHaveURL(/request=/);
+  await page.waitForTimeout(300);
   await expect(detail).toHaveCount(0);
   await app.expectNoUnexpectedErrors();
 });

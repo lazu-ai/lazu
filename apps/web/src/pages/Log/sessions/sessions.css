@@ -350,6 +350,12 @@
     gap: 12px;
   }
 
+  .sv-pcards__pager {
+    display: flex;
+    justify-content: center;
+    padding-top: 4px;
+  }
+
   .sv-pcard {
     background: var(--lazu-surface);
     border: 1px solid var(--lazu-border-card);
