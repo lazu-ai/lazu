@@ -3,12 +3,9 @@
 # browser, scheduled-removal (with a date), pending. See ops/scripts/check_route_coverage.py.
 DELETE /api/prefill_group/:id  # pending: no caller in this repository; the route table decides
 DELETE /api/user/self/identities/:provider  # pending: no caller in this repository; the route table decides
-DELETE /api/vendors/:id  # pending: no caller in this repository; the route table decides
 GET /api/auth/email-preview/:template  # pending: no caller in this repository; the route table decides
 GET /api/auth/oauth/:provider/callback  # webhook: identity provider redirects the browser here
 GET /api/auth/oidc/callback  # webhook: identity provider redirects the browser here
-GET /api/channel/models_enabled  # pending: no caller in this repository; the route table decides
-GET /api/channel/update_balance/:id  # pending: the console dropped its per-channel balance action; the route table decides
 GET /api/mail/chart/:file  # webhook: links and images in sent email
 GET /api/mail/unsubscribe  # webhook: links and images in sent email
 GET /api/model_info/reviews/count  # pending: no caller in this repository; the route table decides
@@ -21,11 +18,7 @@ GET /api/public/status  # pending: home page rebuild dropped its caller; the rou
 GET /api/source/star/callback  # webhook: GitHub redirects the browser here after the star authorization
 GET /api/status/test  # pending: no caller in this repository; the route table decides
 GET /api/token/options  # external-api: compatibility clients request compact enabled-Key choices
-GET /api/uptime/status  # pending: no caller in this repository; the route table decides
 GET /api/user/token  # pending: no caller in this repository; the route table decides
-GET /api/v1/models/info  # pending: no caller in this repository; the route table decides
-GET /api/vendors/:id  # pending: no caller in this repository; the route table decides
-GET /api/vendors/search  # pending: no caller in this repository; the route table decides
 GET /ja/models  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 GET /ja/models/:vendor/*model  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 GET /ja/privacy  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
@@ -33,8 +26,6 @@ GET /ja/privacy.md  # browser: public page or its Markdown copy, linked from ser
 GET /ja/terms  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 GET /ja/terms.md  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 GET /metrics  # external-api: scraped by Prometheus
-GET /models.md  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
-GET /models/:vendor/*model  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 GET /privacy.md  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 GET /terms.md  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 GET /v1/media/jobs  # external-api: OpenAI-compatible endpoint SDK clients call
@@ -58,8 +49,6 @@ HEAD /ja/privacy  # browser: public page or its Markdown copy, linked from serve
 HEAD /ja/privacy.md  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 HEAD /ja/terms  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 HEAD /ja/terms.md  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
-HEAD /models.md  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
-HEAD /models/:vendor/*model  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 HEAD /privacy.md  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 HEAD /terms.md  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 HEAD /zh-TW/models  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
@@ -75,8 +64,6 @@ HEAD /zh/terms  # browser: public page or its Markdown copy, linked from server-
 HEAD /zh/terms.md  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 POST /api/channel/:id/key  # pending: no caller in this repository; the route table decides
 POST /api/channel_health/route_retreat/clear  # external-api: operators clear a repaired route's temporary breaker retreat
-POST /api/channel/copy/:id  # pending: the console dropped its copy-channel action; the route table decides
-POST /api/channel/multi_key/manage  # pending: no caller in this repository; the route table decides
 POST /api/credentials/ephemeral  # pending: no caller in this repository; the route table decides
 POST /api/mail/unsubscribe  # webhook: links and images in sent email
 POST /api/ops/mail/digest/copy  # pending: no caller in this repository; the route table decides

@@ -123,13 +123,6 @@ func ChannelListModels(c *gin.Context) {
 	})
 }
 
-func EnabledListModels(c *gin.Context) {
-	c.JSON(200, gin.H{
-		"success": true,
-		"data":    model.GetEnabledModels(),
-	})
-}
-
 func RetrieveModel(c *gin.Context, modelType int) {
 	if modelType == constant.ChannelTypeOpenAI {
 		RetrieveModelDiscovery(c)

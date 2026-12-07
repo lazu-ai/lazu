@@ -53,22 +53,6 @@ func (v *Vendor) Update() error {
 	return CoreDB().Save(v).Error
 }
 
-// Delete 软删除供应商
-func (v *Vendor) Delete() error {
-	return CoreDB().Delete(v).Error
-}
-
-// GetVendorByID 根据 ID 获取供应商
-func GetVendorByID(id int) (*Vendor, error) {
-	var v Vendor
-	err := CoreDB().First(&v, id).Error
-	if err != nil {
-		return nil, err
-	}
-	v.InternalID = v.Id
-	return &v, nil
-}
-
 // GetAllVendors 获取全部供应商（分页）
 func GetAllVendors(offset int, limit int) ([]*Vendor, error) {
 	var vendors []*Vendor
@@ -77,25 +61,4 @@ func GetAllVendors(offset int, limit int) ([]*Vendor, error) {
 		vendor.InternalID = vendor.Id
 	}
 	return vendors, err
-}
-
-// SearchVendors 按关键字搜索供应商
-func SearchVendors(keyword string, offset int, limit int) ([]*Vendor, int64, error) {
-	db := CoreDB().Model(&Vendor{})
-	if keyword != "" {
-		like := "%" + keyword + "%"
-		db = db.Where("name LIKE ? OR description LIKE ?", like, like)
-	}
-	var total int64
-	if err := db.Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-	var vendors []*Vendor
-	if err := db.Offset(offset).Limit(limit).Order("id DESC").Find(&vendors).Error; err != nil {
-		return nil, 0, err
-	}
-	for _, vendor := range vendors {
-		vendor.InternalID = vendor.Id
-	}
-	return vendors, total, nil
 }

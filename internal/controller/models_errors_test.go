@@ -215,8 +215,8 @@ func TestModelMetaVendorAndPrefillErrors(t *testing.T) {
 	})
 	assertCatalogError(t, dupVendor, http.StatusConflict, types.ErrorCodeVendorNameTaken)
 
-	unknownVendor := callModelsHandler(GetVendorMeta, handlerCall{
-		method: http.MethodGet, target: "/api/vendors/vendor_missing", params: gin.Params{{Key: "id", Value: "vendor_missing"}},
+	unknownVendor := callModelsHandler(UpdateVendorMeta, handlerCall{
+		method: http.MethodPut, target: "/api/vendors/", body: `{"id":"vendor_missing","name":"Ghost"}`,
 	})
 	assertCatalogError(t, unknownVendor, http.StatusNotFound, types.ErrorCodeResourceNotFound)
 

@@ -51,11 +51,11 @@ func TestAPIRateLimitBypassesHealthRoutes(t *testing.T) {
 
 	router := gin.New()
 	router.Use(APIRateLimit())
-	for _, path := range []string{"/api/status", "/api/uptime/status", "/health", "/api/limited"} {
+	for _, path := range []string{"/api/status", "/health", "/api/limited"} {
 		router.GET(path, okHandler)
 	}
 
-	for _, path := range []string{"/api/status", "/api/uptime/status", "/health"} {
+	for _, path := range []string{"/api/status", "/health"} {
 		for i := 0; i < 3; i++ {
 			if got := serve(router, httptest.NewRequest(http.MethodGet, path, nil)).Code; got != http.StatusOK {
 				t.Fatalf("expected %s request %d to bypass rate limit, got %d", path, i+1, got)

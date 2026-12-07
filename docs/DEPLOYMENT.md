@@ -542,7 +542,6 @@ startup.
 | `REDIS_CONN_STRING`                  | unset                         | Redis URL. Unset, Redis is off.                                                                                           |
 | `SYNC_FREQUENCY`                     | `60`                          | Seconds between reloads of options, channels, route health and the catalog from the database into memory.                 |
 | `MEMORY_CACHE_ENABLED`               | `false`                       | Keeps channels in memory. Redis or PostgreSQL turns it on regardless.                                                     |
-| `CHANNEL_UPDATE_FREQUENCY`           | unset                         | Minutes between automatic channel balance refreshes. Unset, they do not run.                                              |
 | `CHANNEL_TEST_FREQUENCY`             | unset                         | Minutes between automatic channel tests. A positive value overrides the console's monitor setting and turns the tests on. |
 | `RELAY_TIMEOUT`                      | `600`                         | Seconds an outbound relay or webhook request may take. `0` or less means the default.                                     |
 | `STREAMING_TIMEOUT`                  | `900`                         | Seconds a stream may go without a line from the upstream before it is ended.                                              |

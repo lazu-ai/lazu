@@ -196,7 +196,7 @@ export default function SourcesPage() {
   const { id: activeId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const channels = useChannelsQuery({ listEnabled: false });
+  const channels = useChannelsQuery();
   const { t } = channels;
   const modelFilter = searchParams.get('model')?.trim() || '';
   const sourcesQuery = useModelOpsSourcesQuery(modelFilter, WINDOW_HOURS);

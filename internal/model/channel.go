@@ -439,71 +439,6 @@ func GetAllChannels(startIdx int, num int, selectAll bool, idSort bool) ([]*Chan
 	return channels, err
 }
 
-func GetChannelsByTag(tag string, idSort bool) ([]*Channel, error) {
-	var channels []*Channel
-	order := "priority desc"
-	if idSort {
-		order = "id desc"
-	}
-	err := CoreDB().Where("tag = ?", tag).Order(order).Find(&channels).Error
-	if err == nil {
-		err = decryptChannelKeysForUse(channels)
-	}
-	return channels, err
-}
-
-func SearchChannels(keyword string, group string, model string, idSort bool) ([]*Channel, error) {
-	var channels []*Channel
-	modelsCol := "`models`"
-
-	// 如果是 PostgreSQL，使用双引号
-	if common.UsingPostgreSQL {
-		modelsCol = `"models"`
-	}
-
-	baseURLCol := "`base_url`"
-	// 如果是 PostgreSQL，使用双引号
-	if common.UsingPostgreSQL {
-		baseURLCol = `"base_url"`
-	}
-
-	order := "priority desc"
-	if idSort {
-		order = "id desc"
-	}
-
-	// 构造基础查询
-	baseQuery := CoreDB().Model(&Channel{}).Omit("key")
-	keyDigest := ""
-	keyDigestPattern := ""
-	if strings.TrimSpace(keyword) != "" {
-		var digestErr error
-		keyDigest, keyDigestPattern, digestErr = channelKeyDigestSearchValues(keyword)
-		if digestErr != nil {
-			return nil, digestErr
-		}
-	}
-
-	// 构造WHERE子句
-	var whereClause string
-	var args []interface{}
-	if group != "" && group != "null" {
-		groupCondition := `(',' || ` + commonGroupCol + ` || ',') LIKE ?`
-		whereClause = "(id = ? OR name LIKE ? OR key_digest = ? OR key_digests LIKE ? OR " + commonKeyCol + " = ? OR " + baseURLCol + " LIKE ?) AND " + modelsCol + ` LIKE ? AND ` + groupCondition
-		args = append(args, common.String2Int(keyword), "%"+keyword+"%", keyDigest, keyDigestPattern, keyword, "%"+keyword+"%", "%"+model+"%", "%,"+group+",%")
-	} else {
-		whereClause = "(id = ? OR name LIKE ? OR key_digest = ? OR key_digests LIKE ? OR " + commonKeyCol + " = ? OR " + baseURLCol + " LIKE ?) AND " + modelsCol + " LIKE ?"
-		args = append(args, common.String2Int(keyword), "%"+keyword+"%", keyDigest, keyDigestPattern, keyword, "%"+keyword+"%", "%"+model+"%")
-	}
-
-	// 执行查询
-	err := baseQuery.Where(whereClause, args...).Order(order).Find(&channels).Error
-	if err != nil {
-		return nil, err
-	}
-	return channels, nil
-}
-
 func GetChannelById(id int, selectAll bool) (*Channel, error) {
 	channel := &Channel{Id: id}
 	var err error = nil
@@ -847,79 +782,6 @@ func UpdateWholeChannelStatus(channelId int, status int, reason string) bool {
 	return true
 }
 
-func DeleteDisabledChannel() (int64, error) {
-	result := CoreDB().
-		Where("status = ? OR status = ?", common.ChannelStatusAutoDisabled, common.ChannelStatusManuallyDisabled).
-		Delete(&Channel{})
-	return result.RowsAffected, result.Error
-}
-
-func GetPaginatedTags(offset int, limit int) ([]*string, error) {
-	var tags []*string
-	err := CoreDB().Model(&Channel{}).Select("DISTINCT tag").Where("tag != ''").Offset(offset).Limit(limit).Find(&tags).Error
-	return tags, err
-}
-
-func SearchTags(keyword string, group string, model string, idSort bool) ([]*string, error) {
-	var tags []*string
-	modelsCol := "`models`"
-
-	// 如果是 PostgreSQL，使用双引号
-	if common.UsingPostgreSQL {
-		modelsCol = `"models"`
-	}
-
-	baseURLCol := "`base_url`"
-	// 如果是 PostgreSQL，使用双引号
-	if common.UsingPostgreSQL {
-		baseURLCol = `"base_url"`
-	}
-
-	order := "priority desc"
-	if idSort {
-		order = "id desc"
-	}
-
-	// 构造基础查询
-	baseQuery := CoreDB().Model(&Channel{}).Omit("key")
-	keyDigest := ""
-	keyDigestPattern := ""
-	if strings.TrimSpace(keyword) != "" {
-		var digestErr error
-		keyDigest, keyDigestPattern, digestErr = channelKeyDigestSearchValues(keyword)
-		if digestErr != nil {
-			return nil, digestErr
-		}
-	}
-
-	// 构造WHERE子句
-	var whereClause string
-	var args []interface{}
-	if group != "" && group != "null" {
-		groupCondition := `(',' || ` + commonGroupCol + ` || ',') LIKE ?`
-		whereClause = "(id = ? OR name LIKE ? OR key_digest = ? OR key_digests LIKE ? OR " + commonKeyCol + " = ? OR " + baseURLCol + " LIKE ?) AND " + modelsCol + ` LIKE ? AND ` + groupCondition
-		args = append(args, common.String2Int(keyword), "%"+keyword+"%", keyDigest, keyDigestPattern, keyword, "%"+keyword+"%", "%"+model+"%", "%,"+group+",%")
-	} else {
-		whereClause = "(id = ? OR name LIKE ? OR key_digest = ? OR key_digests LIKE ? OR " + commonKeyCol + " = ? OR " + baseURLCol + " LIKE ?) AND " + modelsCol + " LIKE ?"
-		args = append(args, common.String2Int(keyword), "%"+keyword+"%", keyDigest, keyDigestPattern, keyword, "%"+keyword+"%", "%"+model+"%")
-	}
-
-	subQuery := baseQuery.Where(whereClause, args...).
-		Select("tag").
-		Where("tag != ''").
-		Order(order)
-
-	err := CoreDB().Table("(?) as sub", subQuery).
-		Select("DISTINCT tag").
-		Find(&tags).Error
-
-	if err != nil {
-		return nil, err
-	}
-
-	return tags, nil
-}
-
 func (channel *Channel) ValidateSettings() error {
 	if channel.OtherSettings != "" {
 		var other dto.ChannelOtherSettings
@@ -1040,11 +902,4 @@ func (channel *Channel) GetStatusCodeMapping() string {
 		return ""
 	}
 	return *channel.StatusCodeMapping
-}
-
-// CountAllTags returns number of non-empty distinct tags
-func CountAllTags() (int64, error) {
-	var total int64
-	err := CoreDB().Model(&Channel{}).Where("tag is not null AND tag != ''").Distinct("tag").Count(&total).Error
-	return total, err
 }

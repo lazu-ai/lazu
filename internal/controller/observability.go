@@ -225,7 +225,7 @@ func GetPublicStatus(c *gin.Context) {
 		common.ApiSuccess(c, payload)
 		return
 	}
-	components := buildPublicComponents(c.Request.Context())
+	components := buildPublicComponents()
 	families := buildPublicModelFamilies()
 	updates := []publicAnnouncementView{}
 	if announcementsEnabled {
@@ -585,10 +585,9 @@ func AdminUnpublishAnnouncement(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"id": id})
 }
 
-func buildPublicComponents(ctx context.Context) []publicStatusComponent {
+func buildPublicComponents() []publicStatusComponent {
 	now := time.Now().UTC()
-	probes := FetchUptimeKumaGroups(ctx)
-	components := []publicStatusComponent{
+	return []publicStatusComponent{
 		{
 			ID:        "api",
 			NameI18N:  map[string]string{"zh": "API 网关", "en": "API Gateway", "zh-TW": "API 閘道", "ja": "API Gateway"},
@@ -598,13 +597,13 @@ func buildPublicComponents(ctx context.Context) []publicStatusComponent {
 		{
 			ID:        "console",
 			NameI18N:  map[string]string{"zh": "控制台", "en": "Console", "zh-TW": "控制台", "ja": "コンソール"},
-			Status:    componentProbeStatus(probes, []string{"console", "frontend", "web", "控制台"}),
+			Status:    publicStatusUnknown,
 			UpdatedAt: &now,
 		},
 		{
 			ID:        "docs",
 			NameI18N:  map[string]string{"zh": "文档", "en": "Docs", "zh-TW": "文件", "ja": "ドキュメント"},
-			Status:    componentProbeStatus(probes, []string{"docs", "documentation", "文档"}),
+			Status:    publicStatusUnknown,
 			UpdatedAt: &now,
 		},
 		{
@@ -614,34 +613,6 @@ func buildPublicComponents(ctx context.Context) []publicStatusComponent {
 			UpdatedAt: &now,
 		},
 	}
-	if status := componentProbeStatus(probes, []string{"api", "gateway", "backend"}); status != publicStatusUnknown {
-		components[0].Status = status
-	}
-	return components
-}
-
-func componentProbeStatus(groups []UptimeGroupResult, names []string) string {
-	if len(groups) == 0 {
-		return publicStatusUnknown
-	}
-	matched := false
-	for _, group := range groups {
-		for _, monitor := range group.Monitors {
-			monitorName := strings.ToLower(monitor.Name + " " + monitor.Group + " " + group.CategoryName)
-			for _, name := range names {
-				if strings.Contains(monitorName, strings.ToLower(name)) {
-					matched = true
-					if monitor.Status != 1 {
-						return publicStatusOutage
-					}
-				}
-			}
-		}
-	}
-	if matched {
-		return publicStatusOperational
-	}
-	return publicStatusUnknown
 }
 
 func billingComponentStatus() string {

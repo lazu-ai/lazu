@@ -233,17 +233,9 @@ func TestChannelKeyUpdateStoresEncryptedKeyAndSearchesByDigest(t *testing.T) {
 	if found.Key != clearKey {
 		t.Fatalf("expected decrypted updated key %q, got %q", clearKey, found.Key)
 	}
-
-	results, err := SearchChannels(clearKey, "", "", false)
-	if err != nil {
-		t.Fatalf("search channel by key digest: %v", err)
-	}
-	if len(results) != 1 || results[0].Id != channel.Id {
-		t.Fatalf("expected digest search to find channel %d, got %#v", channel.Id, results)
-	}
 }
 
-func TestChannelKeySearchFindsEncryptedMultiKeyMember(t *testing.T) {
+func TestChannelKeyMultiKeyMemberDigestsStored(t *testing.T) {
 	db := withChannelKeyTestDB(t, "channel_key_multikey_digest_search")
 	channel := &Channel{
 		Type:     constant.ChannelTypeOpenAI,
@@ -277,13 +269,6 @@ func TestChannelKeySearchFindsEncryptedMultiKeyMember(t *testing.T) {
 	}
 	if !strings.Contains(stored.KeyDigests, "\n"+secondaryDigest+"\n") {
 		t.Fatalf("expected per-key digest envelope to include secondary key, got %q", stored.KeyDigests)
-	}
-	results, err := SearchChannels("sk-secondary", "", "", false)
-	if err != nil {
-		t.Fatalf("search channel by per-key digest: %v", err)
-	}
-	if len(results) != 1 || results[0].Id != channel.Id {
-		t.Fatalf("expected per-key digest search to find channel %d, got %#v", channel.Id, results)
 	}
 }
 
@@ -338,45 +323,6 @@ func TestMigrateChannelKeysSkipsWithoutStableSecret(t *testing.T) {
 	stored := storedChannelKey(t, db, 78)
 	if stored != clearKey {
 		t.Fatalf("expected migration to leave legacy key unchanged, got %q", stored)
-	}
-}
-
-func TestChannelSearchWithoutStableSecretStillFindsNonKeyFields(t *testing.T) {
-	db := withChannelKeyTestDB(t, "channel_key_search_without_stable_secret")
-	t.Setenv("CRYPTO_SECRET", "")
-	t.Setenv("SESSION_SECRET", "")
-	common.CryptoSecret = common.SessionSecret
-	baseURL := "https://upstream.example.com/v1"
-	tag := "local-tag"
-	insertSQL := fmt.Sprintf(
-		"INSERT INTO channels (id, public_id, type, %s, status, name, models, %s, base_url, tag) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		commonKeyCol,
-		commonGroupCol,
-	)
-	if err := db.Exec(insertSQL, 88, "chan_plain_search", constant.ChannelTypeOpenAI, "legacy-plaintext", common.ChannelStatusEnabled, "plain-search-channel", "gpt-test", ChannelLaneDirect, baseURL, tag).Error; err != nil {
-		t.Fatalf("insert legacy channel: %v", err)
-	}
-
-	results, err := SearchChannels("plain-search", "", "", false)
-	if err != nil {
-		t.Fatalf("search channel by name without stable secret: %v", err)
-	}
-	if len(results) != 1 || results[0].Id != 88 {
-		t.Fatalf("expected name search to find channel 88, got %#v", results)
-	}
-	results, err = SearchChannels("upstream.example.com", "", "", false)
-	if err != nil {
-		t.Fatalf("search channel by base URL without stable secret: %v", err)
-	}
-	if len(results) != 1 || results[0].Id != 88 {
-		t.Fatalf("expected base URL search to find channel 88, got %#v", results)
-	}
-	tags, err := SearchTags("plain-search", "", "", false)
-	if err != nil {
-		t.Fatalf("search tags without stable secret: %v", err)
-	}
-	if len(tags) != 1 || tags[0] == nil || *tags[0] != tag {
-		t.Fatalf("expected tag %q, got %#v", tag, tags)
 	}
 }
 

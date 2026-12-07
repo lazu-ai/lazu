@@ -2,19 +2,13 @@ package types
 
 import "net/http"
 
-// Channels, multi-key channels, channel tests and the channel-health controls.
+// Channels, channel tests and the channel-health controls.
 // Every row here is reached only from operator pages. Numbers: LZ-7300–7399.
 const (
 	ErrorCodeChannelNotFound             ErrorCode = "channel_not_found"
 	ErrorCodeChannelLaneInvalid          ErrorCode = "channel_lane_invalid"
 	ErrorCodeChannelSettingsInvalid      ErrorCode = "channel_settings_invalid"
 	ErrorCodeChannelModelNameTooLong     ErrorCode = "channel_model_name_too_long"
-	ErrorCodeChannelNotMultiKey          ErrorCode = "channel_not_multi_key"
-	ErrorCodeChannelKeyIndexInvalid      ErrorCode = "channel_key_index_invalid"
-	ErrorCodeChannelLastKey              ErrorCode = "channel_last_key"
-	ErrorCodeChannelKeysNoneEligible     ErrorCode = "channel_keys_none_eligible"
-	ErrorCodeChannelBalanceUnsupported   ErrorCode = "channel_balance_unsupported"
-	ErrorCodeChannelBalanceQueryFailed   ErrorCode = "channel_balance_query_failed"
 	ErrorCodeChannelUpstreamModelsFailed ErrorCode = "channel_upstream_models_failed"
 	ErrorCodeChannelTaskRunning          ErrorCode = "channel_task_running"
 	ErrorCodeChannelTestFailed           ErrorCode = "channel_test_failed"
@@ -41,30 +35,6 @@ func init() {
 		ErrorCodeChannelModelNameTooLong: {
 			ID: "LZ-7305", HTTPStatus: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Audience: AudienceOperator,
 			Template: "Model name {model|given} is longer than {max|255} characters.",
-		},
-		ErrorCodeChannelNotMultiKey: {
-			ID: "LZ-7306", HTTPStatus: http.StatusConflict, Type: ErrorTypeConflict, Audience: AudienceOperator,
-			Template: "Channel {channel_id|requested} does not use multiple keys, so its keys cannot be managed one by one.",
-		},
-		ErrorCodeChannelKeyIndexInvalid: {
-			ID: "LZ-7307", HTTPStatus: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Audience: AudienceOperator,
-			Template: "Key index {key_index|given} is out of range; the channel has {key_count|fewer} keys.",
-		},
-		ErrorCodeChannelLastKey: {
-			ID: "LZ-7308", HTTPStatus: http.StatusConflict, Type: ErrorTypeConflict, Audience: AudienceOperator,
-			Template: "A multi-key channel must keep at least one key. Add another key before deleting this one.",
-		},
-		ErrorCodeChannelKeysNoneEligible: {
-			ID: "LZ-7309", HTTPStatus: http.StatusConflict, Type: ErrorTypeConflict, Audience: AudienceOperator,
-			Template: "No key of this channel matches the action {action|requested}.",
-		},
-		ErrorCodeChannelBalanceUnsupported: {
-			ID: "LZ-7310", HTTPStatus: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Audience: AudienceOperator,
-			Template: "Balance lookup is not supported for this channel ({reason|channel_type}).",
-		},
-		ErrorCodeChannelBalanceQueryFailed: {
-			ID: "LZ-7311", HTTPStatus: http.StatusBadGateway, Type: ErrorTypeAPI, Audience: AudienceOperator,
-			Template: "The provider did not return a balance (upstream status {status|none}).",
 		},
 		ErrorCodeChannelUpstreamModelsFailed: {
 			ID: "LZ-7312", HTTPStatus: http.StatusBadGateway, Type: ErrorTypeAPI, Audience: AudienceOperator,

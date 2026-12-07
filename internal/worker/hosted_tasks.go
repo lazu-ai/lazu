@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -47,21 +46,6 @@ func NewChannelMaintenanceTask() *ChannelMaintenanceTask  { return &ChannelMaint
 func (t *ChannelMaintenanceTask) Name() string            { return "channel_maintenance" }
 func (t *ChannelMaintenanceTask) Interval() time.Duration { return time.Minute }
 func (t *ChannelMaintenanceTask) Run(ctx context.Context) error {
-	var taskErrors []error
-	if raw := strings.TrimSpace(os.Getenv("CHANNEL_UPDATE_FREQUENCY")); raw != "" {
-		minutes, err := strconv.Atoi(raw)
-		if err != nil || minutes <= 0 {
-			taskErrors = append(taskErrors, fmt.Errorf("invalid CHANNEL_UPDATE_FREQUENCY %q", raw))
-		} else if err := runHostedTaskWhenDue(
-			ctx,
-			"channel-balance-update",
-			time.Duration(minutes)*time.Minute,
-			controller.RunChannelBalanceUpdateOnce,
-		); err != nil {
-			taskErrors = append(taskErrors, fmt.Errorf("channel balance update: %w", err))
-		}
-	}
-
 	monitor := operation_setting.GetMonitorSetting()
 	if monitor.AutoTestChannelEnabled && monitor.AutoTestChannelMinutes > 0 {
 		if err := runHostedTaskWhenDue(
@@ -70,10 +54,10 @@ func (t *ChannelMaintenanceTask) Run(ctx context.Context) error {
 			time.Duration(monitor.AutoTestChannelMinutes)*time.Minute,
 			controller.RunChannelAutoTestOnce,
 		); err != nil {
-			taskErrors = append(taskErrors, fmt.Errorf("channel auto-test: %w", err))
+			return fmt.Errorf("channel auto-test: %w", err)
 		}
 	}
-	return errors.Join(taskErrors...)
+	return nil
 }
 
 type PgDumpBackupTask struct{}

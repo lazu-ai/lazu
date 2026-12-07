@@ -95,14 +95,14 @@ func TestUpdateOptionReportsConsoleListItemsByIndexAndRule(t *testing.T) {
 		t.Fatalf("details = %v", details)
 	}
 
-	items := make([]string, 21)
+	items := make([]string, 101)
 	for i := range items {
-		items[i] = `{\"categoryName\":\"g` + strings.Repeat("x", i) + `\",\"url\":\"https://status.example.com\",\"slug\":\"s\"}`
+		items[i] = `{\"question\":\"q\",\"answer\":\"a\"}`
 	}
 	recorder, body = serveSettingsRequest(t, http.MethodPut, "/api/option/", "/api/option/",
-		`{"key":"console_setting.uptime_kuma_groups","value":"[`+strings.Join(items, ",")+`]"}`, UpdateOption)
+		`{"key":"console_setting.faq","value":"[`+strings.Join(items, ",")+`]"}`, UpdateOption)
 	expectSettingsError(t, recorder, body, http.StatusBadRequest, "content_limit_exceeded")
-	if body.Error.Details["limit"] != float64(20) {
+	if body.Error.Details["limit"] != float64(100) {
 		t.Fatalf("details = %v", body.Error.Details)
 	}
 }

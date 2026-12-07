@@ -147,11 +147,6 @@ func UpdateOption(c *gin.Context) {
 			httperr.Write(c, err)
 			return
 		}
-	case "console_setting.uptime_kuma_groups":
-		if err := console_setting.ValidateConsoleSettings(option.Value.(string), "UptimeKumaGroups"); err != nil {
-			httperr.Write(c, err)
-			return
-		}
 	}
 	value := option.Value.(string)
 	oldValue := model.GetOptionValue(option.Key)
