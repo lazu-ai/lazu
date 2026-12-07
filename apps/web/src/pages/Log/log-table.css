@@ -70,7 +70,7 @@
  * scrollbar from appearing halfway through the wait, which was re-wrapping the
  * filter row above the table. */
 .logv2-desktop-master .logv2-scroll {
-  min-height: calc(44px + var(--logv2-page-rows, 10) * 55px);
+  min-height: calc(44px + var(--logv2-page-rows, 10) * 46px);
 }
 
 .logv2-mobile-master {
@@ -337,19 +337,87 @@
   text-align: center;
 }
 
+/* 页底 closes the card: the count and the range's spend on the left, the
+   pages and the page size on the right. */
 .logv2-foot {
   align-items: center;
+  border-top: 1px solid var(--lazu-border);
   color: var(--lazu-text-muted);
   display: flex;
   flex-wrap: wrap;
   font-size: 12.5px;
   gap: 10px;
   justify-content: space-between;
-  margin-top: 12px;
+  padding: 10px 14px 10px 18px;
+}
+
+.logv2-foot__summary {
+  font-variant-numeric: tabular-nums;
 }
 
 .logv2-foot .lazu-pagination {
+  gap: 4px;
   margin: 0;
+}
+
+.logv2-foot .lazu-pagination > :last-child:not(button) {
+  margin-left: 10px;
+}
+
+.logv2-foot .lazu-pagination-button {
+  font-size: 12.5px;
+  padding: 0 6px;
+}
+
+.logv2-foot .lazu-pagination-button[data-active='true'] {
+  background: var(--lazu-surface-selected);
+  border-color: transparent;
+  color: var(--lazu-ink);
+  font-weight: 600;
+}
+
+/* On a phone the cards end the list, so the 页底 sits under them unboxed. */
+.logv2-mobile-foot {
+  border-top: 0;
+  padding: 4px 2px 0;
+}
+
+.logv2-mpager {
+  align-items: center;
+  display: inline-flex;
+}
+
+.logv2-mpager span {
+  color: var(--lazu-ink);
+  font-weight: 600;
+  padding: 0 6px;
+}
+
+.logv2-mpager button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  color: var(--lazu-text-body, var(--lazu-ink));
+  cursor: pointer;
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  width: 44px;
+}
+
+.logv2-mpager button:disabled {
+  color: var(--lazu-text-faint);
+  cursor: default;
+}
+
+.logv2-user {
+  color: var(--lazu-text-muted);
+  white-space: nowrap;
+}
+
+.logv2-user:hover {
+  color: var(--lazu-ink);
 }
 
 /* A deep-linked request off the current page renders as its own card. */
@@ -964,7 +1032,30 @@
   display: grid;
   gap: 14px;
   padding: 16px;
-  width: 320px;
+  width: 380px;
+}
+
+/* In the popover each condition is one row: its name, then the control. */
+.logv2-filter-pop > .logv2-filter-pop__field {
+  align-items: center;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.logv2-filter-pop > .logv2-filter-pop__field > .logv2-seg {
+  justify-self: start;
+}
+
+.logv2-filter-pop > .logv2-filter-pop__field > .logv2-filter-pop__label {
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.logv2-filter-pop__rule {
+  border: 0;
+  border-top: 1px solid var(--lazu-border);
+  margin: 0;
 }
 
 .logv2-filter-pop__field {

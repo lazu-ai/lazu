@@ -17,6 +17,8 @@ type PaginationProps = {
   pending?: boolean;
   pageSizeOpts?: number[];
   showSizeChanger?: boolean;
+  /** Put the page-size choice after the page buttons instead of before. */
+  sizeChangerLast?: boolean;
   showTotal?:
     | boolean
     | string
@@ -49,6 +51,7 @@ export function Pagination({
   pageSizeOpts = [10, 20, 50, 100],
   pending = false,
   showSizeChanger = false,
+  sizeChangerLast = false,
   showTotal,
   total = 0,
   totalAtLeast = false,
@@ -89,6 +92,21 @@ export function Pagination({
     })
   );
 
+  const sizeChanger = showSizeChanger ? (
+    <Select
+      value={String(pageSize)}
+      onValueChange={(value) => onPageSizeChange?.(Number(value))}
+      size='sm'
+      aria-label={t('legacy.i18n.items_per_page.e4523b2473')}
+    >
+      {pageSizeOpts.map((option) => (
+        <SelectItem key={option} value={String(option)}>
+          {t('legacy.i18n.page.6ff3736147', { count: option })}
+        </SelectItem>
+      ))}
+    </Select>
+  ) : null;
+
   return (
     <nav
       className={cn('lazu-pagination', className)}
@@ -97,20 +115,7 @@ export function Pagination({
       {showTotal === false ? null : (
         <span className='lazu-pagination__summary'>{totalContent}</span>
       )}
-      {showSizeChanger ? (
-        <Select
-          value={String(pageSize)}
-          onValueChange={(value) => onPageSizeChange?.(Number(value))}
-          size='sm'
-          aria-label={t('legacy.i18n.items_per_page.e4523b2473')}
-        >
-          {pageSizeOpts.map((option) => (
-            <SelectItem key={option} value={String(option)}>
-              {t('legacy.i18n.page.6ff3736147', { count: option })}
-            </SelectItem>
-          ))}
-        </Select>
-      ) : null}
+      {sizeChangerLast ? null : sizeChanger}
       <button
         type='button'
         className='lazu-pagination-button'
@@ -154,6 +159,7 @@ export function Pagination({
       >
         <ChevronRight size={15} />
       </button>
+      {sizeChangerLast ? sizeChanger : null}
     </nav>
   );
 }

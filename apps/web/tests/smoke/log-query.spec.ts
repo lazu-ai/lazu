@@ -37,9 +37,9 @@ test('platform-scope admin queries the platform-wide log endpoints', async ({
   ).toBe(false);
 
   await expect(page.getByRole('columnheader', { name: '用户' })).toBeVisible();
-  const userCell = page.locator('.logv2-desktop-master .logv2-who').first();
+  const userCell = page.locator('.logv2-desktop-master .logv2-user').first();
   await expect(userCell).toContainText('admin');
-  await expect(userCell).toContainText('#1');
+  await expect(userCell).toHaveAttribute('title', '#1');
   await app.expectNoUnexpectedErrors();
 });
 
@@ -105,7 +105,10 @@ test('usage user view ranks accounts and drills back into the detail view', asyn
   });
   await expectRouteReady(page, '/console/usage?tab=logs');
 
+  // 请求记录 / 用户消费 is chosen in the 筛选 popover, under 范围.
+  await page.getByRole('button', { name: /^筛选/ }).click();
   await page.getByRole('button', { name: '用户消费', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/view=users/);
   const ranking = page.locator('.logv2-card table').first();
   await expect(ranking.getByText('grace')).toBeVisible();
@@ -149,7 +152,10 @@ test('usage user ranking carries active group and channel filters', async ({
     .click();
   // Closing the popover applies what was typed.
   await page.keyboard.press('Escape');
+  // 请求记录 / 用户消费 is chosen in the 筛选 popover, under 范围.
+  await page.getByRole('button', { name: /^筛选/ }).click();
   await page.getByRole('button', { name: '用户消费', exact: true }).click();
+  await page.keyboard.press('Escape');
 
   await expect
     .poll(() =>
@@ -165,7 +171,10 @@ test('usage user ranking carries active group and channel filters', async ({
 test('usage log deep link fetches a receipt outside the current page', async ({
   page,
 }) => {
-  const app = await setupMockedApp(page);
+  // A customer's receipt lookup; an operator's goes to the platform search.
+  const app = await setupMockedApp(page, {
+    user: { id: 7, username: 'member', display_name: 'Member', role: 1 },
+  });
   let requestedReceipt = false;
   await page.route('**/api/log/self/search?**', async (route) => {
     const url = new URL(route.request().url());
@@ -303,6 +312,7 @@ test('mobile request log keeps pagination available', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const requestedPages: number[] = [];
   const app = await setupMockedApp(page, {
+    user: { id: 7, username: 'member', display_name: 'Member', role: 1 },
     payloadFor: (url) => {
       const requestUrl = new URL(url);
       if (requestUrl.pathname !== '/api/log/self/') return undefined;
@@ -336,10 +346,9 @@ test('mobile request log keeps pagination available', async ({ page }) => {
 
   const mobileMaster = page.locator('.logv2-mobile-master');
   await expect(mobileMaster.getByText('mobile-page-1')).toBeVisible();
-  await mobileMaster
-    .locator('.lazu-pagination-button')
-    .filter({ hasText: '2' })
-    .click();
+  await expect(mobileMaster.locator('.logv2-mpager')).toContainText('第 1 页');
+  await mobileMaster.getByRole('button', { name: '下一页' }).click();
+  await expect(mobileMaster.locator('.logv2-mpager')).toContainText('第 2 页');
   await expect(mobileMaster.getByText('mobile-page-2')).toBeVisible();
   expect(requestedPages).toContain(2);
   await app.expectNoUnexpectedErrors();
@@ -353,6 +362,7 @@ test('deep links carry their scope into the request the log page sends', async (
   // query the page issues has to carry them.
   const queries: string[] = [];
   const app = await setupMockedApp(page, {
+    user: { id: 7, username: 'member', display_name: 'Member', role: 1 },
     payloadFor: (url) => {
       const parsed = new URL(url);
       if (parsed.pathname.startsWith('/api/log/self/'))
@@ -414,7 +424,7 @@ test('a log list that stopped counting shows its total as a lower bound', async 
   await expectRouteReady(page, '/console/usage?tab=logs');
   await expect(
     page.locator('.logv2-desktop-master .logv2-foot').first(),
-  ).toContainText('超过');
+  ).toContainText('10,000+ 条');
   await app.expectNoUnexpectedErrors();
 });
 
@@ -453,4 +463,48 @@ test('both log downloads use the exact window and project filters shown in the l
     expect(exported.get('scope')).toBe('self');
     expect(exported.get('format')).toBe(format);
   }
+});
+
+test('an operator opens on the platform log until the address asks for self', async ({
+  page,
+}) => {
+  const requestedLogPaths: string[] = [];
+  const app = await setupMockedApp(page, {
+    payloadFor: (url) => {
+      const { pathname } = new URL(url);
+      if (pathname.startsWith('/api/log')) requestedLogPaths.push(pathname);
+      return undefined;
+    },
+  });
+  // No stored scope: the operator's own project must not narrow the log.
+  await expectRouteReady(page, '/console/usage?tab=logs');
+  await expect.poll(() => requestedLogPaths).toContain('/api/log/');
+  await expect(page.locator('.logv2-filter-chip')).toHaveCount(0);
+
+  // The table is as tall as its rows once they arrive.
+  const scroll = page.locator('.logv2-desktop-master .logv2-scroll');
+  await expect
+    .poll(() =>
+      scroll.evaluate(
+        (node) =>
+          node.getBoundingClientRect().height -
+          node.querySelector('table')!.getBoundingClientRect().height,
+      ),
+    )
+    .toBeLessThan(4);
+
+  requestedLogPaths.length = 0;
+  await page.goto('/console/usage?tab=logs&scope=self');
+  await expect.poll(() => requestedLogPaths).toContain('/api/log/self/');
+  const chip = page.locator('.logv2-filter-chip');
+  await expect(chip).toContainText('仅我自己');
+  await chip.getByRole('button').click();
+  await expect(page).not.toHaveURL(/scope=self/);
+  await expect(page.locator('.logv2-filter-chip')).toHaveCount(0);
+
+  // 仅我自己 does not stick to the next visit.
+  requestedLogPaths.length = 0;
+  await page.goto('/console/usage?tab=logs');
+  await expect.poll(() => requestedLogPaths).toContain('/api/log/');
+  await app.expectNoUnexpectedErrors();
 });
