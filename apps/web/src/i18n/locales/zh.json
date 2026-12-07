@@ -3052,7 +3052,6 @@
     "page.console.usage.status.failed": "失败",
     "page.console.log.filter.resetAll": "全部重置",
     "page.console.log.filter.allKeys": "全部 Key",
-    "page.console.log.filter.keysInRange": "只列出这段时间里有请求的 Key",
     "page.console.log.filter.chipLane": "线路：{{value}}",
     "page.console.log.filter.showCount": "显示 {{count}} 条",
     "page.console.dashboard.timePicker.preset.today": "今天",

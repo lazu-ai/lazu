@@ -3052,7 +3052,6 @@
     "page.console.usage.status.failed": "失敗",
     "page.console.log.filter.resetAll": "すべてリセット",
     "page.console.log.filter.allKeys": "すべてのキー",
-    "page.console.log.filter.keysInRange": "この期間にリクエストがあったキーのみ",
     "page.console.log.filter.chipLane": "ルート：{{value}}",
     "page.console.log.filter.showCount": "{{count}} 件を表示",
     "page.console.dashboard.timePicker.preset.today": "今日",

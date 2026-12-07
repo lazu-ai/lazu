@@ -606,6 +606,12 @@ const Token = () => {
       </button>
     </span>
   ) : null;
+  /* 清除全部 puts both back. The two never show together: 仅我自己 is not
+     the platform view, and only the platform view has 用户消费. */
+  const resetLogView = () => {
+    if (scopeChip) selectLogScope('platform');
+    else if (viewChip) setUsersView(false);
+  };
 
   /* The head carries 刷新 beside 筛选 and the range; 列 and 导出 sit in the
      table's own gear menu. */
@@ -759,7 +765,8 @@ const Token = () => {
                 headSlot={headSlot}
                 logs={logs}
                 scope={scopeSwitch}
-                scopeNarrowed={Boolean(scopeChip)}
+                viewNarrowed={(scopeChip ? 1 : 0) + (viewChip ? 1 : 0)}
+                onResetView={resetLogView}
                 scopeChip={
                   scopeChip || viewChip ? (
                     <>
