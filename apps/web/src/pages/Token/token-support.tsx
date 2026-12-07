@@ -707,12 +707,19 @@ export function TokenFormDrawer({
     setExpiryChoice('never');
   }, [isEdit, open]);
 
+  /* The Key the form was last filled from. A later refetch of the same Key
+     (an invalidation elsewhere) must not wipe what is being typed. */
+  const filledFor = useRef<string | null>(null);
   useEffect(() => {
     if (!open) {
       setDiscardAsk(false);
+      filledFor.current = null;
       return;
     }
     if (isEdit && editValues) {
+      const id = String(editingToken?.id ?? '');
+      if (filledFor.current === id && form.formState.isDirty) return;
+      filledFor.current = id;
       form.reset({
         ...defaultValues,
         ...editValues,
@@ -726,7 +733,7 @@ export function TokenFormDrawer({
       setExpiryChoice('never');
       setCreatePeriod('total');
     }
-  }, [defaultValues, editValues, form, isEdit, open]);
+  }, [defaultValues, editValues, editingToken?.id, form, isEdit, open]);
 
   const setExpiryOffset = (days: number | null) => {
     if (days === null) {
@@ -791,6 +798,20 @@ export function TokenFormDrawer({
         if (mode === 'except' && scopeNames(limits).length === 0) {
           next = { ...next, model_limits_enabled: false, model_limits: [] };
         }
+      }
+      /* Editing: 每天 or 每月 with no amount would save as no cap at all. */
+      if (
+        isEdit &&
+        next.period_cap_period &&
+        (Number(next.period_cap_usd) || 0) <= 0
+      ) {
+        form.setError('period_cap_usd', {
+          type: 'manual',
+          message: t('page.console.token.create.periodCapRequired', {
+            defaultValue: '填一个大于 0 的金额',
+          }),
+        });
+        return;
       }
       /* A monthly or daily budget is a period cap on a Key with no total. */
       if (
@@ -1520,6 +1541,9 @@ export function TokenFormDrawer({
           'tok-f__grow',
         )}
       </div>
+      <FieldMessage error>
+        {String(form.formState.errors.period_cap_usd?.message || '')}
+      </FieldMessage>
     </div>
   );
 

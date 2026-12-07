@@ -747,7 +747,12 @@ const Token = () => {
                       })}
                     </span>
                   ) : view.pill ? (
-                    <span className='tok-pill'>{view.pill}</span>
+                    <span
+                      className='tok-pill'
+                      data-reached={view.reached ? 'true' : undefined}
+                    >
+                      {view.pill}
+                    </span>
                   ) : null}
                   {rowMenu(record)}
                 </div>

@@ -127,7 +127,7 @@
   min-height: 100dvh;
 }
 
-/* The shell around it is 100vh tall, which a phone browser measures with its
+/* The shell around it was once 100vh tall, which a phone browser measures with its
    toolbars hidden. While they show, that is taller than the split, so the page
    scrolled and the grey ground showed below the blueprint. On auth routes the
    shell takes the visible height, and the ground under any overscroll is the
@@ -857,7 +857,7 @@ body:has(.auth-page-shell) {
 }
 
 .app-shell-v2--bare .app-shell-content {
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .chrome-controls {

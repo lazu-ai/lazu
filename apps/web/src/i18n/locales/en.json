@@ -3671,6 +3671,7 @@
     "page.console.tasks.start.go": "Create in {{name}}",
     "page.console.token.capNotice": "{{name}} has reached its limit. Further requests get 402 and are not retried; other keys are unaffected.",
     "page.console.token.capAdjust": "Adjust limit →",
-    "page.console.token.scope.exceptChip": "All except {{count}}"
+    "page.console.token.scope.exceptChip": "All except {{count}}",
+    "page.console.personal.email.changeTitle": "Change email"
   }
 }

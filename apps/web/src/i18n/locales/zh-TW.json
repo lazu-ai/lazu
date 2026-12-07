@@ -3671,6 +3671,7 @@
     "page.console.tasks.start.go": "去 {{name}} 生成",
     "page.console.token.capNotice": "{{name}} 已達到額度上限，後續請求返回 402 且不重試，其餘金鑰不受影響",
     "page.console.token.capAdjust": "調整上限 →",
-    "page.console.token.scope.exceptChip": "全部，除了 {{count}} 個"
+    "page.console.token.scope.exceptChip": "全部，除了 {{count}} 個",
+    "page.console.personal.email.changeTitle": "更換信箱"
   }
 }

@@ -571,9 +571,9 @@ export default function TasksPage() {
      search and switches, or look further back (the E09 board). */
   const narrowed = Boolean(q || status || kind);
   const widerPreset =
-    /* Phones offer three presets, so 90 天 is not one to switch to. */
+    /* The range control here stops at 30 天, so that is as far as it goes. */
     (
-      { '24h': '7d', '7d': '30d', '30d': narrow ? undefined : '90d' } as Record<
+      { '24h': '7d', '7d': '30d' } as Record<
         string,
         UsageRangePreset | undefined
       >

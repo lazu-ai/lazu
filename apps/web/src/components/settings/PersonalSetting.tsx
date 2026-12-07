@@ -255,6 +255,7 @@ const SetRow = ({
   id,
   label,
   open,
+  title,
   value,
 }: {
   actions?: React.ReactNode;
@@ -263,6 +264,8 @@ const SetRow = ({
   id?: string;
   label: React.ReactNode;
   open?: boolean;
+  /** The dialog's title when it names the action, not only the row. */
+  title?: React.ReactNode;
   value?: React.ReactNode;
 }) => {
   const { close, busy } = useContext(PersonalEditorContext);
@@ -282,7 +285,7 @@ const SetRow = ({
           onOpenChange={(next) => {
             if (!next) close();
           }}
-          title={label}
+          title={title ?? label}
           busy={busy}
           body={editor}
         />
@@ -849,6 +852,7 @@ const PersonalSetting = () => {
           <SetCard title={t(`${ns}.account.title`)}>
             <SetRow
               label={t(`${ns}.account.username`)}
+              title={t(`${ns}.username.title`)}
               value={user.username || '--'}
               hint={hint(
                 'username',
@@ -870,7 +874,6 @@ const PersonalSetting = () => {
                       changeUsernameMutation.mutate(trimmedDraft);
                     }}
                   >
-                    <p className='set-ed__t'>{t(`${ns}.username.title`)}</p>
                     <div>
                       <label className='set-ed__lb' htmlFor='account-username'>
                         {t(`${ns}.username.field`)}
@@ -929,6 +932,11 @@ const PersonalSetting = () => {
             <SetRow
               id='personal-email-row'
               label={t(`${ns}.account.email`)}
+              title={
+                user.email
+                  ? t(`${ns}.email.changeTitle`)
+                  : t(`${ns}.emailNotice.action`)
+              }
               value={
                 user.email || (
                   <span className='pm-muted'>
@@ -954,7 +962,6 @@ const PersonalSetting = () => {
               }
               editor={
                 <SetEditor>
-                  <p className='set-ed__t'>{t(`${ns}.email.bind`)}</p>
                   <form
                     className='grid gap-3'
                     onSubmit={emailForm.handleSubmit((values) =>
@@ -1065,6 +1072,11 @@ const PersonalSetting = () => {
                 'password',
                 '可选，CLI 和脚本登录要用。改密码会让其他设备下线。',
               )}
+              title={
+                identitiesQuery.data?.has_password === false
+                  ? t(`${ns}.identity.setPassword`)
+                  : t(`${ns}.identity.changePassword`)
+              }
               open={expanded === 'password'}
               actions={
                 identitiesQuery.isError ? (
@@ -1084,11 +1096,6 @@ const PersonalSetting = () => {
               }
               editor={
                 <SetEditor>
-                  <p className='set-ed__t'>
-                    {identitiesQuery.data?.has_password === false
-                      ? t(`${ns}.identity.setPassword`)
-                      : t(`${ns}.identity.changePassword`)}
-                  </p>
                   <form
                     className='grid gap-3'
                     onSubmit={passwordForm.handleSubmit((values) =>

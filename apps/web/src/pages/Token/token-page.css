@@ -2730,12 +2730,14 @@ body:has(.console-review)
 .tok-q[data-reached='true'] .tok-q__bar i {
   background: var(--lazu-danger);
 }
-.tok-q[data-reached='true'] .tok-pill {
+.tok-q[data-reached='true'] .tok-pill,
+.tok-pill[data-reached='true'] {
   border-color: var(--lazu-danger-hard-border);
   color: var(--lazu-danger);
 }
 
-/* 402 notice (console.md §6.3): one capsule over the list. */
+/* 402 notice (console.md §6.3): one capsule over the list; once it wraps,
+   on a phone, a 12px card (BRAND.md §4.3). */
 .tok-cap-notice {
   align-items: center;
   background: var(--lazu-danger-hard-bg);
@@ -2752,6 +2754,12 @@ body:has(.console-review)
   color: var(--lazu-danger);
   font-family: var(--lazu-font-mono);
   font-weight: 600;
+}
+@media (max-width: 767px) {
+  .tok-cap-notice {
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
 }
 .tok-cap-notice__edit {
   background: none;

@@ -175,3 +175,20 @@ test('wallet restores custom checkout amounts on a phone', async ({ page }) => {
   });
   await app.expectNoUnexpectedErrors();
 });
+
+test('a failed overview shows the error alone, not empty figures', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    user: { role: 1 },
+    payloadFor: (url: string) =>
+      new URL(url).pathname === '/api/data/overview'
+        ? { success: false, message: 'upstream unavailable' }
+        : undefined,
+  });
+  await expectRouteReady(page, '/console');
+  await expect(page.getByRole('button', { name: '重试' })).toBeVisible();
+  await expect(page.locator('.ovw-kpis')).toHaveCount(0);
+  await expect(page.locator('.ovw-charts')).toHaveCount(0);
+  await app.expectNoUnexpectedErrors();
+});

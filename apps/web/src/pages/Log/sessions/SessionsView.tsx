@@ -433,14 +433,19 @@ export default function SessionsView({ admin, t }: Props) {
      matches says so in the table too. */
   const filtered = Boolean(client || tokenName || userId || keyword);
   const idle = !pending && !list.isError && items.length === 0 && !filtered;
+  /* The connect card is for a person's own sessions; the platform view and
+     a probe that failed show the empty range instead. */
+  const probe = !admin && idle && range !== '90d';
   const ever = useAgentSessionsQuery({
     admin,
-    enabled: idle && range !== '90d',
+    enabled: probe,
     page: 1,
     pageSize: 1,
     range: '90d',
   });
-  const neverUsed = range === '90d' || ever.isError || ever.data?.total === 0;
+  const probing = probe && ever.isPending;
+  const neverUsed =
+    !admin && (range === '90d' || (probe && ever.data?.total === 0));
   const widerPreset = (
     { '24h': '7d', '7d': '30d', '30d': narrow ? undefined : '90d' } as Record<
       string,
@@ -597,7 +602,7 @@ export default function SessionsView({ admin, t }: Props) {
               {t(`${SK}.kpi.spend`, { defaultValue: '花费' })}
             </span>
           </div>
-          {pending ? (
+          {pending || probing ? (
             Array.from({ length: PENDING_ROWS }, (_, index) => (
               <PendingRow admin={admin} key={index} />
             ))

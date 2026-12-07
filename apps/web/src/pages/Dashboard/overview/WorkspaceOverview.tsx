@@ -259,6 +259,7 @@ export default function WorkspaceOverview({
       })}`
     : '/console/usage';
   const pending = query.isPending;
+  const failedEmpty = query.isError && !data;
   const exhausted = balance !== undefined && balance <= 0;
   const { labels, titles, partial } = useMemo(
     () => bucketLabels(data, i18n.language),
@@ -390,394 +391,417 @@ export default function WorkspaceOverview({
         />
       ) : null}
 
-      <div className='ovw-kpis'>
-        {/* A phone before the first call keeps 总花费 and 请求数 (P08). */}
-        {(narrow && awaitingFirstCall
-          ? kpis.filter((kpi) => kpi.key === 'spend' || kpi.key === 'requests')
-          : kpis
-        ).map((kpi) => (
-          <KpiCard
-            key={kpi.key}
-            kpi={
-              awaitingFirstCall &&
-              (kpi.key === 'cache' || kpi.key === 'success')
-                ? { ...kpi, value: '—', alert: false }
-                : kpi
-            }
-            pending={pending}
-            waiting={waiting(kpi.key)}
-          />
-        ))}
-      </div>
-
-      {awaitingFirstCall ? (
-        firstRun
-      ) : (
+      {/* Failed with nothing to show: the error alone, not $0.00 and empty
+          charts that read as a quiet month. A refetch that fails keeps the
+          figures it had under the error. */}
+      {failedEmpty ? null : (
         <>
-          <div className='ovw-charts'>
-            <ChartCard
-              title={spendTitle}
-              aside={
-                narrow ? (
-                  <span className='ovw-mono'>
-                    {t(`${ns}.peak`, {
-                      defaultValue: '峰值 {{value}}',
-                      value: formatMicroUsd(peak),
-                    })}
-                  </span>
-                ) : canInspectUsage ? (
-                  <Link className='ovc__link' to='/console/usage'>
-                    {t(`${ns}.view`, { defaultValue: '查看 ›' })}
-                  </Link>
-                ) : null
-              }
-            >
-              {chart(
-                <StackBars
-                  ariaLabel={spendTitle}
-                  {...common}
-                  format={moneyAxis}
-                  tipFormat={(v) => formatMicroUsd(v)}
-                  series={[
-                    {
-                      key: 'spend',
-                      label: t(`${ns}.spendLabel`, { defaultValue: '花费' }),
-                      tone: 'var(--lazu-chart-series-2)',
-                      values: series.map((b) => b.amount_microusd),
-                    },
-                  ]}
-                />,
-              )}
-            </ChartCard>
-            <ChartCard
-              title={t(`${ns}.chart.requestsFailures`, {
-                defaultValue: '请求与失败',
-              })}
-              aside={
-                canInspectUsage ? (
-                  <Link className='ovc__link' to={failuresHref}>
-                    {t(`${ns}.view`, { defaultValue: '查看 ›' })}
-                  </Link>
-                ) : null
-              }
-            >
-              {chart(
-                <StackBars
-                  ariaLabel={t(`${ns}.chart.requestsFailures`, {
-                    defaultValue: '请求与失败',
-                  })}
-                  {...common}
-                  axis={false}
-                  format={(v) => formatCount(v)}
-                  series={[
-                    {
-                      key: 'ok',
-                      label: t(`${ns}.legend.success`, {
-                        defaultValue: '成功',
-                      }),
-                      tone: 'var(--lazu-chart-1)',
-                      values: series.map((b) =>
-                        Math.max(0, b.request_count - b.error_count),
-                      ),
-                    },
-                    {
-                      key: 'failed',
-                      label: t(`${ns}.legend.failures`, {
-                        defaultValue: '失败',
-                      }),
-                      tone: 'var(--lazu-chart-anomaly)',
-                      values: series.map((b) => b.error_count),
-                    },
-                  ]}
-                />,
-              )}
-            </ChartCard>
-            <ChartCard
-              title={t(`${ns}.tokenMix`, { defaultValue: 'Token 构成' })}
-              aside={
-                canInspectUsage ? (
-                  <Link className='ovc__link' to='/console/usage'>
-                    {t(`${ns}.view`, { defaultValue: '查看 ›' })}
-                  </Link>
-                ) : null
-              }
-            >
-              {chart(
-                <StackBars
-                  ariaLabel={t(`${ns}.tokenMix`, {
-                    defaultValue: 'Token 构成',
-                  })}
-                  {...common}
-                  axis={false}
-                  format={(v) => formatCount(v)}
-                  series={[
-                    {
-                      key: 'input',
-                      label: t(`${ns}.legend.newInput`, {
-                        defaultValue: '新输入',
-                      }),
-                      tone: 'var(--lazu-chart-series-2)',
-                      values: series.map((b) =>
-                        Math.max(0, b.prompt_tokens - b.cached_tokens),
-                      ),
-                    },
-                    {
-                      key: 'cached',
-                      label: t(`${ns}.legend.cacheRead`, {
-                        defaultValue: '缓存读取',
-                      }),
-                      tone: 'var(--lazu-chart-series-4)',
-                      values: series.map((b) => b.cached_tokens),
-                    },
-                    {
-                      key: 'output',
-                      label: t(`${ns}.legend.output`, {
-                        defaultValue: '输出',
-                      }),
-                      tone: 'var(--lazu-chart-series-1)',
-                      values: series.map((b) => b.completion_tokens),
-                    },
-                  ]}
-                />,
-              )}
-            </ChartCard>
-            <ChartCard
-              title={t(`${ns}.cache`, { defaultValue: '缓存' })}
-              aside={
-                canInspectUsage ? (
-                  <Link className='ovc__link' to='/console/usage'>
-                    {t(`${ns}.view`, { defaultValue: '查看 ›' })}
-                  </Link>
-                ) : null
-              }
-            >
-              {chart(
-                <StackBars
-                  ariaLabel={t(`${ns}.cache`, { defaultValue: '缓存' })}
-                  {...common}
-                  axis={false}
-                  format={(v) => formatCount(v)}
-                  series={[
-                    {
-                      key: 'miss',
-                      label: t(`${ns}.legend.miss`, { defaultValue: '未命中' }),
-                      tone: 'var(--lazu-chart-series-4)',
-                      values: series.map((b) =>
-                        Math.max(0, b.prompt_tokens - b.cached_tokens),
-                      ),
-                    },
-                    {
-                      key: 'hit',
-                      label: t(`${ns}.legend.hit`, { defaultValue: '命中' }),
-                      tone: 'var(--lazu-chart-series-1)',
-                      values: series.map((b) => b.cached_tokens),
-                    },
-                  ]}
-                />,
-              )}
-            </ChartCard>
+          <div className='ovw-kpis'>
+            {/* A phone before the first call keeps 总花费 and 请求数 (P08). */}
+            {(narrow && awaitingFirstCall
+              ? kpis.filter(
+                  (kpi) => kpi.key === 'spend' || kpi.key === 'requests',
+                )
+              : kpis
+            ).map((kpi) => (
+              <KpiCard
+                key={kpi.key}
+                kpi={
+                  awaitingFirstCall &&
+                  (kpi.key === 'cache' || kpi.key === 'success')
+                    ? { ...kpi, value: '—', alert: false }
+                    : kpi
+                }
+                pending={pending}
+                waiting={waiting(kpi.key)}
+              />
+            ))}
           </div>
 
-          <div
-            className='ovw-bottom'
-            data-single={!canInspectUsage || undefined}
-          >
-            <section className='ov-panel ovw-models'>
-              <div className='ovc__head ovw-models__head'>
-                <strong>
-                  {t(`${ns}.topModels`, { defaultValue: '主力模型' })}
-                </strong>
-                {canInspectUsage ? (
-                  <Link className='ovc__link' to='/console/usage'>
-                    {t(`${ns}.view`, { defaultValue: '查看 ›' })}
-                  </Link>
-                ) : null}
-              </div>
-              {narrow && !pending && (data?.models || []).length ? (
-                <ul className='ovw-mlist'>
-                  {(data?.models || []).slice(0, 3).map((m) => {
-                    const hit = ratio(m.cached_input_tokens, m.prompt_tokens);
-                    return (
-                      <li key={`${m.id}-${m.name}`}>
-                        <span className='ovw-mlist__text'>
-                          <span className='ovw-mono ovw-mlist__name'>
-                            {m.name}
-                          </span>
-                          <span className='ovw-mono ovw-mlist__sub'>
-                            {[
-                              t(`${ns}.timesCount`, {
-                                defaultValue: '{{count}} 次',
-                                count: integer.format(m.request_count),
-                              }),
-                              hit
-                                ? t(`${ns}.cacheShort`, {
-                                    defaultValue: '缓存 {{value}}',
-                                    value: `${Math.round(hit * 100)}%`,
-                                  })
-                                : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </span>
-                        </span>
-                        <span className='ovw-mono ovw-mlist__amount'>
-                          {formatMicroUsd(m.amount_microusd)}
-                        </span>
-                      </li>
-                    );
+          {awaitingFirstCall ? (
+            firstRun
+          ) : (
+            <>
+              <div className='ovw-charts'>
+                <ChartCard
+                  title={spendTitle}
+                  aside={
+                    narrow ? (
+                      <span className='ovw-mono'>
+                        {t(`${ns}.peak`, {
+                          defaultValue: '峰值 {{value}}',
+                          value: formatMicroUsd(peak),
+                        })}
+                      </span>
+                    ) : canInspectUsage ? (
+                      <Link className='ovc__link' to='/console/usage'>
+                        {t(`${ns}.view`, { defaultValue: '查看 ›' })}
+                      </Link>
+                    ) : null
+                  }
+                >
+                  {chart(
+                    <StackBars
+                      ariaLabel={spendTitle}
+                      {...common}
+                      format={moneyAxis}
+                      tipFormat={(v) => formatMicroUsd(v)}
+                      series={[
+                        {
+                          key: 'spend',
+                          label: t(`${ns}.spendLabel`, {
+                            defaultValue: '花费',
+                          }),
+                          tone: 'var(--lazu-chart-series-2)',
+                          values: series.map((b) => b.amount_microusd),
+                        },
+                      ]}
+                    />,
+                  )}
+                </ChartCard>
+                <ChartCard
+                  title={t(`${ns}.chart.requestsFailures`, {
+                    defaultValue: '请求与失败',
                   })}
-                </ul>
-              ) : (
-                <table className='ovw-table'>
-                  <thead>
-                    <tr>
-                      <th>{t(`${ns}.model`, { defaultValue: '模型' })}</th>
-                      <th>
-                        {t(`${ns}.requestsShort`, { defaultValue: '请求' })}
-                      </th>
-                      <th>{t(`${ns}.spendLabel`, { defaultValue: '花费' })}</th>
-                      <th>
-                        {t(`${ns}.cacheHit`, { defaultValue: '缓存命中' })}
-                      </th>
-                      <th>Token</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pending ? (
-                      Array.from({ length: 5 }, (_, i) => (
-                        <tr key={i}>
-                          <td>
-                            <PendingValue chars={16} />
-                          </td>
-                          {[0, 1, 2, 3].map((c) => (
-                            <td key={c}>
-                              <PendingValue chars={5} />
-                            </td>
-                          ))}
-                        </tr>
-                      ))
-                    ) : (data?.models || []).length ? (
-                      (data?.models || []).slice(0, 5).map((m) => {
+                  aside={
+                    canInspectUsage ? (
+                      <Link className='ovc__link' to={failuresHref}>
+                        {t(`${ns}.view`, { defaultValue: '查看 ›' })}
+                      </Link>
+                    ) : null
+                  }
+                >
+                  {chart(
+                    <StackBars
+                      ariaLabel={t(`${ns}.chart.requestsFailures`, {
+                        defaultValue: '请求与失败',
+                      })}
+                      {...common}
+                      axis={false}
+                      format={(v) => formatCount(v)}
+                      series={[
+                        {
+                          key: 'ok',
+                          label: t(`${ns}.legend.success`, {
+                            defaultValue: '成功',
+                          }),
+                          tone: 'var(--lazu-chart-1)',
+                          values: series.map((b) =>
+                            Math.max(0, b.request_count - b.error_count),
+                          ),
+                        },
+                        {
+                          key: 'failed',
+                          label: t(`${ns}.legend.failures`, {
+                            defaultValue: '失败',
+                          }),
+                          tone: 'var(--lazu-chart-anomaly)',
+                          values: series.map((b) => b.error_count),
+                        },
+                      ]}
+                    />,
+                  )}
+                </ChartCard>
+                <ChartCard
+                  title={t(`${ns}.tokenMix`, { defaultValue: 'Token 构成' })}
+                  aside={
+                    canInspectUsage ? (
+                      <Link className='ovc__link' to='/console/usage'>
+                        {t(`${ns}.view`, { defaultValue: '查看 ›' })}
+                      </Link>
+                    ) : null
+                  }
+                >
+                  {chart(
+                    <StackBars
+                      ariaLabel={t(`${ns}.tokenMix`, {
+                        defaultValue: 'Token 构成',
+                      })}
+                      {...common}
+                      axis={false}
+                      format={(v) => formatCount(v)}
+                      series={[
+                        {
+                          key: 'input',
+                          label: t(`${ns}.legend.newInput`, {
+                            defaultValue: '新输入',
+                          }),
+                          tone: 'var(--lazu-chart-series-2)',
+                          values: series.map((b) =>
+                            Math.max(0, b.prompt_tokens - b.cached_tokens),
+                          ),
+                        },
+                        {
+                          key: 'cached',
+                          label: t(`${ns}.legend.cacheRead`, {
+                            defaultValue: '缓存读取',
+                          }),
+                          tone: 'var(--lazu-chart-series-4)',
+                          values: series.map((b) => b.cached_tokens),
+                        },
+                        {
+                          key: 'output',
+                          label: t(`${ns}.legend.output`, {
+                            defaultValue: '输出',
+                          }),
+                          tone: 'var(--lazu-chart-series-1)',
+                          values: series.map((b) => b.completion_tokens),
+                        },
+                      ]}
+                    />,
+                  )}
+                </ChartCard>
+                <ChartCard
+                  title={t(`${ns}.cache`, { defaultValue: '缓存' })}
+                  aside={
+                    canInspectUsage ? (
+                      <Link className='ovc__link' to='/console/usage'>
+                        {t(`${ns}.view`, { defaultValue: '查看 ›' })}
+                      </Link>
+                    ) : null
+                  }
+                >
+                  {chart(
+                    <StackBars
+                      ariaLabel={t(`${ns}.cache`, { defaultValue: '缓存' })}
+                      {...common}
+                      axis={false}
+                      format={(v) => formatCount(v)}
+                      series={[
+                        {
+                          key: 'miss',
+                          label: t(`${ns}.legend.miss`, {
+                            defaultValue: '未命中',
+                          }),
+                          tone: 'var(--lazu-chart-series-4)',
+                          values: series.map((b) =>
+                            Math.max(0, b.prompt_tokens - b.cached_tokens),
+                          ),
+                        },
+                        {
+                          key: 'hit',
+                          label: t(`${ns}.legend.hit`, {
+                            defaultValue: '命中',
+                          }),
+                          tone: 'var(--lazu-chart-series-1)',
+                          values: series.map((b) => b.cached_tokens),
+                        },
+                      ]}
+                    />,
+                  )}
+                </ChartCard>
+              </div>
+
+              <div
+                className='ovw-bottom'
+                data-single={!canInspectUsage || undefined}
+              >
+                <section className='ov-panel ovw-models'>
+                  <div className='ovc__head ovw-models__head'>
+                    <strong>
+                      {t(`${ns}.topModels`, { defaultValue: '主力模型' })}
+                    </strong>
+                    {canInspectUsage ? (
+                      <Link className='ovc__link' to='/console/usage'>
+                        {t(`${ns}.view`, { defaultValue: '查看 ›' })}
+                      </Link>
+                    ) : null}
+                  </div>
+                  {narrow && !pending && (data?.models || []).length ? (
+                    <ul className='ovw-mlist'>
+                      {(data?.models || []).slice(0, 3).map((m) => {
                         const hit = ratio(
                           m.cached_input_tokens,
                           m.prompt_tokens,
                         );
                         return (
-                          <tr key={`${m.id}-${m.name}`}>
-                            <td className='ovw-mono ovw-table__name'>
-                              {m.name}
-                            </td>
-                            <td className='ovw-mono'>
-                              {integer.format(m.request_count)}
-                            </td>
-                            <td className='ovw-mono ovw-table__strong'>
+                          <li key={`${m.id}-${m.name}`}>
+                            <span className='ovw-mlist__text'>
+                              <span className='ovw-mono ovw-mlist__name'>
+                                {m.name}
+                              </span>
+                              <span className='ovw-mono ovw-mlist__sub'>
+                                {[
+                                  t(`${ns}.timesCount`, {
+                                    defaultValue: '{{count}} 次',
+                                    count: integer.format(m.request_count),
+                                  }),
+                                  hit
+                                    ? t(`${ns}.cacheShort`, {
+                                        defaultValue: '缓存 {{value}}',
+                                        value: `${Math.round(hit * 100)}%`,
+                                      })
+                                    : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            </span>
+                            <span className='ovw-mono ovw-mlist__amount'>
                               {formatMicroUsd(m.amount_microusd)}
-                            </td>
-                            <td className='ovw-mono'>
-                              {hit === null || hit === 0
-                                ? '—'
-                                : `${Math.round(hit * 100)}%`}
-                            </td>
-                            <td className='ovw-mono'>
-                              {formatCount(
-                                m.prompt_tokens + m.completion_tokens,
-                              )}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : (
+                    <table className='ovw-table'>
+                      <thead>
+                        <tr>
+                          <th>{t(`${ns}.model`, { defaultValue: '模型' })}</th>
+                          <th>
+                            {t(`${ns}.requestsShort`, { defaultValue: '请求' })}
+                          </th>
+                          <th>
+                            {t(`${ns}.spendLabel`, { defaultValue: '花费' })}
+                          </th>
+                          <th>
+                            {t(`${ns}.cacheHit`, { defaultValue: '缓存命中' })}
+                          </th>
+                          <th>Token</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pending ? (
+                          Array.from({ length: 5 }, (_, i) => (
+                            <tr key={i}>
+                              <td>
+                                <PendingValue chars={16} />
+                              </td>
+                              {[0, 1, 2, 3].map((c) => (
+                                <td key={c}>
+                                  <PendingValue chars={5} />
+                                </td>
+                              ))}
+                            </tr>
+                          ))
+                        ) : (data?.models || []).length ? (
+                          (data?.models || []).slice(0, 5).map((m) => {
+                            const hit = ratio(
+                              m.cached_input_tokens,
+                              m.prompt_tokens,
+                            );
+                            return (
+                              <tr key={`${m.id}-${m.name}`}>
+                                <td className='ovw-mono ovw-table__name'>
+                                  {m.name}
+                                </td>
+                                <td className='ovw-mono'>
+                                  {integer.format(m.request_count)}
+                                </td>
+                                <td className='ovw-mono ovw-table__strong'>
+                                  {formatMicroUsd(m.amount_microusd)}
+                                </td>
+                                <td className='ovw-mono'>
+                                  {hit === null || hit === 0
+                                    ? '—'
+                                    : `${Math.round(hit * 100)}%`}
+                                </td>
+                                <td className='ovw-mono'>
+                                  {formatCount(
+                                    m.prompt_tokens + m.completion_tokens,
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        ) : (
+                          <tr data-empty>
+                            <td className='ovw-table__empty' colSpan={5}>
+                              {t(`${ns}.noTraffic`, {
+                                defaultValue: '这段时间没有请求',
+                              })}
                             </td>
                           </tr>
-                        );
-                      })
-                    ) : (
-                      <tr data-empty>
-                        <td className='ovw-table__empty' colSpan={5}>
-                          {t(`${ns}.noTraffic`, {
-                            defaultValue: '这段时间没有请求',
+                        )}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
+                {canInspectUsage ? (
+                  <section className='ov-panel ovw-sessions'>
+                    <div className='ovc__head'>
+                      <strong>
+                        {t(`${ns}.agentSessions`, {
+                          defaultValue: 'Agent 会话',
+                        })}
+                      </strong>
+                      <Link
+                        className='ovc__link'
+                        to='/console/usage?tab=logs&view=sessions'
+                      >
+                        {t(`${ns}.view`, { defaultValue: '查看 ›' })}
+                      </Link>
+                    </div>
+                    <dl className='ovw-sessions__grid'>
+                      <div>
+                        <dt>
+                          {t(`${ns}.sessionCount`, { defaultValue: '会话数' })}
+                        </dt>
+                        <dd className='ovw-mono'>
+                          <Metric pending={pending}>
+                            {integer.format(sessions?.sessions ?? 0)}
+                          </Metric>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>
+                          {t(`${ns}.sessionMedianCost`, {
+                            defaultValue: '每次会话中位花费',
                           })}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              )}
-            </section>
-            {canInspectUsage ? (
-              <section className='ov-panel ovw-sessions'>
-                <div className='ovc__head'>
-                  <strong>
-                    {t(`${ns}.agentSessions`, { defaultValue: 'Agent 会话' })}
-                  </strong>
-                  <Link
-                    className='ovc__link'
-                    to='/console/usage?tab=logs&view=sessions'
-                  >
-                    {t(`${ns}.view`, { defaultValue: '查看 ›' })}
-                  </Link>
-                </div>
-                <dl className='ovw-sessions__grid'>
-                  <div>
-                    <dt>
-                      {t(`${ns}.sessionCount`, { defaultValue: '会话数' })}
-                    </dt>
-                    <dd className='ovw-mono'>
-                      <Metric pending={pending}>
-                        {integer.format(sessions?.sessions ?? 0)}
-                      </Metric>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>
-                      {t(`${ns}.sessionMedianCost`, {
-                        defaultValue: '每次会话中位花费',
-                      })}
-                    </dt>
-                    <dd className='ovw-mono'>
-                      <Metric pending={pending}>
-                        {sessions?.median_amount_microusd == null
-                          ? '—'
-                          : formatMicroUsd(sessions.median_amount_microusd)}
-                      </Metric>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>
-                      {t(`${ns}.sessionMedianDuration`, {
-                        defaultValue: '中位时长',
-                      })}
-                    </dt>
-                    <dd className='ovw-mono'>
-                      <Metric pending={pending}>
-                        {sessions?.median_duration_seconds == null
-                          ? '—'
-                          : duration.hours > 0
-                            ? t(`${ns}.durationHoursMinutes`, {
-                                defaultValue: '{{hours}} 小时 {{minutes}} 分钟',
-                                hours: duration.hours,
-                                minutes: duration.minutes,
-                              })
-                            : t(`${ns}.durationMinutes`, {
-                                defaultValue: '{{count}} 分钟',
-                                count: duration.minutes,
-                              })}
-                      </Metric>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>
-                      {t(`${ns}.subagentPct`, {
-                        defaultValue: 'Subagent 占比',
-                      })}
-                    </dt>
-                    <dd className='ovw-mono'>
-                      <Metric pending={pending}>
-                        {sessions?.subagent_share == null
-                          ? '—'
-                          : `${Math.round(sessions.subagent_share * 100)}%`}
-                      </Metric>
-                    </dd>
-                  </div>
-                </dl>
-              </section>
-            ) : null}
-          </div>
+                        </dt>
+                        <dd className='ovw-mono'>
+                          <Metric pending={pending}>
+                            {sessions?.median_amount_microusd == null
+                              ? '—'
+                              : formatMicroUsd(sessions.median_amount_microusd)}
+                          </Metric>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>
+                          {t(`${ns}.sessionMedianDuration`, {
+                            defaultValue: '中位时长',
+                          })}
+                        </dt>
+                        <dd className='ovw-mono'>
+                          <Metric pending={pending}>
+                            {sessions?.median_duration_seconds == null
+                              ? '—'
+                              : duration.hours > 0
+                                ? t(`${ns}.durationHoursMinutes`, {
+                                    defaultValue:
+                                      '{{hours}} 小时 {{minutes}} 分钟',
+                                    hours: duration.hours,
+                                    minutes: duration.minutes,
+                                  })
+                                : t(`${ns}.durationMinutes`, {
+                                    defaultValue: '{{count}} 分钟',
+                                    count: duration.minutes,
+                                  })}
+                          </Metric>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>
+                          {t(`${ns}.subagentPct`, {
+                            defaultValue: 'Subagent 占比',
+                          })}
+                        </dt>
+                        <dd className='ovw-mono'>
+                          <Metric pending={pending}>
+                            {sessions?.subagent_share == null
+                              ? '—'
+                              : `${Math.round(sessions.subagent_share * 100)}%`}
+                          </Metric>
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+                ) : null}
+              </div>
+            </>
+          )}
         </>
       )}
     </div>

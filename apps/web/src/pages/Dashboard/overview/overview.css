@@ -1139,8 +1139,28 @@
   .ovw .ovb__cols {
     gap: 3px;
   }
+  /* Phone: the tag and the sentence on one line, then a full-width top-up
+     button (BRAND.md §4.3) with the auto top-up link under it. */
   .ovw-stop {
+    align-items: flex-start;
     flex-wrap: wrap;
+    gap: 12px 10px;
+    padding: 14px;
+  }
+  .ovw-stop__text {
+    flex: 1 1 0;
+    line-height: 1.5;
+  }
+  .ovw-stop__cta {
+    flex-basis: 100%;
+    height: 44px;
+    justify-content: center;
+    order: 2;
+  }
+  .ovw-stop__link {
+    flex-basis: 100%;
+    order: 3;
+    text-align: center;
   }
 }
 .ovk__note {

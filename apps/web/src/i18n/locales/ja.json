@@ -3671,6 +3671,7 @@
     "page.console.tasks.start.go": "{{name}} で生成",
     "page.console.token.capNotice": "{{name}} は上限に達しました。以降のリクエストは 402 を返し、再試行されません。他のキーには影響しません。",
     "page.console.token.capAdjust": "上限を調整 →",
-    "page.console.token.scope.exceptChip": "{{count}} 件を除くすべて"
+    "page.console.token.scope.exceptChip": "{{count}} 件を除くすべて",
+    "page.console.personal.email.changeTitle": "メールアドレスを変更"
   }
 }
