@@ -519,10 +519,10 @@ test('old member detail links open the edit dialog and refuse an empty budget', 
   await expect(page).toHaveURL(/project\/members$/);
 });
 
-test('personal wallet uses real Key inventory and requested month aggregates', async ({
+test('personal wallet reads the project balance and its own week of spend', async ({
   page,
 }) => {
-  let range: URLSearchParams | undefined;
+  let ledger: URLSearchParams | undefined;
   const own = {
     ...projects.find((p) => p.id === 'p_orbit')!,
     is_default: true,
@@ -538,32 +538,28 @@ test('personal wallet uses real Key inventory and requested month aggregates', a
         features: { projects: true },
         projects: [own],
       });
-    if (url.pathname.endsWith('/wallet')) {
-      if (url.searchParams.has('start_timestamp')) range = url.searchParams;
+    if (url.pathname.endsWith('/wallet'))
       return ok({
         balance_microusd: 100000000,
         month_spend_microusd: 99000000,
         month_topup_microusd: 88000000,
-        period_spend_microusd: 12000000,
-        period_topup_microusd: 23000000,
         daily_avg_microusd: 0,
         days_left: null,
         capabilities: { can_topup: true, can_manage_billing: true },
       });
+    if (url.pathname === '/api/user/wallet/ledger') {
+      ledger = url.searchParams;
+      return ok({ items: [], opening_balance_microusd: 100000000 });
     }
-    if (url.pathname === '/api/token/')
-      return ok({ items: keys.slice(0, 3), total: 3, page: 1, page_size: 100 });
   });
   await page.goto('/console/wallet');
-  await expect(page.locator('.pj-ledger')).toContainText('3 Key');
-  await page.getByRole('tab', { name: 'Last month', exact: true }).click();
-  await expect.poll(() => Boolean(range)).toBe(true);
-  expect(Number(range!.get('end_timestamp'))).toBeGreaterThan(
-    Number(range!.get('start_timestamp')),
+  await expect(page.locator('.wl-balance__value')).toHaveText('$100.00');
+  await expect(page.locator('.wl-balance')).toContainText('No spend yet');
+  await expect.poll(() => ledger?.get('project_id')).toBe('p_orbit');
+  expect(Number(ledger!.get('end_timestamp'))).toBeGreaterThan(
+    Number(ledger!.get('start_timestamp')),
   );
-  await expect(page.locator('.pj-ledger')).toContainText('$12.00');
-  await expect(page.locator('.pj-ledger')).toContainText('$23.00');
-  await expect(page.locator('.pj-ledger')).not.toContainText('$99.00');
+  await expect(page.locator('.pj-ledger')).toHaveCount(0);
 });
 
 test('each created project Key opens the shared connection dialog with its own secret', async ({
@@ -762,7 +758,7 @@ test('payment return verifies the order with the rollout switch disabled', async
   });
   await page.goto('/payment/success?project_id=p_orbit&top_up_id=flag-off');
   await expect(page.locator('.wallet-page')).toBeVisible();
-  const record = page.getByRole('dialog', { name: 'Top-ups' });
+  const record = page.locator('.wl-record');
   await expect(record).toContainText('Confirming this payment with Stripe');
   await expect(record).toContainText('$5.00');
   await expect(record).not.toContainText('Added to');
@@ -1236,17 +1232,13 @@ test('flag-off failed payment lands in the legacy wallet without a project notic
     '/payment/success?project_id=p_orbit&top_up_id=flag-off-wallet',
   );
   await expect(page.locator('.wallet-page')).toBeVisible();
-  const record = page.getByRole('dialog', { name: 'Top-ups' });
+  const record = page.locator('.wl-record');
   await expect(record).toContainText('Nothing was charged.');
   await expect(record.getByRole('button', { name: 'Receipt' })).toHaveCount(0);
   await expect(
     page.getByText('Unable to open this project wallet', { exact: true }),
   ).toHaveCount(0);
-  // The footer's Close button; the head has an icon button of the same name.
-  await record
-    .getByRole('button', { name: 'Close', exact: true })
-    .last()
-    .click();
+  await record.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(record).toHaveCount(0);
   await expect(page).not.toHaveURL(/top_up_id/);
 });
@@ -1371,7 +1363,7 @@ test('former payer can open their payment without current project membership', a
   await page.goto(
     '/console/wallet?project_id=p_orbit&top_up_id=email-document',
   );
-  const record = page.getByRole('dialog', { name: 'Top-ups' });
+  const record = page.locator('.wl-record');
   await expect(record).toContainText('Paid');
   await expect(record).toContainText('INV-2026-001');
   await expect(page).toHaveURL(/top_up_id=email-document/);
@@ -1428,15 +1420,16 @@ test('a linked payment that cannot be found still shows above a full top-up list
     });
   });
   await page.goto('/console/wallet?top_up_id=someone-else');
-  const dialog = page.getByRole('dialog', { name: 'Top-ups' });
-  await expect(dialog).toContainText(
+  const record = page.locator('.wl-record');
+  await expect(record).toContainText(
     'This payment was not found or is unavailable to this account.',
   );
   await expect(
-    dialog.getByRole('button', { name: 'Switch Lazu account' }),
+    record.getByRole('button', { name: 'Switch Lazu account' }),
   ).toBeVisible();
-  await expect(dialog).toContainText('Alipay');
-  await expect(dialog).toContainText('1 top-ups');
+  const list = page.locator('.wl-records');
+  await expect(list).toContainText('Alipay');
+  await expect(list).toContainText('1 in total');
 });
 
 for (const [status, label] of [
@@ -2628,7 +2621,7 @@ test('account wallet names the chosen amount on the pay button', async ({
   await expect(
     page.getByRole('button', { name: '$50', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.wal-topup__pay')).toContainText('$50.00');
+  await expect(page.locator('.wl-topup__button')).toContainText('$50.00');
 });
 
 for (const status of ['pending', 'expired', 'failed'] as const) {
@@ -2753,7 +2746,7 @@ test('lowered count links to exact month-to-date filtered logs and statistics', 
   }
 });
 
-test('auto-reload is one closed row for the owner and opens the numbers with the consent line', async ({
+test('auto-reload opens in a dialog with the numbers and the consent line', async ({
   page,
 }) => {
   const own = {
@@ -2783,13 +2776,11 @@ test('auto-reload is one closed row for the owner and opens the numbers with the
       });
     }
   });
-  await page.goto('/console/wallet');
-  const row = page.locator('.lazu-auto-reload');
+  // The overview's 开启自动充值 lands here with the dialog open.
+  await page.goto('/console/wallet#auto-reload');
+  const row = page.getByRole('dialog').locator('.lazu-auto-reload');
   await expect(row).toBeVisible();
   await expect(row).toContainText('Auto-reload · off');
-  // Closed: no numbers, no card, one line of copy.
-  await expect(row.locator('.lazu-auto-reload__field')).toHaveCount(0);
-  await row.getByRole('switch', { name: 'Auto-reload' }).click();
   await expect(row.locator('.lazu-auto-reload__field')).toHaveCount(3);
   await expect(row).toContainText(
     'I agree that Lazu may charge the saved card',

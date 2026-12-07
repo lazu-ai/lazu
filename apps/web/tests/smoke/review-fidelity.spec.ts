@@ -28,11 +28,20 @@ test('wallet amount choices keep their surface and selected border after the glo
     payloadFor: reviewPayload,
   });
   await expectRouteReady(page, '/console/wallet');
-  const choices = page.locator('.wal-tile');
+  const choices = page.locator('.wl-tile');
   await expect(choices.first()).toHaveCSS('border-top-width', '1px');
-  await choices.nth(1).click();
-  await expect(choices.nth(1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(choices.nth(1)).toHaveCSS('border-top-width', '1px');
+  await choices.nth(2).click();
+  await expect(choices.nth(2)).toHaveAttribute('aria-pressed', 'true');
+  // 1.5px on the board; a 1× screen draws it as one device pixel.
+  await expect(choices.nth(2)).not.toHaveCSS('border-top-width', '0px');
+  await expect(choices.nth(2)).not.toHaveCSS(
+    'border-top-color',
+    await choices.first().evaluate((el) => getComputedStyle(el).borderTopColor),
+  );
+  await expect(choices.nth(2)).not.toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
 });
 
 test('overview charts expose every bucket and its values as an accessible list', async ({

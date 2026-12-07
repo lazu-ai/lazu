@@ -118,8 +118,13 @@ func GetUserTopUps(c *gin.Context) {
 			httperr.Write(c, err)
 			return
 		}
+		items, err := userTopUpItems(topups)
+		if err != nil {
+			httperr.Write(c, err)
+			return
+		}
 		pageInfo.SetTotal(int(total))
-		pageInfo.SetItems(topups)
+		pageInfo.SetItems(items)
 		common.ApiSuccess(c, pageInfo)
 		return
 	}
@@ -138,10 +143,60 @@ func GetUserTopUps(c *gin.Context) {
 		httperr.Write(c, err)
 		return
 	}
+	items, err := userTopUpItems(topups)
+	if err != nil {
+		httperr.Write(c, err)
+		return
+	}
 
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(topups)
+	pageInfo.SetItems(items)
 	common.ApiSuccess(c, pageInfo)
+}
+
+// userTopUpItem is one of the reader's own payments with what the wallet's
+// Invoice and Receipt columns need: the invoice number, whether each
+// document can be opened, and the project the document route is asked
+// under. The Stripe URLs themselves stay on the server; the document route
+// resolves them on each open.
+type userTopUpItem struct {
+	*model.TopUp
+	ProjectID     string `json:"project_id,omitempty"`
+	InvoiceNumber string `json:"invoice_number,omitempty"`
+	InvoiceReady  bool   `json:"invoice_ready"`
+	ReceiptReady  bool   `json:"receipt_ready"`
+}
+
+func userTopUpItems(topups []*model.TopUp) ([]userTopUpItem, error) {
+	projectIDs := make([]int, 0, len(topups))
+	for _, order := range topups {
+		if order.ProjectID > 0 {
+			projectIDs = append(projectIDs, order.ProjectID)
+		}
+	}
+	publicIDs := map[int]string{}
+	if len(projectIDs) > 0 {
+		var projects []model.Project
+		if err := model.CoreDB().Select("id", "public_id").Where("id IN ?", projectIDs).Find(&projects).Error; err != nil {
+			return nil, err
+		}
+		for _, project := range projects {
+			publicIDs[project.ID] = project.PublicID
+		}
+	}
+	items := make([]userTopUpItem, 0, len(topups))
+	for _, order := range topups {
+		paid := order.Status == common.TopUpStatusSuccess
+		item := userTopUpItem{TopUp: order, ProjectID: publicIDs[order.ProjectID]}
+		if paid && order.InvoiceStatus == "ready" && order.StripeInvoiceID != "" {
+			item.InvoiceNumber = order.StripeInvoiceNumber
+			item.InvoiceReady = item.ProjectID != ""
+		}
+		item.ReceiptReady = paid && item.ProjectID != "" && order.PaidAmount > 0 &&
+			order.StripePaymentIntentID != "" && validStripeDocumentURL(order.StripeReceiptURL)
+		items = append(items, item)
+	}
+	return items, nil
 }
 
 const maxWalletLedgerRange = 32 * 24 * time.Hour

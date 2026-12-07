@@ -188,6 +188,7 @@ const resolveTimeZone = () => {
 };
 
 type MailPrefs = {
+  lowBalance: boolean;
   weeklyDigest: boolean;
   productUpdates: boolean;
   timezone: string;
@@ -197,6 +198,7 @@ type MailPrefs = {
 // only what the reader turned off.
 const mailPrefsFromUser = (user: UserRecord | null | undefined): MailPrefs => {
   const prefs: MailPrefs = {
+    lowBalance: true,
     weeklyDigest: true,
     productUpdates: true,
     timezone: '',
@@ -204,6 +206,7 @@ const mailPrefsFromUser = (user: UserRecord | null | undefined): MailPrefs => {
   if (!user?.setting) return prefs;
   try {
     const settings = JSON.parse(user.setting) as Record<string, unknown>;
+    prefs.lowBalance = settings.low_balance_off !== true;
     prefs.weeklyDigest = settings.weekly_digest_off !== true;
     prefs.productUpdates = settings.product_updates_off !== true;
     prefs.timezone =
@@ -484,8 +487,24 @@ const PersonalSetting = () => {
     onError: apiErrorHandler,
   });
 
+  const lowBalanceMailQuery = useQuery({
+    queryKey: [...queryKeys.console.detail('wallet', 'low-balance-mail')],
+    queryFn: async () => {
+      const data = unwrap<{
+        low_balance_mail?: { available?: boolean; threshold_microusd?: number };
+      } | null>(await API.get('/api/user/topup/info'));
+      const mail = data?.low_balance_mail;
+      return {
+        available: Boolean(mail?.available),
+        thresholdUSD:
+          Number(mail?.threshold_microusd || 0) / getMicroUSDPerUSD(),
+      };
+    },
+    staleTime: 5 * 60_000,
+  });
   const saveMailPrefsMutation = useMutation({
     mutationFn: async (values: {
+      low_balance?: boolean;
       weekly_digest?: boolean;
       product_updates?: boolean;
     }) => {
@@ -732,12 +751,15 @@ const PersonalSetting = () => {
 
   const savedNotifications = settingsFromUser(user);
   const mailPrefs = mailPrefsFromUser(user);
+  /* The low-balance mail exists only where the operator sends it, at the
+     operator's threshold; the wallet's top-up info says both. */
+  const lowBalanceMail = lowBalanceMailQuery.data;
   const storedTimeZone = mailPrefs.timezone;
   const digestTimeZone = storedTimeZone || timeZone;
   const mailToggle = (
     label: string,
     checked: boolean,
-    field: 'weekly_digest' | 'product_updates',
+    field: 'low_balance' | 'weekly_digest' | 'product_updates',
   ) => (
     <Switch
       aria-label={label}
@@ -1430,6 +1452,19 @@ const PersonalSetting = () => {
                 </SetEditor>
               }
             />
+            {lowBalanceMail?.available ? (
+              <SetRow
+                label={t(`${ns}.mail.lowBalance`)}
+                hint={t(`${ns}.hint.lowBalanceMail`, {
+                  amount: `$${lowBalanceMail.thresholdUSD}`,
+                })}
+                actions={mailToggle(
+                  t(`${ns}.mail.lowBalance`),
+                  mailPrefs.lowBalance,
+                  'low_balance',
+                )}
+              />
+            ) : null}
             <SetRow
               label={t(`${ns}.mail.weekly`)}
               hint={hint('weeklyDigest', '每周一 09:30。那一周没用就不发。')}

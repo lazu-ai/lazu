@@ -2,16 +2,12 @@ import dayjs from 'dayjs';
 import { describe, expect, it } from 'vitest';
 import {
   billMonthKeys,
-  dayBarHeight,
-  isDayKey,
-  isMonthKey,
-  monthBarHeight,
   monthRange,
   summarizeMonth,
   walletCsv,
 } from './billMonths';
 
-describe('wallet bill', () => {
+describe('wallet statement', () => {
   const now = dayjs('2026-11-19T15:30:00');
 
   it('covers the current month and the five before it, newest first', () => {
@@ -83,22 +79,6 @@ describe('wallet bill', () => {
       opening: 2.4,
       spend: 0,
     });
-  });
-
-  it('keeps an empty month visible in the charts', () => {
-    expect(monthBarHeight(0, 24.3)).toBe(2);
-    expect(monthBarHeight(24.3, 24.3)).toBeCloseTo(82);
-    expect(monthBarHeight(0, 0)).toBe(2);
-    expect(dayBarHeight(3.1, 3.1)).toBe(100);
-    expect(dayBarHeight(0, 3.1)).toBe(3);
-  });
-
-  it('accepts only real month and day keys from the address', () => {
-    expect(isMonthKey('2026-11')).toBe(true);
-    expect(isMonthKey('2026-1')).toBe(false);
-    expect(isMonthKey(null)).toBe(false);
-    expect(isDayKey('2026-11-19')).toBe(true);
-    expect(isDayKey('2026-11-19T00')).toBe(false);
   });
 
   it('quotes CSV cells that need it', () => {
