@@ -1825,7 +1825,7 @@ export function UsageLogFilters({
   const keyField = logs.isAdminUser ? (
     <div className='logv2-filter-pop__field'>
       <label className='logv2-filter-pop__label' htmlFor='log-token-name'>
-        {t('legacy.i18n.token_name.25a130fc5b')}
+        {t('page.console.log.column.key')}
       </label>
       <Input
         id='log-token-name'
@@ -1920,7 +1920,7 @@ export function UsageLogFilters({
       {logs.isAdminUser ? (
         <div className='logv2-filter-pop__field'>
           <label className='logv2-filter-pop__label' htmlFor='log-username'>
-            {t('legacy.i18n.user_name.a311ed747b')}
+            {t('page.console.log.column.user')}
           </label>
           <Input
             id='log-username'
@@ -1931,7 +1931,7 @@ export function UsageLogFilters({
       ) : null}
       <div className='logv2-filter-pop__field'>
         <label className='logv2-filter-pop__label' htmlFor='log-model-name'>
-          {t('legacy.i18n.model_name.38719c9968')}
+          {t('page.console.log.filter.model')}
         </label>
         <Input
           id='log-model-name'
@@ -1944,11 +1944,11 @@ export function UsageLogFilters({
   const channelField = logs.isAdminUser ? (
     <div className='logv2-filter-pop__field'>
       <label className='logv2-filter-pop__label' htmlFor='log-channel'>
-        {t('legacy.i18n.channel_id.8a01559567')}
+        {t('page.console.log.filter.sourceId')}
       </label>
       <Input
         id='log-channel'
-        placeholder={t('legacy.i18n.channel_id.8a01559567')}
+        placeholder={t('legacy.i18n.all.778fc8f994')}
         {...sheetText('channel')}
       />
     </div>

@@ -610,13 +610,16 @@ const themeBoot = `<script>
 </script>`;
 
 const chromeHeadBoot = `<style>
+  /* First-paint ground, before the stylesheet loads. Same values as
+     --lazu-page (brand tokens), so the page under any overscroll matches
+     the console canvas. */
   html,
   body {
-    background-color: #f7f7f7;
+    background-color: #fafafa;
   }
   html.dark,
   html.dark body {
-    background-color: #0a0a0b;
+    background-color: #111112;
   }
   .brand-logo.lazu-logo--dark,
   html.dark .brand-logo.lazu-logo--light {
