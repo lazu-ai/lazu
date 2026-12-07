@@ -1606,6 +1606,7 @@ export function UsageLogFilters({
   viewSwitcher,
   scope,
   scopeChip,
+  scopeNarrowed = false,
 }: {
   /* The page head, where 筛选 sits beside the range; inline without one. */
   headSlot?: HTMLElement | null;
@@ -1615,6 +1616,8 @@ export function UsageLogFilters({
   scope?: ReactNode;
   /* A removable chip naming the current scope when it is not the default. */
   scopeChip?: ReactNode;
+  /* 仅我自己 is on: it counts on the 筛选 button like any condition. */
+  scopeNarrowed?: boolean;
 }) {
   const { t } = logs;
   /* On phones the lane switch and every condition move into one bottom
@@ -1790,7 +1793,7 @@ export function UsageLogFilters({
       clear: () => applyFilters({ user_id: '', username: '' }),
     });
   }
-  const moreCount = chips.length;
+  const moreCount = chips.length + (scopeNarrowed ? 1 : 0);
   const popoverDirty = () =>
     (
       ['logType', 'model_name', 'token_name', 'channel', 'username'] as const

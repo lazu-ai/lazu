@@ -637,10 +637,7 @@ const Token = () => {
     !logs.statLoading && ['', '0', '2'].includes(logs.filters.logType || '')
       ? Number(logs.stat.amount_microusd || 0)
       : null;
-  const rangeName =
-    range.preset === 'custom'
-      ? range.label
-      : t(`page.console.dashboard.timePicker.preset.${range.preset}`);
+  const rangeName = t(`page.console.overview.recent.${range.preset}`);
   const footSummary = logs.isLoading ? (
     <PendingValue chars={18} />
   ) : (
@@ -762,6 +759,7 @@ const Token = () => {
                 headSlot={headSlot}
                 logs={logs}
                 scope={scopeSwitch}
+                scopeNarrowed={Boolean(scopeChip)}
                 scopeChip={
                   scopeChip || viewChip ? (
                     <>

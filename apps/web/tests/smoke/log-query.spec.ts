@@ -479,7 +479,21 @@ test('an operator opens on the platform log until the address asks for self', as
   // No stored scope: the operator's own project must not narrow the log.
   await expectRouteReady(page, '/console/usage?tab=logs');
   await expect.poll(() => requestedLogPaths).toContain('/api/log/');
+  await expect.poll(() => requestedLogPaths).toContain('/api/log/stat');
   await expect(page.locator('.logv2-filter-chip')).toHaveCount(0);
+  // Nothing on the page reads the operator's own rows: list, stat, search.
+  expect(
+    requestedLogPaths.filter((path) => path.startsWith('/api/log/self')),
+  ).toEqual([]);
+
+  // The Agent 会话 view opens platform-wide as well.
+  requestedLogPaths.length = 0;
+  await page.goto('/console/usage?tab=logs&view=sessions');
+  await expect.poll(() => requestedLogPaths).toContain('/api/log/sessions');
+  expect(
+    requestedLogPaths.filter((path) => path.startsWith('/api/log/self')),
+  ).toEqual([]);
+  await page.goto('/console/usage?tab=logs');
 
   // The table is as tall as its rows once they arrive.
   const scroll = page.locator('.logv2-desktop-master .logv2-scroll');
