@@ -79,7 +79,10 @@ test('a complete routing outage links to failures in the dashboard window', asyn
         : undefined,
   });
   await expectRouteReady(page, '/console');
-  const failures = page.locator('.ovc__link').filter({ hasText: '调用日志' });
+  const failures = page
+    .locator('.ovc')
+    .filter({ hasText: '请求与失败' })
+    .locator('.ovc__link');
   await expect(failures).toBeVisible();
   const href = new URL(
     (await failures.getAttribute('href'))!,
