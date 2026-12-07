@@ -315,7 +315,6 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 | <a id="lz-7405"></a>`LZ-7405` | `email_test_recipient_missing` | 400 | `invalid_request_error` | アカウントにメールアドレスがないため、テストメールの送信先がありません。先にメールアドレスを登録してください。 |
 | <a id="lz-7406"></a>`LZ-7406` | `email_recipients_required` | 400 | `invalid_request_error` | 宛先が選択されていないため、送信されませんでした。ユーザーを選ぶか、全員に送信を選んでください。 |
 | <a id="lz-7407"></a>`LZ-7407` | `announcement_email_content_missing` | 400 | `invalid_request_error` | 送信できるお知らせがありません。タイトルと本文を入力するか、先にお知らせを公開してください。 |
-| <a id="lz-7408"></a>`LZ-7408` | `translation_token_missing` | 400 | `invalid_request_error` | 翻訳にはご自身の API Key が必要ですが、使える Key がありません。Key を作成または有効にしてから、もう一度お試しください。 |
 | <a id="lz-7409"></a>`LZ-7409` | `feedback_request_not_found` | 404 | `not_found_error` | このリクエスト ID はお使いのアカウントに見つかりません。リクエスト ID を確認してください。 |
 | <a id="lz-7410"></a>`LZ-7410` | `database_unreachable` | 503 | `api_error` | サーバーがデータベースに接続できません。データベースの状態を確認してから、もう一度お試しください。 |
 | <a id="lz-7411"></a>`LZ-7411` | `email_domain_not_allowed` | 400 | `invalid_request_error` | このメールドメインは利用できません。許可されたドメインのアドレスを使ってください。 |
@@ -340,8 +339,6 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 | <a id="lz-7501"></a>`LZ-7501` | `model_name_taken` | 409 | `conflict_error` | \{\{model\}\} という名前のモデルはすでに存在します。別の名前にするか、既存のモデルを編集してください。 |
 | <a id="lz-7502"></a>`LZ-7502` | `vendor_name_taken` | 409 | `conflict_error` | \{\{vendor\}\} という名前のベンダーはすでに存在します。別の名前にするか、既存のベンダーを編集してください。 |
 | <a id="lz-7503"></a>`LZ-7503` | `prefill_group_name_taken` | 409 | `conflict_error` | \{\{name\}\} という名前のプリセットグループはすでに存在します。別の名前にしてください。 |
-| <a id="lz-7504"></a>`LZ-7504` | `model_sync_not_configured` | 503 | `api_error` | このサーバーではモデルメタデータの同期が設定されていません。サーバーの環境変数にメタデータの URL を設定し、再起動してください。 |
-| <a id="lz-7505"></a>`LZ-7505` | `model_sync_source_unavailable` | 502 | `api_error` | \{\{source\}\} のモデルカタログを読み込めなかったため、何も同期されていません。しばらくしてからもう一度お試しください。 |
 | <a id="lz-7510"></a>`LZ-7510` | `lane_not_found` | 404 | `not_found_error` | レーン \{\{lane\}\} は存在しません。再読み込みして現在のレーンを確認してください。 |
 | <a id="lz-7511"></a>`LZ-7511` | `lane_builtin_locked` | 409 | `conflict_error` | レーン \{\{lane\}\} は組み込みのため、停止も削除もできません。 |
 | <a id="lz-7512"></a>`LZ-7512` | `lane_ever_enabled` | 409 | `conflict_error` | レーン \{\{lane\}\} は過去にトラフィックを処理したため、削除できません。代わりに停止してください。 |

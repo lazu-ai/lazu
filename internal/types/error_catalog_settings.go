@@ -15,7 +15,6 @@ const (
 	ErrorCodeEmailTestRecipientMissing       ErrorCode = "email_test_recipient_missing"
 	ErrorCodeEmailRecipientsRequired         ErrorCode = "email_recipients_required"
 	ErrorCodeAnnouncementEmailContentMissing ErrorCode = "announcement_email_content_missing"
-	ErrorCodeTranslationTokenMissing         ErrorCode = "translation_token_missing"
 	ErrorCodeFeedbackRequestNotFound         ErrorCode = "feedback_request_not_found"
 	ErrorCodeDatabaseUnreachable             ErrorCode = "database_unreachable"
 	ErrorCodeEmailDomainNotAllowed           ErrorCode = "email_domain_not_allowed"
@@ -65,10 +64,6 @@ func init() {
 		ErrorCodeAnnouncementEmailContentMissing: {
 			ID: "LZ-7407", HTTPStatus: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Audience: AudienceOperator,
 			Template: "There is no announcement to send. Provide a title and content, or publish an announcement first.",
-		},
-		ErrorCodeTranslationTokenMissing: {
-			ID: "LZ-7408", HTTPStatus: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Audience: AudienceOperator,
-			Template: "Translation calls a model with one of your own API keys, and you have no usable key. Create or enable one.",
 		},
 		ErrorCodeFeedbackRequestNotFound: {
 			ID: "LZ-7409", HTTPStatus: http.StatusNotFound, Type: ErrorTypeNotFound, Audience: AudienceCustomer,

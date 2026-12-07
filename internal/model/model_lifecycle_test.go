@@ -135,7 +135,7 @@ func TestModelUpdatePreservesSyncProvenance(t *testing.T) {
 		ModelName:       "deepseek-v3.2",
 		Status:          1,
 		LifecycleStatus: ModelLifecycleCandidate,
-		Source:          ModelSourceBasellm,
+		Source:          "models.dev",
 		LastSeenAt:      123456,
 	}
 	if err := original.Insert(); err != nil {
@@ -155,8 +155,8 @@ func TestModelUpdatePreservesSyncProvenance(t *testing.T) {
 	if err := db.First(&got, "id = ?", original.Id).Error; err != nil {
 		t.Fatalf("failed to reload model: %v", err)
 	}
-	if got.Source != ModelSourceBasellm {
-		t.Fatalf("expected source %q, got %q", ModelSourceBasellm, got.Source)
+	if got.Source != "models.dev" {
+		t.Fatalf("expected source %q, got %q", "models.dev", got.Source)
 	}
 	if got.LastSeenAt != 123456 {
 		t.Fatalf("expected last_seen_at to be preserved, got %d", got.LastSeenAt)

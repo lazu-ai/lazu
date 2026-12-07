@@ -12,7 +12,7 @@ import {
   createSearchParams,
 } from '../../components/ui/table-tools';
 import { notify } from '../../components/ui/toast';
-import { API, postSSE } from '../../helpers/api';
+import { API } from '../../helpers/api';
 import {
   getUserIdFromLocalStorage,
   copy,
@@ -421,58 +421,6 @@ export function useModelsQuery(loadEditorOptions = true) {
       queryKey: queryKeys.console.root,
     });
 
-  const syncMutation = useMutation({
-    mutationFn: async () => {
-      const response = await API.post('/api/models/sync_upstream', {});
-      return unwrap<LooseRecord | null>(response) || {};
-    },
-    onSuccess: (data) => {
-      notify.success(
-        t('page.console.models.syncComplete', {
-          createdModels: data.created_models || 0,
-          createdVendors: data.created_vendors || 0,
-          updatedModels: data.updated_models || 0,
-        }),
-      );
-      invalidate();
-    },
-    onError: apiErrorHandlerWith(t('page.console.models.syncFailed')),
-  });
-
-  const syncLiteLLMMutation = useMutation({
-    mutationFn: () => postSSE<LooseRecord>('/api/models/sync_litellm', {}),
-    onSuccess: (data) => {
-      notify.success(
-        t('page.console.models.syncLiteLLMComplete', {
-          matched: data.matched || 0,
-          updatedPricing: data.updated_pricing || 0,
-          updatedCapabilities: data.updated_capabilities || 0,
-          updatedSellPrices: data.updated_sell_prices || 0,
-          skipped: data.skipped || 0,
-        }),
-      );
-      invalidate();
-    },
-    onError: apiErrorHandlerWith(t('page.console.models.syncLiteLLMFailed')),
-  });
-
-  const syncOpenRouterMutation = useMutation({
-    mutationFn: () => postSSE<LooseRecord>('/api/models/sync_openrouter', {}),
-    onSuccess: (data) => {
-      notify.success(
-        t('page.console.models.syncOpenRouterComplete', {
-          matched: data.matched || 0,
-          updatedDescEn: data.updated_desc_en || 0,
-          updatedTags: data.updated_tags || 0,
-          updatedCapabilities: data.updated_capabilities || 0,
-          skipped: data.skipped || 0,
-        }),
-      );
-      invalidate();
-    },
-    onError: apiErrorHandlerWith(t('page.console.models.syncOpenRouterFailed')),
-  });
-
   const saveModelMutation = useMutation({
     mutationFn: async ({ editingModel, values }: SaveModelVariables) => {
       const payload = normalizeModelPayload(values);
@@ -576,9 +524,6 @@ export function useModelsQuery(loadEditorOptions = true) {
     setSortBy,
     submitFilters,
     sortBy,
-    syncMutation,
-    syncLiteLLMMutation,
-    syncOpenRouterMutation,
     t,
     total: pageData.total,
     groups: groupsQuery.data || [],

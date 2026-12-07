@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, RefreshCw, X, Zap } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, Zap } from 'lucide-react';
 import { useEffect, useState, type ComponentProps } from 'react';
 import { Link } from 'react-router-dom';
 import { formatLatency, formatRate, healthTone } from './formatters';
@@ -20,13 +20,8 @@ import {
   useModelOpsMutations,
   type ModelOpsSource,
 } from '../../hooks/models/useModelOpsQuery';
-import {
-  useSourceUpstreamMutations,
-  useSourceUpstreamQuery,
-} from '../../hooks/models/useSourceUpstream';
 import { unwrap } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
-import type { SourceModelStatusView } from './SourceModelsTable';
 import type { TFunction } from 'i18next';
 
 const ns = 'page.console.modelOps.sourcePage';
@@ -36,7 +31,6 @@ export const SOURCE_DIALOG_TABS: SourceDialogTab[] = [
   'models',
   'connection',
   'routing',
-  'sync',
   'records',
 ];
 
@@ -222,7 +216,6 @@ type SourceDialogProps = {
   channels: ReturnType<typeof useChannelsQuery>;
   hasNext: boolean;
   hasPrev: boolean;
-  initialModelView?: SourceModelStatusView;
   isSourcesLoading?: boolean;
   onClose: () => void;
   onCreated: (createdId?: string) => void;
@@ -241,7 +234,6 @@ export default function SourceDialog({
   channels,
   hasNext,
   hasPrev,
-  initialModelView,
   isSourcesLoading,
   onClose,
   onCreated,
@@ -257,11 +249,6 @@ export default function SourceDialog({
   const { t } = channels;
   const catalog = useSourceCatalog(channels.channelModelOptions);
   const ops = useModelOpsMutations(t);
-  const upstreamQuery = useSourceUpstreamQuery(creating ? null : sourceId);
-  const upstream = upstreamQuery.data ?? null;
-  const { check, resolve } = useSourceUpstreamMutations(
-    creating ? null : sourceId,
-  );
   const [servedCount, setServedCount] = useState<number | null>(null);
 
   useEffect(() => {
@@ -304,22 +291,8 @@ export default function SourceDialog({
             editingChannel={null}
             layout='create'
             onCancel={onClose}
-            onSaved={async (ids) => {
-              const created = ids[0];
-              if (!created) {
-                onCreated();
-                return;
-              }
-              try {
-                await API.post(
-                  `/api/model_ops/sources/${created}/upstream/check`,
-                  undefined,
-                  { skipErrorHandler: true },
-                );
-              } catch {
-                /* Any check failure surfaces inside the opened source dialog. */
-              }
-              onCreated(created);
+            onSaved={(ids) => {
+              onCreated(ids[0]);
             }}
           />
         </div>
@@ -327,26 +300,12 @@ export default function SourceDialog({
     );
   }
 
-  const settings = upstream?.settings;
-  const interval = settings?.interval_hours ?? 0;
-  const checkedAt = upstream?.state?.checked_at;
-  const syncLine = interval
-    ? t(`${ns}.syncLineShort`, {
-        defaultValue: '每 {{hours}}h 同步 · {{last}}',
-        hours: interval,
-        last: formatCheckTime(checkedAt),
-      })
-    : checkedAt
-      ? formatCheckTime(checkedAt)
-      : '';
-
   const displayCount = servedCount ?? source?.model_count ?? 0;
   const tabLabel: Record<SourceDialogTab, string> = {
     connection: t(`${ns}.tab.connection`, { defaultValue: '连接' }),
     models: t(`${ns}.tab.models`, { defaultValue: '模型' }),
     records: t(`${ns}.tab.records`, { defaultValue: '记录' }),
     routing: t(`${ns}.tab.routing`, { defaultValue: '线路' }),
-    sync: t(`${ns}.tab.sync`, { defaultValue: '同步' }),
   };
 
   const meta = source
@@ -401,16 +360,6 @@ export default function SourceDialog({
             <Zap size={14} />
             {t(`${ns}.testShort`, { defaultValue: '测试' })}
           </Button>
-          <Button
-            loading={check.isPending}
-            size='sm'
-            type='button'
-            variant='secondary'
-            onClick={() => check.mutate()}
-          >
-            <RefreshCw size={14} />
-            {t(`${ns}.checkShort`, { defaultValue: '查上游' })}
-          </Button>
           <IconButton
             aria-label={t('page.console.modelOps.inspector.prev', {
               defaultValue: '上一个',
@@ -463,9 +412,6 @@ export default function SourceDialog({
             ))}
           </TabsList>
         </Tabs>
-        {syncLine ? (
-          <span className='src-hint src-tabs__aside'>{syncLine}</span>
-        ) : null}
       </div>
 
       <div className='mo-dialog__body src-dialog__body'>
@@ -477,14 +423,10 @@ export default function SourceDialog({
             catalog={catalog}
             channels={channels}
             editingChannel={{ id: sourceId } as unknown as EditingChannel}
-            initialModelView={initialModelView}
             key={sourceId}
             layout='page'
-            resolving={resolve.isPending}
             tab={tab === 'records' ? 'models' : tab}
-            upstream={upstream}
             onCancel={onClose}
-            onResolve={(body) => resolve.mutate(body)}
             onSaved={() => {
               onSaved();
             }}

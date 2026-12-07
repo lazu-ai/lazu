@@ -8,15 +8,11 @@ import { FieldLabel } from './FieldLabel';
 import { SOURCE_TYPES } from './formatters';
 import { makerChips, type SourceCatalog } from './sourceCatalog';
 import {
-  compileIgnore,
   serializeModelMapping,
   serveUpstreamIds,
   suggestPublicName,
 } from './sourceModels';
-import SourceModelsTable, {
-  type SourceModelStatusView,
-} from './SourceModelsTable';
-import SourceSyncPanel from './SourceSyncPanel';
+import SourceModelsTable from './SourceModelsTable';
 import { sourceTypeLabel } from './SourceTypeBadge';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
@@ -51,7 +47,6 @@ import {
 } from '../../hooks/channels/useChannelsQuery';
 import { useChannelLanesQuery } from '../../hooks/models/useModelOpsDimensions';
 import { groupByMaker, makerBrand, makerLabel } from '../../lib/model-makers';
-import type { UpstreamSyncView } from '../../hooks/models/useSourceUpstream';
 import type { TFunction } from 'i18next';
 import type { UseFormProps } from 'react-hook-form';
 
@@ -281,16 +276,6 @@ const buildChannelFormSchema = (t: TFunction, isEdit: boolean) =>
     status: z.boolean(),
     tag: z.string().trim().optional(),
     type: z.coerce.number().min(1, t(`${ns}.error.type.required`)),
-    upstream_sync_ignore: z.string().refine(
-      (value) => compileIgnore(value).invalid.length === 0,
-      t(`${ns}.error.upstream_sync_ignore`, {
-        defaultValue: '有一条 re: 规则不是合法的正则表达式',
-      }),
-    ),
-    upstream_sync_interval: z.coerce.number().int().min(0).max(168),
-    upstream_sync_notify_ops: z.boolean(),
-    upstream_sync_on_gone: z.enum(['keep', 'stop']),
-    upstream_sync_on_new: z.enum(['auto', 'review']),
     video_content_url_template: z.string().trim().optional(),
     video_envelope: z
       .string()
@@ -318,7 +303,7 @@ const buildChannelFormSchema = (t: TFunction, isEdit: boolean) =>
   });
 
 /** The detail page's tabs that edit the source; 记录 reads only. */
-export type SourceTab = 'connection' | 'models' | 'routing' | 'sync';
+export type SourceTab = 'connection' | 'models' | 'routing';
 
 /** The page header's 保存 submits the form by this id. */
 export const SOURCE_FORM_ID = 'source-form';
@@ -335,11 +320,6 @@ const FIELD_TAB: Partial<Record<keyof ChannelFormValues, SourceTab>> = {
   protocol_dialect: 'connection',
   source_type: 'connection',
   type: 'connection',
-  upstream_sync_ignore: 'sync',
-  upstream_sync_interval: 'sync',
-  upstream_sync_notify_ops: 'sync',
-  upstream_sync_on_gone: 'sync',
-  upstream_sync_on_new: 'sync',
   video_content_url_template: 'connection',
   video_envelope: 'connection',
   video_status_url_template: 'connection',
@@ -359,18 +339,14 @@ type SourceFormProps = {
   catalog: SourceCatalog;
   channels: ChannelsQuery;
   editingChannel: ChannelRecord | null;
-  initialModelView?: SourceModelStatusView;
   /** create: the one-page 新建来源. page: one tab of a source's page. */
   layout: 'create' | 'page';
   onCancel: () => void;
-  onResolve?: (body: { gone?: string[]; new?: string[] }) => void;
   /** Called with the public ids the save returned (one when creating). */
   onSaved: (ids: string[]) => Promise<void> | void;
   onServedCountChange?: (count: number) => void;
   onTabChange?: (tab: SourceTab) => void;
-  resolving?: boolean;
   tab?: SourceTab;
-  upstream?: UpstreamSyncView | null;
 };
 
 const savedIds = (result: unknown): string[] => {
@@ -392,16 +368,12 @@ export default function SourceForm({
   catalog,
   channels,
   editingChannel,
-  initialModelView,
   layout,
   onCancel,
-  onResolve,
   onSaved,
   onServedCountChange,
   onTabChange,
-  resolving,
   tab = 'models',
-  upstream,
 }: SourceFormProps) {
   const { t } = channels;
   const isEdit = Boolean(editingChannel?.id);
@@ -1898,11 +1870,7 @@ export default function SourceForm({
             catalog={catalog}
             disabled={loading || detailMissing}
             form={form}
-            initialView={initialModelView}
-            resolving={resolving}
             t={t}
-            upstream={upstream}
-            onResolve={(body) => onResolve?.(body)}
           />
         ) : null}
         {tab === 'connection' ? (
@@ -1938,14 +1906,6 @@ export default function SourceForm({
               {routingSections}
             </div>
           </section>
-        ) : null}
-        {tab === 'sync' ? (
-          <SourceSyncPanel
-            disabled={loading || detailMissing}
-            form={form}
-            t={t}
-            upstream={upstream}
-          />
         ) : null}
       </form>
     </>

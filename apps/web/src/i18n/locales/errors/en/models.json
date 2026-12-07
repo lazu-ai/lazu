@@ -2,8 +2,6 @@
   "model_name_taken": "A model named {{model}} already exists. Choose another name or edit the existing model.",
   "vendor_name_taken": "A vendor named {{vendor}} already exists. Choose another name or edit the existing vendor.",
   "prefill_group_name_taken": "A prefill group named {{name}} already exists. Choose another name.",
-  "model_sync_not_configured": "Model metadata sync is not set up on this server. Set the metadata endpoint URLs in the server environment and restart it.",
-  "model_sync_source_unavailable": "The {{source}} catalog could not be read, so nothing was synced. Try again later.",
   "lane_not_found": "Lane {{lane}} does not exist. Refresh to see the current lanes.",
   "lane_builtin_locked": "Lane {{lane}} is built in, so it cannot be stopped or deleted.",
   "lane_ever_enabled": "Lane {{lane}} has carried traffic before, so it cannot be deleted. Stop it instead.",

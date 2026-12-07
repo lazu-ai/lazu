@@ -264,46 +264,7 @@ Without a support address or a mail transport, the console opens the reader's
 mail app instead. Subjects start with `[Lazu support]` and the error family
 (钱包, 上游, 模型与线路 …), so a mailbox rule can sort them.
 
-## Model metadata synchronization: upgrade configuration
-
-The console's **upstream metadata preview and synchronization** require explicit
-endpoint configuration. Before upgrading an existing installation, set both
-`MODEL_METADATA_MODELS_URL` and `MODEL_METADATA_VENDORS_URL` in
-`.env`. The built-in endpoint and `SYNC_UPSTREAM_BASE` setting are
-no longer used. Existing installations must migrate their effective URLs;
-merely retaining their former base-URL setting is insufficient.
-
-To preserve the current provider and any custom base URL, open metadata sync
-preview on the running, pre-upgrade console. In the browser Network panel,
-read `data.source.models_url` and `data.source.vendors_url` from
-`GET /api/models/sync_upstream/preview`. Copy those complete JSON endpoint URLs
-into the two default variables. Repeat the preview with `?locale=en`; for each
-localized URL, replace the locale path segment `en` with `{locale}` and save it
-in the corresponding template variable below. Do not substitute the provider's
-homepage or a base URL for a JSON endpoint. For a fresh installation, choose a
-compatible dataset provider, such as the
-[model metadata dataset](https://github.com/basellm/llm-metadata), and use its
-published model and vendor JSON endpoints.
-
-| Variable                                   | Required for               | Value                                     |
-| ------------------------------------------ | -------------------------- | ----------------------------------------- |
-| `MODEL_METADATA_MODELS_URL`                | Default preview and sync   | Complete model JSON endpoint URL          |
-| `MODEL_METADATA_VENDORS_URL`               | Default preview and sync   | Complete vendor JSON endpoint URL         |
-| `MODEL_METADATA_I18N_MODELS_URL_TEMPLATE`  | Localized preview and sync | Model URL template containing `{locale}`  |
-| `MODEL_METADATA_I18N_VENDORS_URL_TEMPLATE` | Localized preview and sync | Vendor URL template containing `{locale}` |
-
-The URLs must use HTTP or HTTPS. Localized sync supports `en`, `zh` and `ja`;
-configure both templates if operators use localized sync. A missing default
-pair disables metadata sync, and a missing localized pair disables only
-localized sync. Both cases return an explicit `success: false` configuration
-message; they do not prevent the API or existing models from serving traffic.
-
-The production Compose file passes these four variables to the backend.
-Custom Compose or service-manager deployments must inject them explicitly as
-well. Recreate the backend after editing its environment, then open default
-and localized sync previews and confirm `success: true` and the expected
-`data.source` URLs before considering the upgrade complete. Saving an env file
-alone does not change an already-running container.
+## Environment marker
 
 Use `APP_ENV=production` for the API and worker. For fail-closed compatibility,
 any environment variable ending in `_ENV` with value `production` still enables

@@ -2,8 +2,6 @@
   "model_name_taken": "已有名為 {{model}} 的模型。請換一個名稱，或直接編輯既有模型。",
   "vendor_name_taken": "已有名為 {{vendor}} 的供應商。請換一個名稱，或直接編輯既有供應商。",
   "prefill_group_name_taken": "已有名為 {{name}} 的預填組。請換一個名稱。",
-  "model_sync_not_configured": "這台伺服器沒有設定模型中繼資料同步。請在伺服器環境變數中設定中繼資料位址後重新啟動。",
-  "model_sync_source_unavailable": "無法讀取 {{source}} 模型目錄，這次沒有同步任何內容。請稍後再試。",
   "lane_not_found": "檔位 {{lane}} 不存在。請重新整理查看目前的檔位。",
   "lane_builtin_locked": "檔位 {{lane}} 是內建檔位，不能停用或刪除。",
   "lane_ever_enabled": "檔位 {{lane}} 曾經承載過流量，不能刪除。請改為停用。",

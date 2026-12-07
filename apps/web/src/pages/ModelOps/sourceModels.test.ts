@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildSourceModelRows,
-  compileIgnore,
   serveUpstreamIds,
   stopServing,
   suggestPublicName,
@@ -39,32 +38,23 @@ describe('source models', () => {
     expect(next).toEqual({ mapping: {}, models: ['gpt-5.5'] });
   });
 
-  it('marks served, gone, stopped and new rows', () => {
+  it('lists served and toggled-off rows with their mappings', () => {
     const rows = buildSourceModelRows(
-      ['claude-opus-5-5', 'gpt-5.5'],
+      ['claude-opus-5-5'],
       { 'claude-opus-5-5': 'vendor/claude-opus-5-5' },
-      {
-        listed_at: 1,
-        new: ['fresh-1'],
-        stopped: ['old-1'],
-        upstream: ['vendor/claude-opus-5-5', 'fresh-1', 'quiet-1'],
-      },
-      catalog,
+      ['claude-opus-5-5', 'gpt-5.5'],
     );
-    expect(rows.map((row) => [row.name, row.served, row.status])).toEqual([
-      ['claude-opus-5-5', true, 'in'],
-      ['gpt-5.5', true, 'gone'],
-      ['old-1', false, 'gone'],
-      ['fresh-1', false, 'new'],
-      ['quiet-1', false, 'in'],
+    expect(rows).toEqual([
+      {
+        name: 'claude-opus-5-5',
+        served: true,
+        upstreamId: 'vendor/claude-opus-5-5',
+      },
+      {
+        name: 'gpt-5.5',
+        served: false,
+        upstreamId: 'gpt-5.5',
+      },
     ]);
-  });
-
-  it('reads globs whole and re: as a regular expression', () => {
-    const ignore = compileIgnore('*-preview\nre:^text-embedding-\nre:(');
-    expect(ignore.invalid).toEqual(['re:(']);
-    expect(ignore.match('gemini-3-preview')).toBe(true);
-    expect(ignore.match('gemini-3-preview-2')).toBe(false);
-    expect(ignore.match('text-embedding-3-large')).toBe(true);
   });
 });

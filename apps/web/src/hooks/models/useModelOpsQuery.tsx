@@ -9,7 +9,6 @@ import {
   unwrap,
 } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
-import type { UpstreamSyncSummary } from './useSourceUpstream';
 import type { SellPriceRow } from '../../pages/ModelOps/sellPrices';
 import type { AxiosResponse } from 'axios';
 import type { TFunction } from 'i18next';
@@ -171,8 +170,6 @@ export type ModelOpsSource = {
   test_time: number;
   type: number;
   type_name: string;
-  /** The upstream check's summary; absent while it is off and never ran. */
-  upstream_sync?: UpstreamSyncSummary;
   weight: number;
 };
 
@@ -338,50 +335,6 @@ export function useOfferedModelCountQuery(enabled: boolean) {
       }
       return total;
     },
-  });
-}
-
-export type SyncPreviewKind = 'litellm' | 'openrouter' | 'upstream';
-
-const PREVIEW_PATHS: Record<SyncPreviewKind, string> = {
-  litellm: '/api/models/sync_litellm/preview',
-  openrouter: '/api/models/sync_openrouter/preview',
-  upstream: '/api/models/sync_upstream/preview',
-};
-
-export type SyncPreviewData = {
-  conflicts?: Array<{
-    fields?: Array<{ field: string; local: unknown; upstream: unknown }>;
-    model_name: string;
-  }>;
-  litellm_total?: number;
-  local_total?: number;
-  matched?: Array<Record<string, unknown>>;
-  matched_count?: number;
-  missing?: string[];
-  openrouter_total?: number;
-  unmatched?: string[];
-  unmatched_count?: number;
-};
-
-/** Dry run before a bulk write. Every sync button used to POST straight into a
- *  catalog-wide overwrite with no way to see what it would change first. */
-export function useSyncPreviewQuery(kind: SyncPreviewKind | null) {
-  return useQuery({
-    enabled: Boolean(kind),
-    gcTime: 0,
-    queryKey: queryKeys.console.detail(
-      'model-ops-sync-preview',
-      kind || 'none',
-    ),
-    queryFn: async (): Promise<SyncPreviewData> => {
-      const response = await API.get(PREVIEW_PATHS[kind as SyncPreviewKind], {
-        skipErrorHandler: true,
-      });
-      return unwrap<SyncPreviewData | null>(response) || {};
-    },
-    retry: false,
-    staleTime: 0,
   });
 }
 

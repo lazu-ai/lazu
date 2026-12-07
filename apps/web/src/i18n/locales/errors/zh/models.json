@@ -2,8 +2,6 @@
   "model_name_taken": "已有名为 {{model}} 的模型。请换一个名称，或直接编辑已有模型。",
   "vendor_name_taken": "已有名为 {{vendor}} 的供应商。请换一个名称，或直接编辑已有供应商。",
   "prefill_group_name_taken": "已有名为 {{name}} 的预填组。请换一个名称。",
-  "model_sync_not_configured": "这台服务器没有配置模型元数据同步。请在服务器环境变量中设置元数据地址后重启。",
-  "model_sync_source_unavailable": "无法读取 {{source}} 模型目录，这次没有同步任何内容。请稍后再试。",
   "lane_not_found": "档位 {{lane}} 不存在。请刷新查看当前档位。",
   "lane_builtin_locked": "档位 {{lane}} 是内置档位，不能停用或删除。",
   "lane_ever_enabled": "档位 {{lane}} 曾经承载过流量，不能删除。请改为停用。",

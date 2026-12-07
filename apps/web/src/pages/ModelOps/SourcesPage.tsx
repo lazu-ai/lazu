@@ -51,7 +51,6 @@ import {
   type ModelOpsSource,
 } from '../../hooks/models/useModelOpsQuery';
 import { unwrap } from '../../lib/api-error';
-import type { SourceModelStatusView } from './SourceModelsTable';
 import type { TFunction } from 'i18next';
 import './model-ops.css';
 import './ledger.css';
@@ -62,24 +61,15 @@ const ns = 'page.console.modelOps';
 const WINDOW_HOURS = 48;
 const LIST = '/console/model-ops/sources';
 
-type View = 'all' | 'changed' | 'live' | 'observing' | 'off';
-type OptionalColumn = 'health' | 'models' | 'upstream';
+type View = 'all' | 'live' | 'observing' | 'off';
+type OptionalColumn = 'health' | 'models';
 
-const viewOf = (source: ModelOpsSource): Exclude<View, 'all' | 'changed'> =>
+const viewOf = (source: ModelOpsSource): Exclude<View, 'all'> =>
   source.status !== 1
     ? 'off'
     : isObservingSource(source)
       ? 'observing'
       : 'live';
-
-const upstreamChange = (source: ModelOpsSource) => ({
-  gone: source.upstream_sync?.gone ?? 0,
-  new: source.upstream_sync?.new ?? 0,
-});
-const hasChange = (source: ModelOpsSource) => {
-  const change = upstreamChange(source);
-  return change.new + change.gone > 0 || Boolean(source.upstream_sync?.error);
-};
 
 /* A click that landed on a control inside the row belongs to that control. */
 const fromControl = (event: React.MouseEvent | React.KeyboardEvent) =>
@@ -237,7 +227,6 @@ export default function SourcesPage() {
   }, [keyword, lanes, sources]);
   const inView: Record<View, (source: ModelOpsSource) => boolean> = {
     all: () => true,
-    changed: hasChange,
     live: (source) => viewOf(source) === 'live',
     observing: (source) => viewOf(source) === 'observing',
     off: (source) => viewOf(source) === 'off',
@@ -295,13 +284,9 @@ export default function SourcesPage() {
   const rawTab = searchParams.get('tab') as SourceDialogTab | null;
   const dialogTab: SourceDialogTab =
     rawTab && SOURCE_DIALOG_TABS.includes(rawTab) ? rawTab : 'models';
-  const rawDiff = searchParams.get('diff');
-  const initialModelView: SourceModelStatusView =
-    rawDiff === 'new' || rawDiff === 'gone' ? rawDiff : 'all';
 
   const setDialogTab = (next: SourceDialogTab) => {
     const params = new URLSearchParams(searchParams);
-    params.delete('diff');
     if (next === 'models') params.delete('tab');
     else params.set('tab', next);
     setSearchParams(params, { replace: true });
@@ -321,7 +306,6 @@ export default function SourcesPage() {
     '32px',
     'minmax(0, 1.35fr)',
     '170px',
-    visible('upstream') ? '108px' : null,
     visible('models') ? '60px' : null,
     visible('health') ? 'minmax(290px, 1.6fr)' : null,
     '28px',
@@ -329,7 +313,6 @@ export default function SourcesPage() {
     .filter(Boolean)
     .join(' ');
   const columns: Array<[OptionalColumn, string]> = [
-    ['upstream', t(`${ns}.sources.colUpstream`, { defaultValue: '上游变化' })],
     ['models', t(`${ns}.sources.colModels`, { defaultValue: '模型' })],
     [
       'health',
@@ -402,12 +385,6 @@ export default function SourcesPage() {
                 [
                   'observing',
                   t(`${ns}.sources.observing`, { defaultValue: '观察中' }),
-                ],
-                [
-                  'changed',
-                  t(`${ns}.sources.viewChanged`, {
-                    defaultValue: '上游有变化',
-                  }),
                 ],
                 ['off', t(`${ns}.sources.stateOff`, { defaultValue: '停用' })],
               ] as Array<[View, string]>
@@ -577,8 +554,6 @@ export default function SourcesPage() {
               const rawLaneName = lane?.name || source.lane;
               const laneLabel =
                 rawLaneName === 'Agent 专线' ? 'Agent' : rawLaneName;
-              const change = upstreamChange(source);
-              const syncError = source.upstream_sync?.error;
               return (
                 <div
                   aria-label={source.name}
@@ -641,43 +616,6 @@ export default function SourcesPage() {
                       />
                     )}
                   </span>
-                  {visible('upstream') ? (
-                    <span role='cell'>
-                      {change.new + change.gone > 0 ? (
-                        <button
-                          data-owns-chrome=''
-                          className='src-diff'
-                          type='button'
-                          onClick={() =>
-                            open(source, `?diff=${change.new ? 'new' : 'gone'}`)
-                          }
-                        >
-                          {change.new ? (
-                            <span className='src-diff__new'>+{change.new}</span>
-                          ) : null}
-                          {change.gone ? (
-                            <span className='src-diff__gone'>
-                              −{change.gone}
-                            </span>
-                          ) : null}
-                        </button>
-                      ) : syncError ? (
-                        <button
-                          data-owns-chrome=''
-                          className='src-diff src-diff--bad'
-                          title={syncError}
-                          type='button'
-                          onClick={() => open(source, '?tab=sync')}
-                        >
-                          {t(`${ns}.sources.checkFailed`, {
-                            defaultValue: '检查失败',
-                          })}
-                        </button>
-                      ) : (
-                        <span className='src-hint'>—</span>
-                      )}
-                    </span>
-                  ) : null}
                   {visible('models') ? (
                     <span className='src-mono is-num' role='cell'>
                       {source.model_count}
@@ -857,7 +795,6 @@ export default function SourcesPage() {
           channels={channels}
           hasNext={activeIdx >= 0 && activeIdx < navPool.length - 1}
           hasPrev={activeIdx > 0}
-          initialModelView={initialModelView}
           isSourcesLoading={sourcesQuery.isLoading}
           source={activeSource}
           sourceId={activeId}

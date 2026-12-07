@@ -179,7 +179,6 @@ const modelOpsSources = [
     cost_request_usd: 0.02,
     cost_second_usd: 0.003,
     cost_row_count: 3,
-    upstream_sync: { interval_hours: 6, new: 1, gone: 1 },
     health: {
       request_count: 400,
       error_count: 1,
@@ -252,29 +251,6 @@ const modelOpsSources = [
     },
   },
 ];
-
-/* The upstream check for a source page (internal/controller/upstream_sync.go
-   shape): one model listed upstream but not served, one served but gone. */
-const mockedUpstream = {
-  next_check_at: Math.floor(Date.now() / 1000) + 6 * 3600,
-  requests_7d: { 'gpt-4o-mini': 120 },
-  settings: { interval_hours: 6, on_new: 'review', on_gone: 'stop' },
-  state: {
-    checked_at: Math.floor(Date.now() / 1000) - 600,
-    listed_at: Math.floor(Date.now() / 1000) - 600,
-    upstream: ['gpt-5-preview', 'text-embedding-3-large'],
-    new: ['gpt-5-preview'],
-    gone: ['gpt-4o-mini'],
-    log: [
-      {
-        at: Math.floor(Date.now() / 1000) - 600,
-        listed: 2,
-        new: ['gpt-5-preview'],
-        gone: ['gpt-4o-mini'],
-      },
-    ],
-  },
-};
 
 const modelOpsPools = {
   'gpt-4o-mini': {
@@ -1014,11 +990,6 @@ function payloadFor(
         base_url: 'https://api.openai.com',
         settings: JSON.stringify({
           protocol_dialect: 'openai',
-          upstream_sync: {
-            interval_hours: 6,
-            on_new: 'review',
-            on_gone: 'stop',
-          },
         }),
       });
     }
@@ -1063,9 +1034,6 @@ function payloadFor(
       ],
     });
   }
-  if (/^\/api\/model_ops\/sources\/[^/]+\/upstream$/.test(pathname)) {
-    return ok(mockedUpstream);
-  }
   if (pathname === '/api/model_ops/sources') {
     return ok({
       items: modelOpsSources.map((source) => ({
@@ -1094,27 +1062,6 @@ function payloadFor(
   }
   if (pathname === '/api/model_ops/models/status') {
     return ok({ updated: 1, status: 1 });
-  }
-  if (pathname === '/api/models/sync_upstream/preview') {
-    return ok({
-      missing: ['gpt-5-preview'],
-      conflicts: [
-        {
-          model_name: 'gpt-4o-mini',
-          fields: [{ field: 'description', local: 'a', upstream: 'b' }],
-        },
-      ],
-      source: { locale: 'zh', models_url: '', vendors_url: '' },
-    });
-  }
-  if (pathname.endsWith('/preview')) {
-    return ok({
-      local_total: 2,
-      matched_count: 1,
-      unmatched_count: 1,
-      matched: [{ local_model: 'gpt-4o-mini' }],
-      unmatched: ['gemini-image-4'],
-    });
   }
   if (pathname === '/api/models/' || pathname === '/api/models/search') {
     // The list endpoint carries full-catalog vendor counts alongside the page,

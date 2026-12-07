@@ -298,24 +298,6 @@ func TestMissingModelsHideDatabaseErrors(t *testing.T) {
 	}
 }
 
-func TestModelSyncErrors(t *testing.T) {
-	setupModelsErrorTestDB(t)
-
-	for name, handler := range map[string]gin.HandlerFunc{"litellm": SyncLiteLLM, "openrouter": SyncOpenRouter} {
-		recorder := callModelsHandler(handler, handlerCall{method: http.MethodPost, target: "/api/models/sync_" + name, body: `{`})
-		assertCatalogError(t, recorder, http.StatusBadRequest, types.ErrorCodeInvalidRequest)
-	}
-
-	noKey := callModelsHandler(SyncOpenRouter, handlerCall{
-		method: http.MethodPost, target: "/api/models/sync_openrouter", body: `{"translate":true,"model":"gpt-x"}`,
-		setup: func(c *gin.Context) { c.Set("id", 42) },
-	})
-	body := assertCatalogError(t, noKey, http.StatusBadRequest, types.ErrorCodeTranslationTokenMissing)
-	if body.Error.Details["model"] != "gpt-x" {
-		t.Fatalf("details: %+v", body.Error.Details)
-	}
-}
-
 func TestResolveIDParamErrorsAreCoded(t *testing.T) {
 	setupModelsErrorTestDB(t)
 	if _, err := resolveIDParam("vendors", "  "); !types.IsErrCode(err, types.ErrorCodeMissingRequiredParameter) {

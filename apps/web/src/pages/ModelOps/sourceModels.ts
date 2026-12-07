@@ -2,11 +2,6 @@
    channel's `models`) plus the upstream ID each one is requested as (its
    `model_mapping`, public → upstream). These helpers keep the two in step. */
 
-import type {
-  UpstreamSyncLogEntry,
-  UpstreamSyncState,
-} from '../../hooks/models/useSourceUpstream';
-
 type ModelMapping = Record<string, string>;
 
 export const parseModelMapping = (raw?: string | null): ModelMapping => {
@@ -94,114 +89,42 @@ export const stopServing = (
   };
 };
 
-/** The ignore patterns the gateway applies (dto.CompileUpstreamIgnore):
- *  "re:" starts a regular expression, anything else is matched whole with
- *  * as a wildcard. A pattern that does not compile matches nothing. */
-export const compileIgnore = (text: string) => {
-  const matchers: RegExp[] = [];
-  const invalid: string[] = [];
-  for (const raw of text.split('\n')) {
-    const pattern = raw.trim();
-    if (!pattern) continue;
-    try {
-      if (pattern.startsWith('re:')) {
-        matchers.push(new RegExp(pattern.slice(3).trim()));
-      } else {
-        const body = pattern
-          .split('*')
-          .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-          .join('.*');
-        matchers.push(new RegExp(`^${body}$`));
-      }
-    } catch {
-      invalid.push(pattern);
-    }
-  }
-  return {
-    invalid,
-    match: (id: string) => matchers.some((re) => re.test(id)),
-  };
-};
-
-export type UpstreamStatus = 'gone' | 'in' | 'new' | 'unknown';
-
 /** One row of a source's 模型 table. */
 export type SourceModelRow = {
   /** The public name, or the suggested one for a model not served yet. */
   name: string;
   served: boolean;
-  status: UpstreamStatus;
   upstreamId: string;
 };
 
-/** Every model a source serves or could serve: what it serves now, what the
- *  upstream listed at the last check, and what a check stopped serving. */
+/** Every model a source serves or was toggled off during this edit session. */
 export const buildSourceModelRows = (
   models: string[],
   mapping: ModelMapping,
-  state: UpstreamSyncState | null | undefined,
-  catalog: ReadonlySet<string>,
+  knownModels: string[] = [],
 ): SourceModelRow[] => {
-  const listed = new Set(state?.upstream ?? []);
-  const known = Boolean(state?.listed_at);
-  const pending = new Set(state?.new ?? []);
+  const servedSet = new Set(models);
   const rows: SourceModelRow[] = [];
-  const covered = new Set<string>();
-  const usedNames = new Set(models);
+  const seen = new Set<string>();
   for (const name of models) {
-    const upstreamId = upstreamIdOf(name, mapping);
-    covered.add(upstreamId);
-    covered.add(name);
+    if (seen.has(name)) continue;
+    seen.add(name);
     rows.push({
       name,
       served: true,
-      status: !known
-        ? 'unknown'
-        : listed.has(upstreamId) || listed.has(name)
-          ? 'in'
-          : 'gone',
-      upstreamId,
-    });
-  }
-  for (const name of state?.stopped ?? []) {
-    if (covered.has(name) || usedNames.has(name)) continue;
-    covered.add(name);
-    usedNames.add(name);
-    rows.push({
-      name,
-      served: false,
-      status: 'gone',
       upstreamId: upstreamIdOf(name, mapping),
     });
   }
-  for (const upstreamId of state?.upstream ?? []) {
-    if (covered.has(upstreamId)) continue;
-    covered.add(upstreamId);
-    let name = suggestPublicName(upstreamId, catalog);
-    if (usedNames.has(name)) name = upstreamId;
-    usedNames.add(name);
+  for (const name of knownModels) {
+    if (seen.has(name)) continue;
+    seen.add(name);
     rows.push({
       name,
-      served: false,
-      status: pending.has(upstreamId) ? 'new' : 'in',
-      upstreamId,
+      served: servedSet.has(name),
+      upstreamId: upstreamIdOf(name, mapping),
     });
   }
   return rows;
-};
-
-/** "+3 新出现：a、b；−2 不再列出：c" — what one check found, in a line. */
-export const describeLogChange = (entry: UpstreamSyncLogEntry) => {
-  if (entry.error) return { tone: 'bad' as const, text: entry.error };
-  const parts: string[] = [];
-  if (entry.new?.length) {
-    parts.push(`+${entry.new.length} 新出现：${entry.new.join('、')}`);
-  }
-  if (entry.gone?.length) {
-    parts.push(`−${entry.gone.length} 不再列出：${entry.gone.join('、')}`);
-  }
-  if (parts.length) return { tone: 'change' as const, text: parts.join('；') };
-  return { tone: 'none' as const, text: '' };
 };
 
 /** "11-05 22:12": the short local time every log line starts with. */

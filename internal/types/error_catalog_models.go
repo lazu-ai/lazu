@@ -10,11 +10,9 @@ import "net/http"
 // own, and it may name lanes, sources and tiers.
 const (
 	// Model metadata, vendors and prefill groups.
-	ErrorCodeModelNameTaken         ErrorCode = "model_name_taken"
-	ErrorCodeVendorNameTaken        ErrorCode = "vendor_name_taken"
-	ErrorCodePrefillGroupNameTaken  ErrorCode = "prefill_group_name_taken"
-	ErrorCodeModelSyncNotConfigured ErrorCode = "model_sync_not_configured"
-	ErrorCodeModelSyncSourceFailed  ErrorCode = "model_sync_source_unavailable"
+	ErrorCodeModelNameTaken        ErrorCode = "model_name_taken"
+	ErrorCodeVendorNameTaken       ErrorCode = "vendor_name_taken"
+	ErrorCodePrefillGroupNameTaken ErrorCode = "prefill_group_name_taken"
 
 	// Lanes (档位).
 	ErrorCodeLaneNotFound     ErrorCode = "lane_not_found"
@@ -51,15 +49,6 @@ func init() {
 		ErrorCodePrefillGroupNameTaken: {
 			ID: "LZ-7503", HTTPStatus: http.StatusConflict, Type: ErrorTypeConflict, Audience: AudienceOperator,
 			Template: "A prefill group named {name|with this name} already exists.",
-		},
-		ErrorCodeModelSyncNotConfigured: {
-			ID: "LZ-7504", HTTPStatus: http.StatusServiceUnavailable, Type: ErrorTypeAPI, Audience: AudienceOperator,
-			Template: "Model metadata sync is not configured on this server. Set the metadata endpoint URLs and restart the server.",
-		},
-		ErrorCodeModelSyncSourceFailed: {
-			ID: "LZ-7505", HTTPStatus: http.StatusBadGateway, Type: ErrorTypeAPI, Audience: AudienceOperator,
-			Template: "The {source|external} model catalog could not be read. Nothing was changed; retry later.",
-			Retry:    true,
 		},
 
 		ErrorCodeLaneNotFound: {

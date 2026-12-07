@@ -252,7 +252,7 @@ test('saving both tiers sends one atomic row request', async ({ page }) => {
   await app.expectNoUnexpectedErrors();
 });
 
-test('来源 list is a table with state, upstream change and health columns', async ({
+test('来源 list is a table with state, models and health columns', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, {
@@ -264,7 +264,6 @@ test('来源 list is a table with state, upstream change and health columns', as
   await expect(table.getByRole('columnheader')).toContainText([
     '来源',
     '状态',
-    '上游变化',
     '模型',
   ]);
   const bad = page.getByRole('row', { name: 'google-2' });
@@ -274,8 +273,6 @@ test('来源 list is a table with state, upstream change and health columns', as
   await expect(bad).toContainText('正式');
 
   const healthy = page.getByRole('row', { name: 'OpenAI smoke channel' });
-  await expect(healthy).toContainText('+1');
-  await expect(healthy).toContainText('−1');
   // The default lane goes unlabelled; another lane is named on the row.
   await expect(
     page.getByRole('row', { name: 'Budget smoke channel' }),
@@ -313,10 +310,14 @@ test('来源 filters by state and searches names, models and lanes', async ({
   await expect(rows).toHaveCount(3);
   await page
     .getByRole('group', { name: '状态' })
-    .getByRole('button', { name: /上游有变化/ })
+    .getByRole('button', { name: /正式/ })
     .click();
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText('OpenAI smoke channel');
+  await expect(rows).toHaveCount(3);
+  await page
+    .getByRole('group', { name: '状态' })
+    .getByRole('button', { name: /停用/ })
+    .click();
+  await expect(rows).toHaveCount(0);
   await page
     .getByRole('group', { name: '状态' })
     .getByRole('button', { name: /全部/ })
@@ -424,9 +425,7 @@ test('a watched source shows its badge, progress and problems in the status colu
   await app.expectNoUnexpectedErrors();
 });
 
-test('来源 dialog: maker-grouped models with upstream diff, then 线路 and 同步 tabs', async ({
-  page,
-}) => {
+test('来源 dialog: maker-grouped models and 线路 tab', async ({ page }) => {
   const app = await setupMockedApp(page, {
     consoleScope: 'platform:operations',
   });
@@ -434,25 +433,12 @@ test('来源 dialog: maker-grouped models with upstream diff, then 线路 and �
 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('OpenAI smoke channel');
-  const banner = dialog.getByRole('status').filter({ hasText: '上游变化' });
-  await expect(banner).toContainText('新增 1 个');
-  await expect(banner).toContainText('下架 1 个');
 
   const models = dialog.getByRole('table', { name: '模型' });
-  const gone = models.getByRole('row').filter({ hasText: 'gpt-4o-mini' });
-  await expect(gone).toHaveClass(/is-gone/);
-  await expect(gone).toContainText('下架');
+  const served = models.getByRole('row').filter({ hasText: 'gpt-4o-mini' });
   await expect(
-    gone.getByRole('checkbox', { name: '供货 gpt-4o-mini' }),
+    served.getByRole('checkbox', { name: '供货 gpt-4o-mini' }),
   ).toBeChecked();
-  const fresh = models.getByRole('row').filter({ hasText: 'gpt-5-preview' });
-  await expect(fresh).toContainText('新增');
-  await expect(
-    fresh.getByRole('checkbox', { name: '供货 gpt-5-preview' }),
-  ).not.toBeChecked();
-
-  await dialog.getByRole('button', { name: /看新增/ }).click();
-  await expect(models.getByRole('row')).toHaveCount(1);
 
   await dialog.getByRole('tab', { name: '线路' }).click();
   await expect(page).toHaveURL(/tab=routing/);
@@ -464,18 +450,7 @@ test('来源 dialog: maker-grouped models with upstream diff, then 线路 and �
     '成本基准',
     '厂商高级设置',
   ]);
-
-  await dialog.getByRole('tab', { name: '同步' }).click();
-  await expect(
-    dialog.getByRole('button', { name: '每 6 小时' }),
-  ).toHaveAttribute('aria-pressed', 'true');
-  await expect(
-    dialog.getByLabel('先不供货，进「上游新增」等我核对'),
-  ).toBeChecked();
-  await dialog.getByLabel('忽略', { exact: true }).fill('text-embedding-*');
-  await expect(dialog.locator('.src-sync')).toContainText(
-    'text-embedding-3-large',
-  );
+  await expect(dialog.getByRole('tab', { name: '同步' })).toHaveCount(0);
 
   await app.expectNoUnexpectedErrors();
 });
@@ -522,25 +497,6 @@ test('新建来源 opens a centered dialog: type, connection test, then maker-gr
 
   await dialog.getByRole('checkbox', { name: 'gpt-5-preview' }).check();
   await expect(submit).toHaveText(/创建来源并供货 1 个/);
-
-  await app.expectNoUnexpectedErrors();
-});
-
-test('同步上游目录 previews the diff before writing anything', async ({
-  page,
-}) => {
-  const app = await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
-  });
-  await expectRouteReady(page, '/console/model-ops');
-
-  await page.getByRole('button', { name: '同步', exact: true }).click();
-  await page.getByRole('menuitem', { name: '同步上游目录' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('本地缺失 1');
-  await expect(dialog).toContainText('gpt-5-preview');
-  await expect(dialog).toContainText('字段冲突 1');
-  await expect(dialog.getByRole('button', { name: /确认同步/ })).toBeEnabled();
 
   await app.expectNoUnexpectedErrors();
 });
