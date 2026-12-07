@@ -180,8 +180,8 @@ export function bucketLabels(data: OverviewData | undefined, locale: string) {
     hour12: false,
   });
   const day = new Intl.DateTimeFormat(locale, {
-    month: 'numeric',
-    day: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
   });
   const full = new Intl.DateTimeFormat(locale, {
     month: 'long',

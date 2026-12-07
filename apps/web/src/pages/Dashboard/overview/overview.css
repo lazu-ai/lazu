@@ -863,6 +863,14 @@
   font-family: var(--lazu-font-mono);
   font-size: 11px;
 }
+.ovb[data-axis='none'] .ovb__y {
+  display: none;
+}
+
+.ovb[data-axis='none'] .ovb__x {
+  margin-left: 0;
+}
+
 .ovb__x span {
   flex: 1;
   min-width: 0;

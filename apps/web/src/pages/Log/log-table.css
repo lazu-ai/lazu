@@ -1441,6 +1441,52 @@
   padding: 1px 7px;
 }
 
+.logv2-d__tl {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.logv2-d__tl li {
+  align-items: center;
+  display: grid;
+  font-size: 12.5px;
+  gap: 10px;
+  grid-template-columns: 8px 64px minmax(0, 1fr);
+}
+
+.logv2-d__tl li::before {
+  background: var(--lazu-ink);
+  border: 1.5px solid var(--lazu-ink);
+  border-radius: 50%;
+  box-sizing: border-box;
+  content: '';
+  height: 8px;
+  width: 8px;
+}
+
+.logv2-d__tl li[data-quiet]::before {
+  background: transparent;
+  border-color: var(--lazu-text-faint);
+}
+
+.logv2-d__tl .logv2-mono {
+  color: var(--lazu-text-muted);
+}
+
+.logv2-d__err {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border);
+  border-radius: 8px;
+  color: var(--lazu-text-muted);
+  font: 12px/1.5 var(--lazu-font-mono);
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+}
+
 .logv2-d__total {
   color: var(--lazu-text-muted);
   font-family: var(--font-mono, monospace);

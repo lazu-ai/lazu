@@ -261,7 +261,6 @@ export default function WorkspaceOverview({
   const nowLabel = t(`${ns}.now`, { defaultValue: '现在' });
   const axis = labels.map((label) => (label === 'now' ? nowLabel : label));
   const series = data?.series || [];
-  const totals = data?.totals;
   const kpis = buildKpis(data, t, exhausted);
   const waiting = (key: string) =>
     !awaitingFirstCall
@@ -276,12 +275,6 @@ export default function WorkspaceOverview({
       : data?.bucket === 'week'
         ? t(`${ns}.chart.weeklySpend`, { defaultValue: '每周花费' })
         : t(`${ns}.chart.dailySpend`, { defaultValue: '每天花费' });
-  const totalTokens =
-    (totals?.prompt_tokens ?? 0) + (totals?.completion_tokens ?? 0);
-  const cacheRate = ratio(
-    totals?.cached_tokens ?? 0,
-    totals?.prompt_tokens ?? 0,
-  );
   const common = { labels: axis, titles, partial, height: CHART_HEIGHT };
   const chart = (node: React.ReactNode) =>
     pending ? <PendingBlock height={CHART_HEIGHT + 22} /> : node;
@@ -397,9 +390,11 @@ export default function WorkspaceOverview({
                       value: formatMicroUsd(peak),
                     })}
                   </span>
-                ) : (
-                  rangeCaption(range, t)
-                )
+                ) : canInspectUsage ? (
+                  <Link className='ovc__link' to='/console/usage'>
+                    {t(`${ns}.view`, { defaultValue: '查看 ›' })}
+                  </Link>
+                ) : null
               }
             >
               {chart(
@@ -426,7 +421,7 @@ export default function WorkspaceOverview({
               aside={
                 canInspectUsage ? (
                   <Link className='ovc__link' to={failuresHref}>
-                    {t(`${ns}.callLogs`, { defaultValue: '调用日志 ›' })}
+                    {t(`${ns}.view`, { defaultValue: '查看 ›' })}
                   </Link>
                 ) : null
               }
@@ -437,6 +432,7 @@ export default function WorkspaceOverview({
                     defaultValue: '请求与失败',
                   })}
                   {...common}
+                  axis={false}
                   format={(v) => formatCount(v)}
                   series={[
                     {
@@ -464,12 +460,11 @@ export default function WorkspaceOverview({
             <ChartCard
               title={t(`${ns}.tokenMix`, { defaultValue: 'Token 构成' })}
               aside={
-                <span className='ovw-mono'>
-                  {t(`${ns}.tokensTotal`, {
-                    defaultValue: '{{value}} 总计',
-                    value: formatCount(totalTokens),
-                  })}
-                </span>
+                canInspectUsage ? (
+                  <Link className='ovc__link' to='/console/usage'>
+                    {t(`${ns}.view`, { defaultValue: '查看 ›' })}
+                  </Link>
+                ) : null
               }
             >
               {chart(
@@ -478,6 +473,7 @@ export default function WorkspaceOverview({
                     defaultValue: 'Token 构成',
                   })}
                   {...common}
+                  axis={false}
                   format={(v) => formatCount(v)}
                   series={[
                     {
@@ -513,26 +509,20 @@ export default function WorkspaceOverview({
             <ChartCard
               title={t(`${ns}.cache`, { defaultValue: '缓存' })}
               aside={
-                <span className='ovw-mono'>
-                  {t(`${ns}.cacheHitAside`, {
-                    defaultValue: '命中 {{value}}',
-                    value: percent(cacheRate),
-                  })}
-                </span>
+                canInspectUsage ? (
+                  <Link className='ovc__link' to='/console/usage'>
+                    {t(`${ns}.view`, { defaultValue: '查看 ›' })}
+                  </Link>
+                ) : null
               }
             >
               {chart(
                 <StackBars
                   ariaLabel={t(`${ns}.cache`, { defaultValue: '缓存' })}
                   {...common}
+                  axis={false}
                   format={(v) => formatCount(v)}
                   series={[
-                    {
-                      key: 'hit',
-                      label: t(`${ns}.legend.hit`, { defaultValue: '命中' }),
-                      tone: 'var(--lazu-chart-series-1)',
-                      values: series.map((b) => b.cached_tokens),
-                    },
                     {
                       key: 'miss',
                       label: t(`${ns}.legend.miss`, { defaultValue: '未命中' }),
@@ -540,6 +530,12 @@ export default function WorkspaceOverview({
                       values: series.map((b) =>
                         Math.max(0, b.prompt_tokens - b.cached_tokens),
                       ),
+                    },
+                    {
+                      key: 'hit',
+                      label: t(`${ns}.legend.hit`, { defaultValue: '命中' }),
+                      tone: 'var(--lazu-chart-series-1)',
+                      values: series.map((b) => b.cached_tokens),
                     },
                   ]}
                 />,

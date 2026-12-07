@@ -491,14 +491,9 @@ const PersonalSetting = () => {
     queryKey: [...queryKeys.console.detail('wallet', 'low-balance-mail')],
     queryFn: async () => {
       const data = unwrap<{
-        low_balance_mail?: { available?: boolean; threshold_microusd?: number };
+        low_balance_mail?: { available?: boolean };
       } | null>(await API.get('/api/user/topup/info'));
-      const mail = data?.low_balance_mail;
-      return {
-        available: Boolean(mail?.available),
-        thresholdUSD:
-          Number(mail?.threshold_microusd || 0) / getMicroUSDPerUSD(),
-      };
+      return { available: Boolean(data?.low_balance_mail?.available) };
     },
     staleTime: 5 * 60_000,
   });
@@ -753,7 +748,9 @@ const PersonalSetting = () => {
   const mailPrefs = mailPrefsFromUser(user);
   /* The low-balance mail exists only where the operator sends it, at the
      operator's threshold; the wallet's top-up info says both. */
-  const lowBalanceMail = lowBalanceMailQuery.data;
+  const mailSwitch =
+    Boolean(lowBalanceMailQuery.data?.available) &&
+    savedNotifications.warningType === 'email';
   const storedTimeZone = mailPrefs.timezone;
   const digestTimeZone = storedTimeZone || timeZone;
   const mailToggle = (
@@ -770,6 +767,11 @@ const PersonalSetting = () => {
       }
     />
   );
+  const alertThreshold = Number(
+    savedNotifications.warningThreshold ?? DEFAULT_QUOTA_WARNING_THRESHOLD_USD,
+  ).toFixed(2);
+  /* With mail as the channel, the email itself has a switch; the threshold
+     and the other channels stay as they are. */
   const notificationSummary = t(`${ns}.session.alertSummary`, {
     defaultValue: '余额低于 ${{threshold}} 时通过{{channel}}提醒',
     channel:
@@ -782,10 +784,7 @@ const PersonalSetting = () => {
             : savedNotifications.warningType === 'telegram'
               ? 'Telegram'
               : 'Gotify',
-    threshold: Number(
-      savedNotifications.warningThreshold ??
-        DEFAULT_QUOTA_WARNING_THRESHOLD_USD,
-    ).toFixed(2),
+    threshold: alertThreshold,
   });
 
   const hint = (key: string, fallback: string) =>
@@ -1276,6 +1275,21 @@ const PersonalSetting = () => {
                   <span className='pm-muted'>
                     {t(`${ns}.mail.alertNeedsEmail`)}
                   </span>
+                ) : mailSwitch ? (
+                  <span className='pm-alert'>
+                    {mailToggle(
+                      t(`${ns}.mail.lowBalance`),
+                      mailPrefs.lowBalance,
+                      'low_balance',
+                    )}
+                    <span className={mailPrefs.lowBalance ? '' : 'pm-muted'}>
+                      {mailPrefs.lowBalance
+                        ? t(`${ns}.mail.alertShort`, {
+                            threshold: alertThreshold,
+                          })
+                        : t(`${ns}.mail.alertOff`)}
+                    </span>
+                  </span>
                 ) : (
                   notificationSummary
                 )
@@ -1291,12 +1305,14 @@ const PersonalSetting = () => {
                     {t('legacy.i18n.retry.e2d53a6d3a')}
                   </RowAction>
                 ) : (
-                  <RowAction
-                    disabled={!notificationReady}
-                    onClick={() => toggleExpanded('notification')}
-                  >
-                    {t(`${ns}.action.edit`)}
-                  </RowAction>
+                  <>
+                    <RowAction
+                      disabled={!notificationReady}
+                      onClick={() => toggleExpanded('notification')}
+                    >
+                      {t(`${ns}.action.edit`)}
+                    </RowAction>
+                  </>
                 )
               }
               editor={
@@ -1452,19 +1468,6 @@ const PersonalSetting = () => {
                 </SetEditor>
               }
             />
-            {lowBalanceMail?.available ? (
-              <SetRow
-                label={t(`${ns}.mail.lowBalance`)}
-                hint={t(`${ns}.hint.lowBalanceMail`, {
-                  amount: `$${lowBalanceMail.thresholdUSD}`,
-                })}
-                actions={mailToggle(
-                  t(`${ns}.mail.lowBalance`),
-                  mailPrefs.lowBalance,
-                  'low_balance',
-                )}
-              />
-            ) : null}
             <SetRow
               label={t(`${ns}.mail.weekly`)}
               hint={hint('weeklyDigest', '每周一 09:30。那一周没用就不发。')}

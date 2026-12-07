@@ -23,6 +23,8 @@ type Props = {
   tipFormat?: (value: number) => string;
   height?: number;
   legend?: boolean;
+  /** The value axis on the left; off, only the guides remain. */
+  axis?: boolean;
 };
 
 function niceMax(value: number): number {
@@ -44,6 +46,7 @@ export function StackBars({
   tipFormat = format,
   height = 160,
   legend = true,
+  axis = true,
 }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const count = labels.length;
@@ -57,7 +60,12 @@ export function StackBars({
     (label, i) => (count - 1 - i) % every === 0 && label,
   );
   return (
-    <div className='ovb' role='img' aria-label={ariaLabel}>
+    <div
+      className='ovb'
+      data-axis={axis ? undefined : 'none'}
+      role='img'
+      aria-label={ariaLabel}
+    >
       <div className='ovb__plot' style={{ height }}>
         <div className='ovb__y' aria-hidden='true'>
           {ticks.map((tick) => (

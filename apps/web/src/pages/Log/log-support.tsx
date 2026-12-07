@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQuery } from '@tanstack/react-query';
 import { Copy, ListFilter, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -18,6 +19,8 @@ import {
   PopoverTrigger,
 } from '../../components/ui/popover';
 import { Select, SelectItem } from '../../components/ui/select';
+import { createSearchParams } from '../../components/ui/table-tools';
+import { useConsoleScope } from '../../context/ConsoleScope';
 import { ReasonChip } from '../../features/projects/components/atoms';
 import {
   isProjectRejection,
@@ -28,6 +31,7 @@ import { API } from '../../helpers/api';
 import { formatMoney } from '../../helpers/money';
 import { asMicroUSD } from '../../helpers/money';
 import { useIsMobile } from '../../hooks/common/useIsMobile';
+import { getUsageProjectScope } from '../../hooks/usage-logs/usageProjectScope';
 import { useUsageRange } from '../../hooks/usage-logs/usageRange';
 import {
   LOG_COLUMN_KEYS,
@@ -35,8 +39,11 @@ import {
   usageLogQueryParams,
   useUsageLogsQuery,
 } from '../../hooks/usage-logs/useUsageLogsQuery';
-import { LazuApiError, readApiError } from '../../lib/api-error';
+import { LazuApiError, readApiError, unwrap } from '../../lib/api-error';
+import { queryKeys } from '../../lib/query-keys';
 import { useOverviewQuery } from '../Dashboard/overview/overview-api';
+import { formatTaskCost, formatTaskSeconds } from '../Tasks/format';
+import { taskSpecText, type ConsoleTask } from '../Tasks/task-parts';
 import { UsageRangeCalendarRow, UsageRangeSeg } from '../Usage/UsageRangeSeg';
 import './log-table.css';
 import type { UsageLogFilters } from '../../hooks/usage-logs/useUsageLogsQuery';
@@ -963,6 +970,115 @@ function TimingRow({
   );
 }
 
+/* A video or image request's job, read by its Task ID when the row opens:
+   its spec, timeline, charge and error. */
+function useLogMediaTask(jobId: string, admin: boolean) {
+  const [searchParams] = useSearchParams();
+  const { activeScope } = useConsoleScope();
+  const activeProjectId =
+    activeScope.plane === 'customer' && activeScope.project?.isShared
+      ? activeScope.project.id
+      : undefined;
+  const project = getUsageProjectScope(
+    searchParams.toString(),
+    activeProjectId,
+  );
+  const query = useQuery({
+    queryKey: queryKeys.console.detail('log-media-task', [
+      jobId,
+      admin,
+      project.project_id ?? '',
+    ]),
+    queryFn: async () => {
+      const search = createSearchParams({
+        p: 1,
+        page_size: 1,
+        project_id: project.project_id,
+        q: jobId,
+        token_id: project.token_id,
+        user_id: project.user_id,
+      });
+      const url = admin ? '/api/log/tasks' : '/api/log/self/tasks';
+      const page = unwrap<{ items?: ConsoleTask[] }>(
+        await API.get(`${url}?${search}`, {
+          skipErrorHandler: true,
+        } as never),
+      );
+      return page?.items?.find((task) => task.id === jobId) ?? null;
+    },
+    enabled: Boolean(jobId),
+    staleTime: 30_000,
+  });
+  return query.data ?? null;
+}
+
+const clock = (unix: number) => {
+  const d = new Date(unix * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+
+/** 提交 → 开始生成 → 完成 (or 上游拒绝 → 退回), one line each. */
+function MediaTimeline({ task, t }: { task: ConsoleTask; t: TFunction }) {
+  const M = 'page.console.log.media';
+  const failed = task.status === 'failed';
+  const steps: { at: number; text: string; quiet?: boolean }[] = [
+    {
+      at: task.created_at,
+      text: task.hold_microusd
+        ? t(`${M}.tl.submit`, { amount: formatTaskCost(task.hold_microusd) })
+        : t(`${M}.tl.submitted`),
+    },
+  ];
+  if (task.started_at)
+    steps.push({ at: task.started_at, text: t(`${M}.tl.start`) });
+  if (task.completed_at) {
+    steps.push(
+      failed
+        ? {
+            at: task.completed_at,
+            quiet: true,
+            text:
+              task.error?.code === 'content_policy_violation'
+                ? t(`${M}.tl.rejected`)
+                : t(`${M}.tl.failed`),
+          }
+        : {
+            at: task.completed_at,
+            text: t(`${M}.tl.done`, {
+              amount: formatTaskCost(task.charge_microusd),
+            }),
+          },
+    );
+    if (task.refund_microusd)
+      steps.push({
+        at: task.completed_at,
+        quiet: true,
+        text: t(`${M}.tl.refund`, {
+          amount: formatTaskCost(task.refund_microusd),
+        }),
+      });
+  }
+  return (
+    <>
+      <ol className='logv2-d__tl'>
+        {steps.map((step, index) => (
+          <li data-quiet={step.quiet || undefined} key={index}>
+            <span className='logv2-mono'>{clock(step.at)}</span>
+            <span>{step.text}</span>
+          </li>
+        ))}
+      </ol>
+      {failed && task.error?.message ? (
+        <pre className='logv2-d__err'>
+          {task.error.code ? `${task.error.code}: ` : ''}
+          {task.error.message}
+        </pre>
+      ) : null}
+    </>
+  );
+}
+
 export function LogDetailPanel({
   record,
   t,
@@ -984,6 +1100,10 @@ export function LogDetailPanel({
   const rows = useMemo(
     () => (record ? buildLedgerRows(record, t) : []),
     [record, t],
+  );
+  const task = useLogMediaTask(
+    String(record?.otherParsed?.media_job_id || ''),
+    isAdminUser,
   );
 
   if (!record) return null;
@@ -1073,22 +1193,62 @@ export function LogDetailPanel({
       value={duration ? formatSeconds(duration) : none}
     />
   );
+  const M = 'page.console.log.media';
+  const taskFailed = task?.status === 'failed';
+  const taskDone = task?.status === 'succeeded';
   const minis = isMedia ? (
     <>
       <DetailMini
         label={t('page.console.log.m3.statusCode')}
+        sub={taskFailed ? t(`${M}.failedLater`) : undefined}
         value={statusCode || (isFailed ? none : pending ? none : 200)}
       />
       <DetailMini
         label={t('page.console.log.column.cost')}
         sub={
-          rows[0]?.quantity && rows[0]?.unit
-            ? `${rows[0].quantity} × ${rows[0].unit}`
-            : undefined
+          task?.refund_microusd && task.hold_microusd
+            ? t(`${M}.heldRefunded`, {
+                amount: formatTaskCost(task.hold_microusd),
+              })
+            : rows[0]?.quantity && rows[0]?.unit
+              ? `${rows[0].quantity} × ${rows[0].unit}`
+              : undefined
         }
         value={chargeLabel}
       />
-      {durationMini}
+      <DetailMini
+        label={t(`${M}.submitTime`)}
+        value={duration ? formatSeconds(duration) : none}
+      />
+      <DetailMini
+        label={taskFailed ? t(`${M}.failedAt`) : t(`${M}.genTime`)}
+        value={
+          task?.completed_at
+            ? taskFailed
+              ? t(`${M}.after`, {
+                  time: formatTaskSeconds(
+                    task.completed_at - task.created_at,
+                    t,
+                  ),
+                })
+              : formatTaskSeconds(
+                  task.completed_at - (task.started_at || task.created_at),
+                  t,
+                )
+            : none
+        }
+      />
+      <DetailMini
+        label={t(`${M}.output`)}
+        sub={taskDone ? taskSpecText(task, t) : undefined}
+        value={
+          taskDone
+            ? task.kind === 'image'
+              ? t(`${M}.images`, { n: task.spec?.images || 1 })
+              : t(`${M}.videos`, { n: 1 })
+            : none
+        }
+      />
       {retryMini}
     </>
   ) : (
@@ -1193,13 +1353,20 @@ export function LogDetailPanel({
           <DetailFact
             label={t('page.console.log.d.taskStatus', { defaultValue: '状态' })}
           >
-            {pending
-              ? t('page.console.log.status.pending')
-              : isFailed
-                ? t('page.console.log.status.failed')
-                : t('page.console.log.status.ok')}
+            {taskFailed
+              ? task?.error?.code === 'content_policy_violation'
+                ? t(`${M}.failedPolicy`)
+                : t('page.console.log.status.failed')
+              : task && task.status !== 'succeeded'
+                ? t('page.console.log.status.pending')
+                : pending
+                  ? t('page.console.log.status.pending')
+                  : isFailed
+                    ? t('page.console.log.status.failed')
+                    : t('page.console.log.status.ok')}
           </DetailFact>
         </div>
+        {task ? <MediaTimeline task={task} t={t} /> : null}
       </section>
     ) : isFailed && statusCode > 0 ? (
       <section className='logv2-d__col'>
@@ -1268,6 +1435,11 @@ export function LogDetailPanel({
               <DetailFact label={t('page.console.log.lane.label')}>
                 {lane ? t(`page.console.log.lane.${lane}`) : none}
               </DetailFact>
+              {isMedia && task ? (
+                <DetailFact label={t(`${M}.spec`)}>
+                  {taskSpecText(task, t) || none}
+                </DetailFact>
+              ) : null}
               {isMedia ? null : (
                 <DetailFact label='Reasoning effort'>
                   <span className='logv2-mono'>{reasoning || none}</span>
