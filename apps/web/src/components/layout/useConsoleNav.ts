@@ -18,6 +18,7 @@ const ROUTER_MAP = {
   wallet: '/console/wallet',
   user: '/console/organizations',
   usage: '/console/usage',
+  tasks: '/console/tasks',
   key_inspector: '/console/key',
   setting: '/console/setting',
   announcements: '/console/ops',
@@ -59,6 +60,8 @@ type DraftItem = {
   iconKey?: string;
   itemKey: ItemKey;
   leavesConsole?: boolean;
+  /** The sidebar module that switches this entry on; itemKey by default. */
+  moduleKey?: string;
   text: string;
   to?: string;
 };
@@ -85,6 +88,7 @@ const scopeAllowsItem = (
     'model_market',
     'channel_health',
     'usage',
+    'tasks',
     'key_inspector',
     'personal',
   ].includes(itemKey);
@@ -129,7 +133,8 @@ export function useConsoleNav() {
     const visible = (items: DraftItem[], sectionKey: string) =>
       items.filter(
         (item) =>
-          item.allowed !== false && isModuleVisible(sectionKey, item.itemKey),
+          item.allowed !== false &&
+          isModuleVisible(sectionKey, item.moduleKey ?? item.itemKey),
       );
 
     const drafts: Array<{ items: DraftItem[]; key: string; label: string }> = [
@@ -159,6 +164,12 @@ export function useConsoleNav() {
             {
               text: t('nav.sidebarUsage', { defaultValue: '用量与日志' }),
               itemKey: 'usage',
+            },
+            {
+              // Media jobs were a tab of 用量与日志 and share its switch.
+              text: t('nav.sidebarTasks', { defaultValue: '生成任务' }),
+              itemKey: 'tasks',
+              moduleKey: 'usage',
             },
             ...extensionSidebarEntries().map((entry) => ({
               text: entry.label(t),

@@ -54,7 +54,6 @@ exports src/pages/Console/Ops/mailShared.tsx statusTone
 exports src/pages/Dashboard/overview/overview-api.ts viewerTzMinutes
 exports src/pages/Dashboard/overview/overview-parts.tsx rangeMetaLabel
 exports src/pages/FAQ/FAQSchema.tsx default
-exports src/pages/Log/sessions/SessionsView.tsx SessionKindTags
 exports src/pages/Log/sessions/session-format.ts dayText
 exports src/pages/Log/sessions/session-format.ts timeRangeText
 exports src/pages/ModelOps/ModelLedger.tsx lanePriceText
@@ -90,7 +89,6 @@ exports src/pages/Token/connect/modelPicker.ts vendorRank
 exports src/pages/Token/connect/snippets.ts isShellCommand
 exports src/pages/Token/connect/snippets.ts setupScriptURL
 exports src/pages/Token/connect/tools.ts prefersPowerShell
-exports src/pages/Token/token-summary.tsx isNearlyOut
 exports src/pages/Token/token-support.tsx CopyTokensModal
 exports src/pages/Token/token-support.tsx parseChatTemplates
 exports src/pages/Token/token-support.tsx shortKeyLabel
@@ -152,12 +150,6 @@ types src/pages/Console/Ops/mailApi.ts DigestRun
 types src/pages/Console/Ops/mailApi.ts MailDeliveryDetail
 types src/pages/Console/Ops/mailApi.ts MailDeliveryPage
 types src/pages/Console/Ops/mailApi.ts MailListParams
-types src/pages/Dashboard/overview/overview-api.ts OverviewBucket
-types src/pages/Dashboard/overview/overview-api.ts OverviewClient
-types src/pages/Dashboard/overview/overview-api.ts OverviewData
-types src/pages/Dashboard/overview/overview-api.ts OverviewDimensionRow
-types src/pages/Dashboard/overview/overview-api.ts OverviewGrowth
-types src/pages/Dashboard/overview/overview-api.ts OverviewTotals
 types src/pages/Dashboard/overview/overview-parts.tsx ListRow
 types src/pages/Log/sessions/session-format.ts SessionState
 types src/pages/ModelOps/formatters.ts HealthTone
@@ -177,7 +169,6 @@ types src/pages/Token/connect/modelPicker.ts AliasModels
 types src/pages/Token/connect/modelPicker.ts PickerGroup
 types src/pages/Token/connect/snippets.ts SnippetContext
 types src/pages/Token/connect/tools.ts ModelFamily
-types src/pages/Token/token-summary.tsx TokenOverview
 types src/pages/Token/token-support.tsx TeamTokenFormContext
 types src/pages/Token/token-support.tsx TokenLaneVendorFamily
 types src/pages/Token/token-support.tsx TokenLaneVendorRecord

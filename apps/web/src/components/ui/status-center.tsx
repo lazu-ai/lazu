@@ -270,6 +270,9 @@ export function StatusCenter({
     getServerSnapshot,
   );
 
+  /* The button shows only while something is wrong. */
+  if (!open && !currentIssues.length) return null;
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger>

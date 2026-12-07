@@ -135,3 +135,53 @@ func TestGetUserTopUpsRejectsAnUnboundedRange(t *testing.T) {
 		t.Fatalf("bounded range refused: %s", recorder.Body.String())
 	}
 }
+
+func TestGetUserTopUpsNamesDocumentsWithoutStripeURLs(t *testing.T) {
+	db := setupWalletLowBalanceTestDB(t)
+	if err := db.AutoMigrate(&model.Project{}); err != nil {
+		t.Fatal(err)
+	}
+	gin.SetMode(gin.TestMode)
+	project := model.Project{PublicID: "p_own", Name: "own", OwnerUserID: 3}
+	if err := db.Create(&project).Error; err != nil {
+		t.Fatal(err)
+	}
+	orders := []model.TopUp{
+		{UserId: 3, ProjectID: project.ID, TradeNo: "paid", PublicID: "t_paid", Status: common.TopUpStatusSuccess, CreateTime: 150, PaidAmount: 10,
+			InvoiceStatus: "ready", StripeInvoiceID: "in_1", StripeInvoiceNumber: "INV-1", StripeInvoiceURL: "https://invoice.stripe.com/i/1",
+			StripePaymentIntentID: "pi_1", StripeReceiptURL: "https://pay.stripe.com/receipts/1"},
+		{UserId: 3, ProjectID: project.ID, TradeNo: "open", PublicID: "t_open", Status: common.TopUpStatusPending, CreateTime: 160,
+			InvoiceStatus: "ready", StripeInvoiceID: "in_2", StripeInvoiceNumber: "INV-2"},
+	}
+	if err := db.Create(&orders).Error; err != nil {
+		t.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/user/topup/self?start_timestamp=100&end_timestamp=200", nil)
+	c.Set("id", 3)
+	GetUserTopUps(c)
+	body := recorder.Body.String()
+	if strings.Contains(body, "stripe.com") {
+		t.Fatalf("a Stripe URL leaked: %s", body)
+	}
+	var out struct {
+		Data struct {
+			Items []map[string]any `json:"items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]map[string]any{}
+	for _, item := range out.Data.Items {
+		got[fmt.Sprint(item["public_id"])] = item
+	}
+	paid, open := got["t_paid"], got["t_open"]
+	if paid["project_id"] != "p_own" || paid["invoice_number"] != "INV-1" || paid["invoice_ready"] != true || paid["receipt_ready"] != true {
+		t.Fatalf("paid order = %+v", paid)
+	}
+	if open["invoice_ready"] != false || open["receipt_ready"] != false || open["invoice_number"] != nil {
+		t.Fatalf("pending order = %+v", open)
+	}
+}

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -165,6 +167,38 @@ func TestConsoleTaskSpecReadsTheProviderShape(t *testing.T) {
 	}
 	if spec := consoleTaskSpec(map[string]any{"size": "1280x720"}); spec.Resolution != "1280x720" || spec.AspectRatio != "" {
 		t.Fatalf("pixel size = %+v", spec)
+	}
+}
+
+func TestConsoleTaskReferenceURLsKeepWebLinksOnly(t *testing.T) {
+	got := consoleTaskReferenceURLs(map[string]any{
+		"input_references": []any{
+			map[string]any{"type": "image", "url": "https://x/a.png"},
+			map[string]any{"type": "video", "url": "https://x/v.mp4"},
+			map[string]any{"url": "data:image/png;base64,AAAA"},
+		},
+		"frame_images": []any{"https://x/first.png", map[string]any{"url": "https://x/last.png"}},
+		"content": []any{
+			map[string]any{"type": "image_url", "image_url": map[string]any{"url": "https://x/ark.png"}},
+			map[string]any{"type": "text", "text": "a fox"},
+		},
+	})
+	want := []string{"https://x/a.png", "https://x/first.png", "https://x/last.png", "https://x/ark.png"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("references = %v, want %v", got, want)
+	}
+	many := make([]any, 20)
+	for i := range many {
+		many[i] = "https://x/" + strconv.Itoa(i) + ".png"
+	}
+	if got := consoleTaskReferenceURLs(map[string]any{"image_urls": many}); len(got) != consoleTaskReferenceMax {
+		t.Fatalf("references kept %d, want %d", len(got), consoleTaskReferenceMax)
+	}
+	if got := consoleTaskReferenceURLs(map[string]any{"prompt": "x"}); got != nil {
+		t.Fatalf("no references = %v", got)
+	}
+	if spec := consoleTaskSpec(map[string]any{"n": float64(4)}); spec.Images != 4 {
+		t.Fatalf("image count = %+v", spec)
 	}
 }
 

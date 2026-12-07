@@ -32,3 +32,30 @@ export async function copy(text: unknown): Promise<boolean> {
     }
   }
 }
+
+/**
+ * Copy a value that is still being fetched. iOS Safari drops the click's
+ * permission across an `await`, so the clipboard write starts inside the
+ * click with a Promise-backed ClipboardItem; browsers without one wait for
+ * the value and copy it then.
+ */
+export async function copyLater(value: Promise<string>): Promise<boolean> {
+  if (
+    typeof ClipboardItem !== 'undefined' &&
+    typeof navigator.clipboard?.write === 'function'
+  ) {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/plain': value.then(
+            (text) => new Blob([text], { type: 'text/plain' }),
+          ),
+        }),
+      ]);
+      return true;
+    } catch {
+      // Fall through: the value may still copy the ordinary way.
+    }
+  }
+  return copy(await value);
+}

@@ -1,14 +1,8 @@
-import { ChevronDown } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Checkbox } from '../../components/ui/checkbox';
-import { ProviderLogo } from '../../components/ui/provider-icons';
 import { cn } from '../../lib/cn';
-import {
-  groupByMaker,
-  makerBrand,
-  makerLabel,
-  makerOf,
-} from '../../lib/model-makers';
+import { groupByMaker, makerLabel, makerOf } from '../../lib/model-makers';
 import type { TokenModelFact } from '../../hooks/tokens/useTokensQuery';
 import type { TFunction } from 'i18next';
 
@@ -77,7 +71,7 @@ const priceOf = (fact: TokenModelFact | undefined, useAgent: boolean) => {
   const out = lane?.outputPerMtok ?? fact.outputPerMtok;
   if (inp === undefined) return '';
   if (out === undefined || out === 0) return trimPrice(inp);
-  return `${trimPrice(inp)}/${trimPrice(out)}`;
+  return `${trimPrice(inp)} / ${trimPrice(out)}`;
 };
 
 const contextOf = (fact?: TokenModelFact) => {
@@ -94,7 +88,7 @@ type ModelScopeTableProps = {
   facts: TokenModelFact[];
   invalid?: boolean;
   limits: string[];
-  mode: Exclude<ScopeMode, 'all'>;
+  mode: ScopeMode;
   models: Array<{ label: string; value: string }>;
   onChange: (next: {
     limits: string[];
@@ -104,16 +98,19 @@ type ModelScopeTableProps = {
   t: TFunction;
   /** Vendors taken whole, an older shape of the scope that still works. */
   vendors: string[];
+  /** Without the 全部 / 只允许 / 全部除了 row (the create dialog's switch
+   *  already chose). */
+  hideModes?: boolean;
 };
 
-/** 可用模型: a search box and the models grouped by maker, each ticked while it
- *  is usable. A new scope starts as "every model but these" with nothing
- *  excluded, so every box starts ticked and unticking takes a model away;
- *  models added later stay usable. An older allowlist scope keeps its mode:
- *  only its models are ticked, and ticking adds to it. */
+/** 模型范围 (brand/console.md, Key dialogs): a head with the three modes, the
+ *  count and a filter, then makers on the left and the chosen maker's models
+ *  on the right, each ticked while it is usable. "Every model but these"
+ *  keeps models added later usable; "only these" does not. */
 export default function ModelScopeTable({
   agentMakers,
   facts,
+  hideModes = false,
   invalid,
   limits,
   mode,
@@ -123,7 +120,7 @@ export default function ModelScopeTable({
   vendors,
 }: ModelScopeTableProps) {
   const [query, setQuery] = useState('');
-  const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const [activeMaker, setActiveMaker] = useState<string | null>(null);
 
   const factOf = useMemo(
     () => new Map(facts.map((fact) => [fact.model, fact])),
@@ -144,56 +141,78 @@ export default function ModelScopeTable({
       }),
     [factOf, models],
   );
+  type Row = (typeof rows)[number];
 
   const names = scopeNames(limits);
   const named = new Set(names);
   const excluding = mode === 'except';
-  const vendorSet = new Set(excluding ? [] : vendors);
+  const vendorSet = new Set(mode === 'only' ? vendors : []);
   /** A box is ticked while its model is usable. */
-  const isTicked = (row: (typeof rows)[number]) =>
-    excluding
-      ? !named.has(row.name)
-      : named.has(row.name) ||
-        (row.vendorID !== '' && vendorSet.has(row.vendorID));
-
-  const needle = query.trim().toLowerCase();
-  const shown = rows.filter(
-    (row) =>
-      !needle ||
-      row.name.toLowerCase().includes(needle) ||
-      makerLabel(row.maker, t).toLowerCase().includes(needle),
-  );
-
-  const allByMaker = useMemo(() => {
-    const map = new Map<string, typeof rows>();
-    for (const row of rows) {
-      const list = map.get(row.maker) ?? [];
-      list.push(row);
-      map.set(row.maker, list);
-    }
-    return map;
-  }, [rows]);
+  const isTicked = (row: Row) =>
+    mode === 'all'
+      ? true
+      : excluding
+        ? !named.has(row.name)
+        : named.has(row.name) ||
+          (row.vendorID !== '' && vendorSet.has(row.vendorID));
 
   const groups = useMemo(
     () =>
       groupByMaker(
-        shown,
+        rows,
         (row) => row.maker,
         (row) => row.makerRank,
       ),
-    [shown],
+    [rows],
   );
+  const current =
+    groups.find((group) => group.maker === activeMaker) ?? groups[0];
+  const needle = query.trim().toLowerCase();
+  const shown = needle
+    ? rows.filter(
+        (row) =>
+          row.name.toLowerCase().includes(needle) ||
+          makerLabel(row.maker, t).toLowerCase().includes(needle),
+      )
+    : (current?.rows ?? []);
 
   const reach = rows.filter(isTicked).length;
+  const picked = mode === 'except' ? names.length : reach;
 
-  const write = (nextNames: string[], nextVendors = vendors) =>
+  const write = (
+    nextNames: string[],
+    nextVendors = vendors,
+    nextMode: ScopeMode = mode,
+  ) =>
     onChange({
-      limits: scopeLimits(mode, [...new Set(nextNames)]),
-      mode,
-      vendors: excluding ? [] : nextVendors,
+      limits: scopeLimits(nextMode, [...new Set(nextNames)]),
+      mode: nextMode,
+      vendors: nextMode === 'only' ? nextVendors : [],
     });
 
-  const toggle = (targets: typeof rows, on: boolean) => {
+  /* Switching keeps what is usable: "only" lists today's usable models,
+     "every model but" excludes the rest. From 全部 a new list starts empty. */
+  const switchMode = (next: ScopeMode) => {
+    if (next === mode) return;
+    if (next === 'all') {
+      onChange({ limits, mode: 'all', vendors });
+      return;
+    }
+    if (mode === 'all') {
+      write([], [], next);
+      return;
+    }
+    const usable = rows.filter(isTicked).map((row) => row.name);
+    write(
+      next === 'only'
+        ? usable
+        : rows.filter((row) => !isTicked(row)).map((row) => row.name),
+      [],
+      next,
+    );
+  };
+
+  const toggle = (targets: Row[], on: boolean) => {
     if (excluding) {
       const out = new Set(names);
       for (const row of targets) {
@@ -223,126 +242,144 @@ export default function ModelScopeTable({
     write(nextNames, nextVendors);
   };
 
+  const modes: Array<[ScopeMode, string]> = [
+    ['all', t('page.console.token.scope.modeAll', { defaultValue: '全部' })],
+    [
+      'only',
+      t('page.console.token.scope.modeOnly', { defaultValue: '只允许' }),
+    ],
+    [
+      'except',
+      t('page.console.token.scope.modeExcept', { defaultValue: '全部除了' }),
+    ],
+  ];
+
   return (
-    <div className='tok-scope2'>
-      <input
-        aria-label={t('page.console.token.scope.searchShort', {
-          defaultValue: '搜索模型',
-        })}
-        className='tok-scope2__search'
-        placeholder={t('page.console.token.scope.searchPlaceholder', {
-          defaultValue: '搜索模型',
-        })}
-        type='search'
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-
-      <div className='tok-scope2__groups'>
-        {groups.length === 0 ? (
-          <div className='tok-scope2__empty'>
-            {t('page.console.token.scope.noMatch', {
-              defaultValue: '无匹配模型',
+    <div className={cn('tok-scope3', mode === 'all' && 'is-all')}>
+      <div className='tok-scope3__head'>
+        <b className='tok-scope3__title'>
+          {t('page.console.token.column.modelScope', {
+            defaultValue: '模型范围',
+          })}
+        </b>
+        {hideModes ? null : (
+          <div
+            className='tokv2-seg tok-scope3__modes'
+            role='radiogroup'
+            aria-label={t('page.console.token.column.modelScope', {
+              defaultValue: '模型范围',
             })}
+          >
+            {modes.map(([value, label]) => (
+              <button
+                key={value}
+                type='button'
+                role='radio'
+                aria-checked={mode === value}
+                data-owns-chrome='true'
+                className={cn('tokv2-seg__btn', mode === value && 'is-on')}
+                onClick={() => switchMode(value)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-        ) : (
-          groups.map((group) => {
-            const key = group.maker || '__other__';
-            const label = makerLabel(group.maker, t);
-            const allInMaker = allByMaker.get(group.maker) ?? group.rows;
-            const pickedAll = allInMaker.filter(isTicked).length;
-            const pickedShown = group.rows.filter(isTicked).length;
-            const allOn =
-              group.rows.length > 0 && pickedShown === group.rows.length;
-            const someOn = pickedShown > 0 && !allOn;
-            const isOpen = Boolean(needle) || !folded[key];
-            const isAgent = Boolean(agentMakers?.has(group.maker));
-
-            return (
-              <div className='tok-scope2__group' key={key}>
-                <div className='tok-scope2__ghead'>
-                  <Checkbox
-                    aria-label={label}
-                    checked={allOn}
-                    indeterminate={someOn}
-                    onCheckedChange={(checked: boolean) =>
-                      toggle(group.rows, checked)
-                    }
-                  />
-                  <button
-                    aria-expanded={isOpen}
-                    className='tok-scope2__gtoggle'
-                    data-owns-chrome='true'
-                    type='button'
-                    onClick={() =>
-                      setFolded((prev) => ({ ...prev, [key]: !prev[key] }))
-                    }
-                  >
-                    <ProviderLogo
-                      brand={makerBrand(
-                        group.maker,
-                        group.rows[0] ? { name: group.rows[0].name } : {},
-                      )}
-                      decorative
-                      size={18}
-                    />
-                    <span className='tok-scope2__gname'>{label}</span>
-                    <span className='tok-scope2__mono tok-scope2__gcount'>
-                      {`${pickedAll}/${allInMaker.length}`}
-                    </span>
-                    {isAgent ? (
-                      <span className='tok-scope2__agent'>Agent</span>
-                    ) : null}
-                    <ChevronDown
-                      aria-hidden='true'
-                      className={cn('tok-scope2__gchev', isOpen && 'is-open')}
-                      size={14}
-                    />
-                  </button>
-                </div>
-
-                {isOpen ? (
-                  <div className='tok-scope2__grid'>
-                    {group.rows.map((row) => {
-                      const on = isTicked(row);
-                      const price = priceOf(row.fact, isAgent);
-                      const ctx = contextOf(row.fact);
-                      const tip = [ctx, price].filter(Boolean).join(' · ');
-
-                      return (
-                        <label
-                          className={cn('tok-scope2__item', on && 'is-in')}
-                          key={row.name}
-                          title={tip || undefined}
-                        >
-                          <Checkbox
-                            aria-label={row.name}
-                            checked={on}
-                            onCheckedChange={(checked: boolean) =>
-                              toggle([row], checked)
-                            }
-                          />
-                          <span className='tok-scope2__item-id'>
-                            {row.name}
-                          </span>
-                          {price ? (
-                            <span className='tok-scope2__mono tok-scope2__item-price'>
-                              {price}
-                            </span>
-                          ) : null}
-                        </label>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })
+        )}
+        {mode === 'all' ? null : (
+          <span className='tok-scope3__picked'>
+            {mode === 'except'
+              ? t('page.console.token.scope.excludedCount', {
+                  count: picked,
+                  defaultValue: '已排除 {{count}}',
+                })
+              : t('page.console.token.scope.pickedCount', {
+                  count: picked,
+                  defaultValue: '已选 {{count}}',
+                })}
+          </span>
+        )}
+        {mode === 'all' ? null : (
+          <label className='tok-scope3__search'>
+            <Search aria-hidden='true' size={14} />
+            <input
+              aria-label={t('page.console.token.scope.searchShort', {
+                defaultValue: '搜索模型',
+              })}
+              placeholder={t('page.console.token.scope.filterPlaceholder', {
+                defaultValue: '筛选模型或厂商…',
+              })}
+              type='search'
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
         )}
       </div>
 
-      {invalid && reach === 0 ? (
-        <span className='tok-scope2__error' role='alert'>
+      {mode === 'all' ? null : (
+        <div className='tok-scope3__body'>
+          <div className='tok-scope3__makers' role='tablist'>
+            {groups.map((group) => {
+              const on = !needle && group.maker === current?.maker;
+              return (
+                <button
+                  key={group.maker || '__other__'}
+                  type='button'
+                  role='tab'
+                  aria-selected={on}
+                  data-owns-chrome='true'
+                  className={cn('tok-scope3__maker', on && 'is-on')}
+                  onClick={() => {
+                    setQuery('');
+                    setActiveMaker(group.maker);
+                  }}
+                >
+                  <span>{makerLabel(group.maker, t)}</span>
+                  <span className='tok-scope3__mono'>
+                    {`${group.rows.filter(isTicked).length} / ${group.rows.length}`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className='tok-scope3__models'>
+            {shown.length === 0 ? (
+              <div className='tok-scope3__empty'>
+                {t('page.console.token.scope.noMatch', {
+                  defaultValue: '无匹配模型',
+                })}
+              </div>
+            ) : (
+              shown.map((row) => {
+                const isAgent = Boolean(agentMakers?.has(row.maker));
+                const meta = [contextOf(row.fact), priceOf(row.fact, isAgent)]
+                  .filter(Boolean)
+                  .join(' · ');
+                return (
+                  <label className='tok-scope3__model' key={row.name}>
+                    <Checkbox
+                      aria-label={row.name}
+                      checked={isTicked(row)}
+                      onCheckedChange={(checked: boolean) =>
+                        toggle([row], checked)
+                      }
+                    />
+                    <span className='tok-scope3__name'>{row.name}</span>
+                    {meta ? (
+                      <span className='tok-scope3__mono tok-scope3__meta'>
+                        {meta}
+                      </span>
+                    ) : null}
+                  </label>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {invalid && mode !== 'all' && reach === 0 ? (
+        <span className='tok-scope3__error' role='alert'>
           {t('page.console.token.scope.emptyOnly', {
             defaultValue: '至少保留一个模型',
           })}

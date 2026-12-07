@@ -60,6 +60,13 @@
   min-height: 100%;
 }
 
+/* Console pages fill the main area and stop at 1440px, centred, once the
+   main area is wider than that (brand/console.md, widths). */
+.app-shell-v2--console .app-route-stage {
+  margin-inline: auto;
+  max-width: 1440px;
+}
+
 .app-route-stage[data-transition='cross-surface'] {
   animation: lazu-route-crossfade var(--ui-motion-base) var(--ui-ease-direct)
     both;
@@ -120,7 +127,7 @@
   min-height: 100dvh;
 }
 
-/* The shell around it is 100vh tall, which a phone browser measures with its
+/* The shell around it was once 100vh tall, which a phone browser measures with its
    toolbars hidden. While they show, that is taller than the split, so the page
    scrolled and the grey ground showed below the blueprint. On auth routes the
    shell takes the visible height, and the ground under any overscroll is the
@@ -401,20 +408,8 @@ body:has(.auth-page-shell) {
   height: 10px;
 }
 
-/* Outside the console shell — /models,
-/key,
-/keyusage — the page these rows
-   stand in for is a `.console-page-shell`,
-which clears the header with a top
-   margin of its own. The outline takes the same margin,
-so the two occupy the
-   same line and the page does not drop 60px when its chunk lands. Inside the
-   console shell that margin is zero {
-  margin-top: calc(var(--header-height) - 4px);
-}
-
 /* No padding of its own: the console stage already pads by
-   `--shell-content-padding` (24px, 12px on mobile), and adding 24px here put
+   `--shell-content-padding` (24px, 16px on mobile), and adding 24px here put
    the outline's first row 24px below the first row of the page it precedes —
    so every console page hopped up by that much when it arrived. */
 .console-route-loading {
@@ -550,7 +545,21 @@ so the two occupy the
 }
 
 .mobile-console-actions .console-topbar__balance {
-  padding: 0 6px;
+  align-items: center;
+  background: var(--lazu-surface-muted);
+  border-radius: 7px;
+  display: inline-flex;
+  height: 26px;
+  margin: 0 4px;
+  padding: 0 8px;
+  position: relative;
+}
+
+/* The pill is small; the tap area keeps the bar's height. */
+.mobile-console-actions .console-topbar__balance::after {
+  content: '';
+  inset: -9px -4px;
+  position: absolute;
 }
 
 /* Service status sits in the bar rather than floating over the page. */
@@ -647,87 +656,115 @@ so the two occupy the
   font-weight: 550;
 }
 
-.shell-sheet__search {
-  align-items: center;
-  background: var(--lazu-surface-muted);
-  border: 0;
-  border-radius: var(--lazu-radius-control);
-  color: var(--lazu-text-faint);
-  cursor: pointer;
+/* The phone menu (P09) covers the page under the bar, which stays in
+   place with the menu button turned into a close button. */
+.shell-nav {
+  background: var(--lazu-page);
+  bottom: 0;
+  box-sizing: border-box;
   display: flex;
-  font: inherit;
-  font-size: 16px;
-  gap: 10px;
-  min-height: var(--lazu-touch-target);
-  padding: 0 14px;
-  text-align: left;
+  flex-direction: column;
+  gap: 18px;
+  left: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px max(16px, env(safe-area-inset-right))
+    calc(12px + env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  position: fixed;
+  right: 0;
+  top: calc(var(--shell-topbar-height) + env(safe-area-inset-top));
+  z-index: 49;
 }
 
-.shell-sheet__section h3 {
+.shell-nav:focus {
+  outline: none;
+}
+
+.shell-nav__section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shell-nav__section h3 {
   color: var(--lazu-text-faint);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
-  margin: 0 0 6px;
+  line-height: 20px;
+  margin: 0 0 4px;
+  padding: 0 14px;
 }
 
-.shell-sheet__grid {
-  display: grid;
-  gap: 6px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.shell-sheet__tile {
+.shell-nav__row {
   align-items: center;
-  border: 1px solid var(--lazu-border-card);
-  border-radius: var(--lazu-radius-control);
-  color: var(--lazu-ink);
+  border-radius: 10px;
+  color: var(--lazu-ink-body);
   display: flex;
-  font-size: 14px;
-  gap: 8px;
-  min-height: var(--lazu-touch-target);
-  padding: 0 12px;
+  font-size: 15px;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 14px;
   text-decoration: none;
 }
 
-.shell-sheet__tile > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.shell-sheet__tile > svg {
+.shell-nav__row > svg {
   color: var(--lazu-text-muted);
   flex: none;
 }
 
-.shell-sheet__tile[aria-current='page'] {
+.shell-nav__row > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.shell-nav__row[aria-current='page'] {
   background: var(--lazu-surface-selected);
-  border-color: transparent;
+  color: var(--lazu-ink);
   font-weight: 550;
 }
 
-.shell-sheet__foot {
+.shell-nav__row:focus-visible,
+.shell-nav__foot a:focus-visible,
+.shell-nav__signout:focus-visible {
+  outline: 2px solid var(--lazu-focus);
+  outline-offset: -2px;
+}
+
+.shell-nav__foot {
   align-items: center;
   border-top: 1px solid var(--lazu-border);
   display: flex;
   justify-content: space-between;
-  padding-top: 12px;
+  margin: auto 0 0;
+  padding: 6px 14px 0;
 }
 
-.shell-sheet__signout {
+.shell-nav__site {
   align-items: center;
+  color: var(--lazu-text-muted);
+  display: inline-flex;
+  font-size: 14px;
+  gap: 4px;
+}
+
+.shell-nav__site a {
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lazu-touch-target);
+  text-decoration: none;
+}
+
+.shell-nav__signout {
   background: transparent;
   border: 0;
   color: var(--lazu-danger);
   cursor: pointer;
-  display: inline-flex;
   font: inherit;
   font-size: 14px;
-  gap: 6px;
   min-height: var(--lazu-touch-target);
-  padding: 0 4px;
+  padding: 0;
 }
 
 /* Help and support (HelpSheet): one row per way to get help, then the
@@ -820,7 +857,7 @@ so the two occupy the
 }
 
 .app-shell-v2--bare .app-shell-content {
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .chrome-controls {

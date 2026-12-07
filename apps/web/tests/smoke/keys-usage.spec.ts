@@ -2,6 +2,12 @@
 import { expect, test } from '@playwright/test';
 import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
 
+/** 查看用量 sits in each row's ⋯ menu and opens in a dialog. */
+async function openUsage(page, index = 0) {
+  await page.locator('.tok-rowmore').nth(index).click();
+  await page.getByRole('menuitem', { name: '查看用量' }).click();
+}
+
 test('the retired key inspector route lands on API Keys', async ({ page }) => {
   await setupMockedApp(page);
   await page.goto('/console/key');
@@ -23,18 +29,15 @@ test('a Key Pass keeps its inspector instead of a forbidden page', async ({
   await page.waitForURL((url) => url.pathname === '/key');
 });
 
-test('a key row expands into its own usage instead of opening the editor', async ({
-  page,
-}) => {
+test("a key's usage opens from its menu, not the editor", async ({ page }) => {
   const app = await setupMockedApp(page);
   await expectRouteReady(page, '/console/token');
 
   await expect(page.locator('.tok-usage')).toHaveCount(0);
-  // Click the name cell: the row ignores clicks that land on a control.
-  await page.locator('tbody tr').first().getByText('Smoke token').click();
+  await openUsage(page);
 
-  // The row's read-only detail opens in place (console-system.md rule 7): the
-  // quota it is bound by, when it was last used, and a way into its requests.
+  // The Key's read-only detail opens in a dialog: the quota it is bound by,
+  // when it was last used, and a way into its requests.
   const panel = page.locator('.tok-usage');
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('额度');
@@ -47,10 +50,10 @@ test('a key row expands into its own usage instead of opening the editor', async
     // there, so linking with it would open an unfiltered log.
     /\/console\/usage\?key=/,
   );
-  // Clicking the row must not have opened the edit form.
-  await expect(page.locator('.tokv2-drawer')).toHaveCount(0);
+  // It is not the edit form.
+  await expect(page.locator('#token-form')).toHaveCount(0);
 
-  await page.locator('tbody tr').first().getByText('Smoke token').click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.tok-usage')).toHaveCount(0);
 
   await app.expectNoUnexpectedErrors();
@@ -95,7 +98,7 @@ for (const [limits, line] of [
       },
     });
     await expectRouteReady(page, '/console/token');
-    await page.locator('tbody tr').first().getByText('Scoped token').click();
+    await openUsage(page);
     const panel = page.locator('.tok-usage');
     await expect(panel).toBeVisible();
     await expect(panel).toContainText(line);
@@ -149,19 +152,16 @@ test('Keys with the same name keep their spend isolated by ID', async ({
   });
   await expectRouteReady(page, '/console/token');
 
-  await page.locator('tbody tr').first().getByText('prod').click();
+  await openUsage(page, 0);
   const panel = page.locator('.tok-usage');
   await expect(panel).toBeVisible();
   await expect(panel.locator('dd').first()).toHaveText('$1');
-  await page
-    .locator('tbody tr')
-    .filter({ hasText: 'prod' })
-    .last()
-    .getByText('prod', { exact: true })
-    .click();
-  await expect(
-    page.locator('.tok-usage').last().locator('dd').first(),
-  ).toHaveText('$7');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await openUsage(page, 1);
+  await expect(page.locator('.tok-usage').locator('dd').first()).toHaveText(
+    '$7',
+  );
 
   await app.expectNoUnexpectedErrors();
 });

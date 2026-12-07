@@ -1,5 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, ChevronDown, CircleAlert, Copy } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  Copy,
+} from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -12,11 +18,11 @@ import ModelScopeTable, {
   type ScopeMode,
 } from './ModelScopeTable';
 import { isLegacyKey, shortKeyLabel } from './tokenKeyLabel';
+import { tokenStatusCode } from './tokenStatusCode';
 import { Button } from '../../components/ui/button';
 import { DatePicker } from '../../components/ui/date-picker';
 import {
   EFFORT_LEVELS,
-  EffortCapControl,
   effortRank,
   lowerEffortCap,
 } from '../../components/ui/effort-cap';
@@ -24,19 +30,19 @@ import { FieldMessage } from '../../components/ui/field';
 import { Input } from '../../components/ui/input';
 import { Modal } from '../../components/ui/modal';
 import { PendingBlock } from '../../components/ui/pending';
-import { ProviderLogo } from '../../components/ui/provider-icons';
 import { Select, SelectItem } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
-import { compactNumber, formatUnixTime } from '../../components/ui/table-tools';
+import { compactNumber } from '../../components/ui/table-tools';
 import { Textarea } from '../../components/ui/textarea';
 import {
   presetValues,
   RATE_LIMIT_PRESETS,
   type RateLimitCeiling,
 } from '../../constants/rate-limits';
-import { asMicroUSD, formatMoney } from '../../helpers/money';
+import { asMicroUSD, formatMoney, microUSDToUSD } from '../../helpers/money';
 import { buildQuotaDisplay } from '../../helpers/quotaDisplay';
 import { usdToMicroUSD } from '../../helpers/render';
+import { useIsMobile } from '../../hooks/common/useIsMobile';
 import {
   getDefaultTokenFormValues,
   useTokenDetailQuery,
@@ -46,14 +52,13 @@ import {
 } from '../../hooks/tokens/useTokensQuery';
 import { errorMessage } from '../../lib/api-error';
 import { cn } from '../../lib/cn';
-import { makerBrand } from '../../lib/model-makers';
 import './rate-limit-slider.css';
 import './token-page.css';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { TFunction } from 'i18next';
 import type { UseFormReturn } from 'react-hook-form';
 
-const tokenFormSchema = z
+export const tokenFormSchema = z
   .object({
     allow_ips: z.string().optional(),
     expired_time: z
@@ -89,6 +94,8 @@ const tokenFormSchema = z
     tpm_limit: z.coerce.number().int().min(0),
     unlimited_quota: z.boolean(),
     vendor_groups: z.record(z.string(), z.enum(['direct', 'cheap'])),
+    /* Written by the connect dialog; the full edit sends it back as it is. */
+    model_lanes: z.record(z.string(), z.enum(['direct', 'cheap'])).optional(),
     vendor_limits: z.array(z.string()),
     vendor_limits_enabled: z.boolean(),
     model_scope_vendors: z.array(z.string()),
@@ -159,8 +166,8 @@ type OpenChangeProps = {
 };
 
 const tokenLaneVendorOrder: TokenLaneVendorFamily[] = [
-  'openai',
   'claude',
+  'openai',
   'gemini',
 ];
 
@@ -261,7 +268,7 @@ export const parseChatTemplates = (): ChatTemplate[] => {
 
 export { isLegacyKey, shortKeyLabel } from './tokenKeyLabel';
 
-export const tokenStatus = (
+const tokenStatus = (
   status: unknown,
   t: TFunction,
 ): {
@@ -561,6 +568,28 @@ const FAMILY_TO_MAKER: Record<TokenLaneVendorFamily, string> = {
   openai: 'openai',
 };
 
+/** The lane rows name the maker, then the family it serves. */
+const FAMILY_TO_MAKER_LABEL: Record<TokenLaneVendorFamily, string> = {
+  claude: 'Anthropic',
+  gemini: 'Google',
+  openai: 'OpenAI',
+};
+const FAMILY_SERIES: Record<TokenLaneVendorFamily, string> = {
+  claude: 'Claude',
+  gemini: 'Gemini',
+  openai: 'GPT',
+};
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const usdText = (micro: unknown) =>
+  '$' + microUSDToUSD(asMicroUSD(micro)).toFixed(2);
+const dateTimeText = (seconds: number) => {
+  const d = new Date(seconds * 1000);
+  return `${formatExpiry(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+const formatExpiry = (date: Date) =>
+  `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+
 /** Fields that live behind 更多设置. A validation error on any of them has
  *  nowhere to render while the section is collapsed. */
 const ADVANCED_FIELDS = new Set([
@@ -610,6 +639,7 @@ const DIRTY_GROUPS: Record<string, string> = {
 
 export function TokenFormDrawer({
   editingToken,
+  onDelete,
   onOpenChange,
   onSecretsCreated,
   open,
@@ -617,6 +647,8 @@ export function TokenFormDrawer({
   team,
 }: OpenChangeProps & {
   editingToken: TokenRecord | null;
+  /** Offers 删除密钥 in the edit dialog. */
+  onDelete?: (record: TokenRecord) => void;
   onSecretsCreated: (secrets: CreatedSecret[]) => void;
   tokens: TokenFormServices;
   team?: TeamTokenFormContext;
@@ -648,8 +680,10 @@ export function TokenFormDrawer({
   const [expiryChoice, setExpiryChoice] = useState<
     'never' | '30' | '90' | 'custom'
   >('never');
-  /** The amounts most Keys are created with; anything else is typed. */
-  const quotaPresets = team ? [20, 50, 100] : [10, 100];
+  /** A new Key's amount is a total, or a monthly or daily budget. */
+  const [createPeriod, setCreatePeriod] = useState<'total' | 'month' | 'day'>(
+    'total',
+  );
   const setQuota = (amount: number) => {
     form.setValue('unlimited_quota', false, { shouldDirty: true });
     form.setValue('remain_quota', amount, { shouldDirty: true });
@@ -673,12 +707,19 @@ export function TokenFormDrawer({
     setExpiryChoice('never');
   }, [isEdit, open]);
 
+  /* The Key the form was last filled from. A later refetch of the same Key
+     (an invalidation elsewhere) must not wipe what is being typed. */
+  const filledFor = useRef<string | null>(null);
   useEffect(() => {
     if (!open) {
       setDiscardAsk(false);
+      filledFor.current = null;
       return;
     }
     if (isEdit && editValues) {
+      const id = String(editingToken?.id ?? '');
+      if (filledFor.current === id && form.formState.isDirty) return;
+      filledFor.current = id;
       form.reset({
         ...defaultValues,
         ...editValues,
@@ -690,8 +731,9 @@ export function TokenFormDrawer({
       form.reset(defaultValues as TokenFormInput);
       setMoreOpen(false);
       setExpiryChoice('never');
+      setCreatePeriod('total');
     }
-  }, [defaultValues, editValues, form, isEdit, open]);
+  }, [defaultValues, editValues, editingToken?.id, form, isEdit, open]);
 
   const setExpiryOffset = (days: number | null) => {
     if (days === null) {
@@ -718,10 +760,8 @@ export function TokenFormDrawer({
   const submit = form.handleSubmit(
     async (formValues) => {
       // "自定义" with no date reaches the API as expired_time -1, i.e. a Key
-      // that never expires — the opposite of what the form shows. The segments
-      // only exist on the create form, so only creation is checked here.
+      // that never expires — the opposite of what the form shows.
       if (
-        !isEdit &&
         expiryChoice === 'custom' &&
         !(formValues.expired_time instanceof Date)
       ) {
@@ -734,6 +774,7 @@ export function TokenFormDrawer({
         });
         return;
       }
+      let next = formValues;
       if (formValues.model_limits_enabled) {
         const limits = formValues.model_limits.map(String);
         const mode = limits.includes('*') ? 'except' : 'only';
@@ -755,15 +796,48 @@ export function TokenFormDrawer({
         }
         // Switched on with nothing unticked is every model: save it as off.
         if (mode === 'except' && scopeNames(limits).length === 0) {
-          await save({
-            ...formValues,
-            model_limits_enabled: false,
-            model_limits: [],
+          next = { ...next, model_limits_enabled: false, model_limits: [] };
+        }
+      }
+      /* Editing: 每天 or 每月 with no amount would save as no cap at all. */
+      if (
+        isEdit &&
+        next.period_cap_period &&
+        (Number(next.period_cap_usd) || 0) <= 0
+      ) {
+        form.setError('period_cap_usd', {
+          type: 'manual',
+          message: t('page.console.token.create.periodCapRequired', {
+            defaultValue: '填一个大于 0 的金额',
+          }),
+        });
+        return;
+      }
+      /* A monthly or daily budget is a period cap on a Key with no total. */
+      if (
+        !isEdit &&
+        !team &&
+        createPeriod !== 'total' &&
+        !next.unlimited_quota
+      ) {
+        const cap = Number(next.remain_quota) || 0;
+        if (cap <= 0) {
+          form.setError('remain_quota', {
+            type: 'manual',
+            message: t('page.console.token.create.periodCapRequired', {
+              defaultValue: '填一个大于 0 的金额',
+            }),
           });
           return;
         }
+        next = {
+          ...next,
+          period_cap_period: createPeriod,
+          period_cap_usd: cap,
+          unlimited_quota: true,
+        };
       }
-      await save(formValues);
+      await save(next);
     },
     (errors) => {
       // A field inside 更多设置 fails silently while the section is closed:
@@ -1136,20 +1210,116 @@ export function TokenFormDrawer({
     document.getElementById('token-name')?.focus();
   }, [loadingDetails, open]);
 
-  const formBody = (
-    <form className='tok-create' id='token-form' onSubmit={submit}>
-      {team?.content}
-      {form.formState.submitCount > 0 && errorCount > 0 ? (
-        <div className='tok-create__errors' role='alert'>
-          <CircleAlert aria-hidden='true' size={15} />
-          {t('page.console.token.form.errorSummary', { count: errorCount })}
-        </div>
-      ) : null}
-      <div className='tok-create__field'>
-        <label className='tok-create__label' htmlFor='token-name'>
-          {t('legacy.i18n.name.1be7ae4fc2')}
-          {changedTag('name')}
-        </label>
+  const narrow = useIsMobile();
+  const [scopeShown, setScopeShown] = useState(false);
+  const statusBadge =
+    isEdit && editingToken ? (
+      <span className='tok-dlg-status'>
+        {tokenStatusCode(editingToken) === 1
+          ? t('page.console.token.status.active', { defaultValue: '启用中' })
+          : tokenStatus(tokenStatusCode(editingToken), t).label}
+      </span>
+    ) : null;
+  const personal = !team;
+  const editLayout = isEdit && personal;
+
+  const label = (
+    text: React.ReactNode,
+    aside?: React.ReactNode,
+    id?: string,
+  ) => (
+    <div className='tok-f__head'>
+      <span className='tok-f__label' id={id}>
+        {text}
+      </span>
+      {aside ? <span className='tok-f__aside'>{aside}</span> : null}
+    </div>
+  );
+
+  const seg = <V extends string>(
+    options: ReadonlyArray<readonly [V, React.ReactNode, boolean?]>,
+    value: V,
+    onPick: (next: V) => void,
+    ariaLabel: string,
+    className?: string,
+  ) => (
+    <div
+      className={cn('tokv2-seg', className)}
+      role='radiogroup'
+      aria-label={ariaLabel}
+    >
+      {options.map(([option, text, disabled]) => (
+        <button
+          key={option || 'none'}
+          type='button'
+          role='radio'
+          aria-checked={value === option}
+          data-owns-chrome='true'
+          disabled={disabled}
+          className={cn('tokv2-seg__btn', value === option && 'is-on')}
+          onClick={() => onPick(option)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+
+  const chip = (
+    key: string,
+    text: React.ReactNode,
+    active: boolean,
+    onClick: () => void,
+  ) => (
+    <button
+      key={key}
+      type='button'
+      data-owns-chrome='true'
+      aria-pressed={active}
+      className={cn('tokv2-chip', active && 'tokv2-chip--evi')}
+      onClick={onClick}
+    >
+      {text}
+    </button>
+  );
+
+  const moneyInput = (
+    id: string,
+    name: 'remain_quota' | 'period_cap_usd',
+    disabled: boolean,
+  ) => (
+    <div className='tok-create__money'>
+      <span aria-hidden='true'>$</span>
+      <Input
+        id={id}
+        min='0'
+        step='any'
+        type='number'
+        disabled={disabled}
+        {...form.register(name)}
+      />
+    </div>
+  );
+
+  const unlimitedText = t('page.console.token.create.unlimited', {
+    defaultValue: '不限',
+  });
+  const toggleUnlimited = () => {
+    form.setValue('unlimited_quota', !values.unlimited_quota, {
+      shouldDirty: true,
+    });
+    if (team && !values.unlimited_quota)
+      form.setValue('usage_alert_percent', 0, { shouldDirty: true });
+  };
+
+  const nameLength = String(values.name || '').length;
+  const nameField = (
+    <div className='tok-f'>
+      {label(
+        <label htmlFor='token-name'>{t('legacy.i18n.name.1be7ae4fc2')}</label>,
+        changedTag('name') ?? (narrow && editLayout ? statusBadge : null),
+      )}
+      <div className='tok-f__name'>
         <Input
           aria-describedby={
             form.formState.errors.name ? 'token-name-error' : undefined
@@ -1166,490 +1336,704 @@ export function TokenFormDrawer({
           }
           {...form.register('name')}
         />
-        <FieldMessage error id='token-name-error'>
-          {form.formState.errors.name
-            ? t('legacy.i18n.please_enter_a_name.c2afb255a5')
-            : ''}
-        </FieldMessage>
+        {isEdit ? null : (
+          <span className='tok-f__count' aria-hidden='true'>
+            {`${nameLength} / 30`}
+          </span>
+        )}
       </div>
+      <FieldMessage error id='token-name-error'>
+        {form.formState.errors.name
+          ? t('legacy.i18n.please_enter_a_name.c2afb255a5')
+          : ''}
+      </FieldMessage>
+    </div>
+  );
 
-      <div className='tok-create__quota'>
-        <div className='tok-create__head'>
-          <label className='tok-create__quota-label' htmlFor='token-quota'>
-            {isEdit && !team
-              ? t('page.console.token.form.remainingQuota', {
-                  defaultValue: '剩余额度',
-                })
-              : team
-                ? t('projects.key.form.monthlyCap')
-                : t('page.console.token.create.quota', {
-                    defaultValue: '额度',
-                  })}
-            {changedTag('quota')}
-          </label>
-          {isEdit && !team && quotaDisplay ? (
-            <span className='tok-create__hint'>
-              {t('page.console.token.form.quotaUsedHint', {
-                defaultValue: '已用 {{used}}',
-                used: formatMoney(quotaDisplay.used),
-              })}
-            </span>
-          ) : null}
+  /* A new Key: one amount, read as a total, a monthly or a daily budget. */
+  const createQuotaField = (
+    <div className='tok-f'>
+      {label(
+        <label htmlFor='token-quota'>
+          {t('page.console.token.create.quotaPeriod', {
+            defaultValue: '额度与周期',
+          })}
+        </label>,
+      )}
+      <div className='tok-f__quota'>
+        {moneyInput(
+          'token-quota',
+          'remain_quota',
+          Boolean(values.unlimited_quota),
+        )}
+        {seg(
+          [
+            [
+              'total',
+              t('page.console.token.quota.total', { defaultValue: '总额' }),
+              Boolean(values.unlimited_quota),
+            ],
+            [
+              'month',
+              t('page.console.token.quota.monthly', { defaultValue: '每月' }),
+              Boolean(values.unlimited_quota),
+            ],
+            [
+              'day',
+              t('page.console.token.quota.daily', { defaultValue: '每天' }),
+              Boolean(values.unlimited_quota),
+            ],
+          ] as const,
+          createPeriod,
+          setCreatePeriod,
+          t('page.console.token.create.quotaPeriod', {
+            defaultValue: '额度与周期',
+          }),
+        )}
+        <div className='tok-create__presets'>
+          {[10, 50, 100].map((amount) =>
+            chip(
+              String(amount),
+              `$${amount}`,
+              !values.unlimited_quota && Number(values.remain_quota) === amount,
+              () => setQuota(amount),
+            ),
+          )}
+          {chip(
+            'unlimited',
+            unlimitedText,
+            Boolean(values.unlimited_quota),
+            toggleUnlimited,
+          )}
         </div>
-        <div className='tok-create__row'>
-          <div className='tok-create__money'>
-            <span aria-hidden='true'>$</span>
-            <Input
-              id='token-quota'
-              min='0'
-              step='any'
-              type='number'
-              disabled={Boolean(values.unlimited_quota)}
-              {...form.register('remain_quota')}
-            />
-          </div>
-          <div className='tok-create__presets'>
-            {/* On a new Key the chips are amounts; on an existing one the
-                question is how much to add, so they top up what is left. */}
-            {quotaPresets.map((amount) => {
-              const active =
-                (!isEdit || team) &&
-                !values.unlimited_quota &&
-                Number(values.remain_quota) === amount;
-              return (
-                <button
-                  key={amount}
-                  type='button'
-                  data-owns-chrome='true'
-                  aria-pressed={active}
-                  className={cn('tokv2-chip', active && 'tokv2-chip--evi')}
-                  onClick={() =>
-                    isEdit && !team
-                      ? setQuota(
-                          Math.round(
-                            ((Number(values.remain_quota) || 0) + amount) * 1e6,
-                          ) / 1e6,
-                        )
-                      : setQuota(amount)
-                  }
-                >
-                  {isEdit && !team ? `+$${amount}` : `$${amount}`}
-                </button>
-              );
+      </div>
+      <FieldMessage error>
+        {String(form.formState.errors.remain_quota?.message || '')}
+      </FieldMessage>
+    </div>
+  );
+
+  /* A team member's Key keeps its monthly budget field. */
+  const teamQuotaField = (
+    <div className='tok-f'>
+      {label(
+        <label htmlFor='token-quota'>
+          {t('projects.key.form.monthlyCap')}
+          {changedTag('quota')}
+        </label>,
+      )}
+      <div className='tok-f__quota'>
+        {moneyInput(
+          'token-quota',
+          'remain_quota',
+          Boolean(values.unlimited_quota),
+        )}
+        <div className='tok-create__presets'>
+          {[20, 50, 100].map((amount) =>
+            chip(
+              String(amount),
+              `$${amount}`,
+              !values.unlimited_quota && Number(values.remain_quota) === amount,
+              () => setQuota(amount),
+            ),
+          )}
+          {chip(
+            'unlimited',
+            unlimitedText,
+            Boolean(values.unlimited_quota),
+            toggleUnlimited,
+          )}
+        </div>
+      </div>
+      <span className='tok-create__hint'>
+        {t('projects.key.form.budgetHint')}
+      </span>
+    </div>
+  );
+
+  const totalField = (
+    <div className='tok-f'>
+      {label(
+        <label htmlFor='token-quota'>
+          {t('page.console.token.form.remainingTotal', {
+            defaultValue: '剩余总额度',
+          })}
+          {changedTag('quota')}
+        </label>,
+        quotaDisplay ? (
+          <span className='tok-f__mono'>
+            {t('page.console.token.form.usedEver', {
+              defaultValue: '历史已用 {{used}}',
+              used: usdText(quotaDisplay.used),
             })}
+          </span>
+        ) : null,
+      )}
+      <div className='tok-f__quota'>
+        {moneyInput(
+          'token-quota',
+          'remain_quota',
+          Boolean(values.unlimited_quota),
+        )}
+        <div className='tok-create__presets'>
+          {[50, 100].map((amount) =>
+            chip(String(amount), `+$${amount}`, false, () =>
+              setQuota(
+                Math.round(
+                  ((Number(values.remain_quota) || 0) + amount) * 1e6,
+                ) / 1e6,
+              ),
+            ),
+          )}
+          {chip(
+            'unlimited',
+            unlimitedText,
+            Boolean(values.unlimited_quota),
+            toggleUnlimited,
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const capSpentText =
+    values.period_cap_period === 'day'
+      ? t('page.console.token.form.capSpentDay', {
+          defaultValue: '今天已用 ${{spent}}',
+          spent: capSpent.toFixed(2),
+        })
+      : t('page.console.token.form.capSpentMonth', {
+          defaultValue: '本月已用 ${{spent}}',
+          spent: capSpent.toFixed(2),
+        });
+  const capLimit = Number(values.period_cap_usd) || 0;
+  const capField = (
+    <div className='tok-f'>
+      {label(
+        <label htmlFor='token-cap'>
+          {t('page.console.token.form.periodCap', { defaultValue: '周期上限' })}
+          {changedTag('period_cap_usd') ?? changedTag('period_cap_period')}
+        </label>,
+        values.period_cap_period ? (
+          <span className='tok-f__mono'>
+            {narrow ? `$${capSpent.toFixed(2)} / $${capLimit}` : capSpentText}
+          </span>
+        ) : null,
+      )}
+      <div className='tok-f__quota tok-f__quota--cap'>
+        {moneyInput('token-cap', 'period_cap_usd', !values.period_cap_period)}
+        {seg(
+          [
+            [
+              'day',
+              t('page.console.token.form.perDay', { defaultValue: '每天' }),
+            ],
+            [
+              'month',
+              t('page.console.token.form.perMonth', { defaultValue: '每月' }),
+            ],
+            ['', unlimitedText],
+          ] as const,
+          (values.period_cap_period || '') as '' | 'day' | 'month',
+          (period) =>
+            form.setValue('period_cap_period', period, { shouldDirty: true }),
+          t('page.console.token.form.periodCap', { defaultValue: '周期上限' }),
+          'tok-f__grow',
+        )}
+      </div>
+      <FieldMessage error>
+        {String(form.formState.errors.period_cap_usd?.message || '')}
+      </FieldMessage>
+    </div>
+  );
+
+  const expiryDate =
+    values.expired_time instanceof Date ? values.expired_time : undefined;
+  const datePicker = (
+    <Controller
+      control={form.control}
+      name='expired_time'
+      render={({ field }) => (
+        <DatePicker
+          className={editLayout ? 'tok-f__date' : undefined}
+          clearable={false}
+          format={(date) =>
+            `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+          }
+          value={field.value instanceof Date ? field.value : undefined}
+          onChange={(date?: Date) => {
+            form.clearErrors('expired_time');
+            form.setValue('expires_never', !date);
+            field.onChange(date || null);
+          }}
+        />
+      )}
+    />
+  );
+  const expiryField = (
+    <div className='tok-f'>
+      {label(
+        <>
+          {t('page.console.token.column.expires', { defaultValue: '过期时间' })}
+          {changedTag('expiry')}
+        </>,
+        editLayout && expiryChoice !== 'never'
+          ? expiryChoice === 'custom'
+            ? datePicker
+            : expiryDate
+              ? formatExpiry(expiryDate)
+              : null
+          : null,
+        'token-expiry-label',
+      )}
+      {seg(
+        [
+          [
+            'never',
+            t('page.console.token.expiry.never', { defaultValue: '不过期' }),
+          ],
+          [
+            '30',
+            t('page.console.token.create.days', {
+              count: 30,
+              defaultValue: '{{count}} 天',
+            }),
+          ],
+          [
+            '90',
+            t('page.console.token.create.days', {
+              count: 90,
+              defaultValue: '{{count}} 天',
+            }),
+          ],
+          [
+            'custom',
+            editLayout
+              ? t('page.console.token.create.custom', {
+                  defaultValue: '自定义',
+                })
+              : t('page.console.token.create.customDate', {
+                  defaultValue: '自定义日期',
+                }),
+          ],
+        ] as const,
+        expiryChoice,
+        chooseExpiry,
+        t('page.console.token.column.expires', { defaultValue: '过期时间' }),
+        'tok-f__fill',
+      )}
+      {!editLayout && expiryChoice === 'custom' ? datePicker : null}
+      <FieldMessage error>
+        {String(form.formState.errors.expired_time?.message || '')}
+      </FieldMessage>
+    </div>
+  );
+
+  const effortCeiling = team?.memberEffortCap;
+  const effortValue = lowerEffortCap(
+    String(values.reasoning_effort_cap || ''),
+    effortCeiling,
+  );
+  const effortField = (
+    <div className='tok-f'>
+      {label(
+        t('page.console.token.create.effortCap', {
+          defaultValue: 'Reasoning effort 上限',
+        }),
+        team && effortRank(effortCeiling) < EFFORT_LEVELS.length - 1
+          ? t('page.console.token.create.effortMemberCap', {
+              defaultValue: '{{name}} 的上限 ≤ {{cap}}',
+              name: team.memberName ?? '',
+              cap: effortCeiling,
+            })
+          : null,
+      )}
+      {/* "max" caps nothing and is stored as "", so 不限 stands for it. */}
+      {seg(
+        [
+          [
+            '',
+            unlimitedText,
+            effortRank(effortCeiling) < EFFORT_LEVELS.length - 1,
+          ],
+          ...EFFORT_LEVELS.slice(0, -1).map(
+            (level) =>
+              [
+                level,
+                level,
+                effortRank(level) > effortRank(effortCeiling),
+              ] as const,
+          ),
+        ],
+        effortValue as string,
+        (next) =>
+          form.setValue('reasoning_effort_cap', next, { shouldDirty: true }),
+        t('page.console.token.create.effortCap', {
+          defaultValue: 'Reasoning effort 上限',
+        }),
+        'tok-f__fill tok-f__effort',
+      )}
+    </div>
+  );
+
+  const laneText = (lane: 'direct' | 'cheap', short: boolean) =>
+    lane === 'direct'
+      ? t('page.console.token.form.laneDirect', { defaultValue: '稳定' })
+      : short
+        ? 'Agent'
+        : t('page.console.token.form.laneAgent', {
+            defaultValue: 'Agent 专线',
+          });
+  const lanesField = tokenLaneVendors.length ? (
+    <div className='tok-f'>
+      {label(
+        editLayout && !narrow
+          ? t('page.console.token.form.lanesByVendor', {
+              defaultValue: '按厂商线路',
+            })
+          : t('page.console.token.form.defaultLane', {
+              defaultValue: '默认线路',
+            }),
+        team ? t('projects.key.form.laneHint') : null,
+      )}
+      <div
+        className={cn('tok-lanes', editLayout && !narrow && 'tok-lanes--cards')}
+      >
+        {tokenLaneVendors.map((vendor) => {
+          const vendorId = String(vendor.id);
+          const lane = vendorGroups[vendorId] || 'direct';
+          const maker = FAMILY_TO_MAKER_LABEL[vendor.laneFamily];
+          return (
+            <div className='tok-lane' key={vendorId}>
+              <span className='tok-lane__name'>
+                <b>{maker}</b>
+                {editLayout ? null : (
+                  <span>
+                    {t('page.console.token.form.laneSeries', {
+                      defaultValue: '{{family}} 系列',
+                      family: FAMILY_SERIES[vendor.laneFamily],
+                    })}
+                  </span>
+                )}
+              </span>
+              {seg(
+                (['direct', 'cheap'] as const).map(
+                  (value) =>
+                    [value, laneText(value, editLayout && !narrow)] as const,
+                ),
+                lane,
+                (value) => updateVendorGroup(vendorId, value),
+                maker,
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  ) : null;
+
+  const scopeTable = (
+    <ModelScopeTable
+      agentMakers={agentMakers}
+      facts={tokens.vendorOptions.models}
+      hideModes={!editLayout}
+      invalid={Boolean(form.formState.errors.model_limits)}
+      limits={rawLimits}
+      mode={editLayout ? currentScopeMode : restrictedMode}
+      models={tokens.modelOptions}
+      t={t}
+      vendors={rawScopeVendors}
+      onChange={(next) => {
+        form.setValue('model_limits_enabled', next.mode !== 'all', {
+          shouldDirty: true,
+        });
+        form.setValue('model_limits', next.limits, { shouldDirty: true });
+        form.setValue('model_scope_vendors', next.vendors, {
+          shouldDirty: true,
+        });
+        if (form.formState.errors.model_limits) {
+          void form.trigger('model_limits');
+        }
+      }}
+    />
+  );
+
+  /* 更多设置's one-line summary: what each question is set to. */
+  const ipOn = Boolean(
+    values.ip_whitelist_enabled || values.ip_blacklist_enabled,
+  );
+  const alertPercent = Number(values.usage_alert_percent) || 0;
+  const moreSummary = isEdit
+    ? [
+        alertPercent > 0
+          ? t('page.console.token.more.alertOn', {
+              defaultValue: '用量提醒已开 ({{percent}}%)',
+              percent: alertPercent,
+            })
+          : t('page.console.token.more.alertOff', {
+              defaultValue: '用量提醒未开',
+            }),
+        values.rate_limits_enabled
+          ? t('page.console.token.more.rateOn', { defaultValue: '限流已开' })
+          : t('page.console.token.more.rateOff', { defaultValue: '限流未开' }),
+        ipOn
+          ? t('page.console.token.more.ipOn', { defaultValue: 'IP 限制已开' })
+          : t('page.console.token.more.ip', { defaultValue: 'IP 白/黑名单' }),
+        t('page.console.token.form.note', { defaultValue: '备注' }),
+      ].join(' · ')
+    : t('page.console.token.more.summary', {
+        defaultValue: 'Reasoning effort · 限流 · 用量提醒 · IP 限制 · 备注',
+      });
+
+  const moreRow = (title: React.ReactNode, summary: React.ReactNode) => (
+    <button
+      type='button'
+      data-owns-chrome='true'
+      className={cn('tok-row', moreOpen && 'is-open')}
+      aria-expanded={moreOpen}
+      aria-controls='token-create-advanced'
+      aria-labelledby='token-more-title'
+      aria-describedby={summary ? 'token-more-summary' : undefined}
+      onClick={() => setMoreOpen((current) => !current)}
+    >
+      <span className='tok-row__text'>
+        <b id='token-more-title'>{title}</b>
+        <span id='token-more-summary'>{summary}</span>
+      </span>
+      <span className='tok-row__end'>
+        {moreOpen
+          ? t('page.console.token.more.collapse', { defaultValue: '收起' })
+          : t('page.console.token.more.expand', { defaultValue: '展开' })}
+        <ChevronDown
+          size={14}
+          aria-hidden='true'
+          className={cn('tok-row__chev', moreOpen && 'is-open')}
+        />
+      </span>
+    </button>
+  );
+  const moreBody = (extra?: React.ReactNode) => (
+    <div
+      className={cn('tok-collapse', moreOpen && 'is-open')}
+      id='token-create-advanced'
+    >
+      <div className='tok-collapse__inner'>
+        <div className='tok-group__more'>
+          {extra}
+          {advanced}
+        </div>
+      </div>
+    </div>
+  );
+  const moreTitle = t('page.console.token.create.more', {
+    defaultValue: '更多设置',
+  });
+
+  /* The create dialog and a team member's Key: the scope behind a switch and
+     更多设置 under it, in one card. */
+  const scopeSwitchRow = (
+    <div className='tok-row tok-row--static'>
+      <span className='tok-row__text'>
+        <b>
+          {t('page.console.token.column.modelScope', {
+            defaultValue: '模型范围',
+          })}
+        </b>
+      </span>
+      <span className='tok-row__end'>
+        <span>
+          {scopeOpen
+            ? t('page.console.token.scope.captionReach', {
+                count: scopeReachCount,
+                total: scopeTotal,
+                defaultValue: '可用 {{count}} / {{total}}',
+              })
+            : t('page.console.token.form.allModels', {
+                defaultValue: '全部模型',
+              })}
+        </span>
+        <Switch
+          aria-label={t('page.console.token.column.modelScope', {
+            defaultValue: '模型范围',
+          })}
+          checked={scopeOpen}
+          onCheckedChange={toggleScopeOpen}
+        />
+      </span>
+    </div>
+  );
+
+  const scopeSummary =
+    currentScopeMode === 'all'
+      ? t('page.console.token.form.allModels', { defaultValue: '全部模型' })
+      : currentScopeMode === 'only'
+        ? t('page.console.token.scope.summaryOnly', {
+            count: scopeReach(
+              'only',
+              rawLimits,
+              rawScopeVendors,
+              tokens.modelOptions,
+              tokens.vendorOptions.models,
+            ),
+            defaultValue: '只允许 · {{count}} 个',
+          })
+        : t('page.console.token.scope.summaryExcept', {
+            count: scopeNames(rawLimits).length,
+            defaultValue: '全部除了 · {{count}} 个',
+          });
+
+  const deleteButton =
+    editLayout && onDelete && editingToken ? (
+      <button
+        type='button'
+        className='tok-delete'
+        data-owns-chrome='true'
+        onClick={() => {
+          onOpenChange(false);
+          onDelete(editingToken);
+        }}
+      >
+        {narrow
+          ? t('page.console.token.form.deleteThis', {
+              defaultValue: '删除此密钥',
+            })
+          : t('page.console.token.form.delete', { defaultValue: '删除密钥' })}
+      </button>
+    ) : null;
+
+  const formBody = (
+    <form
+      className={cn(
+        'tok-create tok-form',
+        editLayout && !narrow && 'tok-form--grid',
+      )}
+      id='token-form'
+      onSubmit={submit}
+    >
+      {team?.content}
+      {form.formState.submitCount > 0 && errorCount > 0 ? (
+        <div className='tok-create__errors' role='alert'>
+          <CircleAlert aria-hidden='true' size={15} />
+          {t('page.console.token.form.errorSummary', { count: errorCount })}
+        </div>
+      ) : null}
+      {editLayout && narrow ? (
+        <>
+          {nameField}
+          {capField}
+          {expiryField}
+          {lanesField}
+          <div className='tok-group'>
             <button
               type='button'
               data-owns-chrome='true'
-              aria-pressed={Boolean(values.unlimited_quota)}
-              className={cn(
-                'tokv2-chip',
-                values.unlimited_quota && 'tokv2-chip--evi',
-              )}
-              onClick={() => {
-                form.setValue('unlimited_quota', !values.unlimited_quota, {
-                  shouldDirty: true,
-                });
-                if (team && !values.unlimited_quota)
-                  form.setValue('usage_alert_percent', 0, {
-                    shouldDirty: true,
-                  });
-              }}
+              className={cn('tok-row', scopeShown && 'is-open')}
+              aria-expanded={scopeShown}
+              onClick={() => setScopeShown((shown) => !shown)}
             >
-              {t('page.console.token.create.unlimited', {
-                defaultValue: '不限',
-              })}
-            </button>
-          </div>
-        </div>
-        {team ? (
-          <span className='tok-create__hint'>
-            {t('projects.key.form.budgetHint')}
-          </span>
-        ) : null}
-        {isEdit && !team && quotaDisplay?.mode === 'finite' ? (
-          <div className='tokv2-meter'>
-            <span
-              className='tokv2-meter__fill'
-              style={{ width: `${quotaDisplay.usedPercent}%` }}
-            />
-          </div>
-        ) : null}
-
-        {/* The total says how much this Key may ever spend; this says how much
-            it may spend in a day. A runaway agent is stopped by the second one
-            long before it reaches the first. Creation does not ask: a Key with
-            no spend behind it has nothing to pace, and the create screen earns
-            its "one name is enough" by not asking. */}
-        {isEdit ? (
-          <div className='tok-create__cap'>
-            <label className='tok-create__cap-label' htmlFor='token-cap'>
-              {t('page.console.token.form.periodCap', {
-                defaultValue: '周期上限',
-              })}
-            </label>
-            <div className='tok-create__money tok-create__cap-money'>
-              <span aria-hidden='true'>$</span>
-              <Input
-                id='token-cap'
-                min='0'
-                step='any'
-                type='number'
-                disabled={!values.period_cap_period}
-                {...form.register('period_cap_usd')}
-              />
-            </div>
-            <div
-              className='tokv2-seg'
-              role='radiogroup'
-              aria-label={t('page.console.token.form.periodCap', {
-                defaultValue: '周期上限',
-              })}
-            >
-              {(
-                [
-                  [
-                    'day',
-                    t('page.console.token.form.perDay', {
-                      defaultValue: '每天',
-                    }),
-                  ],
-                  [
-                    'month',
-                    t('page.console.token.form.perMonth', {
-                      defaultValue: '每月',
-                    }),
-                  ],
-                  [
-                    '',
-                    t('page.console.token.create.unlimited', {
-                      defaultValue: '不限',
-                    }),
-                  ],
-                ] as const
-              ).map(([period, label]) => (
-                <button
-                  key={period || 'none'}
-                  type='button'
-                  role='radio'
-                  aria-checked={values.period_cap_period === period}
-                  data-owns-chrome='true'
-                  className={cn(
-                    'tokv2-seg__btn',
-                    values.period_cap_period === period && 'is-on',
-                  )}
-                  onClick={() =>
-                    form.setValue('period_cap_period', period, {
-                      shouldDirty: true,
-                    })
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {values.period_cap_period ? (
-              <span className='tok-create__hint tok-create__cap-spent'>
-                {values.period_cap_period === 'day'
-                  ? t('page.console.token.form.capSpentDay', {
-                      defaultValue: '今天已用 ${{spent}}',
-                      spent: capSpent.toFixed(2),
-                    })
-                  : t('page.console.token.form.capSpentMonth', {
-                      defaultValue: '本月已用 ${{spent}}',
-                      spent: capSpent.toFixed(2),
-                    })}
+              <span className='tok-row__text'>
+                <b>
+                  {t('page.console.token.column.modelScope', {
+                    defaultValue: '模型范围',
+                  })}
+                </b>
+                <span>{scopeSummary}</span>
               </span>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      <div className='tok-create__split-row'>
-        <div className='tok-create__field'>
-          <span className='tok-create__label' id='token-expiry-label'>
-            {t('page.console.token.create.expiry', { defaultValue: '到期' })}
-            {changedTag('expiry')}
-          </span>
-          <div
-            className='tokv2-seg tok-create__seg'
-            role='radiogroup'
-            aria-labelledby='token-expiry-label'
-          >
-            {(
+              <span className='tok-row__end'>
+                {t('page.console.token.scope.choose', { defaultValue: '选择' })}
+                <ChevronRight size={14} aria-hidden='true' />
+              </span>
+            </button>
+            {scopeShown ? scopeTable : null}
+            {moreRow(
+              t('page.console.token.more.effortAndMore', {
+                defaultValue: 'Reasoning effort 与高级设置',
+              }),
               [
-                ['never', t('legacy.i18n.never_expires.0070ca2601')],
-                [
-                  '30',
-                  t('page.console.token.create.days', {
-                    count: 30,
-                    defaultValue: '{{count}} 天',
-                  }),
-                ],
-                [
-                  '90',
-                  t('page.console.token.create.days', {
-                    count: 90,
-                    defaultValue: '{{count}} 天',
-                  }),
-                ],
-                [
-                  'custom',
-                  t('page.console.token.create.custom', {
-                    defaultValue: '自定义',
-                  }),
-                ],
-              ] as const
-            ).map(([choice, label]) => (
-              <button
-                key={choice}
-                type='button'
-                role='radio'
-                aria-checked={expiryChoice === choice}
-                data-owns-chrome='true'
-                className={cn(
-                  'tokv2-seg__btn',
-                  expiryChoice === choice && 'is-on',
-                )}
-                onClick={() => chooseExpiry(choice)}
-              >
-                {label}
-              </button>
-            ))}
+                t('page.console.token.more.effortShort', {
+                  defaultValue: '上限 {{cap}}',
+                  cap: effortValue || unlimitedText,
+                }),
+                alertPercent > 0
+                  ? t('page.console.token.more.alertShort', {
+                      defaultValue: '用量提醒 {{percent}}%',
+                      percent: alertPercent,
+                    })
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            )}
+            {moreBody(
+              <>
+                {totalField}
+                {effortField}
+              </>,
+            )}
           </div>
-        </div>
-
-        {expiryChoice === 'custom' ? (
-          <div className='tok-create__split-full'>
-            <Controller
-              control={form.control}
-              name='expired_time'
-              render={({ field }) => (
-                <DatePicker
-                  value={field.value instanceof Date ? field.value : undefined}
-                  onChange={(date?: Date) => {
-                    form.clearErrors('expired_time');
-                    form.setValue('expires_never', !date);
-                    field.onChange(date || null);
-                  }}
-                />
-              )}
-            />
-            <FieldMessage error>
-              {String(form.formState.errors.expired_time?.message || '')}
-            </FieldMessage>
+          {deleteButton}
+        </>
+      ) : editLayout ? (
+        <>
+          <div className='tok-form__pair'>
+            {nameField}
+            {expiryField}
           </div>
-        ) : null}
-      </div>
-
-      <div className='tok-create__field tok-create__effort'>
-        <div className='tok-create__head'>
-          <span className='tok-create__label' id='tok-effort-label'>
-            {t('page.console.token.create.effort', {
-              defaultValue: '思考深度上限',
-            })}
-          </span>
-          {team &&
-          effortRank(team.memberEffortCap) < EFFORT_LEVELS.length - 1 ? (
-            <span className='tok-create__hint'>
-              {t('page.console.token.create.effortMemberCap', {
-                defaultValue: '{{name}} 的上限 ≤ {{cap}}',
-                name: team.memberName ?? '',
-                cap: team.memberEffortCap,
-              })}
-            </span>
-          ) : null}
-        </div>
-        <EffortCapControl
-          className='tok-create__effort-control'
-          aria-label={t('page.console.token.create.effort', {
-            defaultValue: '思考深度上限',
-          })}
-          ceiling={team?.memberEffortCap}
-          onChange={(next) =>
-            form.setValue('reasoning_effort_cap', next, { shouldDirty: true })
-          }
-          size='md'
-          value={lowerEffortCap(
-            String(values.reasoning_effort_cap || ''),
-            team?.memberEffortCap,
-          )}
-        />
-      </div>
-
-      {tokenLaneVendors.length ? (
-        <div className='tok-create__field'>
-          <div className='tok-create__head'>
-            <span className='tok-create__label'>
-              {t('page.console.token.create.lane', { defaultValue: '线路' })}
-            </span>
-            <span className='tok-create__hint'>
-              {team
-                ? t('projects.key.form.laneHint')
-                : t('page.console.token.create.laneHint', {
-                    defaultValue: 'Agent 专线仅限编程客户端',
-                  })}
-            </span>
+          <div className='tok-form__pair'>
+            {totalField}
+            {capField}
           </div>
-          <div className='tok-create__lanes'>
-            {tokenLaneVendors.map((vendor) => {
-              const vendorId = String(vendor.id);
-              const lane = vendorGroups[vendorId] || 'direct';
-              const makerKey = FAMILY_TO_MAKER[vendor.laneFamily];
-              return (
-                <div className='tok-create__lane' key={vendorId}>
-                  <span className='tok-create__lane-name'>
-                    <ProviderLogo
-                      brand={makerBrand(makerKey)}
-                      decorative
-                      size={18}
-                    />
-                    <span>{vendor.laneLabel}</span>
-                  </span>
-                  <div
-                    className='tokv2-seg'
-                    role='radiogroup'
-                    aria-label={vendor.laneLabel}
-                  >
-                    {(['direct', 'cheap'] as const).map((value) => (
-                      <button
-                        key={value}
-                        type='button'
-                        role='radio'
-                        aria-checked={lane === value}
-                        data-owns-chrome='true'
-                        className={cn(
-                          'tokv2-seg__btn',
-                          lane === value && 'is-on',
-                        )}
-                        onClick={() => updateVendorGroup(vendorId, value)}
-                      >
-                        {value === 'direct'
-                          ? t('page.console.token.form.laneDirect', {
-                              defaultValue: '标准',
-                            })
-                          : t('page.console.token.form.laneAgent', {
-                              defaultValue: 'Agent 专线',
-                            })}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
+          {effortField}
+          {lanesField}
+          {scopeTable}
+          <div className='tok-group'>
+            {moreRow(moreTitle, moreSummary)}
+            {moreBody()}
           </div>
-        </div>
-      ) : null}
-
-      <div className='tok-disclosure'>
-        <div className='tok-disclosure__head'>
-          <button
-            className='tok-disclosure__trigger'
-            data-owns-chrome='true'
-            type='button'
-            onClick={() => toggleScopeOpen(!scopeOpen)}
-          >
-            <span className='tok-disclosure__title'>
-              {t('page.console.token.scope.title', {
-                defaultValue: '可用模型',
-              })}
-            </span>
-          </button>
-          <span className='tok-disclosure__end'>
-            <span className='tok-disclosure__caption tok-scope2__reach'>
-              {scopeOpen
-                ? t('page.console.token.scope.captionReach', {
-                    count: scopeReachCount,
-                    total: scopeTotal,
-                    defaultValue: '可用 {{count}} / {{total}}',
-                  })
-                : t('page.console.token.scope.captionAll', {
-                    defaultValue: '全部',
-                  })}
-            </span>
-            <Switch
-              aria-label={t('page.console.token.scope.title', {
-                defaultValue: '可用模型',
-              })}
-              checked={scopeOpen}
-              onCheckedChange={toggleScopeOpen}
-            />
-          </span>
-        </div>
-        <div className={cn('tok-collapse', scopeOpen && 'is-open')}>
-          <div className='tok-collapse__inner'>
-            <ModelScopeTable
-              agentMakers={agentMakers}
-              facts={tokens.vendorOptions.models}
-              invalid={Boolean(form.formState.errors.model_limits)}
-              limits={rawLimits}
-              mode={restrictedMode}
-              models={tokens.modelOptions}
-              t={t}
-              vendors={rawScopeVendors}
-              onChange={(next) => {
-                form.setValue('model_limits_enabled', next.mode !== 'all', {
-                  shouldDirty: true,
-                });
-                form.setValue('model_limits', next.limits, {
-                  shouldDirty: true,
-                });
-                form.setValue('model_scope_vendors', next.vendors, {
-                  shouldDirty: true,
-                });
-                if (form.formState.errors.model_limits) {
-                  void form.trigger('model_limits');
-                }
-              }}
-            />
+        </>
+      ) : (
+        <>
+          {nameField}
+          {team ? teamQuotaField : createQuotaField}
+          {expiryField}
+          {team ? effortField : null}
+          {lanesField}
+          <div className='tok-group'>
+            {scopeSwitchRow}
+            <div className={cn('tok-collapse', scopeOpen && 'is-open')}>
+              <div className='tok-collapse__inner'>{scopeTable}</div>
+            </div>
+            {moreRow(moreTitle, team ? null : moreSummary)}
+            {moreBody(team ? null : effortField)}
           </div>
-        </div>
-      </div>
-
-      <div className='tok-disclosure'>
-        <button
-          type='button'
-          data-owns-chrome='true'
-          className={cn(
-            'tok-create__more tok-disclosure__btn',
-            moreOpen && 'is-open',
-          )}
-          aria-expanded={moreOpen}
-          aria-controls='token-create-advanced'
-          onClick={() => setMoreOpen((current) => !current)}
-        >
-          <span className='tok-disclosure__title'>
-            {t('page.console.token.create.more', { defaultValue: '高级设置' })}
-          </span>
-          {!team && (
-            <span className='tok-disclosure__caption tok-create__more-hint'>
-              {t('page.console.token.create.moreHint', {
-                defaultValue: '限流 · 用量提醒 · IP · 备注',
-              })}
-            </span>
-          )}
-          <ChevronDown
-            size={15}
-            aria-hidden='true'
-            className={cn('tok-disclosure__chev', moreOpen && 'is-open')}
-          />
-        </button>
-        <div
-          className={cn('tok-collapse', moreOpen && 'is-open')}
-          id='token-create-advanced'
-        >
-          <div className='tok-collapse__inner'>{advanced}</div>
-        </div>
-      </div>
-
+        </>
+      )}
       <FieldMessage error>{form.formState.errors.root?.message}</FieldMessage>
     </form>
   );
 
-  const createdAt = formatUnixTime(editingToken?.created_time);
+  const lastUsedAt = Number(editingToken?.last_used_at) || 0;
+  const usedLine = editLayout
+    ? [
+        values.period_cap_period && capLimit > 0
+          ? `${capSpentText} / $${capLimit}`
+          : quotaDisplay
+            ? t('page.console.token.form.quotaUsedHint', {
+                defaultValue: '已用 {{used}}',
+                used: formatMoney(quotaDisplay.used),
+              })
+            : '',
+        lastUsedAt > 0
+          ? t('page.console.token.form.lastUsed', {
+              defaultValue: '最近使用 {{when}}',
+              when: dateTimeText(lastUsedAt),
+            })
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
 
-  // Edit is the create screen with the values filled in. What an editor cannot
-  // change — the Key itself and when it was made — sits under the title rather
-  // than taking a section of its own.
   return (
     <Modal
       busy={tokens.saveTokenMutation.isPending}
@@ -1669,40 +2053,45 @@ export function TokenFormDrawer({
         team && 'tok-create-modal--team',
       )}
       title={
-        isEdit
-          ? t('page.console.token.form.editTitle', {
-              defaultValue: '编辑密钥 · {{name}}',
-              name: String(editingToken?.name || ''),
-            })
-          : t('page.console.token.form.createTitle', {
-              defaultValue: '创建密钥',
-            })
-      }
-      description={
-        isEdit && editingToken ? (
-          <>
-            <TokenKeyCell
-              record={editingToken}
-              onCopy={async (record) => {
-                if (record.id === undefined) return false;
-                try {
-                  return await tokens.copyText(
-                    await tokens.revealKey(record.id),
-                  );
-                } catch {
-                  return false;
-                }
-              }}
-            />
-            {createdAt === '-' ? null : (
-              <span>
-                {t('page.console.token.form.createdAt', {
-                  defaultValue: '· {{date}} 创建',
-                  date: createdAt,
-                })}
+        editLayout ? (
+          <span className='tok-dlg-title'>
+            <span>
+              {t('page.console.token.form.editTitleShort', {
+                defaultValue: '编辑 API Key',
+              })}
+            </span>
+            {narrow ? null : (
+              <span className='tok-dlg-title__key'>
+                {editingToken ? shortKeyLabel(editingToken) : ''}
               </span>
             )}
-          </>
+            {narrow ? null : statusBadge}
+          </span>
+        ) : isEdit ? (
+          t('page.console.token.form.editTitle', {
+            defaultValue: '编辑密钥 · {{name}}',
+            name: String(editingToken?.name || ''),
+          })
+        ) : team ? (
+          t('page.console.token.form.createTitle', { defaultValue: '创建密钥' })
+        ) : (
+          t('page.console.token.form.createApiKey', {
+            defaultValue: '创建 API Key',
+          })
+        )
+      }
+      description={
+        editLayout && editingToken ? (
+          <span className='tok-dlg-sub'>
+            {narrow
+              ? [
+                  shortKeyLabel(editingToken),
+                  values.period_cap_period ? capSpentText : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : usedLine}
+          </span>
         ) : undefined
       }
       body={
@@ -1745,6 +2134,7 @@ export function TokenFormDrawer({
           </div>
         ) : (
           <div className='tok-modal-foot'>
+            {!narrow ? deleteButton : null}
             {!isEdit && team ? (
               <span className='tok-modal-foot__hint'>{team.countLabel}</span>
             ) : null}
@@ -1775,15 +2165,15 @@ export function TokenFormDrawer({
               type='submit'
             >
               {isEdit
-                ? t('page.console.token.form.save', {
-                    defaultValue: '保存修改',
+                ? t('page.console.token.form.saveChanges', {
+                    defaultValue: '保存更改',
                   })
                 : team
                   ? t('page.console.token.form.createTitle', {
                       defaultValue: '创建密钥',
                     })
-                  : t('page.console.token.create.submit', {
-                      defaultValue: '创建',
+                  : t('page.console.token.create.submitConnect', {
+                      defaultValue: '创建并接入',
                     })}
             </Button>
           </div>

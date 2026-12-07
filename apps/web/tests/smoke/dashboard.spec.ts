@@ -23,70 +23,31 @@ test('dashboard route renders with mocked account data', async ({ page }) => {
   await app.expectNoUnexpectedErrors();
 });
 
-test('first-run guide uses explicit placeholders and omits an unnecessary password step', async ({
-  page,
-}) => {
-  const app = await setupMockedApp(page, {
-    payloadFor: (url, request) => {
-      if (
-        new URL(url).pathname === '/api/user/self/onboarding' &&
-        request.method() === 'GET'
-      ) {
-        return {
-          success: true,
-          message: '',
-          data: {
-            active: true,
-            has_alert: false,
-            has_key: false,
-            has_request: false,
-            needs_password: false,
-            password_set: false,
-          },
-        };
-      }
-      return undefined;
-    },
-  });
-
-  await expectRouteReady(page, '/console');
-
-  const guide = page.locator('.onb-takeover');
-  await expect(guide).toBeVisible();
-  await expect(guide.locator('.onb-step')).toHaveCount(3);
-  await expect(guide.getByText('设置兜底密码', { exact: true })).toHaveCount(0);
-  await expect(guide.locator('.onb-code')).toContainText('YOUR_LAZU_API_KEY');
-  await expect(guide.locator('.onb-code')).toContainText('YOUR_MODEL_ID');
-  await expect(guide.locator('.onb-code')).toContainText('Content-Type');
-  await expect(guide.getByRole('button', { name: '复制模板' })).toBeVisible();
-  await expect(guide).toContainText('/api/models/catalog');
-  await expect(guide).toContainText('剩余额度低于阈值时通知你');
-  const takeoverAccessibility = await guide.getByRole('list').ariaSnapshot();
-  expect(takeoverAccessibility.match(/待完成/g) ?? []).toHaveLength(3);
-  await app.expectNoUnexpectedErrors();
+const onboardingState = (overrides = {}) => ({
+  success: true,
+  message: '',
+  data: {
+    active: true,
+    has_alert: false,
+    has_key: false,
+    has_request: false,
+    needs_password: false,
+    password_set: false,
+    ...overrides,
+  },
 });
 
-test('first-run guide adds the fallback-password step for social accounts', async ({
+test('first run shows the three steps and a quick start under waiting cards', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, {
+    user: { quota: 0 },
     payloadFor: (url, request) => {
       if (
         new URL(url).pathname === '/api/user/self/onboarding' &&
         request.method() === 'GET'
       ) {
-        return {
-          success: true,
-          message: '',
-          data: {
-            active: true,
-            has_alert: false,
-            has_key: false,
-            has_request: false,
-            needs_password: true,
-            password_set: false,
-          },
-        };
+        return onboardingState({ needs_password: true });
       }
       return undefined;
     },
@@ -94,11 +55,22 @@ test('first-run guide adds the fallback-password step for social accounts', asyn
 
   await expectRouteReady(page, '/console');
 
-  const guide = page.locator('.onb-takeover');
-  await expect(guide.locator('.onb-step')).toHaveCount(4);
+  const guide = page.locator('.onb-split');
+  await expect(guide).toBeVisible();
+  // Three steps on the board: balance, first Key, first call. A password
+  // step is not one of them, even for a social sign-up.
+  await expect(guide.locator('.onb-row')).toHaveCount(3);
+  await expect(guide.getByText('设置兜底密码', { exact: true })).toHaveCount(0);
+  await expect(guide.locator('.lz-code')).toContainText('$LAZU_API_KEY');
+  await expect(guide.locator('.lz-code')).toContainText('ANTHROPIC_BASE_URL');
+  await guide.getByRole('tab', { name: 'cURL' }).click();
+  await expect(guide.locator('.lz-code')).toContainText('/v1/messages');
   await expect(
-    guide.locator('.onb-step__label').filter({ hasText: /^设置兜底密码/ }),
-  ).toBeVisible();
+    guide.getByRole('link', { name: '+ 创建第一把 Key' }),
+  ).toHaveAttribute('href', '/console/token?create=1');
+  await expect(page.locator('.ovk')).toHaveCount(5);
+  await expect(page.locator('.ovk').first()).toContainText('等待首次调用');
+  await expect(page.locator('.ovw-charts')).toHaveCount(0);
   await app.expectNoUnexpectedErrors();
 });
 
@@ -138,7 +110,7 @@ test('first-run guide polls until an external request completes the step', async
   });
 
   await expectRouteReady(page, '/console');
-  await expect(page.locator('.onb-takeover')).toBeVisible();
+  await expect(page.locator('.onb-split')).toBeVisible();
 
   const readsBeforeCompletion = onboardingReads;
   allowCompletion = true;
@@ -149,7 +121,7 @@ test('first-run guide polls until an external request completes the step', async
     .poll(() => onboardingReads, { timeout: 7_000 })
     .toBeGreaterThan(readsBeforeCompletion);
   await expect(page.locator('.onb-strip')).toBeVisible();
-  await expect(page.locator('.onb-takeover')).toHaveCount(0);
+  await expect(page.locator('.onb-split')).toHaveCount(0);
   const stripAccessibility = await page.locator('.onb-strip').ariaSnapshot();
   expect(stripAccessibility.match(/已完成/g) ?? []).toHaveLength(2);
   expect(stripAccessibility.match(/待完成/g) ?? []).toHaveLength(1);
@@ -174,7 +146,7 @@ test('first-run guide restores itself and reports a localized dismissal failure'
             active: true,
             has_alert: false,
             has_key: false,
-            has_request: false,
+            has_request: true,
             needs_password: false,
             password_set: false,
           },
@@ -192,9 +164,9 @@ test('first-run guide restores itself and reports a localized dismissal failure'
   });
 
   await expectRouteReady(page, '/console');
-  const guide = page.locator('.onb-takeover');
+  const guide = page.locator('.onb-strip');
   await expect(guide).toBeVisible();
-  await guide.getByRole('button', { name: '跳过引导' }).click();
+  await guide.getByRole('button', { name: '收起' }).click();
 
   await expect.poll(() => dismissWrites).toBe(1);
   await expect(guide).toBeVisible();
@@ -221,7 +193,7 @@ test('a stale onboarding refresh cannot restore a successfully dismissed guide',
     active: true,
     has_alert: false,
     has_key: false,
-    has_request: false,
+    has_request: true,
     needs_password: false,
     password_set: false,
   };
@@ -251,12 +223,12 @@ test('a stale onboarding refresh cannot restore a successfully dismissed guide',
   });
 
   await expectRouteReady(page, '/console');
-  const guide = page.locator('.onb-takeover');
+  const guide = page.locator('.onb-strip');
   await expect(guide).toBeVisible();
   await returnToTab(page);
   await staleRefreshStarted;
 
-  await guide.getByRole('button', { name: '跳过引导' }).click();
+  await guide.getByRole('button', { name: '收起' }).click();
   await expect.poll(() => dismissWrites).toBe(1);
   await expect(guide).toHaveCount(0);
 
@@ -288,16 +260,23 @@ test('Gateway shell keeps the single Yunmu column and the four core entries', as
   await expect(
     page.locator('.sidebar-v2__item[href="/console/usage"]'),
   ).toHaveCount(1);
+  await expect(
+    page.locator('.sidebar-v2__item[href="/console/tasks"]'),
+  ).toHaveCount(1);
   await expect(page.locator('.ov-page')).toBeVisible();
-  // Healthy operation shows no status verdict at all — the line under the
-  // title carries the resolved range and freshness, and nothing else.
-  await expect(page.locator('.ov-head__meta')).toContainText('同步于');
+  // Healthy operation shows no status verdict at all: the head holds the
+  // title and the range, and nothing else.
+  await expect(page.locator('.ov-head__meta')).toHaveCount(0);
+  await expect(page.locator('.ovw-stop')).toHaveCount(0);
   await expect(page.locator('.lazu-inline-notice')).toHaveCount(0);
   await app.expectNoUnexpectedErrors();
 });
 
-test('Overview names failed requests in the needs line', async ({ page }) => {
+test('Overview marks a low success rate and an empty wallet', async ({
+  page,
+}) => {
   const app = await setupMockedApp(page, {
+    user: { quota: 0 },
     payloadFor: (url) => {
       if (new URL(url).pathname === '/api/data/overview') {
         const data = mockOverview();
@@ -314,12 +293,16 @@ test('Overview names failed requests in the needs line', async ({ page }) => {
   });
   await expectRouteReady(page, '/console');
 
-  // A success rate under 99% is something to act on: it goes on the one quiet
-  // needs line with the failing count and a way to reach the requests.
-  const needs = page.locator('.ov-needs');
-  await expect(needs).toContainText('12 次请求失败');
-  await expect(needs.locator('a[href^="/console/usage?type=5"]')).toBeVisible();
-  await expect(page.locator('.lazu-inline-notice')).toHaveCount(0);
+  const stop = page.locator('.ovw-stop');
+  await expect(stop).toContainText('余额已用完，API 请求会被拒绝。');
+  await expect(stop.getByRole('link', { name: '立即充值' })).toHaveAttribute(
+    'href',
+    '/console/wallet',
+  );
+  const success = page.locator('.ovk[data-kpi="success"]');
+  await expect(success).toHaveAttribute('data-alert', '');
+  await expect(success).toContainText('70.0%');
+  await expect(success).toContainText('含余额不足');
   await app.expectNoUnexpectedErrors();
 });
 test('Overview spend compares against the previous equal range', async ({
@@ -335,43 +318,23 @@ test('Overview spend compares against the previous equal range', async ({
   });
   await expectRouteReady(page, '/console');
 
-  const delta = page.locator('.ov-delta').first();
-  await expect(delta).toHaveAttribute('data-dir', 'up');
-  await expect(delta).toContainText('+100.0%');
-  await expect(page.getByText(/较昨天同时段/).first()).toBeVisible();
+  const spend = page.locator('.ovk[data-kpi="spend"]');
+  await expect(spend.locator('.ovk__delta')).toContainText('↑ 100.0%');
+  await expect(spend).toContainText('较上一周期');
+  await expect(page.locator('.ovc')).toHaveCount(4);
+  await expect(page.locator('.ovw-table tbody tr')).toHaveCount(1);
   await app.expectNoUnexpectedErrors();
 });
 test('Gateway compact range picker stays inside a narrow viewport', async ({
   page,
 }) => {
+  // Phones get the four presets only (P01); the calendar starts at 768.
   await page.setViewportSize({ width: 390, height: 844 });
-  const app = await setupMockedApp(page);
+  const phone = await setupMockedApp(page);
   await expectRouteReady(page, '/console');
-
-  await page.locator('.ov-seg .dashv3-tp-btn--compact').click();
-  const popover = page.locator('.ov-seg .dashv3-tp-popover');
-  await expect(popover).toBeVisible();
-  const bounds = await popover.boundingBox();
-  const visibleMonths = await popover
-    .locator('.dashv3-tp-cal-month')
-    .evaluateAll(
-      (months) =>
-        months.filter(
-          (month) => window.getComputedStyle(month).display !== 'none',
-        ).length,
-    );
-  expect(bounds).not.toBeNull();
-  expect(bounds.x).toBeGreaterThanOrEqual(0);
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
-  expect(bounds.y).toBeGreaterThanOrEqual(0);
-  expect(bounds.y + bounds.height).toBeLessThanOrEqual(844);
-  expect(visibleMonths).toBe(1);
-  const months = popover.locator('.dashv3-tp-cal-month');
-  await expect(months.nth(0)).toBeHidden();
-  await expect(months.nth(1)).toBeVisible();
-  await months.nth(1).locator('[data-today="true"]').click();
-  await expect(popover.locator('.dashv3-tp-foot')).toBeVisible();
-  await app.expectNoUnexpectedErrors();
+  await expect(page.locator('.ovw-phead__seg .ov-seg__btn')).toHaveCount(4);
+  await expect(page.locator('.ov-seg .dashv3-tp-btn--compact')).toHaveCount(0);
+  await phone.expectNoUnexpectedErrors();
 });
 
 test('Gateway compact range picker preserves its desktop width', async ({
@@ -501,7 +464,7 @@ test('mobile navigation sheet closes on Escape and restores focus', async ({
   await trigger.click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
-  const sheet = page.getByRole('dialog', { name: '导航' });
+  const sheet = page.getByRole('navigation', { name: '导航' });
   await expect(sheet).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -573,12 +536,12 @@ test('mobile Models stays inside console and sheet navigation focuses the destin
 
   const trigger = page.locator('.mobile-console-menu-trigger');
   await trigger.click();
-  await page.locator('.shell-sheet__tile[href="/console/models"]').click();
+  await page.locator('.shell-nav__row[href="/console/models"]').click();
   await expect(page).toHaveURL(/\/console\/models$/);
   await expect(page.locator('.mobile-console-topbar')).toBeVisible();
 
   await trigger.click();
-  await page.locator('.shell-sheet__tile[href="/console/wallet"]').click();
+  await page.locator('.shell-nav__row[href="/console/wallet"]').click();
   await expect(page).toHaveURL(/\/console\/wallet$/);
   await expect(page.locator('.app-shell-content')).toBeFocused();
   await expect(trigger).not.toBeFocused();

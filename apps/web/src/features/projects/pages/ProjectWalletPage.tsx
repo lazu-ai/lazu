@@ -8,7 +8,7 @@ import dayjs from 'dayjs';
 import { Download } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   AutoReloadCard,
   AutoReloadFailureNotice,
@@ -17,6 +17,7 @@ import {
 } from '../../../components/ui/auto-reload-card';
 import { Button } from '../../../components/ui/button';
 import ConsolePage from '../../../components/ui/console-page';
+import { Modal } from '../../../components/ui/modal';
 import { PaymentAdminTools } from '../../../components/ui/payment-admin-tools';
 import { Tabs, TabsList, TabsTrigger } from '../../../components/ui/tabs';
 import {
@@ -33,8 +34,19 @@ import {
   openReservedWindow,
   reserveExternalWindow,
 } from '../../../helpers/utils';
+import { useIsMobile } from '../../../hooks/common/useIsMobile';
 import { errorMessage, unwrap } from '../../../lib/api-error';
+import { useStatement, useWeekSpend } from '../../../pages/Wallet/walletData';
 import { buildDailyWalletLedger } from '../../../pages/Wallet/walletLedger';
+import {
+  WalletAutoSummary,
+  WalletBalance,
+  WalletExport,
+  WalletRecords,
+  WalletStop,
+  WalletTopup,
+  type WalletRow,
+} from '../../../pages/Wallet/WalletView';
 import { canManageBilling, canTopUp as roleCanTopUp } from '../access';
 import { validateTopUpAmount } from '../budget';
 import {
@@ -75,6 +87,7 @@ export default function ProjectWalletPage() {
   });
   const project = useProject();
   if (project.current?.isShared && !project.isManager) return <MyBudgetPage />;
+  if (!project.current?.isShared) return <OwnWallet />;
   return <OwnerWallet />;
 }
 
@@ -102,6 +115,77 @@ function WalletPaymentRecord() {
   );
 }
 
+/** Paying, withdrawing a pending order and the billing portal, as both
+ *  owner wallets use them. */
+function useWalletPayments(
+  minTopUp: number,
+  maxTopUp: number,
+  refetchTopups: () => Promise<unknown>,
+) {
+  const project = useProject();
+  const paymentOperation = useOperationId();
+  const [paying, setPaying] = useState(false);
+  const [portalBusy, setPortalBusy] = useState(false);
+  const pay = async (amount: number) => {
+    if (
+      !project.client ||
+      !project.current ||
+      validateTopUpAmount(amount, minTopUp, maxTopUp) !== 'ok'
+    )
+      return;
+    setPaying(true);
+    try {
+      const { pay_link, top_up_id, payment_status } =
+        await project.client.startTopup(
+          project.current.id,
+          amount,
+          'stripe',
+          paymentOperation.forInput(
+            JSON.stringify([project.current.id, amount, 'stripe']),
+          ),
+        );
+      paymentOperation.completed();
+      if (payment_status === 'paid') {
+        window.location.assign(
+          `/console/wallet?project_id=${encodeURIComponent(project.current.id)}&top_up_id=${encodeURIComponent(top_up_id)}`,
+        );
+        return;
+      }
+      window.location.assign(pay_link);
+    } catch (e) {
+      errorReceipt(e);
+    } finally {
+      setPaying(false);
+    }
+  };
+  /* Withdraws a pending order from the list; the row re-reads as canceled.
+     Stripe's checkout page is expired with it, so nothing can land later. */
+  const cancelTopup = async (topupId: string) => {
+    if (!project.client || !project.current) return;
+    try {
+      await project.client.cancelTopup(project.current.id, topupId);
+      await refetchTopups();
+    } catch (e) {
+      errorReceipt(e);
+    }
+  };
+  const openPortal = async () => {
+    if (!project.client || !project.current) return;
+    const pending = reserveExternalWindow();
+    setPortalBusy(true);
+    try {
+      const { url } = await project.client.getPortalUrl(project.current.id);
+      openReservedWindow(pending, url);
+    } catch (e) {
+      pending?.close();
+      errorReceipt(e);
+    } finally {
+      setPortalBusy(false);
+    }
+  };
+  return { cancelTopup, openPortal, pay, paying, portalBusy };
+}
+
 function OwnerWallet() {
   const { t } = useTranslation(['projects', 'translation'], {
     nsMode: 'fallback',
@@ -120,9 +204,6 @@ function OwnerWallet() {
   const [period, setPeriod] = useState<'current' | 'previous'>('current');
   const [tab, setTab] = useState<Tab>('topups');
   const shared = Boolean(project.current?.isShared);
-  const paymentOperation = useOperationId();
-  const [paying, setPaying] = useState(false);
-  const [portalBusy, setPortalBusy] = useState(false);
   const [searchParams] = useSearchParams();
   /* The Stripe return and both payment e-mails land here with the order id;
      the record card is pinned above the ledger until the reader closes it. */
@@ -214,63 +295,8 @@ function OwnerWallet() {
     (x) => x.created_at >= rangeFrom.unix() && x.created_at <= rangeTo.unix(),
   );
 
-  const pay = async (amount: number) => {
-    if (
-      !project.client ||
-      !project.current ||
-      validateTopUpAmount(amount, minTopUp, maxTopUp) !== 'ok'
-    )
-      return;
-    setPaying(true);
-    try {
-      const { pay_link, top_up_id, payment_status } =
-        await project.client.startTopup(
-          project.current.id,
-          amount,
-          'stripe',
-          paymentOperation.forInput(
-            JSON.stringify([project.current.id, amount, 'stripe']),
-          ),
-        );
-      paymentOperation.completed();
-      if (payment_status === 'paid') {
-        window.location.assign(
-          `/console/wallet?project_id=${encodeURIComponent(project.current.id)}&top_up_id=${encodeURIComponent(top_up_id)}`,
-        );
-        return;
-      }
-      window.location.assign(pay_link);
-    } catch (e) {
-      errorReceipt(e);
-    } finally {
-      setPaying(false);
-    }
-  };
-  /* Withdraws a pending order from the list; the row re-reads as canceled.
-     Stripe's checkout page is expired with it, so nothing can land later. */
-  const cancelTopup = async (topupId: string) => {
-    if (!project.client || !project.current) return;
-    try {
-      await project.client.cancelTopup(project.current.id, topupId);
-      await topups.refetch();
-    } catch (e) {
-      errorReceipt(e);
-    }
-  };
-  const openPortal = async () => {
-    if (!project.client || !project.current) return;
-    const pending = reserveExternalWindow();
-    setPortalBusy(true);
-    try {
-      const { url } = await project.client.getPortalUrl(project.current.id);
-      openReservedWindow(pending, url);
-    } catch (e) {
-      pending?.close();
-      errorReceipt(e);
-    } finally {
-      setPortalBusy(false);
-    }
-  };
+  const { cancelTopup, openPortal, pay, paying, portalBusy } =
+    useWalletPayments(minTopUp, maxTopUp, topups.refetch);
 
   const exportCsv = () => {
     const rows = topups.data?.items ?? [];
@@ -634,6 +660,288 @@ function OwnerWallet() {
           </Card>
         </div>
       </div>
+    </ConsolePage>
+  );
+}
+
+/* ------------------------------------------- the owner's unshared wallet */
+
+const NS_VIEW = 'page.console.wallet.view';
+
+/** A project order as a row of 付款记录. */
+const walletRowFromProject = (
+  row: ProjectTopup,
+  projectId: string,
+  highlightId: string,
+): WalletRow => {
+  const perUSD = getMicroUSDPerUSD();
+  const paid = row.payment_status === 'paid';
+  return {
+    creditUSD: paid ? row.credited_microusd / perUSD : null,
+    highlight: Boolean(highlightId) && row.id === highlightId,
+    id: row.id,
+    invoice: !paid
+      ? null
+      : row.invoice_status === 'ready' && row.invoice?.number
+        ? {
+            href: paymentDocumentPath(projectId, row.id, 'invoice_page'),
+            number: row.invoice.number,
+          }
+        : row.invoice_status === 'pending'
+          ? 'pending'
+          : 'none',
+    method: row.method,
+    paidUSD: (row.paid_amount_microusd || row.credited_microusd) / perUSD,
+    receiptHref: row.receipt_url
+      ? paymentDocumentPath(projectId, row.id, 'receipt')
+      : null,
+    status: row.payment_status,
+    when: row.created_at,
+  };
+};
+
+/** The wallet of the owner's own (unshared) project: the board's one page.
+ *  A shared project keeps the team wallet below. */
+function OwnWallet() {
+  const { t } = useTranslation(['projects', 'translation'], {
+    nsMode: 'fallback',
+  });
+  const project = useProject();
+  const statusState = useStatus();
+  const phone = useIsMobile();
+  const wallet = useProjectWallet();
+  const topups = useProjectTopups();
+  const detail = useProjectDetail();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const recordId = searchParams.get('top_up_id')?.trim() || '';
+  const projectId = project.current?.id ?? '';
+  const week = useWeekSpend(projectId || undefined);
+  const statement = useStatement(projectId || undefined);
+  const autoReload = useOwnerAutoReload(project.isOwner);
+  /* 设置 →, the overview's 开启自动充值 (#auto-reload) and the failure
+     notice's 换卡 all open the same dialog. */
+  const [autoOpen, setAutoOpen] = useState(
+    searchParams.get('auto_reload') === 'card' ||
+      location.hash === '#auto-reload',
+  );
+  const minTopUp =
+    Number(statusState?.status?.stripe_min_topup) || TOPUP_MIN_DEFAULT;
+  const maxTopUp =
+    Number(statusState?.status?.stripe_max_topup) || TOPUP_MAX_DEFAULT;
+  const w = wallet.data;
+  const projectSettings = detail.data?.settings;
+  const canTopUp =
+    w?.capabilities?.can_topup ??
+    (projectSettings
+      ? roleCanTopUp(project.role, projectSettings)
+      : project.isOwner);
+  const firstTopup = useTopUpOffer(canTopUp && project.isOwner);
+  const canPortal =
+    (w?.capabilities?.can_manage_billing ?? canManageBilling(project.role)) &&
+    project.isOwner;
+  const { cancelTopup, openPortal, pay, paying, portalBusy } =
+    useWalletPayments(minTopUp, maxTopUp, topups.refetch);
+  const [canceling, setCanceling] = useState<string | null>(null);
+
+  const balance =
+    w?.balance_microusd == null
+      ? null
+      : w.balance_microusd / getMicroUSDPerUSD();
+  const items = topups.data?.items ?? [];
+  const paidBefore = items.some((row) => row.payment_status === 'paid');
+  const spent = balance !== null && balance <= 0 && paidBefore;
+  const state = autoReload.state;
+  const autoState = !state
+    ? null
+    : state.enabled
+      ? state.pausedReason
+        ? 'paused'
+        : 'on'
+      : !paidBefore && !state.configured
+        ? 'unset'
+        : 'off';
+  const openAuto = () => setAutoOpen(true);
+  const autoLink = (
+    <button
+      className='wl-auto__link'
+      data-owns-chrome=''
+      data-underline={spent ? 'true' : undefined}
+      onClick={openAuto}
+      type='button'
+    >
+      {spent ? t(`${NS_VIEW}.auto.goSettings`) : t(`${NS_VIEW}.auto.settings`)}
+    </button>
+  );
+
+  const rows = items.map((row) => {
+    const line = walletRowFromProject(row, projectId, recordId);
+    if (row.payment_status !== 'pending' || !canTopUp) return line;
+    /* The order's own checkout page, not a new order: paying it later
+       credits this row. Past its deadline only the withdrawal is left. */
+    const open =
+      row.pay_link && (!row.pay_by || row.pay_by * 1000 > Date.now());
+    return {
+      ...line,
+      actions: (
+        <>
+          {open ? (
+            <a className='wl-doc' href={row.pay_link ?? ''} rel='noreferrer'>
+              {t('projects.wallet.continuePay')}
+            </a>
+          ) : null}
+          <button
+            className='wl-doc'
+            data-owns-chrome=''
+            disabled={canceling === row.id}
+            onClick={async () => {
+              setCanceling(row.id);
+              try {
+                await cancelTopup(row.id);
+              } finally {
+                setCanceling(null);
+              }
+            }}
+            type='button'
+          >
+            {t('projects.wallet.cancelOrder')}
+          </button>
+        </>
+      ),
+    };
+  });
+  const exporter = (
+    <WalletExport
+      months={statement.months}
+      onExport={(key) => void statement.exportMonth(key).catch(errorReceipt)}
+    />
+  );
+
+  return (
+    <ConsolePage
+      actions={
+        <>
+          <PaymentAdminTools />
+          {phone && rows.length ? exporter : null}
+        </>
+      }
+      appearance='review'
+      className='pj-page wl-page'
+      title={t('projects.wallet.title')}
+    >
+      <WalletPaymentRecord />
+      {project.isOwner ? (
+        <AutoReloadFailureNoticeSlot
+          autoReload={autoReload}
+          balanceUSD={balance}
+          onChangeCard={openAuto}
+          onTopUp={(amount) => void pay(amount)}
+        />
+      ) : null}
+      {spent ? (
+        <WalletStop
+          action={
+            project.isOwner && autoState === 'off' ? (
+              <button
+                className='wl-auto__link'
+                data-owns-chrome=''
+                data-underline='true'
+                onClick={openAuto}
+                type='button'
+              >
+                {t(`${NS_VIEW}.stopAuto`)}
+              </button>
+            ) : null
+          }
+        />
+      ) : null}
+      <WalletBalance
+        auto={
+          project.isOwner && autoState ? (
+            <WalletAutoSummary
+              action={autoState === 'unset' ? undefined : autoLink}
+              state={autoState}
+            />
+          ) : null
+        }
+        balanceUSD={balance}
+        pending={wallet.isPending}
+        spent={spent}
+        week={week}
+      />
+      {canTopUp ? (
+        <WalletTopup
+          balanceUSD={balance}
+          bonusLabel={firstTopup.bonusLabel}
+          bonusUSD={firstTopup.bonusUSD}
+          first={!topups.isPending && !paidBefore}
+          key={`${minTopUp}-${maxTopUp}`}
+          max={maxTopUp}
+          methodExtra={
+            canPortal ? (
+              <button
+                className='wl-auto__link'
+                data-owns-chrome=''
+                disabled={portalBusy}
+                onClick={() => void openPortal()}
+                type='button'
+              >
+                {t('projects.wallet.portalLink')}
+              </button>
+            ) : null
+          }
+          min={minTopUp}
+          note={firstTopup.note}
+          onPay={(amount) => void pay(amount)}
+          paying={paying}
+          week={week}
+        />
+      ) : (
+        <p className='pj-sub pj-topup-restricted'>
+          {t('projects.wallet.topUpRestricted')}
+        </p>
+      )}
+      {project.isOwner
+        ? webExtensions().map((extension) =>
+            extension.WalletAside ? (
+              <extension.WalletAside
+                className='wl-aside'
+                key={extension.name}
+              />
+            ) : null,
+          )
+        : null}
+      <WalletRecords
+        error={topups.isError ? errorMessage(topups.error) : undefined}
+        exporter={exporter}
+        loading={topups.isPending}
+        onRetry={() => void topups.refetch()}
+        phone={phone}
+        rows={rows}
+        total={items.length}
+      />
+      {project.isOwner ? (
+        <Modal
+          body={
+            <OwnerAutoReload
+              autoReload={autoReload}
+              onCancel={() => setAutoOpen(false)}
+              openEditor={autoOpen}
+            />
+          }
+          className='wl-auto-dialog'
+          onOpenChange={(open) => {
+            setAutoOpen(open);
+            if (!open && (location.hash || searchParams.get('auto_reload'))) {
+              const next = new URLSearchParams(searchParams);
+              next.delete('auto_reload');
+              setSearchParams(next, { replace: true });
+            }
+          }}
+          open={autoOpen}
+          title={t(`${NS_VIEW}.auto.title`)}
+        />
+      ) : null}
     </ConsolePage>
   );
 }
@@ -1020,9 +1328,11 @@ type OwnerAutoReloadHandle = ReturnType<typeof useOwnerAutoReload>;
 
 function OwnerAutoReload({
   autoReload,
+  onCancel,
   openEditor,
 }: {
   autoReload: OwnerAutoReloadHandle;
+  onCancel?: () => void;
   openEditor: boolean;
 }) {
   return (
@@ -1032,6 +1342,7 @@ function OwnerAutoReload({
       onSave={(settings) => void autoReload.save(settings)}
       onSaveCard={(settings) => void autoReload.saveCard(settings)}
       onTurnOff={() => void autoReload.turnOff()}
+      onCancel={onCancel}
       onTurnOn={(settings) => void autoReload.turnOn(settings)}
       openEditor={openEditor}
       pending={autoReload.pending}

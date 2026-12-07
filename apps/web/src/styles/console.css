@@ -80,13 +80,8 @@
   font-weight: 500;
 }
 
-/* Every head sits on a rule, so the top of one page looks like the top of the
-   next. On a page with peer views the rule belongs to the tab row; on a page
-   without them the head draws it itself. */
-.console-page-shell:not([data-has-tabs]) > .console-page-topbar {
-  border-bottom: 1px solid var(--lazu-border);
-  padding-bottom: 16px;
-}
+/* F1: a head is the title and its one action, with no rule under it; on a
+   page with peer views the tab row carries the only rule. */
 
 /* The tab row carries the head's rule. The active view has a 2px ink
    underline and a heavier label (6A). */

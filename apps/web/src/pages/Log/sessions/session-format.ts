@@ -231,9 +231,13 @@ export const sessionLanes = (
     .map((lane) => ({ count: counts[lane], lane }));
 };
 
-/** "11-01 20:30": where a session starts, in the list's 开始 column. */
-export const startText = (unix: number) => {
+/** "09:12" today, "昨天 23:05", then "11-01 20:30": where a session
+ *  starts, in the list's 开始 column. */
+export const startText = (unix: number, t: TFunction) => {
   const date = new Date(unix * 1000);
+  const diff = Math.round((dayStart(new Date()) - dayStart(date)) / 86_400_000);
+  if (diff === 0) return clockText(unix);
+  if (diff === 1) return `${dayText(unix, t)} ${clockText(unix)}`;
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clockText(unix)}`;
 };
 

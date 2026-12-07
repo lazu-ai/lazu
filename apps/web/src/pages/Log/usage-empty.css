@@ -1,0 +1,116 @@
+/* The first-run card fills the view's width; the code card and the agent
+   picker sit centred in it. */
+.lazu-empty.usage-onb .lazu-empty__slot {
+  gap: 14px;
+  padding: 52px 24px 56px;
+  width: 100%;
+}
+
+.lazu-empty.usage-onb .lazu-state-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lazu-empty.usage-onb .lazu-state-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.usage-onb__code {
+  text-align: left;
+  width: min(480px, 100%);
+}
+
+.usage-onb__file {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-weight: 400;
+}
+
+.usage-onb__agents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.usage-onb__agent {
+  align-items: center;
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-control);
+  color: var(--lazu-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12.5px;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px 0 8px;
+}
+
+.usage-onb__agent[aria-pressed='true'] {
+  border-color: var(--lazu-ink);
+  font-weight: 600;
+}
+
+.usage-onb__agent .lz-agent-badge {
+  border-radius: 4px;
+  font-size: 8px;
+  height: 16px;
+  min-width: 16px;
+  padding: 0 2px;
+}
+
+.lazu-empty.usage-onb {
+  padding: 0;
+}
+
+/* On API 调用 the first-run card stands alone, without the table's frame. */
+.lazu-data-surface:has(
+  > .lazu-data-surface__body > .usage-onb:not(.usage-onb--plain)
+) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.lazu-data-surface:has(
+    > .lazu-data-surface__body > .usage-onb:not(.usage-onb--plain)
+  )
+  > :not(.lazu-data-surface__body) {
+  display: none;
+}
+
+.lazu-data-surface__body:has(> .usage-onb:not(.usage-onb--plain)) {
+  padding: 0;
+}
+
+/* The filtered empty sits inside the table card, plain. */
+.lazu-empty.usage-onb--plain {
+  padding: 40px 24px;
+}
+
+.lazu-empty.usage-onb--plain .lazu-empty__plain {
+  background: none;
+  border: 0;
+  gap: 8px;
+  width: 100%;
+}
+
+.lazu-empty.usage-onb--plain .lazu-state-title {
+  font-size: 15px;
+}
+
+.lazu-empty.usage-onb--plain .lazu-state-description {
+  font-size: 13px;
+  max-width: 64ch;
+}
+
+.lazu-empty.usage-onb--plain .lazu-state-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 8px;
+}

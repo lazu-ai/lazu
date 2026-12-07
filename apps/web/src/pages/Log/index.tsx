@@ -1,4 +1,4 @@
-import { Activity, ChevronDown, Download, X } from 'lucide-react';
+import { Copy, RefreshCw, Settings, X } from 'lucide-react';
 import React, {
   useCallback,
   useContext,
@@ -10,15 +10,16 @@ import React, {
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
+import { LogHistogram } from './log-histogram';
 import {
   BudgetGuardPanel,
   UsageUserRanking,
   type LogViewMode,
 } from './log-insights';
 import {
-  FailureNote,
   LogDetailPanel,
   NUMERIC_LOG_COLUMNS,
+  PhoneLogCard,
   UsageLogFilters as UsageLogFiltersPanel,
   downloadUsageLogs,
   readBlobDownloadError,
@@ -30,16 +31,11 @@ import {
 } from './log-support';
 import { SK } from './sessions/session-format';
 import SessionsView from './sessions/SessionsView';
-import { SpendCard } from './SpendCard';
+import { FilteredEmpty, LogsOnboarding } from './usage-empty';
+import useOnboarding from '../../components/onboarding/useOnboarding';
 import { Button } from '../../components/ui/button';
-import { DataTableShell } from '../../components/ui/data-table-shell';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../../components/ui/dropdown-menu';
-import { EmptyState } from '../../components/ui/empty-state';
+import { DropdownMenuItem } from '../../components/ui/dropdown-menu';
+import { ErrorState } from '../../components/ui/error-state';
 import { Modal } from '../../components/ui/modal';
 import { Pagination } from '../../components/ui/pagination';
 import { PendingValue } from '../../components/ui/pending';
@@ -58,7 +54,11 @@ import { rejectionLabelKey } from '../../features/projects/rejections';
 import { formatMoney } from '../../helpers/money';
 import { asMicroUSD } from '../../helpers/money';
 import { showError } from '../../helpers/utils';
-import { useUsageRange } from '../../hooks/usage-logs/usageRange';
+import { useIsMobile } from '../../hooks/common/useIsMobile';
+import {
+  type UsageRangePreset,
+  useUsageRange,
+} from '../../hooks/usage-logs/usageRange';
 import {
   LOG_COLUMN_KEYS,
   useSpendBudgetsQuery,
@@ -71,7 +71,6 @@ import './log-table.css';
 import type { ConsoleColumnMeta } from '../../components/ui/table-tools';
 import type { UsageProjectScope } from '../../hooks/usage-logs/usageProjectScope';
 import type { UsageUserAggregateRow } from '../../hooks/usage-logs/useUsageLogsQuery';
-import type { ColumnDef } from '@tanstack/react-table';
 
 /* How a log row is identified for selection. requestIdentity is the public
    request id and can be empty; the table already keys rows by `key`, so that is
@@ -162,7 +161,7 @@ function ProjectScopeChips({
 const Token = () => {
   const logs = useUsageLogsQuery();
   const { t } = logs;
-  const { range } = useUsageRange();
+  const { range, setPreset } = useUsageRange();
   /* The stat answers spend for the whole range; the rows below a
      失败 or other non-consume filter cost nothing. */
   const listSpend = ['', '0', '2'].includes(logs.filters.logType || '')
@@ -206,6 +205,8 @@ const Token = () => {
     },
     [searchParams, setSearchParams],
   );
+  const narrow = useIsMobile();
+  const { state: onboarding } = useOnboarding();
   const [viewMode, setViewMode] = useState<LogViewMode>('requests');
   const [selectedRequest, setSelectedRequest] = useState<LogRecord | null>(
     null,
@@ -219,10 +220,13 @@ const Token = () => {
         rowIdentity(selectedRequest) === rowIdentity(record);
       setSelectedRequest(alreadyOpen ? null : record);
       setRequestRevealVersion((current) => current + 1);
+      /* Closing drops the request from the address too, or the deep-link
+         effect below would open it again. */
       const id = requestIdentity(record);
-      if (id) {
-        const next = new URLSearchParams(searchParams);
-        next.set('request', id);
+      const next = new URLSearchParams(searchParams);
+      if (alreadyOpen) next.delete('request');
+      else if (id) next.set('request', id);
+      if (next.toString() !== searchParams.toString()) {
         setSearchParams(next, { replace: true });
       }
     },
@@ -363,6 +367,7 @@ const Token = () => {
       {
         id: LOG_COLUMN_KEYS.SESSION,
         label: t(`${SK}.list.col.sessionColumn`, { defaultValue: '会话' }),
+        defaultHidden: true,
       },
       // Attribution is the first thing an operator reads on a platform-wide
       // table, so the user column sits next to the timestamp and ships on.
@@ -372,7 +377,11 @@ const Token = () => {
           label: t('page.console.log.column.user'),
         },
       ]),
-      { id: LOG_COLUMN_KEYS.TYPE, label: t('page.console.log.column.status') },
+      {
+        id: LOG_COLUMN_KEYS.TYPE,
+        label: t('page.console.log.column.status'),
+        defaultHidden: true,
+      },
       // Inside a shared project a rejected row has to say WHY it was rejected;
       // the platform-wide table keeps its original columns.
       ...(logs.project?.project_id
@@ -390,10 +399,23 @@ const Token = () => {
         label: t('page.console.log.column.modelLane'),
       },
       { id: LOG_COLUMN_KEYS.TOKEN, label: t('page.console.log.column.key') },
-      { id: LOG_COLUMN_KEYS.PROMPT, label: t('page.console.log.column.io') },
+      { id: LOG_COLUMN_KEYS.COST, label: t('page.console.log.column.cost') },
+      {
+        id: LOG_COLUMN_KEYS.PROMPT,
+        label: t('page.console.log.column.input', { defaultValue: '输入' }),
+      },
+      {
+        id: LOG_COLUMN_KEYS.COMPLETION,
+        label: t('page.console.log.column.output', { defaultValue: '输出' }),
+      },
+      {
+        id: LOG_COLUMN_KEYS.SPEED,
+        label: t('page.console.log.column.speed', { defaultValue: '速度' }),
+      },
       {
         id: LOG_COLUMN_KEYS.USE_TIME,
         label: t('page.console.log.column.latencyFirst'),
+        defaultHidden: true,
       },
       ...adminOnly([
         {
@@ -405,7 +427,6 @@ const Token = () => {
           label: t('page.console.log.column.retry'),
         },
       ]),
-      { id: LOG_COLUMN_KEYS.COST, label: t('page.console.log.column.cost') },
       {
         id: LOG_COLUMN_KEYS.IP,
         label: t('page.console.log.column.ip'),
@@ -415,8 +436,8 @@ const Token = () => {
   }, [logs.isAdminUser, logs.project?.project_id, t]);
   const columnVisibility = useColumnVisibility(
     logs.isAdminUser
-      ? 'page-console-log-columns-admin-v7'
-      : 'page-console-log-columns-user-v7',
+      ? 'page-console-log-columns-admin-v8'
+      : 'page-console-log-columns-user-v8',
     columnMeta,
   );
   const cellContext = useMemo<LogCellContext>(
@@ -432,35 +453,78 @@ const Token = () => {
     }),
     [logs, selectRequest, selectedRequestId, t],
   );
-  const mobileRequestColumns = useMemo<ColumnDef<LogRecord, unknown>[]>(
-    () => [
-      ...columnMeta.map(
-        (column): ColumnDef<LogRecord, unknown> => ({
-          id: column.id,
-          header: String(column.label || column.id),
-          cell: ({ row }) =>
-            renderLogCell(column.id, row.original, cellContext),
-        }),
-      ),
-      {
-        id: 'receipt',
-        header: t('page.console.log.detail.open', { defaultValue: '详情' }),
-        cell: ({ row }: { row: { original: LogRecord } }) => (
-          <Button
-            size='xs'
-            variant='ghost'
-            onClick={(event) => {
-              event.stopPropagation();
-              selectRequest(row.original);
-            }}
-          >
-            {t('page.console.log.detail.open', { defaultValue: '详情' })}
-          </Button>
-        ),
-      },
-    ],
-    [cellContext, columnMeta, selectRequest, t],
+  /* A new account sees how to make its first call; a range or filter with
+     nothing in it says so and offers the way back. */
+  const firstRun =
+    !logs.isLoading &&
+    !logs.listError &&
+    logs.usageLogs.length === 0 &&
+    !logs.filtersActive &&
+    onboarding?.has_request === false;
+  const widerPreset =
+    /* Phones offer three presets, so 90 天 is not one to switch to. */
+    (
+      { '24h': '7d', '7d': '30d', '30d': narrow ? undefined : '90d' } as Record<
+        string,
+        UsageRangePreset | undefined
+      >
+    )[range.preset];
+  const listError = logs.listError ? (
+    <ErrorState
+      action={
+        <Button onClick={logs.retryList} size='sm' variant='secondary'>
+          {t('common.retry', { defaultValue: '重试' })}
+        </Button>
+      }
+      error={logs.listError}
+    />
+  ) : null;
+  const filteredEmpty = (
+    <FilteredEmpty
+      actions={
+        logs.filtersActive || widerPreset ? (
+          <>
+            {logs.filtersActive ? (
+              <Button
+                onClick={logs.resetFilters}
+                size='sm'
+                type='button'
+                variant='secondary'
+              >
+                {t('page.console.usage.empty.clearFilters', {
+                  defaultValue: '清空全部筛选',
+                })}
+              </Button>
+            ) : null}
+            {widerPreset ? (
+              <Button
+                onClick={() => setPreset(widerPreset)}
+                size='sm'
+                type='button'
+                variant='ghost'
+              >
+                {t('page.console.usage.empty.widen', {
+                  defaultValue: '切到过去 {{range}}',
+                  range: t(`${SK}.range.${widerPreset}`),
+                })}
+              </Button>
+            ) : null}
+          </>
+        ) : null
+      }
+      title={
+        range.preset === 'custom'
+          ? t('page.console.usage.empty.noneCustom', {
+              defaultValue: '这段时间没有符合条件的调用',
+            })
+          : t('page.console.usage.empty.noneInRange', {
+              defaultValue: '过去 {{range}}没有符合条件的调用',
+              range: t(`${SK}.range.${range.preset}`),
+            })
+      }
+    />
   );
+  const listEmpty = listError ?? filteredEmpty;
 
   const exportLogs = async (format: 'csv' | 'xlsx') => {
     try {
@@ -479,6 +543,7 @@ const Token = () => {
     platformScope && customerScope ? (
       <span className='logv2-seg'>
         <button
+          data-owns-chrome
           type='button'
           aria-pressed={logs.isAdminUser}
           className='logv2-seg__button'
@@ -490,6 +555,7 @@ const Token = () => {
           })}
         </button>
         <button
+          data-owns-chrome
           type='button'
           aria-pressed={!logs.isAdminUser}
           className='logv2-seg__button'
@@ -521,42 +587,49 @@ const Token = () => {
       </span>
     ) : null;
 
-  /* 列 and 导出 belong to the page head, beside the title. */
-  const headTools =
-    !showingBudgets && headSlot
-      ? createPortal(
-          <>
-            {!showingUsers ? (
-              <ColumnVisibilityMenu
-                t={t}
-                columns={columnMeta}
-                value={columnVisibility.value}
-                onChange={columnVisibility.setColumnVisible}
-              />
-            ) : null}
-            <DropdownMenu>
-              <DropdownMenuTrigger>
-                <Button size='sm' variant='secondary'>
-                  <Download size={15} />
-                  {t('page.console.log.action.export', {
-                    defaultValue: '匯出',
-                  })}
-                  <ChevronDown aria-hidden='true' size={13} />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align='end'>
-                <DropdownMenuItem onSelect={() => exportLogs('csv')}>
-                  {t('page.console.log.action.exportCsv')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => exportLogs('xlsx')}>
-                  {t('page.console.log.action.exportXlsx')}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>,
-          headSlot,
-        )
-      : null;
+  /* The head carries 刷新 beside 筛选 and the range; 列 and 导出 sit in the
+     table's own gear menu. */
+  const refreshCurrent = showingBudgets
+    ? budgetQuery.refresh
+    : showingUsers
+      ? () => void userAggregateQuery.refetch()
+      : logs.refresh;
+  const headTools = headSlot
+    ? createPortal(
+        <Button
+          aria-label={t('page.console.log.action.refresh', {
+            defaultValue: '刷新',
+          })}
+          className='usage-head-refresh'
+          size='sm'
+          variant='ghost'
+          onClick={() => refreshCurrent()}
+        >
+          <RefreshCw aria-hidden='true' size={15} />
+        </Button>,
+        headSlot,
+      )
+    : null;
+  const gearMenu = (
+    <ColumnVisibilityMenu
+      extra={
+        <>
+          <DropdownMenuItem onSelect={() => exportLogs('csv')}>
+            {t('page.console.log.action.exportCsv')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => exportLogs('xlsx')}>
+            {t('page.console.log.action.exportXlsx')}
+          </DropdownMenuItem>
+        </>
+      }
+      icon={<Settings aria-hidden='true' size={15} />}
+      iconOnly
+      t={t}
+      columns={columnMeta}
+      value={columnVisibility.value}
+      onChange={columnVisibility.setColumnVisible}
+    />
+  );
 
   if (showingSessions) {
     return <SessionsView admin={logs.isAdminUser} t={t} />;
@@ -609,14 +682,7 @@ const Token = () => {
                 variant='danger'
               />
             </div>
-          ) : (
-            <SpendCard
-              loading={logs.statLoading}
-              preset={range.preset}
-              range={range}
-              stat={logs.stat}
-            />
-          )
+          ) : null
         }
         filters={
           showingBudgets ? null : (
@@ -635,6 +701,7 @@ const Token = () => {
                 userName={scopeUserName}
               />
               <UsageLogFiltersPanel
+                headSlot={headSlot}
                 logs={logs}
                 scope={scopeSwitch}
                 scopeChip={scopeChip}
@@ -642,6 +709,7 @@ const Token = () => {
                   logs.isAdminUser && viewMode === 'requests' ? (
                     <span className='logv2-seg'>
                       <button
+                        data-owns-chrome
                         type='button'
                         aria-pressed={!showingUsers}
                         className='logv2-seg__button'
@@ -653,6 +721,7 @@ const Token = () => {
                         })}
                       </button>
                       <button
+                        data-owns-chrome
                         type='button'
                         aria-pressed={showingUsers}
                         className='logv2-seg__button'
@@ -682,6 +751,8 @@ const Token = () => {
             t={t}
             totalMicrousd={userRowsTotalMicrousd}
           />
+        ) : firstRun ? (
+          <LogsOnboarding />
         ) : (
           <div className='usage-investigation'>
             <div className='usage-investigation__master'>
@@ -707,6 +778,12 @@ const Token = () => {
                 </div>
               ) : null}
               <div className='logv2-card logv2-desktop-master'>
+                <LogHistogram
+                  loading={logs.statLoading}
+                  preset={range.preset}
+                  range={range}
+                  stat={logs.stat}
+                />
                 {/* While the page is in flight the table holds a page's
                     worth of height, so the pager under it holds still. Once
                     the answer is here the table is as tall as the answer:
@@ -736,6 +813,7 @@ const Token = () => {
                             {column.label}
                           </th>
                         ))}
+                        <th className='logv2-gear'>{gearMenu}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -762,20 +840,15 @@ const Token = () => {
                                 <PendingValue chars={6} />
                               </td>
                             ))}
+                            <td />
                           </tr>
                         ))
                       ) : logs.usageLogs.length === 0 ? (
-                        <tr>
-                          <td colSpan={columnVisibility.visibleColumns.length}>
-                            <EmptyState
-                              icon={<Activity size={24} />}
-                              title={t(
-                                'legacy.i18n.no_results_found.3f5746269e',
-                              )}
-                              description={t(
-                                'page.console.log.emptyDescription',
-                              )}
-                            />
+                        <tr data-empty>
+                          <td
+                            colSpan={columnVisibility.visibleColumns.length + 1}
+                          >
+                            {listEmpty}
                           </td>
                         </tr>
                       ) : (
@@ -788,11 +861,6 @@ const Token = () => {
                             <tr
                               key={record.key}
                               className='logv2-row'
-                              data-failed={
-                                Number(record.type) === 5 && !isOpen
-                                  ? 'true'
-                                  : undefined
-                              }
                               data-selected={isOpen ? 'true' : undefined}
                               onClick={() => selectRequest(record)}
                             >
@@ -812,27 +880,8 @@ const Token = () => {
                                   )}
                                 </td>
                               ))}
+                              <td />
                             </tr>,
-                            Number(record.type) === 5 && !isOpen ? (
-                              <tr
-                                className='logv2-failrow'
-                                key={`${record.key}-fail`}
-                                onClick={() => selectRequest(record)}
-                              >
-                                <td aria-hidden='true' />
-                                <td
-                                  colSpan={
-                                    columnVisibility.visibleColumns.length - 1
-                                  }
-                                >
-                                  <FailureNote
-                                    onOpen={() => selectRequest(record)}
-                                    record={record}
-                                    t={t}
-                                  />
-                                </td>
-                              </tr>
-                            ) : null,
                             isOpen ? (
                               <tr
                                 className='logv2-detail-row'
@@ -840,7 +889,7 @@ const Token = () => {
                               >
                                 <td
                                   colSpan={
-                                    columnVisibility.visibleColumns.length
+                                    columnVisibility.visibleColumns.length + 1
                                   }
                                 >
                                   {/* Focus moves here on open so the detail is
@@ -879,67 +928,125 @@ const Token = () => {
                     </tbody>
                   </table>
                 </div>
-                <div className='logv2-foot'>
-                  <span>
-                    {logs.isLoading ? (
-                      <PendingValue chars={18} />
-                    ) : (
-                      t(
-                        logs.totalAtLeast
-                          ? 'page.console.log.footer.summaryAtLeast'
-                          : 'page.console.log.footer.summary',
-                        {
-                          cost: formatMoney(asMicroUSD(listSpend), 6),
-                          defaultValue: '共 {{total}} 条 · 消费 {{cost}}',
-                          total: compactNumber(logs.total),
-                        },
-                      )
-                    )}
-                  </span>
-                  <Pagination
-                    currentPage={logs.page}
-                    pageSize={logs.pageSize}
-                    total={logs.total}
-                    totalAtLeast={logs.totalAtLeast}
-                    hasNextPage={logs.usageLogs.length >= logs.pageSize}
-                    showTotal={false}
-                    showSizeChanger
-                    pageSizeOpts={DEFAULT_PAGE_SIZE_OPTIONS}
-                    onPageChange={logs.setPage}
-                    onPageSizeChange={logs.setPageSize}
-                  />
-                </div>
+                {logs.total > logs.pageSize || logs.page > 1 ? (
+                  <div className='logv2-foot'>
+                    <span>
+                      {logs.isLoading ? (
+                        <PendingValue chars={18} />
+                      ) : (
+                        t(
+                          logs.totalAtLeast
+                            ? 'page.console.log.footer.summaryAtLeast'
+                            : 'page.console.log.footer.summary',
+                          {
+                            cost: formatMoney(asMicroUSD(listSpend), 6),
+                            defaultValue: '共 {{total}} 条 · 消费 {{cost}}',
+                            total: compactNumber(logs.total),
+                          },
+                        )
+                      )}
+                    </span>
+                    <Pagination
+                      currentPage={logs.page}
+                      pageSize={logs.pageSize}
+                      total={logs.total}
+                      totalAtLeast={logs.totalAtLeast}
+                      hasNextPage={logs.usageLogs.length >= logs.pageSize}
+                      showTotal={false}
+                      showSizeChanger
+                      pageSizeOpts={DEFAULT_PAGE_SIZE_OPTIONS}
+                      onPageChange={logs.setPage}
+                      onPageSizeChange={logs.setPageSize}
+                    />
+                  </div>
+                ) : null}
               </div>
               <div className='logv2-mobile-master'>
                 {/* The card list gets the same disclosure as the table: the
                     detail belongs to one row and opens under it, on either
                     layout. */}
-                <DataTableShell
-                  columns={mobileRequestColumns}
-                  data={logs.usageLogs}
-                  empty={
-                    <EmptyState
-                      icon={<Activity size={24} />}
-                      title={t('legacy.i18n.no_results_found.3f5746269e')}
-                      description={t('page.console.log.emptyDescription')}
-                    />
-                  }
-                  loading={logs.isLoading}
-                  mobileColumns={mobileRequestColumns}
-                  onRowClick={selectRequest}
-                  renderExpanded={(record: LogRecord) => (
-                    <div className='logv2-receipt'>
-                      <LogDetailPanel
+                <div className='logv2-card'>
+                  <LogHistogram
+                    loading={logs.statLoading}
+                    preset={range.preset}
+                    range={range}
+                    stat={logs.stat}
+                  />
+                </div>
+                {logs.isLoading ? (
+                  <div aria-hidden='true' className='logv2-pcards'>
+                    {Array.from({ length: 4 }, (_, index) => (
+                      <span className='logv2-pcard' key={index}>
+                        <PendingValue chars={24} />
+                        <PendingValue chars={18} />
+                        <PendingValue chars={14} />
+                      </span>
+                    ))}
+                  </div>
+                ) : logs.usageLogs.length === 0 ? (
+                  listEmpty
+                ) : (
+                  <div className='logv2-pcards'>
+                    {logs.usageLogs.map((record: LogRecord) => (
+                      <PhoneLogCard
+                        ctx={cellContext}
+                        key={String(record.key)}
                         record={record}
-                        t={t}
-                        copyText={logs.copyText}
-                        isAdminUser={logs.isAdminUser}
                       />
-                    </div>
-                  )}
-                  rowKey='key'
-                  selectedRowKey={selectedRequest?.key ?? null}
-                />
+                    ))}
+                  </div>
+                )}
+                {narrow && selectedRequest ? (
+                  <Modal
+                    body={
+                      <div className='logv2-receipt logv2-psheet'>
+                        <LogDetailPanel
+                          record={selectedRequest}
+                          t={t}
+                          copyText={logs.copyText}
+                          isAdminUser={logs.isAdminUser}
+                        />
+                      </div>
+                    }
+                    closeLabel={t('common.close')}
+                    description={[
+                      selectedRequest.timestamp2string,
+                      selectedRequest.token_name,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    footer={
+                      selectedRequestId ? (
+                        <div className='logv2-psheet__foot'>
+                          <span>
+                            <span>Request ID</span>
+                            <b>{selectedRequestId}</b>
+                          </span>
+                          <Button
+                            onClick={() => logs.copyText(selectedRequestId)}
+                            type='button'
+                            variant='primary'
+                          >
+                            <Copy aria-hidden='true' size={15} />
+                            {t('page.console.log.phone.copyId', {
+                              defaultValue: '复制 Request ID',
+                            })}
+                          </Button>
+                        </div>
+                      ) : null
+                    }
+                    onOpenChange={(open) => {
+                      if (!open) selectRequest(selectedRequest);
+                    }}
+                    open
+                    sheet='full'
+                    title={renderLogCell(
+                      LOG_COLUMN_KEYS.MODEL,
+                      selectedRequest,
+                      cellContext,
+                    )}
+                  />
+                ) : null}
                 <div className='logv2-foot logv2-mobile-foot'>
                   <span>
                     {logs.isLoading ? (

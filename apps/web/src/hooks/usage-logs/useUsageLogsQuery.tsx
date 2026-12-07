@@ -325,6 +325,7 @@ export const LOG_COLUMN_KEYS = {
   REASON: 'reason',
   RETRY: 'retry',
   SESSION: 'session',
+  SPEED: 'speed',
   TIME: 'time',
   TOKEN: 'token',
   TYPE: 'type',
@@ -815,6 +816,9 @@ export function useUsageLogsQuery() {
     isAdminUser: admin,
     isFetching: logsQuery.isFetching || statQuery.isFetching,
     isLoading: logsQuery.isLoading,
+    /* The list failed and there is nothing earlier to keep showing. */
+    listError: logsQuery.isError && !logsQuery.data ? logsQuery.error : null,
+    retryList: () => void logsQuery.refetch(),
     page: pageData.page || page,
     pageSize: pageData.pageSize || pageSize,
     project,
@@ -823,6 +827,13 @@ export function useUsageLogsQuery() {
       statQuery.refetch();
     },
     resetFilters,
+    /** Any filter set beyond the defaults (the range is not a filter). */
+    filtersActive: (() => {
+      const defaults = getDefaultUsageLogFilters();
+      return (Object.keys(defaults) as (keyof UsageLogFilters)[]).some(
+        (key) => key !== 'dateRange' && filters[key] !== defaults[key],
+      );
+    })(),
     setPage,
     setPageSize: (nextSize: number) => {
       localStorage.setItem('page-size', String(nextSize));

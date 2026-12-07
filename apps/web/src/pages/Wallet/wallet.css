@@ -1,1424 +1,759 @@
-/* 钱包 — 充值 and 账单 as two tabs of one page.
-   The wallet is set in one sans face: the page title, every figure and every
-   table, with tabular figures so columns line up. Each view has one large
-   figure (the balance); mono is kept for identifiers (充值编号, 发票编号,
-   model names) and the chart axis. Cards are white on the page ground with a
-   hairline and a 12px radius; the selected amount tile is outlined in ink. */
+/* 钱包 (brand/console.md, wallet): balance, top-up and payments on one
+   page. Both the account and the project wallet draw it. */
 
-/* ---- page head --------------------------------------------------------- */
-
-.wallet-page.console-page-shell.console-review
-  > .console-page-topbar
-  .console-page-topbar__title {
-  font-family: var(--lazu-font-sans);
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-}
-
-.wallet-page .console-page-tabs {
-  gap: 28px;
-  margin-top: 4px;
-}
-
-.wallet-page .console-page-tabs .lazu-tabs-list {
-  gap: 28px;
-}
-
-.wallet-page .console-page-tabs .lazu-tabs-trigger {
-  font-size: 14px;
-  font-weight: 400;
-  padding: 10px 0 11px;
-}
-
-.wallet-page .console-page-tabs .lazu-tabs-trigger[data-selected],
-.wallet-page .console-page-tabs .lazu-tabs-trigger[data-active] {
-  font-weight: 600;
-}
-
-.wallet-page .console-page-tabs .lazu-tabs-trigger[data-selected]::after,
-.wallet-page .console-page-tabs .lazu-tabs-trigger[data-active]::after {
-  background: var(--lazu-ink);
-}
-
-.wallet-page.console-page-shell.console-review > .console-page-body {
-  padding-top: 28px;
-}
-
-.wal-body,
-.wal-day,
-.wal-topups-dialog {
-  font-variant-numeric: tabular-nums;
-  line-height: normal;
-}
-
-.wal-body {
+.wl-page .console-page-body {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
+}
+
+.wl-page .console-page-body > * {
+  margin: 0;
+}
+
+.wl-card {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border);
+  border-radius: var(--lazu-radius-surface);
+  box-shadow: var(--lazu-shadow-panel);
+  min-width: 0;
+}
+
+.wl-mono {
+  font-family: var(--lazu-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.wl-label {
+  color: var(--lazu-text-muted);
+  font-size: 13px;
+}
+
+.wl-cap {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.wl-faint {
+  color: var(--lazu-text-faint);
+}
+
+.wl-h2 {
+  color: var(--lazu-ink);
+  font-size: 14.5px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.wl-link {
+  background: none;
+  border: 0;
+  color: var(--lazu-ink);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ------------------------------------------------------------------ STOP */
+
+.wl-stop {
+  align-items: center;
+  background: var(--lazu-danger-hard-bg);
+  border: 1px solid var(--lazu-danger-hard-border);
+  border-radius: var(--lazu-radius-surface);
+  box-sizing: border-box;
+  display: flex;
+  gap: 12px;
+  min-height: 46px;
+  padding: 10px 18px 10px 20px;
+}
+
+.wl-stop__tag {
+  align-items: center;
+  background: var(--lazu-danger-soft);
+  border-radius: var(--lazu-radius-badge);
+  color: var(--lazu-danger-hard-tag);
+  display: inline-flex;
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  height: 20px;
+  letter-spacing: 0.04em;
+  padding: 0 7px;
+}
+
+.wl-stop__text {
+  color: var(--lazu-danger-hard-fg);
+  flex: 1;
+  font-size: 13.5px;
+  min-width: 0;
+}
+
+/* --------------------------------------------------------------- balance */
+
+.wl-balance {
+  align-items: center;
+  display: grid;
+  gap: 26px;
+  grid-template-columns: 1.15fr 1fr;
+  padding: 24px 28px;
+}
+
+.wl-balance[data-auto='true'] {
+  grid-template-columns: 1.15fr 1fr 220px;
+}
+
+.wl-balance__value {
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-size: 38px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  margin: 4px 0 5px;
+}
+
+.wl-balance__value[data-empty='true'] {
+  color: var(--lazu-danger);
+}
+
+.wl-balance__main .wl-cap {
+  font-size: 13px;
+}
+
+.wl-balance__week {
+  border-left: 1px solid var(--lazu-border);
+  min-width: 0;
+  padding-left: 26px;
+}
+
+.wl-balance__week-head {
+  color: var(--lazu-text-muted);
+  display: flex;
+  font-size: 12px;
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.wl-line {
+  display: block;
+  height: 42px;
+  overflow: visible;
   width: 100%;
 }
 
-/* ---- shared pieces ------------------------------------------------------ */
-
-.wal-card {
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  border-radius: 12px;
-  box-sizing: border-box;
+.wl-line__path {
+  fill: none;
+  stroke: var(--lazu-ink);
+  stroke-linecap: round;
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
 }
 
-.wal-card__head {
+.wl-line__none {
+  stroke: var(--lazu-border-strong);
+  stroke-dasharray: 4 4;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.wl-line__dot {
+  fill: var(--lazu-danger);
+}
+
+.wl-balance__auto {
+  align-items: flex-end;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: right;
+}
+
+.wl-auto__state {
+  color: var(--lazu-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.wl-auto__state[data-state='unset'] {
+  color: var(--lazu-text-muted);
+}
+
+.wl-auto__hint {
+  color: var(--lazu-text-faint);
+  font-size: 12.5px;
+}
+
+.wl-auto__link {
+  background: none;
+  border: 0;
+  color: var(--lazu-text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  padding: 0;
+  white-space: nowrap;
+}
+
+.wl-auto__link:hover,
+.wl-auto__link[data-underline='true'] {
+  color: var(--lazu-ink);
+}
+
+.wl-auto__link[data-underline='true'] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.wl-auto__link:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.wl-auto-dialog .pj-auto-reload {
+  border: 0;
+  box-shadow: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ---------------------------------------------------------------- top-up */
+
+.wl-topup {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 26px;
+}
+
+.wl-topup__head {
   align-items: baseline;
   display: flex;
   gap: 12px;
   justify-content: space-between;
-  padding: 20px 24px 14px;
 }
 
-.wal-h2 {
-  font-size: 15px;
-  font-weight: 600;
-  margin: 0;
+.wl-tiles {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.2fr);
 }
 
-.wal-label {
-  color: var(--lazu-text-muted);
-  font-size: 12px;
-  margin: 0;
-}
-
-/* The view's one large figure. */
-.wal-hero {
-  font-family: var(--lazu-font-sans);
-  font-size: 44px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1;
-  margin: 0;
-}
-
-.wal-figure {
-  font-variant-numeric: tabular-nums;
-}
-
-.wal-mono {
-  font-family: var(--lazu-font-mono);
-}
-
-.wal-muted {
-  color: var(--lazu-text-muted);
-}
-
-.wal-link {
+.wl-tile {
   align-items: center;
-  background: none;
-  border: 0;
-  color: var(--lazu-evidence);
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 9px;
+  box-sizing: border-box;
+  color: var(--lazu-ink);
   cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  gap: 4px;
-  padding: 0;
-  text-decoration: none;
+  display: flex;
+  font-family: var(--lazu-font-mono);
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  height: 46px;
+  justify-content: center;
+  min-width: 0;
 }
 
-.wal-link:hover {
-  color: var(--lazu-evidence-strong);
-}
-
-.wal-link:focus-visible,
-.wal-row-link:focus-visible,
-.wal-tile:focus-visible,
-.wal-months__bar:focus-visible,
-.wal-days__bar:focus-visible,
-.wal-icon-button:focus-visible,
-.wal-seg__item:focus-visible {
-  outline: 2px solid var(--lazu-evidence);
-  outline-offset: 2px;
-}
-
-.wal-empty {
-  color: var(--lazu-text-muted);
-  font-size: 13px;
-  margin: 0;
-  padding: 18px 20px;
-  text-align: center;
-}
-
-.wallet-page .lazu-badge,
-.wal-day .lazu-badge,
-.wal-topups-dialog .lazu-badge {
-  border: 0;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  height: 22px;
-  padding: 0 8px;
-}
-
-.wallet-page .lazu-badge--neutral,
-.wal-topups-dialog .lazu-badge--neutral {
-  background: var(--lazu-surface-selected);
-  color: var(--lazu-text-muted);
-}
-
-.wallet-page.console-page-shell.console-review .lazu-button,
-.lazu-modal-content.wal-day .lazu-button,
-.lazu-modal-content.wal-topups-dialog .lazu-button {
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  gap: 6px;
-  height: 34px;
-  min-height: 34px;
-  padding: 0 14px;
-}
-
-.wallet-page.console-page-shell.console-review .lazu-button--secondary,
-.lazu-modal-content.wal-day .lazu-button--secondary,
-.lazu-modal-content.wal-topups-dialog .lazu-button--secondary {
+.wl-tile:hover {
   border-color: var(--lazu-border-strong);
 }
 
-/* ---- 充值 --------------------------------------------------------------- */
-
-.wal-topup {
-  align-items: stretch;
-  display: grid;
-  gap: 20px;
-  grid-template-columns: 360px minmax(0, 1fr);
+.wl-tile[aria-pressed='true'],
+.wl-tile[data-on='true'] {
+  background: var(--lazu-surface-muted);
+  border: 1.5px solid var(--lazu-ink);
 }
 
-.wal-topup__account {
-  display: flex;
-  flex-direction: column;
-  padding: 24px;
+.wl-tile--other {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-sans);
+  font-size: 13.5px;
+  font-weight: 450;
 }
 
-.wal-topup__account-head {
-  align-items: center;
-  display: flex;
-  justify-content: space-between;
-  min-height: 22px;
+.wl-tile--field {
+  cursor: text;
+  gap: 4px;
+  padding: 0 12px;
 }
 
-.wal-topup__balance-value {
-  margin-top: 18px;
+.wl-tile--field input {
+  background: transparent;
+  border: 0;
+  color: var(--lazu-ink);
+  font: inherit;
+  min-width: 0;
+  outline: none;
+  width: 100%;
 }
 
-.wal-topup__account > .lazu-pending {
-  margin-top: 18px;
+.wl-tile--field:focus-within {
+  box-shadow: 0 0 0 3px var(--lazu-focus-ring);
 }
 
-.wal-topup__remind {
+.wl-topup__error {
+  color: var(--lazu-danger);
+  font-size: 12.5px;
+  margin: -4px 0 0;
+}
+
+.wl-topup__foot {
   align-items: center;
   border-top: 1px solid var(--lazu-border);
   display: flex;
-  font-size: 13px;
-  gap: 12px;
+  gap: 16px;
   justify-content: space-between;
-  margin: auto -24px -24px;
-  padding: 16px 24px;
+  margin-top: 4px;
+  padding-top: 16px;
 }
 
-.wal-topup__account > :nth-child(2) {
-  margin-bottom: 28px;
-}
-
-.wal-topup__pick {
-  padding: 24px;
-}
-
-.wal-topup__tiles {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 16px;
-}
-
-.wal-tile {
+.wl-topup__method {
   align-items: center;
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border-strong);
-  border-radius: 10px;
-  box-sizing: border-box;
   color: var(--lazu-ink);
-  cursor: pointer;
   display: flex;
-  font: 500 17px var(--lazu-font-sans);
-  font-variant-numeric: tabular-nums;
-  height: 60px;
-  justify-content: center;
-  padding: 0;
-  transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 10px;
+  min-width: 0;
 }
 
-.wal-tile:hover {
-  background: var(--lazu-surface-muted);
-}
-
-.wal-tile[aria-pressed='true'] {
-  background: var(--lazu-surface);
-  border-color: var(--lazu-ink);
-  box-shadow: inset 0 0 0 1px var(--lazu-ink);
-}
-
-.wal-topup__custom-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.wal-topup__custom-wrap {
-  position: relative;
-}
-
-.wal-topup__custom-unit {
+.wl-topup__method-label {
   color: var(--lazu-text-muted);
-  font-size: 15px;
-  left: 14px;
-  pointer-events: none;
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 1;
 }
 
-.wallet-page .wal-topup__custom {
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  height: 44px;
-  padding-left: 28px;
-}
-
-.wal-topup__error {
-  color: var(--lazu-danger);
-  font-size: 12.5px;
-  margin: 0;
-}
-
-.wal-topup__bonus {
-  color: var(--lazu-evidence-strong);
-  font-size: 12.5px;
-  margin: 14px 0 0;
-}
-
-.wal-topup__methods {
-  margin-top: 16px;
-}
-
-.wal-topup__foot {
+.wl-topup__pay {
   align-items: center;
   display: flex;
   gap: 16px;
-  justify-content: space-between;
-  margin-top: 20px;
 }
 
-.wallet-page.console-page-shell.console-review .wal-topup__pay {
-  font-size: 15px;
-  height: 48px;
-  min-height: 48px;
-  min-width: 240px;
-  padding: 0 22px;
+.wl-topup__after {
+  display: grid;
+  text-align: right;
 }
 
-.wal-topup__note {
+.wl-topup__after span {
   color: var(--lazu-text-muted);
-  font-size: 12.5px;
-  margin: 0;
+  font-size: 11.5px;
 }
 
-.wallet-page .wal-switch {
-  border: 0;
-  flex: none;
-  height: 20px;
-  padding: 2px;
-  width: 36px;
+.wl-topup__after b {
+  color: var(--lazu-ink);
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.wallet-page .wal-switch:not([data-checked]) {
-  background: var(--lazu-border-strong);
+.wl-topup__button.lazu-button {
+  height: 42px;
+  padding: 0 24px;
 }
 
-.wallet-page .wal-switch .lazu-switch__thumb {
-  background: var(--lazu-control-knob);
-  box-shadow: none;
-  height: 16px;
-  width: 16px;
-}
-
-.wallet-page .wal-switch[data-checked] .lazu-switch__thumb {
-  transform: translateX(16px);
-}
-
-.wal-seg {
+.wl-seg {
   background: var(--lazu-surface-muted);
-  border-radius: 10px;
+  border-radius: var(--lazu-radius-control);
   display: inline-flex;
-  padding: 3px;
+  gap: 2px;
+  padding: 2px;
 }
 
-.wal-seg__item {
-  background: none;
-  border: 1px solid transparent;
-  border-radius: 7px;
+.wl-seg__item {
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--lazu-radius-control) - 2px);
   color: var(--lazu-text-muted);
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
-  padding: 5px 12px;
+  font-size: 12.5px;
+  height: 26px;
+  padding: 0 10px;
 }
 
-.wal-seg__item[aria-pressed='true'] {
+.wl-seg__item[aria-pressed='true'] {
   background: var(--lazu-surface);
-  border-color: var(--lazu-border);
   color: var(--lazu-ink);
-  font-weight: 500;
 }
 
-/* No payment method configured: the card says why and offers the way on. */
-.wal-topup-empty {
-  align-items: center;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-inline: auto;
-  max-width: 520px;
-  padding: 30px 32px;
-  text-align: center;
-  width: 100%;
+.wl-unavailable {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 22px 26px;
 }
 
-.wal-topup-empty strong {
-  font-size: 15px;
+.wl-unavailable strong {
+  color: var(--lazu-ink);
+  font-size: 14.5px;
   font-weight: 600;
 }
 
-.wal-topup-empty p {
+.wl-unavailable p {
   color: var(--lazu-text-muted);
   font-size: 13px;
-  line-height: 1.6;
   margin: 0;
 }
 
-/* ---- 账单 --------------------------------------------------------------- */
+/* --------------------------------------------------------------- records */
 
-.wal-bill {
-  display: contents;
+.wl-records {
+  overflow: visible;
 }
 
-.wal-bill__head {
-  align-items: flex-end;
+.wl-records__head {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 16px 22px 12px;
+}
+
+.wl-records__head .wl-h2 {
+  font-size: 15px;
+}
+
+.wl-records__tools {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+}
+
+.wl-export.lazu-button {
+  gap: 6px;
+  height: 32px;
+}
+
+.wl-export__menu {
+  min-width: 200px;
+}
+
+.wl-export__label {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  padding: 6px 10px 4px;
+}
+
+.wl-export__item {
   display: flex;
   gap: 16px;
   justify-content: space-between;
 }
 
-.wal-bill__balance {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.wal-bill__balance-line {
-  align-items: center;
-  display: flex;
-  gap: 14px;
-}
-
-.wal-bill__title {
-  align-items: center;
-  display: flex;
-  gap: 10px;
-}
-
-.wal-bill__title h2 {
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  margin: 0;
-}
-
-.wal-month__back {
-  margin-bottom: -8px;
-}
-
-.wal-month__head {
-  align-items: center;
-}
-
-.wal-bill__error {
-  padding: 14px 20px;
-}
-
-/* 每月消耗: six bars over the month axis, then the month table, in one card. */
-.wal-months {
-  overflow: hidden;
-}
-
-.wal-months__bars,
-.wal-months__axis {
-  display: grid;
-  gap: 16px;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  padding-inline: 24px;
-}
-
-.wal-months__bars {
-  align-items: end;
-  height: 168px;
-  padding-top: 8px;
-}
-
-.wal-months__bar {
-  align-items: center;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  height: 100%;
-  justify-content: flex-end;
-  padding: 0;
-}
-
-.wal-months__value {
+.wl-export__csv {
   color: var(--lazu-text-muted);
-  font-size: 12px;
-  min-height: 1lh;
+  font-family: var(--lazu-font-mono);
+  font-size: 11.5px;
 }
 
-.wal-months__bar[data-empty] .wal-months__value {
-  color: color-mix(in srgb, var(--lazu-text-muted) 60%, transparent);
+.wl-records__scroll {
+  overflow-x: auto;
 }
 
-.wal-months__fill {
-  background: var(--lazu-chart-1);
-  border-radius: 2px 2px 0 0;
-  display: block;
-  max-width: 40px;
-  width: 100%;
-}
-
-.wal-months__bar[data-current] .wal-months__fill {
-  background: color-mix(in srgb, var(--lazu-chart-1) 45%, transparent);
-}
-
-.wal-months__bar[data-empty] .wal-months__fill {
-  background: transparent;
-  border: 1px dashed var(--lazu-border-strong);
-  border-bottom: 0;
-  box-sizing: border-box;
-  height: 4px;
-}
-
-.wal-months__bar:hover .wal-months__fill {
-  filter: brightness(1.12);
-}
-
-.wal-months__axis {
-  border-top: 1px solid var(--lazu-border);
-  color: var(--lazu-text-muted);
-  font-size: 12px;
-  margin-bottom: 20px;
-  padding-top: 8px;
-  text-align: center;
-}
-
-.wal-table-card {
-  overflow: hidden;
-}
-
-.wal-records {
-  overflow: hidden;
-}
-
-.wal-table {
+.wl-table {
   border-collapse: collapse;
+  min-width: 860px;
   width: 100%;
 }
 
-.wal-table th {
+.wl-table th {
   border-bottom: 1px solid var(--lazu-border);
   color: var(--lazu-text-muted);
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  padding: 10px 16px;
+  font-size: 12px;
+  font-weight: 450;
+  height: 38px;
+  padding: 0 14px;
   text-align: left;
   white-space: nowrap;
 }
 
-.wal-card__head + .wal-table th,
-.wal-table-card > .wal-table th {
-  border-top: 1px solid var(--lazu-border);
-}
-
-.wal-months .wal-table-card .wal-table th {
-  border-top: 0;
-}
-
-.wal-table td {
+.wl-table td {
   border-bottom: 1px solid var(--lazu-border);
+  color: var(--lazu-ink-body);
   font-size: 13px;
-  padding: 12px 16px;
+  height: 50px;
+  padding: 0 14px;
+  white-space: nowrap;
 }
 
-.wal-table tbody tr:last-child td {
+.wl-table tbody tr:last-child td {
   border-bottom: 0;
 }
 
-.wal-table .wal-table__first {
-  padding-left: 24px;
+.wl-table th:first-child,
+.wl-table td:first-child {
+  padding-left: 14px;
 }
 
-.wal-table .wal-table__last {
-  padding-right: 24px;
-}
-
-.wal-table .wal-num {
-  font-variant-numeric: tabular-nums;
+.wl-table .wl-r {
   text-align: right;
-  white-space: nowrap;
 }
 
-.wal-table td[data-zero] {
-  color: var(--lazu-text-muted);
-}
-
-.wal-table__strong {
-  font-weight: 500;
-}
-
-.wal-table__month {
-  align-items: center;
-  display: inline-flex;
-  gap: 8px;
-}
-
-.wal-table__chevron {
-  color: var(--lazu-text-muted);
-  line-height: 0;
-  width: 24px;
-}
-
-.wal-table__row {
-  cursor: pointer;
-}
-
-.wal-table__row:hover td {
-  background: var(--lazu-surface-muted);
-}
-
-.wal-table__row[data-today] td {
-  color: var(--lazu-text-muted);
-}
-
-.wal-table__tag {
-  color: var(--lazu-text-muted);
-  font-size: 12px;
-  margin-left: 6px;
-}
-
-.wal-row-link {
-  background: none;
-  border: 0;
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  padding: 0;
-}
-
-.wal-table__more {
-  border-top: 1px solid var(--lazu-border);
-  display: flex;
-  justify-content: center;
-  padding: 12px;
-}
-
-.wal-records__pager {
-  border-top: 1px solid var(--lazu-border);
-  padding: 10px 16px;
-}
-
-/* 充值记录: a row opens in place, on a neutral tint, onto its numbers and
-   documents. */
-.wal-topups__chevron {
-  color: var(--lazu-text-muted);
-  height: 24px;
-  width: 24px;
-}
-
-.wal-topups__chevron svg {
-  transition: transform var(--lazu-motion-base, 140ms);
-}
-
-.wal-topups__chevron[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
-
-.wal-topups .wal-topups__time {
-  color: var(--lazu-text-muted);
-  white-space: nowrap;
-  width: 170px;
-}
-
-.wal-topups .wal-topups__money {
-  width: 230px;
-}
-
-.wal-topups .wal-topups__status {
-  width: 110px;
-}
-
-.wal-topups .wal-topups__item > tr:last-child td {
-  border-bottom: 1px solid var(--lazu-border);
-}
-
-.wal-topups .wal-topups__item:last-child > tr:last-child td {
-  border-bottom: 0;
-}
-
-.wal-topups__item[data-open] td {
-  background: var(--lazu-surface-muted);
-}
-
-.wal-topups__item[data-open] > tr:first-child td {
-  border-bottom: 0;
-}
-
-.wal-topups__item[data-dim] > tr:first-child td {
-  color: var(--lazu-text-muted);
-}
-
-.wal-topups__credited {
+.wl-table td.wl-muted {
   color: var(--lazu-text-muted);
   font-size: 12.5px;
-  margin-left: 6px;
 }
 
-.wal-topups__detail td {
-  padding-bottom: 20px;
-  padding-top: 6px;
-}
-
-.wal-topups .lazu-topup-row {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.wal-topups .lazu-topup-row__facts {
-  display: grid;
-  gap: 16px;
-  grid-template-columns: 1fr 1fr 1.3fr;
-  margin: 0;
-}
-
-.wal-topups .lazu-topup-record__fact {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
-}
-
-.wal-topups .lazu-topup-record__fact dt {
-  color: var(--lazu-text-muted);
-  font-size: 12px;
-}
-
-.wal-topups .lazu-topup-record__fact dd {
-  margin: 0;
-}
-
-.wal-topups .lazu-topup-record__mono {
-  font-family: var(--lazu-font-mono);
-  font-size: 12.5px;
-}
-
-.wal-topups .lazu-topup-row__docs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.wal-topups .lazu-topup-row__docs .lazu-button {
-  border-radius: 8px;
-  font-size: 12.5px;
-  height: 30px;
-  min-height: 30px;
-  padding: 0 12px;
-}
-
-/* ---- 充值记录 as a dialog ------------------------------------------------ */
-
-.lazu-modal-content.wal-topups-dialog {
-  border-radius: var(--lazu-radius-overlay);
-  display: flex;
-  flex-direction: column;
-  max-height: min(86dvh, 760px);
-  max-width: min(94vw, 780px);
-  overflow: hidden;
-  padding: 0;
-  width: 100%;
-}
-
-.wal-topups-dialog__head {
-  align-items: center;
-  border-bottom: 1px solid var(--lazu-border);
-  display: flex;
-  flex: none;
-  justify-content: space-between;
-  padding: 18px 24px;
-}
-
-.wal-dialog__title {
-  font-size: 17px;
-  font-weight: 600;
-  margin: 0;
-}
-
-.wal-topups-dialog__body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
-.wal-topups-dialog__body .wal-topups th {
-  border-top: 0;
-}
-
-.wal-topups-dialog .wal-topups .wal-topups__time {
-  width: 150px;
-}
-
-.wal-topups-dialog .wal-topups .wal-topups__money {
-  width: 210px;
-}
-
-.wal-topups-dialog .wal-topups .wal-topups__status {
-  width: 90px;
-}
-
-.wal-topups-dialog__lone {
-  background: var(--lazu-surface-muted);
-  border-bottom: 1px solid var(--lazu-border);
-  padding: 18px 24px;
-}
-
-.wal-topups-dialog__foot {
-  align-items: center;
-  border-top: 1px solid var(--lazu-border);
-  display: flex;
-  flex: none;
-  gap: 12px;
-  justify-content: space-between;
-  padding: 14px 24px;
-}
-
-.wal-topups-dialog__actions {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-}
-
-/* ---- a month ------------------------------------------------------------ */
-
-.wal-sum {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0;
-}
-
-.wal-sum > div {
-  border-left: 1px solid var(--lazu-border);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 20px 24px;
-}
-
-.wal-sum > div:first-child {
-  border-left: 0;
-}
-
-.wal-sum dt {
-  color: var(--lazu-text-muted);
-  font-size: 12px;
-}
-
-.wal-sum dd {
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  margin: 0;
-}
-
-.wal-days {
-  padding-bottom: 20px;
-}
-
-.wal-days__plot {
-  padding-inline: 24px;
-}
-
-.wal-days__bars {
-  align-items: flex-end;
-  display: flex;
-  gap: 8px;
-  height: 200px;
-}
-
-.wal-days__bar {
-  align-items: flex-end;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  display: flex;
-  flex: 1;
-  height: 100%;
-  min-width: 0;
-  padding: 0;
-}
-
-.wal-days__bar > span {
-  background: var(--lazu-chart-1);
-  border-radius: 2px 2px 0 0;
-  display: block;
-  width: 100%;
-}
-
-.wal-days__bar[data-today] > span {
-  background: color-mix(in srgb, var(--lazu-chart-1) 45%, transparent);
-}
-
-.wal-days__bar[data-future] {
-  cursor: default;
-}
-
-.wal-days__bar[data-future] > span {
-  background: transparent;
-  border: 1px dashed var(--lazu-border-strong);
-  border-bottom: 0;
-  box-sizing: border-box;
-  height: 6px;
-}
-
-.wal-days__bar:not([data-future]):hover > span {
-  filter: brightness(1.12);
-}
-
-.wal-days__axis {
-  border-top: 1px solid var(--lazu-border);
-  color: var(--lazu-text-muted);
-  display: flex;
-  font-family: var(--lazu-font-mono);
-  font-size: 12px;
-  justify-content: space-between;
-  padding-top: 8px;
-}
-
-/* ---- the day dialog ----------------------------------------------------- */
-
-.lazu-modal-content.wal-day {
-  border-radius: var(--lazu-radius-overlay);
-  display: flex;
-  flex-direction: column;
-  max-width: min(92vw, 560px);
-  overflow: hidden;
-  padding: 0;
-  width: 100%;
-}
-
-.wal-day__head {
-  align-items: center;
-  border-bottom: 1px solid var(--lazu-border);
-  display: flex;
-  justify-content: space-between;
-  padding: 20px 24px 18px;
-}
-
-.wal-day__total {
-  align-items: center;
-  display: flex;
-  gap: 14px;
-}
-
-.wal-day__amount {
-  font-size: 22px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.wal-icon-button {
-  align-items: center;
-  background: none;
-  border: 0;
-  border-radius: 8px;
+.wl-table td.wl-ink {
   color: var(--lazu-ink);
-  cursor: pointer;
-  display: inline-flex;
-  height: 32px;
-  justify-content: center;
-  padding: 0;
-  width: 32px;
 }
 
-.wal-icon-button:hover {
+.wl-table tr[data-highlight='true'] td {
   background: var(--lazu-surface-selected);
 }
 
-.wal-day__head .wal-icon-button,
-.wal-topups-dialog__head .wal-icon-button {
-  border: 1px solid var(--lazu-border-strong);
-  height: 34px;
-  width: 34px;
+.wl-status[data-status='expired'],
+.wl-status[data-status='canceled'] {
+  color: var(--lazu-text-faint);
 }
 
-.wal-day__body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
+.wl-status[data-status='failed'] {
+  color: var(--lazu-danger);
 }
 
-.wal-day__body .wal-table th {
-  border-top: 0;
+.wl-status[data-status='pending'] {
+  color: var(--lazu-ink);
 }
 
-.wal-table td.wal-day__model {
-  font-size: 12.5px;
-  max-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  width: 100%;
-}
-
-.wal-day__foot {
+.wl-doc {
   align-items: center;
+  background: none;
+  border: 0;
+  color: var(--lazu-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12.5px;
+  gap: 5px;
+  padding: 0;
+  text-decoration: none;
+}
+
+.wl-doc:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.wl-actions {
+  display: inline-flex;
+  gap: 14px;
+}
+
+.wl-records__note {
+  color: var(--lazu-text-muted);
+  font-size: 13px;
+  margin: 0;
+  padding: 18px 22px 22px;
+}
+
+.wl-records__empty {
+  align-items: center;
+  background-image: radial-gradient(var(--lazu-dot-grid) 1px, transparent 1px);
+  background-size: 16px 16px;
+  border-radius: 0 0 var(--lazu-radius-surface) var(--lazu-radius-surface);
   border-top: 1px solid var(--lazu-border);
   display: flex;
-  justify-content: space-between;
-  padding: 14px 24px;
+  justify-content: center;
+  padding: 52px 24px;
 }
 
-.wal-day__nav {
+.wl-records__empty strong {
+  color: var(--lazu-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ----------------------------------------------------------------- phone */
+
+.wl-precords {
+  display: grid;
+  gap: 10px;
+}
+
+.wl-precords__head {
+  align-items: center;
   display: flex;
-  gap: 8px;
+  justify-content: space-between;
+  margin-top: 2px;
 }
 
-@media (min-width: 768px) {
-  body
-    .lazu-modal-content.lazu-modal-content--sheet-full.console-review-controls.wal-day[role='dialog'] {
-    max-width: calc(100vw - 32px);
-    width: min(560px, calc(100vw - 32px));
-  }
+.wl-precords__head .wl-h2 {
+  font-size: 14px;
 }
 
-/* ---- phone ---------------------------------------------------------------- */
+.wl-pcard {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border);
+  border-radius: var(--lazu-radius-surface);
+  display: grid;
+  gap: 7px;
+  padding: 14px 16px;
+}
+
+.wl-pcard[data-highlight='true'] {
+  background: var(--lazu-surface-selected);
+}
+
+.wl-pcard__line {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.wl-pcard__line b {
+  color: var(--lazu-ink);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.wl-pcard__line b.wl-mono {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wl-pcard__line b[data-muted='true'] {
+  color: var(--lazu-text-faint);
+}
+
+.wl-pcard__sub {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+}
+
+.wl-pcard__docs,
+.wl-pcard__actions {
+  border-top: 1px solid var(--lazu-border);
+  padding-top: 7px;
+}
+
+.wl-pcard__actions {
+  display: flex;
+  gap: 16px;
+}
+
+.wl-pcard__docs .wl-doc {
+  font-size: 12px;
+}
 
 @media (max-width: 767px) {
-  .lazu-modal-content.wal-topups-dialog {
-    border-radius: 0;
-    max-height: 100dvh;
-    max-width: 100vw;
-  }
-
-  .wal-topup {
-    gap: 12px;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .wal-topup__account {
-    padding: 18px 16px 0;
-  }
-
-  .wal-topup__account .wal-hero {
-    font-size: 44px;
-    margin: 14px 0 18px;
-  }
-
-  .wal-topup__remind {
-    margin: 0 -16px;
-    padding: 14px 16px;
-  }
-
-  .wal-topup__pick {
-    padding: 18px 16px 16px;
-  }
-
-  .wal-topup__tiles {
-    gap: 8px;
-    margin-top: 14px;
-  }
-
-  .wal-tile {
-    font-size: 18px;
-    height: 56px;
-  }
-
-  .wal-tile--custom {
-    font-size: 17px;
-  }
-
-  .wal-topup__foot {
-    flex-direction: column-reverse;
-    margin-top: 16px;
-  }
-
-  .wallet-page.console-page-shell.console-review .wal-topup__pay {
-    width: 100%;
-  }
-
-  .wal-body {
+  .wl-page .console-page-body {
     gap: 12px;
   }
 
-  .wal-bill__head {
-    align-items: flex-end;
+  .wl-stop {
+    flex-wrap: wrap;
+    padding: 10px 14px;
   }
 
-  .wal-bill__balance-line {
-    gap: 10px;
-  }
-
-  .wal-bill__head .wal-hero {
-    font-size: 44px;
-  }
-
-  .wal-card__head {
-    padding: 16px 16px 10px;
-  }
-
-  .wal-months__bars,
-  .wal-months__axis {
-    gap: 8px;
-    padding-inline: 16px;
-  }
-
-  .wal-months__bars {
-    height: 140px;
-    padding-top: 4px;
-  }
-
-  .wal-months__value {
-    font-size: 10.5px;
-  }
-
-  .wal-months__axis {
-    font-size: 11.5px;
-    margin-bottom: 14px;
-  }
-
-  .wal-table th,
-  .wal-table td {
-    padding-inline: 8px;
-  }
-
-  .wal-table .wal-table__first {
-    padding-left: 16px;
-  }
-
-  .wal-table .wal-table__last {
-    padding-right: 16px;
-  }
-
-  .wal-table td {
-    font-size: 12.5px;
-    padding-block: 14px;
-  }
-
-  .wal-table__month {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .wal-table__month .lazu-badge {
-    font-size: 11px;
-    height: 20px;
-    padding: 0 6px;
-  }
-
-  .wal-table__chevron {
-    display: none;
-  }
-
-  /* 充值记录 rows become two lines: amount and status, then time and
-     method. */
-  .wal-topups thead {
-    display: none;
-  }
-
-  .wal-topups,
-  .wal-topups tbody {
-    display: block;
-  }
-
-  .wal-topups .wal-topups__item > tr:first-child {
-    display: grid;
-    gap: 4px 10px;
-    grid-template-areas:
-      'money money status'
-      'time method method';
-    grid-template-columns: auto 1fr auto;
-    padding: 13px 16px;
-  }
-
-  .wal-topups .wal-topups__item > tr:first-child td {
-    border: 0;
-    padding: 0;
-    width: auto;
-  }
-
-  .wal-topups .wal-topups__item {
-    border-top: 1px solid var(--lazu-border);
-  }
-
-  .wal-topups .wal-topups__item > tr:last-child td {
-    border-bottom: 0;
-  }
-
-  .wal-topups__item[data-open] {
-    background: var(--lazu-surface-muted);
-  }
-
-  .wal-topups .wal-topups__money {
-    grid-area: money;
-    text-align: left;
-  }
-
-  .wal-topups .wal-topups__status {
-    align-self: center;
-    grid-area: status;
-  }
-
-  .wal-topups .wal-topups__time {
-    font-size: 12px;
-    grid-area: time;
-  }
-
-  .wal-topups .wal-topups__method {
-    color: var(--lazu-text-muted);
-    font-size: 12px;
-    grid-area: method;
-  }
-
-  .wal-topups .wal-topups__method::before {
-    content: '· ';
-  }
-
-  .wal-topups .wal-topups__item > tr:first-child .wal-table__chevron {
-    display: none;
-  }
-
-  .wal-topups .wal-topups__detail {
-    display: block;
-  }
-
-  .wal-topups .wal-topups__detail td {
-    display: block;
-    padding: 4px 16px 16px;
-  }
-
-  .wal-topups .lazu-topup-row__facts {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
-
-  .wal-topups .lazu-topup-record__fact {
-    flex-direction: row;
-    justify-content: space-between;
-    gap: 16px;
-  }
-
-  .wal-topups .lazu-topup-record__fact dd {
-    text-align: right;
-  }
-
-  .wal-sum {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .wal-sum > div {
+  .wl-balance,
+  .wl-balance[data-auto='true'] {
+    align-items: start;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
     padding: 16px;
   }
 
-  .wal-sum > div:nth-child(3) {
-    border-left: 0;
-  }
-
-  .wal-sum > div:nth-child(n + 3) {
-    border-top: 1px solid var(--lazu-border);
-  }
-
-  .wal-sum dd {
-    font-size: 20px;
-  }
-
-  .wal-days__plot {
-    padding-inline: 16px;
-  }
-
-  .wal-days__bars {
-    gap: 3px;
-    height: 140px;
-  }
-}
-
-/* The console's dialog chrome sets dialogs to 600px; 充值记录 needs 780px
-   for its five columns. Same selector shape as that rule so it outranks it. */
-@media (min-width: 768px) {
-  body:has(.console-review)
-    .lazu-modal-content.wal-topups-dialog:not(.whats-new-panel):not(
-      .lazu-modal-content--wide
-    ):not(.lazu-modal-content--xwide) {
-    max-width: calc(100vw - 32px);
-    width: min(780px, calc(100vw - 32px));
-  }
-}
-
-.wal-topups .wal-topups__method {
-  white-space: nowrap;
-}
-
-@media (max-width: 767px) {
-  .wal-topups .wal-topups__item > tr:first-child {
-    column-gap: 4px;
-  }
-
-  .wal-topups .wal-topups__item td,
-  .wal-topups .wal-table__row:hover td {
-    background: transparent;
-  }
-}
-
-/* Month and day tables split their four columns evenly, as the design does. */
-.wal-table-card > .wal-table {
-  table-layout: fixed;
-}
-
-.wal-table-card > .wal-table .wal-table__chevron {
-  width: 64px;
-}
-
-@media (max-width: 767px) {
-  .wal-months .wal-table-card > .wal-table th:first-child {
-    width: 34%;
-  }
-}
-
-.wal-icon-button.wal-topups__chevron {
-  height: 24px;
-  width: 24px;
-}
-
-.wal-topups__credited {
-  margin-left: 0;
-}
-
-/* Under a card heading the column labels sit directly on the heading's
-   space; only the rule below them separates them from the rows. */
-.wal-card__head + .wal-table th,
-.wal-table-card > .wal-card__head + .wal-table th {
-  border-top: 0;
-}
-
-/* 充值记录 columns follow the design grid: 24px sides, 16px between
-   columns, fixed widths for time, amount and status. */
-@media (min-width: 768px) {
-  .wal-topups {
-    table-layout: fixed;
-  }
-
-  .wal-topups thead th,
-  .wal-topups .wal-table__row > td {
-    padding-left: 8px;
-    padding-right: 8px;
-  }
-
-  .wal-topups thead .wal-table__first,
-  .wal-topups .wal-table__row > .wal-table__first {
-    padding-left: 24px;
-  }
-
-  .wal-topups thead .wal-table__last,
-  .wal-topups .wal-table__row > td:last-child {
-    padding-right: 24px;
-  }
-
-  .wal-topups thead th:nth-child(1) {
-    width: 202px;
-  }
-
-  .wal-topups thead th:nth-child(2) {
-    width: 246px;
-  }
-
-  .wal-topups thead th:nth-child(4) {
-    width: 126px;
-  }
-
-  .wal-topups thead th:nth-child(5) {
-    width: 56px;
-  }
-
-  .wal-topups-dialog .wal-topups thead th:nth-child(1) {
-    width: 182px;
-  }
-
-  .wal-topups-dialog .wal-topups thead th:nth-child(2) {
-    width: 226px;
-  }
-
-  .wal-topups-dialog .wal-topups thead th:nth-child(4) {
-    width: 106px;
-  }
-}
-
-/* The custom amount reads at 16px, the unit at the size of the labels. */
-.wallet-page .wal-topup__custom {
-  font-size: 16px;
-}
-
-.wal-topup__custom-unit {
-  font-size: 13px;
-}
-
-@media (max-width: 767px) {
-  /* Cards line up with the tabs above them, as in the design. */
-  .wallet-page.console-page-shell.console-review > .console-page-body {
-    padding-left: 0;
-    padding-right: 0;
-    padding-top: 16px;
-  }
-
-  .wal-topup__foot > span:empty {
+  .wl-balance__week {
     display: none;
   }
 
-  .wallet-page.console-page-shell.console-review .wal-topup__pay {
+  .wl-balance__value {
+    font-size: 32px;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+  }
+
+  .wl-balance__main .wl-cap {
+    font-size: 12px;
+  }
+
+  .wl-balance__auto {
+    gap: 4px;
+  }
+
+  .wl-auto__state,
+  .wl-auto__link,
+  .wl-auto__hint {
+    font-size: 12px;
+  }
+
+  .wl-balance__auto .wl-auto__link {
+    color: var(--lazu-ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .wl-topup {
+    gap: 13px;
+    padding: 15px 16px;
+  }
+
+  .wl-topup .wl-h2 {
+    font-size: 14px;
+  }
+
+  .wl-tiles {
+    gap: 8px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .wl-tile {
+    font-size: 13.5px;
+    height: 40px;
+  }
+
+  .wl-tile--other {
+    font-size: 12.5px;
+  }
+
+  .wl-tile--field input {
+    font-size: 16px;
+  }
+
+  .wl-topup__foot {
+    border-top: 0;
+    display: grid;
+    gap: 13px;
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 0;
+    padding-top: 0;
+  }
+
+  /* The phone names the method in the hint; the row stays only for a choice
+     or the billing link. */
+  .wl-topup__method[data-plain='true'] {
+    display: none;
+  }
+
+  .wl-topup__pay {
+    display: grid;
+    gap: 13px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wl-topup__after {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .wl-topup__after span {
+    font-size: 12px;
+  }
+
+  .wl-topup__after b {
+    font-size: 13.5px;
+  }
+
+  .wl-topup__button.lazu-button {
+    font-size: 14px;
     height: 44px;
-    min-height: 44px;
-  }
-}
-
-@media (max-width: 767px) {
-  .wal-topups .wal-topups__year {
-    display: none;
+    width: 100%;
   }
 }

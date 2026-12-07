@@ -32,7 +32,8 @@ type HeaderProps = {
   title: string;
   range: OverviewRange;
   onRange: (range: OverviewRange) => void;
-  onExport: (format: 'csv' | 'xlsx') => void;
+  /** Absent on the workspace overview, whose head holds only the range. */
+  onExport?: (format: 'csv' | 'xlsx') => void;
   syncedLabel?: string;
   leading?: React.ReactNode;
   children?: React.ReactNode;
@@ -101,14 +102,14 @@ export function OverviewHeader({
       '30d': t(`${ns}.range.30d`, { defaultValue: '30 天' }),
       '90d': t(`${ns}.range.90d`, { defaultValue: '90 天' }),
     })[preset];
-  const meta = [rangeMetaLabel(range, t), syncedLabel]
-    .filter(Boolean)
-    .join(' · ');
+  const meta = onExport
+    ? [rangeMetaLabel(range, t), syncedLabel].filter(Boolean).join(' · ')
+    : '';
   return (
     <div className='ov-head'>
       <div className='ov-head__copy'>
         <h1 className='ov-title'>{title}</h1>
-        <span className='ov-head__meta'>{meta}</span>
+        {meta ? <span className='ov-head__meta'>{meta}</span> : null}
       </div>
       <div className='ov-head__actions'>
         {leading}
@@ -119,6 +120,7 @@ export function OverviewHeader({
         >
           {OVERVIEW_PRESETS.map((preset) => (
             <button
+              data-owns-chrome
               key={preset}
               type='button'
               className='ov-seg__btn'
@@ -130,6 +132,11 @@ export function OverviewHeader({
           ))}
           <InteractiveTimePicker
             compact
+            compactLabel={
+              <span className='ov-seg__custom'>
+                {t(`${ns}.range.custom`, { defaultValue: '自定义' })}
+              </span>
+            }
             value={pickerValue ?? createDefaultValue()}
             onChange={(value) => {
               setPickerValue(value);
@@ -143,23 +150,25 @@ export function OverviewHeader({
           />
         </div>
         {children}
-        <DropdownMenu>
-          <DropdownMenuTrigger>
-            <Button size='sm' variant='secondary'>
-              <Download aria-hidden='true' size={14} />
-              {t(`${ns}.export`, { defaultValue: '导出' })}
-              <ChevronDown aria-hidden='true' size={13} />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align='end'>
-            <DropdownMenuItem onSelect={() => onExport('csv')}>
-              CSV
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onExport('xlsx')}>
-              Excel
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {onExport ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger>
+              <Button size='sm' variant='secondary'>
+                <Download aria-hidden='true' size={14} />
+                {t(`${ns}.export`, { defaultValue: '导出' })}
+                <ChevronDown aria-hidden='true' size={13} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align='end'>
+              <DropdownMenuItem onSelect={() => onExport('csv')}>
+                CSV
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onExport('xlsx')}>
+                Excel
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
       </div>
     </div>
   );

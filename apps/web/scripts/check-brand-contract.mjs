@@ -57,7 +57,6 @@ const legacy100vhCounts = new Map([
   ['src/pages/Console/Ops/ops.css', 1],
   ['src/pages/Home/home-modern.css', 3],
   ['src/public-site/public-site.css', 1],
-  ['src/styles/shell.css', 5],
   ['src/styles/ui.css', 3],
 ]);
 

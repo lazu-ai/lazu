@@ -1,24 +1,39 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import dayjs from 'dayjs';
+/* The account's wallet, for a deployment without team projects (with them
+ * on, the project wallet draws the same view): balance, top-up and the
+ * payments of the last year. The Stripe return and the payment e-mails
+ * (?top_up_id=) pin that payment's record above the cards. */
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { History } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { isDayKey, isMonthKey } from './billMonths';
 import { RootTopupHistory } from './RootTopupHistory';
-import { TopUpCard, type LowBalanceMail, type PayMethod } from './TopUpCard';
-import { TopupRecordsDialog, WalletBill } from './WalletBill';
+import {
+  resolveTopupCreditUSD,
+  resolveTopupEffectiveTimestamp,
+  resolveTopupPaidUSD,
+} from './walletAmounts';
+import { useStatement, useWeekSpend } from './walletData';
+import {
+  WalletBalance,
+  WalletExport,
+  WalletRecords,
+  WalletStop,
+  WalletTopup,
+  type WalletRow,
+} from './WalletView';
 import { Button } from '../../components/ui/button';
 import ConsolePage from '../../components/ui/console-page';
 import { PaymentAdminTools } from '../../components/ui/payment-admin-tools';
-import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import {
   TOPUP_MAX_DEFAULT,
   TOPUP_MIN_DEFAULT,
 } from '../../components/ui/topup-bar';
+import { TopupRecord } from '../../components/ui/topup-record';
 import { useStatus } from '../../context/Status';
 import { useSession } from '../../context/User';
 import { useTopUpOffer, webExtensions } from '../../extensions';
+import { paymentDocumentPath } from '../../features/projects/paymentDocument';
 import { API } from '../../helpers/api';
 import { getSupportEmail } from '../../helpers/brandUrls';
 import { asMicroUSD } from '../../helpers/money';
@@ -28,24 +43,40 @@ import {
   openReservedWindow,
   reserveExternalWindow,
 } from '../../helpers/utils';
+import { useIsMobile } from '../../hooks/common/useIsMobile';
 import { useSelfQuery } from '../../hooks/common/useSelfQuery';
-import { apiErrorHandler, unwrap } from '../../lib/api-error';
+import { apiErrorHandler, errorMessage, unwrap } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
-import './wallet.css';
 
 const ns = 'page.console.wallet';
 const topupNs = 'page.console.topup';
+/* The payments the page lists: the last year, newest first. */
+const RECORDS_DAYS = 365;
+const RECORDS_PAGE = 100;
+
+type PayMethod = { name: string; status?: string; type: string };
 
 type TopupSource = {
   enable_stripe_topup?: boolean;
-  low_balance_mail?: {
-    available?: boolean;
-    on?: boolean;
-    threshold_microusd?: number;
-  };
   pay_methods?: PayMethod[];
   stripe_max_topup?: number;
   stripe_min_topup?: number;
+};
+
+export type WalletTopup = Record<string, unknown> & {
+  amount?: number;
+  complete_time?: number;
+  create_time?: number;
+  credited_microusd?: number;
+  id?: number | string;
+  invoice_number?: string;
+  invoice_ready?: boolean;
+  payment_method?: string;
+  project_id?: string;
+  public_id?: string;
+  receipt_ready?: boolean;
+  status?: string;
+  trade_no?: string;
 };
 
 /** The amount the reader last took to checkout. It is deliberately not "the
@@ -88,19 +119,8 @@ const normalizeTopupInfo = (
     Number(data?.stripe_max_topup) ||
     Number(status?.stripe_max_topup) ||
     TOPUP_MAX_DEFAULT;
-  const mail = data?.low_balance_mail;
-  const lowBalance: LowBalanceMail | null = mail
-    ? {
-        available: Boolean(mail.available),
-        on: mail.on !== false,
-        thresholdUSD:
-          Number(mail.threshold_microusd || 0) / getMicroUSDPerUSD(),
-      }
-    : null;
-
   return {
     enableStripeTopUp,
-    lowBalance,
     maxTopUp,
     minTopUp,
     payMethods:
@@ -112,46 +132,62 @@ const normalizeTopupInfo = (
   };
 };
 
-type WalletTab = 'bill' | 'topup';
+const rowStatus = (status: string): WalletRow['status'] => {
+  if (status === 'success') return 'paid';
+  if (status === 'pending') return 'pending';
+  if (status === 'expired') return 'expired';
+  if (status === 'canceled' || status === 'cancelled') return 'canceled';
+  return 'failed';
+};
+
+export const walletRowFromTopup = (
+  item: WalletTopup,
+  highlightId = '',
+): WalletRow => {
+  const status = rowStatus(String(item.status || 'pending'));
+  const id = String(item.public_id || item.id || '');
+  const project = String(item.project_id || '');
+  return {
+    creditUSD:
+      status === 'paid'
+        ? resolveTopupCreditUSD(item, getMicroUSDPerUSD())
+        : null,
+    highlight: Boolean(highlightId) && id === highlightId,
+    id,
+    invoice:
+      status !== 'paid'
+        ? null
+        : item.invoice_ready && project && item.invoice_number
+          ? {
+              href: paymentDocumentPath(project, id, 'invoice_page'),
+              number: String(item.invoice_number),
+            }
+          : 'none',
+    method: String(item.payment_method || ''),
+    paidUSD: resolveTopupPaidUSD(item),
+    receiptHref:
+      status === 'paid' && item.receipt_ready && project
+        ? paymentDocumentPath(project, id, 'receipt')
+        : null,
+    status,
+    when: resolveTopupEffectiveTimestamp(item),
+  };
+};
 
 const WalletPage = () => {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const queryClient = useQueryClient();
   const userSession = useSession();
   const statusState = useStatus();
+  const phone = useIsMobile();
   const [selectedMethod, setSelectedMethod] = useState('stripe');
-
-  /* The view lives in the address so a month or a day can be linked, and so
-     the Stripe return and payment e-mails (?top_up_id=) land on the page
-     with 充值记录 open over it, that payment opened. */
-  const tab: WalletTab = searchParams.get('tab') === 'bill' ? 'bill' : 'topup';
-  const monthParam = searchParams.get('month');
-  const dayParam = searchParams.get('day');
-  const month = isMonthKey(monthParam) ? monthParam : null;
-  const day = isDayKey(dayParam) ? dayParam : null;
   const recordId = searchParams.get('top_up_id')?.trim() || '';
-  const updateParams = (
-    changes: Record<string, string | null>,
-    replace = false,
-  ) => {
+  const closeRecord = () => {
     const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null) next.delete(key);
-      else next.set(key, value);
-    }
-    setSearchParams(next, { replace });
+    for (const key of ['document', 'document_error', 'project_id', 'top_up_id'])
+      next.delete(key);
+    setSearchParams(next, { replace: true });
   };
-  const closeRecord = () =>
-    updateParams(
-      {
-        document: null,
-        document_error: null,
-        project_id: null,
-        top_up_id: null,
-      },
-      true,
-    );
 
   const ownerParam = isRoot() ? searchParams.get('owner')?.trim() || '' : '';
   const [historyOpen, setHistoryOpen] = useState(Boolean(ownerParam));
@@ -159,16 +195,10 @@ const WalletPage = () => {
     setHistoryOpen(Boolean(ownerParam));
   }, [ownerParam]);
 
-  /* "Today" for the bill, fixed for the visit so the months and their
-     ranges do not shift under the reader at midnight. */
-  const [now] = useState(() => dayjs());
-
   const userQuery = useSelfQuery(Boolean(userSession.user?.id));
   useEffect(() => {
     const data = userQuery.data;
-    if (data) {
-      userSession.signIn(data);
-    }
+    if (data) userSession.signIn(data);
   }, [userQuery.data, userSession.signIn]);
 
   const topupInfoQuery = useQuery({
@@ -178,6 +208,37 @@ const WalletPage = () => {
       return normalizeTopupInfo(statusState?.status, unwrap(res) ?? {});
     },
   });
+
+  /* The window starts a year back and ends at each read, so a payment made
+     after the page opened still shows on the next refetch. */
+  const [recordsStart] = useState(
+    () => Math.floor(Date.now() / 1000) - RECORDS_DAYS * 86_400,
+  );
+  const records = useQuery({
+    queryKey: [
+      ...queryKeys.console.detail('wallet', 'history'),
+      'self',
+      recordsStart,
+    ],
+    queryFn: async () => {
+      const res = await API.get('/api/user/topup/self', {
+        params: {
+          end_timestamp: Math.floor(Date.now() / 1000) + 60,
+          p: 1,
+          page_size: RECORDS_PAGE,
+          start_timestamp: recordsStart,
+        },
+        skipErrorHandler: true,
+      });
+      const data = unwrap<{ items?: unknown; total?: number }>(res);
+      return {
+        items: (Array.isArray(data?.items) ? data.items : []) as WalletTopup[],
+        total: Number(data?.total || 0),
+      };
+    },
+  });
+  const week = useWeekSpend();
+  const statement = useStatement();
 
   const paymentMutation = useMutation<
     string | undefined,
@@ -202,11 +263,8 @@ const WalletPage = () => {
       } catch {
         /* remembering the amount is a convenience, never a precondition */
       }
-      if (payLink) {
-        openReservedWindow(pending, payLink);
-      } else {
-        pending?.close();
-      }
+      if (payLink) openReservedWindow(pending, payLink);
+      else pending?.close();
     },
     onError: (err, { pending }) => {
       pending?.close();
@@ -214,174 +272,159 @@ const WalletPage = () => {
     },
   });
 
-  const infoKey = queryKeys.console.detail('wallet', 'info');
-  const lowBalanceMutation = useMutation<void, Error, boolean>({
-    mutationFn: async (on) => {
-      unwrap(await API.put('/api/user/self/mail-prefs', { low_balance: on }));
-    },
-    onMutate: (on) => {
-      queryClient.setQueryData(
-        infoKey,
-        (current: ReturnType<typeof normalizeTopupInfo> | undefined) =>
-          current?.lowBalance
-            ? { ...current, lowBalance: { ...current.lowBalance, on } }
-            : current,
-      );
-    },
-    onError: (error) => {
-      void queryClient.invalidateQueries({ queryKey: infoKey });
-      apiErrorHandler(error);
-    },
-  });
-
   const info =
     topupInfoQuery.data || normalizeTopupInfo(statusState?.status, {});
   const user = userQuery.data || userSession.user;
-  const walletBalance =
+  const balance =
     user?.quota === undefined || user?.quota === null
       ? null
       : microUSDToUSD(asMicroUSD(user.quota));
   const balancePending =
-    userQuery.isPending || (userQuery.isFetching && walletBalance === null);
+    userQuery.isPending || (userQuery.isFetching && balance === null);
   /* No configured payment method means this deployment does not sell credit;
-     the 充值 tab then says so and offers the way to get it switched on. */
+     the top-up card then says so and offers the way to get it switched on. */
   const canRecharge = info.enableStripeTopUp && info.payMethods.length > 0;
   const firstTopup = useTopUpOffer(canRecharge);
-  /* The same 余额偏低 rule the top-up card uses, for the bill's head. */
-  const low =
-    walletBalance !== null &&
-    info.lowBalance !== null &&
-    info.lowBalance.thresholdUSD > 0 &&
-    walletBalance < info.lowBalance.thresholdUSD;
-  const rememberedAmount = useMemo(
+  const remembered = useMemo(
     () => readLastAmount(info.minTopUp, info.maxTopUp),
     [info.minTopUp, info.maxTopUp],
   );
+  const rows = (records.data?.items ?? []).map((item) =>
+    walletRowFromTopup(item, recordId),
+  );
+  const paidBefore = rows.some((row) => row.status === 'paid');
+  const spent = balance !== null && balance <= 0 && paidBefore;
+  const exporter = (
+    <WalletExport
+      months={statement.months}
+      onExport={(key) => void statement.exportMonth(key).catch(apiErrorHandler)}
+    />
+  );
 
-  const actions = isRoot() ? (
+  const actions = (
     <>
-      <Button onClick={() => setHistoryOpen(true)} variant='secondary'>
-        <History aria-hidden='true' size={14} />
-        {t(`${topupNs}.action.history`)}
-      </Button>
-      <PaymentAdminTools />
+      {isRoot() ? (
+        <>
+          <Button onClick={() => setHistoryOpen(true)} variant='secondary'>
+            <History aria-hidden='true' size={14} />
+            {t(`${topupNs}.action.history`)}
+          </Button>
+          <PaymentAdminTools />
+        </>
+      ) : null}
+      {phone && rows.length ? exporter : null}
     </>
-  ) : null;
+  );
 
   return (
     <ConsolePage
-      appearance='review'
-      title={t(`${ns}.title`, { defaultValue: '钱包' })}
       actions={actions}
-      className='wallet-page'
-      tabs={
-        <Tabs
-          value={tab}
-          onValueChange={(value) =>
-            updateParams({
-              day: null,
-              month: null,
-              tab: value === 'bill' ? 'bill' : null,
-            })
-          }
-        >
-          <TabsList aria-label={t(`${ns}.tabs.label`)}>
-            <TabsTrigger value='topup'>{t(`${ns}.tabs.topup`)}</TabsTrigger>
-            <TabsTrigger value='bill'>{t(`${ns}.tabs.bill`)}</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      }
+      appearance='review'
+      className='wallet-page wl-page'
+      title={t(`${ns}.title`, { defaultValue: '钱包' })}
     >
-      {tab === 'topup' ? (
-        <div className='wal-body wal-body--topup'>
-          {canRecharge ? (
-            <TopUpCard
-              balancePending={balancePending}
-              balanceUSD={walletBalance}
-              bonusLabel={firstTopup.bonusLabel}
-              bonusUSD={firstTopup.bonusUSD}
-              key={`${info.minTopUp}-${info.maxTopUp}`}
-              lowBalance={info.lowBalance}
-              lowBalanceSaving={lowBalanceMutation.isPending}
-              max={info.maxTopUp}
-              method={selectedMethod}
-              methods={info.payMethods}
-              min={info.minTopUp}
-              note={firstTopup.note}
-              onLowBalanceChange={(on) => lowBalanceMutation.mutate(on)}
-              onMethodChange={setSelectedMethod}
-              onPay={(amount) =>
-                paymentMutation.mutate({
-                  amount,
-                  method: selectedMethod,
-                  pending: reserveExternalWindow(),
-                })
-              }
-              paying={paymentMutation.isPending}
-              rememberedAmount={rememberedAmount}
-            />
-          ) : (
-            <section className='wal-card wal-topup-empty'>
-              <strong>
-                {t(`${topupNs}.recharge.unavailableTitle`, {
-                  defaultValue: '在线充值还没开通',
-                })}
-              </strong>
-              <p>
-                {t(`${topupNs}.recharge.unavailableBody`, {
-                  defaultValue:
-                    '这个站点还没有配置支付方式。联系我们，确认后会为你的账户开通，余额照常可用。',
-                })}
-              </p>
-              <Button
-                nativeButton={false}
-                render={
-                  <a
-                    aria-label={t(`${topupNs}.recharge.contact`, {
-                      defaultValue: '联系我们开通',
-                    })}
-                    href={`mailto:${getSupportEmail()}`}
-                  />
-                }
-                variant='secondary'
-              >
-                {t(`${topupNs}.recharge.contact`, {
-                  defaultValue: '联系我们开通',
-                })}
-              </Button>
-            </section>
-          )}
-          {webExtensions().map((extension) =>
-            extension.WalletAside ? (
-              <extension.WalletAside
-                className='wal-aside'
-                key={extension.name}
-              />
-            ) : null,
-          )}
-        </div>
-      ) : (
-        <div className='wal-body'>
-          <WalletBill
-            balancePending={balancePending}
-            balanceUSD={walletBalance}
-            day={day}
-            low={low}
-            month={month}
-            now={now}
-            onDay={(next) => updateParams({ day: next })}
-            onMonth={(next) => updateParams({ day: null, month: next })}
-          />
-        </div>
-      )}
       {recordId ? (
-        <TopupRecordsDialog
+        <TopupRecord
+          className='wl-record'
           documentError={Boolean(searchParams.get('document_error'))}
-          key={recordId}
           onClose={closeRecord}
           topupId={recordId}
         />
       ) : null}
+      {spent ? <WalletStop /> : null}
+      <WalletBalance
+        balanceUSD={balance}
+        pending={balancePending}
+        spent={spent}
+        week={week}
+      />
+      {canRecharge ? (
+        <WalletTopup
+          balanceUSD={balance}
+          bonusLabel={firstTopup.bonusLabel}
+          bonusUSD={firstTopup.bonusUSD}
+          first={!records.isPending && !paidBefore}
+          key={`${info.minTopUp}-${info.maxTopUp}`}
+          max={info.maxTopUp}
+          methods={
+            info.payMethods.length > 1 ? (
+              <span className='wl-seg' role='group'>
+                {info.payMethods.map((item) => (
+                  <button
+                    aria-pressed={selectedMethod === item.type}
+                    className='wl-seg__item'
+                    data-owns-chrome=''
+                    key={item.type}
+                    onClick={() => setSelectedMethod(item.type)}
+                    type='button'
+                  >
+                    {item.name || item.type}
+                  </button>
+                ))}
+              </span>
+            ) : undefined
+          }
+          min={info.minTopUp}
+          note={firstTopup.note}
+          onPay={(amount) =>
+            paymentMutation.mutate({
+              amount,
+              method: selectedMethod,
+              pending: reserveExternalWindow(),
+            })
+          }
+          paying={paymentMutation.isPending}
+          remembered={remembered}
+          week={week}
+        />
+      ) : (
+        <section className='wl-card wl-unavailable'>
+          <strong>
+            {t(`${topupNs}.recharge.unavailableTitle`, {
+              defaultValue: '在线充值还没开通',
+            })}
+          </strong>
+          <p>
+            {t(`${topupNs}.recharge.unavailableBody`, {
+              defaultValue:
+                '这个站点还没有配置支付方式。联系我们，确认后会为你的账户开通，余额照常可用。',
+            })}
+          </p>
+          <Button
+            nativeButton={false}
+            render={
+              <a
+                aria-label={t(`${topupNs}.recharge.contact`, {
+                  defaultValue: '联系我们开通',
+                })}
+                href={`mailto:${getSupportEmail()}`}
+              />
+            }
+            variant='secondary'
+          >
+            {t(`${topupNs}.recharge.contact`, { defaultValue: '联系我们开通' })}
+          </Button>
+        </section>
+      )}
+      {webExtensions().map((extension) =>
+        extension.WalletAside ? (
+          <extension.WalletAside className='wl-aside' key={extension.name} />
+        ) : null,
+      )}
+      <WalletRecords
+        error={
+          records.isError
+            ? errorMessage(records.error) ||
+              t('page.console.wallet.bill.recordsError')
+            : undefined
+        }
+        exporter={exporter}
+        loading={records.isPending}
+        onRetry={() => void records.refetch()}
+        phone={phone}
+        rows={rows}
+        total={records.data?.total ?? 0}
+      />
       {isRoot() ? (
         <RootTopupHistory
           key={ownerParam}

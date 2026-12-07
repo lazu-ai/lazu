@@ -11,13 +11,12 @@ import { useSidebar } from '../../hooks/common/useSidebar';
 import './usage-page.css';
 
 const Log = lazy(() => import('../Log'));
-const Tasks = lazy(() => import('../Tasks'));
 
-/* The page's peer views, all on the head's underline strip: the request log,
-   its Agent sessions and media tasks (videos and images, which bill when they
-   finish). Uploaded files are listed under 生成任务's 上传的文件, so the old
-   ?tab=files lands there. The time range sits in the page head and the three
-   views share it; on phones each view's filter sheet carries it instead. */
+/* The page's peer views, on the head's underline strip: the request log and
+   its Agent sessions. Media tasks moved to their own page (/console/tasks);
+   the old ?tab=tasks and ?tab=files land there with their task and kind. The
+   time range sits in the page head and both views share it; on phones each
+   view's filter sheet carries it instead. */
 const views = [
   {
     value: 'requests',
@@ -31,18 +30,7 @@ const views = [
     labelKey: 'page.console.log.session.tabs.sessions',
     fallback: 'Agent 会话',
   },
-  {
-    value: 'tasks',
-    tab: 'tasks',
-    labelKey: 'page.console.usage.tabs.tasks',
-    fallback: '生成任务',
-  },
 ] as const;
-
-const components = {
-  logs: Log,
-  tasks: Tasks,
-};
 
 export default function UsagePage() {
   const { t } = useTranslation();
@@ -52,10 +40,22 @@ export default function UsagePage() {
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   const activeTab = params.get('tab') || 'logs';
 
-  if (activeTab === 'files') {
+  if (activeTab === 'files' || activeTab === 'tasks') {
     const next = new URLSearchParams(params);
-    next.set('tab', 'tasks');
-    if (isModuleVisible('workspace', 'files')) next.set('kind', 'uploads');
+    next.delete('tab');
+    if (activeTab === 'files' && isModuleVisible('workspace', 'files'))
+      next.set('kind', 'uploads');
+    const query = next.toString();
+    return (
+      <Navigate to={`/console/tasks${query ? `?${query}` : ''}`} replace />
+    );
+  }
+  /* Older links named the two views as tabs. */
+  if (activeTab === 'sessions' || activeTab === 'requests') {
+    const next = new URLSearchParams(params);
+    next.set('tab', 'logs');
+    if (activeTab === 'sessions') next.set('view', 'sessions');
+    else next.delete('view');
     return <Navigate to={`/console/usage?${next}`} replace />;
   }
   if (!views.some((item) => item.tab === activeTab)) {
@@ -68,7 +68,6 @@ export default function UsagePage() {
         ? 'sessions'
         : 'requests'
       : activeTab;
-  const ActiveComponent = components[activeTab as keyof typeof components];
 
   const pickView = (value: string) => {
     const view = views.find((item) => item.value === value);
@@ -83,15 +82,7 @@ export default function UsagePage() {
     /* The time range (range / from / to) rides along to the next tab; each
        tab's own status, search and open row stay behind. */
     if (view.value !== activeView) {
-      for (const key of [
-        'request',
-        'task',
-        'status',
-        'days',
-        'q',
-        'kind',
-        'model',
-      ]) {
+      for (const key of ['request', 'status', 'days', 'q', 'kind', 'model']) {
         next.delete(key);
       }
     }
@@ -105,10 +96,11 @@ export default function UsagePage() {
         title={t('page.console.usage.title')}
         actions={
           <div className='usage-head-tools'>
-            {narrow ? null : (
-              <UsageRangeSeg className='usage-seg usage-range--head' />
-            )}
             <div className='usage-head-tools__slot' ref={setHeadSlot} />
+            <UsageRangeSeg
+              className='usage-seg usage-range--head'
+              compact={narrow}
+            />
           </div>
         }
         tabs={
@@ -138,7 +130,7 @@ export default function UsagePage() {
             />
           }
         >
-          <ActiveComponent />
+          <Log />
         </Suspense>
       </ConsolePage>
     </UsageHeadSlotContext.Provider>

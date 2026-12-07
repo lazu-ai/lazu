@@ -98,6 +98,7 @@ for (const role of [100, 1]) {
     });
     await page.goto('/console/usage?scope=platform&view=sessions');
     await page.locator('.sv-time').first().click();
+    await page.getByRole('link', { name: /打开完整会话/ }).click();
     await expect(page).toHaveURL(
       new RegExp(
         `/console/usage/sessions/ses_integrity\\?scope=${role === 100 ? 'platform' : 'self'}$`,
@@ -186,4 +187,59 @@ test('retained subset never becomes a complete-session analysis', async ({
     page.getByRole('button', { name: '加载更多', exact: true }),
   ).toHaveCount(0);
   await expect(page.locator('.sa-grid')).toHaveCount(0);
+});
+
+test('phone session cards keep a pager past the first page', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const pages: string[] = [];
+  const app = await setupMockedApp(page, {
+    payloadFor: (raw: string) => {
+      const url = new URL(raw);
+      if (!url.pathname.endsWith('/sessions')) return undefined;
+      pages.push(url.searchParams.get('p') || '1');
+      return {
+        success: true,
+        data: {
+          page: {
+            items: Array.from({ length: 20 }, (_, index) => ({
+              ...detail.session,
+              id: `ses_${index}`,
+              models: [],
+              tokens: 120,
+            })),
+            total: 45,
+            page: 1,
+            page_size: 20,
+          },
+          summary: {
+            ...detail.session,
+            sessions: 45,
+            tokens: 120,
+            failed_sessions: 0,
+            subagents: 0,
+            median_amount_microusd: 1000,
+            median_duration_seconds: 10,
+            median_requests: 2,
+          },
+        },
+      };
+    },
+  });
+  await expectRouteReady(page, '/console/usage?tab=logs&view=sessions');
+  const pager = page.locator('.sv-pcards__pager');
+  await expect(pager).toBeVisible();
+  await pager.locator('.lazu-pagination-button').last().click();
+  await expect.poll(() => pages.includes('2')).toBe(true);
+  await app.expectNoUnexpectedErrors();
+});
+
+test('the old sessions tab name still opens the sessions view', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page);
+  await page.goto('/console/usage?tab=sessions');
+  await expect(page).toHaveURL(/tab=logs&view=sessions/);
+  await app.expectNoUnexpectedErrors();
 });

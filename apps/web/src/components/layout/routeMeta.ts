@@ -72,6 +72,12 @@ export const CONSOLE_ROUTE_META: readonly ConsoleRouteMeta[] = [
   },
   { match: '/console/usage', icon: 'usage', label: 'nav.sidebarUsage' },
   {
+    match: '/console/tasks',
+    icon: 'tasks',
+    label: 'nav.sidebarTasks',
+    fallback: '生成任务',
+  },
+  {
     match: '/console/models',
     icon: 'model_market',
     label: 'nav.sidebarModels',

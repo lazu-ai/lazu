@@ -1,6 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Search, SlidersHorizontal, X } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Copy, ListFilter, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -17,7 +19,8 @@ import {
   PopoverTrigger,
 } from '../../components/ui/popover';
 import { Select, SelectItem } from '../../components/ui/select';
-import { compactNumber } from '../../components/ui/table-tools';
+import { createSearchParams } from '../../components/ui/table-tools';
+import { useConsoleScope } from '../../context/ConsoleScope';
 import { ReasonChip } from '../../features/projects/components/atoms';
 import {
   isProjectRejection,
@@ -28,6 +31,7 @@ import { API } from '../../helpers/api';
 import { formatMoney } from '../../helpers/money';
 import { asMicroUSD } from '../../helpers/money';
 import { useIsMobile } from '../../hooks/common/useIsMobile';
+import { getUsageProjectScope } from '../../hooks/usage-logs/usageProjectScope';
 import { useUsageRange } from '../../hooks/usage-logs/usageRange';
 import {
   LOG_COLUMN_KEYS,
@@ -35,9 +39,11 @@ import {
   usageLogQueryParams,
   useUsageLogsQuery,
 } from '../../hooks/usage-logs/useUsageLogsQuery';
-import i18n from '../../i18n/i18n';
-import { LazuApiError, readApiError } from '../../lib/api-error';
+import { LazuApiError, readApiError, unwrap } from '../../lib/api-error';
+import { queryKeys } from '../../lib/query-keys';
 import { useOverviewQuery } from '../Dashboard/overview/overview-api';
+import { formatTaskCost, formatTaskSeconds } from '../Tasks/format';
+import { taskSpecText, type ConsoleTask } from '../Tasks/task-parts';
 import { UsageRangeCalendarRow, UsageRangeSeg } from '../Usage/UsageRangeSeg';
 import './log-table.css';
 import type { UsageLogFilters } from '../../hooks/usage-logs/useUsageLogsQuery';
@@ -190,22 +196,9 @@ const formatUnitPrice = (microusd: number) => {
 /** "2026-09-29 14:32:08" → "09-29 14:32:08" within the current year; the
  *  full stamp stays in the detail and the cell's title. */
 const shortTimestamp = (value: unknown) => {
-  const text = String(value ?? '');
+  const text = String(value ?? '').slice(0, 16);
   const year = String(new Date().getFullYear());
   return text.startsWith(`${year}-`) ? text.slice(year.length + 1) : text;
-};
-
-/** "折扣 6 折" / "40% off". The rule's source is an internal account key
- *  (account_1000015) and never reaches the customer. */
-const discountLabel = (pct: unknown, t: TFunction) => {
-  const off = Number(pct);
-  if (!Number.isFinite(off) || off <= 0) {
-    return t('page.console.log.detail.discount');
-  }
-  return t('page.console.log.m3.discountRate', {
-    off: Number(off.toFixed(2)),
-    rate: Number(((100 - off) / 10).toFixed(2)),
-  });
 };
 
 export const EMPTY_CELL = '—';
@@ -213,6 +206,7 @@ export const EMPTY_CELL = '—';
 export const NUMERIC_LOG_COLUMNS = new Set<string>([
   LOG_COLUMN_KEYS.PROMPT,
   LOG_COLUMN_KEYS.COMPLETION,
+  LOG_COLUMN_KEYS.SPEED,
   LOG_COLUMN_KEYS.COST,
   LOG_COLUMN_KEYS.USE_TIME,
   LOG_COLUMN_KEYS.RETRY,
@@ -308,6 +302,19 @@ const compactTokenFormat = new Intl.NumberFormat('en', {
 const shortTokens = (value: unknown) =>
   compactTokenFormat.format(Number(value) || 0);
 
+/** Output tokens per second of generation, for a streamed answer only: a
+ *  non-streamed duration includes reading the prompt, and a sub-second
+ *  generation divides by noise. 0 when there is no honest figure. */
+const outputSpeed = (record: LogRecord) => {
+  if (Number(record.type) !== 2) return 0;
+  const duration = recordedSeconds(record) ?? 0;
+  const firstMs = firstTokenMsOf(record.otherParsed);
+  const output = Number(record.completion_tokens) || 0;
+  if (!record.is_stream || firstMs <= 0 || firstMs / 1000 >= duration) return 0;
+  const generation = duration - firstMs / 1000;
+  return generation >= 1 && output > 0 ? Math.round(output / generation) : 0;
+};
+
 const retryCount = (record: LogRecord) => {
   const useChannel = record.otherParsed?.admin_info?.use_channel;
   return Array.isArray(useChannel) ? Math.max(0, useChannel.length - 1) : 0;
@@ -354,7 +361,6 @@ function LaneChip({ lane, t }: { lane: LogLane; t: TFunction }) {
   }
   return (
     <span className={`logv2-lane logv2-lane--${lane}`}>
-      <span aria-hidden='true' className='logv2-lane__dot' />
       {t(`page.console.log.lane.${lane}`)}
     </span>
   );
@@ -429,6 +435,7 @@ export function renderLogCell(
           onOpen(record);
         }}
       >
+        {isOpen?.(record) ? '▾ ' : ''}
         {shortTimestamp(record.timestamp2string)}
       </button>
     );
@@ -465,22 +472,34 @@ export function renderLogCell(
           {String(record.model_name)}
         </span>
         {lane ? <LaneChip lane={lane} t={t} /> : null}
+        {isPendingMediaLog(record) ? (
+          <span className='logv2-modelcell__note'>
+            {' · '}
+            {t('page.console.log.status.pending')}
+          </span>
+        ) : type === 5 ? (
+          <span className='logv2-modelcell__note'>
+            {' · '}
+            {Number(record.otherParsed?.status_code) ||
+              t('page.console.log.status.failed')}
+          </span>
+        ) : retryCount(record) > 0 ? (
+          <span className='logv2-modelcell__note'>
+            {' · '}
+            {t('page.console.log.retryShort', {
+              count: retryCount(record),
+              defaultValue: '重试 {{count}}',
+            })}
+          </span>
+        ) : null}
       </span>
     );
   }
   if (columnId === LOG_COLUMN_KEYS.TOKEN) {
     return record.token_name ? (
-      <button
-        type='button'
-        className='logv2-link'
-        title={String(record.token_name)}
-        onClick={(event: MouseEvent<HTMLButtonElement>) => {
-          event.stopPropagation();
-          copyText(record.token_name);
-        }}
-      >
+      <span className='logv2-keyname' title={String(record.token_name)}>
         {String(record.token_name)}
-      </button>
+      </span>
     ) : (
       EMPTY_CELL
     );
@@ -498,16 +517,26 @@ export function renderLogCell(
       </span>
     );
   }
-  if (columnId === LOG_COLUMN_KEYS.PROMPT) {
-    if (isPendingMediaLog(record)) return EMPTY_CELL;
+  if (
+    columnId === LOG_COLUMN_KEYS.PROMPT ||
+    columnId === LOG_COLUMN_KEYS.COMPLETION
+  ) {
+    const value =
+      columnId === LOG_COLUMN_KEYS.PROMPT
+        ? record.prompt_tokens
+        : record.completion_tokens;
+    if (isPendingMediaLog(record) || !Number(value)) return EMPTY_CELL;
     return isTokenLog && !errorUsageUnknown(record)
-      ? `${shortTokens(record.prompt_tokens)} → ${shortTokens(record.completion_tokens)}`
+      ? shortTokens(value)
       : EMPTY_CELL;
   }
-  if (columnId === LOG_COLUMN_KEYS.COMPLETION) {
-    return isTokenLog && !errorUsageUnknown(record)
-      ? compactNumber(record.completion_tokens || 0)
-      : EMPTY_CELL;
+  if (columnId === LOG_COLUMN_KEYS.SPEED && !isPendingMediaLog(record)) {
+    const speed = outputSpeed(record);
+    return speed > 0 ? (
+      <span className='logv2-soft'>{speed.toLocaleString()} tok/s</span>
+    ) : (
+      EMPTY_CELL
+    );
   }
   if (columnId === LOG_COLUMN_KEYS.COST) {
     if (isPendingMediaLog(record)) {
@@ -535,11 +564,7 @@ export function renderLogCell(
       );
     }
     if (type === 5 && !(Number(record.amount_microusd) > 0)) {
-      return (
-        <span className='logv2-soft'>
-          {t('page.console.log.failNote.free')}
-        </span>
-      );
+      return '$0.0000';
     }
     const tier = logContextTier(record);
     const onPlan = Boolean(parseQuoteBreakdown(record)?.discount?.plan);
@@ -563,7 +588,11 @@ export function renderLogCell(
       formatCost(record.amount_microusd)
     );
   }
-  if (columnId === LOG_COLUMN_KEYS.USE_TIME) {
+  if (
+    columnId === LOG_COLUMN_KEYS.USE_TIME ||
+    (columnId === LOG_COLUMN_KEYS.SPEED && isPendingMediaLog(record))
+  ) {
+    // A job still running has no speed; the time it has waited stands in.
     if (isPendingMediaLog(record)) {
       const waited = Math.max(
         0,
@@ -659,12 +688,6 @@ const logContextTier = (record: LogRecord | null) => {
   if (threshold <= 0) return null;
   return { inputTokens: Number(tier?.input_tokens) || 0, threshold };
 };
-
-/** "272K", "1M". */
-const formatTokenThreshold = (tokens: number) =>
-  tokens >= 1_000_000 && tokens % 100_000 === 0
-    ? `${tokens / 1_000_000}M`
-    : `${Math.round(tokens / 1000)}K`;
 
 const lineItemLabel = (dimension: unknown, t: TFunction) => {
   const labels: Record<string, string> = {
@@ -881,161 +904,6 @@ const officialSaving = (record: LogRecord) => {
   return { official, pct, saved };
 };
 
-/** The bill as a column sum: 数量 × 单价 = 金额 per line, then the subtotal,
- *  the whole-order discount or surcharge, and what was charged. */
-function PriceLedger({
-  record,
-  rows,
-  t,
-}: {
-  record: LogRecord;
-  rows: LedgerRow[];
-  t: TFunction;
-}) {
-  const quote = parseQuoteBreakdown(record);
-  const tier = logContextTier(record);
-  const peak = Number(quote?.peak?.multiplier) || 0;
-  const pct = Number(quote?.discount?.pct) || 0;
-  const adjustMicrousd = Number(quote?.discount?.amount_microusd) || 0;
-  // A 专属折扣 is taken off the official price, so its bill reads from there:
-  // 官方价, the discount, what was charged. Without an official price to show
-  // it falls back to the lane subtotal like any other discount.
-  const onPlan = Boolean(quote?.discount?.plan);
-  const officialTotal = Number(quote?.official?.total_microusd) || 0;
-  const planBase =
-    onPlan && officialTotal > Number(record.amount_microusd)
-      ? officialTotal
-      : 0;
-  const subtotal =
-    Number(quote?.subtotal_microusd) ||
-    rows.reduce((sum, row) => sum + row.amountMicrousd, 0);
-  const tagsFor = (row: LedgerRow) => [
-    ...(tier && TOKEN_LINE_DIMENSIONS.has(row.dimension)
-      ? [t('page.console.log.m3.tagLongContext')]
-      : []),
-    ...(peak > 1 && row.tone !== 'min'
-      ? [t('page.console.log.m3.tagPeak', { x: Number(peak.toFixed(2)) })]
-      : []),
-  ];
-  return (
-    <div className='logv2-ledger'>
-      <div className='logv2-ledger__row logv2-ledger__row--head'>
-        <span />
-        <span>{t('page.console.log.m3.qty')}</span>
-        <span>{t('page.console.log.m3.unitPrice')}</span>
-        <span>{t('page.console.log.m3.amount')}</span>
-      </div>
-      {rows.map((row) => (
-        <div
-          className='logv2-ledger__row logv2-ledger__row--item'
-          key={row.dimension}
-        >
-          <span className='logv2-ledger__label'>
-            <i aria-hidden='true' data-tone={row.tone} />
-            {row.label}
-            {tagsFor(row).map((tag) => (
-              <span className='logv2-ledger__tag' key={tag}>
-                {tag}
-              </span>
-            ))}
-          </span>
-          <span>{row.quantity}</span>
-          <span className='logv2-ledger__unit'>{row.unit}</span>
-          <span>{formatCost(row.amountMicrousd)}</span>
-        </div>
-      ))}
-      {planBase > 0 ? (
-        <>
-          <div className='logv2-ledger__rule' />
-          <div className='logv2-ledger__row'>
-            <span className='logv2-ledger__label logv2-ledger__label--sum'>
-              {t('page.console.log.m3.official')}
-            </span>
-            <span />
-            <span />
-            <span>{formatCost(planBase)}</span>
-          </div>
-          <div className='logv2-ledger__row'>
-            <span className='logv2-ledger__label logv2-ledger__label--sum'>
-              {t('page.console.log.m3.planDiscount')}
-            </span>
-            <span />
-            <span className='logv2-ledger__unit'>
-              {t('page.console.log.m3.planRate', {
-                off: Number(pct.toFixed(2)),
-                rate: Number(((100 - pct) / 10).toFixed(2)),
-              })}
-            </span>
-            <span className='logv2-ledger__off'>
-              −{formatCost(planBase - Number(record.amount_microusd))}
-            </span>
-          </div>
-        </>
-      ) : adjustMicrousd !== 0 ? (
-        <>
-          <div className='logv2-ledger__rule' />
-          <div className='logv2-ledger__row'>
-            <span className='logv2-ledger__label logv2-ledger__label--sum'>
-              {t('page.console.log.m3.subtotal')}
-            </span>
-            <span />
-            <span />
-            <span>{formatCost(subtotal)}</span>
-          </div>
-          <div className='logv2-ledger__row'>
-            <span className='logv2-ledger__label logv2-ledger__label--sum'>
-              {onPlan
-                ? t('page.console.log.m3.planDiscount')
-                : pct > 0
-                  ? discountLabel(pct, t)
-                  : t('page.console.log.m3.surcharge', {
-                      pct: Number(Math.abs(pct).toFixed(2)),
-                    })}
-            </span>
-            <span />
-            <span className='logv2-ledger__unit'>
-              {pct > 0 ? '−' : '+'}
-              {Number(Math.abs(pct).toFixed(2))}%
-            </span>
-            <span
-              className={
-                adjustMicrousd > 0
-                  ? 'logv2-ledger__off'
-                  : 'logv2-ledger__surcharge'
-              }
-            >
-              {adjustMicrousd > 0 ? '−' : '+'}
-              {formatCost(Math.abs(adjustMicrousd))}
-            </span>
-          </div>
-        </>
-      ) : null}
-      <div className='logv2-ledger__rule logv2-ledger__rule--strong' />
-      <div className='logv2-ledger__row logv2-ledger__row--total'>
-        <span className='logv2-ledger__label logv2-ledger__label--sum'>
-          {t('page.console.log.m3.charged')}
-        </span>
-        <span />
-        <span />
-        <span>{formatCost(record.amount_microusd)}</span>
-      </div>
-      {tier ? (
-        <p className='logv2-ledger__foot'>
-          {t('page.console.log.m3.footTier', {
-            input: tier.inputTokens.toLocaleString(),
-            threshold: formatTokenThreshold(tier.threshold),
-          })}
-        </p>
-      ) : null}
-      {peak > 1 ? (
-        <p className='logv2-ledger__foot'>
-          {t('page.console.log.m3.footPeak', { x: Number(peak.toFixed(2)) })}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 function DetailFact({
   label,
   children,
@@ -1044,9 +912,179 @@ function DetailFact({
   label: ReactNode;
 }) {
   return (
-    <span className='logv2-m3__fact'>
-      {label} <b>{children}</b>
-    </span>
+    <>
+      <span className='logv2-d__k'>{label}</span>
+      <span className='logv2-d__v'>{children}</span>
+    </>
+  );
+}
+
+/** One figure in the detail's top row: a label, the value, a caption. */
+function DetailMini({
+  label,
+  sub,
+  value,
+}: {
+  label: ReactNode;
+  sub?: ReactNode;
+  value: ReactNode;
+}) {
+  return (
+    <div className='logv2-d__mini'>
+      <span className='logv2-d__label'>{label}</span>
+      <b className='logv2-d__value'>{value}</b>
+      {sub ? <span className='logv2-d__sub'>{sub}</span> : null}
+    </div>
+  );
+}
+
+/** A span of the request on one track: where it starts and how long it ran,
+ *  as fractions of the whole. */
+function TimingRow({
+  label,
+  left,
+  tone,
+  value,
+  width,
+}: {
+  label: ReactNode;
+  left: number;
+  tone: 'ink' | 'soft';
+  value: string;
+  width: number;
+}) {
+  return (
+    <div className='logv2-d__timing'>
+      <span>{label}</span>
+      <span className='logv2-d__track'>
+        <i
+          data-tone={tone}
+          style={{
+            left: `${(left * 100).toFixed(1)}%`,
+            width: `${Math.max(width * 100, 1).toFixed(1)}%`,
+          }}
+        />
+      </span>
+      <span className='logv2-mono'>{value}</span>
+    </div>
+  );
+}
+
+/* A video or image request's job, read by its Task ID when the row opens:
+   its spec, timeline, charge and error. */
+function useLogMediaTask(jobId: string, admin: boolean) {
+  const [searchParams] = useSearchParams();
+  const { activeScope } = useConsoleScope();
+  const activeProjectId =
+    activeScope.plane === 'customer' && activeScope.project?.isShared
+      ? activeScope.project.id
+      : undefined;
+  const project = getUsageProjectScope(
+    searchParams.toString(),
+    activeProjectId,
+  );
+  const query = useQuery({
+    queryKey: queryKeys.console.detail('log-media-task', [
+      jobId,
+      admin,
+      project.project_id ?? '',
+    ]),
+    queryFn: async () => {
+      /* q matches inside prompts too, so a newer job can come first; read a
+         few and take the exact ID. */
+      const search = createSearchParams({
+        p: 1,
+        page_size: 10,
+        project_id: project.project_id,
+        q: jobId,
+        token_id: project.token_id,
+        user_id: project.user_id,
+      });
+      const url = admin ? '/api/log/tasks' : '/api/log/self/tasks';
+      const page = unwrap<{ items?: ConsoleTask[] }>(
+        await API.get(`${url}?${search}`, {
+          skipErrorHandler: true,
+        } as never),
+      );
+      return page?.items?.find((task) => task.id === jobId) ?? null;
+    },
+    enabled: Boolean(jobId),
+    staleTime: 30_000,
+    // Keep looking while the job runs, as the list does.
+    refetchInterval: (state) => {
+      const status = state.state.data?.status;
+      return status && status !== 'succeeded' && status !== 'failed'
+        ? 10_000
+        : false;
+    },
+  });
+  return query.data ?? null;
+}
+
+const clock = (unix: number) => {
+  const d = new Date(unix * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+
+/** 提交 → 开始生成 → 完成 (or 上游拒绝 → 退回), one line each. */
+function MediaTimeline({ task, t }: { task: ConsoleTask; t: TFunction }) {
+  const M = 'page.console.log.media';
+  const failed = task.status === 'failed';
+  const steps: { at: number; text: string; quiet?: boolean }[] = [
+    {
+      at: task.created_at,
+      text: task.hold_microusd
+        ? t(`${M}.tl.submit`, { amount: formatTaskCost(task.hold_microusd) })
+        : t(`${M}.tl.submitted`),
+    },
+  ];
+  if (task.started_at)
+    steps.push({ at: task.started_at, text: t(`${M}.tl.start`) });
+  if (task.completed_at) {
+    steps.push(
+      failed
+        ? {
+            at: task.completed_at,
+            quiet: true,
+            text:
+              task.error?.code === 'content_policy_violation'
+                ? t(`${M}.tl.rejected`)
+                : t(`${M}.tl.failed`),
+          }
+        : {
+            at: task.completed_at,
+            text: t(`${M}.tl.done`, {
+              amount: formatTaskCost(task.charge_microusd),
+            }),
+          },
+    );
+    if (task.refund_microusd)
+      steps.push({
+        at: task.completed_at,
+        quiet: true,
+        text: t(`${M}.tl.refund`, {
+          amount: formatTaskCost(task.refund_microusd),
+        }),
+      });
+  }
+  return (
+    <>
+      <ol className='logv2-d__tl'>
+        {steps.map((step, index) => (
+          <li data-quiet={step.quiet || undefined} key={index}>
+            <span className='logv2-mono'>{clock(step.at)}</span>
+            <span>{step.text}</span>
+          </li>
+        ))}
+      </ol>
+      {failed && task.error?.message ? (
+        <pre className='logv2-d__err'>
+          {task.error.code ? `${task.error.code}: ` : ''}
+          {task.error.message}
+        </pre>
+      ) : null}
+    </>
   );
 }
 
@@ -1072,6 +1110,10 @@ export function LogDetailPanel({
     () => (record ? buildLedgerRows(record, t) : []),
     [record, t],
   );
+  const task = useLogMediaTask(
+    String(record?.otherParsed?.media_job_id || ''),
+    isAdminUser,
+  );
 
   if (!record) return null;
 
@@ -1086,30 +1128,10 @@ export function LogDetailPanel({
   const duration = recordedSeconds(record);
   const firstTokenMs = firstTokenMsOf(other);
   const isStream = Boolean(record.is_stream);
-  const outputTokens = Number(record.completion_tokens) || 0;
-  const showTiming =
-    isConsume &&
-    duration !== null &&
-    duration > 0 &&
-    !errorUsageUnknown(record);
   const streamed =
     isStream && firstTokenMs > 0 && firstTokenMs / 1000 < (duration ?? 0);
-  const firstFraction = streamed
-    ? Math.min(Math.max(firstTokenMs / 1000 / (duration || 1), 0.08), 0.6)
-    : 0;
-  const generationSeconds = streamed
-    ? (duration ?? 0) - firstTokenMs / 1000
-    : (duration ?? 0);
-  // A non-streamed duration includes reading the prompt, and a sub-second
-  // generation divides by noise (2,000 tok in "1 s" reads 2,000 tok/s);
-  // neither is a speed, so neither shows one.
-  const tokensPerSecond =
-    streamed && generationSeconds >= 1 && outputTokens > 0
-      ? Math.round(outputTokens / generationSeconds)
-      : 0;
-
-  const barRows = rows.filter((row) => row.amountMicrousd > 0);
-  const barTotal = barRows.reduce((sum, row) => sum + row.amountMicrousd, 0);
+  const speed = outputSpeed(record);
+  const retries = retryCount(record);
 
   const effortClamped =
     other.effort_clamped === true && other.effort_applied
@@ -1128,6 +1150,8 @@ export function LogDetailPanel({
   // A video or image job settles minutes after its request; its own page has
   // the file, the timeline and the hold.
   const mediaJobId = String(other.media_job_id || '');
+  const isMedia = Boolean(mediaJobId) || /\/(videos|images)(\/|$)/.test(path);
+  const pending = isPendingMediaLog(record);
   const decisionMeta = isUnknownRecord(other.decision) ? other.decision : null;
   const generationId = String(decisionMeta?.generation_request_id || '');
   const parentId = String(other.parent_request_id || '');
@@ -1142,9 +1166,241 @@ export function LogDetailPanel({
     ? record.refundCostDisplay ||
       formatCost(-Math.abs(record.amount_microusd || 0))
     : formatCost(record.amount_microusd);
+  const usageKnown = isTokenLog && !errorUsageUnknown(record);
+  const cacheRow = rows.find((row) => row.dimension === 'cache_read');
+  const cacheTokens = Number(cacheRow?.quantity.replace(/[^\d]/g, '')) || 0;
+  const priceRows = rows.filter((row) => row.amountMicrousd > 0).slice(0, 2);
+  const none = EMPTY_CELL;
+
+  const chargeSub = saving
+    ? t('page.console.log.d.officialSaved', {
+        defaultValue: '官方价 {{official}} · 省 {{pct}}%',
+        official: formatCost(saving.official),
+        pct: saving.pct,
+      })
+    : priceRows.length
+      ? priceRows
+          .map((row) => `${row.label} ${formatCost(row.amountMicrousd)}`)
+          .join(' · ')
+      : undefined;
+  const retryMini = (
+    <DetailMini
+      label={t('page.console.log.column.retry')}
+      value={
+        retries > 0
+          ? t('page.console.log.d.times', {
+              count: retries,
+              defaultValue: '{{count}} 次',
+            })
+          : none
+      }
+    />
+  );
+  const durationMini = (
+    <DetailMini
+      label={t('page.console.log.d.duration', { defaultValue: '用时' })}
+      value={duration ? formatSeconds(duration) : none}
+    />
+  );
+  const M = 'page.console.log.media';
+  const taskFailed = task?.status === 'failed';
+  const taskDone = task?.status === 'succeeded';
+  const minis = isMedia ? (
+    <>
+      <DetailMini
+        label={t('page.console.log.m3.statusCode')}
+        sub={taskFailed ? t(`${M}.failedLater`) : undefined}
+        value={statusCode || (isFailed ? none : pending ? none : 200)}
+      />
+      <DetailMini
+        label={t('page.console.log.column.cost')}
+        sub={
+          task?.refund_microusd && task.hold_microusd
+            ? t(`${M}.heldRefunded`, {
+                amount: formatTaskCost(task.hold_microusd),
+              })
+            : rows[0]?.quantity && rows[0]?.unit
+              ? `${rows[0].quantity} × ${rows[0].unit}`
+              : undefined
+        }
+        value={pending && !record.amount_microusd ? none : chargeLabel}
+      />
+      <DetailMini
+        label={t(`${M}.submitTime`)}
+        value={duration ? formatSeconds(duration) : none}
+      />
+      <DetailMini
+        label={taskFailed ? t(`${M}.failedAt`) : t(`${M}.genTime`)}
+        value={
+          task?.completed_at
+            ? taskFailed
+              ? t(`${M}.after`, {
+                  time: formatTaskSeconds(
+                    task.completed_at - task.created_at,
+                    t,
+                  ),
+                })
+              : formatTaskSeconds(
+                  task.completed_at - (task.started_at || task.created_at),
+                  t,
+                )
+            : none
+        }
+      />
+      <DetailMini
+        label={t(`${M}.output`)}
+        sub={taskDone ? taskSpecText(task, t) : undefined}
+        value={
+          taskDone
+            ? task.kind === 'image'
+              ? t(`${M}.images`, { n: task.spec?.images || 1 })
+              : t(`${M}.videos`, { n: 1 })
+            : none
+        }
+      />
+      {retryMini}
+    </>
+  ) : (
+    <>
+      <DetailMini
+        label='TTFT'
+        value={streamed ? formatSeconds(firstTokenMs / 1000) : none}
+      />
+      <DetailMini
+        label={t('page.console.log.d.speed', { defaultValue: '输出速度' })}
+        value={speed > 0 ? `${speed.toLocaleString()} tok/s` : none}
+      />
+      <DetailMini
+        label={t('page.console.log.m3.charged')}
+        sub={chargeSub}
+        value={chargeLabel}
+      />
+      <DetailMini
+        label='Token'
+        sub={
+          usageKnown && Number(record.prompt_tokens) > 0
+            ? cacheTokens > 0
+              ? t('page.console.log.d.cacheRead', {
+                  defaultValue: '缓存读取 {{tokens}}',
+                  tokens: shortTokens(cacheTokens),
+                })
+              : t('page.console.log.d.cacheMiss', {
+                  defaultValue: '未命中缓存',
+                })
+            : undefined
+        }
+        value={
+          usageKnown && Number(record.prompt_tokens) > 0
+            ? `${shortTokens(record.prompt_tokens)} → ${shortTokens(record.completion_tokens)}`
+            : none
+        }
+      />
+      {retryMini}
+      {durationMini}
+    </>
+  );
+
+  /* 上游响应: the first token and the generation on one track; a request
+     that did not stream is one span. */
+  const total = duration ?? 0;
+  const firstSeconds = streamed ? firstTokenMs / 1000 : 0;
+  const timing =
+    isConsume && total > 0 && !isMedia ? (
+      <section className='logv2-d__col'>
+        <h4 className='logv2-d__h'>
+          {t('page.console.log.d.upstream', { defaultValue: '上游响应' })}
+        </h4>
+        <div className='logv2-d__timings'>
+          {streamed ? (
+            <TimingRow
+              label={
+                <>
+                  {t('page.console.log.d.upstreamTtft', {
+                    defaultValue: '上游 · TTFT',
+                  })}
+                  <span className='logv2-d__tag'>{statusCode || 200}</span>
+                </>
+              }
+              left={0}
+              tone='ink'
+              value={formatSeconds(firstSeconds)}
+              width={firstSeconds / total}
+            />
+          ) : null}
+          <TimingRow
+            label={t('page.console.log.d.upstreamGenerate', {
+              defaultValue: '上游 · 生成',
+            })}
+            left={firstSeconds / total}
+            tone='soft'
+            value={formatSeconds(total - firstSeconds)}
+            width={(total - firstSeconds) / total}
+          />
+          <span className='logv2-d__total'>
+            {t('page.console.log.d.total', {
+              defaultValue: '合计 {{time}}',
+              time: formatSeconds(total),
+            })}
+          </span>
+        </div>
+      </section>
+    ) : isMedia && mediaJobId ? (
+      <section className='logv2-d__col'>
+        <h4 className='logv2-d__h'>
+          {t('page.console.log.d.task', { defaultValue: '任务' })}
+        </h4>
+        <div className='logv2-d__facts'>
+          <DetailFact label='Task ID'>
+            <Link
+              className='logv2-link logv2-mono'
+              to={`/console/tasks?${createSearchParams({
+                q: mediaJobId,
+                start_timestamp: String(
+                  Math.max(0, Number(record.created_at || 0) - 3600),
+                ),
+                end_timestamp: String(Math.floor(Date.now() / 1000) + 60),
+                task: mediaJobId,
+              })}`}
+              onClick={(event) => event.stopPropagation()}
+            >
+              {mediaJobId} ↗
+            </Link>
+          </DetailFact>
+          <DetailFact
+            label={t('page.console.log.d.taskStatus', { defaultValue: '状态' })}
+          >
+            {taskFailed
+              ? task?.error?.code === 'content_policy_violation'
+                ? t(`${M}.failedPolicy`)
+                : t('page.console.log.status.failed')
+              : task && task.status !== 'succeeded'
+                ? t('page.console.log.status.pending')
+                : pending
+                  ? t('page.console.log.status.pending')
+                  : isFailed
+                    ? t('page.console.log.status.failed')
+                    : t('page.console.log.status.ok')}
+          </DetailFact>
+        </div>
+        {task ? <MediaTimeline task={task} t={t} /> : null}
+      </section>
+    ) : isFailed && statusCode > 0 ? (
+      <section className='logv2-d__col'>
+        <h4 className='logv2-d__h'>
+          {t('page.console.log.d.upstream', { defaultValue: '上游响应' })}
+        </h4>
+        <div className='logv2-d__facts'>
+          <DetailFact label={t('page.console.log.m3.statusCode')}>
+            <span className='logv2-mono'>
+              {errorCode ? `${statusCode} · ${errorCode}` : statusCode}
+            </span>
+          </DetailFact>
+        </div>
+      </section>
+    ) : null;
 
   return (
-    <div className='logv2-m3'>
+    <div className='logv2-d'>
       {standalone ? (
         <div className='logv2-m3__standalone'>
           <span className='logv2-time'>{record.timestamp2string}</span>
@@ -1167,196 +1423,130 @@ export function LogDetailPanel({
         />
       ) : null}
 
-      {isConsume ? (
-        <div className='logv2-m3__main'>
-          <div className='logv2-m3__charge'>
-            <span className='logv2-m3__eyebrow'>
-              {t('page.console.log.m3.charged')}
-            </span>
-            <b className='logv2-m3__amount'>{chargeLabel}</b>
-            {saving ? (
-              <>
-                <span className='logv2-m3__official'>
-                  {t('page.console.log.m3.official')}{' '}
-                  <s>{formatCost(saving.official)}</s>
-                </span>
-                <b className='logv2-m3__saved'>
-                  {t('page.console.log.m3.saved', {
-                    amount: formatCost(saving.saved),
-                    pct: saving.pct,
-                  })}
-                </b>
-              </>
-            ) : null}
-            {lane === 'fallback' ? (
-              <span className='logv2-m3__fallback'>
-                {t('page.console.log.lane.fallbackHint')}
-              </span>
-            ) : null}
-          </div>
-
-          <div className='logv2-m3__bars'>
-            {showTiming ? (
-              <div className='logv2-m3__bar'>
-                <span className='logv2-m3__eyebrow'>
-                  {t('page.console.log.m3.time')}
-                </span>
-                <div
-                  className='logv2-m3__track'
-                  style={{
-                    gridTemplateColumns: streamed
-                      ? `minmax(64px, ${firstFraction}fr) minmax(0, ${1 - firstFraction}fr)`
-                      : 'minmax(0, 1fr)',
-                  }}
-                >
-                  {streamed ? (
-                    <div className='logv2-m3__seg'>
-                      <i data-tone='wait' />
-                      <span>
-                        {t('page.console.log.m3.firstToken')}{' '}
-                        <b>{formatSeconds(firstTokenMs / 1000)}</b>
-                      </span>
-                    </div>
-                  ) : null}
-                  <div className='logv2-m3__seg'>
-                    <i data-tone='output' />
-                    <span>
-                      {streamed
-                        ? t('page.console.log.m3.generateShort')
-                        : t('page.console.log.m3.notStream')}
-                      {tokensPerSecond > 0 ? (
-                        <>
-                          {' · '}
-                          <b>{tokensPerSecond.toLocaleString()} tok/s</b>
-                        </>
-                      ) : null}
-                      {' · '}
-                      <b>{formatSeconds(duration ?? 0)}</b>
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            {barRows.length > 0 ? (
-              <div className='logv2-m3__bar'>
-                <span className='logv2-m3__eyebrow'>
-                  {t('page.console.log.m3.cost')}
-                </span>
-                <div
-                  className='logv2-m3__track'
-                  style={{
-                    gridTemplateColumns: barRows
-                      .map(
-                        (row) =>
-                          `minmax(0, ${row.amountMicrousd / barTotal}fr)`,
-                      )
-                      .join(' '),
-                  }}
-                >
-                  {barRows.map((row) => (
-                    <div className='logv2-m3__seg' key={row.dimension}>
-                      <i data-tone={row.tone} />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          {rows.length > 0 ? (
-            <PriceLedger record={record} rows={rows} t={t} />
-          ) : (
-            <p className='logv2-m3__note'>
-              {t('page.console.log.m3.noCharge')}
-            </p>
-          )}
-        </div>
-      ) : null}
-
       {!isTokenLog && record.content ? (
         <p className='logv2-m3__content'>{String(record.content)}</p>
       ) : null}
 
-      <div className='logv2-m3__facts'>
-        {parentId && (
-          <Link
-            className='logv2-m3__fact'
-            to={`/console/usage?scope=${isAdminUser ? 'platform' : 'self'}&request=${encodeURIComponent(parentId)}`}
-          >
-            {t('page.console.log.decision.parent')}
-          </Link>
-        )}
-        {generationId && (
-          <Link
-            className='logv2-m3__fact'
-            to={`/console/usage?scope=${isAdminUser ? 'platform' : 'self'}&request=${encodeURIComponent(generationId)}`}
-          >
-            {t('page.console.log.decision.generator')}
-          </Link>
-        )}
-        {isFailed && statusCode > 0 ? (
-          <DetailFact label={t('page.console.log.m3.statusCode')}>
-            {errorCode ? `${statusCode} · ${errorCode}` : statusCode}
-          </DetailFact>
-        ) : null}
-        {reasoning ? (
-          <DetailFact label={t('page.console.log.detail.reasoningEffort')}>
-            {reasoning}
-          </DetailFact>
-        ) : null}
-        {path ? (
-          <DetailFact label={t('page.console.log.m3.endpoint')}>
-            <span className='logv2-mono'>{path}</span>
-          </DetailFact>
-        ) : null}
-        {record.ip ? (
-          <DetailFact label={t('page.console.log.column.ip')}>
-            <span className='logv2-mono'>{String(record.ip)}</span>
-          </DetailFact>
-        ) : null}
-        {isAdminUser && record.channel_name ? (
-          <DetailFact label={t('page.console.log.column.channel')}>
-            {String(record.channel_name)}
-          </DetailFact>
-        ) : null}
-        {isAdminUser && useChannel.length > 1 ? (
-          <DetailFact label={t('page.console.log.column.retry')}>
-            <span className='logv2-mono'>{useChannel.join(' → ')}</span>
-          </DetailFact>
-        ) : null}
-        {isAdminUser && upstream && upstream !== record.model_name ? (
-          <DetailFact label={t('page.console.log.m3.upstream')}>
-            <span className='logv2-mono'>{upstream}</span>
-          </DetailFact>
-        ) : null}
-        <span className='logv2-m3__spacer' />
-        {mediaJobId ? (
-          <Link
-            className='logv2-m3__fact logv2-link'
-            to={`/console/usage?tab=tasks&days=30&task=${encodeURIComponent(mediaJobId)}`}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {t('page.console.log.detail.viewTask')}
-          </Link>
-        ) : null}
-        {requestId ? (
-          <span className='logv2-m3__fact logv2-m3__rid'>
-            {t('page.console.log.m3.requestId')}{' '}
-            <b className='logv2-mono'>{requestId}</b>
-            <Button
-              size='xs'
-              variant='secondary'
-              onClick={(event) => {
-                event.stopPropagation();
-                void copyText(requestId);
-              }}
-            >
-              {t('page.console.tables.copy')}
-            </Button>
-          </span>
-        ) : null}
-      </div>
+      {isTokenLog ? <div className='logv2-d__minis'>{minis}</div> : null}
+
+      {isTokenLog || requestId ? (
+        <div className='logv2-d__cols'>
+          <section className='logv2-d__col'>
+            <h4 className='logv2-d__h'>
+              {t('page.console.log.d.model', { defaultValue: '模型' })}
+            </h4>
+            <div className='logv2-d__facts'>
+              <DetailFact
+                label={t('page.console.log.d.model', { defaultValue: '模型' })}
+              >
+                <span className='logv2-mono'>
+                  {String(record.model_name || none)}
+                </span>
+              </DetailFact>
+              {isAdminUser && upstream ? (
+                <DetailFact label={t('page.console.log.m3.upstream')}>
+                  <span className='logv2-mono'>{upstream}</span>
+                </DetailFact>
+              ) : null}
+              <DetailFact label={t('page.console.log.lane.label')}>
+                {lane ? t(`page.console.log.lane.${lane}`) : none}
+              </DetailFact>
+              {isMedia && task ? (
+                <DetailFact label={t(`${M}.spec`)}>
+                  {taskSpecText(task, t) || none}
+                </DetailFact>
+              ) : null}
+              {isMedia ? null : (
+                <DetailFact label='Reasoning effort'>
+                  <span className='logv2-mono'>{reasoning || none}</span>
+                </DetailFact>
+              )}
+            </div>
+          </section>
+          <section className='logv2-d__col'>
+            <h4 className='logv2-d__h'>
+              {t('page.console.log.d.request', { defaultValue: '请求' })}
+            </h4>
+            <div className='logv2-d__facts'>
+              <DetailFact label='Key'>
+                <span className='logv2-mono'>
+                  {String(record.token_name || none)}
+                </span>
+              </DetailFact>
+              {requestId ? (
+                <DetailFact label='Request ID'>
+                  <span className='logv2-d__rid'>
+                    <span className='logv2-mono'>{requestId}</span>
+                    <button
+                      type='button'
+                      aria-label={t('page.console.tables.copy')}
+                      className='logv2-d__copy'
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void copyText(requestId);
+                      }}
+                    >
+                      <Copy aria-hidden='true' size={13} />
+                    </button>
+                  </span>
+                </DetailFact>
+              ) : null}
+              {path ? (
+                <DetailFact label='Endpoint'>
+                  <span className='logv2-mono'>POST {path}</span>
+                </DetailFact>
+              ) : null}
+              {isMedia ? null : (
+                <DetailFact
+                  label={t('page.console.log.d.stream', {
+                    defaultValue: '流式',
+                  })}
+                >
+                  {isStream
+                    ? t('page.console.log.d.yes', { defaultValue: '是' })
+                    : t('page.console.log.d.no', { defaultValue: '否' })}
+                </DetailFact>
+              )}
+              {record.ip ? (
+                <DetailFact label={t('page.console.log.column.ip')}>
+                  <span className='logv2-mono'>{String(record.ip)}</span>
+                </DetailFact>
+              ) : null}
+              {isAdminUser && record.channel_name ? (
+                <DetailFact label={t('page.console.log.column.channel')}>
+                  {String(record.channel_name)}
+                </DetailFact>
+              ) : null}
+              {isAdminUser && useChannel.length > 1 ? (
+                <DetailFact label={t('page.console.log.column.retry')}>
+                  <span className='logv2-mono'>{useChannel.join(' → ')}</span>
+                </DetailFact>
+              ) : null}
+              {parentId ? (
+                <DetailFact label={t('page.console.log.decision.parent')}>
+                  <Link
+                    className='logv2-link'
+                    to={`/console/usage?scope=${isAdminUser ? 'platform' : 'self'}&request=${encodeURIComponent(parentId)}`}
+                  >
+                    {parentId}
+                  </Link>
+                </DetailFact>
+              ) : null}
+              {generationId ? (
+                <DetailFact label={t('page.console.log.decision.generator')}>
+                  <Link
+                    className='logv2-link'
+                    to={`/console/usage?scope=${isAdminUser ? 'platform' : 'self'}&request=${encodeURIComponent(generationId)}`}
+                  >
+                    {generationId}
+                  </Link>
+                </DetailFact>
+              ) : null}
+            </div>
+          </section>
+          {timing}
+        </div>
+      ) : null}
 
       {record.session_id && !hideSession ? (
         <SessionReceiptBlock isAdminUser={isAdminUser} record={record} t={t} />
@@ -1367,48 +1557,6 @@ export function LogDetailPanel({
 
 /** A failed request leads with what went wrong and whether it cost anything,
  *  then the upstream's own words. */
-/** The line under a failed row (canvas 2B): what went wrong and what to
- *  do, from the same catalog the console's own errors read, then a link to
- *  the raw message and the status and code. */
-export function FailureNote({
-  onOpen,
-  record,
-  t,
-}: {
-  onOpen: () => void;
-  record: LogRecord;
-  t: TFunction;
-}) {
-  const other = record.otherParsed || {};
-  const code = String(other.error_code || '');
-  const type = String(other.error_type || '');
-  const status = Number(other.status_code) || 0;
-  const errorsNs = { ns: 'errors' } as const;
-  const sentence =
-    (code && i18n.exists(code, errorsNs) && String(i18n.t(code, errorsNs))) ||
-    (type &&
-      i18n.exists(`type.${type}`, errorsNs) &&
-      String(i18n.t(`type.${type}`, errorsNs))) ||
-    t('page.console.log.failNote.generic');
-  const tail = [status || '', code || type].filter(Boolean).join(' · ');
-  return (
-    <div className='logv2-failnote'>
-      <span>{sentence}</span>
-      <button
-        className='logv2-failnote__raw'
-        onClick={(event) => {
-          event.stopPropagation();
-          onOpen();
-        }}
-        type='button'
-      >
-        {t('page.console.log.failNote.raw')}
-      </button>
-      {tail ? <span className='logv2-failnote__code'>{tail}</span> : null}
-    </div>
-  );
-}
-
 function FailureSummary({
   amountMicrousd,
   content,
@@ -1445,11 +1593,14 @@ function FailureSummary({
 }
 
 export function UsageLogFilters({
+  headSlot,
   logs,
   viewSwitcher,
   scope,
   scopeChip,
 }: {
+  /* The page head, where 筛选 sits beside the range; inline without one. */
+  headSlot?: HTMLElement | null;
   logs: UsageLogsState;
   viewSwitcher?: ReactNode;
   /* The operator's 平台全局 / 仅我自己 switch; it lives in the 筛选 popover. */
@@ -1525,30 +1676,19 @@ export function UsageLogFilters({
   };
   const resetPopover = () => {
     for (const [key, value] of Object.entries(conditionDefaults)) {
-      // The customer's search box owns the model name.
-      if (key === 'model_name' && !logs.isAdminUser) continue;
       form.setValue(key as keyof typeof conditionDefaults, value);
     }
+    form.setValue('username', '');
+    form.setValue('user_id', '');
     if (narrow) void submit();
   };
 
-  // The log's group is the lane, filtered by the 线路 switch; the customer's
-  // free-text box searches models instead.
-  const searchField = logs.isAdminUser ? 'username' : 'model_name';
-  const searchLabel = logs.isAdminUser
-    ? t('legacy.i18n.user_name.a311ed747b')
-    : t('page.console.usage.search.requests');
-  const searchValue = values[searchField];
-
-  /* Search as you type: the box applies itself a beat after the last key, so
-     there is no separate 搜索 button to find. In the phone sheet the text
-     fields behave the same way. */
+  /* The page has no search box: model, member and Key are conditions behind
+     筛选. In the phone sheet text fields apply a beat after the last key. */
   const searchDebounced = useDebouncedCallback(() => void submit(), 400);
-  useEffect(() => {
-    if ((searchValue ?? '') === (logs.filters[searchField] ?? '')) return;
-    searchDebounced();
-  }, [logs.filters, searchDebounced, searchField, searchValue]);
-  const sheetText = (name: 'channel' | 'model_name' | 'token_name') =>
+  const sheetText = (
+    name: 'channel' | 'model_name' | 'token_name' | 'username',
+  ) =>
     form.register(name, {
       onChange: () => {
         if (narrow) searchDebounced();
@@ -1592,7 +1732,7 @@ export function UsageLogFilters({
       clear: () => applyFilters({ group: '' }),
     });
   }
-  if (applied.logType && !['0', '2', '5'].includes(applied.logType)) {
+  if (applied.logType && applied.logType !== '0') {
     chips.push({
       key: 'logType',
       label: t('page.console.log.filter.chipLogType', {
@@ -1602,7 +1742,7 @@ export function UsageLogFilters({
       clear: () => applyFilters({ logType: '0' }),
     });
   }
-  if (logs.isAdminUser && applied.model_name) {
+  if (applied.model_name) {
     chips.push({
       key: 'model',
       label: t('page.console.log.filter.chipModel', {
@@ -1642,12 +1782,11 @@ export function UsageLogFilters({
       clear: () => applyFilters({ user_id: '', username: '' }),
     });
   }
-  // The username comes from the search box, so it is named but not counted.
-  const moreCount = chips.filter((chip) => chip.key !== 'user').length;
+  const moreCount = chips.length;
   const popoverDirty = () =>
-    (['logType', 'model_name', 'token_name', 'channel'] as const).some(
-      (key) => (values[key] ?? '') !== (logs.filters[key] ?? ''),
-    );
+    (
+      ['logType', 'model_name', 'token_name', 'channel', 'username'] as const
+    ).some((key) => (values[key] ?? '') !== (logs.filters[key] ?? ''));
 
   /* A customer picks a Key from the ones that sent requests in this range;
      the overview already counts them per Key. */
@@ -1765,8 +1904,20 @@ export function UsageLogFilters({
     </div>
   );
 
-  const adminFields = logs.isAdminUser ? (
+  const adminFields = (
     <>
+      {logs.isAdminUser ? (
+        <div className='logv2-filter-pop__field'>
+          <label className='logv2-filter-pop__label' htmlFor='log-username'>
+            {t('legacy.i18n.user_name.a311ed747b')}
+          </label>
+          <Input
+            id='log-username'
+            placeholder={t('legacy.i18n.all.778fc8f994')}
+            {...sheetText('username')}
+          />
+        </div>
+      ) : null}
       <div className='logv2-filter-pop__field'>
         <label className='logv2-filter-pop__label' htmlFor='log-model-name'>
           {t('legacy.i18n.model_name.38719c9968')}
@@ -1778,7 +1929,7 @@ export function UsageLogFilters({
         />
       </div>
     </>
-  ) : null;
+  );
   const channelField = logs.isAdminUser ? (
     <div className='logv2-filter-pop__field'>
       <label className='logv2-filter-pop__label' htmlFor='log-channel'>
@@ -1808,6 +1959,7 @@ export function UsageLogFilters({
     >
       {laneOptions.map((option) => (
         <button
+          data-owns-chrome
           type='button'
           key={option.value || 'all'}
           aria-pressed={values.group === option.value}
@@ -1821,37 +1973,6 @@ export function UsageLogFilters({
     </span>
   );
 
-  /* 全部 / 成功 / 失败 over the log type: a consume row is a request that
-     went through, an error row one that failed. The 筛选 popover keeps the
-     rarer types (充值, 管理, 系统). */
-  const statusOptions: Array<[string, string]> = [
-    ['0', t('page.console.usage.status.all')],
-    ['2', t('page.console.usage.status.ok')],
-    ['5', t('page.console.usage.status.failed')],
-  ];
-  const statusSwitch = (
-    <span
-      aria-label={t('page.console.usage.status.label')}
-      className='logv2-seg usage-seg'
-      role='group'
-    >
-      {statusOptions.map(([value, label]) => (
-        <button
-          aria-pressed={(applied.logType || '0') === value}
-          className='logv2-seg__button'
-          data-active={(applied.logType || '0') === value ? 'true' : undefined}
-          key={value}
-          onClick={() => {
-            form.setValue('logType', value);
-            void submit();
-          }}
-          type='button'
-        >
-          {label}
-        </button>
-      ))}
-    </span>
-  );
   const laneField = (
     <div className='logv2-filter-pop__field'>
       <span className='logv2-filter-pop__label'>
@@ -1869,12 +1990,48 @@ export function UsageLogFilters({
       variant='secondary'
       onClick={narrow ? () => setMoreOpen(true) : undefined}
     >
-      <SlidersHorizontal aria-hidden='true' size={14} />
+      <ListFilter aria-hidden='true' size={14} />
       {t('page.console.log.filter.more', { defaultValue: '筛选' })}
       {moreCount > 0 ? (
         <span className='logv2-filter-count'>{moreCount}</span>
       ) : null}
     </Button>
+  );
+
+  const filterControl = narrow ? (
+    moreButton
+  ) : (
+    <Popover
+      open={moreOpen}
+      onOpenChange={(open) => {
+        setMoreOpen(open);
+        // Changes made in the popover apply when it closes.
+        if (!open && popoverDirty()) void submit();
+      }}
+    >
+      <PopoverTrigger>{moreButton}</PopoverTrigger>
+      <PopoverContent align='end' className='logv2-filter-pop'>
+        {scopeField}
+        {laneField}
+        {logTypeField}
+        {adminFields}
+        {keyField}
+        {channelField}
+        <div className='logv2-filter-pop__foot'>
+          <span className='logv2-filter-pop__hint'>
+            {t('page.console.log.filter.applyOnClose')}
+          </span>
+          <Button
+            type='button'
+            size='sm'
+            variant='ghost'
+            onClick={resetPopover}
+          >
+            {t('page.console.log.filter.resetAll')}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 
   return (
@@ -1883,63 +2040,12 @@ export function UsageLogFilters({
       onKeyDownCapture={submitFilterFormFromSelect}
       onSubmit={submit}
     >
-      <div className='logv2-filters__row'>
-        {statusSwitch}
-        <label className='logv2-search'>
-          <Search aria-hidden='true' size={14} />
-          <input
-            aria-label={searchLabel}
-            placeholder={
-              logs.isAdminUser
-                ? t('page.console.log.filter.searchPlaceholder', {
-                    defaultValue: '搜索{{field}}…',
-                    field: searchLabel,
-                  })
-                : searchLabel
-            }
-            type='search'
-            {...form.register(searchField)}
-          />
-        </label>
-        {narrow ? (
-          moreButton
-        ) : (
-          <Popover
-            open={moreOpen}
-            onOpenChange={(open) => {
-              setMoreOpen(open);
-              // Changes made in the popover apply when it closes.
-              if (!open && popoverDirty()) void submit();
-            }}
-          >
-            <PopoverTrigger>{moreButton}</PopoverTrigger>
-            <PopoverContent align='end' className='logv2-filter-pop'>
-              {scopeField}
-              {laneField}
-              {logTypeField}
-              {adminFields}
-              {keyField}
-              {channelField}
-              <div className='logv2-filter-pop__foot'>
-                <span className='logv2-filter-pop__hint'>
-                  {t('page.console.log.filter.applyOnClose')}
-                </span>
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='ghost'
-                  onClick={resetPopover}
-                >
-                  {t('page.console.log.filter.resetAll')}
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-        )}
-        {viewSwitcher ? (
+      {headSlot ? createPortal(filterControl, headSlot) : filterControl}
+      {viewSwitcher ? (
+        <div className='logv2-filters__row'>
           <span className='logv2-filters__view'>{viewSwitcher}</span>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       {chips.length || scopeChip ? (
         <div className='logv2-filter-chips'>
           {scopeChip}
@@ -2026,5 +2132,75 @@ export function UsageLogFilters({
         />
       ) : null}
     </form>
+  );
+}
+
+/** A request on a phone: model and cost, Key and time with the tokens, then
+ *  the speed (or why nothing was charged) beside 展开详情, which opens the
+ *  detail as a sheet. */
+export function PhoneLogCard({
+  ctx,
+  record,
+}: {
+  ctx: LogCellContext;
+  record: LogRecord;
+}) {
+  const { onOpen, t } = ctx;
+  const type = Number(record.type);
+  const prompt = renderLogCell(LOG_COLUMN_KEYS.PROMPT, record, ctx);
+  const completion = renderLogCell(LOG_COLUMN_KEYS.COMPLETION, record, ctx);
+  const tokens =
+    prompt === EMPTY_CELL && completion === EMPTY_CELL ? (
+      EMPTY_CELL
+    ) : (
+      <>
+        {prompt} → {completion}
+      </>
+    );
+  const firstMs = firstTokenMsOf(record.otherParsed);
+  const speed = outputSpeed(record);
+  const reason = typeof record.reason === 'string' ? record.reason : '';
+  const foot = isPendingMediaLog(record)
+    ? renderLogCell(LOG_COLUMN_KEYS.SPEED, record, ctx)
+    : type === 5
+      ? [
+          t('page.console.log.phone.notCharged', { defaultValue: '未扣费' }),
+          reason ? <ReasonChip code={reason} compact key='r' /> : null,
+        ]
+      : [
+          record.is_stream && firstMs > 0
+            ? `TTFT ${formatSeconds(firstMs / 1000)}`
+            : latencyLabel(record),
+          speed > 0 ? `${speed.toLocaleString()} tok/s` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+  const time = String(record.timestamp2string ?? '').slice(11, 16);
+  return (
+    <button
+      className='logv2-pcard'
+      data-owns-chrome
+      onClick={() => onOpen(record)}
+      type='button'
+    >
+      <span className='logv2-pcard__line'>
+        {renderLogCell(LOG_COLUMN_KEYS.MODEL, record, ctx)}
+        <b className='logv2-pcard__cost'>
+          {renderLogCell(LOG_COLUMN_KEYS.COST, record, ctx)}
+        </b>
+      </span>
+      <span className='logv2-pcard__line logv2-pcard__sub'>
+        <span className='logv2-pcard__ellipsis'>
+          {[record.token_name, time].filter(Boolean).join(' · ')}
+        </span>
+        <span>{tokens}</span>
+      </span>
+      <span className='logv2-pcard__line logv2-pcard__foot'>
+        <span className='logv2-pcard__ellipsis'>{foot}</span>
+        <b>
+          {t('page.console.log.phone.open', { defaultValue: '展开详情 ›' })}
+        </b>
+      </span>
+    </button>
   );
 }

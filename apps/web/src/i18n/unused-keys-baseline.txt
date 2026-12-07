@@ -128,9 +128,6 @@ page.console.settingV2.ops.rateLimit.description
 page.console.settingV2.upstream.description
 page.console.settingV2.upstream.global.description
 page.console.settingV2.upstream.mapping.description
-page.console.tasks.range.d1
-page.console.tasks.range.d30
-page.console.tasks.range.d7
 page.console.token.description
 page.console.token.form.description
 page.console.token.form.quotaMeter

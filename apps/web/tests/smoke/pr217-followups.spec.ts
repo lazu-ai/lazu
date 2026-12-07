@@ -80,14 +80,19 @@ test('a complete routing outage links to failures in the dashboard window', asyn
   });
   await expectRouteReady(page, '/console');
   const failures = page
-    .locator('.ov-needs a')
-    .filter({ hasText: '次请求失败' });
+    .locator('.ovc')
+    .filter({ hasText: '请求与失败' })
+    .locator('.ovc__link');
   await expect(failures).toBeVisible();
   const href = new URL(
     (await failures.getAttribute('href'))!,
     'http://localhost',
   );
   expect(href.searchParams.get('type')).toBe('5');
+  await expect(page.locator('.ovw-sessions .ovc__link')).toHaveAttribute(
+    'href',
+    '/console/usage?tab=logs&view=sessions',
+  );
   expect(Number(href.searchParams.get('start_timestamp'))).toBeGreaterThan(0);
   expect(Number(href.searchParams.get('end_timestamp'))).toBeGreaterThan(
     Number(href.searchParams.get('start_timestamp')),
@@ -133,10 +138,8 @@ test('key usage queries immutable identity and labels expired keys', async ({
     },
   });
   await expectRouteReady(page, '/console/token');
-  await page
-    .getByRole('row', { name: /prod/ })
-    .locator('.lazu-table__expand-toggle')
-    .click();
+  await page.getByRole('button', { name: 'prod 的更多操作' }).click();
+  await page.getByRole('menuitem', { name: '查看用量' }).click();
   await expect(page.locator('.tok-usage')).toBeVisible();
   await expect.poll(() => ids.length).toBe(2);
   expect(ids).toEqual(['tok_test_owner', 'tok_test_owner']);
@@ -170,5 +173,22 @@ test('wallet restores custom checkout amounts on a phone', async ({ page }) => {
     path: '../../.local-results/screenshots/pr217-followups/wallet-mobile.png',
     fullPage: true,
   });
+  await app.expectNoUnexpectedErrors();
+});
+
+test('a failed overview shows the error alone, not empty figures', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    user: { role: 1 },
+    payloadFor: (url: string) =>
+      new URL(url).pathname === '/api/data/overview'
+        ? { success: false, message: 'upstream unavailable' }
+        : undefined,
+  });
+  await expectRouteReady(page, '/console');
+  await expect(page.getByRole('button', { name: '重试' })).toBeVisible();
+  await expect(page.locator('.ovw-kpis')).toHaveCount(0);
+  await expect(page.locator('.ovw-charts')).toHaveCount(0);
   await app.expectNoUnexpectedErrors();
 });

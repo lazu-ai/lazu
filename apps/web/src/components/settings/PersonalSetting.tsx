@@ -188,6 +188,7 @@ const resolveTimeZone = () => {
 };
 
 type MailPrefs = {
+  lowBalance: boolean;
   weeklyDigest: boolean;
   productUpdates: boolean;
   timezone: string;
@@ -197,6 +198,7 @@ type MailPrefs = {
 // only what the reader turned off.
 const mailPrefsFromUser = (user: UserRecord | null | undefined): MailPrefs => {
   const prefs: MailPrefs = {
+    lowBalance: true,
     weeklyDigest: true,
     productUpdates: true,
     timezone: '',
@@ -204,6 +206,7 @@ const mailPrefsFromUser = (user: UserRecord | null | undefined): MailPrefs => {
   if (!user?.setting) return prefs;
   try {
     const settings = JSON.parse(user.setting) as Record<string, unknown>;
+    prefs.lowBalance = settings.low_balance_off !== true;
     prefs.weeklyDigest = settings.weekly_digest_off !== true;
     prefs.productUpdates = settings.product_updates_off !== true;
     prefs.timezone =
@@ -252,6 +255,7 @@ const SetRow = ({
   id,
   label,
   open,
+  title,
   value,
 }: {
   actions?: React.ReactNode;
@@ -260,6 +264,8 @@ const SetRow = ({
   id?: string;
   label: React.ReactNode;
   open?: boolean;
+  /** The dialog's title when it names the action, not only the row. */
+  title?: React.ReactNode;
   value?: React.ReactNode;
 }) => {
   const { close, busy } = useContext(PersonalEditorContext);
@@ -279,7 +285,7 @@ const SetRow = ({
           onOpenChange={(next) => {
             if (!next) close();
           }}
-          title={label}
+          title={title ?? label}
           busy={busy}
           body={editor}
         />
@@ -478,14 +484,26 @@ const PersonalSetting = () => {
     },
     onSuccess: (_result, values) => {
       notificationForm.reset(values);
+      setExpanded(null);
       notify.success(t(`${ns}.notification.saved`));
       queryClient.invalidateQueries({ queryKey: queryKeys.user });
     },
     onError: apiErrorHandler,
   });
 
+  const lowBalanceMailQuery = useQuery({
+    queryKey: [...queryKeys.console.detail('wallet', 'low-balance-mail')],
+    queryFn: async () => {
+      const data = unwrap<{
+        low_balance_mail?: { available?: boolean };
+      } | null>(await API.get('/api/user/topup/info'));
+      return { available: Boolean(data?.low_balance_mail?.available) };
+    },
+    staleTime: 5 * 60_000,
+  });
   const saveMailPrefsMutation = useMutation({
     mutationFn: async (values: {
+      low_balance?: boolean;
       weekly_digest?: boolean;
       product_updates?: boolean;
     }) => {
@@ -732,12 +750,17 @@ const PersonalSetting = () => {
 
   const savedNotifications = settingsFromUser(user);
   const mailPrefs = mailPrefsFromUser(user);
+  /* The low-balance mail exists only where the operator sends it, at the
+     operator's threshold; the wallet's top-up info says both. */
+  const mailSwitch =
+    Boolean(lowBalanceMailQuery.data?.available) &&
+    savedNotifications.warningType === 'email';
   const storedTimeZone = mailPrefs.timezone;
   const digestTimeZone = storedTimeZone || timeZone;
   const mailToggle = (
     label: string,
     checked: boolean,
-    field: 'weekly_digest' | 'product_updates',
+    field: 'low_balance' | 'weekly_digest' | 'product_updates',
   ) => (
     <Switch
       aria-label={label}
@@ -748,6 +771,11 @@ const PersonalSetting = () => {
       }
     />
   );
+  const alertThreshold = Number(
+    savedNotifications.warningThreshold ?? DEFAULT_QUOTA_WARNING_THRESHOLD_USD,
+  ).toFixed(2);
+  /* With mail as the channel, the email itself has a switch; the threshold
+     and the other channels stay as they are. */
   const notificationSummary = t(`${ns}.session.alertSummary`, {
     defaultValue: '余额低于 ${{threshold}} 时通过{{channel}}提醒',
     channel:
@@ -760,10 +788,7 @@ const PersonalSetting = () => {
             : savedNotifications.warningType === 'telegram'
               ? 'Telegram'
               : 'Gotify',
-    threshold: Number(
-      savedNotifications.warningThreshold ??
-        DEFAULT_QUOTA_WARNING_THRESHOLD_USD,
-    ).toFixed(2),
+    threshold: alertThreshold,
   });
 
   const hint = (key: string, fallback: string) =>
@@ -827,6 +852,7 @@ const PersonalSetting = () => {
           <SetCard title={t(`${ns}.account.title`)}>
             <SetRow
               label={t(`${ns}.account.username`)}
+              title={t(`${ns}.username.title`)}
               value={user.username || '--'}
               hint={hint(
                 'username',
@@ -848,7 +874,6 @@ const PersonalSetting = () => {
                       changeUsernameMutation.mutate(trimmedDraft);
                     }}
                   >
-                    <p className='set-ed__t'>{t(`${ns}.username.title`)}</p>
                     <div>
                       <label className='set-ed__lb' htmlFor='account-username'>
                         {t(`${ns}.username.field`)}
@@ -907,6 +932,11 @@ const PersonalSetting = () => {
             <SetRow
               id='personal-email-row'
               label={t(`${ns}.account.email`)}
+              title={
+                user.email
+                  ? t(`${ns}.email.changeTitle`)
+                  : t(`${ns}.emailNotice.action`)
+              }
               value={
                 user.email || (
                   <span className='pm-muted'>
@@ -932,7 +962,6 @@ const PersonalSetting = () => {
               }
               editor={
                 <SetEditor>
-                  <p className='set-ed__t'>{t(`${ns}.email.bind`)}</p>
                   <form
                     className='grid gap-3'
                     onSubmit={emailForm.handleSubmit((values) =>
@@ -1043,6 +1072,11 @@ const PersonalSetting = () => {
                 'password',
                 '可选，CLI 和脚本登录要用。改密码会让其他设备下线。',
               )}
+              title={
+                identitiesQuery.data?.has_password === false
+                  ? t(`${ns}.identity.setPassword`)
+                  : t(`${ns}.identity.changePassword`)
+              }
               open={expanded === 'password'}
               actions={
                 identitiesQuery.isError ? (
@@ -1062,11 +1096,6 @@ const PersonalSetting = () => {
               }
               editor={
                 <SetEditor>
-                  <p className='set-ed__t'>
-                    {identitiesQuery.data?.has_password === false
-                      ? t(`${ns}.identity.setPassword`)
-                      : t(`${ns}.identity.changePassword`)}
-                  </p>
                   <form
                     className='grid gap-3'
                     onSubmit={passwordForm.handleSubmit((values) =>
@@ -1254,6 +1283,21 @@ const PersonalSetting = () => {
                   <span className='pm-muted'>
                     {t(`${ns}.mail.alertNeedsEmail`)}
                   </span>
+                ) : mailSwitch ? (
+                  <span className='pm-alert'>
+                    {mailToggle(
+                      t(`${ns}.mail.lowBalance`),
+                      mailPrefs.lowBalance,
+                      'low_balance',
+                    )}
+                    <span className={mailPrefs.lowBalance ? '' : 'pm-muted'}>
+                      {mailPrefs.lowBalance
+                        ? t(`${ns}.mail.alertShort`, {
+                            threshold: alertThreshold,
+                          })
+                        : t(`${ns}.mail.alertOff`)}
+                    </span>
+                  </span>
                 ) : (
                   notificationSummary
                 )
@@ -1269,17 +1313,18 @@ const PersonalSetting = () => {
                     {t('legacy.i18n.retry.e2d53a6d3a')}
                   </RowAction>
                 ) : (
-                  <RowAction
-                    disabled={!notificationReady}
-                    onClick={() => toggleExpanded('notification')}
-                  >
-                    {t(`${ns}.action.edit`)}
-                  </RowAction>
+                  <>
+                    <RowAction
+                      disabled={!notificationReady}
+                      onClick={() => toggleExpanded('notification')}
+                    >
+                      {t(`${ns}.action.edit`)}
+                    </RowAction>
+                  </>
                 )
               }
               editor={
                 <SetEditor>
-                  <p className='set-ed__t'>{t(`${ns}.session.quotaAlert`)}</p>
                   <form
                     className='grid gap-4'
                     onSubmit={notificationForm.handleSubmit((values) =>
@@ -1478,9 +1523,6 @@ const PersonalSetting = () => {
                 }
                 editor={
                   <SetEditor>
-                    <p className='set-ed__t'>
-                      {t(`${ns}.preference.timezone`)}
-                    </p>
                     <Field>
                       <Select
                         aria-label={t(`${ns}.preference.timezone`)}

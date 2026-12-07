@@ -183,3 +183,9 @@
   color: var(--lazu-ink);
   font-weight: 600;
 }
+
+.pm-alert {
+  align-items: center;
+  display: inline-flex;
+  gap: 10px;
+}

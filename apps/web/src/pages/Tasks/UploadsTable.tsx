@@ -149,7 +149,7 @@ export function UploadsTable({ nowSec, q }: { nowSec: number; q: string }) {
           </thead>
           <tbody>
             {files.length === 0 ? (
-              <tr>
+              <tr data-empty={query.isPending ? undefined : true}>
                 <td className='tasks-empty' colSpan={6}>
                   {query.isPending
                     ? t('page.system.loading.title')

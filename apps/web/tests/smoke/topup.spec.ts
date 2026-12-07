@@ -5,22 +5,25 @@ import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
 test('wallet route renders with mocked balance and usage data', async ({
   page,
 }) => {
-  const app = await setupMockedApp(page);
+  const app = await setupMockedApp(page, {
+    status: { enable_stripe_topup: true },
+  });
   await expectRouteReady(page, '/console/wallet');
-  await expect(page.locator('.wal-body')).toBeVisible();
+  await expect(page.locator('.wl-balance')).toBeVisible();
+  await expect(page.locator('.wl-topup')).toBeVisible();
   await app.expectNoUnexpectedErrors();
 });
 
-test('self-hosted wallet keeps the bill when recharge is unavailable', async ({
+test('self-hosted wallet keeps the payments when recharge is unavailable', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, {
     status: { SidebarModulePreset: 'self-hosted' },
   });
   await expectRouteReady(page, '/console/wallet');
-  await expect(page.locator('.wal-topup-empty')).toBeVisible();
-  await expectRouteReady(page, '/console/wallet?tab=bill');
-  await expect(page.locator('.wal-months')).toBeVisible();
+  await expect(page.locator('.wl-unavailable')).toBeVisible();
+  await expect(page.locator('.wl-topup')).toHaveCount(0);
+  await expect(page.locator('.wl-records')).toBeVisible();
   await app.expectNoUnexpectedErrors();
 });
 

@@ -1,12 +1,11 @@
 /* The console's chrome on a phone (brand/console.md §1, Shell 2). One top
  * bar: the account button (named after the project or the account), service
- * status, search, the balance and the menu. The account button and the menu
- * each open a bottom sheet; nothing slides in from a side and there is no
- * bottom tab bar. */
+ * status while something is wrong, search, the balance and the menu. The
+ * account button opens a bottom sheet; the menu covers the page under the
+ * bar. Nothing slides in from a side and there is no bottom tab bar. */
 import {
   ArrowUpRight,
   Bell,
-  BookOpen,
   ChevronDown,
   CircleHelp,
   LogOut,
@@ -14,8 +13,9 @@ import {
   Search,
   Settings,
   Wallet,
+  X,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import './console-topbar.css';
@@ -27,7 +27,6 @@ import { preloadConsoleRoute } from './routePreload';
 import { useConsoleNav } from './useConsoleNav';
 import { useShellAccount } from './useShellAccount';
 import { useSignOut } from './useSignOut';
-import { ThemedBrandLogo } from '../../brand';
 import { ProjectSwitcher } from '../../features/projects/components/ProjectSwitcher';
 import { getDocsPageURL } from '../../helpers/brandUrls';
 import { getLucideIcon } from '../../helpers/lucide';
@@ -76,10 +75,62 @@ const MobileConsoleChrome = () => {
   const { t } = useTranslation();
   const location = useLocation();
   const account = useShellAccount();
-  const { docsHref, gatewayHref, sections } = useConsoleNav();
+  const { sections } = useConsoleNav();
   const { requestSignOut, signOutDialog } = useSignOut();
   const [sheet, setSheet] = useState<'account' | 'nav' | null>(null);
   const close = () => setSheet(null);
+  const navRef = useRef<HTMLElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const navOpen = sheet === 'nav';
+
+  /* Any navigation closes both sheets: a link, the back button, ⌘K. */
+  useEffect(() => {
+    setSheet(null);
+  }, [location.pathname, location.search]);
+
+  /* The menu covers the page under the bar: the page stops scrolling,
+     Tab stays between the menu and its button, Escape closes it and gives
+     focus back to the button, and ⌘K closes it for the palette. */
+  useEffect(() => {
+    if (!navOpen) return;
+    navRef.current?.focus();
+    const root = document.documentElement;
+    const overflow = root.style.overflow;
+    root.style.overflow = 'hidden';
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        setSheet(null);
+        return;
+      }
+      if (event.key === 'Tab') {
+        const stops = [
+          triggerRef.current,
+          ...(navRef.current?.querySelectorAll<HTMLElement>(
+            'a[href], button',
+          ) ?? []),
+        ].filter((el): el is HTMLElement => Boolean(el));
+        const at = stops.indexOf(document.activeElement as HTMLElement);
+        const next = event.shiftKey
+          ? at <= 0
+            ? stops.length - 1
+            : at - 1
+          : at === -1 || at === stops.length - 1
+            ? 0
+            : at + 1;
+        event.preventDefault();
+        stops[next]?.focus();
+        return;
+      }
+      if (event.key !== 'Escape') return;
+      setSheet(null);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      root.style.overflow = overflow;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [navOpen]);
   const locale = account.activeLanguage.value as MarketingLocale;
   const signOutLabel = t('session.confirmLogout', { defaultValue: '退出' });
   const signOut = () => {
@@ -90,11 +141,9 @@ const MobileConsoleChrome = () => {
   const siteLinks = [
     { href: localizedMarketingPath('/', locale), label: t('nav.home') },
     { href: localizedMarketingPath('/models', locale), label: t('nav.models') },
-    { href: docsHref, label: t('nav.docs'), outbound: true },
     {
       href: getDocsPageURL('/compare/overview', locale),
       label: t('nav.compare'),
-      outbound: true,
     },
   ];
 
@@ -141,14 +190,19 @@ const MobileConsoleChrome = () => {
           </Link>
         ) : null}
         <button
+          aria-controls='shell-nav'
           aria-expanded={sheet === 'nav'}
-          aria-haspopup='dialog'
-          aria-label={t('shell.nav.open')}
+          aria-label={t(sheet === 'nav' ? 'shell.nav.close' : 'shell.nav.open')}
           className='mobile-console-icon mobile-console-menu-trigger'
-          onClick={() => setSheet('nav')}
+          onClick={() => setSheet(sheet === 'nav' ? null : 'nav')}
+          ref={triggerRef}
           type='button'
         >
-          <Menu aria-hidden='true' size={18} />
+          {sheet === 'nav' ? (
+            <X aria-hidden='true' size={18} />
+          ) : (
+            <Menu aria-hidden='true' size={18} />
+          )}
         </button>
       </div>
 
@@ -214,6 +268,7 @@ const MobileConsoleChrome = () => {
             >
               {LANGUAGE_OPTIONS.map((option) => (
                 <button
+                  data-owns-chrome
                   aria-pressed={option.value === account.activeLanguage.value}
                   key={option.value}
                   onClick={() => account.changeLanguage(option.value)}
@@ -230,6 +285,7 @@ const MobileConsoleChrome = () => {
             >
               {(['light', 'dark'] as const).map((mode) => (
                 <button
+                  data-owns-chrome
                   aria-pressed={account.isDark === (mode === 'dark')}
                   key={mode}
                   onClick={() => account.setTheme(mode)}
@@ -254,100 +310,70 @@ const MobileConsoleChrome = () => {
         title={t('console.topbar.account', { defaultValue: '账户' })}
       />
 
-      <Modal
-        body={
-          <div className='shell-sheet'>
+      {sheet === 'nav' ? (
+        <nav
+          aria-label={t('shell.nav.title')}
+          className='shell-nav'
+          id='shell-nav'
+          ref={navRef}
+          tabIndex={-1}
+        >
+          {sections.map((section) => (
+            <section className='shell-nav__section' key={section.key}>
+              <h3>{section.label}</h3>
+              {section.items.map((item) =>
+                item.href ? (
+                  <a
+                    className='shell-nav__row'
+                    href={item.href}
+                    key={item.itemKey}
+                    onClick={close}
+                    rel='noopener noreferrer'
+                    target='_blank'
+                  >
+                    {getLucideIcon(item.iconKey, false)}
+                    <span>{item.label}</span>
+                    <ArrowUpRight aria-hidden='true' size={14} />
+                  </a>
+                ) : (
+                  <Link
+                    aria-current={
+                      isNavigationPathActive(location.pathname, item.to ?? '')
+                        ? 'page'
+                        : undefined
+                    }
+                    className='shell-nav__row'
+                    key={item.itemKey}
+                    onClick={close}
+                    onFocus={() => preloadConsoleRoute(item.to ?? '/console')}
+                    to={item.to ?? '/console'}
+                  >
+                    {getLucideIcon(item.iconKey, false)}
+                    <span>{item.label}</span>
+                  </Link>
+                ),
+              )}
+            </section>
+          ))}
+          <div className='shell-nav__foot'>
+            <span aria-label={t('shell.siteLinks')} className='shell-nav__site'>
+              {siteLinks.map((link, index) => (
+                <Fragment key={link.label}>
+                  {index ? <span aria-hidden='true'>·</span> : null}
+                  <a href={link.href}>{link.label}</a>
+                </Fragment>
+              ))}
+            </span>
             <button
-              className='shell-sheet__search'
-              onClick={() => {
-                close();
-                openCommandPalette();
-              }}
+              className='shell-nav__signout'
+              onClick={signOut}
               type='button'
             >
-              <Search aria-hidden='true' size={16} />
-              <span>{t('shell.search.placeholder')}</span>
+              {t('shell.signOut')}
             </button>
-            {sections.map((section) => (
-              <section className='shell-sheet__section' key={section.key}>
-                <h3>{section.label}</h3>
-                <div className='shell-sheet__grid'>
-                  {section.items.map((item) =>
-                    item.href ? (
-                      <a
-                        className='shell-sheet__tile'
-                        href={item.href}
-                        key={item.itemKey}
-                        onClick={close}
-                        rel='noopener noreferrer'
-                        target='_blank'
-                      >
-                        <BookOpen aria-hidden='true' size={16} />
-                        <span>{item.label}</span>
-                        <ArrowUpRight aria-hidden='true' size={13} />
-                      </a>
-                    ) : (
-                      <Link
-                        aria-current={
-                          isNavigationPathActive(
-                            location.pathname,
-                            item.to ?? '',
-                          )
-                            ? 'page'
-                            : undefined
-                        }
-                        className='shell-sheet__tile'
-                        key={item.itemKey}
-                        onClick={close}
-                        to={item.to ?? '/console'}
-                      >
-                        {getLucideIcon(item.iconKey, false)}
-                        <span>{item.label}</span>
-                      </Link>
-                    ),
-                  )}
-                </div>
-              </section>
-            ))}
-            <section className='shell-sheet__section'>
-              <h3>{t('shell.siteLinks')}</h3>
-              <div className='shell-sheet__grid'>
-                {siteLinks.map((link) => (
-                  <a
-                    className='shell-sheet__tile'
-                    href={link.href}
-                    key={link.label}
-                    rel={link.outbound ? 'noopener noreferrer' : undefined}
-                    target={link.outbound ? '_blank' : undefined}
-                  >
-                    <span>{link.label}</span>
-                    {link.outbound ? (
-                      <ArrowUpRight aria-hidden='true' size={13} />
-                    ) : null}
-                  </a>
-                ))}
-              </div>
-            </section>
-            <div className='shell-sheet__foot'>
-              <Link aria-label='Lazu' onClick={close} to={gatewayHref}>
-                <ThemedBrandLogo alt='Lazu' size='inline' />
-              </Link>
-              <button
-                className='shell-sheet__signout'
-                onClick={signOut}
-                type='button'
-              >
-                <LogOut aria-hidden='true' size={15} />
-                <span>{signOutLabel}</span>
-              </button>
-            </div>
           </div>
-        }
-        onOpenChange={(open) => setSheet(open ? 'nav' : null)}
-        open={sheet === 'nav'}
-        sheet='full'
-        title={t('shell.nav.title')}
-      />
+        </nav>
+      ) : null}
       {signOutDialog}
     </header>
   );

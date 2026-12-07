@@ -24,7 +24,7 @@ import { getMicroUSDPerUSD } from '../../helpers/render';
 import { apiErrorHandler, errorMessage, unwrap } from '../../lib/api-error';
 import { formatTimestamp } from '../../lib/date';
 import { queryKeys } from '../../lib/query-keys';
-import type { WalletTopup } from './WalletBill';
+import type { WalletTopup } from './index';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { ChangeEvent } from 'react';
 

@@ -1341,6 +1341,12 @@
     scrollbar-gutter: stable;
   }
 
+  /* A rule between groups of items in one menu. */
+  .lazu-menu-rule {
+    border-top: 1px solid var(--ui-border);
+    margin: 6px 0;
+  }
+
   .lazu-select-item,
   .lazu-dropdown-item {
     align-items: center;
@@ -4664,4 +4670,10 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
+}
+
+/* Empty tables hide their header row (BRAND 9E3): the state says what was
+   asked; column names over nothing say nothing. */
+table:has(> tbody > tr[data-empty]) > thead {
+  display: none;
 }

@@ -18,6 +18,7 @@ const EXACT: Record<string, ChunkLoader> = {
   '/console/setting': () => import('../pages/Setting'),
   '/console/token': () => import('../pages/Token'),
   '/console/usage': () => import('../pages/Usage'),
+  '/console/tasks': () => import('../pages/Tasks/TasksPage'),
   '/console/wallet': () => import('../pages/Wallet'),
   '/console/model-ops': () => import('../pages/ModelOps'),
   '/console/model-ops/sources': () => import('../pages/ModelOps/SourcesPage'),

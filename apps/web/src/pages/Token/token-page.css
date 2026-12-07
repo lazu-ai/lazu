@@ -21,19 +21,10 @@
   color: var(--lazu-evidence);
 }
 
-.tokv2-chip--mono {
-  font-family: var(--lazu-font-mono);
-  letter-spacing: 0;
-}
-
 button.tokv2-chip {
   border: 0;
   cursor: pointer;
   font-family: inherit;
-}
-
-button.tokv2-chip.tokv2-chip--mono {
-  font-family: var(--lazu-font-mono);
 }
 
 button.tokv2-chip:hover {
@@ -42,11 +33,6 @@ button.tokv2-chip:hover {
 
 button.tokv2-chip.tokv2-chip--evi:hover {
   color: var(--lazu-evidence-strong);
-}
-
-.tokv2-num {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
 }
 
 /* --- list ------------------------------------------------------------- */
@@ -66,17 +52,6 @@ button.tokv2-chip.tokv2-chip--evi:hover {
   width: auto;
 }
 
-.tokv2-th-r,
-.tokv2-cell-r {
-  display: block;
-  text-align: right;
-}
-
-.tokv2-cell-r {
-  color: var(--lazu-text-muted);
-  font-size: 12.5px;
-}
-
 .tokv2-editlink {
   background: none;
   border: 0;
@@ -92,63 +67,6 @@ button.tokv2-chip.tokv2-chip--evi:hover {
   text-decoration: underline;
 }
 
-.tokv2-rowactions {
-  align-items: center;
-  display: flex;
-  gap: 2px;
-  justify-content: flex-end;
-}
-
-/* One shape for all three row actions. They differ by icon, not by weight:
-   an outlined pill on every row turns a list of Keys into a wall of CTAs,
-   and the page already has one primary button, at the top. */
-.tokv2-act {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 8px;
-  color: var(--lazu-text-faint);
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  gap: 5px;
-  height: 28px;
-  padding: 0 9px;
-  white-space: nowrap;
-}
-
-.tokv2-act svg {
-  flex: none;
-}
-
-.tokv2-act--icon {
-  justify-content: center;
-  padding: 0;
-  width: 28px;
-}
-
-/* Pointing at the row lights the whole group; pointing at one control tints
-   only that one. */
-.lazu-table tbody tr:hover .tokv2-act,
-.lazu-table__row--selected .tokv2-act {
-  color: var(--lazu-ink);
-}
-
-.tokv2-act:hover,
-.tokv2-act:focus-visible {
-  background: var(--lazu-surface-selected);
-  color: var(--lazu-ink);
-  outline: none;
-}
-
-.tokv2-act--danger:hover,
-.tokv2-act--danger:focus-visible {
-  background: var(--lazu-danger-soft);
-  color: var(--lazu-danger);
-}
-
 /* --- editor: fields shared by create and edit -------------------------- */
 
 .tokv2-f {
@@ -156,10 +74,6 @@ button.tokv2-chip.tokv2-chip--evi:hover {
   flex-direction: column;
   gap: 5px;
   min-width: 0;
-}
-
-.tokv2-f--full {
-  grid-column: 1 / -1;
 }
 
 .tokv2-f__label {
@@ -184,21 +98,6 @@ button.tokv2-chip.tokv2-chip--evi:hover {
   min-width: 0;
 }
 
-.tokv2-meter {
-  background: var(--lazu-surface-selected);
-  border-radius: 999px;
-  height: 6px;
-  margin-top: 6px;
-  overflow: hidden;
-}
-
-.tokv2-meter__fill {
-  background: var(--lazu-evidence);
-  border-radius: 999px;
-  display: block;
-  height: 100%;
-}
-
 .tokv2-seg {
   background: var(--lazu-surface-selected);
   border-radius: 999px;
@@ -220,8 +119,8 @@ button.tokv2-chip.tokv2-chip--evi:hover {
 }
 
 .tokv2-seg__btn.is-on {
-  background: var(--lazu-surface-solid);
-  box-shadow: 0 1px 2px var(--lazu-border-strong);
+  background: var(--lazu-surface-raised);
+  box-shadow: var(--lazu-shadow-panel);
   color: var(--lazu-ink);
   font-weight: 600;
 }
@@ -341,26 +240,8 @@ button.tokv2-chip.tokv2-chip--evi:hover {
   margin: 0;
 }
 
-.tok-name {
-  align-items: center;
-  display: flex;
-  gap: 9px;
-  max-width: 15rem;
-  min-width: 0;
-}
-
 /* The public id under the name is long and rarely read; let it ellipsize so
    the eight default columns fit at desktop widths. */
-.tok-name > div {
-  min-width: 0;
-}
-
-.tok-name > div > div {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .tok-key {
   align-items: center;
@@ -517,19 +398,6 @@ button.tokv2-chip.tokv2-chip--evi:hover {
   gap: 12px;
 }
 
-.tok-create__field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-
-.tok-create__label {
-  color: var(--lazu-ink);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
 .tok-create .lazu-input {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
@@ -540,7 +408,6 @@ button.tokv2-chip.tokv2-chip--evi:hover {
 
 .tok-connect__tool:focus-visible,
 .tok-connect__format:focus-visible,
-.tok-create__more:focus-visible,
 .tok-connect__copy:focus-visible {
   outline: 2px solid var(--lazu-evidence);
   outline-offset: 2px;
@@ -571,37 +438,7 @@ button.tokv2-chip.tokv2-chip--evi:hover {
   color: var(--lazu-text-muted);
 }
 
-.tok-toolbar__total {
-  color: var(--lazu-text-faint);
-  font-size: 12px;
-  margin-left: auto;
-  white-space: nowrap;
-}
-
 /* Quota is the field people came to set, so it reads as its own block. */
-.tok-create__quota {
-  background: var(--lazu-surface-muted);
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-control);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 11px 14px;
-}
-
-.tok-create__head {
-  align-items: baseline;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  justify-content: space-between;
-}
-
-.tok-create__quota-label {
-  color: var(--lazu-ink);
-  font-size: 12.5px;
-  font-weight: 600;
-}
 
 .tok-create__hint {
   color: var(--lazu-text-muted);
@@ -634,89 +471,7 @@ button.tokv2-chip.tokv2-chip--evi:hover {
   font-weight: 600;
 }
 
-.tok-create__quota .tok-create__money {
-  flex: 0 0 144px;
-}
-
-.tok-create__quota .lazu-input {
-  background: var(--lazu-surface-solid);
-  font-family: var(--lazu-font-mono);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  min-height: 34px;
-  padding-left: 24px;
-}
-
-.tok-create__quota .tok-create__money > span {
-  font-family: var(--lazu-font-mono);
-  font-size: 13.5px;
-  left: 10px;
-}
-
-.tok-create__split-row {
-  align-items: start;
-  display: grid;
-  gap: 16px;
-  grid-template-columns: auto minmax(0, 1fr);
-}
-
-.tok-create__split-full {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 640px) {
-  .tok-create__split-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* Three vendor cards side-by-side: OpenAI, Claude, Gemini. */
-.tok-create__lanes {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.tok-create__lane {
-  align-items: center;
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-control);
-  display: flex;
-  gap: 6px;
-  justify-content: space-between;
-  min-width: 0;
-  padding: 6px 8px;
-}
-
-.tok-create__lane .tokv2-seg__btn {
-  font-size: 11.5px;
-  height: 24px;
-  padding: 0 7px;
-}
-
-.tok-create__lane-name {
-  align-items: center;
-  display: inline-flex;
-  font-size: 12px;
-  font-weight: 550;
-  gap: 6px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-@media (max-width: 640px) {
-  .tok-create__lanes {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.tok-create__row {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-}
 
 .tok-create__money {
   flex: 1;
@@ -741,59 +496,6 @@ button.tokv2-chip.tokv2-chip--evi:hover {
 
 .tok-create .tokv2-chip {
   align-self: center;
-}
-
-.tok-create__seg {
-  align-self: flex-start;
-}
-
-.tok-create__seg .tokv2-seg__btn {
-  font-size: 12px;
-  padding: 4px 13px;
-}
-
-.tok-create__more {
-  align-items: center;
-  background: transparent;
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-control);
-  color: var(--lazu-text-muted);
-  cursor: pointer;
-  display: flex;
-  font: inherit;
-  font-size: 12.5px;
-  gap: 8px;
-  padding: 10px 12px;
-  text-align: left;
-  width: 100%;
-}
-
-.tok-create__more svg {
-  flex: none;
-  transition: transform var(--lazu-motion-base) var(--lazu-ease-direct);
-}
-
-.tok-create__more.is-open svg {
-  transform: rotate(90deg);
-}
-
-.tok-create__more:hover {
-  border-color: var(--lazu-border-strong);
-  color: var(--lazu-ink);
-}
-
-.tok-create__more-hint {
-  color: var(--lazu-text-faint);
-  font-size: 11.5px;
-  margin-left: 6px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tok-create__advanced {
-  margin-top: -4px;
 }
 
 /* --- create / edit: states ------------------------------------------- */
@@ -1066,15 +768,6 @@ button.tokv2-chip.tokv2-chip--evi:hover {
   font-weight: 550;
 }
 
-.tok-connect__select.lazu-select-trigger {
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  font-family: var(--lazu-font-mono);
-  font-size: 11.5px;
-  min-height: var(--lazu-control-height-sm);
-  padding: 0 10px;
-}
-
 .tok-connect .tokv2-seg {
   align-self: flex-start;
 }
@@ -1238,21 +931,6 @@ button.tokv2-chip.tokv2-chip--evi:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .tok-create__lane {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .tok-create__row {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .tok-create__quota .tok-create__money {
-    flex: 1 1 auto;
-  }
-
   .tok-connect__quick,
   .tok-modal-foot {
     flex-wrap: wrap;
@@ -1260,11 +938,6 @@ button.tokv2-chip.tokv2-chip--evi:hover {
 }
 
 /* --- tags: key / value rows, never raw JSON --------------------------- */
-.tok-tags {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
 
 .tok-connect__label-note {
   color: var(--lazu-text-faint);
@@ -1273,17 +946,23 @@ button.tokv2-chip.tokv2-chip--evi:hover {
 
 /* Keep the default create form and its actions visible on laptop screens. */
 body:has(.console-review)
-  .tok-create-modal.lazu-modal-content:not(.whats-new-panel)
+  .tok-create-modal.lazu-modal-content:not(.whats-new-panel):not(
+    .lazu-modal-content--sheet
+  )
   .lazu-modal-header {
   padding: 16px 24px 12px;
 }
 body:has(.console-review)
-  .tok-create-modal.lazu-modal-content:not(.whats-new-panel)
+  .tok-create-modal.lazu-modal-content:not(.whats-new-panel):not(
+    .lazu-modal-content--sheet
+  )
   .lazu-modal-body {
   padding: 16px 24px;
 }
 body:has(.console-review)
-  .tok-create-modal.lazu-modal-content:not(.whats-new-panel)
+  .tok-create-modal.lazu-modal-content:not(.whats-new-panel):not(
+    .lazu-modal-content--sheet
+  )
   .lazu-modal-footer {
   padding: 12px 24px;
 }
@@ -1841,134 +1520,7 @@ body:has(.console-review)
   gap: 8px;
 }
 
-/* --- editor: periodic spend cap ---------------------------------------- */
-
-/* One line inside the quota block, because it answers the same question at a
-   different scale. Wrapping it would make it look like a separate setting. */
-.tok-create__cap {
-  align-items: center;
-  border-top: 1px solid var(--lazu-border);
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 8px;
-  margin-top: 2px;
-  padding-top: 10px;
-  white-space: nowrap;
-}
-
-.tok-create__cap-label {
-  flex: none;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.tok-create__quota .tok-create__cap-money {
-  flex: 0 0 96px;
-}
-
-.tok-create__quota .tok-create__cap-money .lazu-input {
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0;
-  min-height: 32px;
-  padding-left: 22px;
-}
-
-.tok-create__quota .tok-create__cap-money > span {
-  font-size: 13px;
-  left: 10px;
-}
-
-.tok-create__cap .tokv2-seg {
-  flex: none;
-}
-
-.tok-create__cap .tokv2-seg__btn {
-  padding: 3px 10px;
-}
-
-.tok-create__cap-spent {
-  margin-left: auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* --- smooth disclosures & grouped model scope picker (v3) ------------- */
-
-.tok-disclosure {
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-control);
-  padding: 9px 12px;
-}
-
-.tok-disclosure__head,
-.tok-disclosure__btn.tok-create__more {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  color: var(--lazu-ink);
-  cursor: pointer;
-  display: flex;
-  gap: 8px;
-  min-height: 22px;
-  padding: 0;
-  text-align: left;
-  width: 100%;
-}
-
-.tok-disclosure__trigger {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  cursor: pointer;
-  display: flex;
-  flex: 1;
-  font: inherit;
-  gap: 8px;
-  min-width: 0;
-  padding: 0;
-  text-align: left;
-}
-
-.tok-disclosure__title {
-  color: var(--lazu-ink);
-  flex: none;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.tok-disclosure__caption {
-  color: var(--lazu-text-muted);
-  font-size: 12px;
-  font-weight: 400;
-  margin-left: 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tok-disclosure__end {
-  align-items: center;
-  display: inline-flex;
-  gap: 10px;
-  margin-left: auto;
-}
-
-.tok-disclosure__chev {
-  color: var(--lazu-text-muted);
-  flex: none;
-  margin-left: auto;
-  transform: rotate(-90deg);
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.tok-disclosure__btn.tok-create__more.is-open .tok-disclosure__chev {
-  transform: rotate(0deg);
-}
 
 .tok-collapse {
   display: grid;
@@ -1995,8 +1547,7 @@ body:has(.console-review)
 
 @media (prefers-reduced-motion: reduce) {
   .tok-collapse,
-  .tok-collapse.is-open,
-  .tok-disclosure__chev {
+  .tok-collapse.is-open {
     transition: none;
   }
 }
@@ -2006,195 +1557,8 @@ body:has(.console-review)
   overflow: hidden;
 }
 
-.tok-collapse__inner > .tok-scope2,
 .tok-collapse__inner > .tok-more {
   padding-top: 10px;
-}
-
-.tok-scope2 {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.tok-scope2__reach {
-  font-variant-numeric: tabular-nums;
-}
-
-.tok-scope2__search {
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border-strong);
-  border-radius: 10px;
-  color: var(--lazu-ink);
-  font: inherit;
-  font-size: 13px;
-  height: 36px;
-  outline: none;
-  padding: 0 12px;
-  width: 100%;
-}
-
-.tok-scope2__search::placeholder {
-  color: var(--lazu-text-faint);
-}
-
-.tok-scope2__search:focus-visible {
-  border-color: var(--lazu-evidence);
-  box-shadow: var(--ui-focus-ring);
-}
-
-.tok-create .tok-create__effort-control {
-  width: 100%;
-}
-
-/* A box is ticked while its model is usable; an unticked model reads muted. */
-.tok-scope2__item:not(.is-in) .tok-scope2__item-id {
-  color: var(--lazu-text-muted);
-}
-
-.tok-scope2__groups {
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  max-height: 360px;
-  overflow-y: auto;
-}
-
-.tok-scope2__group {
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--lazu-border) 60%, transparent);
-}
-
-.tok-scope2__group:last-child {
-  border-bottom: 0;
-}
-
-.tok-scope2__ghead {
-  align-items: center;
-  background: var(--lazu-surface-muted);
-  display: flex;
-  gap: 8px;
-  min-height: 35px;
-  padding: 0 10px;
-}
-
-.tok-scope2__gtoggle {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  color: var(--lazu-ink);
-  cursor: pointer;
-  display: flex;
-  flex: 1;
-  font: inherit;
-  gap: 7px;
-  height: 35px;
-  min-width: 0;
-  padding: 0;
-  text-align: left;
-}
-
-.tok-scope2__gname {
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.tok-scope2__gcount {
-  color: var(--lazu-text-muted);
-  font-size: 11px;
-}
-
-.tok-scope2__agent {
-  align-items: center;
-  background: var(--lazu-warning-soft);
-  border-radius: 999px;
-  color: var(--lazu-warning-strong);
-  display: inline-flex;
-  font-size: 10px;
-  font-weight: 600;
-  height: 16px;
-  padding: 0 6px;
-}
-
-.tok-scope2__gchev {
-  color: var(--lazu-text-muted);
-  margin-left: auto;
-  transform: rotate(-90deg);
-  transition: transform 150ms ease;
-}
-
-.tok-scope2__gchev.is-open {
-  transform: rotate(0deg);
-}
-
-.tok-scope2__grid {
-  display: grid;
-  gap: 3px 10px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  padding: 5px 9px 7px;
-}
-
-.tok-scope2__item {
-  align-items: center;
-  border-radius: 6px;
-  cursor: pointer;
-  display: flex;
-  gap: 7px;
-  min-height: 30px;
-  min-width: 0;
-  padding: 3px 6px;
-  transition: background 100ms ease;
-}
-
-.tok-scope2__item:hover {
-  background: var(--lazu-surface-muted);
-}
-
-.tok-scope2__item.is-in {
-  background: color-mix(in srgb, var(--lazu-evidence) 6%, transparent);
-}
-
-.tok-scope2__item-id {
-  flex: 1;
-  font-family: var(--lazu-font-mono);
-  font-size: 11.5px;
-  font-weight: 450;
-  line-height: 1.3;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.tok-scope2__item-price {
-  color: var(--lazu-text-faint);
-  flex: none;
-  font-size: 10.5px;
-  white-space: nowrap;
-}
-
-.tok-scope2__mono {
-  font-family: var(--lazu-font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.tok-scope2__empty {
-  color: var(--lazu-text-muted);
-  font-size: 12.5px;
-  padding: 20px 10px;
-  text-align: center;
-}
-
-.tok-scope2__error {
-  color: var(--lazu-danger);
-  font-size: 12px;
-}
-
-@media (max-width: 640px) {
-  .tok-scope2__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* Edit adds one line under the title: the Key, which is the one thing the
@@ -2207,17 +1571,6 @@ body:has(.console-review)
   font-family: var(--lazu-font-mono);
   font-size: 12px;
   gap: 4px 8px;
-}
-
-@media (max-width: 720px) {
-  .tok-create__cap {
-    flex-wrap: wrap;
-    white-space: normal;
-  }
-
-  .tok-create__cap-spent {
-    margin-left: 0;
-  }
 }
 
 .tok-create__team-context {
@@ -2236,10 +1589,6 @@ body:has(.console-review)
 .tok-create-modal--team .tok-create {
   gap: var(--lazu-space-4);
 }
-.tok-create-modal--team .tok-create__quota > .tok-create__hint {
-  display: block;
-  margin-top: var(--lazu-space-2);
-}
 
 /* The approved team refinement retains the shared form controls and layout. */
 body:has(.console-review)
@@ -2254,29 +1603,6 @@ body:has(.console-review)
   padding-top: var(--lazu-space-6);
   padding-bottom: 0;
   border-bottom: 0;
-}
-.tok-create-modal--team .tok-create__quota {
-  border: 0;
-  padding: 0;
-  background: transparent;
-}
-.tok-create-modal--team .tok-create__label,
-.tok-create-modal--team .tok-create__quota-label {
-  font-size: var(--lazu-row-label);
-  font-weight: 400;
-  color: var(--lazu-text-muted);
-}
-.tok-create-modal--team .tok-create__head {
-  justify-content: space-between;
-}
-.tok-create-modal--team .tok-create__quota .tok-create__money {
-  flex: 0 0 120px;
-}
-.tok-create-modal--team .tok-create__quota .lazu-input {
-  min-height: var(--lazu-control-height-lg);
-  font-size: var(--lazu-row-text);
-  font-weight: 400;
-  background: var(--lazu-surface);
 }
 .tok-create-modal--team .tokv2-chip {
   border: 1px solid var(--lazu-border);
@@ -2294,10 +1620,6 @@ body:has(.console-review)
 }
 .tok-create-modal--team .tokv2-seg__btn {
   border-radius: var(--lazu-radius-badge);
-}
-.tok-create-modal--team .tok-create__more {
-  border: 0;
-  padding: var(--lazu-space-2) 0;
 }
 @media (max-width: 640px) {
   .tok-create__team-context {
@@ -2321,208 +1643,21 @@ body:has(.console-review)
 }
 
 @media (max-width: 640px) {
-  .tok-create-modal--team .tok-create__row {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-  }
   .tok-create-modal--team .tok-create__presets {
     display: contents;
   }
-  .tok-create-modal--team .tok-create__lane {
-    flex-direction: row;
-    align-items: center;
-  }
-  .tok-create-modal--team .tok-create__lane-name .tok-create__hint {
-    display: none;
-  }
-}
-
-.tok-create-modal--team .tok-create__quota .tok-create__money {
-  display: flex;
-  align-items: center;
-  gap: var(--lazu-space-2);
-}
-.tok-create-modal--team .tok-create__quota .tok-create__money > span {
-  position: static;
-  font-size: var(--lazu-row-text);
-  color: var(--lazu-ink);
-}
-.tok-create-modal--team .tok-create__quota .lazu-input {
-  padding-left: var(--lazu-space-3);
-  min-width: 0;
-}
-.tok-create-modal--team .tok-create__lane {
-  padding: 7px var(--lazu-space-3);
-}
-.tok-create-modal--team .tok-create__lane-name {
-  font-size: var(--lazu-row-label);
-  font-weight: 400;
-}
-
-/* Explanation under a control rather than beside its label. */
-.tok-create__hint--below {
-  display: block;
-  line-height: 1.5;
-  margin-top: 8px;
 }
 
 /* --- list head (2026-10-02) -------------------------------------------- */
 
-/* The API address strip: only for an account opened to an extra address.
-   A label column, then one cell per address — kind, address and copy, and
-   one line on when to pick it. */
-.tok-address {
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-surface);
-  display: grid;
-  grid-template-columns: 112px repeat(
-      var(--tok-address-count, 2),
-      minmax(0, 1fr)
-    );
-  margin-bottom: 6px;
-}
-
-.tok-address__label {
-  color: var(--lazu-text-muted);
-  font-size: 13px;
-  padding: 18px 20px;
-}
-
-.tok-address__cell {
-  border-left: 1px solid var(--lazu-border);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 16px 20px;
-}
-
-.tok-address__head {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-}
-
-.tok-address__kind {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.tok-address__default {
-  background: var(--lazu-surface-selected);
-  border-radius: var(--lazu-radius-badge);
-  color: var(--lazu-text-muted);
-  font-size: 12px;
-  padding: 1px 7px;
-}
-
-.tok-address__url-row {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-}
-
-.tok-address__url {
-  font-family: var(--lazu-font-mono);
-  font-size: 13.5px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.console-page-shell.console-review .tok-address__copy.lazu-button {
-  border-color: var(--lazu-border);
-  border-radius: var(--lazu-radius-badge);
-  flex: none;
-  height: 28px;
-  min-height: 28px;
-  padding: 0;
-  width: 28px;
-}
-
-.tok-address__note {
-  color: var(--lazu-text-muted);
-  font-size: 13px;
-  margin: 0;
-}
-
-@media (max-width: 760px) {
-  .tok-address {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tok-address__label {
-    padding-bottom: 0;
-  }
-
-  .tok-address__cell {
-    border-left: 0;
-    border-top: 1px solid var(--lazu-border);
-  }
-}
-
-/* The toolbar stands on the page above the table card, not inside it: the
-   status tabs on the left, search, order and 创建密钥 on the right, 14px
-   above the card so it never reads as the table's own header row. */
+/* The toolbar stands on the page above the table card, not inside it, so
+   it never reads as the table's own header row. */
 .console-page-shell.console-review.token-page-table > .console-page-body {
   gap: 14px;
 }
 
 .console-page-toolbar {
   min-width: 0;
-}
-
-.tok-bar {
-  align-items: center;
-  display: flex;
-  gap: 10px;
-  min-width: 0;
-}
-
-.console-page-shell.console-review.token-page-table
-  .tok-bar
-  .tokv2-search
-  input {
-  border-color: var(--lazu-border-strong);
-}
-
-.console-page-shell.console-review.token-page-table .tok-bar .tokv2-search {
-  background: var(--lazu-surface);
-  border-radius: var(--lazu-radius-control);
-  flex: 0 1 220px;
-  min-width: 140px;
-}
-
-.console-page-shell.console-review.token-page-table
-  .tok-bar
-  .lazu-select-trigger.tok-sort {
-  background: var(--lazu-surface);
-  border-color: var(--lazu-border-strong);
-  min-height: 40px;
-  width: auto;
-}
-
-.tok-sort .lazu-select-icon,
-.tok-sort > [class*='Icon'],
-.lazu-select-trigger.tok-sort > span:last-child:not(.tok-sort__value) {
-  display: none;
-}
-
-.tok-sort__value {
-  align-items: center;
-  display: inline-flex;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.console-page-shell.console-review.token-page-table
-  .tok-bar
-  .tok-create-cta.lazu-button {
-  flex: none;
 }
 
 .console-page-shell.console-review.token-page-table .tok-selection {
@@ -2536,16 +1671,6 @@ body:has(.console-review)
   min-height: 26px;
   padding: 0;
   width: 26px;
-}
-
-@media (max-width: 900px) {
-  .tok-bar {
-    flex-wrap: wrap;
-  }
-
-  .tok-bar .tok-toolbar__spacer {
-    display: none;
-  }
 }
 
 /* The toolbar, the table and the pager share one sheet and one left edge:
@@ -2621,210 +1746,6 @@ body:has(.console-review)
   min-width: 180px;
 }
 
-.tok-toolbar__spacer {
-  flex: 1;
-}
-
-.tok-tabs {
-  background: var(--lazu-surface-muted);
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-control);
-  box-sizing: border-box;
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-  height: 40px;
-  padding: 3px;
-}
-
-.tok-tabs__btn {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 9px;
-  color: var(--lazu-text-muted);
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  gap: 7px;
-  padding: 0 12px;
-  white-space: nowrap;
-}
-
-.tok-tabs__btn:hover {
-  color: var(--lazu-ink);
-}
-
-.tok-tabs__btn.is-on {
-  background: var(--lazu-surface-solid);
-  box-shadow: 0 0 0 1px var(--lazu-border);
-  color: var(--lazu-ink);
-}
-
-.tok-tabs__btn:focus-visible {
-  outline: 2px solid var(--lazu-evidence);
-  outline-offset: -2px;
-}
-
-.tok-tabs__n {
-  color: var(--lazu-text-faint);
-  font-family: var(--lazu-font-mono);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Status as a dot and a word: five coloured pills down one column shouted
-   louder than the Keys they describe. */
-.tok-status {
-  align-items: center;
-  color: var(--lazu-text-muted);
-  display: inline-flex;
-  font-size: 13px;
-  font-weight: 500;
-  gap: 7px;
-  white-space: nowrap;
-}
-
-.tok-status__dot {
-  background: currentColor;
-  border-radius: 50%;
-  flex: none;
-  height: 7px;
-  width: 7px;
-}
-
-.tok-status--1 {
-  color: var(--lazu-success);
-}
-
-.tok-status--3,
-.tok-status--4 {
-  color: var(--lazu-danger);
-}
-
-/* Used on the left, the budget on the right, the bar under both: every row
-   draws the same three things, so the column reads straight down. */
-.tok-quota {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  width: 140px;
-}
-
-.tok-quota__line {
-  align-items: baseline;
-  display: flex;
-  font-family: var(--lazu-font-mono);
-  font-variant-numeric: tabular-nums;
-  justify-content: space-between;
-}
-
-.tok-quota__used {
-  color: var(--lazu-ink);
-  font-size: 13px;
-}
-
-.tok-quota__total {
-  color: var(--lazu-text-faint);
-  font-size: 12px;
-}
-
-.tok-quota__meter {
-  appearance: none;
-  background: var(--lazu-border);
-  border: 0;
-  border-radius: 999px;
-  display: block;
-  height: 4px;
-  overflow: hidden;
-  width: 100%;
-}
-
-.tok-quota__meter::-webkit-progress-bar {
-  background: var(--lazu-border);
-  border-radius: 999px;
-}
-
-.tok-quota__meter::-webkit-progress-value {
-  background: var(--lazu-ink);
-  border-radius: 999px;
-}
-
-.tok-quota__meter::-moz-progress-bar {
-  background: var(--lazu-ink);
-  border-radius: 999px;
-}
-
-.tok-quota.is-high .tok-quota__meter::-webkit-progress-value {
-  background: var(--lazu-danger);
-}
-
-.tok-quota.is-high .tok-quota__meter::-moz-progress-bar {
-  background: var(--lazu-danger);
-}
-
-/* No budget still draws the track, dashed, so the row keeps its height. */
-.tok-quota.is-unlimited .tok-quota__meter,
-.tok-quota.is-unlimited .tok-quota__meter::-webkit-progress-bar {
-  background: repeating-linear-gradient(
-    90deg,
-    var(--lazu-border-strong) 0 4px,
-    transparent 4px 8px
-  );
-}
-
-.tok-scopecell {
-  display: flex;
-  gap: 6px;
-  max-width: 13rem;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.tok-scopecell__chip {
-  align-items: center;
-  max-width: 11rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  background: var(--lazu-surface-selected);
-  border-radius: var(--lazu-radius-badge);
-  color: var(--lazu-text-muted);
-  display: inline-block;
-  flex: none;
-  font-size: 12px;
-  height: 24px;
-  line-height: 24px;
-  padding: 0 8px;
-  white-space: nowrap;
-}
-
-.tok-scopecell__chip.is-model {
-  color: var(--lazu-ink);
-  font-family: var(--lazu-font-mono);
-}
-
-.tok-scopecell__chip.is-vendor {
-  background: var(--lazu-evidence-soft);
-  color: var(--lazu-evidence-strong);
-}
-
-.tok-expiry {
-  color: var(--lazu-text-faint);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.tok-expiry.is-soon {
-  color: var(--lazu-warning-strong);
-  font-weight: 500;
-}
-
-.tok-expiry.is-past {
-  color: var(--lazu-danger);
-}
-
 /* The pinned actions column sits over whatever scrolls beneath it on a
    narrow window, so it paints an opaque sheet — the shared raised tone is
    translucent, and the dates showed through 接入 and 编辑. */
@@ -2855,16 +1776,9 @@ body:has(.console-review)
     var(--lazu-surface-solid);
 }
 
-.console-page-shell.console-review.token-page-table
-  .lazu-table
-  th.lazu-table__actions-col {
-  background:
-    linear-gradient(var(--lazu-surface-muted), var(--lazu-surface-muted)),
-    var(--lazu-surface-solid);
-}
-
-/* Keep default Key creation and its advanced-settings entry visible on laptops. */
-@media (max-height: 760px) {
+/* Keep default Key creation and its advanced-settings entry visible on
+   laptops. Phones keep the sheet's own padding and safe area. */
+@media (min-width: 768px) and (max-height: 760px) {
   body:has(.console-review)
     .tok-create-modal:not(.tok-create-modal--edit):not(.tok-create-modal--team)
     .lazu-modal-header {
@@ -2884,24 +1798,12 @@ body:has(.console-review)
     .tok-create {
     gap: 4px;
   }
-  .tok-create-modal:not(.tok-create-modal--edit):not(.tok-create-modal--team)
-    .tok-create__quota {
-    padding-block: 6px;
-  }
-  .tok-create-modal:not(.tok-create-modal--edit):not(.tok-create-modal--team)
-    .tok-create__lane {
-    padding-block: 2px;
-  }
 }
 
 @media (max-height: 760px) {
   .tok-create-modal:not(.tok-create-modal--edit):not(.tok-create-modal--team)
     :is(.lazu-modal-title, .lazu-modal-description) {
     margin-block: 0;
-  }
-  .tok-create-modal:not(.tok-create-modal--edit):not(.tok-create-modal--team)
-    .tok-create__hint--below {
-    margin-top: 0;
   }
 }
 
@@ -2921,21 +1823,952 @@ body:has(.console-review)
    The four presets share one row instead of wrapping to two. */
 @media (max-width: 640px) {
   .tok-create-modal--edit:not(.tok-create-modal--team)
-    .tok-create__quota
-    .tok-create__money {
-    flex: 0 0 auto;
-  }
-
-  .tok-create__quota .tok-create__presets {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .tok-create__quota .tok-create__presets .tokv2-chip,
-  .tok-create-modal--edit:not(.tok-create-modal--team)
     .tok-create__presets
     .tokv2-chip {
     justify-content: center;
     padding: 0 6px;
   }
+}
+
+/* --- F1 Key list (brand/console.md, API Keys) ---------- */
+
+.console-page-shell.console-review .tok-create-cta.lazu-button {
+  min-height: var(--lazu-control-height);
+  padding: 0 16px;
+}
+
+/* One row: label, address, copy, and the docs link at the far end. */
+.tok-addr {
+  align-items: center;
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-surface);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-height: 56px;
+  padding: 10px 20px;
+}
+.tok-addr__label {
+  color: var(--lazu-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.tok-addr__item {
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+  min-width: 0;
+}
+.tok-addr__kind {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  margin-right: 6px;
+}
+.tok-addr__url {
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tok-addr__copy,
+.tok-rowmore {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--lazu-radius-tooltip);
+  color: var(--lazu-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+.tok-addr__copy:hover,
+.tok-rowmore:hover,
+.tok-rowmore[data-popup-open] {
+  background: var(--lazu-surface-muted);
+  color: var(--lazu-ink);
+}
+.tok-addr__docs {
+  color: var(--lazu-text-muted);
+  font-size: 13px;
+  margin-left: auto;
+  text-decoration: none;
+}
+.tok-addr__docs:hover {
+  color: var(--lazu-ink);
+}
+
+.token-page-table .tokv2-search {
+  flex: 0 1 420px;
+  max-width: 420px;
+}
+.token-page-table .tokv2-search__input {
+  background: var(--lazu-surface);
+  border-color: var(--lazu-border-card);
+  border-radius: 9px;
+  height: 38px;
+}
+
+/* The table: plain text cells, mono for data, a ⋯ at the end. */
+.console-page-shell.console-review.token-page-table .lazu-table th {
+  background: var(--lazu-surface);
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  font-weight: 450;
+  height: 38px;
+  padding-bottom: 0;
+  padding-top: 0;
+}
+.console-page-shell.console-review.token-page-table .lazu-table td {
+  height: 54px;
+  padding-bottom: 0;
+  padding-top: 0;
+}
+.token-page-table .lazu-table td.lazu-table__actions-col {
+  box-shadow: none;
+}
+.token-page-table tr.is-off .tok-q__bar i {
+  background: var(--lazu-text-faint);
+}
+.token-page-table .lazu-table th:first-child,
+.token-page-table .lazu-table td:first-child {
+  width: 44px;
+}
+.token-page-table .lazu-table th:last-child,
+.token-page-table .lazu-table td:last-child {
+  text-align: right;
+  width: 48px;
+}
+.tok-keyname {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+.tok-keyname__text {
+  color: var(--lazu-ink);
+  font-size: 13px;
+  font-weight: 550;
+}
+.tok-cell {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.tok-cell--mono {
+  font-family: var(--lazu-font-mono);
+}
+.tok-cell--faint {
+  color: var(--lazu-text-faint);
+}
+.tok-pill {
+  align-items: center;
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 999px;
+  color: var(--lazu-ink-body);
+  display: inline-flex;
+  flex: none;
+  font-family: var(--lazu-font-sans);
+  font-size: 11.5px;
+  height: 22px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.tok-q {
+  width: 150px;
+}
+.tok-q__line {
+  align-items: center;
+  display: flex;
+  font-family: var(--lazu-font-mono);
+  font-size: 12.5px;
+  gap: 4px;
+  white-space: nowrap;
+}
+.tok-q__used {
+  color: var(--lazu-ink);
+}
+.tok-q__total {
+  color: var(--lazu-text-muted);
+}
+.tok-q .tok-pill {
+  margin-left: auto;
+}
+.tok-q__bar {
+  background: var(--lazu-data-grid);
+  border-radius: 99px;
+  display: block;
+  height: 3px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+.tok-q__bar i {
+  background: var(--lazu-chart-series-3);
+  border-radius: 99px;
+  display: block;
+  height: 100%;
+}
+.tok-q__bar i[style*='width: 100%'] {
+  background: var(--lazu-chart-series-1);
+}
+.token-page-table .tok-key__value {
+  color: var(--lazu-ink-body);
+  font-size: 12.5px;
+}
+.token-page-table tr.is-off td,
+.tok-card.is-off {
+  color: var(--lazu-text-faint);
+}
+.token-page-table tr.is-off .tok-keyname__text,
+.token-page-table tr.is-off .tok-key__value,
+.tok-card.is-off .tok-keyname__text,
+.tok-card.is-off .tok-key__value {
+  color: var(--lazu-text-faint);
+  text-decoration: line-through;
+}
+.token-page-table tr.is-off .tok-cell,
+.token-page-table tr.is-off .tok-q__used,
+.token-page-table tr.is-off .tok-q__total,
+.tok-card.is-off .tok-cell,
+.tok-card.is-off .tok-q__used {
+  color: var(--lazu-text-faint);
+}
+.tok-count {
+  border-top: 1px solid var(--lazu-border);
+  color: var(--lazu-text-muted);
+  font-size: 13px;
+  padding: 14px 18px;
+}
+
+/* No Key yet: the dot-grid panel is the whole card. */
+.console-page-shell.token-page-table.is-first-key .lazu-data-surface,
+.console-page-shell.token-page-table:has(.tok-cards) .lazu-data-surface {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  padding: 0;
+}
+.tok-first.lazu-empty {
+  padding: 0;
+}
+.tok-first .lazu-empty__slot {
+  align-content: center;
+  border-color: var(--lazu-border-card);
+  gap: 12px;
+  min-height: 470px;
+  width: 100%;
+}
+.tok-first .lazu-state-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Phone: one card per Key. */
+.tok-cards {
+  display: grid;
+  gap: 12px;
+}
+.tok-card {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-surface);
+  display: grid;
+  gap: 10px;
+  padding: 14px 14px 12px;
+}
+.tok-card.is-off {
+  opacity: 0.75;
+}
+.tok-card__head {
+  align-items: flex-start;
+  display: flex;
+  gap: 8px;
+}
+.tok-card__id {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.tok-card__id .tok-keyname__text {
+  font-size: 14.5px;
+}
+.tok-card__head .tok-pill {
+  margin-top: 4px;
+}
+.tok-card__head .tok-rowmore {
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-control);
+  height: 32px;
+  width: 32px;
+}
+.tok-card__row {
+  align-items: flex-end;
+  display: flex;
+  font-size: 12.5px;
+  gap: 12px;
+  justify-content: space-between;
+}
+.tok-card__row > span:first-child {
+  color: var(--lazu-text-muted);
+}
+.tok-card .tok-q {
+  flex: 1;
+  width: auto;
+}
+.tok-card .tok-q__line {
+  font-size: 13px;
+}
+.tok-card .tok-q__used {
+  font-weight: 600;
+}
+.tok-card .tok-q__bar {
+  margin-top: 4px;
+}
+@media (max-width: 767px) {
+  .tok-addr__docs {
+    display: none;
+  }
+  .tok-addr {
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-height: 46px;
+    padding: 8px 8px 8px 14px;
+  }
+  .tok-addr__label {
+    color: var(--lazu-text-muted);
+    font-size: 12.5px;
+    font-weight: 450;
+    white-space: nowrap;
+  }
+  .tok-addr__item {
+    flex: 1;
+    justify-content: space-between;
+  }
+  .tok-addr__url {
+    font-weight: 600;
+  }
+  .token-page-table .tokv2-search {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+  .token-page-table .tokv2-search__input {
+    font-size: 16px;
+    height: 42px;
+  }
+}
+
+/* --- F1 Key dialogs (brand/console.md, K01 create / K02 edit / K03 phone) --- */
+
+@media (min-width: 768px) {
+  body:has(.console-review)
+    .tok-create-modal.lazu-modal-content:not(.tok-create-modal--team):not(
+      .whats-new-panel
+    ):not(.lazu-modal-content--wide):not(.lazu-modal-content--xwide) {
+    width: min(580px, calc(100vw - 32px));
+  }
+  body:has(.console-review)
+    .tok-create-modal.tok-create-modal--edit.lazu-modal-content:not(
+      .tok-create-modal--team
+    ):not(.whats-new-panel):not(.lazu-modal-content--wide):not(
+      .lazu-modal-content--xwide
+    ) {
+    width: min(780px, calc(100vw - 32px));
+  }
+  body:has(.console-review)
+    .tok-create-modal.lazu-modal-content:not(.tok-create-modal--team):not(
+      .whats-new-panel
+    )
+    .lazu-modal-header {
+    border-bottom: 1px solid var(--lazu-border);
+    padding: 20px 22px 18px;
+  }
+  body:has(.console-review)
+    .tok-create-modal.lazu-modal-content:not(.tok-create-modal--team):not(
+      .whats-new-panel
+    )
+    .lazu-modal-body {
+    padding: 22px 22px 20px;
+  }
+  body:has(.console-review)
+    .tok-create-modal.lazu-modal-content:not(.tok-create-modal--team):not(
+      .whats-new-panel
+    )
+    .lazu-modal-footer {
+    background: var(--lazu-surface-muted);
+    border-top: 1px solid var(--lazu-border);
+    padding: 14px 22px;
+  }
+}
+
+.tok-dlg-title {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  padding-right: 120px;
+}
+.tok-dlg-title__key {
+  background: var(--lazu-surface-muted);
+  border-radius: var(--lazu-radius-badge);
+  color: var(--lazu-ink-body);
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  padding: 2px 8px;
+}
+.tok-dlg-title .tok-dlg-status {
+  color: var(--lazu-text-muted);
+  font-size: 13px;
+  font-weight: 400;
+  position: absolute;
+  right: 64px;
+  top: 30px;
+}
+.tok-dlg-sub {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-size: 12.5px;
+}
+.tok-dlg-status {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+}
+
+.tok-form {
+  gap: 18px;
+}
+.tok-form--grid {
+  gap: 20px;
+}
+.tok-form__pair {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.tok-f {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.tok-f__head {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  min-height: 20px;
+}
+.tok-f__label {
+  align-items: center;
+  color: var(--lazu-ink);
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
+}
+.tok-f__head .tok-create__changed {
+  margin-left: auto;
+}
+.tok-f__aside {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+}
+.tok-f__mono {
+  font-family: var(--lazu-font-mono);
+}
+.tok-f__name {
+  position: relative;
+}
+.tok-f__count {
+  color: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+  inset-block: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 12px;
+  display: flex;
+  align-items: center;
+}
+.tok-form .lazu-input {
+  border-color: var(--lazu-border-card);
+  border-radius: var(--lazu-radius-control);
+  font-size: 13px;
+  min-height: 36px;
+}
+.tok-form .tok-f__name .lazu-input {
+  padding-right: 64px;
+}
+.tok-form .tok-create__money > span {
+  font-size: 13px;
+}
+.tok-form .tok-create__money .lazu-input {
+  font-family: var(--lazu-font-mono);
+  font-weight: 600;
+  padding-left: 26px;
+}
+.tok-f__quota {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+.tok-f__quota .tok-create__money {
+  flex: 0 0 136px;
+}
+.tok-f__quota .tok-create__presets {
+  margin-left: auto;
+}
+.tok-form--grid .tok-f__quota .tok-create__money {
+  flex: 0 0 110px;
+}
+.tok-form--grid .tok-f__quota .tok-create__presets {
+  margin-left: 0;
+}
+.tok-f__grow {
+  flex: 1;
+}
+.tok-f__grow .tokv2-seg__btn,
+.tok-f__fill .tokv2-seg__btn {
+  flex: 1;
+}
+.tok-f__fill {
+  display: flex;
+}
+
+/* Segments and chips: 8px boxes on a muted track, the chosen one white. */
+.tok-form .tokv2-seg,
+.tok-scope3 .tokv2-seg {
+  background: var(--lazu-surface-muted);
+  border-radius: var(--lazu-radius-control);
+  padding: 3px;
+}
+.tok-form .tokv2-seg__btn,
+.tok-scope3 .tokv2-seg__btn {
+  border-radius: var(--lazu-radius-input);
+  font-size: 13px;
+  height: 30px;
+  padding: 0 12px;
+}
+.tok-form .tokv2-seg__btn.is-on,
+.tok-scope3 .tokv2-seg__btn.is-on {
+  /* Raised, so it stands above the muted track in the dark theme too. */
+  background: var(--lazu-surface-raised);
+  box-shadow: var(--lazu-shadow-panel);
+}
+.tok-form .tokv2-seg__btn:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.tok-f__effort .tokv2-seg__btn {
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+}
+.tok-f__effort .tokv2-seg__btn:first-child {
+  font-family: var(--lazu-font-sans);
+}
+.tok-form .tok-create__presets .tokv2-chip {
+  border-color: var(--lazu-border-card);
+  border-radius: var(--lazu-radius-control);
+  font-family: var(--lazu-font-mono);
+  height: 36px;
+  padding: 0 11px;
+}
+.tok-form .tok-create__presets .tokv2-chip:last-child {
+  font-family: var(--lazu-font-sans);
+}
+.tok-form .tok-create__presets .tokv2-chip.tokv2-chip--evi {
+  background: var(--lazu-surface);
+  border: 1.5px solid var(--lazu-ink);
+  color: var(--lazu-ink);
+  font-weight: 700;
+}
+
+.tok-f__date .lazu-calendar-trigger,
+.tok-f__date button {
+  background: none;
+  border: 0;
+  color: var(--lazu-ink-body);
+  font-family: var(--lazu-font-mono);
+  font-size: 12.5px;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+}
+.tok-f__date svg {
+  display: none;
+}
+
+/* Lanes: one row per maker (create, phone) or three cards (edit). */
+.tok-lanes {
+  display: grid;
+  gap: 8px;
+}
+.tok-lanes--cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.tok-lane {
+  align-items: center;
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-menu);
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  min-height: 50px;
+  padding: 0 12px;
+}
+.tok-lanes--cards .tok-lane {
+  min-height: 44px;
+  padding: 0 6px 0 10px;
+}
+.tok-lane__name {
+  align-items: baseline;
+  display: inline-flex;
+  gap: 8px;
+  min-width: 0;
+}
+.tok-lane__name b {
+  color: var(--lazu-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tok-lane__name span {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+}
+.tok-lanes--cards .tokv2-seg__btn {
+  font-size: 12px;
+  height: 26px;
+  padding: 0 8px;
+}
+
+/* One card of rows: 模型范围 and 更多设置. */
+.tok-group {
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-menu);
+  overflow: hidden;
+}
+.tok-row {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 12px;
+  justify-content: space-between;
+  min-height: 42px;
+  padding: 0 14px;
+  text-align: left;
+  width: 100%;
+}
+.tok-row--static {
+  cursor: default;
+}
+.tok-group > * + .tok-row,
+.tok-group > .tok-row + * {
+  border-top: 1px solid var(--lazu-border);
+}
+.tok-group > .tok-collapse:not(.is-open) + .tok-row {
+  border-top: 1px solid var(--lazu-border);
+}
+.tok-row__text {
+  align-items: baseline;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+.tok-row__text b {
+  color: var(--lazu-ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tok-row__text span {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tok-row__end {
+  align-items: center;
+  color: var(--lazu-text-muted);
+  display: inline-flex;
+  flex: none;
+  font-size: 12.5px;
+  gap: 10px;
+}
+.tok-row__chev {
+  transition: transform 0.15s ease;
+}
+.tok-row__chev.is-open {
+  transform: rotate(180deg);
+}
+.tok-group__more {
+  border-top: 1px solid var(--lazu-border);
+  display: grid;
+  gap: 16px;
+  /* One-line hints ellipsize instead of widening the column. */
+  grid-template-columns: minmax(0, 1fr);
+  padding: 14px;
+}
+.tok-group .tok-collapse__inner > .tok-scope3 {
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--lazu-border);
+}
+
+/* 模型范围: head row, makers on the left, models on the right. */
+.tok-scope3 {
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-menu);
+  overflow: hidden;
+}
+.tok-scope3__head {
+  align-items: center;
+  background: var(--lazu-surface-muted);
+  display: flex;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+}
+.tok-scope3.is-all .tok-scope3__head {
+  background: none;
+}
+.tok-scope3__title {
+  white-space: nowrap;
+  color: var(--lazu-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tok-scope3__picked {
+  white-space: nowrap;
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-badge);
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  padding: 2px 7px;
+}
+.tok-scope3__search {
+  align-items: center;
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-control);
+  color: var(--lazu-text-faint);
+  display: flex;
+  gap: 8px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0 10px;
+  width: 190px;
+}
+.tok-scope3__search input {
+  background: none;
+  border: 0;
+  color: var(--lazu-ink);
+  font: inherit;
+  font-size: 12.5px;
+  min-width: 0;
+  outline: none;
+  width: 100%;
+}
+.tok-scope3__body {
+  border-top: 1px solid var(--lazu-border);
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  min-height: 180px;
+}
+.tok-scope3__makers {
+  border-right: 1px solid var(--lazu-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow: auto;
+  padding: 8px;
+}
+.tok-scope3__maker {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--lazu-radius-input);
+  color: var(--lazu-text-muted);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 12.5px;
+  justify-content: space-between;
+  min-height: 31px;
+  padding: 0 10px;
+  text-align: left;
+}
+.tok-scope3__maker.is-on {
+  background: var(--lazu-surface-muted);
+  color: var(--lazu-ink);
+  font-weight: 600;
+}
+.tok-scope3__mono {
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+}
+.tok-scope3__models {
+  max-height: 240px;
+  overflow: auto;
+  padding: 4px 14px;
+}
+.tok-scope3__model {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  min-height: 34px;
+}
+.tok-scope3__model + .tok-scope3__model {
+  border-top: 1px solid var(--lazu-border);
+}
+.tok-scope3__name {
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.tok-scope3__meta {
+  color: var(--lazu-text-muted);
+  margin-left: auto;
+}
+.tok-scope3__empty {
+  color: var(--lazu-text-faint);
+  font-size: 12.5px;
+  padding: 14px 0;
+}
+.tok-scope3__error {
+  color: var(--lazu-danger);
+  display: block;
+  font-size: 12px;
+  padding: 8px 14px;
+}
+
+.tok-delete {
+  background: none;
+  border: 0;
+  color: var(--lazu-danger);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  margin-right: auto;
+  padding: 0;
+}
+
+@media (max-width: 767px) {
+  .tok-dlg-title {
+    padding-right: 0;
+  }
+  .tok-f__head .tok-dlg-status {
+    border: 1px solid var(--lazu-border-card);
+    border-radius: var(--lazu-radius-badge);
+    padding: 1px 7px;
+  }
+  .tok-form {
+    gap: 16px;
+  }
+  .tok-form .lazu-input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .tok-f__quota .tok-create__money {
+    flex: 0 0 128px;
+  }
+  .tok-form .tokv2-seg__btn {
+    height: 36px;
+  }
+  /* Six effort levels do not fit one row on a phone: two rows of three. */
+  .tokv2-seg.tok-f__effort {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+  .tok-f__quota {
+    flex-wrap: wrap;
+  }
+  .tok-row {
+    min-height: 60px;
+  }
+  .tok-row__text {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .tok-scope3__head {
+    flex-wrap: wrap;
+  }
+  .tok-scope3__search {
+    margin-left: 0;
+    width: 100%;
+  }
+  .tok-scope3__body {
+    grid-template-columns: 120px minmax(0, 1fr);
+  }
+  .tok-delete {
+    align-self: center;
+    margin: 8px auto 0;
+  }
+  .tok-modal-foot .lazu-button {
+    min-height: 48px;
+  }
+  .tok-modal-foot .lazu-button--primary {
+    flex: 1;
+  }
+}
+
+/* A Key at its cap: the bar and its pill turn red; requests on it get 402. */
+.tok-q[data-reached='true'] .tok-q__bar i {
+  background: var(--lazu-danger);
+}
+.tok-q[data-reached='true'] .tok-pill,
+.tok-pill[data-reached='true'] {
+  border-color: var(--lazu-danger-hard-border);
+  color: var(--lazu-danger);
+}
+
+/* 402 notice (console.md §6.3): one capsule over the list; once it wraps,
+   on a phone, a 12px card (BRAND.md §4.3). */
+.tok-cap-notice {
+  align-items: center;
+  background: var(--lazu-danger-hard-bg);
+  border: 1px solid var(--lazu-danger-hard-border);
+  border-radius: 999px;
+  color: var(--lazu-ink);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 4px 12px;
+  padding: 8px 16px;
+}
+.tok-cap-notice__tag {
+  color: var(--lazu-danger);
+  font-family: var(--lazu-font-mono);
+  font-weight: 600;
+}
+@media (max-width: 767px) {
+  .tok-cap-notice {
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+}
+.tok-cap-notice__edit {
+  background: none;
+  border: 0;
+  color: var(--lazu-ink);
+  cursor: pointer;
+  font: inherit;
+  margin-left: auto;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

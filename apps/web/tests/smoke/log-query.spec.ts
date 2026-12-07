@@ -194,7 +194,10 @@ test('usage log deep link fetches a receipt outside the current page', async ({
     '/console/usage?tab=logs&request=req-health-deep-link',
   );
   await expect(
-    page.getByLabel('Selected request receipt').getByText('deep-link-model'),
+    page
+      .getByLabel('Selected request receipt')
+      .getByText('deep-link-model')
+      .first(),
   ).toBeVisible();
   expect(requestedReceipt).toBe(true);
   await app.expectNoUnexpectedErrors();
@@ -229,9 +232,13 @@ test('usage receipt inspector is keyboard accessible and revealed on mobile', as
     )
     .toBe(true);
 
-  // The same control closes it again.
+  // The same control closes it again, and the address forgets it, so a
+  // refetch does not open it once more.
   await expect(inspectButton).toHaveAttribute('aria-expanded', 'true');
   await inspectButton.click();
+  await expect(detail).toHaveCount(0);
+  await expect(page).not.toHaveURL(/request=/);
+  await page.waitForTimeout(300);
   await expect(detail).toHaveCount(0);
   await app.expectNoUnexpectedErrors();
 });
@@ -276,16 +283,18 @@ test('opening a request detail does not move the reader', async ({ page }) => {
   await app.expectNoUnexpectedErrors();
 });
 
-test('usage log keeps default-hidden fields in mobile cards', async ({
-  page,
-}) => {
+test('a phone request card opens its detail as a sheet', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const app = await setupMockedApp(page);
   await expectRouteReady(page, '/console/usage?tab=logs');
+  const card = page.locator('button.logv2-pcard').first();
+  await expect(card).toContainText('Smoke token');
+  await card.click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('heading', { name: '请求' })).toBeVisible();
+  await expect(sheet).toContainText('req-smoke-usage');
   await expect(
-    page.locator('.lazu-card-list__item').first().getByText('输入 → 输出', {
-      exact: true,
-    }),
+    sheet.getByRole('button', { name: /复制 Request ID/ }),
   ).toBeVisible();
   await app.expectNoUnexpectedErrors();
 });
@@ -433,7 +442,8 @@ test('both log downloads use the exact window and project filters shown in the l
     const requested = page.waitForRequest(
       (r) => new URL(r.url()).pathname === '/api/data/export',
     );
-    await page.getByRole('button', { name: '导出', exact: true }).click();
+    // 导出 lives in the table's gear menu, under the columns.
+    await page.getByRole('button', { name: '列', exact: true }).click();
     await page.getByRole('menuitem', { name: new RegExp(format, 'i') }).click();
     const exported = new URL((await requested).url()).searchParams;
     for (const [key, value] of filters) {

@@ -544,27 +544,6 @@ async function fetchTokens({
   };
 }
 
-/** Every Key this viewer can see, walked page by page. The list endpoint caps
- *  a page at 100, and a figure summed over one page would silently shrink as
- *  the account grows. Twenty pages is far past the per-member Key limit; the
- *  cap only guards against a server that keeps reporting more. */
-export async function fetchAllTokenRecords(): Promise<TokenRecord[]> {
-  const size = 100;
-  const records: TokenRecord[] = [];
-  for (let page = 1; page <= 20; page += 1) {
-    const query = createSearchParams({ p: page, size });
-    const pageData = coerceItemsPayload<ApiRecord>(
-      unwrap<unknown>(await API.get(`/api/token/?${query}`)),
-      page,
-      size,
-    );
-    const items = pageData.items.filter(isRecord).map(normalizeTokenRecord);
-    records.push(...items);
-    if (items.length < size || records.length >= pageData.total) break;
-  }
-  return records;
-}
-
 async function fetchTokenModels(): Promise<string[]> {
   const { items } = await fetchUserModelCatalog();
   return items.map((item) => String(item.id || '')).filter(Boolean);
@@ -1039,6 +1018,10 @@ export function useTokensQuery(
       modelsQuery.isFetching ||
       vendorOptionsQuery.isFetching,
     isLoading: tokensQuery.isLoading,
+    /* The list failed and there is nothing earlier to keep showing. */
+    listError:
+      tokensQuery.isError && !tokensQuery.data ? tokensQuery.error : null,
+    retryList: () => void tokensQuery.refetch(),
     manageTokenMutation,
     modelOptions,
     openChatLink,

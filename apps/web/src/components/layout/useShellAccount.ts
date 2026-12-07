@@ -10,7 +10,7 @@ import { useConsoleScope } from '../../context/ConsoleScope';
 import { useActualTheme, useSetTheme } from '../../context/Theme';
 import { useSession } from '../../context/User';
 import { useProject } from '../../features/projects/ProjectContext';
-import { asMicroUSD, formatMoney } from '../../helpers/money';
+import { asMicroUSD, microUSDToUSD } from '../../helpers/money';
 import { useAnnouncementsUnread } from '../../hooks/common/useAnnouncementsUnread';
 import { useSelfQuery } from '../../hooks/common/useSelfQuery';
 import { useSidebar } from '../../hooks/common/useSidebar';
@@ -50,7 +50,11 @@ export function useShellAccount() {
     : (self.data?.quota as number | undefined);
   const balance =
     showWallet && balanceMicro !== null && balanceMicro !== undefined
-      ? formatMoney(asMicroUSD(balanceMicro))
+      ? '$' +
+        microUSDToUSD(asMicroUSD(balanceMicro)).toLocaleString('en-US', {
+          maximumFractionDigits: 2,
+          minimumFractionDigits: 2,
+        })
       : null;
 
   const language = normalizeLanguage(i18n.language);

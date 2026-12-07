@@ -536,6 +536,12 @@ button[data-owns-chrome]:focus-visible {
   outline-offset: 2px;
 }
 
+/* Search fields clear with their own control, not the browser's blue ×. */
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-decoration {
+  appearance: none;
+}
+
 ::selection {
   background: var(--lazu-selection-bg);
   color: var(--lazu-selection-fg);
