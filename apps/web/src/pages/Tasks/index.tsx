@@ -1,24 +1,43 @@
+/* 生成任务 (brand/console.md): status and type switches with a search, then
+ * one row per job — the result, the prompt, its reference images, model and
+ * spec, status, cost and the download. A row opens under itself into the
+ * result, the whole prompt and the job's facts; the result opens in the
+ * viewer. Phones get a card per job that opens the same detail as a sheet.
+ * 上传的文件 stays one more type, listing what the caller uploaded. */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { SlidersHorizontal } from 'lucide-react';
+import { Copy, Download, Search } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useDebouncedCallback } from 'use-debounce';
-import { formatTaskRemaining } from './format';
-import { TasksEmpty } from './TasksEmpty';
-import { UploadsTable, fetchUploads } from './UploadsTable';
-import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '../../components/ui/popover';
+  formatTaskCost,
+  formatTaskFullTime,
+  formatTaskRemaining,
+  formatTaskSeconds,
+  formatTaskShortTime,
+  shortTaskId,
+} from './format';
+import {
+  copyWithToast,
+  isActive,
+  RefStrip,
+  taskFile,
+  taskKeyName,
+  taskSpecText,
+  taskState,
+  TaskFrame,
+  TaskStateDot,
+  type ConsoleTask,
+} from './task-parts';
+import { TasksEmpty } from './TasksEmpty';
+import { TaskViewer } from './TaskViewer';
+import { UploadsTable, fetchUploads } from './UploadsTable';
+import { Button, buttonVariants } from '../../components/ui/button';
+import { Modal } from '../../components/ui/modal';
 import { createSearchParams } from '../../components/ui/table-tools';
-import { notify } from '../../components/ui/toast';
 import { API } from '../../helpers/api';
-import { copy } from '../../helpers/clipboard';
-import { showError } from '../../helpers/utils';
+import { useIsMobile } from '../../hooks/common/useIsMobile';
 import { getUsageProjectScope } from '../../hooks/usage-logs/usageProjectScope';
 import { useUsageRange } from '../../hooks/usage-logs/usageRange';
 import { useUsageScope } from '../../hooks/usage-logs/useUsageScope';
@@ -29,59 +48,7 @@ import '../Log/log-table.css';
 import './tasks.css';
 import type { TFunction } from 'i18next';
 
-type TaskStatus = 'pending' | 'running' | 'succeeded' | 'failed';
-
-export type ConsoleTask = {
-  id: string;
-  kind: string;
-  model: string;
-  status: TaskStatus;
-  source?: string;
-  created_at: number;
-  started_at?: number;
-  completed_at?: number;
-  request_id?: string;
-  token_name?: string;
-  prompt?: string;
-  spec: {
-    seconds?: number;
-    resolution?: string;
-    aspect_ratio?: string;
-    audio?: boolean;
-    reference_images?: number;
-    reference_videos?: number;
-    reference_audios?: number;
-    frames?: number;
-  };
-  hold_microusd: number;
-  charge_microusd: number;
-  refund_microusd: number;
-  file_expired?: boolean;
-  key_deleted?: boolean;
-  /** Admin view only: who made the job. */
-  user_id?: number;
-  username?: string;
-  artifact?: {
-    file_id?: string;
-    url?: string;
-    url_expires_at?: number;
-    mime_type?: string;
-    bytes?: number;
-    expires_at?: number;
-  };
-  error?: { code?: string; message: string };
-  usage?: { seconds?: number; resolution?: string };
-};
-
-type TaskSummary = {
-  tasks: number;
-  spend_microusd: number;
-  active: number;
-  active_hold_microusd: number;
-  failed: number;
-  refunded_microusd: number;
-  expiring_soon: number;
-};
+type TaskSummary = { active: number };
 
 type TaskPage = {
   items: ConsoleTask[];
@@ -89,341 +56,331 @@ type TaskPage = {
   summary: TaskSummary;
 };
 
+const TK = 'page.console.tasks';
 const PAGE_SIZE = 20;
 const ACTIVE_POLL_MS = 10_000;
-const DAY = 86_400;
 const STATUSES = ['', 'active', 'succeeded', 'failed'] as const;
-/* 全部 / 图片 / 视频 are the jobs; 上传的文件 is what the caller uploaded,
-   listed here since the 文件 tab went away. */
-const KINDS = ['', 'image', 'video', 'uploads'] as const;
+const KINDS = ['', 'video', 'image', 'uploads'] as const;
 type TaskKind = (typeof KINDS)[number];
+/* A prompt this long or shorter shows whole; longer ones clip at six lines
+   with 展开全部. */
+const SHORT_PROMPT = 120;
 
-/** "$0.4115": the log's cost format. */
-export const formatTaskCost = (microusd: number) => {
-  if (!microusd) return '$0';
-  return `$${(microusd / 1_000_000).toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}`;
-};
-
-/** "10-20 12:05:16" in local time, as the log shows times this year. */
-const formatTaskTime = (unix?: number) => {
-  if (!unix) return '—';
-  const d = new Date(unix * 1000);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const date = `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-  return d.getFullYear() === new Date().getFullYear()
-    ? `${date} ${time}`
-    : `${d.getFullYear()}-${date} ${time}`;
-};
-
-/** "2:48". */
-export const formatTaskDuration = (seconds: number) => {
-  const s = Math.max(0, Math.round(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
-
-export const taskSpecText = (task: ConsoleTask, t: TFunction) => {
-  const spec = task.spec || {};
-  const parts: string[] = [];
-  if (spec.resolution) parts.push(spec.resolution);
-  if (spec.seconds)
-    parts.push(t('page.console.tasks.spec.seconds', { n: spec.seconds }));
-  if (spec.reference_videos)
-    parts.push(
-      t('page.console.tasks.spec.refVideo', { n: spec.reference_videos }),
-    );
-  if (spec.reference_images)
-    parts.push(
-      t('page.console.tasks.spec.refImage', { n: spec.reference_images }),
-    );
-  if (spec.reference_audios)
-    parts.push(
-      t('page.console.tasks.spec.refAudio', { n: spec.reference_audios }),
-    );
-  if (spec.frames)
-    parts.push(t('page.console.tasks.spec.frames', { n: spec.frames }));
-  return parts.join(' · ') || '—';
-};
-
-const isActive = (task: ConsoleTask) =>
-  task.status === 'pending' || task.status === 'running';
-
-function TaskStatusCell({ task, t }: { task: ConsoleTask; t: TFunction }) {
-  if (task.status === 'failed') {
-    return (
-      <span className='logv2-status logv2-status--bad'>
-        <span aria-hidden='true' className='logv2-status__dot' />
-        {t('page.console.tasks.status.failed')}
-      </span>
-    );
-  }
-  if (task.status === 'succeeded') {
-    return task.file_expired ? (
-      <span className='logv2-status tasks-status--expired'>
-        <span aria-hidden='true' className='logv2-status__dot' />
-        {t('page.console.tasks.status.expired')}
-      </span>
-    ) : (
-      <span className='logv2-status'>
-        <span aria-hidden='true' className='logv2-status__dot' />
-        {t('page.console.tasks.status.succeeded')}
-      </span>
-    );
-  }
+function CopyPrompt({ t, task }: { t: TFunction; task: ConsoleTask }) {
+  if (!task.prompt) return null;
   return (
-    <span className={`logv2-status tasks-status--${task.status}`}>
-      <span aria-hidden='true' className='logv2-status__dot' />
-      {task.status === 'running'
-        ? t('page.console.tasks.status.running')
-        : t('page.console.tasks.status.pending')}
-    </span>
+    <button
+      data-owns-chrome
+      className='tk-link'
+      onClick={(event) => {
+        event.stopPropagation();
+        void copyWithToast(task.prompt || '', t);
+      }}
+      type='button'
+    >
+      <Copy aria-hidden='true' size={13} />
+      {t(`${TK}.list.copyPrompt`)}
+    </button>
+  );
+}
+
+function PromptBox({ t, task }: { t: TFunction; task: ConsoleTask }) {
+  const prompt = task.prompt || '';
+  const long = [...prompt].length > SHORT_PROMPT;
+  const [open, setOpen] = useState(false);
+  return (
+    <div className='tk-pbox'>
+      <div
+        className='tk-pbox__text'
+        data-clip={long && !open ? 'true' : undefined}
+      >
+        {prompt || '—'}
+      </div>
+      {long ? (
+        <div className='tk-pbox__more'>
+          <span>{t(`${TK}.list.chars`, { n: [...prompt].length })}</span>
+          <button
+            data-owns-chrome
+            onClick={() => setOpen((value) => !value)}
+            type='button'
+          >
+            {open ? t(`${TK}.list.collapse`) : t(`${TK}.list.expand`)}
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
 function TaskDetail({
-  task,
+  admin,
   nowSec,
+  onView,
   t,
+  task,
 }: {
-  task: ConsoleTask;
+  admin: boolean;
   nowSec: number;
+  onView: (index: number) => void;
   t: TFunction;
+  task: ConsoleTask;
 }) {
-  const url = task.artifact?.url;
-  const mime = task.artifact?.mime_type || '';
-  const copyValue = async (value: string) => {
-    if (await copy(value)) notify.success(t('page.console.tables.copied'));
-    else showError(t('page.console.tables.copyFailed'));
-  };
-  const timeline: { at?: number; label: string; tone?: string }[] = [
-    {
-      at: task.created_at,
-      label: task.hold_microusd
-        ? t('page.console.tasks.timeline.submittedHold', {
-            amount: formatTaskCost(task.hold_microusd),
-          })
-        : t('page.console.tasks.timeline.submitted'),
-    },
-  ];
-  if (task.started_at)
-    timeline.push({
-      at: task.started_at,
-      label: t('page.console.tasks.timeline.started'),
-    });
-  if (task.status === 'succeeded' && task.completed_at)
-    timeline.push({
-      at: task.completed_at,
-      tone: 'ok',
-      label: task.refund_microusd
-        ? t('page.console.tasks.timeline.settledRefund', {
-            amount: formatTaskCost(task.charge_microusd),
-            refund: formatTaskCost(task.refund_microusd),
-          })
-        : t('page.console.tasks.timeline.settled', {
-            amount: formatTaskCost(task.charge_microusd),
-          }),
-    });
-  if (task.status === 'failed' && task.completed_at)
-    timeline.push({
-      at: task.completed_at,
-      tone: 'bad',
-      label: t('page.console.tasks.timeline.failed', {
-        refund: formatTaskCost(task.refund_microusd),
-      }),
-    });
-  if (task.artifact?.expires_at)
-    timeline.push({
-      at: task.artifact.expires_at,
-      tone: task.artifact.expires_at - nowSec < DAY ? 'warn' : 'soft',
-      label:
-        task.artifact.expires_at > nowSec
-          ? t('page.console.tasks.timeline.deletes', {
-              left: formatTaskRemaining(task.artifact.expires_at, nowSec, t),
-            })
-          : t('page.console.tasks.timeline.deleted'),
-    });
-
-  const chips = [
-    task.spec?.resolution,
-    task.spec?.seconds
-      ? t('page.console.tasks.spec.seconds', { n: task.spec.seconds })
-      : '',
-    task.spec?.aspect_ratio,
-    task.spec?.reference_videos
-      ? t('page.console.tasks.spec.refVideo', { n: task.spec.reference_videos })
-      : '',
-    task.spec?.reference_images
-      ? t('page.console.tasks.spec.refImage', { n: task.spec.reference_images })
-      : '',
-    task.spec?.reference_audios
-      ? t('page.console.tasks.spec.refAudio', { n: task.spec.reference_audios })
-      : '',
-    task.spec?.frames
-      ? t('page.console.tasks.spec.frames', { n: task.spec.frames })
-      : '',
-    task.spec?.audio === false ? t('page.console.tasks.spec.silent') : '',
-  ].filter(Boolean) as string[];
-  const ids = [
-    { label: t('page.console.tasks.detail.taskId'), value: task.id },
-    { label: t('page.console.tasks.detail.requestId'), value: task.request_id },
-  ].filter((item) => item.value) as { label: string; value: string }[];
-
+  const file = taskFile(task);
+  const refs = task.reference_urls ?? [];
+  const state = taskState(task, nowSec, t);
+  const began = task.started_at || task.created_at;
+  const expiresAt = task.artifact?.expires_at;
   return (
-    <div className='tasks-detail'>
-      <div className='tasks-detail__media'>
-        {url && mime.startsWith('video/') ? (
-          // A generated clip has no caption track to offer; its prompt is
-          // shown beside it.
-          // eslint-disable-next-line jsx-a11y/media-has-caption
-          <video
-            aria-label={task.prompt || task.id}
-            controls
-            playsInline
-            preload='metadata'
-            src={url}
-          />
-        ) : url && mime.startsWith('image/') ? (
-          <img alt={task.prompt || task.id} src={url} />
-        ) : (
-          <div className='tasks-detail__placeholder'>
-            {isActive(task)
-              ? t('page.console.tasks.detail.inProgress', {
-                  time: formatTaskDuration(nowSec - task.created_at),
-                })
-              : task.status === 'failed'
-                ? t('page.console.tasks.detail.noFile')
-                : t('page.console.tasks.detail.deleted')}
-          </div>
-        )}
-        {url ? (
-          <div className='tasks-detail__actions'>
-            <a
-              className='tasks-button tasks-button--primary'
-              download
-              href={url}
-            >
-              {t('page.console.tasks.detail.download')}
-            </a>
-            <button
-              className='tasks-button'
-              type='button'
-              onClick={() => copyValue(url)}
-            >
-              {t('page.console.tasks.detail.copyLink')}
-            </button>
-          </div>
-        ) : null}
+    <div className='tk-detail'>
+      <div className='tk-detail__media'>
+        <TaskFrame big onOpen={() => onView(0)} t={t} task={task} />
       </div>
 
-      <div className='tasks-detail__body'>
-        {task.prompt ? (
-          <p className='tasks-detail__prompt'>{task.prompt}</p>
-        ) : null}
-
-        <div className='tasks-detail__grid'>
-          <section>
-            <h3>{t('page.console.tasks.detail.timeline')}</h3>
-            <ol className='tasks-steps'>
-              {timeline.map((event) => (
-                <li
-                  className={event.tone ? `tasks-tone--${event.tone}` : ''}
-                  key={`${event.at}-${event.label}`}
-                >
-                  <span aria-hidden='true' className='tasks-steps__dot' />
-                  <span className='logv2-time'>{formatTaskTime(event.at)}</span>
-                  <span>{event.label}</span>
-                </li>
-              ))}
-            </ol>
-            {task.error?.message ? (
-              <p className='tasks-detail__error'>
-                <code>{task.error.code}</code> {task.error.message}
-              </p>
-            ) : null}
-          </section>
-
-          <section className='tasks-bill'>
-            <h3>{t('page.console.tasks.detail.cost')}</h3>
-            <dl>
-              <dt>{t('page.console.tasks.detail.hold')}</dt>
-              <dd>{formatTaskCost(task.hold_microusd)}</dd>
-              <dt>{t('page.console.tasks.detail.charge')}</dt>
-              <dd>
-                {isActive(task)
-                  ? t('page.console.tasks.detail.afterFinish')
-                  : formatTaskCost(task.charge_microusd)}
-              </dd>
-              {task.refund_microusd ? (
-                <>
-                  <dt>{t('page.console.tasks.detail.refund')}</dt>
-                  <dd className='tasks-tone--ok'>
-                    {formatTaskCost(task.refund_microusd)}
-                  </dd>
-                </>
-              ) : null}
-            </dl>
-          </section>
+      <div className='tk-detail__main'>
+        <div>
+          <div className='tk-detail__head'>
+            <span>Prompt</span>
+            <CopyPrompt t={t} task={task} />
+          </div>
+          <PromptBox key={task.id} t={t} task={task} />
+          {task.error?.message ? (
+            <pre className='tk-detail__error'>
+              {task.error.code ? `${task.error.code}: ` : ''}
+              {task.error.message}
+            </pre>
+          ) : null}
         </div>
-
-        <div className='tasks-detail__meta'>
-          {ids.map((item) => (
-            <span className='tasks-id' key={item.label}>
-              <span className='tasks-id__label'>{item.label}</span>
-              <code className='tasks-id__value' title={item.value}>
-                {item.value}
-              </code>
-              <button
-                aria-label={`${t('page.console.tables.copy')} ${item.label}`}
-                className='tasks-id__copy'
-                type='button'
-                onClick={() => copyValue(item.value)}
-              >
-                <svg
-                  aria-hidden='true'
-                  fill='none'
-                  height='14'
-                  viewBox='0 0 24 24'
-                  width='14'
+        {refs.length ? (
+          <div>
+            <div className='tk-detail__head'>
+              <span>{t(`${TK}.list.refs`)}</span>
+            </div>
+            <div className='tk-detail__refs'>
+              {refs.map((url, index) => (
+                <button
+                  data-owns-chrome
+                  className='tk-detail__ref'
+                  key={url}
+                  onClick={() => onView((file ? 1 : 0) + index)}
+                  type='button'
                 >
-                  <rect
-                    height='12'
-                    rx='2'
-                    stroke='currentColor'
-                    strokeWidth='1.6'
-                    width='12'
-                    x='8'
-                    y='8'
+                  <img
+                    alt=''
+                    loading='lazy'
+                    referrerPolicy='no-referrer'
+                    src={url}
                   />
-                  <path
-                    d='M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2'
-                    stroke='currentColor'
-                    strokeWidth='1.6'
-                  />
-                </svg>
-              </button>
-            </span>
-          ))}
-          {chips.length ? (
-            <span className='tasks-chips'>
-              {chips.map((chip) => (
-                <span className='tasks-chip-spec' key={chip}>
-                  {chip}
-                </span>
+                  <span>{t(`${TK}.list.refN`, { n: index + 1 })}</span>
+                </button>
               ))}
-            </span>
+            </div>
+          </div>
+        ) : null}
+        <div className='tk-detail__actions'>
+          {file ? (
+            <>
+              <a
+                className={buttonVariants({ variant: 'primary' })}
+                download
+                href={file}
+              >
+                <Download aria-hidden='true' size={15} />
+                {t(`${TK}.detail.download`)}
+              </a>
+              <button
+                data-owns-chrome
+                className='tk-link'
+                onClick={() => void copyWithToast(file, t)}
+                type='button'
+              >
+                {t(`${TK}.detail.copyLink`)}
+              </button>
+            </>
+          ) : null}
+          {task.request_id ? (
+            <Link
+              className='tk-link'
+              to={`/console/usage?tab=logs&request=${encodeURIComponent(task.request_id)}`}
+            >
+              {t(`${TK}.list.viewLog`)}
+            </Link>
           ) : null}
         </div>
       </div>
+
+      <dl className='tk-facts'>
+        <dt>{t(`${TK}.col.status`)}</dt>
+        <dd>{state.label}</dd>
+        {admin ? (
+          <>
+            <dt>{t('page.console.log.column.user')}</dt>
+            <dd>
+              {task.username || '—'}
+              {task.user_id ? ` #${task.user_id}` : ''}
+            </dd>
+          </>
+        ) : null}
+        <dt>{t(`${TK}.col.model`)}</dt>
+        <dd>{task.model}</dd>
+        <dt>{t(`${TK}.col.spec`)}</dt>
+        <dd>{taskSpecText(task, t)}</dd>
+        <dt>Key</dt>
+        <dd>{taskKeyName(task, t)}</dd>
+        <dt>{t(`${TK}.list.began`)}</dt>
+        <dd>{formatTaskFullTime(began)}</dd>
+        <dt>{t(`${TK}.col.took`)}</dt>
+        <dd>
+          {task.completed_at
+            ? formatTaskSeconds(task.completed_at - began, t)
+            : isActive(task)
+              ? t(`${TK}.took.waiting`, {
+                  time: formatTaskSeconds(nowSec - task.created_at, t),
+                })
+              : '—'}
+        </dd>
+        <dt>{t(`${TK}.col.cost`)}</dt>
+        <dd>
+          {isActive(task)
+            ? t(`${TK}.cost.held`, {
+                amount: formatTaskCost(task.hold_microusd),
+              })
+            : formatTaskCost(task.charge_microusd)}
+        </dd>
+        {task.refund_microusd ? (
+          <>
+            <dt>{t(`${TK}.detail.refund`)}</dt>
+            <dd>{formatTaskCost(task.refund_microusd)}</dd>
+          </>
+        ) : null}
+        {expiresAt ? (
+          <>
+            <dt>{t(`${TK}.list.fileExpires`)}</dt>
+            <dd>
+              {formatTaskFullTime(expiresAt, false)}
+              <div className='tk-cap'>
+                {expiresAt > nowSec
+                  ? t(`${TK}.list.left`, {
+                      left: formatTaskRemaining(expiresAt, nowSec, t),
+                    })
+                  : t(`${TK}.keep.gone`)}
+              </div>
+            </dd>
+          </>
+        ) : null}
+        <dt>Task ID</dt>
+        <dd>
+          <span className='tk-facts__id'>
+            <span title={task.id}>{shortTaskId(task.id)}</span>
+            <button
+              data-owns-chrome
+              aria-label={`${t('page.console.tables.copy')} Task ID`}
+              className='tk-icon'
+              onClick={() => void copyWithToast(task.id, t)}
+              type='button'
+            >
+              <Copy aria-hidden='true' size={13} />
+            </button>
+          </span>
+        </dd>
+      </dl>
     </div>
+  );
+}
+
+function DownloadButton({ t, task }: { t: TFunction; task: ConsoleTask }) {
+  const file = taskFile(task);
+  if (!file) return <span className='tk-cap'>—</span>;
+  return (
+    <a
+      className='tk-dl'
+      download
+      href={file}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <Download aria-hidden='true' size={14} />
+      {t(`${TK}.detail.download`)}
+    </a>
+  );
+}
+
+function CostCell({ t, task }: { t: TFunction; task: ConsoleTask }) {
+  if (isActive(task))
+    return (
+      <>
+        <span className='tk-money'>{formatTaskCost(task.hold_microusd)}</span>
+        <div className='tk-cap'>{t(`${TK}.list.held`)}</div>
+      </>
+    );
+  return (
+    <span
+      className='tk-money'
+      data-zero={task.charge_microusd ? undefined : 'true'}
+    >
+      {formatTaskCost(task.charge_microusd)}
+    </span>
+  );
+}
+
+function PhoneCard({
+  nowSec,
+  onOpen,
+  onView,
+  t,
+  task,
+}: {
+  nowSec: number;
+  onOpen: () => void;
+  onView: () => void;
+  t: TFunction;
+  task: ConsoleTask;
+}) {
+  const state = taskState(task, nowSec, t);
+  const spec = [task.model, ...taskSpecText(task, t).split(' · ')]
+    .filter((part) => part && part !== '—' && !/^\d+:\d+$/.test(part))
+    .join(' · ');
+  return (
+    <article className='tk-pcard'>
+      <div className='tk-pcard__top'>
+        <TaskFrame onOpen={onView} t={t} task={task} />
+        <button
+          data-owns-chrome
+          className='tk-pcard__body'
+          onClick={onOpen}
+          type='button'
+        >
+          <span className='tk-pcard__prompt'>{task.prompt || '—'}</span>
+          <span className='tk-pcard__spec'>{spec}</span>
+          <span className='tk-pcard__line'>
+            <span className='tk-state'>
+              <TaskStateDot tone={state.tone} />
+              {[state.label, state.sub].filter(Boolean).join(' · ')}
+            </span>
+            <b>
+              {isActive(task)
+                ? `${formatTaskCost(task.hold_microusd)} ${t(`${TK}.list.held`)}`
+                : formatTaskCost(task.charge_microusd)}
+            </b>
+          </span>
+        </button>
+      </div>
+      <div className='tk-pcard__foot'>
+        <CopyPrompt t={t} task={task} />
+        {taskFile(task) ? (
+          <DownloadButton t={t} task={task} />
+        ) : (
+          <span className='tk-cap'>{t(`${TK}.list.noFile`)}</span>
+        )}
+      </div>
+    </article>
   );
 }
 
 export default function TasksPage() {
   const { t } = useTranslation();
+  const narrow = useIsMobile();
   // Platform scope (administrators) reads every account's jobs, with who
   // made each; everyone else reads their project's.
   const { activeScope, admin } = useUsageScope();
-  const columns = admin ? 10 : 9;
   const [searchParams, setSearchParams] = useSearchParams();
   const status = searchParams.get('status') || '';
   const openId = searchParams.get('task') || '';
@@ -432,13 +389,13 @@ export default function TasksPage() {
     ? (kindParam as TaskKind)
     : '';
   const uploads = kind === 'uploads';
-  const modelName = searchParams.get('model') || '';
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [modelDraft, setModelDraft] = useState(modelName);
   const [page, setPage] = useState(1);
   const [draft, setDraft] = useState(searchParams.get('q') || '');
   const q = searchParams.get('q') || '';
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
+  const [viewing, setViewing] = useState<{ id: string; at: number } | null>(
+    null,
+  );
 
   const activeProjectId =
     activeScope.plane === 'customer' && activeScope.project?.isShared
@@ -448,24 +405,14 @@ export default function TasksPage() {
     () => getUsageProjectScope(searchParams.toString(), activeProjectId),
     [activeProjectId, searchParams],
   );
-  /* The range the usage tabs share. A preset leaves the end open so tasks
-     still running keep showing; a custom range closes it. */
+  /* A preset leaves the end open so tasks still running keep showing; a
+     custom range closes it. */
   const { range } = useUsageRange();
   const start = range.start;
   const end = range.preset === 'custom' ? range.end : undefined;
   useEffect(() => setPage(1), [start, end]);
   const jobKind = uploads ? '' : kind;
-  const params = {
-    admin,
-    status,
-    start,
-    end,
-    q,
-    page,
-    project,
-    kind: jobKind,
-    modelName,
-  };
+  const params = { admin, status, start, end, q, page, project, kind: jobKind };
   const tasksURL = admin ? '/api/log/tasks' : '/api/log/self/tasks';
 
   const query = useQuery({
@@ -477,7 +424,6 @@ export default function TasksPage() {
         project_id: project.project_id,
         end_timestamp: end,
         kind: jobKind || undefined,
-        model_name: modelName || undefined,
         q: q || undefined,
         start_timestamp: start,
         status: status || undefined,
@@ -516,17 +462,16 @@ export default function TasksPage() {
 
   const data = query.data;
   const items = data?.items ?? [];
-  const summary = data?.summary;
-  const hasActive = (summary?.active ?? 0) > 0;
+  const hasActive = (data?.summary?.active ?? 0) > 0;
 
   useEffect(() => {
-    if (!hasActive && !openId) return undefined;
+    if (!hasActive) return undefined;
     const timer = window.setInterval(
       () => setNowSec(Math.floor(Date.now() / 1000)),
       1000,
     );
     return () => window.clearInterval(timer);
-  }, [hasActive, openId]);
+  }, [hasActive]);
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -541,15 +486,6 @@ export default function TasksPage() {
     400,
   );
 
-  const statusLabel = (value: (typeof STATUSES)[number]) =>
-    value === ''
-      ? t('page.console.tasks.filter.all')
-      : value === 'active'
-        ? t('page.console.tasks.filter.active', { n: summary?.active ?? 0 })
-        : t(`page.console.tasks.filter.${value}`);
-
-  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
-
   const pickKind = (value: TaskKind) => {
     const next = new URLSearchParams(searchParams);
     if (value) next.set('kind', value);
@@ -559,25 +495,49 @@ export default function TasksPage() {
     setSearchParams(next, { replace: true });
     setPage(1);
   };
-  const kindSwitch = (
+
+  const seg = <V extends string>(
+    label: string,
+    values: readonly V[],
+    current: V,
+    name: (value: V) => string,
+    pick: (value: V) => void,
+    className = '',
+  ) => (
     <div
-      aria-label={t('page.console.tasks.kind.label')}
-      className='logv2-seg usage-seg'
+      aria-label={label}
+      className={`logv2-seg usage-seg ${className}`}
       role='group'
     >
-      {KINDS.map((value) => (
+      {values.map((value) => (
         <button
-          aria-pressed={kind === value}
+          data-owns-chrome
+          aria-pressed={current === value}
           className='logv2-seg__button'
-          data-active={kind === value ? 'true' : undefined}
+          data-active={current === value ? 'true' : undefined}
           key={value || 'all'}
-          onClick={() => pickKind(value)}
+          onClick={() => pick(value)}
           type='button'
         >
-          {t(`page.console.tasks.kind.${value || 'all'}`)}
+          {name(value)}
         </button>
       ))}
     </div>
+  );
+  const kindSwitch = seg(
+    t(`${TK}.kind.label`),
+    KINDS,
+    kind,
+    (value) => t(`${TK}.kind.${value || 'allTypes'}`),
+    pickKind,
+  );
+  const statusSwitch = seg(
+    t(`${TK}.filter.status`),
+    STATUSES,
+    status as (typeof STATUSES)[number],
+    (value) => t(`${TK}.filter.${value || 'all'}`),
+    (value) => setParam('status', value),
+    narrow ? 'tk-seg--fill' : '',
   );
 
   if (neverGenerated) {
@@ -591,67 +551,22 @@ export default function TasksPage() {
     );
   }
 
-  const applyModel = () => {
-    if (modelDraft.trim() !== modelName) setParam('model', modelDraft.trim());
-  };
+  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
+  const viewTask = viewing
+    ? items.find((task) => task.id === viewing.id)
+    : undefined;
+  const openTask =
+    narrow && openId ? items.find((task) => task.id === openId) : undefined;
+  const columns = admin ? 8 : 7;
+  const emptyText = query.isLoading
+    ? t('page.system.loading.title')
+    : t(`${TK}.empty`);
 
   return (
     <div className='tasks-page'>
-      {uploads ? null : (
-        <div className='logv2-summary tasks-summary'>
-          <div className='logv2-summary__cell'>
-            <span>{t('page.console.tasks.summary.spend')}</span>
-            <b>{formatTaskCost(summary?.spend_microusd ?? 0)}</b>
-          </div>
-          <div className='logv2-summary__cell'>
-            <span>{t('page.console.tasks.summary.tasks')}</span>
-            <b>{(summary?.tasks ?? 0).toLocaleString()}</b>
-          </div>
-          <div className='logv2-summary__cell'>
-            <span>{t('page.console.tasks.summary.active')}</span>
-            <b>
-              {summary?.active ?? 0} ·{' '}
-              {formatTaskCost(summary?.active_hold_microusd ?? 0)}
-            </b>
-          </div>
-          <div className='logv2-summary__cell'>
-            <span>{t('page.console.tasks.summary.failed')}</span>
-            <b>
-              {summary?.failed ?? 0} ·{' '}
-              {formatTaskCost(summary?.refunded_microusd ?? 0)}
-            </b>
-          </div>
-          <div className='logv2-summary__cell'>
-            <span>{t('page.console.tasks.summary.expiring')}</span>
-            <b className={summary?.expiring_soon ? 'tasks-tone--warn' : ''}>
-              {summary?.expiring_soon ?? 0}
-            </b>
-          </div>
-        </div>
-      )}
-
       <div className='tasks-filters'>
-        {kindSwitch}
-        {uploads ? null : (
-          <div
-            aria-label={t('page.console.tasks.filter.status')}
-            className='logv2-seg usage-seg'
-            role='group'
-          >
-            {STATUSES.map((value) => (
-              <button
-                aria-pressed={status === value}
-                className='logv2-seg__button'
-                data-active={status === value ? 'true' : undefined}
-                key={value || 'all'}
-                type='button'
-                onClick={() => setParam('status', value)}
-              >
-                {statusLabel(value)}
-              </button>
-            ))}
-          </div>
-        )}
+        {uploads ? null : statusSwitch}
+        {narrow ? null : kindSwitch}
         {/* Searches as you type, like the other usage tabs. */}
         <form
           className='tasks-search'
@@ -661,15 +576,14 @@ export default function TasksPage() {
             applySearch.flush();
           }}
         >
+          <Search aria-hidden='true' size={14} />
           <label className='sr-only' htmlFor='tasks-q'>
-            {t('page.console.tasks.filter.search')}
+            {t(`${TK}.filter.search`)}
           </label>
           <input
             id='tasks-q'
             placeholder={
-              uploads
-                ? t('page.console.tasks.uploads.search')
-                : t('page.console.tasks.filter.search')
+              uploads ? t(`${TK}.uploads.search`) : t(`${TK}.filter.search`)
             }
             type='search'
             value={draft}
@@ -679,134 +593,104 @@ export default function TasksPage() {
             }}
           />
         </form>
-        {uploads ? null : (
-          <Popover
-            open={moreOpen}
-            onOpenChange={(open) => {
-              setMoreOpen(open);
-              if (!open) applyModel();
-            }}
-          >
-            <PopoverTrigger>
-              <Button
-                className='usage-filter-button'
-                size='sm'
-                type='button'
-                variant='secondary'
-              >
-                <SlidersHorizontal aria-hidden='true' size={14} />
-                {t('page.console.log.filter.more')}
-                {modelName ? (
-                  <span className='logv2-filter-count'>1</span>
-                ) : null}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align='end' className='logv2-filter-pop'>
-              <div className='logv2-filter-pop__field'>
-                <label
-                  className='logv2-filter-pop__label'
-                  htmlFor='tasks-model'
-                >
-                  {t('page.console.tasks.col.model')}
-                </label>
-                <Input
-                  id='tasks-model'
-                  placeholder={t('page.console.tasks.filter.modelPlaceholder')}
-                  value={modelDraft}
-                  onChange={(event) => setModelDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      setMoreOpen(false);
-                      applyModel();
-                    }
-                  }}
-                />
-              </div>
-              <div className='logv2-filter-pop__foot'>
-                <span className='logv2-filter-pop__hint'>
-                  {t('page.console.log.filter.applyOnClose')}
-                </span>
-                <Button
-                  size='sm'
-                  type='button'
-                  variant='ghost'
-                  onClick={() => {
-                    setModelDraft('');
-                    setParam('model', '');
-                  }}
-                >
-                  {t('page.console.log.filter.resetAll')}
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-        )}
       </div>
 
       {uploads ? (
         <UploadsTable nowSec={nowSec} q={q} />
+      ) : narrow ? (
+        <div className='tk-pcards'>
+          {items.length === 0 ? (
+            <div className='tasks-empty'>{emptyText}</div>
+          ) : null}
+          {items.map((task) => (
+            <PhoneCard
+              key={task.id}
+              nowSec={nowSec}
+              onOpen={() => setParam('task', task.id)}
+              onView={() => setViewing({ id: task.id, at: 0 })}
+              t={t}
+              task={task}
+            />
+          ))}
+        </div>
       ) : (
-        <div className='logv2-card'>
+        <div className='logv2-card tk-card'>
           <div className='logv2-scroll'>
-            <table className='logv2-table tasks-table'>
+            <table className='tk-table'>
               <thead>
                 <tr>
-                  <th scope='col'>{t('page.console.tasks.col.time')}</th>
-                  {admin ? (
-                    <th scope='col'>{t('page.console.log.column.user')}</th>
-                  ) : null}
-                  <th scope='col'>{t('page.console.tasks.col.status')}</th>
-                  <th scope='col'>{t('page.console.tasks.col.model')}</th>
-                  <th scope='col'>{t('page.console.tasks.col.key')}</th>
-                  <th scope='col'>{t('page.console.tasks.col.took')}</th>
-                  <th className='logv2-num' scope='col'>
-                    {t('page.console.tasks.col.cost')}
+                  <th className='tk-col-res' scope='col'>
+                    {t(`${TK}.list.result`)}
                   </th>
-                  <th scope='col'>{t('page.console.tasks.col.keep')}</th>
-                  <th scope='col'>{t('page.console.tasks.col.spec')}</th>
-                  <th scope='col'>{t('page.console.tasks.col.content')}</th>
+                  <th scope='col'>Prompt</th>
+                  {admin ? (
+                    <th className='tk-col-user' scope='col'>
+                      {t('page.console.log.column.user')}
+                    </th>
+                  ) : null}
+                  <th className='tk-col-refs' scope='col'>
+                    {t(`${TK}.list.refs`)}
+                  </th>
+                  <th className='tk-col-model' scope='col'>
+                    {t(`${TK}.list.modelSpec`)}
+                  </th>
+                  <th className='tk-col-state' scope='col'>
+                    {t(`${TK}.col.status`)}
+                  </th>
+                  <th className='tk-col-cost tk-r' scope='col'>
+                    {t(`${TK}.col.cost`)}
+                  </th>
+                  <th className='tk-col-act' scope='col'>
+                    <span className='sr-only'>
+                      {t(`${TK}.detail.download`)}
+                    </span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {items.length === 0 ? (
                   <tr>
                     <td className='tasks-empty' colSpan={columns}>
-                      {query.isLoading
-                        ? t('page.system.loading.title')
-                        : t('page.console.tasks.empty')}
+                      {emptyText}
                     </td>
                   </tr>
                 ) : null}
                 {items.map((task) => {
                   const open = openId === task.id;
-                  const took = isActive(task)
-                    ? t('page.console.tasks.took.waiting', {
-                        time: formatTaskDuration(nowSec - task.created_at),
-                      })
-                    : task.completed_at
-                      ? formatTaskDuration(task.completed_at - task.created_at)
-                      : '—';
-                  const expiresAt = task.artifact?.expires_at;
+                  const state = taskState(task, nowSec, t);
+                  const toggle = () => setParam('task', open ? '' : task.id);
                   return (
                     <Fragment key={task.id}>
                       <tr
-                        className='logv2-row'
+                        className='tk-row'
                         data-open={open ? 'true' : undefined}
-                        onClick={() => setParam('task', open ? '' : task.id)}
+                        onClick={toggle}
                       >
+                        <td className='tk-col-res'>
+                          <TaskFrame
+                            onOpen={() => setViewing({ id: task.id, at: 0 })}
+                            t={t}
+                            task={task}
+                          />
+                        </td>
                         <td>
-                          <button
-                            aria-expanded={open}
-                            className='logv2-link logv2-time'
-                            type='button'
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setParam('task', open ? '' : task.id);
-                            }}
-                          >
-                            {formatTaskTime(task.created_at)}
-                          </button>
+                          <div className='tk-prompt'>{task.prompt || '—'}</div>
+                          <div className='tk-meta'>
+                            <button
+                              data-owns-chrome
+                              aria-expanded={open}
+                              className='tk-meta__time'
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                toggle();
+                              }}
+                              type='button'
+                            >
+                              {formatTaskShortTime(task.created_at)} ·{' '}
+                              {taskKeyName(task, t)}
+                            </button>
+                            <CopyPrompt t={t} task={task} />
+                          </div>
                         </td>
                         {admin ? (
                           <td>
@@ -817,73 +701,38 @@ export default function TasksPage() {
                           </td>
                         ) : null}
                         <td>
-                          <TaskStatusCell task={task} t={t} />
+                          <RefStrip task={task} />
                         </td>
                         <td>
-                          <span className='logv2-model'>{task.model}</span>
+                          <div className='tk-model'>{task.model}</div>
+                          <div className='tk-cap'>{taskSpecText(task, t)}</div>
                         </td>
                         <td>
-                          {task.token_name ? (
-                            task.token_name
-                          ) : (
-                            <span className='logv2-soft'>
-                              {task.key_deleted
-                                ? t('page.console.tasks.keyDeleted')
-                                : task.source && task.source !== 'media_job'
-                                  ? 'Studio'
-                                  : t('page.console.tasks.noKey')}
-                            </span>
-                          )}
-                        </td>
-                        <td className='logv2-soft tasks-nowrap'>{took}</td>
-                        <td className='logv2-num'>
-                          {isActive(task) ? (
-                            <span className='logv2-soft'>
-                              {t('page.console.tasks.cost.held', {
-                                amount: formatTaskCost(task.hold_microusd),
-                              })}
-                            </span>
-                          ) : (
-                            formatTaskCost(task.charge_microusd)
-                          )}
-                          {task.status === 'failed' && task.refund_microusd ? (
-                            <span className='logv2-chip logv2-chip--bad tasks-chip'>
-                              {t('page.console.tasks.cost.refunded')}
-                            </span>
+                          <span className='tk-state'>
+                            <TaskStateDot tone={state.tone} />
+                            {state.label}
+                          </span>
+                          {state.sub ? (
+                            <div className='tk-cap tk-mono'>{state.sub}</div>
                           ) : null}
                         </td>
-                        <td className='tasks-nowrap'>
-                          {expiresAt && !task.file_expired ? (
-                            <span
-                              className={
-                                expiresAt - nowSec < DAY
-                                  ? 'tasks-tone--warn'
-                                  : 'logv2-soft'
-                              }
-                            >
-                              {formatTaskRemaining(expiresAt, nowSec, t)}
-                            </span>
-                          ) : (
-                            <span className='logv2-faint'>
-                              {task.file_expired
-                                ? t('page.console.tasks.keep.gone')
-                                : '—'}
-                            </span>
-                          )}
+                        <td className='tk-r'>
+                          <CostCell t={t} task={task} />
                         </td>
-                        <td className='tasks-nowrap'>
-                          {taskSpecText(task, t)}
-                        </td>
-                        <td>
-                          <span className='tasks-prompt' title={task.prompt}>
-                            {task.prompt || '—'}
-                          </span>
+                        <td className='tk-r'>
+                          <DownloadButton t={t} task={task} />
                         </td>
                       </tr>
                       {open ? (
-                        <tr className='logv2-detail-row'>
+                        <tr className='tk-xp'>
                           <td colSpan={columns}>
-                            <TaskDetail nowSec={nowSec} t={t} task={task} />
+                            <TaskDetail
+                              admin={admin}
+                              nowSec={nowSec}
+                              onView={(at) => setViewing({ id: task.id, at })}
+                              t={t}
+                              task={task}
+                            />
                           </td>
                         </tr>
                       ) : null}
@@ -898,39 +747,66 @@ export default function TasksPage() {
 
       {uploads ? (
         <div className='tasks-pager'>
-          <span className='logv2-soft'>
-            {t('page.console.tasks.uploads.retention')}
-          </span>
+          <span className='logv2-soft'>{t(`${TK}.uploads.retention`)}</span>
         </div>
-      ) : (
+      ) : (data?.total ?? 0) > PAGE_SIZE ? (
         <div className='tasks-pager'>
-          <span>{t('page.console.tasks.count', { n: data?.total ?? 0 })}</span>
+          <span>{t(`${TK}.count`, { n: data?.total ?? 0 })}</span>
           <span className='tasks-pager__buttons'>
-            <button
-              className='tasks-button'
+            <Button
               disabled={page <= 1}
-              type='button'
               onClick={() => setPage((value) => Math.max(1, value - 1))}
+              size='sm'
+              type='button'
+              variant='secondary'
             >
-              {t('page.console.tasks.prev')}
-            </button>
+              {t(`${TK}.prev`)}
+            </Button>
             <span>
               {page} / {totalPages}
             </span>
-            <button
-              className='tasks-button'
+            <Button
               disabled={page >= totalPages}
-              type='button'
               onClick={() => setPage((value) => value + 1)}
+              size='sm'
+              type='button'
+              variant='secondary'
             >
-              {t('page.console.tasks.next')}
-            </button>
-          </span>
-          <span className='logv2-soft'>
-            {t('page.console.tasks.retention')}
+              {t(`${TK}.next`)}
+            </Button>
           </span>
         </div>
-      )}
+      ) : null}
+
+      {openTask ? (
+        <Modal
+          body={
+            <TaskDetail
+              admin={admin}
+              nowSec={nowSec}
+              onView={(at) => setViewing({ id: openTask.id, at })}
+              t={t}
+              task={openTask}
+            />
+          }
+          closeLabel={t('common.close')}
+          description={`${formatTaskShortTime(openTask.created_at)} · ${taskKeyName(openTask, t)}`}
+          onOpenChange={(value) => {
+            if (!value) setParam('task', '');
+          }}
+          open
+          sheet='full'
+          title={openTask.model}
+        />
+      ) : null}
+      {viewTask ? (
+        <TaskViewer
+          onClose={() => setViewing(null)}
+          start={viewing?.at ?? 0}
+          t={t}
+          task={viewTask}
+        />
+      ) : null}
     </div>
   );
 }

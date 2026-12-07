@@ -17,6 +17,8 @@ type Props = {
   code: string;
   /** Text to copy; the code itself by default. */
   copyText?: string;
+  /** Copies in its own way (a Key read on demand) instead. */
+  onCopy?: () => void;
   /** Shown in a shell wherever it appears in the code. */
   secret?: string;
   tabs?: Tab[];
@@ -28,7 +30,8 @@ type Props = {
   className?: string;
 };
 
-const TOKEN = /("(?:[^"\\]|\\.)*")(\s*:)?|(\/\/.*$|#.*$)/g;
+/* A comment starts at // or #, but not the // of a URL. */
+const TOKEN = /("(?:[^"\\]|\\.)*")(\s*:)?|((?<!:)\/\/.*$|#.*$)/g;
 
 function renderLine(line: string, secret: string | undefined, index: number) {
   const out: React.ReactNode[] = [];
@@ -78,6 +81,7 @@ function renderLine(line: string, secret: string | undefined, index: number) {
 export function CodeCard({
   code,
   copyText,
+  onCopy: copyOverride,
   secret,
   tabs,
   activeTab,
@@ -90,6 +94,10 @@ export function CodeCard({
   const { t } = useTranslation();
   const lines = code.replace(/\n$/, '').split('\n');
   const onCopy = () => {
+    if (copyOverride) {
+      copyOverride();
+      return;
+    }
     void copy(copyText ?? code).then((done) => {
       if (done) notify.success(t('ui.code.copied', { defaultValue: '已复制' }));
     });
@@ -101,6 +109,7 @@ export function CodeCard({
           <div className='lz-code__tabs' role='tablist'>
             {tabs.map((tab) => (
               <button
+                data-owns-chrome
                 aria-selected={tab.key === activeTab}
                 className='lz-code__tab'
                 key={tab.key}
@@ -117,7 +126,12 @@ export function CodeCard({
         )}
         <div className='lz-code__meta'>
           {meta}
-          <button className='lz-code__copy' onClick={onCopy} type='button'>
+          <button
+            data-owns-chrome
+            className='lz-code__copy'
+            onClick={onCopy}
+            type='button'
+          >
             <Copy aria-hidden='true' size={12} />
             {t('ui.code.copy', { defaultValue: '复制' })}
           </button>

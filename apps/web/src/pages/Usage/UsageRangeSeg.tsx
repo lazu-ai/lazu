@@ -47,7 +47,7 @@ export function UsageRangeSeg({
   /* The phone filter sheet puts the calendar on its own row. */
   calendar?: boolean;
   className?: string;
-  /* The phone page head: 24h / 7 天 / 30 天 only, no calendar. */
+  /* 24 小时 / 7 天 / 30 天 only, no calendar (24h on phones). */
   compact?: boolean;
 }) {
   const { t } = useTranslation();
@@ -73,7 +73,9 @@ export function UsageRangeSeg({
             onClick={() => setPreset(preset)}
             type='button'
           >
-            {compact && preset === '24h' ? '24h' : usageRangeLabel(preset, t)}
+            {compact && narrow && preset === '24h'
+              ? '24h'
+              : usageRangeLabel(preset, t)}
           </button>
         ),
       )}

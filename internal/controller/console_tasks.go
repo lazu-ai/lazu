@@ -12,8 +12,12 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 )
 
-// consoleTaskPromptMax trims a prompt shown in a table row.
-const consoleTaskPromptMax = 300
+// consoleTaskPromptMax bounds the prompt a row carries. The console copies
+// the whole prompt, so the bound is well above what a model accepts.
+const consoleTaskPromptMax = 20000
+
+// consoleTaskReferenceMax is how many reference thumbnails a row carries.
+const consoleTaskReferenceMax = 9
 
 // consoleTaskPrincipal scopes the Tasks view the way the usage log is scoped:
 // a member sees their own jobs, a manager everyone's, and the log's member
@@ -142,6 +146,7 @@ func consoleTaskViews(ctx context.Context, jobs []model.MediaJob, now time.Time)
 			MediaJobObject: views[i],
 			Prompt:         consoleTaskPrompt(fields),
 			Spec:           consoleTaskSpec(fields),
+			ReferenceURLs:  consoleTaskReferenceURLs(fields),
 			HoldMicrousd:   hold,
 			ChargeMicrousd: charge,
 		}
@@ -203,6 +208,7 @@ func consoleTaskSpec(fields map[string]any) dto.ConsoleTaskSpec {
 			spec.AspectRatio = size
 		}
 	}
+	spec.Images = consoleTaskInt(fields["n"])
 	if audio, ok := fields["generate_audio"].(bool); ok {
 		spec.Audio = &audio
 	}
@@ -241,6 +247,51 @@ func consoleTaskSpec(fields map[string]any) dto.ConsoleTaskSpec {
 		}
 	}
 	return spec
+}
+
+// consoleTaskReferenceURLs lists the request's reference images (frames
+// included) in the order given, in both the API's and the providers'
+// spellings. Only http(s) links are kept: a data URI would bloat the row.
+func consoleTaskReferenceURLs(fields map[string]any) []string {
+	out := []string{}
+	add := func(value any) {
+		url, _ := value.(string)
+		if nested, ok := value.(map[string]any); ok {
+			url, _ = nested["url"].(string)
+		}
+		url = strings.TrimSpace(url)
+		lower := strings.ToLower(url)
+		if len(out) < consoleTaskReferenceMax && (strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://")) {
+			out = append(out, url)
+		}
+	}
+	for _, item := range consoleTaskList(fields["input_references"]) {
+		if kind, _ := item["type"].(string); kind != "video" && kind != "audio" {
+			add(item["url"])
+		}
+	}
+	if raw, ok := fields["frame_images"].([]any); ok {
+		for _, item := range raw {
+			add(item)
+		}
+	}
+	if raw, ok := fields["image_urls"].([]any); ok {
+		for _, item := range raw {
+			add(item)
+		}
+	}
+	for _, item := range consoleTaskList(fields["image_with_roles"]) {
+		add(item["url"])
+	}
+	for _, item := range consoleTaskList(fields["content"]) {
+		if item["type"] == "image_url" {
+			add(item["image_url"])
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func isPixelSize(value string) bool {

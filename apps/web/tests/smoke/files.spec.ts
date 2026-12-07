@@ -6,7 +6,7 @@ test('uploaded files render under 生成任务 with mocked file data', async ({
   page,
 }) => {
   const app = await setupMockedApp(page);
-  await expectRouteReady(page, '/console/usage?tab=tasks&kind=uploads');
+  await expectRouteReady(page, '/console/tasks?kind=uploads');
   await expect(
     page.getByRole('row').filter({ hasText: 'smoke.txt' }),
   ).toBeVisible();
@@ -16,8 +16,7 @@ test('uploaded files render under 生成任务 with mocked file data', async ({
 test('the old 文件 tab lands on 上传的文件', async ({ page }) => {
   const app = await setupMockedApp(page);
   await page.goto('/console/usage?tab=files');
-  await expect(page).toHaveURL(/tab=tasks/);
-  await expect(page).toHaveURL(/kind=uploads/);
+  await expect(page).toHaveURL(/\/console\/tasks\?kind=uploads/);
   await app.expectNoUnexpectedErrors();
 });
 
@@ -36,7 +35,7 @@ test('deleting a file waits behind an undo and 撤销 sends nothing', async ({
       }
     },
   });
-  await expectRouteReady(page, '/console/usage?tab=tasks&kind=uploads');
+  await expectRouteReady(page, '/console/tasks?kind=uploads');
   const row = page.getByRole('row').filter({ hasText: 'smoke.txt' });
   await row.getByRole('button', { name: '删除', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

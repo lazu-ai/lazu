@@ -60,6 +60,9 @@ type ConsoleTaskObject struct {
 	TokenName string          `json:"token_name,omitempty"`
 	Prompt    string          `json:"prompt,omitempty"`
 	Spec      ConsoleTaskSpec `json:"spec"`
+	// ReferenceURLs are the request's reference images that are web links,
+	// for thumbnails; inline data and uploaded files are left out.
+	ReferenceURLs []string `json:"reference_urls,omitempty"`
 	// HoldMicrousd is what submission held; ChargeMicrousd what settlement
 	// charged; RefundMicrousd what went back (the whole hold on failure).
 	HoldMicrousd   int64 `json:"hold_microusd"`
@@ -84,4 +87,6 @@ type ConsoleTaskSpec struct {
 	ReferenceVideos int    `json:"reference_videos,omitempty"`
 	ReferenceAudios int    `json:"reference_audios,omitempty"`
 	Frames          int    `json:"frames,omitempty"`
+	// Images is how many images an image request asked for.
+	Images int `json:"images,omitempty"`
 }
