@@ -3,15 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { API } from '../../../helpers/api';
 import { queryKeys } from '../../../lib/query-keys';
 
-/* CHANNEL_TEST_FREQUENCY is reapplied every time the gateway reads the monitor
- * setting, so on a deployment that sets it the probe controls below save
- * successfully and change nothing. Deployment state is reported as one line,
- * never as a form row (console-system.md, "Locked settings surfaces" 6), so the
- * group says who owns the schedule instead of letting a save quietly lose.
- */
-
 type ProbeStatusData = { env_managed?: boolean };
 
+/* Renders directly as the quiet card footer (.set-card__ft) of Retry & Probe. */
 export default function ProbeStatus() {
   const { t } = useTranslation();
   const query = useQuery({
@@ -22,23 +16,29 @@ export default function ProbeStatus() {
     },
   });
 
-  if (!query.data?.env_managed) return null;
+  const envManaged = Boolean(query.data?.env_managed);
 
   return (
-    <div className='set-status' role='status'>
-      <span className='set-status__state' data-state='off'>
-        <span aria-hidden='true' className='set-status__dot' />
-        {t('page.console.settingV2.upstream.probe.envManaged', {
-          defaultValue: '探活由部署环境接管',
-        })}
-      </span>
-      <span className='set-status__item'>
-        <span aria-hidden='true' className='set-status__sep'>
-          ·
+    <div className='set-card__ft' role='status'>
+      {envManaged ? (
+        <span className='set-card__ft-group'>
+          <span aria-hidden='true' className='set-dot set-dot--warn' />
+          <span>
+            {t('page.console.settingV2.upstream.probe.envManaged', {
+              defaultValue: '探活由部署环境 CHANNEL_TEST_FREQUENCY 接管',
+            })}
+          </span>
         </span>
-        {t('page.console.settingV2.upstream.probe.envManagedHint', {
-          defaultValue:
-            '这台部署设了 CHANNEL_TEST_FREQUENCY，它会覆盖下面的定时探活开关和间隔。',
+      ) : (
+        <span>
+          {t('page.console.settingV2.upstream.retry.footerLeft', {
+            defaultValue: '节点状态见「模型状态」',
+          })}
+        </span>
+      )}
+      <span>
+        {t('page.console.settingV2.upstream.retry.footerRight', {
+          defaultValue: '同节点失败自动重试',
         })}
       </span>
     </div>

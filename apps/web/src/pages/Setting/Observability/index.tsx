@@ -1,26 +1,22 @@
+import { Calendar, Monitor, OctagonAlert, Shield } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { observabilityDefaults, observabilitySchema } from '../schemas';
 import { SettingsGroupPage, type SettingSection } from '../settingsRuntime';
 import type { TFunction } from 'i18next';
 
-/* Usage rollups, channel health and the gateway's own load shedding.
- *
- * Channel auto-disable used to sit under "运维" next to Gemini's thinking
- * budget. Knowing an upstream is unhealthy and configuring one are different
- * jobs, so they no longer share a tab.
- */
 const createSections = (t: TFunction): SettingSection[] => [
   {
     id: 'usage-rollup',
     title: t('page.console.settingV2.obs.rollup.title', {
       defaultValue: '用量汇总',
     }),
-    description: t('page.console.settingV2.obs.rollup.description'),
     fields: [
       {
         key: 'DataExportDefaultTime',
         kind: 'select',
+        control: 'segmented',
+        icon: <Calendar size={15} />,
         label: t('page.console.settingV2.obs.field.defaultTimeRange'),
         description: t('page.console.settingV2.obs.field.defaultTimeRangeHelp'),
         options: [
@@ -34,26 +30,21 @@ const createSections = (t: TFunction): SettingSection[] => [
   {
     id: 'channel-health',
     title: t('page.console.settingV2.obs.health.title'),
-    description: t('page.console.settingV2.obs.health.description'),
     fields: [
       {
         key: 'AutomaticDisableChannel',
         kind: 'group',
+        icon: <Shield size={15} />,
         danger: true,
         label: t('page.console.settingV2.ops.field.autoDisable'),
         description: t('page.console.settingV2.ops.field.autoDisableHelp'),
         parts: [
           { key: 'AutomaticDisableChannelEnabled', kind: 'boolean' },
-          /* Seconds of probe response time, not a failure count: the probe
-             runner multiplies it by 1000 and disables a channel whose probe
-             takes longer. Read as "5 failures", it disabled healthy channels
-             that were merely slower than five seconds. Hard errors are handled
-             separately, by the keyword list below. */
           {
             key: 'ChannelDisableThreshold',
             kind: 'number',
             lead: t('page.console.settingV2.obs.lead.responseOver', {
-              defaultValue: '探活响应超过',
+              defaultValue: '探活超时',
             }),
             unit: t('page.console.settingV2.upstream.unit.seconds', {
               defaultValue: '秒',
@@ -71,21 +62,36 @@ const createSections = (t: TFunction): SettingSection[] => [
       {
         key: 'AutomaticDisableKeywords',
         kind: 'textarea',
+        icon: <OctagonAlert size={15} />,
         label: t('page.console.settingV2.obs.field.disableKeywords'),
         description: t('page.console.settingV2.obs.field.disableKeywordsHelp'),
       },
     ],
+    footer: (
+      <div className='set-card__ft'>
+        <span>
+          {t('page.console.settingV2.obs.health.footerLeft', {
+            defaultValue: '节点实时健康见「模型状态」',
+          })}
+        </span>
+        <span>
+          {t('page.console.settingV2.obs.health.footerRight', {
+            defaultValue: '保存自动转小写',
+          })}
+        </span>
+      </div>
+    ),
   },
   {
     id: 'host-guard',
     title: t('page.console.settingV2.obs.host.title', {
-      defaultValue: '主机保护',
+      defaultValue: '主机过载保护',
     }),
-    description: t('page.console.settingV2.obs.host.description'),
     fields: [
       {
         key: 'performance_setting.monitor_enabled',
         kind: 'boolean',
+        icon: <Monitor size={15} />,
         label: t('page.console.settingV2.obs.field.hostMonitor'),
         description: t('page.console.settingV2.obs.field.hostMonitorHelp'),
       },

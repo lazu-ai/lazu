@@ -1,27 +1,17 @@
+import {
+  Activity,
+  Bell,
+  Clock,
+  CreditCard,
+  DollarSign,
+  Mail,
+} from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { billingDefaults, billingSchema } from '../schemas';
 import { SettingsGroupPage, type SettingSection } from '../settingsRuntime';
 import type { TFunction } from 'i18next';
 
-/* Billing owns money policy and nothing else, in the order a payment moves
- * through the system: how it arrives, how a request is charged, when the user
- * is warned, and how they are told.
- *
- * What used to be here has gone where it belongs. The per-model sell-price
- * editor was a second form over the same `model_sell_prices` columns that
- * Model Operations already edits in its row expander, and `/console/pricing`
- * has redirected to Model Operations for some time; a setting has one owner,
- * so the duplicate is gone. Customer discounts are price plans (模型运营 ›
- * 专属折扣) — an operations object, not a settings form. Account rpm/tpm
- * ceilings are rate policy, so they sit under Accounts & access as 速率限制.
- *
- * Spec: brand/console.md, "Locked settings surfaces" rule 6.
- */
-/* The same normalisation low_balance_notify_gate.go applies before sending:
-   positive, de-duplicated, sorted, always starting at day 1, and the default
-   schedule when nothing is left. Saving anything else reloads as a cadence the
-   mail does not follow. */
 const DEFAULT_REMIND_DAYS = ['1', '3', '7', '15', '30'];
 const normalizeRemindDays = (items: string[]) => {
   const days = [
@@ -40,50 +30,57 @@ const createSections = (t: TFunction): SettingSection[] => [
   {
     id: 'inflow',
     title: t('page.console.settingV2.billing.inflow.title', {
-      defaultValue: '钱怎么进来',
+      defaultValue: '充值与额度',
     }),
-    description: t('page.console.settingV2.billing.inflow.description'),
-    /* No Stripe status band here. "Stripe 已连接" told a reader nothing they
-       could act on — the credentials come from the deployment either way, and
-       a payment that fails shows up in the wallet, not in a settings header. */
     fields: [
       {
         key: 'QuotaForNewUser',
         kind: 'money',
+        icon: <DollarSign size={15} />,
         prefix: '$',
         width: 'sm',
         label: t('page.console.settingV2.ops.field.quotaForNewUser'),
         description: t('page.console.settingV2.ops.field.quotaForNewUserHelp'),
       },
-      /* Whole dollars, not money: the floor counts $1 checkout units, and the
-         wallet and the pay endpoint both read it from /api/status. */
       {
         key: 'MinTopUpUSD',
         kind: 'number',
+        icon: <CreditCard size={15} />,
         prefix: '$',
         width: 'sm',
         label: t('page.console.settingV2.billing.field.minTopUp'),
         description: t('page.console.settingV2.billing.field.minTopUpHelp'),
       },
     ],
+    footer: (
+      <div className='set-card__ft'>
+        <span>
+          {t('page.console.settingV2.billing.inflow.footerLeft', {
+            defaultValue: '模型售价在「模型与供应」维护 · 折扣在「客户」配置',
+          })}
+        </span>
+        <span>
+          {t('page.console.settingV2.billing.inflow.footerRight', {
+            defaultValue: 'Stripe 凭据由部署环境托管',
+          })}
+        </span>
+      </div>
+    ),
   },
   {
     id: 'charging',
     title: t('page.console.settingV2.billing.charging.title', {
-      defaultValue: '请求怎么算',
+      defaultValue: '请求预留',
     }),
-    description: t('page.console.settingV2.billing.charging.description'),
     fields: [
-      /* Not an amount: the gateway reserves max(prompt tokens, this) before a
-         streaming call, so it is a token floor. It carried a money label and a
-         money help string for as long as it has existed. */
       {
         key: 'PreConsumedQuota',
         kind: 'number',
+        icon: <Clock size={15} />,
         unit: t('page.console.settingV2.billing.field.tokensUnit', {
           defaultValue: 'tokens',
         }),
-        width: 'sm',
+        width: 'token',
         label: t('page.console.settingV2.billing.field.preConsumed'),
         description: t('page.console.settingV2.billing.field.preConsumedHelp'),
       },
@@ -92,13 +89,13 @@ const createSections = (t: TFunction): SettingSection[] => [
   {
     id: 'refusal',
     title: t('page.console.settingV2.billing.refusal.title', {
-      defaultValue: '余额不足时',
+      defaultValue: '余额预警',
     }),
-    description: t('page.console.settingV2.billing.refusal.description'),
     fields: [
       {
         key: 'email_setting.low_balance_enabled',
         kind: 'boolean',
+        icon: <Bell size={15} />,
         label: t('page.console.settingV2.billing.field.lowBalance'),
         description: t('page.console.settingV2.billing.field.lowBalanceHelp'),
       },
@@ -122,16 +119,15 @@ const createSections = (t: TFunction): SettingSection[] => [
         indent: true,
         label: t('page.console.settingV2.billing.field.remindDays'),
         description: t('page.console.settingV2.billing.field.remindDaysHelp'),
-        placeholder: '7',
+        placeholder: '14',
       },
-      /* Independent of the switch above: the operator alert goes out even
-         when user mail is off, so the field is not indented under it. */
       {
         key: 'email_setting.low_balance_runway_days',
         kind: 'number',
+        icon: <Activity size={15} />,
         width: 'sm',
         unit: t('page.console.settingV2.billing.field.daysUnit', {
-          defaultValue: 'days',
+          defaultValue: '天',
         }),
         label: t('page.console.settingV2.billing.field.runwayDays'),
         description: t('page.console.settingV2.billing.field.runwayDaysHelp'),
@@ -143,19 +139,31 @@ const createSections = (t: TFunction): SettingSection[] => [
     title: t('page.console.settingV2.billing.notice.title', {
       defaultValue: '通知邮件',
     }),
-    description: t('page.console.settingV2.billing.notice.description'),
     fields: [
-      /* Wording and layout are fixed in code (brand/emails.md);
-         the editable templates and payment-mail switches are retired. */
       {
         key: 'email_setting.balance_change_enabled',
         kind: 'boolean',
+        icon: <Mail size={15} />,
         label: t('page.console.settingV2.billing.field.balanceChange'),
         description: t(
           'page.console.settingV2.billing.field.balanceChangeHelp',
         ),
       },
     ],
+    footer: (
+      <div className='set-card__ft'>
+        <span>
+          {t('page.console.settingV2.billing.notice.footerLeft', {
+            defaultValue: '邮件文案与版式固定在代码中',
+          })}
+        </span>
+        <span>
+          {t('page.console.settingV2.billing.notice.footerRight', {
+            defaultValue: '调用扣费不发',
+          })}
+        </span>
+      </div>
+    ),
   },
 ];
 

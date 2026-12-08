@@ -1,24 +1,32 @@
-/* 项目设置, drawn the way personal settings are: each group is a card of
- * paper with a title and a one-line description, and each row reads
- * `label + explanation | value + action`. A value is a fact; changing it goes
- * through the row's own action (a small dialog, or a menu for a short list)
- * and saves on its own, so there is no page-wide save bar. The reasoning
- * effort cap for new members sits in its row as the A2 control and saves on
- * change. Locked 2026-09-28: brand/console.md. */
+/* 项目设置 — V3-C 1140px layout: project summary strip, 2 balanced icon-led
+ * cards, inline selects for short choices, centered modals for name/budget/cap,
+ * and a slim single-row dissolve card at the bottom. */
+import {
+  Bell,
+  ChevronRight,
+  CreditCard,
+  DollarSign,
+  ExternalLink,
+  FileText,
+  Folder,
+  Lightbulb,
+  Shield,
+  User,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../../components/ui/button';
 import ConsolePage from '../../../components/ui/console-page';
-import { EffortCapControl } from '../../../components/ui/effort-cap';
+import {
+  EffortCapBadge,
+  EffortCapControl,
+} from '../../../components/ui/effort-cap';
 import { Input } from '../../../components/ui/input';
 import { Modal } from '../../../components/ui/modal';
 import { PendingBlock, PendingValue } from '../../../components/ui/pending';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '../../../components/ui/popover';
+import { Select, SelectItem } from '../../../components/ui/select';
 import {
   SettingsCard,
   SettingsRow,
@@ -38,7 +46,6 @@ import {
   BudgetPicker,
   ErrLine,
   GateModal,
-  PjBadge,
   budgetErrorText,
 } from '../components/atoms';
 import { formatUSD, formatUSDShort } from '../money';
@@ -56,6 +63,14 @@ import { type ProjectSettings } from '../types';
 const WARNING_OPTIONS = [50, 70, 80, 90];
 
 type Editor = 'name' | 'budget' | 'cap' | null;
+
+const projectInitials = (name: string) => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0] ?? ''}${words[1][0] ?? ''}`.toUpperCase();
+  }
+  return name.trim().slice(0, 2).toUpperCase() || 'P';
+};
 
 export default function SettingsPage() {
   const { t } = useTranslation(['projects', 'translation'], {
@@ -76,7 +91,6 @@ export default function SettingsPage() {
   const [budgetDraft, setBudgetDraft] = useState<BudgetDraft>({
     mode: 'unlimited',
   });
-  const [menu, setMenu] = useState<'topup' | 'warning' | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [dissolveOpen, setDissolveOpen] = useState(false);
@@ -199,8 +213,12 @@ export default function SettingsPage() {
         .filter(Boolean)
         .join(' · ')
     : t('projects.settings.billingNone');
+  const totalMembers = (members.data ?? []).length;
   const memberCount = (members.data ?? []).filter(
     (m) => m.role !== 'owner',
+  ).length;
+  const activeKeyCount = (tokens.data ?? []).filter(
+    (k) => k.status === 'enabled',
   ).length;
   // Dissolving stops every Key that is not the owner's own; the count is the
   // ones still working, the rest are already stopped.
@@ -211,190 +229,276 @@ export default function SettingsPage() {
     value === 'owner'
       ? t('projects.settings.ownerOnly')
       : t('projects.settings.ownerAndAdmin');
-  const pending = <PendingValue chars={10} />;
+  const pending = <PendingValue chars={8} />;
   const allocated = d?.allocation.member_caps_microusd ?? 0;
+  const projectDisplayName = d?.name || project.currentName || '';
+  const capSummary = d
+    ? d.settings.project_cap_microusd === null
+      ? t('projects.budget.notSet')
+      : formatUSD(d.settings.project_cap_microusd)
+    : null;
+  const portalMissing = missingPortalProject === project.current?.id;
 
   return (
     <ConsolePage
       appearance='review'
       className='pj-page pj-settings-page'
       title={t('projects.settings.title')}
-      description={t('projects.settings.lede', {
-        project: project.currentName,
-      })}
     >
-      {detail.isError || wallet.isError || members.isError || tokens.isError ? (
-        <ErrLine>
-          {t('projects.key.form.unavailable')}{' '}
-          <Button
-            variant='secondary'
-            size='sm'
-            onClick={() => {
-              void detail.refetch();
-              void wallet.refetch();
-              void members.refetch();
-              void tokens.refetch();
-            }}
-          >
-            {t('projects.key.form.retry')}
-          </Button>
-        </ErrLine>
-      ) : null}
-
       <div className='pj-set-stack'>
-        <SettingsCard
-          description={t('projects.settings.group.projectSub')}
-          title={t('projects.settings.group.project')}
-        >
-          <SettingsRow
-            actions={
-              <Button
-                disabled={!d}
-                onClick={() => openEditor('name')}
-                size='sm'
-                variant='secondary'
-              >
-                {t('projects.settings.edit')}
-              </Button>
-            }
-            hint={t('projects.settings.nameHint')}
-            label={t('projects.settings.name')}
-            value={d ? d.name : pending}
-          />
-          <SettingsRow
-            hint={t('projects.settings.ownerHint')}
-            label={t('projects.settings.owner')}
-            value={d ? d.owner.username : pending}
-          />
-          <SettingsRow
-            actions={
-              <Popover
-                open={menu === 'topup'}
-                onOpenChange={(open) => setMenu(open ? 'topup' : null)}
-              >
-                <PopoverTrigger>
-                  <Button disabled={!d || saving} size='sm' variant='secondary'>
-                    {t('projects.settings.switch')}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align='start' className='pj-menu'>
-                  {(['owner_admin', 'owner'] as const).map((value) => (
-                    <button
-                      className='pj-menu__it'
-                      data-on={value === d?.settings.who_can_topup || undefined}
-                      data-owns-chrome=''
-                      key={value}
-                      onClick={() => {
-                        setMenu(null);
-                        if (value !== d?.settings.who_can_topup)
-                          void save({ settings: { who_can_topup: value } });
-                      }}
-                      type='button'
-                    >
-                      {topupLabel(value)}
-                    </button>
-                  ))}
-                </PopoverContent>
-              </Popover>
-            }
-            hint={t('projects.settings.whoCanTopupHint')}
-            label={t('projects.settings.whoCanTopup')}
-            value={d ? topupLabel(d.settings.who_can_topup) : pending}
-          />
-          <SettingsRow
-            actions={
-              missingPortalProject !== project.current?.id ? (
-                <Button
-                  disabled={portalBusy || !wallet.data}
-                  onClick={() => void openPortal()}
-                  size='sm'
-                  variant='secondary'
-                >
-                  {t('projects.settings.manage')}
-                </Button>
-              ) : (
-                <span className='set-row__ro'>
-                  {t('projects.settings.portalAfterFirstPayment')}
-                </span>
-              )
-            }
-            hint={t('projects.settings.billingHint')}
-            label={t('projects.settings.billing')}
-            value={wallet.data ? billingLine : <PendingValue chars={15} />}
-          />
-        </SettingsCard>
+        {detail.isError ||
+        wallet.isError ||
+        members.isError ||
+        tokens.isError ? (
+          <ErrLine>
+            {t('projects.key.form.unavailable')}{' '}
+            <Button
+              variant='secondary'
+              size='sm'
+              onClick={() => {
+                void detail.refetch();
+                void wallet.refetch();
+                void members.refetch();
+                void tokens.refetch();
+              }}
+            >
+              {t('projects.key.form.retry')}
+            </Button>
+          </ErrLine>
+        ) : null}
 
-        <SettingsCard
-          description={t('projects.settings.defaultsSub')}
-          title={t('projects.settings.group.defaults')}
-        >
-          <SettingsRow
-            actions={
-              <Button
-                disabled={!d}
-                onClick={() => openEditor('budget')}
-                size='sm'
-                variant='secondary'
-              >
-                {t('projects.settings.editValue')}
-              </Button>
+        <section className='set-card pj-hero'>
+          <div className='pj-hero__who'>
+            <span aria-hidden='true' className='pj-hero__av'>
+              {projectInitials(projectDisplayName)}
+            </span>
+            <div className='pj-hero__text'>
+              <span className='pj-hero__name'>
+                {projectDisplayName || pending}
+              </span>
+              <span className='pj-hero__meta'>
+                {d ? (
+                  <>
+                    {t('projects.settings.owner')}{' '}
+                    <span className='pm-mono'>{d.owner.username}</span>
+                    {members.data ? (
+                      <>
+                        {' · '}
+                        {t('projects.settings.heroMembers', {
+                          count: totalMembers,
+                          defaultValue: '{{count}} 名成员',
+                        })}
+                      </>
+                    ) : null}
+                    {tokens.data ? (
+                      <>
+                        {' · '}
+                        {t('projects.settings.heroKeys', {
+                          count: activeKeyCount,
+                          defaultValue: '{{count}} 把 Key',
+                        })}
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  pending
+                )}
+              </span>
+            </div>
+          </div>
+          <button
+            className='pj-cap-pill'
+            data-owns-chrome=''
+            disabled={!d}
+            onClick={() => openEditor('cap')}
+            type='button'
+          >
+            <span>{t('projects.settings.projectCap')}</span>
+            <strong>{capSummary ?? pending}</strong>
+            {d && d.settings.project_cap_microusd !== null ? (
+              <span className='pj-cap-pill__sub'>
+                ·{' '}
+                {t('projects.settings.allocated', {
+                  amount: formatUSDShort(allocated),
+                })}
+              </span>
+            ) : null}
+            <ChevronRight
+              aria-hidden='true'
+              className='set-row__chev'
+              size={13}
+            />
+          </button>
+        </section>
+
+        <div className='pj-set-cols2'>
+          <SettingsCard
+            footer={
+              <>
+                <span>{t('projects.settings.group.projectSub')}</span>
+                <span>{t('projects.settings.portalAfterFirstPayment')}</span>
+              </>
             }
-            hint={t('projects.settings.newMemberBudgetHint')}
-            label={t('projects.memberEdit.budget')}
-            value={
-              d
-                ? d.settings.default_member_budget_microusd === null
-                  ? t('projects.budget.unlimited')
-                  : t('projects.settings.perMonth', {
-                      amount: formatUSD(
-                        d.settings.default_member_budget_microusd,
-                      ),
-                    })
-                : pending
+            stretch
+            title={t('projects.settings.group.project')}
+          >
+            <SettingsRow
+              actionLabel={t('projects.settings.edit')}
+              disabled={!d}
+              hint={t('projects.settings.nameHint')}
+              icon={<Folder size={15} />}
+              label={t('projects.settings.name')}
+              onClick={() => openEditor('name')}
+              value={d ? d.name : pending}
+            />
+            <SettingsRow
+              hint={t('projects.settings.ownerHint')}
+              icon={<User size={15} />}
+              label={t('projects.settings.owner')}
+              monoValue
+              value={d ? d.owner.username : pending}
+            />
+            <SettingsRow
+              actions={
+                d ? (
+                  <Select
+                    aria-label={t('projects.settings.whoCanTopup')}
+                    className='set-sel-in'
+                    disabled={saving}
+                    value={d.settings.who_can_topup}
+                    onValueChange={(value) => {
+                      const next = value as ProjectSettings['who_can_topup'];
+                      if (next !== d.settings.who_can_topup) {
+                        void save({ settings: { who_can_topup: next } });
+                      }
+                    }}
+                  >
+                    <SelectItem value='owner_admin'>
+                      {topupLabel('owner_admin')}
+                    </SelectItem>
+                    <SelectItem value='owner'>{topupLabel('owner')}</SelectItem>
+                  </Select>
+                ) : (
+                  pending
+                )
+              }
+              hint={t('projects.settings.whoCanTopupHint')}
+              icon={<CreditCard size={15} />}
+              label={t('projects.settings.whoCanTopup')}
+            />
+            <SettingsRow
+              actionIcon={
+                <ExternalLink
+                  aria-hidden='true'
+                  className='set-row__chev'
+                  size={14}
+                />
+              }
+              actionLabel={
+                portalMissing ? undefined : t('projects.settings.manage')
+              }
+              actions={
+                portalMissing ? (
+                  <span className='set-row__ro'>
+                    {t('projects.settings.portalAfterFirstPayment')}
+                  </span>
+                ) : undefined
+              }
+              disabled={portalBusy || !wallet.data}
+              hint={t('projects.settings.billingHint')}
+              icon={<FileText size={15} />}
+              label={t('projects.settings.billing')}
+              onClick={portalMissing ? undefined : () => void openPortal()}
+              value={wallet.data ? billingLine : <PendingValue chars={12} />}
+            />
+          </SettingsCard>
+
+          <SettingsCard
+            footer={
+              <>
+                <span>{t('projects.settings.resetTime')}</span>
+                <span className='pm-mono'>
+                  {t('projects.settings.resetValue')}
+                </span>
+              </>
             }
-          />
-          <SettingsRow
-            actions={
-              <Popover
-                open={menu === 'warning'}
-                onOpenChange={(open) => setMenu(open ? 'warning' : null)}
-              >
-                <PopoverTrigger>
-                  <Button disabled={!d || saving} size='sm' variant='secondary'>
-                    {t('projects.settings.editValue')}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align='start' className='pj-menu'>
-                  {WARNING_OPTIONS.map((value) => (
-                    <button
-                      className='pj-menu__it'
-                      data-on={value === d?.settings.warning_pct || undefined}
-                      data-owns-chrome=''
-                      key={value}
-                      onClick={() => {
-                        setMenu(null);
-                        if (value !== d?.settings.warning_pct)
-                          void save({ settings: { warning_pct: value } });
-                      }}
-                      type='button'
-                    >
-                      {value}%
-                    </button>
-                  ))}
-                </PopoverContent>
-              </Popover>
-            }
-            hint={t('projects.settings.budgetReminderHint')}
-            label={t('projects.settings.budgetReminder')}
-            value={d ? `${d.settings.warning_pct}%` : pending}
-          />
-          <SettingsRow
-            hint={t('projects.settings.effortHint')}
-            label={t('projects.settings.effort')}
-            value={
+            stretch
+            title={t('projects.settings.group.defaults')}
+          >
+            <SettingsRow
+              actionLabel={t('projects.settings.editValue')}
+              disabled={!d}
+              hint={t('projects.settings.newMemberBudgetHint')}
+              icon={<DollarSign size={15} />}
+              label={t('projects.memberEdit.budget')}
+              monoValue
+              onClick={() => openEditor('budget')}
+              value={
+                d
+                  ? d.settings.default_member_budget_microusd === null
+                    ? t('projects.budget.unlimited')
+                    : t('projects.settings.perMonth', {
+                        amount: formatUSD(
+                          d.settings.default_member_budget_microusd,
+                        ),
+                      })
+                  : pending
+              }
+            />
+            <SettingsRow
+              actions={
+                d ? (
+                  <Select
+                    aria-label={t('projects.settings.budgetReminder')}
+                    className='set-sel-in set-sel-in--mono'
+                    disabled={saving}
+                    value={String(d.settings.warning_pct)}
+                    onValueChange={(value) => {
+                      const next = Number(value);
+                      if (next !== d.settings.warning_pct) {
+                        void save({ settings: { warning_pct: next } });
+                      }
+                    }}
+                  >
+                    {WARNING_OPTIONS.map((opt) => (
+                      <SelectItem key={opt} value={String(opt)}>
+                        {opt}%
+                      </SelectItem>
+                    ))}
+                  </Select>
+                ) : (
+                  pending
+                )
+              }
+              hint={t('projects.settings.budgetReminderHint')}
+              icon={<Bell size={15} />}
+              label={t('projects.settings.budgetReminder')}
+            />
+            <div className='set-row set-row--stack'>
+              <div className='set-row__head'>
+                <div className='set-row__left'>
+                  <span aria-hidden='true' className='set-row__icon'>
+                    <Lightbulb size={15} />
+                  </span>
+                  <div className='set-row__copy'>
+                    <span className='set-row__lb'>
+                      {t('projects.settings.effort')}
+                    </span>
+                    <span className='set-row__hint'>
+                      {t('projects.settings.effortHint')}
+                    </span>
+                  </div>
+                </div>
+                {d ? (
+                  <EffortCapBadge
+                    allLabel={t('projects.budget.unlimited')}
+                    cap={d.settings.default_reasoning_effort_cap}
+                  />
+                ) : null}
+              </div>
               <div
+                className='pj-effort-control'
                 data-testid='project-effort-setting'
-                style={{ maxWidth: '100%', width: 380 }}
               >
                 {d ? (
                   <EffortCapControl
@@ -409,83 +513,54 @@ export default function SettingsPage() {
                   />
                 ) : (
                   <div
-                    style={{ visibility: revealDetail ? 'visible' : 'hidden' }}
+                    style={{
+                      visibility: revealDetail ? 'visible' : 'hidden',
+                    }}
                   >
-                    {/* The control's own height: knob row and the labels. */}
                     <PendingBlock height={42} />
                   </div>
                 )}
               </div>
-            }
-          />
-        </SettingsCard>
-
-        <SettingsCard
-          description={t('projects.settings.group.capSub')}
-          title={t('projects.settings.group.cap')}
-        >
-          <SettingsRow
-            actions={
-              <>
-                {d && d.settings.project_cap_microusd !== null ? (
-                  <PjBadge>
+            </div>
+            <SettingsRow
+              actionLabel={t('projects.settings.editValue')}
+              disabled={!d}
+              hint={t('projects.settings.projectCapHint')}
+              icon={<Shield size={15} />}
+              label={t('projects.settings.projectCap')}
+              monoValue
+              onClick={() => openEditor('cap')}
+              prefixActions={
+                d && d.settings.project_cap_microusd !== null ? (
+                  <span className='set-badge pm-mono'>
                     {t('projects.settings.allocated', {
                       amount: formatUSDShort(allocated),
                     })}
-                  </PjBadge>
-                ) : null}
-                <Button
-                  disabled={!d}
-                  onClick={() => openEditor('cap')}
-                  size='sm'
-                  variant='secondary'
-                >
-                  {t('projects.settings.editValue')}
-                </Button>
-              </>
-            }
-            hint={t('projects.settings.projectCapHint')}
-            label={t('projects.settings.projectCap')}
-            value={
-              d
-                ? d.settings.project_cap_microusd === null
-                  ? t('projects.budget.notSet')
-                  : formatUSD(d.settings.project_cap_microusd)
-                : pending
-            }
-          />
-          <SettingsRow
-            hint={t('projects.settings.resetHint')}
-            label={t('projects.settings.resetTime')}
-            value={t('projects.settings.resetValue')}
-          />
-        </SettingsCard>
+                  </span>
+                ) : null
+              }
+              value={capSummary ?? pending}
+            />
+          </SettingsCard>
+        </div>
 
-        <SettingsCard
-          className='pj-set-danger'
-          description={t('projects.settings.dangerSub')}
-          title={t('projects.detail.danger')}
-        >
+        <SettingsCard>
           <SettingsRow
-            actions={
-              <Button
-                className='pj-settings-dissolve'
-                disabled={
-                  !d ||
-                  !members.data ||
-                  !tokens.data ||
-                  members.isError ||
-                  tokens.isError
-                }
-                onClick={() => openDissolve(true)}
-                size='sm'
-                variant='danger'
-              >
-                {t('projects.settings.dissolveEllipsis')}
-              </Button>
+            danger
+            disabled={
+              !d ||
+              !members.data ||
+              !tokens.data ||
+              members.isError ||
+              tokens.isError
             }
             hint={t('projects.settings.dissolveNote')}
+            icon={<X size={15} />}
+            inlineHint
             label={t('projects.settings.dissolve')}
+            onClick={() => openDissolve(true)}
+            triggerClassName='pj-settings-dissolve'
+            value={t('projects.settings.dissolveEllipsis')}
           />
         </SettingsCard>
       </div>

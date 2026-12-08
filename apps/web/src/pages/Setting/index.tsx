@@ -133,12 +133,16 @@ export default function Setting() {
     return (
       <ConsolePage
         appearance='review'
+        className='settings-page rl-shell'
         title={t('page.console.settingV2.access.rateLimits.title', {
           defaultValue: '速率限制',
         })}
         actions={
-          <Link to='/console/setting'>
-            {t('common.back', { defaultValue: '返回设置' })}
+          <Link className='rl-back-link' to='/console/setting'>
+            ‹{' '}
+            {t('page.console.settingV2.access.rateLimits.backToAccess', {
+              defaultValue: '返回注册与访问',
+            })}
           </Link>
         }
       >

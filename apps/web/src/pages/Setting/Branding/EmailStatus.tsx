@@ -6,12 +6,9 @@ import { API, showSuccess } from '../../../helpers';
 import { apiErrorHandlerWith, unwrap } from '../../../lib/api-error';
 import { queryKeys } from '../../../lib/query-keys';
 
-/* Delivery credentials come from env/yaml, so this is one line of deployment
- * fact at the top of the mail group — not a card of its own. It keeps the test
- * action, which is the one thing a reader wants next to it. */
-
 type EmailStatusData = { configured?: boolean; provider?: string };
 
+/* Renders directly as the quiet card footer (.set-card__ft) of the Ops Mail card. */
 export default function EmailStatus() {
   const { t } = useTranslation();
   const status = useQuery({
@@ -34,47 +31,38 @@ export default function EmailStatus() {
   const configured = Boolean(status.data?.configured);
 
   return (
-    <div className='set-status' role='status'>
-      <span
-        className='set-status__state'
-        data-state={configured ? 'ok' : 'off'}
-      >
-        <span aria-hidden='true' className='set-status__dot' />
-        {configured
-          ? t('page.console.settingV2.branding.emailStatus.configured', {
-              defaultValue: '邮件已配置',
-            })
-          : t('page.console.settingV2.branding.emailStatus.notConfigured', {
-              defaultValue: '邮件服务未配置',
-            })}
-      </span>
-      {configured ? (
-        <span className='set-status__item'>
-          <span aria-hidden='true' className='set-status__sep'>
-            ·
-          </span>
-          {t('page.console.settingV2.branding.emailStatus.provider', {
-            defaultValue: '通过 {{provider}} 发送',
-            provider: status.data?.provider || 'SMTP',
-          })}
+    <div className='set-card__ft' role='status'>
+      <span className='set-card__ft-group'>
+        <span
+          aria-hidden='true'
+          className={`set-dot ${configured ? 'set-dot--ok' : 'set-dot--off'}`}
+        />
+        <span>
+          {configured
+            ? t('page.console.settingV2.branding.emailStatus.provider', {
+                defaultValue: '{{provider}} 已配置',
+                provider: status.data?.provider || 'SMTP',
+              })
+            : t('page.console.settingV2.branding.emailStatus.notConfigured', {
+                defaultValue: '邮件服务未配置',
+              })}
         </span>
-      ) : null}
-      <span className='set-status__item'>
         <span aria-hidden='true' className='set-status__sep'>
           ·
         </span>
-        {t('page.console.settingV2.branding.emailStatus.source', {
-          defaultValue: '发件地址由部署环境决定',
-        })}
+        <span>
+          {t('page.console.settingV2.branding.emailStatus.source', {
+            defaultValue: '发件人由部署环境决定',
+          })}
+        </span>
       </span>
-      <span className='set-status__spacer' />
       <Button
         loading={testMutation.isPending}
         onClick={() => testMutation.mutate()}
-        size='sm'
+        size='xs'
         variant='secondary'
       >
-        <Send aria-hidden='true' size={14} />
+        <Send aria-hidden='true' size={13} />
         {t('page.console.settingV2.branding.emailStatus.sendTest')}
       </Button>
     </div>

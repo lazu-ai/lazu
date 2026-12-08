@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellOff, Send } from 'lucide-react';
+import { BellOff, MessageSquare, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../../components/ui/button';
 import { PendingValue } from '../../../components/ui/pending';
@@ -7,11 +7,6 @@ import { notify } from '../../../components/ui/toast';
 import { API } from '../../../helpers/api';
 import { apiErrorHandlerWith, unwrap } from '../../../lib/api-error';
 import { queryKeys } from '../../../lib/query-keys';
-
-/* The bot token and the alert chat come from env/yaml, like mail delivery,
- * so this is a line of deployment fact plus the two actions an operator
- * reaches for: prove the chat works, and quiet it during maintenance. A mute
- * only silences Telegram; alert mail keeps going. */
 
 type TelegramStatusData = {
   answer_chats?: number;
@@ -23,9 +18,9 @@ type TelegramStatusData = {
 };
 
 const MUTE_MINUTES = 120;
-
 const statusKey = [...queryKeys.console.detail('deployment', 'telegram')];
 
+/* Renders the Telegram card's 2 icon-led status rows + quiet read-only footer. */
 export default function TelegramStatus() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -74,9 +69,20 @@ export default function TelegramStatus() {
   let stateLabel;
   if (!data) {
     stateLabel = <PendingValue chars={8} />;
+  } else if (mutedUntil) {
+    stateLabel = t(
+      'page.console.settingV2.branding.telegramStatus.mutedUntil',
+      {
+        defaultValue: '已静默至 {{time}}',
+        time: mutedUntil.toLocaleTimeString(i18n.language, {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      },
+    );
   } else if (ready) {
     stateLabel = t('page.console.settingV2.branding.telegramStatus.ready', {
-      defaultValue: '告警同时发到 Telegram',
+      defaultValue: '告警同步发到群',
     });
   } else if (data.bot_configured) {
     stateLabel = t('page.console.settingV2.branding.telegramStatus.noChat', {
@@ -89,84 +95,122 @@ export default function TelegramStatus() {
     );
   }
 
+  const dotClass = !data
+    ? 'set-dot--off'
+    : mutedUntil
+      ? 'set-dot--warn'
+      : ready
+        ? 'set-dot--ok'
+        : 'set-dot--off';
+
   return (
-    <div className='set-status' role='status'>
-      <span
-        className='set-status__state'
-        data-state={data && ready && !mutedUntil ? 'ok' : 'off'}
-      >
-        <span aria-hidden='true' className='set-status__dot' />
-        {stateLabel}
-      </span>
-      {mutedUntil ? (
-        <span className='set-status__item'>
-          <span aria-hidden='true' className='set-status__sep'>
-            ·
-          </span>
-          {t('page.console.settingV2.branding.telegramStatus.mutedUntil', {
-            defaultValue: '已静默至 {{time}}',
-            time: mutedUntil.toLocaleTimeString(i18n.language, {
-              hour: '2-digit',
-              minute: '2-digit',
-            }),
+    <>
+      <div className='set-card__body' role='status'>
+        <div className='set-row'>
+          <div className='set-row__left'>
+            <span aria-hidden='true' className='set-row__icon'>
+              <Send size={15} />
+            </span>
+            <div className='set-row__copy'>
+              <span className='set-row__lb'>
+                <span aria-hidden='true' className={`set-dot ${dotClass}`} />
+                {stateLabel}
+              </span>
+              <span className='set-row__hint'>
+                {t('page.console.settingV2.branding.telegramStatus.throttle', {
+                  defaultValue: '同主题 1 小时限推 1 次',
+                })}
+              </span>
+            </div>
+          </div>
+          {ready ? (
+            <span className='set-row__vv'>
+              <Button
+                loading={muteMutation.isPending}
+                onClick={() =>
+                  muteMutation.mutate(mutedUntil ? 0 : MUTE_MINUTES)
+                }
+                size='xs'
+                variant='secondary'
+              >
+                <BellOff aria-hidden='true' size={13} />
+                {mutedUntil
+                  ? t('page.console.settingV2.branding.telegramStatus.unmute', {
+                      defaultValue: '解除静默',
+                    })
+                  : t('page.console.settingV2.branding.telegramStatus.mute', {
+                      defaultValue: '静默 2 小时',
+                    })}
+              </Button>
+              <Button
+                loading={testMutation.isPending}
+                onClick={() => testMutation.mutate()}
+                size='xs'
+                variant='secondary'
+              >
+                <Send aria-hidden='true' size={13} />
+                {t('page.console.settingV2.branding.telegramStatus.sendTest', {
+                  defaultValue: '测试消息',
+                })}
+              </Button>
+            </span>
+          ) : null}
+        </div>
+
+        {data?.bot_configured ? (
+          <div className='set-row'>
+            <div className='set-row__left'>
+              <span aria-hidden='true' className='set-row__icon'>
+                <MessageSquare size={15} />
+              </span>
+              <div className='set-row__copy'>
+                <span className='set-row__lb'>
+                  {t(
+                    'page.console.settingV2.branding.telegramStatus.answerTitle',
+                    { defaultValue: '文档答疑机器人' },
+                  )}
+                </span>
+                <span className='set-row__hint'>
+                  {t(
+                    'page.console.settingV2.branding.telegramStatus.answerHint',
+                    { defaultValue: '私聊与指定群自动答疑' },
+                  )}
+                </span>
+              </div>
+            </div>
+            <span className='set-row__vv'>
+              <span className='set-row__vl'>
+                {data.answer_configured && data.updates
+                  ? t(
+                      'page.console.settingV2.branding.telegramStatus.answerOn',
+                      {
+                        defaultValue: '{{mode}} · {{count}} 群',
+                        mode: data.updates,
+                        count: data.answer_chats ?? 0,
+                      },
+                    )
+                  : t(
+                      'page.console.settingV2.branding.telegramStatus.answerOff',
+                      { defaultValue: '未开启' },
+                    )}
+              </span>
+            </span>
+          </div>
+        ) : null}
+      </div>
+
+      <div className='set-card__ft'>
+        <span>
+          {t('page.console.settingV2.branding.telegramStatus.source', {
+            defaultValue: '凭据由部署环境决定 · 静默不影响邮件',
           })}
         </span>
-      ) : null}
-      {data?.bot_configured ? (
-        <span className='set-status__item'>
-          <span aria-hidden='true' className='set-status__sep'>
-            ·
-          </span>
-          {data.answer_configured && data.updates
-            ? t('page.console.settingV2.branding.telegramStatus.answerOn', {
-                defaultValue: '答疑机器人已开启（{{mode}}，{{count}} 个群）',
-                mode: data.updates,
-                count: data.answer_chats ?? 0,
-              })
-            : t('page.console.settingV2.branding.telegramStatus.answerOff', {
-                defaultValue: '答疑机器人未开启',
-              })}
+        <span>
+          {t('page.console.settingV2.branding.telegramStatus.readOnly', {
+            defaultValue: '只读状态',
+          })}
         </span>
-      ) : null}
-      <span className='set-status__item'>
-        <span aria-hidden='true' className='set-status__sep'>
-          ·
-        </span>
-        {t('page.console.settingV2.branding.telegramStatus.source', {
-          defaultValue: '机器人和告警群由部署环境决定',
-        })}
-      </span>
-      <span className='set-status__spacer' />
-      {ready ? (
-        <>
-          <Button
-            loading={muteMutation.isPending}
-            onClick={() => muteMutation.mutate(mutedUntil ? 0 : MUTE_MINUTES)}
-            size='sm'
-            variant='ghost'
-          >
-            <BellOff aria-hidden='true' size={14} />
-            {mutedUntil
-              ? t('page.console.settingV2.branding.telegramStatus.unmute', {
-                  defaultValue: '解除静默',
-                })
-              : t('page.console.settingV2.branding.telegramStatus.mute', {
-                  defaultValue: '静默 2 小时',
-                })}
-          </Button>
-          <Button
-            loading={testMutation.isPending}
-            onClick={() => testMutation.mutate()}
-            size='sm'
-            variant='secondary'
-          >
-            <Send aria-hidden='true' size={14} />
-            {t('page.console.settingV2.branding.telegramStatus.sendTest', {
-              defaultValue: '发送测试消息',
-            })}
-          </Button>
-        </>
-      ) : null}
-    </div>
+      </div>
+    </>
   );
 }
