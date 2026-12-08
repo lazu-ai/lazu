@@ -10,6 +10,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/httperr"
+	"github.com/lazu-ai/lazu/internal/logger"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/setting/operation_setting"
 	"github.com/lazu-ai/lazu/internal/types"
@@ -206,10 +207,12 @@ func GetModelOpsSources(c *gin.Context) {
 		spendDays = modelOpsMaxSpendDays
 	}
 	spendEnd := time.Now().UTC().Unix()
+	/* Spend is a column on the list, not the list: when the usage store
+	   cannot answer, the channels still come back with empty spend. */
 	spendRows, err := model.BuildAdminDashboardChannelRowsContext(c.Request.Context(), internalIDs, spendEnd-int64(spendDays*24*60*60), spendEnd)
 	if err != nil {
-		httperr.Write(c, err)
-		return
+		logger.LogWarn(c.Request.Context(), "model ops sources: spend unavailable: "+err.Error())
+		spendRows = nil
 	}
 	spend := make(map[int]modelOpsSourceSpend, len(spendRows))
 	for _, row := range spendRows {
