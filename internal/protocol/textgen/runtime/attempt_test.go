@@ -785,3 +785,54 @@ func TestClaudeClientIsPlannedOnEveryClaudeCapableChannel(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceTierParamOverrideSupportsSameFamilyBridge(t *testing.T) {
+	previousDB := model.CoreDB()
+	db, err := gorm.Open(gormsqlite.Open("file:runtime_service_tier_override?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model.SetCoreDB(db)
+	t.Cleanup(func() {
+		sqlDB, _ := db.DB()
+		_ = sqlDB.Close()
+		model.SetCoreDB(previousDB)
+	})
+	if err := db.AutoMigrate(&model.Channel{}, &model.Ability{}); err != nil {
+		t.Fatal(err)
+	}
+	model.RefreshPricing()
+
+	original := &textgen.Request{
+		Model:        textgen.ModelRef{Canonical: "test-model"},
+		Conversation: []textgen.InputItem{{Kind: textgen.InputMessage, Role: "user", Content: []textgen.ContentPart{{Kind: textgen.ContentText, Text: "hello"}}}},
+	}
+	original.Metadata.ServiceTier = "priority"
+	parsed := &textgen.ParsedRequest{Client: textgen.Protocol{Family: textgen.ProtocolOpenAIResponses}, Semantic: original}
+	override := `{"service_tier":"flex"}`
+	chatOnly := &model.Channel{Id: 13, Type: constant.ChannelTypeOpenAI, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`, ParamOverride: &override}
+
+	attempt, err := PrepareAttempt(parsed, chatOnly, "test-model")
+	if err != nil {
+		t.Fatalf("PrepareAttempt failed: %v", err)
+	}
+	if attempt.Plan.Native || attempt.Plan.UpstreamProtocol.Family != textgen.ProtocolOpenAIChat {
+		t.Fatalf("expected Responses->Chat bridge, got %+v", attempt.Plan)
+	}
+	if attempt.Request.Metadata.ServiceTier != "flex" {
+		t.Fatalf("service_tier override = %q, want flex", attempt.Request.Metadata.ServiceTier)
+	}
+	if original.Metadata.ServiceTier != "priority" {
+		t.Fatalf("original request mutated: %q", original.Metadata.ServiceTier)
+	}
+
+	deleteOverride := `{"operations":[{"path":"service_tier","mode":"delete"}]}`
+	deleteChan := &model.Channel{Id: 14, Type: constant.ChannelTypeOpenAI, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`, ParamOverride: &deleteOverride}
+	deleted, err := PrepareAttempt(parsed, deleteChan, "test-model")
+	if err != nil {
+		t.Fatalf("delete service_tier failed: %v", err)
+	}
+	if deleted.Request.Metadata.ServiceTier != "" {
+		t.Fatalf("expected deleted service_tier, got %q", deleted.Request.Metadata.ServiceTier)
+	}
+}

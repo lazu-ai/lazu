@@ -76,25 +76,29 @@ func TestGeminiImageContentHandlerCombinesPartialPromptUsageWithImageFallback(t 
 
 func TestConvertImageRequestBuildsGeminiImagineRequest(t *testing.T) {
 	adaptor := &Adaptor{}
-	converted, err := adaptor.ConvertImageRequest(nil, &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "gemini-nano-banana-2"}}, dto.ImageRequest{
-		Model:  "gemini-nano-banana-2",
-		Prompt: "a bright app icon",
-		N:      2,
-	})
-	if err != nil {
-		t.Fatalf("ConvertImageRequest error: %v", err)
-	}
-	request, ok := converted.(dto.GeminiChatRequest)
-	if !ok {
-		t.Fatalf("expected GeminiChatRequest, got %T", converted)
-	}
-	if request.GenerationConfig.CandidateCount != 2 {
-		t.Fatalf("expected candidate count 2, got %+v", request.GenerationConfig)
-	}
-	if len(request.GenerationConfig.ResponseModalities) != 2 ||
-		request.GenerationConfig.ResponseModalities[0] != "TEXT" ||
-		request.GenerationConfig.ResponseModalities[1] != "IMAGE" {
-		t.Fatalf("unexpected response modalities: %+v", request.GenerationConfig.ResponseModalities)
+	for _, modelName := range []string{"gemini-nano-banana-2", "gemini-nano-banana-2.1"} {
+		t.Run(modelName, func(t *testing.T) {
+			converted, err := adaptor.ConvertImageRequest(nil, &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: modelName}}, dto.ImageRequest{
+				Model:  modelName,
+				Prompt: "a bright app icon",
+				N:      2,
+			})
+			if err != nil {
+				t.Fatalf("ConvertImageRequest error: %v", err)
+			}
+			request, ok := converted.(dto.GeminiChatRequest)
+			if !ok {
+				t.Fatalf("expected GeminiChatRequest, got %T", converted)
+			}
+			if request.GenerationConfig.CandidateCount != 2 {
+				t.Fatalf("expected candidate count 2, got %+v", request.GenerationConfig)
+			}
+			if len(request.GenerationConfig.ResponseModalities) != 2 ||
+				request.GenerationConfig.ResponseModalities[0] != "TEXT" ||
+				request.GenerationConfig.ResponseModalities[1] != "IMAGE" {
+				t.Fatalf("unexpected response modalities: %+v", request.GenerationConfig.ResponseModalities)
+			}
+		})
 	}
 }
 

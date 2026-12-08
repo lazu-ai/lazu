@@ -120,10 +120,50 @@ func BridgeBody(c *gin.Context, info *relaycommon.RelayInfo, adaptor channel.Bas
 		if jsonData, lazuErr = afterRawOverride(info, jsonData); lazuErr != nil {
 			return nil, true, lazuErr
 		}
+	} else if !crossFamily(info) && semantic.Metadata.ServiceTier != "" && paramOverrideSetsKey(info.ParamOverride, "service_tier") {
+		// Semantic overrides ran before RemoveDisabledFields, which strips
+		// client-supplied service_tier when allow_service_tier is false.
+		// Re-apply an operator's explicit service_tier override so same-family
+		// bridges match native and cross-family precedence.
+		jsonData, err = sjson.SetBytes(jsonData, "service_tier", semantic.Metadata.ServiceTier)
+		if err != nil {
+			return nil, true, types.NewError(err, types.ErrorCodeChannelParamOverrideInvalid, types.ErrOptionWithSkipRetry())
+		}
 	}
 	// wire dialect patch: vendor quirks on the compiled body, once per
 	// attempt, after the override (internal/relay/wirepatch)
 	return wirepatch.Apply(wirepatch.ResolveDialect(info), jsonData), true, nil
+}
+
+func paramOverrideSetsKey(override map[string]interface{}, key string) bool {
+	if len(override) == 0 {
+		return false
+	}
+	if _, ok := override[key]; ok {
+		return true
+	}
+	ops, ok := override["operations"].([]interface{})
+	if !ok {
+		return false
+	}
+	set := false
+	for _, item := range ops {
+		op, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		path, _ := op["path"].(string)
+		if path != key {
+			continue
+		}
+		switch op["mode"] {
+		case "set":
+			set = true
+		case "delete":
+			set = false
+		}
+	}
+	return set
 }
 
 // crossFamily says whether the bridge crosses between protocol families

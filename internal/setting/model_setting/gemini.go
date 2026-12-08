@@ -28,6 +28,7 @@ var defaultGeminiSettings = GeminiSettings{
 		"gemini-3.1-flash-image",
 		"gemini-3.1-flash-lite-image",
 		"gemini-nano-banana-2",
+		"gemini-nano-banana-2.1",
 	},
 }
 
