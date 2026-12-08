@@ -17,7 +17,7 @@
   "landing": {
     "meta": {
       "title": "Lazu — 開源 AI 閘道：原生接入程式設計 Agent、圖像與影片模型",
-      "description": "內建帳本的開源 AI 閘道：以原生協定直連 Claude、GPT、Gemini、MiniMax-H3、Veo 與 Seedance，支援工作階段快取鎖定、按 Key 預算硬上限與逐筆帳單記錄。"
+      "description": "內建帳本與單卡影片推論加速的開源 AI 閘道：原生協定直連 Claude、GPT、Gemini、MiniMax-H3、Veo 與 Seedance，支援工作階段快取鎖定與按 Key 預算上限。"
     },
     "nav": {
       "models": "模型",
@@ -35,7 +35,7 @@
       "eyebrow": "OPEN-SOURCE AI GATEWAY",
       "headline": "一個帳戶，",
       "headlineEm": "呼叫全端前沿模型。",
-      "lede": "面向 Claude Code、Codex 與影片工作流的開源 AI 閘道。以原生協定直連 Claude、GPT、Gemini、MiniMax-H3、Veo 與 Seedance，內建工作階段快取鎖定、按 Key 預算上限與逐筆帳本。",
+      "lede": "內建帳本與單卡影片推論加速的開源 AI 閘道。以原生協定直連 Claude、GPT、Gemini、MiniMax-H3、Veo 與 Seedance，內建工作階段快取鎖定、按 Key 硬預算上限、逐筆帳單與可重現的單卡影片加速評測。",
       "ctaPrimary": "取得 API Key",
       "ctaSecondary": "接入文件",
       "imageAlt": "海邊的混凝土展亭"

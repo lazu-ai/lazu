@@ -2,7 +2,7 @@
 
 # 一个账户，调用全栈前沿模型。
 
-面向 Claude Code、Codex 与视频工作流的开源 AI 网关。以原生协议直连 Claude、GPT、Gemini、MiniMax-H3、Veo 与 Seedance，自带会话缓存锁定、按 Key 预算上限与逐笔账本。
+自带账本与单卡视频推理加速的开源 AI 网关。以原生协议直连 Claude、GPT、Gemini、MiniMax-H3、Veo 与 Seedance，内置会话缓存锁定、按 Key 硬预算上限、逐笔账单与可复现的单卡视频加速评测。
 
 ## 专为多轮编程 Agent 解决的两件事
 
