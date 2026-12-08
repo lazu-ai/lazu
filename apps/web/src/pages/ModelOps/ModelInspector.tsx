@@ -442,9 +442,9 @@ export default function ModelInspector({
                 onPromote={(lane, entry) => setPromote({ entry, lane })}
               />
             ) : (
-              <div className='md-prices'>
-                <Skeleton height={150} />
-                <Skeleton height={150} />
+              <div className='md-prices md-prices--loading'>
+                <Skeleton height={132} />
+                <Skeleton height={132} />
               </div>
             )}
             {problem ? (

@@ -43,6 +43,12 @@ test('模型 tab shows each lane as a share of the list price with its routes', 
   await expect(dialog.getByRole('region', { name: 'Agent' })).toBeVisible();
   await expect(dialog).toContainText('稳定 · 路由');
   await expect(dialog).toContainText('OpenAI smoke channel');
+  const infoToggle = dialog.getByRole('button', { name: /模型资料/ });
+  await expect(infoToggle).toHaveAttribute('aria-expanded', 'true');
+  await infoToggle.click();
+  await expect(infoToggle).toHaveAttribute('aria-expanded', 'false');
+  await infoToggle.click();
+  await expect(infoToggle).toHaveAttribute('aria-expanded', 'true');
 
   await app.expectNoUnexpectedErrors();
 });
@@ -56,7 +62,6 @@ test('上架 stays off with a stated reason when no lane has a price', async ({
   await expectRouteReady(page, '/console/model-ops');
 
   const dialog = await openModel(page, 'gemini-image-4');
-  await dialog.getByRole('button', { name: /模型资料/ }).click();
   const listed = dialog.getByRole('switch');
   await expect(listed).toBeDisabled();
   await expect(dialog).toContainText('上架后请求会按 $0 计费');
@@ -73,7 +78,6 @@ test('上架 stays off when the priced stable lane has no enabled channel', asyn
   await expectRouteReady(page, '/console/model-ops');
 
   const dialog = await openModel(page, 'priced-without-stable-pool');
-  await dialog.getByRole('button', { name: /模型资料/ }).click();
   await expect(dialog.getByRole('switch')).toBeDisabled();
   await expect(dialog).toContainText('没有已启用的来源');
 
