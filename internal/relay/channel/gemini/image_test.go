@@ -76,7 +76,7 @@ func TestGeminiImageContentHandlerCombinesPartialPromptUsageWithImageFallback(t 
 
 func TestConvertImageRequestBuildsGeminiImagineRequest(t *testing.T) {
 	adaptor := &Adaptor{}
-	for _, modelName := range []string{"gemini-nano-banana-2", "gemini-nano-banana-2.1"} {
+	for _, modelName := range []string{"gemini-nano-banana-2", "gemini-nano-banana-2.1", "gemini-nano-banana-3"} {
 		t.Run(modelName, func(t *testing.T) {
 			converted, err := adaptor.ConvertImageRequest(nil, &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: modelName}}, dto.ImageRequest{
 				Model:  modelName,
