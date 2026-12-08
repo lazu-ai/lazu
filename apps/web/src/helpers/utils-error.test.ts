@@ -24,8 +24,6 @@ const { toast } = await import('sonner');
 const { showError } = await import('./utils');
 const { API } = await import('./api');
 const { apiErrorHandlerWith } = await import('../lib/api-error');
-const { clearStatusIssues, setStatusIssueScope } =
-  await import('../components/ui/status-center');
 
 const failure = (code = 'internal_error') => ({
   response: {
@@ -42,31 +40,26 @@ const failure = (code = 'internal_error') => ({
 });
 
 describe('error reporting across interceptor and caller', () => {
-  let stored: string;
   let now = Date.now();
   beforeEach(() => {
     vi.useFakeTimers();
     now += 10000;
     vi.setSystemTime(now);
     vi.clearAllMocks();
-    stored = '[]';
     vi.stubGlobal('window', {
       localStorage: {
-        setItem: (_key: string, value: string) => {
-          stored = value;
-        },
+        setItem: () => {},
         getItem: () => null,
         removeItem: () => {},
       },
     });
-    clearStatusIssues();
   });
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
-  it('enriches one toast and one status occurrence with the caller fallback', async () => {
+  it('enriches one toast with the caller fallback', async () => {
     const error = failure();
     await API.post(
       '/api/model_info/sync',
@@ -87,12 +80,6 @@ describe('error reporting across interceptor and caller', () => {
         description: expect.stringContaining('req_sync'),
       }),
     );
-    expect(JSON.parse(stored)).toMatchObject([
-      {
-        count: 1,
-        message: '同步失败，请重试。 错误编号 LZ-9001 · 请求 req_sync',
-      },
-    ]);
   });
 
   it('keeps catalog copy when a fallback cannot improve it', () => {
@@ -100,53 +87,24 @@ describe('error reporting across interceptor and caller', () => {
     showError(error);
     apiErrorHandlerWith('同步失败')(error);
     expect(toast.error).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(stored)[0].message).toContain(
-      zhErrors.insufficient_quota,
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining(zhErrors.insufficient_quota),
+      expect.any(Object),
     );
   });
 
-  it('does not resurrect a dismissed toast when enriching its status entry', () => {
+  it('does not resurrect a dismissed toast when enriching an error', () => {
     const error = failure();
     showError(error);
     const options = vi.mocked(toast.error).mock.calls[0][1];
     options?.onDismiss?.({ id: 'error-toast' });
     apiErrorHandlerWith('同步失败')(error);
     expect(toast.error).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(stored)[0]).toMatchObject({
-      count: 1,
-      message: expect.stringContaining('同步失败'),
-    });
-  });
-
-  it('does not overwrite a newer occurrence of the same code', () => {
-    const old = failure();
-    showError(old);
-    showError(failure(), '新请求失败');
-    apiErrorHandlerWith('旧请求失败')(old);
-    expect(JSON.parse(stored)[0]).toMatchObject({
-      count: 2,
-      message: expect.stringContaining('新请求失败'),
-    });
-  });
-
-  it('does not restore a cleared issue or write across scopes', () => {
-    const error = failure();
-    showError(error);
-    clearStatusIssues();
-    apiErrorHandlerWith('同步失败')(error);
-    expect(JSON.parse(stored)).toEqual([]);
-    const next = failure();
-    showError(next);
-    setStatusIssueScope('another-account:workspace:default');
-    clearStatusIssues();
-    apiErrorHandlerWith('同步失败')(next);
-    expect(JSON.parse(stored)).toEqual([]);
   });
 
   it('does not report canceled requests', () => {
     showError({ code: 'ERR_CANCELED' });
     expect(toast.error).not.toHaveBeenCalled();
-    expect(JSON.parse(stored)).toEqual([]);
   });
 
   it('ends an expired session once without a second caller report', () => {
@@ -165,7 +123,6 @@ describe('error reporting across interceptor and caller', () => {
     expect(removeItem).toHaveBeenCalledTimes(1);
     expect(window.location.href).toBe('/login?expired=true');
     expect(toast.error).not.toHaveBeenCalled();
-    expect(JSON.parse(stored)).toEqual([]);
   });
 });
 
@@ -208,7 +165,6 @@ describe('report action on failures that carry a support reference', () => {
 
   it('offers 报告问题 carrying the error number and request id', () => {
     vi.clearAllMocks();
-    clearStatusIssues();
     const dispatched = stubWindow({ id: 7 });
     showError({
       response: {
@@ -234,7 +190,6 @@ describe('report action on failures that carry a support reference', () => {
 
   it('offers no report to a signed-out reader', () => {
     vi.clearAllMocks();
-    clearStatusIssues();
     stubWindow(null);
     showError({
       response: {

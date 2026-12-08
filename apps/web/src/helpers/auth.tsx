@@ -1,9 +1,7 @@
-import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { safeJsonParse } from './utils';
 import { Button } from '../components/ui/button';
-import { recordStatusIssue } from '../components/ui/status-center';
 import { StatusPage } from '../components/ui/status-page';
 import {
   canAccessConsoleScope,
@@ -11,6 +9,7 @@ import {
   type ConsoleScopeKind,
 } from '../context/ConsoleScope';
 import { useSidebar } from '../hooks/common/useSidebar';
+import type { ReactNode } from 'react';
 
 type StoredUser = {
   role?: number | string;
@@ -105,21 +104,6 @@ export function ModuleRoute({
   const { t } = useTranslation();
   const { isModuleVisible, ready } = useSidebar();
   const visible = isModuleVisible(section, module);
-
-  useEffect(() => {
-    if (ready && !visible) {
-      recordStatusIssue({
-        kind: 'unavailable',
-        message: t('page.system.unavailable.status', {
-          defaultValue: '{{module}} 在当前工作区或角色下未启用。',
-          module,
-        }),
-        source: t('page.system.unavailable.source', {
-          defaultValue: '功能可用性',
-        }),
-      });
-    }
-  }, [module, ready, t, visible]);
 
   if (ready && !visible) {
     return (
