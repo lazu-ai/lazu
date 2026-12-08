@@ -2,7 +2,7 @@
 
 # One account. Every frontier model.
 
-Open-source AI gateway for Claude Code, Codex, and video pipelines. Call Claude, GPT, Gemini, MiniMax-H3, Veo, and Seedance over native APIs — with session cache pinning, per-key budget caps, and a built-in ledger.
+Open-source AI gateway with a built-in ledger and single-GPU video inference acceleration. Call Claude, GPT, Gemini, MiniMax-H3, Veo, and Seedance over native APIs — with session cache pinning, per-key budget caps, and reproducible single-GPU video benchmarks.
 
 ## Two problems solved for multi-turn coding agents
 

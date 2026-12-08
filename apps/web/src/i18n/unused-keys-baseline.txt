@@ -179,7 +179,6 @@ sidebar.module.members.description
 sidebar.module.pricing.description
 sidebar.module.status.description
 sidebar.module.studio.description
-statusCenter.description
 uptime.status.down
 uptime.status.maintenance
 uptime.status.pending

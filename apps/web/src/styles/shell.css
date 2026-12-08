@@ -490,13 +490,6 @@ body:has(.auth-page-shell) {
   z-index: 58;
 }
 
-.app-shell-status-center {
-  bottom: calc(20px + env(safe-area-inset-bottom));
-  position: fixed;
-  right: calc(20px + env(safe-area-inset-right));
-  z-index: 58;
-}
-
 /* ── Phone top bar and sheets ───────────────────────────────────────── */
 .mobile-console-topbar {
   align-items: center;
@@ -560,12 +553,6 @@ body:has(.auth-page-shell) {
   content: '';
   inset: -9px -4px;
   position: absolute;
-}
-
-/* Service status sits in the bar rather than floating over the page. */
-.mobile-console-actions .lazu-status-center__trigger--inline {
-  height: var(--lazu-touch-target);
-  min-width: var(--lazu-touch-target);
 }
 
 .shell-sheet {

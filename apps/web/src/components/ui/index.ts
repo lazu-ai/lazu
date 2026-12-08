@@ -84,15 +84,6 @@ export {
   type StatusBarTone,
 } from './status-bars';
 export { StatusDot } from './status-dot';
-export {
-  clearStatusIssues,
-  dismissStatusIssue,
-  openStatusCenter,
-  recordStatusIssue,
-  setStatusIssueScope,
-  StatusCenter,
-  type StatusIssue,
-} from './status-center';
 export { Switch } from './switch';
 export { Tabs, TabsContent, TabsList, TabsTrigger } from './tabs';
 export { Tag } from './tag';

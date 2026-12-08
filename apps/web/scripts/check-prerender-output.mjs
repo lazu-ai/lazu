@@ -5,7 +5,11 @@ import path from 'node:path';
 import process from 'node:process';
 
 import { loadBuildExtensions } from './extensions.mjs';
-import { allPublicRoutes } from './marketing-utils.mjs';
+import {
+  allPublicRoutes,
+  htmlEscape,
+  readMarketingContent,
+} from './marketing-utils.mjs';
 
 const buildExtensions = await loadBuildExtensions(process.cwd());
 
@@ -95,6 +99,23 @@ for (const geoAsset of [
     'x-should-retry: false',
   ]);
 }
+// Canonical brand copy drift guard: marketing.en.json is the single source of
+// truth for the site's core description and hero lede. Catch stale fallbacks in
+// index.html or stale build outputs before release.
+const enMarketing = readMarketingContent('en');
+const enMetaDescription = enMarketing.landing.meta.description;
+const enHeroLede = enMarketing.landing.hero.lede;
+requireFile('llms.txt', [enMetaDescription, enHeroLede]);
+const sourceIndexHtml = readFileSync(
+  path.join(process.cwd(), 'index.html'),
+  'utf8',
+);
+if (!sourceIndexHtml.includes(htmlEscape(enMetaDescription))) {
+  fail(
+    'apps/web/index.html fallback meta description drifted from marketing.en.json',
+  );
+}
+requireFile('index.html', [JSON.stringify(enMetaDescription)]);
 requireFile('app.html', ['noindex', '<div id="root"></div>']);
 requireFile('404.html', ['noindex', 'data-prerender-route="/__not-found"']);
 requireFile('__chrome/head.html', ['rel="stylesheet"', 'type="module"']);

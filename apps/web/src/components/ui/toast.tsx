@@ -1,5 +1,4 @@
 import { toast as sonnerToast } from 'sonner';
-import { recordStatusIssue } from './status-center';
 import { toastConstants } from '../../constants/toast.constants';
 import type { ExternalToast } from 'sonner';
 
@@ -27,19 +26,11 @@ const createTaskToast = (
 
   return {
     dismiss: () => sonnerToast.dismiss(id),
-    error: (message: ToastMessage = messages.error || 'Task failed') => {
-      if (typeof message === 'string') {
-        recordStatusIssue({
-          kind: 'error',
-          message,
-          source: 'Task',
-        });
-      }
-      return sonnerToast.error(message, {
+    error: (message: ToastMessage = messages.error || 'Task failed') =>
+      sonnerToast.error(message, {
         ...withDuration(toastConstants.ERROR_TIMEOUT, options),
         id,
-      });
-    },
+      }),
     id,
     success: (message: ToastMessage = messages.success || 'Task complete') =>
       sonnerToast.success(message, {

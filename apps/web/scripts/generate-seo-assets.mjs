@@ -95,7 +95,7 @@ const llms = `# ${brandName}
 
 > ${landing.meta.description}
 
-Lazu is an open-source AI gateway with a built-in ledger for coding agents, image, and video generation: one API key for frontier Claude, GPT, Gemini, and DeepSeek models over their native APIs plus MiniMax-H3, Veo, and Seedance video models, with per-key budget caps and a usage record for every request.
+${lede}
 
 ## Native Protocols & Endpoints
 
@@ -112,6 +112,7 @@ Lazu is an open-source AI gateway with a built-in ledger for coding agents, imag
 - Every request writes a complete usage record with \`X-Lazu-Request-Id\`, upstream token counts, cache hits, latency, and settled cost
 - Automatic failover across healthy upstream routes on 5xx without silently swapping models
 - Open-source AGPL-3.0 core at [${env.repoUrl}](${env.repoUrl}) — self-hostable or pay-as-you-go managed cloud with $0 monthly platform fee
+- Standalone Apache-2.0 single-GPU video acceleration & visual benchmarks under \`gpu/\` (reproducible MiniMax-H3 single-GPU baselines)
 
 ## When to Choose Lazu
 

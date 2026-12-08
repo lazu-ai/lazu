@@ -36,7 +36,6 @@ import {
 } from '../../helpers/marketingLocale';
 import { openWhatsNewDialog } from '../announcements/whatsNewChannel';
 import { Modal } from '../ui/modal';
-import { StatusCenter } from '../ui/status-center';
 
 type SheetRowProps = {
   children: ReactNode;
@@ -171,7 +170,6 @@ const MobileConsoleChrome = () => {
         />
       </button>
       <div className='mobile-console-actions'>
-        <StatusCenter placement='inline' />
         <button
           aria-label={t('shell.search.label')}
           className='mobile-console-icon'
