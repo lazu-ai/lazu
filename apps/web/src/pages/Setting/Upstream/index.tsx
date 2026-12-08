@@ -1,13 +1,22 @@
+import {
+  Activity,
+  CheckSquare,
+  Clock,
+  Code2,
+  Cpu,
+  HelpCircle,
+  Layers,
+  Lightbulb,
+  List,
+  Shield,
+  Zap,
+} from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import ProbeStatus from './ProbeStatus';
 import { upstreamDefaults, upstreamSchema } from '../schemas';
 import { SettingsGroupPage, type SettingSection } from '../settingsRuntime';
 import type { TFunction } from 'i18next';
-
-/* ── The shapes these settings are stored in ───────────────────────── */
-/* Each of these was a textarea of raw JSON. The encode/decode pairs keep the
-   stored shape byte-identical while the reader edits named columns. */
 
 const parseObject = (raw: string): Record<string, unknown> => {
   try {
@@ -20,9 +29,6 @@ const parseObject = (raw: string): Record<string, unknown> => {
   }
 };
 
-/* Go marshals map keys in sorted order. Encoding in the same order means an
-   edit that is undone lands on the exact stored string, instead of counting as
-   an unsaved change because the keys came out in a different sequence. */
 const sortKeys = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(sortKeys);
   if (value && typeof value === 'object') {
@@ -37,7 +43,6 @@ const sortKeys = (value: unknown): unknown => {
 
 const stringify = (value: unknown) => JSON.stringify(sortKeys(value));
 
-/** map[string]string — a category or model name to one value. */
 const decodePairs = (keyName: string, valueName: string) => (raw: string) =>
   Object.entries(parseObject(raw)).map(([key, value]) => ({
     [keyName]: key,
@@ -56,7 +61,6 @@ const encodePairs =
       }, {}),
     );
 
-/** map[model]map[header][]string, flattened to one row per header. */
 const decodeClaudeHeaders = (raw: string) =>
   Object.entries(parseObject(raw)).flatMap(([model, headers]) => {
     if (!headers || typeof headers !== 'object') return [];
@@ -86,8 +90,6 @@ const encodeClaudeHeaders = (rows: Array<Record<string, string>>) =>
     }, {}),
   );
 
-/* Gemini publishes a fixed list of harm categories; "default" covers any the
-   gateway has not been told about. Thresholds are the API's own enum. */
 const GEMINI_SAFETY_CATEGORIES = [
   'default',
   'HARM_CATEGORY_HARASSMENT',
@@ -105,7 +107,6 @@ const GEMINI_THRESHOLDS = [
   'BLOCK_LOW_AND_ABOVE',
 ];
 
-/** Every category always has a row, so a missing one cannot look deliberate. */
 const decodeGeminiSafety = (raw: string) => {
   const stored = parseObject(raw);
   const known = GEMINI_SAFETY_CATEGORIES.map((category) => ({
@@ -133,37 +134,48 @@ const encodeGeminiSafety = (rows: Array<Record<string, string>>) =>
 
 const createSections = (
   t: TFunction,
-  probeStatus: SettingSection['status'],
+  probeFooter: SettingSection['footer'],
 ): SettingSection[] => [
   {
     id: 'decisions',
     title: t('page.console.settingV2.upstream.decisions.title', {
-      defaultValue: 'Decision models',
-    }),
-    description: t('page.console.settingV2.upstream.decisions.description', {
-      defaultValue:
-        'Enable the decision API and optional question generation separately.',
+      defaultValue: '判别模型',
     }),
     fields: [
       {
         key: 'DecisionsEnabled',
         kind: 'boolean',
+        icon: <CheckSquare size={15} />,
         label: t('page.console.settingV2.upstream.decisions.enabled', {
-          defaultValue: 'Enable /v1/decisions',
+          defaultValue: '启用 /v1/decisions',
         }),
+        description: t(
+          'page.console.settingV2.upstream.decisions.enabledHelp',
+          { defaultValue: '开放校准判别接口' },
+        ),
       },
       {
         key: 'DecisionQuestionGenerationEnabled',
         kind: 'boolean',
+        icon: <HelpCircle size={15} />,
         label: t('page.console.settingV2.upstream.decisions.generation', {
-          defaultValue: 'Allow automatic question generation',
+          defaultValue: '自动生成问题',
         }),
+        description: t(
+          'page.console.settingV2.upstream.decisions.generationHelp',
+          { defaultValue: '无量表时自动拆解' },
+        ),
       },
       {
         key: 'DecisionQuestionGenerationDefaultModel',
         kind: 'text',
+        icon: <Cpu size={15} />,
+        mono: true,
         label: t('page.console.settingV2.upstream.decisions.model', {
-          defaultValue: 'Default question generation model',
+          defaultValue: '默认生成模型',
+        }),
+        description: t('page.console.settingV2.upstream.decisions.modelHelp', {
+          defaultValue: '自动生成问题所用模型',
         }),
       },
     ],
@@ -173,12 +185,11 @@ const createSections = (
     title: t('page.console.settingV2.upstream.retry.title', {
       defaultValue: '重试与探活',
     }),
-    description: t('page.console.settingV2.upstream.retry.description'),
-    status: probeStatus,
     fields: [
       {
         key: 'monitor_setting.auto_test_channel',
         kind: 'group',
+        icon: <Activity size={15} />,
         label: t('page.console.settingV2.upstream.field.autoTest'),
         description: t('page.console.settingV2.upstream.field.autoTestHelp'),
         parts: [
@@ -198,6 +209,7 @@ const createSections = (
       {
         key: 'general_setting.ping_interval',
         kind: 'group',
+        icon: <Clock size={15} />,
         label: t('page.console.settingV2.upstream.field.pingInterval'),
         description: t(
           'page.console.settingV2.upstream.field.pingIntervalHelp',
@@ -213,30 +225,26 @@ const createSections = (
           },
         ],
       },
-      /* On by default. Kept here so an operator can turn it off without a
-         deploy if pinning sessions to one channel ever misbehaves. */
       {
         key: 'SessionChannelAffinityEnabled',
         kind: 'boolean',
+        icon: <Layers size={15} />,
         label: t('page.console.settingV2.upstream.field.sessionAffinity'),
         description: t(
           'page.console.settingV2.upstream.field.sessionAffinityHelp',
         ),
       },
     ],
+    footer: probeFooter,
   },
-  /* Rate limiting used to be defined twice — once here under a group called
-     "mapping" that held nothing but this one JSON field, and once on the ops
-     tab under a different label. Two forms held their own copy, so saving one
-     left the other showing a stale value. This is now the only definition. */
   {
     id: 'rate-limit',
     title: t('page.console.settingV2.upstream.rateLimit.title'),
-    description: t('page.console.settingV2.upstream.rateLimit.description'),
     fields: [
       {
         key: 'ModelRequestRateLimitEnabled',
         kind: 'boolean',
+        icon: <Zap size={15} />,
         danger: true,
         label: t('page.console.settingV2.ops.field.modelRateLimit'),
         description: t('page.console.settingV2.ops.field.modelRateLimitHelp'),
@@ -251,6 +259,9 @@ const createSections = (
           {
             key: 'ModelRequestRateLimitDurationMinutes',
             kind: 'number',
+            lead: t('page.console.settingV2.upstream.lead.window', {
+              defaultValue: '窗口',
+            }),
             unit: t('page.console.settingV2.upstream.unit.minutes', {
               defaultValue: '分钟',
             }),
@@ -259,7 +270,7 @@ const createSections = (
             key: 'ModelRequestRateLimitCount',
             kind: 'number',
             lead: t('page.console.settingV2.upstream.lead.atMost', {
-              defaultValue: '内最多',
+              defaultValue: '总请求',
             }),
             unit: t('page.console.settingV2.upstream.unit.times', {
               defaultValue: '次',
@@ -269,7 +280,7 @@ const createSections = (
             key: 'ModelRequestRateLimitSuccessCount',
             kind: 'number',
             lead: t('page.console.settingV2.upstream.lead.ofWhichSuccess', {
-              defaultValue: '其中成功',
+              defaultValue: '成功上限',
             }),
             unit: t('page.console.settingV2.upstream.unit.times', {
               defaultValue: '次',
@@ -280,15 +291,17 @@ const createSections = (
     ],
   },
   {
-    id: 'gemini',
-    title: 'Gemini',
-    description: t('page.console.settingV2.upstream.gemini.description'),
+    id: 'providers',
+    title: t('page.console.settingV2.upstream.providers.title', {
+      defaultValue: '厂商转发兼容',
+    }),
     fields: [
       {
         key: 'gemini.safety_settings',
         kind: 'rows',
+        icon: <Shield size={15} />,
         label: t('page.console.settingV2.upstream.field.geminiSafetyLabel', {
-          defaultValue: '内容安全拦截',
+          defaultValue: 'Gemini · 内容安全',
         }),
         description: t('page.console.settingV2.upstream.field.geminiSafety'),
         columns: [
@@ -321,8 +334,9 @@ const createSections = (
       {
         key: 'gemini.version_settings',
         kind: 'rows',
+        icon: <Code2 size={15} />,
         label: t('page.console.settingV2.upstream.field.geminiVersionLabel', {
-          defaultValue: 'API 版本',
+          defaultValue: 'Gemini · API 版本',
         }),
         description: t('page.console.settingV2.upstream.field.geminiVersion'),
         addLabel: t('page.console.settingV2.upstream.rows.addModel', {
@@ -354,17 +368,11 @@ const createSections = (
         requiredColumns: ['version'],
         fixedRows: ['default'],
       },
-    ],
-  },
-  {
-    id: 'claude',
-    title: 'Claude',
-    description: t('page.console.settingV2.upstream.claude.description'),
-    fields: [
       {
         key: 'claude.thinking_adapter',
         kind: 'group',
-        label: 'Thinking Adapter',
+        icon: <Lightbulb size={15} />,
+        label: 'Claude · Thinking Adapter',
         description: t('page.console.settingV2.upstream.field.claudeThinking'),
         parts: [
           { key: 'claude.thinking_adapter_enabled', kind: 'boolean' },
@@ -381,8 +389,9 @@ const createSections = (
       {
         key: 'claude.model_headers_settings',
         kind: 'rows',
+        icon: <List size={15} />,
         label: t('page.console.settingV2.upstream.field.claudeHeadersLabel', {
-          defaultValue: '额外请求头',
+          defaultValue: 'Claude · 额外请求头',
         }),
         description: t('page.console.settingV2.upstream.field.claudeHeaders'),
         addLabel: t('page.console.settingV2.upstream.rows.addHeader', {

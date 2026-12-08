@@ -1,5 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Bell,
+  Calendar,
+  ChevronRight,
+  Clock,
+  Link2,
+  Lock,
+  Mail,
+  Sparkles,
+  Trash2,
+  User,
+} from 'lucide-react';
 import React, {
   createContext,
   useContext,
@@ -159,7 +171,7 @@ const settingsFromUser = (
       gotifyPriority:
         settings.gotify_priority !== undefined ? settings.gotify_priority : 5,
     };
-  } catch (error) {
+  } catch {
     return defaultNotificationSettings;
   }
 };
@@ -236,33 +248,37 @@ const listTimeZones = (fallback: string): string[] => {
 
 type DigestKind = 'weekly' | 'monthly';
 
-/* Row primitives for the settings surface.
- *
- * A row is label | value+actions | explanation. The actions sit in the same
- * cluster as the value rather than being pushed to the far margin, and the
- * explanation uses the muted token on a solid card so it actually reads.
- * Editing opens inside the row it belongs to, so the panel is never orphaned
- * from the thing it edits. Locked spec: brand/console.md.
- */
-const SetCard = SettingsCard;
-
 const PersonalEditorContext = createContext({ close: () => {}, busy: false });
 
 const SetRow = ({
+  actionLabel,
   actions,
+  danger,
+  disabled,
   editor,
   hint,
+  icon,
   id,
+  inlineHint,
   label,
+  monoValue,
+  onClick,
   open,
   title,
   value,
 }: {
+  actionLabel?: string;
   actions?: React.ReactNode;
+  danger?: boolean;
+  disabled?: boolean;
   editor?: React.ReactNode;
   hint?: React.ReactNode;
+  icon?: React.ReactNode;
   id?: string;
+  inlineHint?: boolean;
   label: React.ReactNode;
+  monoValue?: boolean;
+  onClick?: () => void;
   open?: boolean;
   /** The dialog's title when it names the action, not only the row. */
   title?: React.ReactNode;
@@ -271,10 +287,17 @@ const SetRow = ({
   const { close, busy } = useContext(PersonalEditorContext);
   return (
     <SettingsRow
+      actionLabel={actionLabel}
       actions={actions}
+      danger={danger}
+      disabled={disabled}
       hint={hint}
+      icon={icon}
       id={id}
+      inlineHint={inlineHint}
       label={label}
+      monoValue={monoValue}
+      onClick={onClick}
       open={open}
       value={value}
     >
@@ -294,29 +317,20 @@ const SetRow = ({
   );
 };
 
-const SetEditor = ({
-  children,
-  tone,
-}: {
-  children: React.ReactNode;
-  tone?: 'danger' | 'warn';
-}) => (
-  <div className={tone ? `set-ed set-ed--${tone}` : 'set-ed'}>{children}</div>
+const SetEditor = ({ children }: { children: React.ReactNode }) => (
+  <div className='set-ed'>{children}</div>
 );
 
-/** One action button in a row's value cluster. */
 const RowAction = ({
   children,
   disabled,
   loading,
   onClick,
-  tone,
 }: {
   children: React.ReactNode;
   disabled?: boolean;
   loading?: boolean;
   onClick: () => void;
-  tone?: 'danger';
 }) => (
   <Button
     disabled={disabled}
@@ -324,18 +338,20 @@ const RowAction = ({
     onClick={onClick}
     size='sm'
     type='button'
-    variant={tone === 'danger' ? 'danger' : 'secondary'}
+    variant='secondary'
   >
     {children}
   </Button>
 );
 
 type ExpandedRow =
-  | 'timezone'
   | 'delete'
   | 'email'
+  | 'identities'
   | 'notification'
   | 'password'
+  | 'plan'
+  | 'timezone'
   | 'username'
   | null;
 
@@ -774,22 +790,24 @@ const PersonalSetting = () => {
   const alertThreshold = Number(
     savedNotifications.warningThreshold ?? DEFAULT_QUOTA_WARNING_THRESHOLD_USD,
   ).toFixed(2);
-  /* With mail as the channel, the email itself has a switch; the threshold
-     and the other channels stay as they are. */
-  const notificationSummary = t(`${ns}.session.alertSummary`, {
-    defaultValue: '余额低于 ${{threshold}} 时通过{{channel}}提醒',
-    channel:
-      savedNotifications.warningType === 'email'
-        ? t(`${ns}.notification.email`)
-        : savedNotifications.warningType === 'webhook'
-          ? t(`${ns}.notification.webhook`)
-          : savedNotifications.warningType === 'bark'
-            ? 'Bark'
-            : savedNotifications.warningType === 'telegram'
-              ? 'Telegram'
-              : 'Gotify',
-    threshold: alertThreshold,
-  });
+
+  const alertChannelLabel =
+    savedNotifications.warningType === 'email'
+      ? t(`${ns}.notification.email`)
+      : savedNotifications.warningType === 'webhook'
+        ? t(`${ns}.notification.webhook`)
+        : savedNotifications.warningType === 'bark'
+          ? 'Bark'
+          : savedNotifications.warningType === 'telegram'
+            ? 'Telegram'
+            : 'Gotify';
+
+  const alertCompactValue =
+    savedNotifications.warningType === 'email'
+      ? mailSwitch && !mailPrefs.lowBalance
+        ? t(`${ns}.mail.alertOff`)
+        : `< $${alertThreshold}`
+      : `< $${alertThreshold} · ${alertChannelLabel}`;
 
   const hint = (key: string, fallback: string) =>
     t(`${ns}.hint.${key}`, { defaultValue: fallback });
@@ -800,18 +818,41 @@ const PersonalSetting = () => {
     emailUnbound &&
     !savedNotifications.notificationEmail;
 
+  const linkedIdentities = identitiesQuery.data?.identities ?? [];
+  const linkedSummary = linkedIdentities.map((item) => item.label).join(' / ');
+  const heroSubtitle = [
+    user.email || t(`${ns}.fallback.noEmail`),
+    linkedSummary || null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const planHeadline = pricePlan?.live
+    ? [
+        ...pricePlan.rules.slice(0, 2).map((rule) => {
+          const target =
+            rule.kind === 'vendor' ? rule.vendor_name : rule.model_name;
+          const discount = t(`${ns}.plan.zhe`, {
+            off: rule.pct,
+            zhe: zheOf(rule.pct),
+          });
+          return `${target} ${discount}`;
+        }),
+        ...(pricePlan.rules.length === 0 && pricePlan.default_pct
+          ? [
+              `${t(`${ns}.plan.others`)} ${t(`${ns}.plan.zhe`, {
+                off: pricePlan.default_pct,
+                zhe: zheOf(pricePlan.default_pct),
+              })}`,
+            ]
+          : []),
+      ].join(' · ')
+    : '';
+
   return (
     <ConsolePage
       appearance='review'
-      title={
-        <>
-          <span aria-hidden='true' className='pm-avatar'>
-            {(user.username || '?').slice(0, 1).toUpperCase()}
-          </span>
-          {t(`${ns}.title`)}
-        </>
-      }
-      description={user.username || undefined}
+      title={t(`${ns}.title`)}
       className='personal-page personal-page--minimal'
     >
       <PersonalEditorContext.Provider
@@ -849,754 +890,874 @@ const PersonalSetting = () => {
             />
           ) : null}
 
-          <SetCard title={t(`${ns}.account.title`)}>
-            <SetRow
-              label={t(`${ns}.account.username`)}
-              title={t(`${ns}.username.title`)}
-              value={user.username || '--'}
-              hint={hint(
-                'username',
-                '登录用，也是团队里显示的名字。30 天内只能改一次。',
-              )}
-              open={expanded === 'username'}
-              actions={
-                <RowAction onClick={openUsernameEditor}>
-                  {t(`${ns}.username.change`)}
-                </RowAction>
+          <section className='set-card pm-hero'>
+            <div className='pm-hero__who'>
+              <span aria-hidden='true' className='pm-hero__av'>
+                {(user.username || '?').slice(0, 1).toUpperCase()}
+              </span>
+              <div className='pm-hero__text'>
+                <span className='pm-hero__name'>{user.username || '--'}</span>
+                <span className='pm-hero__sub'>{heroSubtitle}</span>
+              </div>
+            </div>
+            {pricePlan?.live ? (
+              <button
+                className='pm-plan-pill'
+                data-owns-chrome=''
+                onClick={() => toggleExpanded('plan')}
+                type='button'
+              >
+                <span>
+                  {t(`${ns}.plan.title`, { defaultValue: '专属折扣' })} ·{' '}
+                  {pricePlan.ends_at
+                    ? new Date(pricePlan.ends_at).toLocaleDateString()
+                    : t(`${ns}.plan.forever`)}
+                </span>
+                {planHeadline ? <strong>{planHeadline}</strong> : null}
+                <ChevronRight
+                  aria-hidden='true'
+                  className='set-row__chev'
+                  size={13}
+                />
+              </button>
+            ) : null}
+          </section>
+
+          <div className='pm-cols2'>
+            <SettingsCard
+              footer={
+                <span>
+                  {t(`${ns}.account.chromeHint`, {
+                    defaultValue: '语言与主题在左上角菜单切换',
+                  })}
+                </span>
               }
-              editor={
-                <SetEditor>
-                  <form
-                    className='grid gap-3'
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      if (!usernameSavable) return;
-                      changeUsernameMutation.mutate(trimmedDraft);
-                    }}
-                  >
-                    <div>
-                      <label className='set-ed__lb' htmlFor='account-username'>
-                        {t(`${ns}.username.field`)}
-                      </label>
-                      <Input
-                        autoCapitalize='none'
-                        autoComplete='off'
-                        autoCorrect='off'
-                        className='set-ed__field'
-                        id='account-username'
-                        maxLength={20}
-                        onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                          setUsernameDraft(event.target.value)
-                        }
-                        placeholder={t(`${ns}.username.placeholder`)}
-                        spellCheck={false}
-                        value={usernameDraft}
-                      />
-                      <div
-                        aria-live='polite'
-                        className={`set-ed__state set-ed__state--${usernameState.tone}`}
-                      >
-                        {usernameState.text}
-                      </div>
-                    </div>
-                    <p className='set-ed__d'>
-                      {t(`${ns}.username.hint`, {
-                        days:
-                          usernameCheckQuery.data?.cooldown_days ??
-                          DEFAULT_USERNAME_COOLDOWN_DAYS,
-                      })}
-                    </p>
-                    <div className='set-ed__actions'>
-                      <Button
-                        variant='secondary'
-                        onClick={() => setExpanded(null)}
-                        size='sm'
-                        type='button'
-                      >
-                        {t(`${ns}.action.cancel`)}
-                      </Button>
-                      <Button
-                        disabled={!usernameSavable}
-                        loading={changeUsernameMutation.isPending}
-                        size='sm'
-                        type='submit'
-                        variant='primary'
-                      >
-                        {t(`${ns}.username.submit`)}
-                      </Button>
-                    </div>
-                  </form>
-                </SetEditor>
-              }
-            />
-            <SetRow
-              id='personal-email-row'
-              label={t(`${ns}.account.email`)}
-              title={
-                user.email
-                  ? t(`${ns}.email.changeTitle`)
-                  : t(`${ns}.emailNotice.action`)
-              }
-              value={
-                user.email || (
-                  <span className='pm-muted'>
-                    {t(`${ns}.fallback.noEmail`)}
-                  </span>
-                )
-              }
-              hint={
-                user.email
-                  ? hint('email', '余额提醒、安全通知和找回账户都发到这里。')
-                  : emailCodeAuthAvailable
-                    ? hint('emailUnbound', '绑定后可以用邮箱验证码登录。')
-                    : hint(
-                        'emailUnboundNoCode',
-                        '绑定后用于余额提醒和找回账户。',
-                      )
-              }
-              open={expanded === 'email'}
-              actions={
-                <RowAction onClick={() => toggleExpanded('email')}>
-                  {user.email ? t(`${ns}.email.change`) : t(`${ns}.email.bind`)}
-                </RowAction>
-              }
-              editor={
-                <SetEditor>
-                  <form
-                    className='grid gap-3'
-                    onSubmit={emailForm.handleSubmit((values) =>
-                      bindEmailMutation.mutate(values),
-                    )}
-                  >
-                    <div className='set-ed__row'>
+              stretch
+              title={t(`${ns}.account.title`)}
+            >
+              <SetRow
+                actionLabel={t(`${ns}.username.change`)}
+                hint={hint('username', '30 天限改一次')}
+                icon={<User size={15} />}
+                label={t(`${ns}.account.username`)}
+                monoValue
+                onClick={openUsernameEditor}
+                open={expanded === 'username'}
+                title={t(`${ns}.username.title`)}
+                value={user.username || '--'}
+                editor={
+                  <SetEditor>
+                    <form
+                      className='grid gap-3'
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        if (!usernameSavable) return;
+                        changeUsernameMutation.mutate(trimmedDraft);
+                      }}
+                    >
                       <div>
-                        <label className='set-ed__lb' htmlFor='bind-email'>
-                          {t(`${ns}.email.address`)}
+                        <label
+                          className='set-ed__lb'
+                          htmlFor='account-username'
+                        >
+                          {t(`${ns}.username.field`)}
                         </label>
                         <Input
-                          className='set-ed__field'
-                          id='bind-email'
-                          {...emailForm.register('email')}
+                          autoCapitalize='none'
+                          autoComplete='off'
+                          autoCorrect='off'
+                          className='set-ed__field pm-mono'
+                          id='account-username'
+                          maxLength={20}
+                          onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                            setUsernameDraft(event.target.value)
+                          }
+                          placeholder={t(`${ns}.username.placeholder`)}
+                          spellCheck={false}
+                          value={usernameDraft}
                         />
+                        <div
+                          aria-live='polite'
+                          className={`set-ed__state set-ed__state--${usernameState.tone}`}
+                        >
+                          {usernameState.text}
+                        </div>
                       </div>
-                      <Button
-                        variant='secondary'
-                        loading={sendCodeMutation.isPending}
-                        onClick={() =>
-                          sendCodeMutation.mutate(emailForm.getValues('email'))
-                        }
-                        size='sm'
-                        style={{ alignSelf: 'flex-end' }}
-                        type='button'
-                      >
-                        {t(`${ns}.email.sendCode`)}
-                      </Button>
-                    </div>
-                    <div>
-                      <label className='set-ed__lb' htmlFor='bind-email-code'>
-                        {t(`${ns}.email.code`)}
-                      </label>
-                      <Input
-                        className='set-ed__field'
-                        id='bind-email-code'
-                        inputMode='numeric'
-                        {...emailForm.register('code')}
-                      />
+                      <p className='set-ed__d'>
+                        {t(`${ns}.username.hint`, {
+                          days:
+                            usernameCheckQuery.data?.cooldown_days ??
+                            DEFAULT_USERNAME_COOLDOWN_DAYS,
+                        })}
+                      </p>
+                      <div className='pm-modal-footer'>
+                        <Button
+                          variant='secondary'
+                          onClick={() => setExpanded(null)}
+                          size='sm'
+                          type='button'
+                        >
+                          {t(`${ns}.action.cancel`)}
+                        </Button>
+                        <Button
+                          disabled={!usernameSavable}
+                          loading={changeUsernameMutation.isPending}
+                          size='sm'
+                          type='submit'
+                          variant='primary'
+                        >
+                          {t(`${ns}.username.submit`)}
+                        </Button>
+                      </div>
+                    </form>
+                  </SetEditor>
+                }
+              />
+              <SetRow
+                actionLabel={
+                  user.email ? t(`${ns}.email.change`) : t(`${ns}.email.bind`)
+                }
+                hint={
+                  user.email
+                    ? hint('email', '登录与安全通知')
+                    : emailCodeAuthAvailable
+                      ? hint('emailUnbound', '绑定后支持验证码登录')
+                      : hint('emailUnboundNoCode', '余额提醒与找回账户')
+                }
+                icon={<Mail size={15} />}
+                id='personal-email-row'
+                label={t(`${ns}.account.email`)}
+                monoValue={Boolean(user.email)}
+                onClick={() => toggleExpanded('email')}
+                open={expanded === 'email'}
+                title={
+                  user.email
+                    ? t(`${ns}.email.changeTitle`)
+                    : t(`${ns}.emailNotice.action`)
+                }
+                value={
+                  user.email || (
+                    <span className='pm-muted'>
+                      {t(`${ns}.fallback.noEmail`)}
+                    </span>
+                  )
+                }
+                editor={
+                  <SetEditor>
+                    <form
+                      className='grid gap-3'
+                      onSubmit={emailForm.handleSubmit((values) =>
+                        bindEmailMutation.mutate(values),
+                      )}
+                    >
+                      <div className='set-ed__row'>
+                        <div className='set-ed__grow'>
+                          <label className='set-ed__lb' htmlFor='bind-email'>
+                            {t(`${ns}.email.address`)}
+                          </label>
+                          <Input
+                            className='set-ed__field pm-mono'
+                            id='bind-email'
+                            {...emailForm.register('email')}
+                          />
+                        </div>
+                        <Button
+                          variant='secondary'
+                          loading={sendCodeMutation.isPending}
+                          onClick={() =>
+                            sendCodeMutation.mutate(
+                              emailForm.getValues('email'),
+                            )
+                          }
+                          size='sm'
+                          type='button'
+                        >
+                          {t(`${ns}.email.sendCode`)}
+                        </Button>
+                      </div>
+                      <div className={user.email ? 'set-ed__grid2' : undefined}>
+                        <div>
+                          <label
+                            className='set-ed__lb'
+                            htmlFor='bind-email-code'
+                          >
+                            {t(`${ns}.email.code`)}
+                          </label>
+                          <Input
+                            autoComplete='one-time-code'
+                            className='set-ed__field pm-mono'
+                            id='bind-email-code'
+                            inputMode='numeric'
+                            {...emailForm.register('code')}
+                          />
+                        </div>
+                        {user.email ? (
+                          <div>
+                            <label
+                              className='set-ed__lb'
+                              htmlFor='bind-current-email-code'
+                            >
+                              {t(`${ns}.email.currentCode`)}
+                            </label>
+                            <Input
+                              autoComplete='one-time-code'
+                              className='set-ed__field pm-mono'
+                              id='bind-current-email-code'
+                              inputMode='numeric'
+                              {...emailForm.register('currentCode')}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
                       <div className='set-ed__state set-ed__state--idle'>
                         {emailForm.formState.errors.email
                           ? t(`${ns}.validation.email`)
                           : emailForm.formState.errors.code
                             ? t(`${ns}.validation.code`)
-                            : hint('emailCode', '验证码 10 分钟内有效。')}
+                            : user.email
+                              ? t(`${ns}.email.changeHint`)
+                              : hint('emailCode', '验证码 10 分钟内有效。')}
                       </div>
-                    </div>
-                    {user.email ? (
-                      <div>
-                        <label
-                          className='set-ed__lb'
-                          htmlFor='bind-current-email-code'
+                      <div className='pm-modal-footer'>
+                        <Button
+                          variant='secondary'
+                          onClick={() => setExpanded(null)}
+                          size='sm'
+                          type='button'
                         >
-                          {t(`${ns}.email.currentCode`)}
-                        </label>
-                        <Input
-                          className='set-ed__field'
-                          id='bind-current-email-code'
-                          inputMode='numeric'
-                          autoComplete='one-time-code'
-                          {...emailForm.register('currentCode')}
-                        />
-                        <p>{t(`${ns}.email.changeHint`)}</p>
-                      </div>
-                    ) : null}
-                    <div className='set-ed__actions'>
-                      <Button
-                        variant='secondary'
-                        onClick={() => setExpanded(null)}
-                        size='sm'
-                        type='button'
-                      >
-                        {t(`${ns}.action.cancel`)}
-                      </Button>
-                      <Button
-                        loading={bindEmailMutation.isPending}
-                        size='sm'
-                        type='submit'
-                        variant='primary'
-                      >
-                        {t(`${ns}.email.bind`)}
-                      </Button>
-                    </div>
-                  </form>
-                </SetEditor>
-              }
-            />
-            <SetRow
-              label={t(`${ns}.identity.password`)}
-              value={
-                identitiesQuery.isPending ? (
-                  <PendingValue
-                    chars={3}
-                    className={!revealPending ? 'invisible' : undefined}
-                  />
-                ) : identitiesQuery.isError ? (
-                  t(`${ns}.error.loadUser`)
-                ) : identitiesQuery.data.has_password ? (
-                  t(`${ns}.identity.passwordSet`)
-                ) : (
-                  <span className='pm-muted'>
-                    {t(`${ns}.identity.passwordUnset`)}
-                  </span>
-                )
-              }
-              hint={hint(
-                'password',
-                '可选，CLI 和脚本登录要用。改密码会让其他设备下线。',
-              )}
-              title={
-                identitiesQuery.data?.has_password === false
-                  ? t(`${ns}.identity.setPassword`)
-                  : t(`${ns}.identity.changePassword`)
-              }
-              open={expanded === 'password'}
-              actions={
-                identitiesQuery.isError ? (
-                  <RowAction onClick={() => void identitiesQuery.refetch()}>
-                    {t('legacy.i18n.retry.e2d53a6d3a')}
-                  </RowAction>
-                ) : (
-                  <RowAction
-                    disabled={identitiesQuery.data === undefined}
-                    onClick={() => toggleExpanded('password')}
-                  >
-                    {identitiesQuery.data?.has_password === false
-                      ? t(`${ns}.identity.setPassword`)
-                      : t(`${ns}.identity.changePassword`)}
-                  </RowAction>
-                )
-              }
-              editor={
-                <SetEditor>
-                  <form
-                    className='grid gap-3'
-                    onSubmit={passwordForm.handleSubmit((values) =>
-                      changePasswordMutation.mutate(values),
-                    )}
-                  >
-                    <input
-                      autoComplete='username'
-                      name='username'
-                      readOnly
-                      type='hidden'
-                      value={user.username ?? ''}
-                    />
-                    {identitiesQuery.data?.has_password === false ? null : (
-                      <div>
-                        <label className='set-ed__lb' htmlFor='old-password'>
-                          {t(`${ns}.password.old`)}
-                        </label>
-                        <Input
-                          autoComplete='current-password'
-                          className='set-ed__field'
-                          id='old-password'
-                          type='password'
-                          {...passwordForm.register('originalPassword')}
-                        />
-                      </div>
-                    )}
-                    <div className='set-ed__row'>
-                      <div>
-                        <label className='set-ed__lb' htmlFor='new-password'>
-                          {t(`${ns}.password.new`)}
-                        </label>
-                        <Input
-                          autoComplete='new-password'
-                          className='set-ed__field'
-                          id='new-password'
-                          type='password'
-                          {...passwordForm.register('newPassword')}
-                        />
-                      </div>
-                      <div>
-                        <label
-                          className='set-ed__lb'
-                          htmlFor='confirm-password'
+                          {t(`${ns}.action.cancel`)}
+                        </Button>
+                        <Button
+                          loading={bindEmailMutation.isPending}
+                          size='sm'
+                          type='submit'
+                          variant='primary'
                         >
-                          {t(`${ns}.password.confirm`)}
-                        </label>
-                        <Input
-                          autoComplete='new-password'
-                          className='set-ed__field'
-                          id='confirm-password'
-                          type='password'
-                          {...passwordForm.register('confirmPassword')}
-                        />
+                          {t(`${ns}.email.bind`)}
+                        </Button>
                       </div>
-                    </div>
-                    <div
-                      aria-live='polite'
-                      className={`set-ed__state set-ed__state--${
-                        passwordForm.formState.errors.newPassword ||
-                        passwordForm.formState.errors.confirmPassword
-                          ? 'bad'
-                          : 'idle'
-                      }`}
-                    >
-                      {passwordForm.formState.errors.newPassword?.message
-                        ? t(passwordForm.formState.errors.newPassword.message)
-                        : passwordForm.formState.errors.confirmPassword?.message
-                          ? t(
-                              passwordForm.formState.errors.confirmPassword
-                                .message,
-                            )
-                          : hint(
-                              'passwordScope',
-                              '修改后其他所有设备会被登出，这台设备保持登录。',
-                            )}
-                    </div>
-                    <div className='set-ed__actions'>
-                      <Button
-                        variant='secondary'
-                        onClick={() => setExpanded(null)}
-                        size='sm'
-                        type='button'
-                      >
-                        {t(`${ns}.action.cancel`)}
-                      </Button>
-                      <Button
-                        loading={changePasswordMutation.isPending}
-                        size='sm'
-                        type='submit'
-                        variant='primary'
-                      >
-                        {t(`${ns}.password.submit`)}
-                      </Button>
-                    </div>
-                  </form>
-                </SetEditor>
-              }
-            />
-            {(identitiesQuery.data?.identities ?? []).map((identity) => (
-              <SetRow
-                key={identity.provider}
-                label={identity.label}
-                value={identity.email || t(`${ns}.identity.noEmail`)}
-                hint={hint(
-                  'linkedProvider',
-                  '与邮箱验证码指向同一账户，不会新建账号。',
-                )}
-                actions={
-                  <span className='set-row__ro'>
-                    {catalogCopy('identity_unlink_unavailable')}
-                  </span>
+                    </form>
+                  </SetEditor>
                 }
               />
-            ))}
-            {pricePlan?.live ? (
-              <>
-                <SetRow
-                  label={t(`${ns}.plan.until`)}
-                  value={
-                    pricePlan.ends_at
-                      ? new Date(pricePlan.ends_at).toLocaleDateString()
-                      : t(`${ns}.plan.forever`)
-                  }
-                />
-                <SetRow
-                  label={t(`${ns}.plan.lanes`)}
-                  value={t(`${ns}.plan.lane.${pricePlan.lanes}`)}
-                />
-                <SetRow
-                  label={t(`${ns}.plan.rules`)}
-                  value={
-                    <span className='pm-plan-rules'>
-                      {pricePlan.rules.map((rule) => (
-                        <span
-                          className='pm-plan-rule'
-                          key={`${rule.kind}:${rule.vendor_name ?? rule.model_name}`}
-                        >
-                          {rule.kind === 'vendor'
-                            ? rule.vendor_name
-                            : rule.model_name}
-                          <b>
-                            {t(`${ns}.plan.zhe`, {
-                              off: rule.pct,
-                              zhe: zheOf(rule.pct),
-                            })}
-                          </b>
-                        </span>
-                      ))}
-                      {pricePlan.default_pct ? (
-                        <span className='pm-plan-rule'>
-                          {t(`${ns}.plan.others`)}
-                          <b>
-                            {t(`${ns}.plan.zhe`, {
-                              off: pricePlan.default_pct,
-                              zhe: zheOf(pricePlan.default_pct),
-                            })}
-                          </b>
-                        </span>
-                      ) : null}
-                    </span>
-                  }
-                  actions={
-                    <Link to='/console/models'>{t(`${ns}.plan.models`)}</Link>
-                  }
-                />
-              </>
-            ) : null}
-          </SetCard>
-
-          <SetCard title={t(`${ns}.mail.title`)}>
-            <SetRow
-              label={t(`${ns}.session.quotaAlert`)}
-              value={
-                !notificationReady ? (
-                  userQuery.isError ? (
-                    t(`${ns}.error.loadUser`)
-                  ) : (
+              <SetRow
+                actionLabel={
+                  identitiesQuery.isError
+                    ? undefined
+                    : identitiesQuery.data?.has_password === false
+                      ? t(`${ns}.identity.setPassword`)
+                      : t(`${ns}.identity.changePassword`)
+                }
+                actions={
+                  identitiesQuery.isError ? (
+                    <RowAction onClick={() => void identitiesQuery.refetch()}>
+                      {t('legacy.i18n.retry.e2d53a6d3a')}
+                    </RowAction>
+                  ) : undefined
+                }
+                disabled={identitiesQuery.data === undefined}
+                hint={hint('password', 'CLI 与脚本登录')}
+                icon={<Lock size={15} />}
+                label={t(`${ns}.identity.password`)}
+                onClick={
+                  identitiesQuery.isError
+                    ? undefined
+                    : () => toggleExpanded('password')
+                }
+                open={expanded === 'password'}
+                title={
+                  identitiesQuery.data?.has_password === false
+                    ? t(`${ns}.identity.setPassword`)
+                    : t(`${ns}.identity.changePassword`)
+                }
+                value={
+                  identitiesQuery.isPending ? (
                     <PendingValue
-                      chars={24}
+                      chars={3}
                       className={!revealPending ? 'invisible' : undefined}
                     />
-                  )
-                ) : alertNeedsEmail ? (
-                  <span className='pm-muted'>
-                    {t(`${ns}.mail.alertNeedsEmail`)}
-                  </span>
-                ) : mailSwitch ? (
-                  <span className='pm-alert'>
-                    {mailToggle(
-                      t(`${ns}.mail.lowBalance`),
-                      mailPrefs.lowBalance,
-                      'low_balance',
-                    )}
-                    <span className={mailPrefs.lowBalance ? '' : 'pm-muted'}>
-                      {mailPrefs.lowBalance
-                        ? t(`${ns}.mail.alertShort`, {
-                            threshold: alertThreshold,
-                          })
-                        : t(`${ns}.mail.alertOff`)}
+                  ) : identitiesQuery.isError ? (
+                    t(`${ns}.error.loadUser`)
+                  ) : identitiesQuery.data.has_password ? (
+                    t(`${ns}.identity.passwordSet`)
+                  ) : (
+                    <span className='pm-muted'>
+                      {t(`${ns}.identity.passwordUnset`)}
                     </span>
-                  </span>
-                ) : (
-                  notificationSummary
-                )
-              }
-              hint={hint(
-                'quotaAlert',
-                '低于阈值时发一次，充值后重置。设为 0 表示关闭。',
-              )}
-              open={expanded === 'notification'}
-              actions={
-                userQuery.isError ? (
-                  <RowAction onClick={() => void userQuery.refetch()}>
-                    {t('legacy.i18n.retry.e2d53a6d3a')}
-                  </RowAction>
-                ) : (
-                  <>
-                    <RowAction
-                      disabled={!notificationReady}
-                      onClick={() => toggleExpanded('notification')}
+                  )
+                }
+                editor={
+                  <SetEditor>
+                    <form
+                      className='grid gap-3'
+                      onSubmit={passwordForm.handleSubmit((values) =>
+                        changePasswordMutation.mutate(values),
+                      )}
                     >
-                      {t(`${ns}.action.edit`)}
-                    </RowAction>
-                  </>
-                )
-              }
-              editor={
-                <SetEditor>
-                  <form
-                    className='grid gap-4'
-                    onSubmit={notificationForm.handleSubmit((values) =>
-                      saveNotificationMutation.mutate(values),
-                    )}
-                  >
-                    <div className='grid gap-4 sm:grid-cols-2'>
-                      <Field>
-                        <Label>{t(`${ns}.notification.type`)}</Label>
-                        <Select
-                          value={notificationType}
-                          onValueChange={(value) =>
-                            notificationForm.setValue('warningType', value, {
-                              shouldDirty: true,
-                            })
-                          }
+                      <input
+                        autoComplete='username'
+                        name='username'
+                        readOnly
+                        type='hidden'
+                        value={user.username ?? ''}
+                      />
+                      {identitiesQuery.data?.has_password === false ? null : (
+                        <div>
+                          <label className='set-ed__lb' htmlFor='old-password'>
+                            {t(`${ns}.password.old`)}
+                          </label>
+                          <Input
+                            autoComplete='current-password'
+                            className='set-ed__field'
+                            id='old-password'
+                            type='password'
+                            {...passwordForm.register('originalPassword')}
+                          />
+                        </div>
+                      )}
+                      <div className='set-ed__grid2'>
+                        <div>
+                          <label className='set-ed__lb' htmlFor='new-password'>
+                            {t(`${ns}.password.new`)}
+                          </label>
+                          <Input
+                            autoComplete='new-password'
+                            className='set-ed__field'
+                            id='new-password'
+                            type='password'
+                            {...passwordForm.register('newPassword')}
+                          />
+                        </div>
+                        <div>
+                          <label
+                            className='set-ed__lb'
+                            htmlFor='confirm-password'
+                          >
+                            {t(`${ns}.password.confirm`)}
+                          </label>
+                          <Input
+                            autoComplete='new-password'
+                            className='set-ed__field'
+                            id='confirm-password'
+                            type='password'
+                            {...passwordForm.register('confirmPassword')}
+                          />
+                        </div>
+                      </div>
+                      <div
+                        aria-live='polite'
+                        className={`set-ed__state set-ed__state--${
+                          passwordForm.formState.errors.newPassword ||
+                          passwordForm.formState.errors.confirmPassword
+                            ? 'bad'
+                            : 'idle'
+                        }`}
+                      >
+                        {passwordForm.formState.errors.newPassword?.message
+                          ? t(passwordForm.formState.errors.newPassword.message)
+                          : passwordForm.formState.errors.confirmPassword
+                                ?.message
+                            ? t(
+                                passwordForm.formState.errors.confirmPassword
+                                  .message,
+                              )
+                            : hint(
+                                'passwordScope',
+                                '保存后其他设备将退出登录。',
+                              )}
+                      </div>
+                      <div className='pm-modal-footer'>
+                        <Button
+                          variant='secondary'
+                          onClick={() => setExpanded(null)}
+                          size='sm'
+                          type='button'
                         >
-                          <SelectItem value='email'>
-                            {t(`${ns}.notification.email`)}
-                          </SelectItem>
-                          <SelectItem value='webhook'>
-                            {t(`${ns}.notification.webhook`)}
-                          </SelectItem>
-                          <SelectItem value='bark'>Bark</SelectItem>
-                          <SelectItem value='gotify'>Gotify</SelectItem>
-                          {telegramStatus.data?.available ||
-                          notificationType === 'telegram' ? (
-                            <SelectItem value='telegram'>Telegram</SelectItem>
-                          ) : null}
-                        </Select>
-                      </Field>
-                      <Field>
-                        <Label htmlFor='warningThreshold'>
-                          {t(`${ns}.notification.threshold`)} (USD)
-                        </Label>
-                        <Input
-                          id='warningThreshold'
-                          type='number'
-                          min='0'
-                          step='0.01'
-                          inputMode='decimal'
-                          {...notificationForm.register('warningThreshold')}
-                        />
-                      </Field>
-                      {notificationType === 'email' ? (
-                        <Field>
-                          <Label htmlFor='notificationEmail'>
-                            {t(`${ns}.notification.emailTarget`)}
-                          </Label>
-                          <Input
-                            id='notificationEmail'
-                            placeholder={t(`${ns}.notification.emailFallback`)}
-                            {...notificationForm.register('notificationEmail')}
-                          />
-                        </Field>
-                      ) : null}
-                      {notificationType === 'webhook' ? (
-                        <>
-                          <Field>
-                            <Label htmlFor='webhookUrl'>
-                              {t(`${ns}.notification.webhookUrl`)}
-                            </Label>
-                            <Input
-                              id='webhookUrl'
-                              {...notificationForm.register('webhookUrl')}
-                            />
-                          </Field>
-                          <Field>
-                            <Label htmlFor='webhookSecret'>
-                              {t(`${ns}.notification.webhookSecret`)}
-                            </Label>
-                            <Input
-                              id='webhookSecret'
-                              {...notificationForm.register('webhookSecret')}
-                            />
-                          </Field>
-                        </>
-                      ) : null}
-                      {notificationType === 'bark' ? (
-                        <Field>
-                          <Label htmlFor='barkUrl'>
-                            {t(`${ns}.notification.barkUrl`)}
-                          </Label>
-                          <Input
-                            id='barkUrl'
-                            {...notificationForm.register('barkUrl')}
-                          />
-                        </Field>
-                      ) : null}
-                      {notificationType === 'gotify' ? (
-                        <>
-                          <Field>
-                            <Label htmlFor='gotifyUrl'>
-                              {t(`${ns}.notification.gotifyUrl`)}
-                            </Label>
-                            <Input
-                              id='gotifyUrl'
-                              {...notificationForm.register('gotifyUrl')}
-                            />
-                          </Field>
-                          <Field>
-                            <Label htmlFor='gotifyToken'>
-                              {t(`${ns}.notification.gotifyToken`)}
-                            </Label>
-                            <Input
-                              id='gotifyToken'
-                              {...notificationForm.register('gotifyToken')}
-                            />
-                          </Field>
-                          <Field>
-                            <Label htmlFor='gotifyPriority'>
-                              {t(`${ns}.notification.gotifyPriority`)}
-                            </Label>
-                            <Input
-                              id='gotifyPriority'
-                              max={10}
-                              min={0}
-                              type='number'
-                              {...notificationForm.register('gotifyPriority')}
-                            />
-                          </Field>
-                        </>
-                      ) : null}
-                    </div>
-                    {notificationType === 'telegram' ? (
-                      <TelegramLinkField />
-                    ) : null}
-                    <div className='set-ed__actions'>
-                      <Button
-                        variant='secondary'
-                        onClick={() => setExpanded(null)}
-                        size='sm'
+                          {t(`${ns}.action.cancel`)}
+                        </Button>
+                        <Button
+                          loading={changePasswordMutation.isPending}
+                          size='sm'
+                          type='submit'
+                          variant='primary'
+                        >
+                          {t(`${ns}.password.submit`)}
+                        </Button>
+                      </div>
+                    </form>
+                  </SetEditor>
+                }
+              />
+              {linkedIdentities.length > 0 ? (
+                <SetRow
+                  hint={hint('linkedProvider', '指向同一账户')}
+                  icon={<Link2 size={15} />}
+                  label={t(`${ns}.identity.thirdParty`, {
+                    defaultValue: '第三方登录',
+                  })}
+                  onClick={() => toggleExpanded('identities')}
+                  open={expanded === 'identities'}
+                  value={linkedIdentities.map((item) => item.label).join(' · ')}
+                  editor={
+                    <SetEditor>
+                      <div className='pm-id-list'>
+                        {linkedIdentities.map((identity) => (
+                          <div className='pm-id-item' key={identity.provider}>
+                            <div>
+                              <div className='pm-id-item__name'>
+                                {identity.label}
+                              </div>
+                              <div className='pm-id-item__email'>
+                                {identity.email || t(`${ns}.identity.noEmail`)}
+                              </div>
+                            </div>
+                            <span className='pm-id-item__ro'>
+                              {catalogCopy('identity_unlink_unavailable')}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className='pm-modal-footer'>
+                        <Button
+                          onClick={() => setExpanded(null)}
+                          size='sm'
+                          type='button'
+                          variant='primary'
+                        >
+                          {t('common.close', { defaultValue: '关闭' })}
+                        </Button>
+                      </div>
+                    </SetEditor>
+                  }
+                />
+              ) : null}
+            </SettingsCard>
+
+            <SettingsCard
+              footer={
+                <>
+                  <span>{t(`${ns}.mail.alwaysSent`)}</span>
+                  <button
+                    className='set-text-link'
+                    data-owns-chrome=''
+                    onClick={() => setDigestPreview('monthly')}
+                    type='button'
+                  >
+                    {t(`${ns}.mail.previewMonthlyLink`)}
+                  </button>
+                </>
+              }
+              stretch
+              title={t(`${ns}.mail.title`)}
+            >
+              <SetRow
+                actions={
+                  userQuery.isError ? (
+                    <>
+                      <span className='set-row__vl'>
+                        {t(`${ns}.error.loadUser`)}
+                      </span>
+                      <RowAction onClick={() => void userQuery.refetch()}>
+                        {t('legacy.i18n.retry.e2d53a6d3a')}
+                      </RowAction>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        aria-label={t(`${ns}.action.edit`)}
+                        className='set-row__pill-trigger'
+                        data-owns-chrome=''
+                        disabled={!notificationReady}
+                        onClick={() => toggleExpanded('notification')}
                         type='button'
                       >
-                        {t(`${ns}.action.cancel`)}
-                      </Button>
-                      <Button
-                        disabled={!notificationReady}
-                        loading={saveNotificationMutation.isPending}
-                        size='sm'
-                        type='submit'
-                        variant='primary'
-                      >
-                        {t(`${ns}.notification.save`)}
-                      </Button>
-                    </div>
-                  </form>
-                </SetEditor>
-              }
-            />
+                        {!notificationReady ? (
+                          <PendingValue
+                            chars={8}
+                            className={!revealPending ? 'invisible' : undefined}
+                          />
+                        ) : alertNeedsEmail ? (
+                          <span className='pm-muted'>
+                            {t(`${ns}.mail.alertNeedsEmail`)}
+                          </span>
+                        ) : (
+                          <span
+                            className={
+                              mailSwitch && !mailPrefs.lowBalance
+                                ? 'pm-muted'
+                                : 'set-row__vl set-row__vl--mono'
+                            }
+                          >
+                            {alertCompactValue}
+                          </span>
+                        )}
+                        <ChevronRight
+                          aria-hidden='true'
+                          className='set-row__chev'
+                          size={14}
+                        />
+                      </button>
+                      {notificationReady && !alertNeedsEmail && mailSwitch
+                        ? mailToggle(
+                            t(`${ns}.mail.lowBalance`),
+                            mailPrefs.lowBalance,
+                            'low_balance',
+                          )
+                        : null}
+                    </>
+                  )
+                }
+                hint={hint('quotaAlert', '低于阈值发一次，充值重置')}
+                icon={<Bell size={15} />}
+                label={t(`${ns}.session.quotaAlert`)}
+                open={expanded === 'notification'}
+                editor={
+                  <SetEditor>
+                    <form
+                      className='grid gap-4'
+                      onSubmit={notificationForm.handleSubmit((values) =>
+                        saveNotificationMutation.mutate(values),
+                      )}
+                    >
+                      <div className='grid gap-4 sm:grid-cols-2'>
+                        <Field>
+                          <Label>{t(`${ns}.notification.type`)}</Label>
+                          <Select
+                            value={notificationType}
+                            onValueChange={(value) =>
+                              notificationForm.setValue('warningType', value, {
+                                shouldDirty: true,
+                              })
+                            }
+                          >
+                            <SelectItem value='email'>
+                              {t(`${ns}.notification.email`)}
+                            </SelectItem>
+                            <SelectItem value='webhook'>
+                              {t(`${ns}.notification.webhook`)}
+                            </SelectItem>
+                            <SelectItem value='bark'>Bark</SelectItem>
+                            <SelectItem value='gotify'>Gotify</SelectItem>
+                            {telegramStatus.data?.available ||
+                            notificationType === 'telegram' ? (
+                              <SelectItem value='telegram'>Telegram</SelectItem>
+                            ) : null}
+                          </Select>
+                        </Field>
+                        <Field>
+                          <Label htmlFor='warningThreshold'>
+                            {t(`${ns}.notification.threshold`)} (USD)
+                          </Label>
+                          <Input
+                            className='pm-mono'
+                            id='warningThreshold'
+                            type='number'
+                            min='0'
+                            step='0.01'
+                            inputMode='decimal'
+                            {...notificationForm.register('warningThreshold')}
+                          />
+                        </Field>
+                        {notificationType === 'email' ? (
+                          <Field>
+                            <Label htmlFor='notificationEmail'>
+                              {t(`${ns}.notification.emailTarget`)}
+                            </Label>
+                            <Input
+                              className='pm-mono'
+                              id='notificationEmail'
+                              placeholder={t(
+                                `${ns}.notification.emailFallback`,
+                              )}
+                              {...notificationForm.register(
+                                'notificationEmail',
+                              )}
+                            />
+                          </Field>
+                        ) : null}
+                        {notificationType === 'webhook' ? (
+                          <>
+                            <Field>
+                              <Label htmlFor='webhookUrl'>
+                                {t(`${ns}.notification.webhookUrl`)}
+                              </Label>
+                              <Input
+                                className='pm-mono'
+                                id='webhookUrl'
+                                {...notificationForm.register('webhookUrl')}
+                              />
+                            </Field>
+                            <Field>
+                              <Label htmlFor='webhookSecret'>
+                                {t(`${ns}.notification.webhookSecret`)}
+                              </Label>
+                              <Input
+                                className='pm-mono'
+                                id='webhookSecret'
+                                {...notificationForm.register('webhookSecret')}
+                              />
+                            </Field>
+                          </>
+                        ) : null}
+                        {notificationType === 'bark' ? (
+                          <Field>
+                            <Label htmlFor='barkUrl'>
+                              {t(`${ns}.notification.barkUrl`)}
+                            </Label>
+                            <Input
+                              className='pm-mono'
+                              id='barkUrl'
+                              {...notificationForm.register('barkUrl')}
+                            />
+                          </Field>
+                        ) : null}
+                        {notificationType === 'gotify' ? (
+                          <>
+                            <Field>
+                              <Label htmlFor='gotifyUrl'>
+                                {t(`${ns}.notification.gotifyUrl`)}
+                              </Label>
+                              <Input
+                                className='pm-mono'
+                                id='gotifyUrl'
+                                {...notificationForm.register('gotifyUrl')}
+                              />
+                            </Field>
+                            <Field>
+                              <Label htmlFor='gotifyToken'>
+                                {t(`${ns}.notification.gotifyToken`)}
+                              </Label>
+                              <Input
+                                className='pm-mono'
+                                id='gotifyToken'
+                                {...notificationForm.register('gotifyToken')}
+                              />
+                            </Field>
+                            <Field>
+                              <Label htmlFor='gotifyPriority'>
+                                {t(`${ns}.notification.gotifyPriority`)}
+                              </Label>
+                              <Input
+                                className='pm-mono'
+                                id='gotifyPriority'
+                                max={10}
+                                min={0}
+                                type='number'
+                                {...notificationForm.register('gotifyPriority')}
+                              />
+                            </Field>
+                          </>
+                        ) : null}
+                      </div>
+                      {notificationType === 'telegram' ? (
+                        <TelegramLinkField />
+                      ) : null}
+                      <div className='pm-modal-footer'>
+                        <Button
+                          variant='secondary'
+                          onClick={() => setExpanded(null)}
+                          size='sm'
+                          type='button'
+                        >
+                          {t(`${ns}.action.cancel`)}
+                        </Button>
+                        <Button
+                          disabled={!notificationReady}
+                          loading={saveNotificationMutation.isPending}
+                          size='sm'
+                          type='submit'
+                          variant='primary'
+                        >
+                          {t(`${ns}.notification.save`)}
+                        </Button>
+                      </div>
+                    </form>
+                  </SetEditor>
+                }
+              />
+              <SetRow
+                actions={
+                  <>
+                    <button
+                      className='set-text-link set-row__above'
+                      data-owns-chrome=''
+                      onClick={() => setDigestPreview('weekly')}
+                      type='button'
+                    >
+                      {t(`${ns}.mail.previewLink`)}
+                    </button>
+                    {mailToggle(
+                      t(`${ns}.mail.weekly`),
+                      mailPrefs.weeklyDigest,
+                      'weekly_digest',
+                    )}
+                  </>
+                }
+                hint={hint('weeklyDigest', '周一 09:30，无消耗不发')}
+                icon={<Calendar size={15} />}
+                label={t(`${ns}.mail.weekly`)}
+              />
+              <SetRow
+                actions={mailToggle(
+                  t(`${ns}.mail.productUpdates`),
+                  mailPrefs.productUpdates,
+                  'product_updates',
+                )}
+                hint={hint('productUpdates', '新模型与重要更新')}
+                icon={<Sparkles size={15} />}
+                label={t(`${ns}.mail.productUpdates`)}
+              />
+              {digestTimeZone ? (
+                <SetRow
+                  actionLabel={t(`${ns}.username.change`)}
+                  hint={hint('mailTimezone', '周报与月报投递时区')}
+                  icon={<Clock size={15} />}
+                  label={t(`${ns}.mail.timezone`)}
+                  monoValue
+                  onClick={() => {
+                    setTimezoneDraft(digestTimeZone);
+                    toggleExpanded('timezone');
+                  }}
+                  open={expanded === 'timezone'}
+                  value={digestTimeZone}
+                  editor={
+                    <SetEditor>
+                      <Field>
+                        <Select
+                          aria-label={t(`${ns}.preference.timezone`)}
+                          value={timezoneDraft || digestTimeZone}
+                          onValueChange={(value) => setTimezoneDraft(value)}
+                        >
+                          {listTimeZones(digestTimeZone).map((zone) => (
+                            <SelectItem key={zone} value={zone}>
+                              {zone}
+                            </SelectItem>
+                          ))}
+                        </Select>
+                      </Field>
+                      <div className='pm-modal-footer'>
+                        <Button
+                          variant='secondary'
+                          onClick={() => setExpanded(null)}
+                          size='sm'
+                          type='button'
+                        >
+                          {t(`${ns}.action.cancel`)}
+                        </Button>
+                        <Button
+                          loading={saveTimezoneMutation.isPending}
+                          size='sm'
+                          type='button'
+                          variant='primary'
+                          onClick={() =>
+                            saveTimezoneMutation.mutate(
+                              timezoneDraft || digestTimeZone,
+                            )
+                          }
+                        >
+                          {t(`${ns}.notification.save`)}
+                        </Button>
+                      </div>
+                    </SetEditor>
+                  }
+                />
+              ) : null}
+            </SettingsCard>
+          </div>
+
+          <SettingsCard>
             <SetRow
-              label={t(`${ns}.mail.weekly`)}
-              hint={hint('weeklyDigest', '每周一 09:30。那一周没用就不发。')}
-              actions={
+              danger
+              hint={t(`${ns}.delete.warning`)}
+              icon={<Trash2 size={15} />}
+              inlineHint
+              label={t(`${ns}.delete.title`)}
+              onClick={() => toggleExpanded('delete')}
+              value={t(`${ns}.delete.action`)}
+            />
+          </SettingsCard>
+
+          {pricePlan?.live ? (
+            <Modal
+              className='personal-setting-editor'
+              open={expanded === 'plan'}
+              onOpenChange={(open) => {
+                if (!open) setExpanded(null);
+              }}
+              title={t(`${ns}.plan.title`, { defaultValue: '专属折扣' })}
+              body={
+                <div className='set-ed'>
+                  <div className='pm-plan-kv'>
+                    <span className='pm-plan-kv__k'>
+                      {t(`${ns}.plan.until`)}
+                    </span>
+                    <span className='pm-plan-kv__v'>
+                      {pricePlan.ends_at
+                        ? new Date(pricePlan.ends_at).toLocaleDateString()
+                        : t(`${ns}.plan.forever`)}
+                    </span>
+                  </div>
+                  <div className='pm-plan-kv'>
+                    <span className='pm-plan-kv__k'>
+                      {t(`${ns}.plan.lanes`)}
+                    </span>
+                    <span className='pm-plan-kv__v'>
+                      {t(`${ns}.plan.lane.${pricePlan.lanes}`)}
+                    </span>
+                  </div>
+                  <div className='pm-plan-rules'>
+                    {pricePlan.rules.map((rule) => (
+                      <span
+                        className='pm-plan-rule'
+                        key={`${rule.kind}:${rule.vendor_name ?? rule.model_name}`}
+                      >
+                        {rule.kind === 'vendor'
+                          ? rule.vendor_name
+                          : rule.model_name}
+                        <b>
+                          {t(`${ns}.plan.zhe`, {
+                            off: rule.pct,
+                            zhe: zheOf(rule.pct),
+                          })}
+                        </b>
+                      </span>
+                    ))}
+                    {pricePlan.default_pct ? (
+                      <span className='pm-plan-rule'>
+                        {t(`${ns}.plan.others`)}
+                        <b>
+                          {t(`${ns}.plan.zhe`, {
+                            off: pricePlan.default_pct,
+                            zhe: zheOf(pricePlan.default_pct),
+                          })}
+                        </b>
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              }
+              footer={
                 <>
-                  {mailToggle(
-                    t(`${ns}.mail.weekly`),
-                    mailPrefs.weeklyDigest,
-                    'weekly_digest',
-                  )}
+                  <Link
+                    className='lazu-button lazu-button--secondary lazu-button--sm'
+                    onClick={() => setExpanded(null)}
+                    to='/console/models'
+                  >
+                    {t(`${ns}.plan.models`)}
+                  </Link>
                   <Button
-                    onClick={() => setDigestPreview('weekly')}
+                    onClick={() => setExpanded(null)}
                     size='sm'
                     type='button'
-                    variant='link'
+                    variant='primary'
                   >
-                    {t(`${ns}.mail.previewLink`)}
+                    {t('common.done', { defaultValue: '完成' })}
                   </Button>
                 </>
               }
             />
-            <SetRow
-              label={t(`${ns}.mail.productUpdates`)}
-              hint={hint('productUpdates', '大功能上线时发，一年几次。')}
-              actions={mailToggle(
-                t(`${ns}.mail.productUpdates`),
-                mailPrefs.productUpdates,
-                'product_updates',
-              )}
-            />
-            {digestTimeZone ? (
-              <SetRow
-                label={t(`${ns}.mail.timezone`)}
-                value={digestTimeZone}
-                hint={hint('mailTimezone', '周报和月报按这个时区的 09:30 发。')}
-                open={expanded === 'timezone'}
-                actions={
-                  <RowAction
-                    onClick={() => {
-                      setTimezoneDraft(digestTimeZone);
-                      toggleExpanded('timezone');
-                    }}
-                  >
-                    {t(`${ns}.username.change`)}
-                  </RowAction>
-                }
-                editor={
-                  <SetEditor>
-                    <Field>
-                      <Select
-                        aria-label={t(`${ns}.preference.timezone`)}
-                        value={timezoneDraft || digestTimeZone}
-                        onValueChange={(value) => setTimezoneDraft(value)}
-                      >
-                        {listTimeZones(digestTimeZone).map((zone) => (
-                          <SelectItem key={zone} value={zone}>
-                            {zone}
-                          </SelectItem>
-                        ))}
-                      </Select>
-                    </Field>
-                    <div className='set-ed__actions'>
-                      <Button
-                        variant='secondary'
-                        onClick={() => setExpanded(null)}
-                        size='sm'
-                        type='button'
-                      >
-                        {t(`${ns}.action.cancel`)}
-                      </Button>
-                      <Button
-                        loading={saveTimezoneMutation.isPending}
-                        size='sm'
-                        type='button'
-                        variant='primary'
-                        onClick={() =>
-                          saveTimezoneMutation.mutate(
-                            timezoneDraft || digestTimeZone,
-                          )
-                        }
-                      >
-                        {t(`${ns}.notification.save`)}
-                      </Button>
-                    </div>
-                  </SetEditor>
-                }
-              />
-            ) : null}
-            <p className='pm-card-foot'>
-              {t(`${ns}.mail.alwaysSent`)}
-              <Button
-                onClick={() => setDigestPreview('monthly')}
-                size='sm'
-                type='button'
-                variant='link'
-              >
-                {t(`${ns}.mail.previewMonthlyLink`)}
-              </Button>
-            </p>
-          </SetCard>
+          ) : null}
 
-          <SetCard title={t(`${ns}.data.title`)}>
-            <SetRow
-              label={
-                <span className='pm-danger-label'>
-                  {t(`${ns}.delete.title`)}
-                </span>
-              }
-              hint={t(`${ns}.delete.warning`)}
-              actions={
-                <Button
-                  className='pm-delete'
-                  onClick={() => toggleExpanded('delete')}
-                  size='sm'
-                  type='button'
-                  variant='ghost-danger'
-                >
-                  {t(`${ns}.delete.action`)}
-                </Button>
-              }
-            />
-          </SetCard>
           <Modal
             className='personal-setting-editor personal-digest-preview'
             open={digestPreview !== null}
@@ -1624,6 +1785,7 @@ const PersonalSetting = () => {
               )
             }
           />
+
           <GateModal
             busy={deleteAccountMutation.isPending}
             confirmLabel={t(`${ns}.delete.confirmAction`)}

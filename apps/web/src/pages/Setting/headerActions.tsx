@@ -67,10 +67,7 @@ export function SettingsHeaderActionsProvider({
       setSaving(false);
     }
   };
-  /* Unsaved work follows the reader instead of waiting at the bottom of the
-     page. The previous bar was rendered after the last group with no styles of
-     its own, so on a long tab the save button sat below everything and was
-     reachable only by scrolling past every setting. */
+
   const actions = count ? (
     <div className='set-unsaved' aria-busy={busy} role='status'>
       <span className='set-unsaved__count'>
@@ -79,24 +76,27 @@ export function SettingsHeaderActionsProvider({
           defaultValue: '{{count}} 项未保存',
         })}
       </span>
-      <Button
-        disabled={busy}
-        size='sm'
-        variant='ghost'
-        onClick={() => dirty.forEach((group) => group.reset())}
-      >
-        {t('page.console.settingV2.runtime.reset')}
-      </Button>
-      <Button
-        variant='secondary'
-        loading={busy}
-        size='sm'
-        onClick={() => void saveAll()}
-      >
-        {t('page.console.settingV2.runtime.save')}
-      </Button>
+      <span className='set-unsaved__actions'>
+        <Button
+          disabled={busy}
+          size='sm'
+          variant='secondary'
+          onClick={() => dirty.forEach((group) => group.reset())}
+        >
+          {t('page.console.settingV2.runtime.reset')}
+        </Button>
+        <Button
+          variant='primary'
+          loading={busy}
+          size='sm'
+          onClick={() => void saveAll()}
+        >
+          {t('page.console.settingV2.runtime.save')}
+        </Button>
+      </span>
     </div>
   ) : null;
+
   return (
     <SettingsSaveContext.Provider
       value={{ register, navigationBlocked: count > 0 || busy, saveAll }}

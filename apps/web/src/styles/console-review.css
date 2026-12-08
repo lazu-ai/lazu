@@ -161,23 +161,7 @@
   max-width: none;
   width: auto;
 }
-/* Settings reads at the width of the content area like every other console
-   page. It used to opt into the 868px form cap, which is narrower than the
-   row grid needs: the explanation column collapsed under its 300px minimum,
-   so every control was pushed into a lone column against the right edge while
-   the label column kept its full width. */
-.console-page-shell.console-review.settings-page .settings-continuous-group {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-top: 12px;
-}
-.console-page-shell.console-review.settings-page .set-card + .set-card {
-  margin-top: 0;
-}
-.console-page-shell.console-review.settings-page .set-card__d {
-  max-width: 72ch;
-}
+/* Settings surface styles live in styles/settings-surface.css. */
 .console-page-shell.console-review .platform-overview__metrics {
   gap: 0;
   border-block: 1px solid var(--lazu-border);
@@ -394,110 +378,7 @@
 .app-shell-v2--console .console-page-topbar > .console-page-topbar__actions {
   margin-top: -8px;
 }
-/* Two columns, not three. The third column put a row's explanation past its
-   control — about 600px from the label it explains at 1440 — which is what the
-   2026-09 audit filed against this page. Label and explanation now stack in
-   one reading column and the control sits beside them. */
-.console-page-shell.console-review .set-row {
-  align-items: center;
-  gap: 2px 40px;
-  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
-  padding: 16px 24px;
-}
-.console-page-shell.console-review .set-row__hint {
-  grid-column: 1;
-  grid-row: 2;
-}
-.console-page-shell.console-review .set-row__lb {
-  grid-column: 1;
-  grid-row: 1;
-}
-.console-page-shell.console-review .set-row__vv {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-}
-.console-page-shell.console-review .set-row__vv {
-  min-width: 0;
-}
-.console-page-shell.console-review
-  .set-row__vv
-  > :is(input, .lazu-select-trigger) {
-  width: 100%;
-}
-
-/* Platform settings reads label | control | explanation once there is room.
-   The two-column rule above was filed by the 2026-09 audit while this page
-   opted into the 868px form cap: three columns then put an explanation about
-   600px from the label it explained. The cap is gone — the content column is
-   ~1110px at 1440 — so the third column now sits directly after the control it
-   belongs to. Personal settings keeps the stacked pair; it is a narrower page
-   with longer explanations. */
-@media (min-width: 1180px) {
-  .console-page-shell.console-review.settings-page .set-row {
-    /* 280 + 36 buys the value column the ~410px a switch plus a template
-       preview needs before the explanation's 280px floor starts squeezing it;
-       at 300 + 40 the mail rows wrapped their preview under their switch. */
-    --set-kv-label: minmax(240px, 280px);
-    --set-kv-gap: 36px;
-
-    /* One control column for the whole page, so every explanation starts at
-       the same x down the page (canvas 2026-10-14). A row whose control is a
-       wide editor — a template preview, a document set — gives up the third
-       column instead and sets its explanation under the control. */
-    --set-kv-control: 240px;
-
-    align-items: start;
-    gap: 0 var(--set-kv-gap);
-    grid-template-columns:
-      var(--set-kv-label) var(--set-kv-control)
-      minmax(280px, 1fr);
-    padding: 15px 24px;
-  }
-  .console-page-shell.console-review.settings-page .set-row__hint {
-    grid-column: 3;
-    grid-row: 1;
-    max-width: 62ch;
-    padding-top: 7px;
-  }
-  .console-page-shell.console-review.settings-page
-    .set-row:has(.set-template, .set-docs__summary) {
-    grid-template-columns: var(--set-kv-label) minmax(0, 1fr);
-  }
-  .console-page-shell.console-review.settings-page
-    .set-row:has(.set-template, .set-docs__summary)
-    .set-row__hint {
-    grid-column: 2;
-    grid-row: 2;
-    padding-top: 6px;
-  }
-}
-
-/* Label, control and explanation share one top line: the label and the
-   explanation sit level with the middle of a 32px control rather than one
-   hanging at the bottom of the row and the other at the top. */
-.console-page-shell.console-review.settings-page .set-row__lb {
-  align-self: start;
-  padding-top: 6px;
-}
-.console-page-shell.console-review.settings-page .set-row__vv {
-  align-self: start;
-  min-height: 32px;
-}
-
-/* A child row hangs off the setting above it, so the border and the gap that
-   would separate two peers are removed at every width. */
-.console-page-shell.console-review.settings-page .set-row--child {
-  border-top: 0;
-  padding-top: 0;
-}
-
-/* The row grid owns the widths here; a bare input must not stretch to fill the
-   value column, or a 96px token count becomes 700px of empty field. */
-.console-page-shell.console-review.settings-page
-  .set-row__vv
-  > :is(input, .lazu-select-trigger) {
-  width: auto;
-}
+/* Settings row layout is owned by styles/settings-surface.css. */
 
 body:has(.console-review)
   .lazu-modal-content:not(.whats-new-panel, .cmdk):not(
@@ -563,27 +444,6 @@ body:has(.console-review) .lazu-modal-content:not(.whats-new-panel, .cmdk) {
   .app-shell-v2--console .console-page-shell.console-review {
     width: 100%;
     margin-inline: 0;
-  }
-  .console-page-shell.console-review .set-row {
-    grid-template-columns: minmax(180px, 1fr) minmax(0, 200px);
-    gap: 2px 20px;
-  }
-}
-/* Below 640 the fixed columns collapse to one reading column in the locked
-   order: label, explanation, control (console-system.md settings rule 5). This
-   query said 600 while its comment, the rule and settings-surface.css all said
-   640, so a 600-639px window got neither layout it was specified to get. */
-@media (max-width: 640px) {
-  .console-page-shell.console-review .set-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-    padding: 16px 18px;
-  }
-  .console-page-shell.console-review .set-row__lb,
-  .console-page-shell.console-review .set-row__hint,
-  .console-page-shell.console-review .set-row__vv {
-    grid-column: 1;
-    grid-row: auto;
   }
 }
 .lazu-daily-bars__plot {

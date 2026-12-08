@@ -42,7 +42,7 @@ test('setting the first password refreshes the connected sign-in methods', async
 
   const identitySection = page
     .locator('.set-card')
-    .filter({ has: page.locator('.set-card__t', { hasText: /^账号$/ }) });
+    .filter({ has: page.locator('.set-card__t', { hasText: /^账号与安全$/ }) });
   await expect(identitySection).toContainText('未设置');
   await identitySection.getByRole('button', { name: '设置密码' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -91,7 +91,7 @@ test('personal settings rejects passwords beyond the bcrypt byte limit locally',
   await expectRouteReady(page, '/console/personal');
   const identitySection = page
     .locator('.set-card')
-    .filter({ has: page.locator('.set-card__t', { hasText: /^账号$/ }) });
+    .filter({ has: page.locator('.set-card__t', { hasText: /^账号与安全$/ }) });
   await identitySection.getByRole('button', { name: '设置密码' }).click();
   await page
     .getByRole('dialog')
@@ -129,7 +129,7 @@ test('identity state fails closed when the response is incomplete', async ({
   await expectRouteReady(page, '/console/personal');
   const identitySection = page
     .locator('.set-card')
-    .filter({ has: page.locator('.set-card__t', { hasText: /^账号$/ }) });
+    .filter({ has: page.locator('.set-card__t', { hasText: /^账号与安全$/ }) });
   await expect(identitySection).toContainText('加载用户数据失败。');
   await expect(
     identitySection.getByRole('button', { name: '重试' }),
@@ -182,11 +182,11 @@ test('external identities stay read-only until secure unlinking exists', async (
   await expectRouteReady(page, '/console/personal');
   const identitySection = page
     .locator('.set-card')
-    .filter({ has: page.locator('.set-card__t', { hasText: /^账号$/ }) });
-  await expect(identitySection).toContainText('暂不支持解除已绑定的登录方式。');
-  await expect(
-    identitySection.getByRole('button', { name: '解除绑定' }),
-  ).toHaveCount(0);
+    .filter({ has: page.locator('.set-card__t', { hasText: /^账号与安全$/ }) });
+  await identitySection.getByRole('button', { name: /Google/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('暂不支持解除已绑定的登录方式。');
+  await expect(dialog.getByRole('button', { name: '解除绑定' })).toHaveCount(0);
   expect(identityDeletes).toBe(0);
   await app.expectNoUnexpectedErrors();
 });
@@ -258,15 +258,15 @@ test('Telegram reminders link the account through a one-time Telegram link', asy
   );
 
   await expectRouteReady(page, '/console/personal');
-  await expect(page.getByText('通过Telegram提醒')).toBeVisible();
-  const row = page.locator('.set-row').filter({ hasText: '通过Telegram提醒' });
+  await expect(page.getByText(/Telegram/)).toBeVisible();
+  const row = page.locator('.set-row').filter({ hasText: '余额提醒' });
   await row.getByRole('button', { name: '编辑' }).click();
 
   const link = page.getByRole('button', { name: '绑定 Telegram' });
   await expect(link).toBeVisible();
   const popup = page.waitForEvent('popup');
   await link.click();
-  expect((await popup).url()).toBe(
+  await expect(await popup).toHaveURL(
     'https://t.me/lazu_help_bot?start=link_smoke',
   );
   expect(linkRequests).toBe(1);

@@ -1,7 +1,6 @@
-import { ArrowRight } from 'lucide-react';
+import { LayoutGrid, Mail, Shield, UserPlus, Users } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
 import AccessAddresses from './AccessAddresses';
 import RateLimitSummary from './RateLimitSummary';
 import { webExtensions } from '../../../extensions';
@@ -12,16 +11,16 @@ import type { TFunction } from 'i18next';
 
 const createSections = (
   t: TFunction,
-  rateLimitAction: SettingSection['headerAction'],
+  navigationBlocked: boolean,
 ): SettingSection[] => [
   {
     id: 'registration',
     title: t('page.console.settingV2.access.registration.title'),
-    description: t('page.console.settingV2.access.registration.description'),
     fields: [
       {
         key: 'RegisterEnabled',
         kind: 'boolean',
+        icon: <UserPlus size={15} />,
         label: t('page.console.settingV2.access.field.register'),
         description: t('page.console.settingV2.access.field.registerHelp'),
         danger: true,
@@ -29,12 +28,14 @@ const createSections = (
       {
         key: 'EmailCodeAuthEnabled',
         kind: 'boolean',
+        icon: <Mail size={15} />,
         label: t('page.console.settingV2.access.field.emailCodeAuth'),
         description: t('page.console.settingV2.access.field.emailCodeAuthHelp'),
       },
       {
         key: 'EmailDomainRestrictionEnabled',
         kind: 'boolean',
+        icon: <Shield size={15} />,
         label: t('page.console.settingV2.access.field.domainRestriction'),
         description: t(
           'page.console.settingV2.access.field.domainRestrictionHelp',
@@ -51,24 +52,34 @@ const createSections = (
         ),
         placeholder: t(
           'page.console.settingV2.access.field.domainPlaceholder',
-          {
-            defaultValue: 'example.com',
-          },
+          { defaultValue: 'example.com' },
         ),
       },
     ],
+    footer: (
+      <div className='set-card__ft'>
+        <span className='set-card__ft-group'>
+          <span aria-hidden='true' className='set-dot set-dot--ok' />
+          {t('page.console.settingV2.access.registration.footerLeft', {
+            defaultValue: 'OAuth 与发信凭据由部署环境托管',
+          })}
+        </span>
+        <span>
+          {t('page.console.settingV2.access.registration.footerRight', {
+            defaultValue: '仅控运行开关',
+          })}
+        </span>
+      </div>
+    ),
   },
-  /* Sidebar preset and the product switches describe what this deployment
-     looks like, not who may enter it. They were filed under security, where
-     anyone hunting for such a toggle would never think to look. */
   {
     id: 'deployment',
     title: t('page.console.settingV2.access.deployment.title'),
-    description: t('page.console.settingV2.access.deployment.description'),
     fields: [
       {
         key: 'SidebarModulePreset',
         kind: 'select',
+        icon: <LayoutGrid size={15} />,
         label: t('page.console.settingV2.access.field.sidebarPreset'),
         description: t('page.console.settingV2.access.field.sidebarPresetHelp'),
         options: [
@@ -85,13 +96,10 @@ const createSections = (
       ...webExtensions().flatMap(
         (extension) => extension.deploymentSettings?.fields(t) ?? [],
       ),
-      /* Team projects shipped behind an environment variable that production
-         never passed to the container, so the feature was invisible to
-         everyone. It is a stored option now, like every other switch on this
-         page. */
       {
         key: 'ProjectsEnabled',
         kind: 'boolean',
+        icon: <Users size={15} />,
         label: t('page.console.settingV2.access.field.projects'),
         description: t('page.console.settingV2.access.field.projectsHelp'),
       },
@@ -111,29 +119,30 @@ const createSections = (
       },
     ],
   },
-  /* Extra API addresses, each opened to chosen accounts. The gateway refuses
-     a Key on an address its paying account was not opened to. */
   {
     id: 'access-addresses',
     title: t('page.console.settingV2.access.addresses.title', {
-      defaultValue: '接入地址',
+      defaultValue: 'API 接入地址',
     }),
-    description: t('page.console.settingV2.access.addresses.description', {
-      defaultValue: '新加的地址默认谁都不能用，到客户账户里逐个开通。',
+    meta: t('page.console.settingV2.access.addresses.independentSave', {
+      defaultValue: '独立保存',
     }),
     body: <AccessAddresses />,
     fields: [],
   },
-  /* Rate limits are how fast an account may go, not what it is charged, so
-     they sit with access rather than with money. They replaced the spend
-     tiers; discounts moved to 模型运营 › 专属折扣. */
   {
     id: 'rate-limits',
     title: t('page.console.settingV2.access.rateLimits.title', {
       defaultValue: '速率限制',
     }),
-    headerAction: rateLimitAction,
-    body: <RateLimitSummary />,
+    headerAction: navigationBlocked ? (
+      <span className='set-card__note' role='status'>
+        {t('page.console.settingV2.access.rateLimits.saveFirst', {
+          defaultValue: '请先保存或撤销本页改动',
+        })}
+      </span>
+    ) : undefined,
+    body: <RateLimitSummary navigationBlocked={navigationBlocked} />,
     fields: [],
   },
 ];
@@ -142,37 +151,8 @@ export default function AccessSetting() {
   const { t } = useTranslation();
   const navigationBlocked = useSettingsNavigationBlocked();
 
-  /* The editor is another page, so unsaved settings would be lost on the way.
-     A title attribute explained that only on hover; the reason is now on the
-     page next to the link it disables. */
-  const rateLimitAction = (
-    <span className='set-card__act-row'>
-      {navigationBlocked ? (
-        <span className='set-card__note' role='status'>
-          {t('page.console.settingV2.access.rateLimits.saveFirst', {
-            defaultValue: '请先保存或撤销本页改动',
-          })}
-        </span>
-      ) : null}
-      <Link
-        aria-disabled={navigationBlocked || undefined}
-        className='set-card__link'
-        onClick={(event) => {
-          if (navigationBlocked) event.preventDefault();
-        }}
-        to='/console/setting?tab=rate-limits'
-      >
-        {t('page.console.settingV2.access.rateLimits.edit', {
-          defaultValue: '编辑',
-        })}
-        <ArrowRight aria-hidden='true' size={14} />
-      </Link>
-    </span>
-  );
-
   const sections = useMemo(
-    () => createSections(t, rateLimitAction),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => createSections(t, navigationBlocked),
     [t, navigationBlocked],
   );
 

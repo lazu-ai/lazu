@@ -1,133 +1,130 @@
-/* Personal settings — one 760px reading column, head included.
- *
- * Selectors carry `.console-review` so they outrank the review pages' own
- * `.console-page-shell.console-review .set-row` geometry.
- *
- * The locked settings row reads `label | value + action | explanation`, and
- * personal settings keeps the explanation stacked under its label (brand/
- * console.md § Locked settings surfaces). At 1180px the
- * shared row moves the explanation into a third column; in a 760px column that
- * third column would squeeze the value, so this page keeps the stacked pair at
- * every width above phone. Below 640px the shared single-column row applies. */
+/* Personal settings — V3-C 1140px stage with profile hero, 2 balanced cards
+ * and a slim single-row account-deletion card. */
 
 .console-page-shell.console-review.personal-page--minimal
   > .console-page-topbar,
 .personal-page--minimal .pm-container {
   box-sizing: border-box;
   margin-inline: auto;
-  max-width: 760px;
+  max-width: 1140px;
   width: 100%;
 }
 
 .personal-page--minimal .pm-container {
-  display: grid;
-  gap: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 
-.console-page-shell.console-review.personal-page--minimal
-  .set-card
-  + .set-card {
+.personal-page--minimal .set-card + .set-card {
   margin-top: 0;
 }
 
-/* Head: the account's initial beside the page title, the username under it. */
-.console-page-shell.console-review.personal-page--minimal
-  .console-page-topbar__copy {
-  min-height: 52px;
-  padding-left: 68px;
-  position: relative;
-}
-
-.pm-avatar {
+/* ── Profile hero strip ───────────────────────────────────────────── */
+.pm-hero {
   align-items: center;
-  background: var(--lazu-action);
-  border-radius: 14px;
-  color: var(--lazu-on-action);
   display: flex;
-  font-family: var(--lazu-font-sans);
-  font-size: 20px;
-  font-weight: 650;
-  height: 52px;
+  flex-wrap: wrap;
+  gap: 16px 20px;
+  justify-content: space-between;
+  padding: 18px 24px;
+}
+
+.pm-hero__who {
+  align-items: center;
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pm-hero__av {
+  align-items: center;
+  background: var(--lazu-surface-muted);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 999px;
+  color: var(--lazu-ink);
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 17px;
+  font-weight: 600;
+  height: 46px;
   justify-content: center;
-  left: 0;
-  letter-spacing: 0;
-  position: absolute;
-  top: 0;
-  width: 52px;
+  width: 46px;
 }
 
-.console-page-shell.console-review.personal-page--minimal
-  .console-page-topbar__description {
-  margin-top: 4px;
+.pm-hero__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-@media (min-width: 641px) {
-  .console-page-shell.console-review.personal-page--minimal .set-row {
-    align-items: center;
-    gap: 3px 32px;
-    grid-template-columns: minmax(0, 1fr) 288px;
-    padding: 16px 24px;
-  }
+.pm-hero__name {
+  color: var(--lazu-ink);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .console-page-shell.console-review.personal-page--minimal .set-row__lb {
-    font-size: 14px;
-  }
+.pm-hero__sub {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .console-page-shell.console-review.personal-page--minimal .set-row__hint {
-    grid-column: 1;
-    grid-row: 2;
-    max-width: none;
-  }
+.pm-plan-pill {
+  align-items: center;
+  background: var(--lazu-surface-muted);
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--lazu-ink-body);
+  cursor: pointer;
+  display: inline-flex;
+  flex-wrap: wrap;
+  font: inherit;
+  font-size: 12.5px;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 14px;
+  transition: border-color var(--lazu-motion-base, 120ms) ease;
+}
 
-  .console-page-shell.console-review.personal-page--minimal .set-row__vv {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
+.pm-plan-pill:hover {
+  border-color: var(--lazu-border-strong);
+}
 
-  .console-page-shell.console-review.personal-page--minimal .set-card__hd {
-    padding: 20px 24px 14px;
-  }
+.pm-plan-pill:focus-visible {
+  outline: 2px solid var(--lazu-focus);
+  outline-offset: 2px;
+}
+
+.pm-plan-pill strong {
+  color: var(--lazu-ink);
+  font-weight: 600;
+}
+
+/* ── 2-column balanced cards ──────────────────────────────────────── */
+.pm-cols2 {
+  align-items: stretch;
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .pm-muted {
-  color: var(--lazu-text-faint);
+  color: var(--lazu-text-muted);
   font-size: 13px;
 }
 
-.pm-danger-label {
-  color: var(--lazu-danger);
-}
-
-/* Outlined, not filled: the weight belongs to the typed confirmation. */
-.personal-page .pm-delete {
-  border: 1px solid color-mix(in srgb, var(--lazu-danger) 45%, transparent);
-}
-
-/* The one line a card says about the mails nobody can switch off. */
-.pm-card-foot {
-  align-items: center;
-  border-top: 1px solid var(--lazu-border);
-  color: var(--lazu-text-muted);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 12px;
-  gap: 12px;
-  margin: 0;
-  padding: 12px 24px 14px;
-}
-
-.console-page-shell.console-review.personal-page--minimal
-  .set-row__vv
-  .lazu-button--link,
-.pm-card-foot .lazu-button--link {
-  color: var(--lazu-evidence-strong);
-  font-size: 12.5px;
-  font-weight: 500;
-  height: auto;
-  min-height: 0;
-  padding: 0;
-}
-
+/* ── Modal internals ──────────────────────────────────────────────── */
 .personal-setting-editor .set-ed {
   background: transparent;
   border: 0;
@@ -135,10 +132,91 @@
   padding: 0;
 }
 
-/* Inside the dialog the actions read like a footer: the way out on the
-   left, the primary at the right end. */
-.personal-setting-editor .set-ed__actions {
+.pm-modal-footer {
+  align-items: center;
+  background: var(--lazu-dialog-footer);
+  border-top: 1px solid var(--lazu-border);
+  display: flex;
+  gap: 8px;
   justify-content: flex-end;
+  margin: 16px -24px -24px;
+  padding: 14px 24px;
+}
+
+.pm-plan-kv {
+  border-bottom: 1px solid var(--lazu-border);
+  display: flex;
+  font-size: 13px;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 6px 0;
+}
+
+.pm-plan-kv__k {
+  color: var(--lazu-text-muted);
+}
+
+.pm-plan-kv__v {
+  color: var(--lazu-ink);
+  font-weight: 500;
+}
+
+.pm-plan-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-top: 4px;
+}
+
+.pm-plan-rule {
+  align-items: baseline;
+  background: var(--lazu-surface-muted);
+  border-radius: 6px;
+  color: var(--lazu-ink-body);
+  display: inline-flex;
+  font-size: 12px;
+  gap: 6px;
+  padding: 3px 8px;
+}
+
+.pm-plan-rule b {
+  color: var(--lazu-ink);
+  font-weight: 600;
+}
+
+.pm-id-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pm-id-item {
+  align-items: center;
+  background: var(--lazu-dialog-footer);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 10px;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 11px 14px;
+}
+
+.pm-id-item__name {
+  color: var(--lazu-ink);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.pm-id-item__email {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+}
+
+.pm-id-item__ro {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 /* Digest preview: the mail at its own 640px width, scrolled inside. */
@@ -156,36 +234,27 @@
   width: 100%;
 }
 
-@media (max-width: 640px) {
-  .pm-card-foot {
-    padding-inline: 16px;
+/* ── Responsive breakpoints ───────────────────────────────────────── */
+@media (max-width: 960px) {
+  .pm-cols2 {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/* 专属折扣: one neutral chip per rule, the 折 in ink. */
-.pm-plan-rules {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+@media (max-width: 767px) {
+  .pm-modal-footer {
+    margin: 16px -16px -16px;
+    padding: 12px 16px;
+  }
 }
 
-.pm-plan-rule {
-  align-items: baseline;
-  background: var(--lazu-surface-muted);
-  border-radius: var(--lazu-radius-badge);
-  display: inline-flex;
-  font-size: 12.5px;
-  gap: 6px;
-  padding: 3px 8px;
-}
+@media (max-width: 640px) {
+  .pm-hero {
+    padding: 15px 16px;
+  }
 
-.pm-plan-rule b {
-  color: var(--lazu-ink);
-  font-weight: 600;
-}
-
-.pm-alert {
-  align-items: center;
-  display: inline-flex;
-  gap: 10px;
+  .pm-plan-pill {
+    justify-content: space-between;
+    width: 100%;
+  }
 }
