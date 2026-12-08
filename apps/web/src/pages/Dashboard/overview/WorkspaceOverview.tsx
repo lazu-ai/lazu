@@ -1,16 +1,21 @@
-/* 总览 (brand/console.md, "Locked console overview"): the range in the head,
-   five KPI cards with sparklines, four charts, 主力模型 and Agent 会话. An
+/* 总览 (WorkspaceOverview): the range in the head, five compact KPI cards with
+   sparklines, full-width multi-color model consumption chart, two non-redundant
+   technical charts (Token 与缓存, 请求与失败), plus 主力模型 and Agent 会话. An
    empty wallet puts the one red notice above the cards. */
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import {
+  buildModelColorMap,
+  ModelStackedChart,
+} from './ModelDistributionCharts';
+import {
   bucketLabels,
+  OVERVIEW_PRESETS,
   useOverviewQuery,
   type OverviewData,
   type OverviewRange,
 } from './overview-api';
-import { OVERVIEW_PRESETS } from './overview-api';
 import { Metric, OverviewHeader } from './overview-parts';
 import { Sparkline, StackBars } from './StackBars';
 import { Button } from '../../../components/ui/button';
@@ -18,6 +23,7 @@ import { ErrorState } from '../../../components/ui/error-state';
 import {
   formatCount,
   formatMicroUsd,
+  formatMicroUsdCompact,
   relativeChange,
   splitDuration,
 } from '../../../components/ui/metric-format';
@@ -27,7 +33,7 @@ import './overview.css';
 
 const ns = 'page.console.overview';
 const SUCCESS_TARGET = 0.99;
-const CHART_HEIGHT = 160;
+const CHART_HEIGHT = 148;
 
 type Props = {
   range: OverviewRange;
@@ -46,13 +52,6 @@ type Props = {
 
 const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
-function moneyAxis(value: number): string {
-  const usd = value / 1_000_000;
-  if (usd >= 1000) return `$${(usd / 1000).toFixed(1)}k`;
-  if (usd >= 10 || usd === 0) return `$${Math.round(usd)}`;
-  return `$${usd.toFixed(2)}`;
-}
-
 function ratio(part: number, whole: number): number | null {
   return whole > 0 ? Math.min(1, part / whole) : null;
 }
@@ -65,6 +64,7 @@ type Kpi = {
   key: string;
   label: string;
   value: string;
+  exactTitle?: string;
   spark: number[];
   /** Relative change for counts, point change for ratios. */
   change: { kind: 'rel' | 'pt'; value: number } | null;
@@ -104,7 +104,10 @@ function KpiCard({
         <span className='ovk__label'>{kpi.label}</span>
         {pending ? null : <Sparkline values={waiting ? [] : kpi.spark} />}
       </div>
-      <strong className='ovk__value'>
+      <strong
+        className='ovk__value'
+        title={pending ? undefined : kpi.exactTitle}
+      >
         <Metric pending={pending} chars={7}>
           {kpi.value}
         </Metric>
@@ -132,17 +135,22 @@ function KpiCard({
 
 function ChartCard({
   title,
+  meta,
   aside,
   children,
 }: {
   title: string;
+  meta?: string;
   aside?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <section className='ov-panel ovc'>
       <div className='ovc__head'>
-        <strong>{title}</strong>
+        <div className='ovc__title-group'>
+          <strong>{title}</strong>
+          {meta ? <span className='ovc__meta ovw-mono'>{meta}</span> : null}
+        </div>
         {aside ? <span className='ovc__aside'>{aside}</span> : null}
       </div>
       {children}
@@ -191,20 +199,24 @@ function buildKpis(
   const success = totals?.outcome_count ? (totals.success_rate ?? null) : null;
   const successPrev = prev?.outcome_count ? (prev.success_rate ?? null) : null;
   const successAlert = success !== null && success < SUCCESS_TARGET;
+  const spendMicro = totals?.amount_microusd ?? 0;
+  const reqCount = totals?.request_count ?? 0;
   return [
     {
       key: 'spend',
       label: t(`${ns}.totalSpend`, { defaultValue: '总花费' }),
-      value: formatMicroUsd(totals?.amount_microusd ?? 0),
+      value: formatMicroUsdCompact(spendMicro),
+      exactTitle: formatMicroUsd(spendMicro),
       spark: series.map((b) => b.amount_microusd),
-      change: rel(totals?.amount_microusd ?? 0, prev?.amount_microusd ?? 0),
+      change: rel(spendMicro, prev?.amount_microusd ?? 0),
     },
     {
       key: 'requests',
       label: t(`${ns}.requests`, { defaultValue: '请求数' }),
-      value: integer.format(totals?.request_count ?? 0),
+      value: formatCount(reqCount),
+      exactTitle: integer.format(reqCount),
       spark: series.map((b) => b.request_count),
-      change: rel(totals?.request_count ?? 0, prev?.request_count ?? 0),
+      change: rel(reqCount, prev?.request_count ?? 0),
     },
     {
       key: 'tokens',
@@ -276,12 +288,15 @@ export default function WorkspaceOverview({
         ? t(`${ns}.noData`, { defaultValue: '暂无数据' })
         : t(`${ns}.waitingFirstCall`, { defaultValue: '等待首次调用' });
 
-  const spendTitle =
-    data?.bucket === 'hour'
-      ? t(`${ns}.chart.hourlySpend`, { defaultValue: '每小时花费' })
-      : data?.bucket === 'week'
-        ? t(`${ns}.chart.weeklySpend`, { defaultValue: '每周花费' })
-        : t(`${ns}.chart.dailySpend`, { defaultValue: '每天花费' });
+  const colorByModel = useMemo(
+    () => buildModelColorMap(data?.model_series, data?.models),
+    [data?.model_series, data?.models],
+  );
+
+  const cacheHitRate = ratio(
+    data?.totals?.cached_tokens ?? 0,
+    data?.totals?.prompt_tokens ?? 0,
+  );
 
   const chart = (node: React.ReactNode) =>
     pending ? <PendingBlock height={CHART_HEIGHT + 22} /> : node;
@@ -294,7 +309,6 @@ export default function WorkspaceOverview({
     height: CHART_HEIGHT,
     maxLabels: narrow ? 4 : 7,
   };
-  const peak = Math.max(0, ...series.map((b) => b.amount_microusd));
   const presetLabel = (preset: string) =>
     t(`${ns}.range.${preset}`, { defaultValue: preset });
 
@@ -422,18 +436,70 @@ export default function WorkspaceOverview({
             firstRun
           ) : (
             <>
+              {pending ? (
+                <section className='ov-panel ovc'>
+                  <PendingBlock height={252} />
+                </section>
+              ) : (
+                <ModelStackedChart
+                  title={t(`${ns}.chart.modelUsage`, {
+                    defaultValue: '模型消耗分布',
+                  })}
+                  subtitle={t(`${ns}.chart.totalSummary`, {
+                    defaultValue: '总计 {{amount}} · {{requests}} 请求',
+                    amount: formatMicroUsdCompact(
+                      data?.totals?.amount_microusd ?? 0,
+                    ),
+                    requests: formatCount(data?.totals?.request_count ?? 0),
+                  })}
+                  labels={axis}
+                  titles={titles}
+                  partial={partial}
+                  modelSeries={data?.model_series}
+                  fallbackSeries={series}
+                  colorByModel={colorByModel}
+                  otherLabel={t(`${ns}.chart.other`, { defaultValue: '其他' })}
+                  fallbackLabel={t(`${ns}.spendLabel`, {
+                    defaultValue: '花费',
+                  })}
+                  metricLabels={{
+                    amount: t(`${ns}.spendLabel`, { defaultValue: '花费' }),
+                    requests: t(`${ns}.requests`, { defaultValue: '请求数' }),
+                  }}
+                  modeLabels={{
+                    bar: t(`${ns}.chart.bar`, { defaultValue: '柱状图' }),
+                    area: t(`${ns}.chart.area`, { defaultValue: '面积图' }),
+                  }}
+                  emptyLabel={t(`${ns}.noTraffic`, {
+                    defaultValue: '这段时间没有请求',
+                  })}
+                  height={216}
+                  maxLabels={narrow ? 4 : 10}
+                  aside={
+                    !narrow && canInspectUsage ? (
+                      <Link className='ovc__link' to='/console/usage'>
+                        {t(`${ns}.view`, { defaultValue: '查看 ›' })}
+                      </Link>
+                    ) : null
+                  }
+                />
+              )}
+
               <div className='ovw-charts'>
                 <ChartCard
-                  title={spendTitle}
+                  title={t(`${ns}.tokenCache`, {
+                    defaultValue: 'Token 与缓存',
+                  })}
+                  meta={
+                    cacheHitRate !== null
+                      ? t(`${ns}.hitRateShort`, {
+                          defaultValue: '命中率 {{value}}',
+                          value: percent(cacheHitRate),
+                        })
+                      : undefined
+                  }
                   aside={
-                    narrow ? (
-                      <span className='ovw-mono'>
-                        {t(`${ns}.peak`, {
-                          defaultValue: '峰值 {{value}}',
-                          value: formatMicroUsd(peak),
-                        })}
-                      </span>
-                    ) : canInspectUsage ? (
+                    canInspectUsage ? (
                       <Link className='ovc__link' to='/console/usage'>
                         {t(`${ns}.view`, { defaultValue: '查看 ›' })}
                       </Link>
@@ -442,18 +508,38 @@ export default function WorkspaceOverview({
                 >
                   {chart(
                     <StackBars
-                      ariaLabel={spendTitle}
+                      ariaLabel={t(`${ns}.tokenCache`, {
+                        defaultValue: 'Token 与缓存',
+                      })}
                       {...common}
-                      format={moneyAxis}
-                      tipFormat={(v) => formatMicroUsd(v)}
+                      axis={false}
+                      format={(v) => formatCount(v)}
                       series={[
                         {
-                          key: 'spend',
-                          label: t(`${ns}.spendLabel`, {
-                            defaultValue: '花费',
+                          key: 'input',
+                          label: t(`${ns}.legend.newInput`, {
+                            defaultValue: '新输入',
                           }),
-                          tone: 'var(--lazu-chart-series-2)',
-                          values: series.map((b) => b.amount_microusd),
+                          tone: 'var(--lazu-chart-series-4)',
+                          values: series.map((b) =>
+                            Math.max(0, b.prompt_tokens - b.cached_tokens),
+                          ),
+                        },
+                        {
+                          key: 'cached',
+                          label: t(`${ns}.cacheHit`, {
+                            defaultValue: '缓存命中',
+                          }),
+                          tone: 'var(--lazu-chart-cache-hit)',
+                          values: series.map((b) => b.cached_tokens),
+                        },
+                        {
+                          key: 'output',
+                          label: t(`${ns}.legend.output`, {
+                            defaultValue: '输出',
+                          }),
+                          tone: 'var(--lazu-chart-series-1)',
+                          values: series.map((b) => b.completion_tokens),
                         },
                       ]}
                     />,
@@ -485,7 +571,7 @@ export default function WorkspaceOverview({
                           label: t(`${ns}.legend.success`, {
                             defaultValue: '成功',
                           }),
-                          tone: 'var(--lazu-chart-1)',
+                          tone: 'var(--lazu-chart-series-1)',
                           values: series.map((b) =>
                             Math.max(0, b.request_count - b.error_count),
                           ),
@@ -497,94 +583,6 @@ export default function WorkspaceOverview({
                           }),
                           tone: 'var(--lazu-chart-anomaly)',
                           values: series.map((b) => b.error_count),
-                        },
-                      ]}
-                    />,
-                  )}
-                </ChartCard>
-                <ChartCard
-                  title={t(`${ns}.tokenMix`, { defaultValue: 'Token 构成' })}
-                  aside={
-                    canInspectUsage ? (
-                      <Link className='ovc__link' to='/console/usage'>
-                        {t(`${ns}.view`, { defaultValue: '查看 ›' })}
-                      </Link>
-                    ) : null
-                  }
-                >
-                  {chart(
-                    <StackBars
-                      ariaLabel={t(`${ns}.tokenMix`, {
-                        defaultValue: 'Token 构成',
-                      })}
-                      {...common}
-                      axis={false}
-                      format={(v) => formatCount(v)}
-                      series={[
-                        {
-                          key: 'input',
-                          label: t(`${ns}.legend.newInput`, {
-                            defaultValue: '新输入',
-                          }),
-                          tone: 'var(--lazu-chart-series-2)',
-                          values: series.map((b) =>
-                            Math.max(0, b.prompt_tokens - b.cached_tokens),
-                          ),
-                        },
-                        {
-                          key: 'cached',
-                          label: t(`${ns}.legend.cacheRead`, {
-                            defaultValue: '缓存读取',
-                          }),
-                          tone: 'var(--lazu-chart-series-4)',
-                          values: series.map((b) => b.cached_tokens),
-                        },
-                        {
-                          key: 'output',
-                          label: t(`${ns}.legend.output`, {
-                            defaultValue: '输出',
-                          }),
-                          tone: 'var(--lazu-chart-series-1)',
-                          values: series.map((b) => b.completion_tokens),
-                        },
-                      ]}
-                    />,
-                  )}
-                </ChartCard>
-                <ChartCard
-                  title={t(`${ns}.cache`, { defaultValue: '缓存' })}
-                  aside={
-                    canInspectUsage ? (
-                      <Link className='ovc__link' to='/console/usage'>
-                        {t(`${ns}.view`, { defaultValue: '查看 ›' })}
-                      </Link>
-                    ) : null
-                  }
-                >
-                  {chart(
-                    <StackBars
-                      ariaLabel={t(`${ns}.cache`, { defaultValue: '缓存' })}
-                      {...common}
-                      axis={false}
-                      format={(v) => formatCount(v)}
-                      series={[
-                        {
-                          key: 'miss',
-                          label: t(`${ns}.legend.miss`, {
-                            defaultValue: '未命中',
-                          }),
-                          tone: 'var(--lazu-chart-series-4)',
-                          values: series.map((b) =>
-                            Math.max(0, b.prompt_tokens - b.cached_tokens),
-                          ),
-                        },
-                        {
-                          key: 'hit',
-                          label: t(`${ns}.legend.hit`, {
-                            defaultValue: '命中',
-                          }),
-                          tone: 'var(--lazu-chart-series-1)',
-                          values: series.map((b) => b.cached_tokens),
                         },
                       ]}
                     />,
@@ -614,17 +612,25 @@ export default function WorkspaceOverview({
                           m.cached_input_tokens,
                           m.prompt_tokens,
                         );
+                        const sw = colorByModel.get(m.name);
                         return (
                           <li key={`${m.id}-${m.name}`}>
                             <span className='ovw-mlist__text'>
-                              <span className='ovw-mono ovw-mlist__name'>
-                                {m.name}
+                              <span className='ovw-mono ovw-mlist__name ovm-model-cell'>
+                                {sw ? (
+                                  <i
+                                    className='ovm-swatch'
+                                    style={{ background: sw }}
+                                    aria-hidden='true'
+                                  />
+                                ) : null}
+                                <span>{m.name}</span>
                               </span>
                               <span className='ovw-mono ovw-mlist__sub'>
                                 {[
                                   t(`${ns}.timesCount`, {
                                     defaultValue: '{{count}} 次',
-                                    count: integer.format(m.request_count),
+                                    count: formatCount(m.request_count),
                                   }),
                                   hit
                                     ? t(`${ns}.cacheShort`, {
@@ -637,8 +643,11 @@ export default function WorkspaceOverview({
                                   .join(' · ')}
                               </span>
                             </span>
-                            <span className='ovw-mono ovw-mlist__amount'>
-                              {formatMicroUsd(m.amount_microusd)}
+                            <span
+                              className='ovw-mono ovw-mlist__amount'
+                              title={formatMicroUsd(m.amount_microusd)}
+                            >
+                              {formatMicroUsdCompact(m.amount_microusd)}
                             </span>
                           </li>
                         );
@@ -681,16 +690,32 @@ export default function WorkspaceOverview({
                               m.cached_input_tokens,
                               m.prompt_tokens,
                             );
+                            const sw = colorByModel.get(m.name);
                             return (
                               <tr key={`${m.id}-${m.name}`}>
                                 <td className='ovw-mono ovw-table__name'>
-                                  {m.name}
+                                  <span className='ovm-model-cell'>
+                                    {sw ? (
+                                      <i
+                                        className='ovm-swatch'
+                                        style={{ background: sw }}
+                                        aria-hidden='true'
+                                      />
+                                    ) : null}
+                                    <span>{m.name}</span>
+                                  </span>
                                 </td>
-                                <td className='ovw-mono'>
-                                  {integer.format(m.request_count)}
+                                <td
+                                  className='ovw-mono'
+                                  title={integer.format(m.request_count)}
+                                >
+                                  {formatCount(m.request_count)}
                                 </td>
-                                <td className='ovw-mono ovw-table__strong'>
-                                  {formatMicroUsd(m.amount_microusd)}
+                                <td
+                                  className='ovw-mono ovw-table__strong'
+                                  title={formatMicroUsd(m.amount_microusd)}
+                                >
+                                  {formatMicroUsdCompact(m.amount_microusd)}
                                 </td>
                                 <td className='ovw-mono'>
                                   {hit === null || hit === 0
@@ -740,7 +765,7 @@ export default function WorkspaceOverview({
                         </dt>
                         <dd className='ovw-mono'>
                           <Metric pending={pending}>
-                            {integer.format(sessions?.sessions ?? 0)}
+                            {formatCount(sessions?.sessions ?? 0)}
                           </Metric>
                         </dd>
                       </div>

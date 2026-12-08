@@ -61,7 +61,7 @@ const Dashboard = () => {
   const projectId = project.enabled ? project.current?.id : undefined;
   const { isModuleVisible } = useSidebar();
   const { docsHref } = useConsoleNav();
-  const [range, setRange] = useState<OverviewRange>({ preset: '30d' });
+  const [range, setRange] = useState<OverviewRange>({ preset: '7d' });
   // Team projects: a member's overview in a shared project is R6, not the
   // gateway overview; owner/admin keep the overview and grow 需要处理.
   const projectMemberView =

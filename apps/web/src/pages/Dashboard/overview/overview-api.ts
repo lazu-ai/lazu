@@ -94,6 +94,13 @@ export type OverviewClient = {
   amount_microusd: number;
 };
 
+export type OverviewModelSeries = {
+  name: string;
+  other?: boolean;
+  requests: number[];
+  amount_microusd: number[];
+};
+
 export type OverviewData = {
   start: number;
   end: number;
@@ -102,6 +109,7 @@ export type OverviewData = {
   totals: OverviewTotals;
   previous: OverviewTotals;
   series: OverviewBucket[];
+  model_series?: OverviewModelSeries[];
   growth?: OverviewGrowth;
   clients?: OverviewClient[];
   sessions?: {

@@ -321,7 +321,7 @@ test('Overview spend compares against the previous equal range', async ({
   const spend = page.locator('.ovk[data-kpi="spend"]');
   await expect(spend.locator('.ovk__delta')).toContainText('↑ 100.0%');
   await expect(spend).toContainText('较上一周期');
-  await expect(page.locator('.ovc')).toHaveCount(4);
+  await expect(page.locator('.ovc')).toHaveCount(3);
   await expect(page.locator('.ovw-table tbody tr')).toHaveCount(1);
   await app.expectNoUnexpectedErrors();
 });
