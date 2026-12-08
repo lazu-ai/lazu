@@ -4,7 +4,6 @@ import { formatDecimalValue } from './money';
 import { isAdminRole } from './roles';
 import { sanitizeMarkup } from './sanitize';
 import { openReportProblem } from '../components/support/reportChannel';
-import { recordStatusIssue } from '../components/ui/status-center';
 import { notify } from '../components/ui/toast';
 import { toastConstants } from '../constants/toast.constants';
 import { MOBILE_BREAKPOINT } from '../hooks/common/useIsMobile';
@@ -150,12 +149,11 @@ const shouldShowErrorToast = (dedupeKey: string) => {
 };
 
 // A request can reach both the axios interceptor and a caller's onError.
-// Remember the error object so it produces one toast and one status entry.
+// Remember the error object so it produces one toast.
 type ErrorReport = {
   message: string;
   fallback?: string;
   toastId?: string | number;
-  updateStatusMessage?: (message: string) => void;
 };
 const reportedErrors = new WeakMap<object, ErrorReport>();
 
@@ -189,13 +187,11 @@ function reportError(error: unknown, fallback?: string) {
     (info.status ?? 0) >= 500 || info.type === 'api_error'
       ? errorReference(error)
       : '';
-  const statusMessage = reference ? `${message} ${reference}` : message;
   const previous = isRecord(error) ? reportedErrors.get(error) : undefined;
   if (previous) {
     if (fallback && !previous.fallback && message !== previous.message) {
       previous.fallback = fallback;
       previous.message = message;
-      previous.updateStatusMessage?.(statusMessage);
       if (previous.toastId !== undefined) {
         toast.error(message, {
           ...showErrorOptions,
@@ -234,12 +230,6 @@ function reportError(error: unknown, fallback?: string) {
     return;
   }
 
-  report.updateStatusMessage = recordStatusIssue({
-    kind: 'error',
-    message: statusMessage,
-    source: 'Request',
-    dedupeKey: info.code || undefined,
-  });
   if (!shouldShowErrorToast(info.code || message)) return;
   // A failure worth a support reference is worth a report: the toast offers
   // one, already carrying the error number and the request id.
