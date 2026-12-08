@@ -915,6 +915,8 @@
   color: var(--lazu-danger);
 }
 .sp-card {
+  /* Holds the header's visually hidden labels inside the scroll box. */
+  position: relative;
   overflow-x: auto;
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border-card);
