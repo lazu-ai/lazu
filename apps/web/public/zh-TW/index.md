@@ -2,7 +2,7 @@
 
 # 一個帳戶，呼叫全端前沿模型。
 
-面向 Claude Code、Codex 與影片工作流的開源 AI 閘道。以原生協定直連 Claude、GPT、Gemini、MiniMax-H3、Veo 與 Seedance，內建工作階段快取鎖定、按 Key 預算上限與逐筆帳本。
+內建帳本與單卡影片推論加速的開源 AI 閘道。以原生協定直連 Claude、GPT、Gemini、MiniMax-H3、Veo 與 Seedance，內建工作階段快取鎖定、按 Key 硬預算上限、逐筆帳單與可重現的單卡影片加速評測。
 
 ## 專為多輪程式設計 Agent 解決的兩件事
 

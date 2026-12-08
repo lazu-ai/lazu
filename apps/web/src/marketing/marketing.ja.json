@@ -17,7 +17,7 @@
   "landing": {
     "meta": {
       "title": "Lazu — コーディングエージェント＆動画 API のためのオープンソース AI ゲートウェイ",
-      "description": "台帳内蔵のオープンソース AI ゲートウェイ。Claude・GPT・Gemini・MiniMax-H3・Veo・Seedance にネイティブ API で接続し、セッションキャッシュ固定・キー別予算上限・リクエスト別明細を備えます。"
+      "description": "台帳内蔵＆単一 GPU 動画推論高速化を備えたオープンソース AI ゲートウェイ。Claude・GPT・Gemini・MiniMax-H3・Veo・Seedance にネイティブ API で接続し、セッションキャッシュ固定とキー別予算上限を提供します。"
     },
     "nav": {
       "models": "モデル",
@@ -35,7 +35,7 @@
       "eyebrow": "OPEN-SOURCE AI GATEWAY",
       "headline": "ひとつのアカウントで、",
       "headlineEm": "すべての最先端モデルを。",
-      "lede": "Claude Code・Codex・動画パイプライン向けのオープンソース AI ゲートウェイ。Claude・GPT・Gemini・MiniMax-H3・Veo・Seedance をネイティブ API で呼び出し、セッションキャッシュ固定・キー別予算上限・利用明細を一元管理します。",
+      "lede": "台帳と単一 GPU 動画推論高速化を内蔵したオープンソース AI ゲートウェイ。Claude・GPT・Gemini・MiniMax-H3・Veo・Seedance をネイティブ API で呼び出し、セッションキャッシュ固定・キー別予算上限・再現可能な単一 GPU 動画ベンチマークを備えます。",
       "ctaPrimary": "API キーを取得",
       "ctaSecondary": "ドキュメント",
       "imageAlt": "海辺のコンクリートのパビリオン"

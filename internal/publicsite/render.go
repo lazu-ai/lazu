@@ -60,7 +60,7 @@ type Meta struct {
 const OGImagePath = "/og-image.png?v=9704e30193"
 
 // OGImageAlt describes the share image for og:image:alt and twitter:image:alt.
-const OGImageAlt = "Lazu — One account. Every frontier model. Open-source AI gateway for coding agents, image, and video."
+const OGImageAlt = "Lazu — One account. Every frontier model. Open-source AI gateway with a built-in ledger and single-GPU video acceleration: native APIs for Claude, GPT, Gemini, H3, Veo & Seedance, with per-key budgets."
 
 // ImageAlt is the og:image:alt / twitter:image:alt text: the page's own when
 // it set one, the site card's when the page kept the site card, else none (a

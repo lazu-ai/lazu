@@ -126,8 +126,7 @@ const organizationNode = {
   name: brandName,
   alternateName: brandName.toLowerCase(),
   legalName: 'DUBRIO LLC',
-  description:
-    'Open-source AI gateway with a built-in ledger for coding agents, image, and video generation.',
+  description: contentByLocale.en.landing.meta.description,
   url: `${env.siteOrigin}/`,
   logo: {
     '@type': 'ImageObject',
@@ -298,8 +297,7 @@ const renderAlternates = (route) =>
 // PNG's SHA-256, so link previews that cache by image URL pick up a new image.
 // Keep in step with internal/publicsite OGImagePath (checked by its tests).
 const OG_IMAGE_PATH = '/og-image.png?v=9704e30193';
-const OG_IMAGE_ALT =
-  'Lazu — One account. Every frontier model. Open-source AI gateway for coding agents, image, and video.';
+const OG_IMAGE_ALT = `${brandName} — ${contentByLocale.en.landing.hero.headline}${contentByLocale.en.landing.hero.headlineEm} ${contentByLocale.en.landing.meta.description}`;
 
 const markdownSiblingFor = (route) => {
   const bare = route.barePath === '/' ? '/index' : route.barePath;
