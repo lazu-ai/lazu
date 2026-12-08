@@ -177,7 +177,12 @@ export default function SyncDialog({
                 : t(`${ns}.never`, { defaultValue: '还没检查过' })}
             </span>
             <span className='sp-grow' />
-            <Button loading={checking} size='sm' variant='soft' onClick={check_}>
+            <Button
+              loading={checking}
+              size='sm'
+              variant='soft'
+              onClick={check_}
+            >
               {t(`${ns}.checkNow`, { defaultValue: '立即检查' })}
             </Button>
           </div>
@@ -234,7 +239,9 @@ export default function SyncDialog({
                         <td className='sp-mono sp-ink'>{row.name}</td>
                         <td>
                           {row.channels
-                            .map((channel) => sourceName(channel.id, channel.name))
+                            .map((channel) =>
+                              sourceName(channel.id, channel.name),
+                            )
                             .join('、')}
                         </td>
                         <td className={inCatalog ? '' : 'sy-muted'}>

@@ -205,7 +205,8 @@ export async function applyUpstreamRows({
     const models = splitList(detail.models).filter(
       (model) => !change.drop.has(model),
     );
-    for (const name of change.add) if (!models.includes(name)) models.push(name);
+    for (const name of change.add)
+      if (!models.includes(name)) models.push(name);
     change.drop.forEach((model) => delete mapping[model]);
     const costs = Array.isArray(detail.provider_cost_prices)
       ? (detail.provider_cost_prices as Array<{ model_name?: string }>).filter(

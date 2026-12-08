@@ -319,8 +319,7 @@ export default function SourcesPage() {
     }
     return {
       bad: sources.filter(
-        (source) =>
-          source.status === 1 && healthTone(source.health) === 'bad',
+        (source) => source.status === 1 && healthTone(source.health) === 'bad',
       ).length,
       margin: amount > 0 ? gross / amount : null,
       observing: sources.reduce(
@@ -479,9 +478,7 @@ export default function SourcesPage() {
                           className={`sp-row${open ? ' is-open' : ''}`}
                           tabIndex={0}
                           onClick={(event) => {
-                            if (
-                              (event.target as HTMLElement).closest('button')
-                            )
+                            if ((event.target as HTMLElement).closest('button'))
                               return;
                             toggle();
                           }}
@@ -520,7 +517,8 @@ export default function SourcesPage() {
                           </td>
                           <td className='sp-mono'>{source.model_count}</td>
                           <td className={issue ? `is-${issue.tone}` : ''}>
-                            {issue && source.observation?.models &&
+                            {issue &&
+                            source.observation?.models &&
                             issue.tone === 'muted' &&
                             source.status === 1 ? (
                               <button
@@ -555,9 +553,7 @@ export default function SourcesPage() {
                               <Button
                                 size='sm'
                                 variant='soft'
-                                onClick={() =>
-                                  navigate(`${LIST}/${source.id}`)
-                                }
+                                onClick={() => navigate(`${LIST}/${source.id}`)}
                               >
                                 {t(`${ns}.supply.edit`, {
                                   defaultValue: '编辑',

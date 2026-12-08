@@ -167,7 +167,9 @@ export default function ModelPricingPanel({
     }));
     const index = primaries.indexOf(entry);
     return String(
-      Math.round(primaryShare(weighted, weighted[index] || { weight: 0 }) * 100),
+      Math.round(
+        primaryShare(weighted, weighted[index] || { weight: 0 }) * 100,
+      ),
     );
   };
   const setShares = (
@@ -313,7 +315,9 @@ export default function ModelPricingPanel({
               <div className='md-price__head'>
                 <b>{name}</b>
                 <span
-                  aria-label={t(`${sx}.priceMode`, { defaultValue: '定价方式' })}
+                  aria-label={t(`${sx}.priceMode`, {
+                    defaultValue: '定价方式',
+                  })}
                   className='md-mini-seg'
                   role='radiogroup'
                 >
@@ -326,7 +330,9 @@ export default function ModelPricingPanel({
                     <button
                       aria-checked={draft.mode === mode}
                       className={draft.mode === mode ? 'is-on' : ''}
-                      disabled={!canEditPrice || (mode === 'follow' && !official)}
+                      disabled={
+                        !canEditPrice || (mode === 'follow' && !official)
+                      }
                       key={mode}
                       role='radio'
                       type='button'
@@ -586,7 +592,9 @@ export default function ModelPricingPanel({
                       key={source.id}
                       onSelect={() => void addChannel(source)}
                     >
-                      {source.tag ? `${source.tag} · ${source.name}` : source.name}
+                      {source.tag
+                        ? `${source.tag} · ${source.name}`
+                        : source.name}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -637,7 +645,9 @@ export default function ModelPricingPanel({
                       <span className='md-route__role'>{role}</span>
                     )}
                     <span className='md-route__name'>
-                      {source?.tag ? `${source.tag} · ${entry.name}` : entry.name}
+                      {source?.tag
+                        ? `${source.tag} · ${entry.name}`
+                        : entry.name}
                     </span>
                     <span className='md-route__share'>
                       {isPrimary(entry) && primaries.length > 1 ? (
@@ -721,8 +731,7 @@ export default function ModelPricingPanel({
           type='button'
           onClick={() => setInfoOpen(!infoOpen)}
         >
-          {infoOpen ? '▾' : '▸'}{' '}
-          {t(`${sx}.info`, { defaultValue: '模型资料' })}
+          {infoOpen ? '▾' : '▸'} {t(`${sx}.info`, { defaultValue: '模型资料' })}
           {facts.length ? (
             <span className='md-cap'>{` · ${facts.join(' · ')}`}</span>
           ) : null}

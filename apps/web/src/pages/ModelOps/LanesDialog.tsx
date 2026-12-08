@@ -299,7 +299,8 @@ export default function LanesDialog({
         ) : undefined
       }
     >
-      {trigger === 'none' || openProp !== undefined ? null : trigger === 'icon' ? (
+      {trigger === 'none' || openProp !== undefined ? null : trigger ===
+        'icon' ? (
         <IconButton
           aria-label={t(`${ns}.lanes.settings`, { defaultValue: '线路设置' })}
           className='mo-lane-settings'

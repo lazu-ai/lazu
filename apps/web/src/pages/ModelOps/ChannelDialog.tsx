@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { routeRoleLabel } from './sourceStatus';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
@@ -117,7 +117,9 @@ const costTextFor = (
   const input = Number(row.input_per_mtok);
   if (mode === 'ratio') {
     const base = perMtok(official?.official_input_price);
-    return base > 0 && input > 0 ? String(Math.round((input / base) * 100)) : '';
+    return base > 0 && input > 0
+      ? String(Math.round((input / base) * 100))
+      : '';
   }
   if (row.request_usd != null) return String(row.request_usd);
   return `${Number(row.input_per_mtok) || 0}/${Number(row.output_per_mtok) || 0}`;
@@ -207,6 +209,7 @@ export default function ChannelDialog({
   const [type, setType] = useState(14);
   const [baseUrl, setBaseUrl] = useState('');
   const [key, setKey] = useState('');
+  const keyId = useId();
   const [costMode, setCostMode] = useState<CostMode>('ratio');
   const [percent, setPercent] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
@@ -225,7 +228,8 @@ export default function ChannelDialog({
     const costRows = readJson<CostRow[]>(loaded.provider_cost_prices, []);
     const mapping = readJson<Record<string, string>>(loaded.model_mapping, {});
     const multiplier = Number(settings.cost_multiplier) || 0;
-    const mode: CostMode = multiplier > 0 || !costRows.length ? 'ratio' : 'fixed';
+    const mode: CostMode =
+      multiplier > 0 || !costRows.length ? 'ratio' : 'fixed';
     setBase(loaded);
     setTag(String(loaded.tag || ''));
     setName(
@@ -236,7 +240,11 @@ export default function ChannelDialog({
           })
         : String(loaded.name || ''),
     );
-    setKind(loaded.source_type === 'unclassified' && !loadId ? 'official' : loaded.source_type);
+    setKind(
+      loaded.source_type === 'unclassified' && !loadId
+        ? 'official'
+        : loaded.source_type,
+    );
     setLane((loaded.groups || [])[0] || 'direct');
     setType(Number(loaded.type) || 14);
     setBaseUrl(String(loaded.base_url || ''));
@@ -251,7 +259,8 @@ export default function ChannelDialog({
         ),
         model,
         on: true,
-        upstream: mapping[model] && mapping[model] !== model ? mapping[model] : '',
+        upstream:
+          mapping[model] && mapping[model] !== model ? mapping[model] : '',
       })),
     );
   }, [base, catalog, catalogQuery.data, copyOf, detailQuery.data, loadId, t]);
@@ -268,11 +277,17 @@ export default function ChannelDialog({
 
   const upstreams = useMemo(
     () =>
-      [...new Set(sources.map((item) => item.tag?.trim() || '').filter(Boolean))].sort(),
+      [
+        ...new Set(
+          sources.map((item) => item.tag?.trim() || '').filter(Boolean),
+        ),
+      ].sort(),
     [sources],
   );
   const kindOptions: Array<[string, string]> = [
-    ...(KINDS as readonly string[]).includes(kind) ? [] : [[kind, kind] as [string, string]],
+    ...((KINDS as readonly string[]).includes(kind)
+      ? []
+      : [[kind, kind] as [string, string]]),
     ...KINDS.map((value) => [value, value] as [string, string]),
   ].map(([value]) => [
     value,
@@ -287,7 +302,9 @@ export default function ChannelDialog({
     slug === 'direct'
       ? t('page.console.modelOps.supply.lane.direct', { defaultValue: '稳定' })
       : slug === 'cheap'
-        ? t('page.console.modelOps.supply.lane.cheap', { defaultValue: 'Agent' })
+        ? t('page.console.modelOps.supply.lane.cheap', {
+            defaultValue: 'Agent',
+          })
         : lanes.find((item) => item.slug === slug)?.name || slug,
   ]);
 
@@ -322,7 +339,8 @@ export default function ChannelDialog({
   const filtered = rows.filter((row) =>
     needle ? row.model.toLowerCase().includes(needle) : true,
   );
-  const visible = showAll || needle ? filtered : filtered.slice(0, VISIBLE_ROWS);
+  const visible =
+    showAll || needle ? filtered : filtered.slice(0, VISIBLE_ROWS);
   const chosen = rows.filter((row) => row.on);
   const setRow = (model: string, patch: Partial<Row>) =>
     setRows((current) =>
@@ -353,7 +371,10 @@ export default function ChannelDialog({
       current.map((row) => {
         const official = catalog.get(row.model);
         const parsed = costRowFor(row.model, row.cost, costMode, official);
-        return { ...row, cost: costTextFor(parsed || undefined, next, official) };
+        return {
+          ...row,
+          cost: costTextFor(parsed || undefined, next, official),
+        };
       }),
     );
     setCostMode(next);
@@ -379,7 +400,9 @@ export default function ChannelDialog({
       const storedRows = readJson<CostRow[]>(base.provider_cost_prices, []);
       const costRows: CostRow[] = [];
       for (const row of chosen) {
-        const previous = storedRows.find((item) => item.model_name === row.model);
+        const previous = storedRows.find(
+          (item) => item.model_name === row.model,
+        );
         const official = catalog.get(row.model);
         if (
           previous &&
@@ -529,7 +552,12 @@ export default function ChannelDialog({
                     ...PROTOCOLS,
                     ...(PROTOCOLS.some(([value]) => value === type)
                       ? []
-                      : [[type, source?.type_name || String(type)] as [number, string]]),
+                      : [
+                          [type, source?.type_name || String(type)] as [
+                            number,
+                            string,
+                          ],
+                        ]),
                   ].map(([value, label]) => ({ label, value: String(value) }))}
                   value={String(type)}
                   onValueChange={(value) => setType(Number(value))}
@@ -547,10 +575,11 @@ export default function ChannelDialog({
               </label>
             </div>
 
-            <label className='cd-field'>
+            <label className='cd-field' htmlFor={keyId}>
               <span className='cd-label'>API Key</span>
               <Input
                 autoComplete='off'
+                id={keyId}
                 className='cd-mono'
                 placeholder={
                   source?.key_fingerprint
@@ -671,7 +700,9 @@ export default function ChannelDialog({
                             }
                           />
                         </td>
-                        <td className={`cd-mono${locked ? ' cd-faint' : ' cd-ink'}`}>
+                        <td
+                          className={`cd-mono${locked ? ' cd-faint' : ' cd-ink'}`}
+                        >
                           {row.model}
                         </td>
                         <td>
@@ -683,7 +714,9 @@ export default function ChannelDialog({
                             placeholder={row.model}
                             value={row.upstream}
                             onChange={(event) =>
-                              setRow(row.model, { upstream: event.target.value })
+                              setRow(row.model, {
+                                upstream: event.target.value,
+                              })
                             }
                           />
                         </td>
@@ -697,9 +730,7 @@ export default function ChannelDialog({
                               })}
                               className='cd-cell cd-cell--cost'
                               inputMode='decimal'
-                              placeholder={
-                                costMode === 'ratio' ? percent : ''
-                              }
+                              placeholder={costMode === 'ratio' ? percent : ''}
                               value={row.cost}
                               onChange={(event) =>
                                 setRow(row.model, { cost: event.target.value })

@@ -2,7 +2,6 @@
    Tables are grids of rows on one white panel; state is a badge, a tint of
    the whole row or its own column, never a bar down an edge. */
 
-.src-page,
 .src-dialog {
   --src-line: var(--lazu-border);
   --src-line-soft: color-mix(in srgb, var(--lazu-border) 60%, transparent);
@@ -12,15 +11,6 @@
 }
 
 /* Breadcrumb above the title: it rides in the head's description slot. */
-.src-page .console-page-topbar__copy {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.src-page .console-page-topbar__description {
-  order: -1;
-}
 
 .src-crumb {
   color: var(--lazu-text-muted);
@@ -39,18 +29,6 @@
 
 .src-crumb__here {
   color: var(--lazu-ink);
-}
-
-.src-page .console-page-topbar__badge {
-  align-items: center;
-  display: inline-flex;
-  gap: 10px;
-  letter-spacing: normal;
-  text-transform: none;
-}
-
-.src-page:not(.src-page--list) .console-page-topbar__title-row {
-  align-items: center;
 }
 
 .src-title-hint {
@@ -165,23 +143,11 @@
   letter-spacing: 0.04em;
 }
 
-.src-page .is-num {
-  text-align: right;
-}
-
 .src-empty {
   color: var(--lazu-text-muted);
   font-size: 13px;
   padding: 28px 14px;
   text-align: center;
-}
-
-.src-empty--tall {
-  align-items: center;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 48px 14px;
 }
 
 .src-toolbar {
@@ -308,29 +274,6 @@
   opacity: 0.6;
 }
 
-.src-colmenu {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 170px;
-  padding: 6px;
-}
-
-.src-colmenu__item {
-  border-radius: 6px;
-  font-size: 13px;
-  padding: 6px 8px;
-}
-
-.src-colmenu__item:hover {
-  background: var(--lazu-surface-muted);
-}
-
-.src-table {
-  display: flex;
-  flex-direction: column;
-}
-
 .src-foot {
   align-items: center;
   border-top: 1px solid var(--src-line);
@@ -377,244 +320,6 @@
 }
 
 /* ---- 来源 list (R1) --------------------------------------------------- */
-
-.src-srow {
-  align-items: center;
-  border-bottom: 1px solid var(--src-line-soft);
-  column-gap: 12px;
-  cursor: pointer;
-  display: grid;
-  min-height: 54px;
-  padding: 6px 14px;
-}
-
-.src-srow:not(.src-srow--head):hover {
-  background: var(--lazu-surface-muted);
-}
-
-.src-srow:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--lazu-evidence);
-  outline: none;
-}
-
-.src-srow--head {
-  background: var(--src-head-bg);
-  border-bottom-color: rgb(20 22 28 / 10%);
-  cursor: default;
-  height: 32px;
-  min-height: 0;
-  padding-bottom: 0;
-  padding-top: 0;
-}
-
-.src-srow.is-undo-pending {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.src-logo {
-  align-items: center;
-  border: 1px solid var(--lazu-border);
-  border-radius: 8px;
-  display: flex;
-  height: 28px;
-  justify-content: center;
-  width: 28px;
-}
-
-.src-sname {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.src-sname__name {
-  font-family: var(--lazu-font-sans);
-  font-size: 13.5px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.src-sname__meta {
-  align-items: center;
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-}
-
-.src-tag {
-  align-items: center;
-  border: 1px solid rgb(20 22 28 / 14%);
-  border-radius: 999px;
-  color: var(--src-text-2);
-  display: inline-flex;
-  font-size: 12px;
-  gap: 4px;
-  line-height: 18px;
-  padding: 0 8px;
-  white-space: nowrap;
-}
-
-.src-state {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.src-state__line {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-}
-
-.src-state__watch,
-.src-state__some {
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  font: inherit;
-  padding: 0;
-  text-align: left;
-}
-
-.src-state__watch:hover .src-hint,
-.src-state__some:hover {
-  color: var(--lazu-ink);
-  text-decoration: underline;
-}
-
-.src-state__problems {
-  align-items: center;
-  color: var(--lazu-warning-strong);
-  display: inline-flex;
-  font-size: 12px;
-  gap: 4px;
-}
-
-.src-badge {
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 18px;
-  padding: 0 7px;
-  white-space: nowrap;
-}
-
-.src-badge.is-live {
-  background: rgb(20 22 28 / 6%);
-  color: var(--src-text-2);
-}
-
-.src-badge.is-watch {
-  background: var(--lazu-warning-soft);
-  color: var(--lazu-warning-strong);
-}
-
-.src-badge.is-off {
-  border: 1px dashed rgb(20 22 28 / 25%);
-  color: var(--lazu-text-muted);
-  line-height: 16px;
-}
-
-.src-track {
-  background: rgb(20 22 28 / 8%);
-  border-radius: 999px;
-  display: block;
-  flex: none;
-  height: 4px;
-  overflow: hidden;
-  width: 70px;
-}
-
-.src-track > b {
-  background: var(--lazu-warning);
-  display: block;
-  height: 100%;
-}
-
-.src-health {
-  align-items: stretch;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.src-health__line {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-}
-
-.src-health__line > .lazu-status-bars {
-  flex: 1 1 0;
-}
-
-.src-health__rate {
-  flex: none;
-  font-size: 12px;
-  font-weight: 600;
-  text-align: right;
-  width: 46px;
-}
-
-.src-health__sub {
-  align-items: center;
-  display: flex;
-  font-size: 11px;
-  justify-content: space-between;
-  padding-right: 54px;
-}
-
-.src-th--health {
-  align-items: center;
-  display: flex;
-  justify-content: space-between;
-  padding-right: 54px;
-}
-
-.src-logo-cell {
-  align-items: center;
-  display: inline-flex;
-  justify-content: center;
-}
-
-.src-tag--agent {
-  background: var(--lazu-warning-soft);
-  border-color: transparent;
-  color: var(--lazu-warning-strong);
-}
-
-.src-tag__dot {
-  background: currentColor;
-  border-radius: 50%;
-  flex: none;
-  height: 5px;
-  width: 5px;
-}
-
-.src-bars-legend {
-  font-size: 11.5px;
-  gap: 10px;
-}
-
-.src-health__rate.is-bad {
-  color: var(--lazu-danger);
-}
-
-.src-health__rate.is-warn {
-  color: var(--lazu-warning-strong);
-}
-
-.src-more {
-  display: flex;
-  justify-content: flex-end;
-}
 
 /* ---- a source's 模型 tab (R3) ----------------------------------------- */
 
@@ -1166,10 +871,6 @@
 
   .src-mgroup__grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .src-bars-legend {
-    display: none;
   }
 }
 
@@ -1792,7 +1493,8 @@
 
 /* ── 模型弹窗 ── */
 @media (min-width: 768px) {
-  body .lazu-modal-content.mo-dialog.mdl-dialog.md-dialog:not(.whats-new-panel) {
+  body
+    .lazu-modal-content.mo-dialog.mdl-dialog.md-dialog:not(.whats-new-panel) {
     width: min(920px, calc(100vw - 32px));
     height: auto;
     max-height: calc(100dvh - 48px);

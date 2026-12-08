@@ -9,14 +9,9 @@ import {
 } from './formatters';
 import { emptyBuckets, ModelOpsBars, poolBuckets } from './healthBars';
 import { officialOf } from './ratioPricing';
-
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import {
-  groupByMaker,
-  makerLabel,
-  makerOf,
-} from '../../lib/model-makers';
+import { groupByMaker, makerLabel, makerOf } from '../../lib/model-makers';
 import type { ModelView } from './modelView';
 import type { LanePrice } from './sellPrices';
 import type {
@@ -59,7 +54,7 @@ const isObserving = (entry: ModelOpsPoolEntry) =>
   Boolean(entry.observation && !entry.observation.ready);
 
 /** 主用 2 · 备用 1 · 1 个故障 — what a lane routes to, counted. */
-export function laneRouteText(
+function laneRouteText(
   priced: boolean,
   entries: ModelOpsPoolEntry[],
   t: TFunction,

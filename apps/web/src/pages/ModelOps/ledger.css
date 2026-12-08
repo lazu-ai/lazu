@@ -111,12 +111,6 @@
 
 /* The name shares its cell with the blocked-listing flag, so the cell is a
    flex row and only the name gives way. */
-.mo-ledger__row > span.mo-ledger__cell--name {
-  align-items: center;
-  display: flex;
-  gap: 0;
-  min-width: 0;
-}
 
 .mo-sub {
   color: var(--lazu-text-faint);
@@ -163,12 +157,6 @@
 }
 .mo-dot--idle {
   background: var(--lazu-border-strong);
-}
-
-.mo-flag {
-  display: inline-flex;
-  margin-left: 6px;
-  vertical-align: -2px;
 }
 
 /* 48h stability. Bars only ever mean "we measured this"; no-data says so in
@@ -218,9 +206,6 @@
 
 /* 线路健康: one line per lane — its sources pooled into one record of thin
    bars, the pooled availability, and how many sources it has. */
-.mo-ledger__row > span.mo-ledger__cell--lanes {
-  padding: 0 12px;
-}
 
 .mo-lanes {
   /* One grid for every lane of the row, so the labels share a column that
@@ -232,53 +217,12 @@
   min-width: 0;
 }
 
-.mo-lanes__row {
-  display: contents;
-}
-
-.mo-lanes__label {
-  color: var(--lazu-text-muted);
-  font-size: var(--lazu-health-label-text);
-  max-width: 64px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mo-lanes__uptime {
-  color: var(--lazu-ink);
-  font-family: var(--lazu-font-mono);
-  font-size: var(--lazu-health-label-text);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-
 .mo-lanes__uptime--warn {
   color: var(--lazu-warning-strong);
 }
 
 .mo-lanes__uptime--bad {
   color: var(--lazu-danger);
-}
-
-.mo-lanes__count {
-  color: var(--lazu-text-faint);
-  font-size: var(--lazu-health-metric-text);
-  white-space: nowrap;
-}
-
-.mo-chip {
-  align-items: center;
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border-strong);
-  border-radius: var(--lazu-radius-pill);
-  display: inline-flex;
-  font-size: 11.5px;
-  font-weight: 550;
-  gap: 6px;
-  padding: 3px 11px;
-  white-space: nowrap;
 }
 
 .mo-rowbtn--danger:hover {
@@ -340,18 +284,6 @@
 }
 
 /* Section rule: a hairline and a small label, never a nested card. */
-.mo-sect {
-  align-items: center;
-  border-top: 1px solid var(--lazu-border);
-  color: var(--lazu-text-faint);
-  display: flex;
-  font-size: 11px;
-  font-weight: 700;
-  gap: 6px;
-  letter-spacing: 0.06em;
-  padding-top: 8px;
-  white-space: nowrap;
-}
 
 .mo-sect--flush {
   border-top: 0;
@@ -432,10 +364,6 @@
   grid-template-columns: 52px minmax(0, 1fr) auto;
 }
 
-.mo-field > .mo-field__label {
-  color: var(--lazu-text-muted);
-}
-
 .mo-field__value {
   align-items: center;
   background: var(--lazu-page);
@@ -486,22 +414,6 @@
   flex: none;
   height: 15px;
   width: 15px;
-}
-
-.mo-ledger__empty {
-  padding: 40px 24px;
-  text-align: center;
-}
-
-.mo-toolbar {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mo-toolbar__search {
-  min-width: 240px;
 }
 
 @media (max-width: 720px) {
@@ -620,16 +532,6 @@
   }
 }
 
-.model-ops-page--compact .mo-toolbar__search {
-  flex: 0 1 420px;
-  width: 420px;
-  max-width: 100%;
-  min-width: min(280px, 100%);
-}
-.model-ops-page--compact .mo-toolbar__search input {
-  height: 42px;
-}
-
 /* ---- 维度面板 ----------------------------------------------------------- */
 
 /* The dimension panels stack a label over its control. Named apart from
@@ -703,12 +605,6 @@
 }
 
 /* Use the page's continuous scroll, like the model and source ledgers. */
-@media (max-width: 640px) {
-  .model-ops-page--compact .mo-toolbar__search {
-    flex-basis: 100%;
-    width: 100%;
-  }
-}
 
 /* ---- 资料更新 (models.dev review queue, 2026-09) ----
    One sheet per decision type. Rows use the shared list-row measurements;
@@ -855,66 +751,9 @@
 
 /* ---- maker groups and release dates (2026-09) ---- */
 /* Tokens, not literals: the old warm-paper wash read as a grey bar in dark. */
-.mo-ledger__group {
-  background: var(--lazu-surface-muted);
-  border-bottom: 1px solid var(--lazu-border);
-}
-
-.mo-ledger__group-toggle {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  color: var(--lazu-ink);
-  cursor: pointer;
-  display: flex;
-  font: inherit;
-  font-size: var(--lazu-row-text);
-  gap: 8px;
-  height: 38px;
-  padding: 0 16px;
-  text-align: left;
-  width: 100%;
-}
-
-.mo-ledger__group-toggle svg {
-  color: var(--lazu-text-faint);
-  flex: none;
-}
-
-.mo-ledger__group-toggle b {
-  font-weight: 600;
-}
-
-.mo-ledger__group-toggle:focus-visible {
-  box-shadow: var(--ui-focus-ring);
-  outline: none;
-}
-
-.mo-ledger__group-count {
-  color: var(--lazu-text-faint);
-  font-family: var(--lazu-font-mono);
-  font-size: 12px;
-}
 
 /* The date over its source, so the column stays narrow enough for the lane
    health column beside the prices. */
-.mo-release {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 1px;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.mo-release__src {
-  color: var(--lazu-text-faint);
-  font-size: 11px;
-}
-
-.mo-release__src.is-pending {
-  color: var(--lazu-warning-strong);
-  font-weight: 500;
-}
 
 /* ---- 厂商顺序 dialog ---- */
 .mo-makers {
@@ -1345,16 +1184,6 @@ body:has(.console-review)
   min-height: 0;
   padding: 0;
   vertical-align: baseline;
-}
-
-.mo-risk-line {
-  align-items: center;
-  color: var(--lazu-warning-strong);
-  display: inline-flex;
-  font-size: 12.5px;
-  font-weight: 500;
-  gap: 5px;
-  white-space: nowrap;
 }
 
 /* ---- source cards ------------------------------------------------------

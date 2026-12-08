@@ -43,11 +43,6 @@ const CHECK_KINDS: ModelOpsObservationCheckKind[] = [
 
 type Tone = 'ok' | 'warn' | 'bad' | 'wait';
 
-/** "claude-haiku-4-5-20251001" → "haiku-4-5": the ledger line names models
- *  in a few characters; the dialog prints them whole. */
-const shortModelName = (name: string) =>
-  name.replace(/^claude-/, '').replace(/-\d{8}$/, '');
-
 const pad = (value: number) => String(value).padStart(2, '0');
 
 /** "09-30 12:13" in the reader's clock. */
@@ -909,48 +904,4 @@ export function ObservationDialog({
       </ModalFrame>
     </>
   );
-}
-
-/** The ledger's third line for a watched source: how many models passed every
- *  check, then the problem models by name with a few words each. */
-export function observationSummaryLine(
-  summary: NonNullable<ModelOpsSource['observation']>['summary'],
-  t: TFunction,
-) {
-  if (!summary) return null;
-  const parts: Array<{ text: string; tone: 'ok' | 'bad' | 'plain' }> = [];
-  if (summary.all_passed > 0) {
-    parts.push({
-      text: t(`${ns}.observation.lineAllPassed`, {
-        count: summary.all_passed,
-        defaultValue: '{{count}} 个全过',
-      }),
-      tone: 'ok',
-    });
-  }
-  summary.problems.slice(0, 3).forEach((problem) => {
-    parts.push({
-      text: `${shortModelName(problem.model)} ${reasonShort(problem, t)}`,
-      tone: 'bad',
-    });
-  });
-  if (summary.problems.length > 3) {
-    parts.push({
-      text: t(`${ns}.observation.lineMoreProblems`, {
-        count: summary.problems.length - 3,
-        defaultValue: '另 {{count}} 个有问题',
-      }),
-      tone: 'bad',
-    });
-  }
-  if (summary.pending > 0) {
-    parts.push({
-      text: t(`${ns}.observation.linePending`, {
-        count: summary.pending,
-        defaultValue: '{{count}} 个待测',
-      }),
-      tone: 'plain',
-    });
-  }
-  return parts;
 }

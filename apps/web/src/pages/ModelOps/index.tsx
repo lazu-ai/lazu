@@ -17,13 +17,13 @@ import SyncDialog, { timeOf } from './SyncDialog';
 import ModelUpdates from './UpdatesPage';
 import { pendingRows, useUpstreamCheck } from './upstreamCheck';
 import { Button } from '../../components/ui/button';
+import ConsolePage from '../../components/ui/console-page';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu';
-import ConsolePage from '../../components/ui/console-page';
 import { Input } from '../../components/ui/input';
 import { Pagination } from '../../components/ui/pagination';
 import { notify } from '../../components/ui/toast';
@@ -556,7 +556,8 @@ export default function ModelOpsPage() {
         <span className='sp-grow' />
         <span className='mo-filterbar__hint'>
           {t(`${ns}.supply.legend`, {
-            defaultValue: '售价 = 官价的百分比 · 路由 = 主用 / 备用 / 观察中 数量',
+            defaultValue:
+              '售价 = 官价的百分比 · 路由 = 主用 / 备用 / 观察中 数量',
           })}
         </span>
       </div>

@@ -202,12 +202,6 @@ export const grossMargin = (
   return (revenue - cost) / revenue;
 };
 
-export const marginClass = (margin: number) => {
-  if (margin < 0) return 'model-ops__margin--negative';
-  if (margin < 0.1) return 'model-ops__margin--thin';
-  return '';
-};
-
 /** Newest active row per (model, lane); the sell-price table is append-only and
  *  versioned, so the first match in the API's ordering wins. */
 /** Index sell prices by model and lane.

@@ -110,7 +110,7 @@ export type LaneDraft = {
 const text = (value: unknown) =>
   value === null || value === undefined || value === '' ? '' : String(value);
 
-export const pinnedSet = (raw?: string | null) =>
+const pinnedSet = (raw?: string | null) =>
   new Set(
     String(raw || '')
       .split(',')
@@ -211,16 +211,6 @@ export const derivedPrice = (
     out[key] = typeof kept === 'number' ? kept : null;
   });
   return out;
-};
-
-/** The ratio a fixed price works out to, on input — what the ledger shows
- *  beside a fixed lane so it can be compared with the ones that follow. */
-export const impliedRatio = (
-  price: number | null | undefined,
-  official: OfficialPrice | null,
-) => {
-  if (price == null || !official?.input) return null;
-  return Math.round((price / official.input) * 1000) / 10;
 };
 
 export type DraftProblem = 'pin' | 'price' | 'ratio' | 'weight' | null;

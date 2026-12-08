@@ -55,7 +55,9 @@ export const routeRoleLabel = (
     const observation = entry.observation;
     return observation
       ? t(`${ns}.supply.role.observingDay`, {
-          day: observation.complete ? observation.days_required : observation.day,
+          day: observation.complete
+            ? observation.days_required
+            : observation.day,
           defaultValue: '观察中 · {{day}}/{{total}} 天',
           total: observation.days_required,
         })
@@ -73,7 +75,9 @@ export const routeRoleLabel = (
       n: index + 1,
     });
   }
-  const primaries = entries.filter((item) => (item.role || 'primary') === 'primary');
+  const primaries = entries.filter(
+    (item) => (item.role || 'primary') === 'primary',
+  );
   if (primaries.length > 1) {
     return t(`${ns}.supply.role.primaryShare`, {
       defaultValue: '主用 {{share}}%',
