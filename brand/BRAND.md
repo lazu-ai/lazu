@@ -8,8 +8,9 @@
 2. **`brand/console.md`**：控制台壳层、双宽度舞台、全局搜索、各业务页面与反馈状态。
 3. **`brand/public-web.md`**：官网首页、模型目录、登录、文档站与博客。
 4. **`brand/emails.md`**：三层邮件体系（墨头 / 纸面 / 运维）。
-5. **`brand/tokens/`**：机器可读 CSS token（`colors.css`、`ui.css`、`public-web.css`、`data-viz.css`），单向同步至 `apps/web/src/styles/brand.generated.css` 与 `apps/docs/public/brand.generated.css`。本文件里的数值与 token 一致，改值先改 token 再同步本文件；代码只引用 token 变量，不写颜色或尺寸字面量。
-6. **`brand/assets/`**：K2 标志母版、栅格、社交图、字体与可复现生成脚本。
+5. **`brand/glossary.md`**：全站四语（`zh-CN` / `zh-TW` / `en` / `ja`）唯一术语词表、禁用旧词与翻译本地化规范。
+6. **`brand/tokens/`**：机器可读 CSS token（`colors.css`、`ui.css`、`public-web.css`、`data-viz.css`），单向同步至 `apps/web/src/styles/brand.generated.css` 与 `apps/docs/public/brand.generated.css`。本文件里的数值与 token 一致，改值先改 token 再同步本文件；代码只引用 token 变量，不写颜色或尺寸字面量。
+7. **`brand/assets/`**：K2 标志母版、栅格、社交图、字体与可复现生成脚本。
 
 ---
 
