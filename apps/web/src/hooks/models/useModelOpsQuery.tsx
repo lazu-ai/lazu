@@ -23,6 +23,8 @@ export type ModelOpsSourceType =
   | 'cloud'
   | 'official'
   | 'reverse'
+  | 'account_pool'
+  | 'self_hosted'
   /** No one has classified this source yet. The backfill never guesses, so this
    *  is what every pre-existing channel reports until an operator decides. */
   | 'unclassified';
@@ -142,9 +144,23 @@ export type ModelOpsSourceObservationDetail = {
 
 export type ModelOpsRouteRole = 'backup' | 'inventory' | 'primary';
 
+/** What one channel carried over the sources endpoint's spend window. */
+export type ModelOpsSourceSpend = {
+  amount_usd: number;
+  cost_sample_count: number;
+  gross_margin_usd: number;
+  request_count: number;
+  upstream_cost_usd: number;
+};
+
 export type ModelOpsSource = {
   auto_ban: boolean;
   base_url: string;
+  /** Default cost as a fraction of the official price; null when unset. */
+  cost_multiplier?: number | null;
+  spend?: ModelOpsSourceSpend;
+  /** The upstream this channel is grouped under. */
+  tag?: string;
   cost_input_per_mtok: number | null;
   cost_output_per_mtok: number | null;
   cost_request_usd?: number | null;

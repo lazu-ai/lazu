@@ -8,6 +8,8 @@ const DEFAULTS: Record<ModelOpsSourceType, string> = {
   cloud: '云厂商',
   official: '官方',
   reverse: '非官方',
+  account_pool: '号池',
+  self_hosted: '自建算力',
   unclassified: '未分类',
 };
 

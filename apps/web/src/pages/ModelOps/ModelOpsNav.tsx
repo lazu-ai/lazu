@@ -10,7 +10,7 @@ import type { TFunction } from 'i18next';
 const ns = 'page.console.modelOps';
 
 /**
- * 模型 / 来源 — the two pages of 模型运营, with the count each holds. What
+ * 渠道 / 模型 — the two pages of 模型与供应, with the count each holds. What
  * used to be pages of their own (资料更新, 专属折扣) are a filter on 模型 and
  * a page under 账户.
  */
@@ -22,18 +22,18 @@ export default function ModelOpsNav({ t }: { t: TFunction }) {
   );
   const items = [
     {
+      count: sourcesQuery.data?.items?.length,
+      failed: sourcesQuery.isError,
+      label: t(`${ns}.nav.channels`, { defaultValue: '渠道' }),
+      pending: sourcesQuery.isPending,
+      to: '/console/model-ops/sources',
+    },
+    {
       count: offeredQuery.data,
       failed: offeredQuery.isError,
       label: t(`${ns}.nav.models`, { defaultValue: '模型' }),
       pending: offeredQuery.isPending,
       to: '/console/model-ops',
-    },
-    {
-      count: sourcesQuery.data?.items?.length,
-      failed: sourcesQuery.isError,
-      label: t(`${ns}.nav.sources`, { defaultValue: '来源' }),
-      pending: sourcesQuery.isPending,
-      to: '/console/model-ops/sources',
     },
   ];
 
@@ -47,7 +47,7 @@ export default function ModelOpsNav({ t }: { t: TFunction }) {
           className={({ isActive }) =>
             `mo-pagenav__item${isActive ? ' is-active' : ''}`
           }
-          end
+          end={item.to === '/console/model-ops'}
           key={item.to}
           to={item.to}
         >

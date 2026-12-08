@@ -71,6 +71,9 @@ type modelOpsSource struct {
 	ID         string `json:"id"`
 	InternalID int    `json:"internal_id"`
 	Name       string `json:"name"`
+	// Tag is the upstream this channel belongs to: the console groups
+	// channels by it. The router reads the same field as the provider alias.
+	Tag        string `json:"tag"`
 	Type       int    `json:"type"`
 	TypeName   string `json:"type_name"`
 	SourceType string `json:"source_type"`
@@ -93,15 +96,29 @@ type modelOpsSource struct {
 	// Cost basis is the median of this channel's own provider_cost_prices rows.
 	// Nil when the channel has no cost rows — the console renders "—" rather
 	// than inventing a margin.
-	CostInputPerMtok  *float64       `json:"cost_input_per_mtok"`
-	CostOutputPerMtok *float64       `json:"cost_output_per_mtok"`
-	CostRequestUSD    *float64       `json:"cost_request_usd"`
-	CostSecondUSD     *float64       `json:"cost_second_usd"`
-	CostRowCount      int            `json:"cost_row_count"`
-	Health            modelOpsHealth `json:"health"`
+	CostInputPerMtok  *float64 `json:"cost_input_per_mtok"`
+	CostOutputPerMtok *float64 `json:"cost_output_per_mtok"`
+	CostRequestUSD    *float64 `json:"cost_request_usd"`
+	CostSecondUSD     *float64 `json:"cost_second_usd"`
+	CostRowCount      int      `json:"cost_row_count"`
+	// CostMultiplier is the channel's default cost as a fraction of the
+	// official price, for models without a cost row of their own.
+	CostMultiplier *float64       `json:"cost_multiplier"`
+	Health         modelOpsHealth `json:"health"`
 	// Observation is present while any of this source's routes is being
 	// watched before going live; see route_observation.go.
 	Observation *observationView `json:"observation,omitempty"`
+	// Spend is what this channel carried over the spend window (spend_days,
+	// default 7): charged, paid upstream and the margin between them.
+	Spend modelOpsSourceSpend `json:"spend"`
+}
+
+type modelOpsSourceSpend struct {
+	RequestCount    int64   `json:"request_count"`
+	AmountUSD       float64 `json:"amount_usd"`
+	UpstreamCostUSD float64 `json:"upstream_cost_usd"`
+	GrossMarginUSD  float64 `json:"gross_margin_usd"`
+	CostSampleCount int64   `json:"cost_sample_count"`
 }
 
 type modelOpsSourceRules struct {
@@ -181,6 +198,30 @@ func GetModelOpsSources(c *gin.Context) {
 		return
 	}
 
+	spendDays, err := strconv.Atoi(strings.TrimSpace(c.Query("spend_days")))
+	if err != nil || spendDays <= 0 {
+		spendDays = 7
+	}
+	if spendDays > modelOpsMaxSpendDays {
+		spendDays = modelOpsMaxSpendDays
+	}
+	spendEnd := time.Now().UTC().Unix()
+	spendRows, err := model.BuildAdminDashboardChannelRowsContext(c.Request.Context(), internalIDs, spendEnd-int64(spendDays*24*60*60), spendEnd)
+	if err != nil {
+		httperr.Write(c, err)
+		return
+	}
+	spend := make(map[int]modelOpsSourceSpend, len(spendRows))
+	for _, row := range spendRows {
+		spend[row.ID] = modelOpsSourceSpend{
+			RequestCount:    row.RequestCount,
+			AmountUSD:       float64(row.AmountMicrousd) / 1e6,
+			UpstreamCostUSD: float64(row.UpstreamMicrousd) / 1e6,
+			GrossMarginUSD:  float64(row.GrossMicrousd) / 1e6,
+			CostSampleCount: row.CostSampleCount,
+		}
+	}
+
 	items := make([]modelOpsSource, 0, len(channels))
 	for _, channel := range channels {
 		cost := costs[channel.Id]
@@ -195,6 +236,7 @@ func GetModelOpsSources(c *gin.Context) {
 			ID:                  channel.PublicID,
 			InternalID:          channel.Id,
 			Name:                channel.Name,
+			Tag:                 strings.TrimSpace(channel.GetTag()),
 			Type:                channel.Type,
 			TypeName:            constant.ChannelTypeNames[channel.Type],
 			SourceType:          channel.GetSourceType(),
@@ -216,14 +258,17 @@ func GetModelOpsSources(c *gin.Context) {
 			CostRequestUSD:      cost.request,
 			CostSecondUSD:       cost.second,
 			CostRowCount:        cost.rows,
+			CostMultiplier:      modelOpsCostMultiplierPtr(channel),
 			Health:              sourceHealth,
 			Observation:         observation.view,
+			Spend:               spend[channel.Id],
 		})
 	}
 
 	monitor := operation_setting.GetMonitorSetting()
 	common.ApiSuccess(c, gin.H{
-		"items": items,
+		"items":      items,
+		"spend_days": spendDays,
 		"rules": modelOpsSourceRules{
 			WindowHours:                   windowHours,
 			AutomaticDisableEnabled:       common.AutomaticDisableChannelEnabled,
@@ -1364,4 +1409,11 @@ func scaleModelOpsCost(cost modelOpsCost, factor float64) modelOpsCost {
 	}
 	cost.input, cost.output, cost.request, cost.second = scale(cost.input), scale(cost.output), scale(cost.request), scale(cost.second)
 	return cost
+}
+
+func modelOpsCostMultiplierPtr(channel *model.Channel) *float64 {
+	if multiplier := channel.GetOtherSettings().CostMultiplier; multiplier > 0 {
+		return &multiplier
+	}
+	return nil
 }

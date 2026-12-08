@@ -55,6 +55,8 @@ export const SOURCE_TYPES: ModelOpsSourceType[] = [
   'cloud',
   'aggregator',
   'reverse',
+  'account_pool',
+  'self_hosted',
 ];
 
 export const formatUsd = (value: number | null | undefined, digits = 2) => {
@@ -257,3 +259,41 @@ export function laneShortName(slug: string, names: LaneNames, t: TFunction) {
   if (slug === 'cheap') return t(`${ns}.tier.cheap`, { defaultValue: 'Agent' });
   return slug;
 }
+
+/* The router adds 10 to every weight before its weighted pick (ability.go and
+   relay/router/priority.go), so a primary's real share of traffic is
+   (weight + 10) over the sum of (weight + 10). The console shows and edits
+   that share, never the raw weight. */
+const ROUTER_WEIGHT_FLOOR = 10;
+
+type Weighted = { weight: number };
+
+/** A primary's share of its lane's traffic, 0..1. */
+export const primaryShare = (primaries: Weighted[], entry: Weighted) => {
+  const total = primaries.reduce(
+    (sum, item) => sum + Math.max(0, item.weight) + ROUTER_WEIGHT_FLOOR,
+    0,
+  );
+  return total > 0
+    ? (Math.max(0, entry.weight) + ROUTER_WEIGHT_FLOOR) / total
+    : 0;
+};
+
+/** Weights that make the router split traffic by these percentages. */
+export const weightsForShares = (percents: number[]): number[] => {
+  const shares = percents.map((value) => Math.max(1, value));
+  const smallest = Math.min(...shares);
+  const scale = Math.max(1, ROUTER_WEIGHT_FLOOR / smallest);
+  return shares.map((value) =>
+    Math.max(0, Math.round(value * scale) - ROUTER_WEIGHT_FLOOR),
+  );
+};
+
+/** Even percentages that add up to 100. */
+export const evenShares = (count: number): number[] => {
+  if (count <= 0) return [];
+  const base = Math.floor(100 / count);
+  return Array.from({ length: count }, (_, index) =>
+    index < 100 - base * count ? base + 1 : base,
+  );
+};

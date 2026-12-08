@@ -76,6 +76,8 @@ const SOURCE_TYPE_VALUES = [
   'cloud',
   'aggregator',
   'reverse',
+  'account_pool',
+  'self_hosted',
 ];
 
 /** Mirrors model.NormalizeChannelSourceType — an unset or unknown value reads as
