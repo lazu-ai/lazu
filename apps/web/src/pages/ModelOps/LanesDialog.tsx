@@ -28,14 +28,25 @@ type View = { kind: 'list' } | { kind: 'lane'; slug: string } | { kind: 'new' };
  * their own, so changing one number here reprices every model that follows.
  */
 export default function LanesDialog({
+  onOpenChange,
+  open: openProp,
   t,
   trigger = 'button',
 }: {
+  /** With `open`, the dialog is opened from elsewhere (a menu) and draws no
+   *  trigger of its own. */
+  onOpenChange?: (open: boolean) => void;
+  open?: boolean;
   t: TFunction;
   /** "icon": a settings button beside the lane switch it configures. */
-  trigger?: 'button' | 'icon';
+  trigger?: 'button' | 'icon' | 'none';
 }) {
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
   const [view, setView] = useState<View>({ kind: 'list' });
   const [ratios, setRatios] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -288,7 +299,7 @@ export default function LanesDialog({
         ) : undefined
       }
     >
-      {trigger === 'icon' ? (
+      {trigger === 'none' || openProp !== undefined ? null : trigger === 'icon' ? (
         <IconButton
           aria-label={t(`${ns}.lanes.settings`, { defaultValue: '线路设置' })}
           className='mo-lane-settings'

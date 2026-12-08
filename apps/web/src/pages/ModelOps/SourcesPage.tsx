@@ -7,7 +7,12 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import ChannelDialog from './ChannelDialog';
-import { formatLatency, formatRate, healthTone } from './formatters';
+import {
+  formatLatency,
+  formatRate,
+  formatSpend,
+  healthTone,
+} from './formatters';
 import { ModelOpsBars, emptyBuckets } from './healthBars';
 import ModelOpsNav from './ModelOpsNav';
 import { ObservationDialog } from './ObservationDialog';
@@ -44,16 +49,6 @@ const LIST = '/console/model-ops/sources';
 const MODEL_ROWS = 4;
 
 /** "$4,218" — whole dollars past a hundred, cents below. */
-export const formatSpend = (value: number | null | undefined) => {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return '—';
-  }
-  const digits = Math.abs(value) >= 100 ? 0 : 2;
-  return `$${value.toLocaleString('en-US', {
-    maximumFractionDigits: digits,
-    minimumFractionDigits: digits,
-  })}`;
-};
 
 /** What the channel costs: its default percent of the official price, else
  *  the fixed price its own cost rows hold. */

@@ -99,7 +99,7 @@ type SaveModelVariables = {
 
 const emptyFilters: ModelFilters = {
   keyword: '',
-  status: 'offered',
+  status: 'all',
   tier: 'all',
   vendor: 'all',
 };

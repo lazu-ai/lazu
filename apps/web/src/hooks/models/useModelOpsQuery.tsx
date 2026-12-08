@@ -269,6 +269,58 @@ export function modelOpsPoolsQueryOptions(key: string) {
   };
 }
 
+/** What one model sold and cost over the last `days`, from the request log. */
+export type ModelOpsModelSpend = {
+  amount_usd: number;
+  cost_sample_count: number;
+  gross_margin_usd: number;
+  request_count: number;
+};
+
+type SpendRow = {
+  amount_microusd?: number;
+  cost_sample_count?: number;
+  gross_margin_microusd?: number;
+  name?: string;
+  request_count?: number;
+};
+
+/** Revenue and measured margin per model, for exactly the names on screen. */
+export function useModelOpsSpendQuery(modelNames: string[], days = 7) {
+  const key = useMemo(
+    () => [...modelNames].sort().join(','),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [modelNames.join(',')],
+  );
+  return useQuery({
+    enabled: key.length > 0,
+    queryKey: queryKeys.console.table('model-ops-spend', {
+      accountId: getUserIdFromLocalStorage(),
+      days,
+      key,
+    }),
+    queryFn: async (): Promise<Record<string, ModelOpsModelSpend>> => {
+      const response = await API.get(
+        `/api/model_ops/spend?days=${days}&models=${encodeURIComponent(key)}`,
+        { skipErrorHandler: true },
+      );
+      const data = readPayload<{ items?: SpendRow[] }>(response, {});
+      const result: Record<string, ModelOpsModelSpend> = {};
+      for (const row of data.items || []) {
+        if (!row.name) continue;
+        result[row.name] = {
+          amount_usd: (Number(row.amount_microusd) || 0) / 1e6,
+          cost_sample_count: Number(row.cost_sample_count) || 0,
+          gross_margin_usd: (Number(row.gross_margin_microusd) || 0) / 1e6,
+          request_count: Number(row.request_count) || 0,
+        };
+      }
+      return result;
+    },
+    staleTime: 60 * 1000,
+  });
+}
+
 export function useModelOpsSourcesQuery(modelName = '', windowHours = 48) {
   const model = modelName.trim();
   return useQuery({

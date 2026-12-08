@@ -1,160 +1,191 @@
-import { ChevronDown, ChevronRight, TriangleAlert } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import {
   aggregatePoolHealth,
-  formatPerMtok,
+  formatLatency,
   formatRate,
+  formatSpend,
   healthTone,
-  LANE_ORDER,
-  laneShortName,
-  laneTitle,
-  type LaneNames,
+  laneHasAnyPrice,
 } from './formatters';
-import { laneHasAnyPrice } from './formatters';
-import {
-  emptyBuckets,
-  foldBuckets,
-  ModelOpsBars,
-  poolBuckets,
-} from './healthBars';
-import { infoSourceLabel } from './modelInfo';
-import { officialOf, pinnedSet } from './ratioPricing';
+import { emptyBuckets, ModelOpsBars, poolBuckets } from './healthBars';
+import { officialOf } from './ratioPricing';
+
 import { Badge } from '../../components/ui/badge';
-import { Checkbox } from '../../components/ui/checkbox';
-import { ProviderLogo } from '../../components/ui/provider-icons';
-import { Switch } from '../../components/ui/switch';
+import { Button } from '../../components/ui/button';
 import {
   groupByMaker,
-  makerBrand,
   makerLabel,
   makerOf,
 } from '../../lib/model-makers';
 import type { ModelView } from './modelView';
 import type { LanePrice } from './sellPrices';
+import type {
+  ModelOpsModelSpend,
+  ModelOpsPoolEntry,
+} from '../../hooks/models/useModelOpsQuery';
 import type { TFunction } from 'i18next';
 
 const ns = 'page.console.modelOps';
+const LANES = ['direct', 'cheap'] as const;
+/** Rows a maker shows before 展开其余. */
+const GROUP_ROWS = 8;
 
-/* The maker is the group header above the rows, so it takes no column; a
-   row opens its dialog, which is also where a model is edited or deleted. */
-/* The last column holds a 40px switch inside the cells' 16px insets; at 64px
-   it clipped the switch against the ledger's edge. */
-const COLS = '48px minmax(0, 1fr) 104px 128px 156px 156px 196px 80px';
+/** A dollar figure without trailing zeros: $5, $0.3, $1.25. */
+const dollars = (value: number | null | undefined) =>
+  value == null || !Number.isFinite(value)
+    ? '—'
+    : `$${Number(value.toFixed(4)).toString()}`;
 
-/* A click that landed on a control inside the row belongs to that control.
-   Guarding here keeps the cells free of stopPropagation wrappers, which are
-   click handlers on non-interactive elements as far as a11y is concerned. */
-const fromControl = (event: React.MouseEvent | React.KeyboardEvent) =>
-  Boolean(
-    (event.target as HTMLElement | null)?.closest(
-      'a, button, input, label, [role="switch"], [role="checkbox"], [role="menu"]',
-    ),
+/** A lane's price as the ledger says it: the percent of the official price
+ *  it follows, or the fixed price it charges. */
+export function lanePriceText(
+  price: LanePrice | undefined,
+  laneRatio: number,
+  t: TFunction,
+) {
+  if (!laneHasAnyPrice(price)) return '—';
+  if (price?.follow_official) return `${price.price_ratio ?? laneRatio}%`;
+  if (price?.per_call != null) {
+    return `${dollars(price.per_call)}${t(`${ns}.tier.perCallUnit`, { defaultValue: '/ 次' })}`;
+  }
+  if (price?.per_second != null) {
+    return `${dollars(price.per_second)}${t(`${ns}.tier.perSecondUnit`, { defaultValue: '/ 秒' })}`;
+  }
+  return `${dollars(price?.input_per_million)} / ${dollars(price?.output_per_million)}`;
+}
+
+const isObserving = (entry: ModelOpsPoolEntry) =>
+  entry.role === 'inventory' ||
+  Boolean(entry.observation && !entry.observation.ready);
+
+/** 主用 2 · 备用 1 · 1 个故障 — what a lane routes to, counted. */
+export function laneRouteText(
+  priced: boolean,
+  entries: ModelOpsPoolEntry[],
+  t: TFunction,
+): { bad: boolean; text: string } {
+  if (!priced) {
+    return {
+      bad: false,
+      text: t(`${ns}.supply.route.notSold`, { defaultValue: '不卖' }),
+    };
+  }
+  const live = entries.filter(
+    (entry) => entry.enabled && entry.channel_status === 1,
   );
+  if (!live.length) {
+    return {
+      bad: true,
+      text: t(`${ns}.supply.route.none`, { defaultValue: '没有渠道' }),
+    };
+  }
+  const observing = live.filter(isObserving);
+  const serving = live.filter((entry) => !isObserving(entry));
+  const primary = serving.filter(
+    (entry) => (entry.role || 'primary') === 'primary',
+  ).length;
+  const backup = serving.filter((entry) => entry.role === 'backup').length;
+  const failing = entries.filter(
+    (entry) => healthTone(entry.health, entry.channel_status) === 'bad',
+  ).length;
+  const parts: string[] = [];
+  if (primary)
+    parts.push(
+      t(`${ns}.supply.route.primary`, {
+        count: primary,
+        defaultValue: '主用 {{count}}',
+      }),
+    );
+  if (backup)
+    parts.push(
+      t(`${ns}.supply.route.backup`, {
+        count: backup,
+        defaultValue: '备用 {{count}}',
+      }),
+    );
+  if (observing.length) {
+    const only = observing.length === 1 ? observing[0].observation : undefined;
+    parts.push(
+      only && !serving.length
+        ? t(`${ns}.supply.route.observingDay`, {
+            count: 1,
+            day: only.complete ? only.days_required : only.day,
+            defaultValue: '观察中 {{count}} · {{day}}/{{total}} 天',
+            total: only.days_required,
+          })
+        : t(`${ns}.supply.route.observing`, {
+            count: observing.length,
+            defaultValue: '观察中 {{count}}',
+          }),
+    );
+  }
+  if (failing)
+    parts.push(
+      t(`${ns}.supply.route.failing`, {
+        count: failing,
+        defaultValue: '{{count}} 个故障',
+      }),
+    );
+  return { bad: failing > 0, text: parts.join(' · ') };
+}
+
+/** The measured margin over the spend window, or null without cost samples. */
+export const measuredMargin = (spend: ModelOpsModelSpend | undefined) =>
+  spend && spend.cost_sample_count > 0 && spend.amount_usd > 0
+    ? (spend.gross_margin_usd / spend.amount_usd) * 100
+    : null;
+
+/** Whether a model belongs under 需要处理: a lane that fails or has nowhere
+ *  to route, a listed model that cannot sell, or a margin below zero. */
+export const modelNeedsWork = (
+  view: ModelView,
+  spend: ModelOpsModelSpend | undefined,
+  t: TFunction,
+) => {
+  const laneBad = LANES.some(
+    (lane) =>
+      laneRouteText(
+        laneHasAnyPrice(view.lanePrices[lane] ?? view[lane]),
+        view.lanePools[lane] ?? [],
+        t,
+      ).bad,
+  );
+  const margin = measuredMargin(spend);
+  return (
+    laneBad ||
+    (view.listed && Boolean(view.blockReason)) ||
+    (margin !== null && margin < 0)
+  );
+};
 
 type ModelLedgerProps = {
+  /** Rows are not folded under their maker (a filter or a search is on). */
+  expandAll: boolean;
   /** A model deleted a moment ago: the row reads 删除中 until the undo
    *  countdown ends, and offers nothing to click. */
   isUndoPending?: (view: ModelView) => boolean;
-  /** Names from 线路设置; headers and lane rows follow a rename there. */
-  laneNames: LaneNames;
   /** Each lane's default ratio, percent of the official price. */
   laneRatios: Record<string, number>;
-  onSelect: (id: string | null) => void;
-  onToggleListed: (view: ModelView, listed: boolean) => void;
-  onToggleSelection: (view: ModelView, checked: boolean) => void;
-  /** Models whose release date is waiting on a 资料更新 decision. */
-  pendingRelease?: Set<string>;
+  onSelect: (id: string) => void;
   poolsLoading: boolean;
-  selectedId: string | null;
-  selectedIds: Set<number | string>;
+  spend: Record<string, ModelOpsModelSpend>;
   t: TFunction;
   views: ModelView[];
 };
 
-/** The published price of one tier, as tabular figures rather than prose. */
-export function lanePriceText(price: LanePrice | undefined, t: TFunction) {
-  if (price?.per_call != null) {
-    return `$${formatPerMtok(price.per_call)}${t(`${ns}.tier.perCallUnit`, { defaultValue: '/ 次' })}`;
-  }
-  if (price?.per_second != null) {
-    return `$${formatPerMtok(price.per_second)}${t(`${ns}.tier.perSecondUnit`, { defaultValue: '/ 秒' })}`;
-  }
-  return null;
-}
-
-/** One lane of one model: the percent of the official price it follows, or
- *  the fixed price it charges. */
-function LaneCell({
-  laneRatio,
-  price,
-  t,
-}: {
-  laneRatio: number;
-  price: LanePrice | undefined;
-  t: TFunction;
-}) {
-  if (!laneHasAnyPrice(price)) {
-    return (
-      <span style={{ color: 'var(--lazu-text-faint)' }}>
-        {t(`${ns}.price.laneOff`, { defaultValue: '未开' })}
-      </span>
-    );
-  }
-  if (price?.follow_official) {
-    const pins = [...pinnedSet(price.pinned_fields)].filter(
-      (field) => field !== 'context_tier',
-    ).length;
-    return (
-      <span className='mo-lanecell'>
-        <b className='mo-num'>{price.price_ratio ?? laneRatio}%</b>
-        {pins > 0 ? (
-          <Badge variant='warning'>
-            {t(`${ns}.price.pinnedCount`, {
-              count: pins,
-              defaultValue: '{{count}} 项固定',
-            })}
-          </Badge>
-        ) : price.price_ratio != null ? (
-          <small className='mo-sub'>
-            {t(`${ns}.price.ownRatio`, { defaultValue: '单独' })}
-          </small>
-        ) : null}
-      </span>
-    );
-  }
-  const flat = lanePriceText(price, t);
-  return (
-    <span className='mo-lanecell'>
-      <span className='mo-mono'>
-        {flat ??
-          `${formatPerMtok(price?.input_per_million)} / ${formatPerMtok(price?.output_per_million)}`}
-      </span>
-      <small className='mo-sub'>
-        {t(`${ns}.price.fixedShort`, { defaultValue: '固定' })}
-      </small>
-    </span>
-  );
-}
-
-/** 模型账簿 — one row per model, 40px tall, scanned top to bottom. */
+/** 模型 — one row per model under its maker: each lane's price and routes,
+ *  the last 48 hours, and what it earned over 7 days. */
 export default function ModelLedger({
+  expandAll,
   isUndoPending,
-  laneNames,
   laneRatios,
   onSelect,
-  onToggleListed,
-  onToggleSelection,
-  pendingRelease,
   poolsLoading,
-  selectedId,
-  selectedIds,
+  spend,
   t,
   views,
 }: ModelLedgerProps) {
-  const optional = 'mo-col-optional';
-  // Rows arrive in catalog order (maker order, newest release first); the
-  // ledger folds them under one header per maker without reordering.
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const serverRanks = new Map(views.map((view, index) => [view, index]));
   const groups = groupByMaker(
     views,
@@ -162,276 +193,180 @@ export default function ModelLedger({
       makerOf(String(view.record.maker_resolved || ''), { id: view.name }),
     (view) => serverRanks.get(view),
   );
-  const toggleGroup = (maker: string) =>
-    setCollapsed((current) => {
-      const next = new Set(current);
-      if (next.has(maker)) next.delete(maker);
-      else next.add(maker);
-      return next;
-    });
 
   return (
-    <div
-      className='mo-ledger'
-      role='table'
-      style={
-        {
-          '--cols': COLS,
-          '--row-h': '52px',
-        } as React.CSSProperties
-      }
-    >
-      <div className='mo-ledger__head' role='row'>
-        <span role='columnheader' />
-        <span role='columnheader'>
-          {t(`${ns}.models.colModel`, { defaultValue: '模型' })}
-        </span>
-        <span className={optional} role='columnheader'>
-          {t(`${ns}.models.colReleased`, { defaultValue: '发布' })}
-        </span>
-        <span className={optional} role='columnheader'>
-          {t(`${ns}.price.official`, { defaultValue: '官方价 $/M' })}
-        </span>
-        <span role='columnheader'>{laneTitle('direct', laneNames, t)}</span>
-        <span className={optional} role='columnheader'>
-          {laneTitle('cheap', laneNames, t)}
-        </span>
-        <span className={`${optional} mo-col-compact`} role='columnheader'>
-          {t(`${ns}.models.colLaneHealth`, { defaultValue: '线路健康' })}
-        </span>
-        <span role='columnheader'>
-          {t(`${ns}.models.colListed`, { defaultValue: '上架' })}
-        </span>
-      </div>
-
-      {groups.map(({ maker, rows }) => {
-        const open = !collapsed.has(maker);
-        return (
-          <Fragment key={maker || 'other'}>
-            <div className='mo-ledger__group' role='row'>
-              <button
-                aria-expanded={open}
-                className='mo-ledger__group-toggle'
-                type='button'
-                onClick={() => toggleGroup(maker)}
-              >
-                {open ? (
-                  <ChevronDown aria-hidden='true' size={14} />
-                ) : (
-                  <ChevronRight aria-hidden='true' size={14} />
-                )}
-                <ProviderLogo
-                  brand={makerBrand(maker, { name: rows[0]?.vendorName })}
-                  decorative
-                  size={18}
-                />
-                <b>{makerLabel(maker, t)}</b>
-                <span className='mo-ledger__group-count'>{rows.length}</span>
-              </button>
-            </div>
-            {open ? rows.map((view) => renderRow(view)) : null}
-          </Fragment>
-        );
-      })}
+    <div className='sp-card'>
+      <table className='sp-table mo-table'>
+        <thead>
+          <tr>
+            <th className='mo-table__name'>
+              {t(`${ns}.models.colModel`, { defaultValue: '模型' })}
+            </th>
+            {LANES.map((lane) => (
+              <th key={lane}>
+                {t(`${ns}.supply.laneColumn`, {
+                  defaultValue: '{{lane}} · 售价 / 路由',
+                  lane: t(`${ns}.supply.lane.${lane}`, {
+                    defaultValue: lane === 'direct' ? '稳定' : 'Agent',
+                  }),
+                })}
+              </th>
+            ))}
+            <th>{t(`${ns}.supply.last48h`, { defaultValue: '近 48 小时' })}</th>
+            <th className='sp-end'>
+              {t(`${ns}.supply.revenue7d`, { defaultValue: '7 天收入' })}
+            </th>
+            <th className='sp-end'>
+              {t(`${ns}.supply.margin`, { defaultValue: '实测毛利' })}
+            </th>
+            <th>
+              <span className='sr-only'>
+                {t('page.console.tables.actions', { defaultValue: '操作' })}
+              </span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map(({ maker, rows }) => {
+            const open = expandAll || opened.has(maker);
+            const shown = open ? rows : rows.slice(0, GROUP_ROWS);
+            const hidden = rows.length - shown.length;
+            return (
+              <Fragment key={maker || 'other'}>
+                <tr className='sp-group'>
+                  <td colSpan={7}>
+                    <b>{makerLabel(maker, t)}</b>
+                    <span className='sp-mono'>{rows.length}</span>
+                  </td>
+                </tr>
+                {shown.map(renderRow)}
+                {hidden > 0 ? (
+                  <tr>
+                    <td colSpan={7}>
+                      <button
+                        className='mo-table__more'
+                        type='button'
+                        onClick={() =>
+                          setOpened((current) => new Set(current).add(maker))
+                        }
+                      >
+                        {t(`${ns}.supply.showRest`, {
+                          count: hidden,
+                          defaultValue: '··· 展开其余 {{count}} 个',
+                        })}
+                      </button>
+                    </td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 
   function renderRow(view: ModelView) {
     const id = String(view.id);
-    const releaseDate = String(view.record.release_date || '');
-    const releaseSource = (
-      view.record.info_sources as Record<string, string> | undefined
-    )?.release_date;
-    const releasePending =
-      releaseSource === 'legacy' || Boolean(pendingRelease?.has(view.name));
-    const isSelected = selectedId === id;
-    const blocked = Boolean(view.blockReason) && !view.listed;
     const official = officialOf(view.record as Record<string, unknown>);
     const deleting = Boolean(isUndoPending?.(view));
+    const pooled = aggregatePoolHealth(view.pool);
+    const buckets = poolBuckets(view.pool);
+    const sold = spend[view.name];
+    const margin = measuredMargin(sold);
+    const open = () => {
+      if (!deleting) onSelect(id);
+    };
     return (
-      <div
-        className={`mo-ledger__row${isSelected ? ' is-selected' : ''}${deleting ? ' is-undo-pending' : ''}`}
+      <tr
+        className={`sp-row${deleting ? ' is-undo-pending' : ''}`}
         key={id}
-        aria-selected={isSelected}
-        role='row'
         tabIndex={deleting ? -1 : 0}
         onClick={(event) => {
-          if (deleting || fromControl(event)) return;
-          onSelect(id);
+          if ((event.target as HTMLElement).closest('button')) return;
+          open();
         }}
         onKeyDown={(event) => {
-          if (deleting || fromControl(event)) return;
-          if (event.key === 'Enter' || event.key === ' ') {
+          if (
+            event.target === event.currentTarget &&
+            (event.key === 'Enter' || event.key === ' ')
+          ) {
             event.preventDefault();
-            onSelect(id);
+            open();
           }
         }}
       >
-        <span role='cell'>
-          {deleting ? null : (
-            <Checkbox
-              aria-label={t(`${ns}.models.selectModel`, {
-                defaultValue: '选择 {{name}}',
-                name: view.name,
-              })}
-              checked={selectedIds.has(view.id)}
-              onCheckedChange={(checked: unknown) =>
-                onToggleSelection(view, checked === true)
-              }
-            />
-          )}
-        </span>
-        <span className='mo-ledger__cell--name' role='cell'>
-          <span className='mo-name'>{view.name}</span>
-          {blocked ? (
-            <span
-              className='mo-flag'
-              style={{
-                color: view.neitherPriced
-                  ? 'var(--lazu-danger)'
-                  : 'var(--lazu-warning)',
-              }}
-              title={view.blockReason || undefined}
-            >
-              <TriangleAlert aria-hidden='true' size={13} />
+        <td className='mo-table__name mo-table__top'>
+          <div className='sp-mono sp-ink'>{view.name}</div>
+          <div className='sp-sub'>
+            {t(`${ns}.supply.official`, { defaultValue: '官价' })}{' '}
+            <span className='sp-mono'>
+              {official
+                ? `${dollars(official.input)} / ${dollars(official.output)}`
+                : '—'}
             </span>
-          ) : null}
-        </span>
-        <span className={`mo-num ${optional}`} role='cell'>
-          {releaseDate ? (
-            <span className='mo-release'>
-              {releaseDate}
-              <small
-                className={`mo-release__src${releasePending ? ' is-pending' : ''}`}
+            {view.listed
+              ? null
+              : ` · ${t(`${ns}.supply.unlisted`, { defaultValue: '未上架' })}`}
+          </div>
+        </td>
+        {LANES.map((lane) => {
+          const price = view.lanePrices[lane] ?? view[lane];
+          const route = laneRouteText(
+            laneHasAnyPrice(price),
+            view.lanePools[lane] ?? [],
+            t,
+          );
+          return (
+            <td className='mo-table__top' key={lane}>
+              <div className='sp-mono sp-ink'>
+                {lanePriceText(price, laneRatios[lane] ?? 100, t)}
+              </div>
+              <div
+                className={`sp-sub${route.bad ? ' is-bad' : ''}${laneHasAnyPrice(price) ? '' : ' is-faint'}`}
               >
-                {releasePending
-                  ? infoSourceLabel('legacy', t)
-                  : infoSourceLabel(releaseSource, t)}
-              </small>
-            </span>
-          ) : (
-            <span style={{ color: 'var(--lazu-text-faint)' }}>—</span>
-          )}
-        </span>
-        <span className={`mo-num mo-mono ${optional}`} role='cell'>
-          {official
-            ? `${formatPerMtok(official.input)} / ${formatPerMtok(official.output)}`
-            : '—'}
-        </span>
-        <span role='cell'>
-          {view.neitherPriced ? (
-            /* A risk, said in words: warning-coloured text and its icon,
-               never a filled red chip (brand/console.md). */
-            <span className='mo-risk-line'>
-              <TriangleAlert aria-hidden='true' size={13} />
-              {t(`${ns}.models.zeroRiskLine`, {
-                defaultValue: '未定价，上架后按 $0 计费',
-              })}
-            </span>
-          ) : (
-            <LaneCell
-              laneRatio={laneRatios.direct ?? 100}
-              price={view.direct}
-              t={t}
-            />
-          )}
-        </span>
-        <span className={optional} role='cell'>
-          <LaneCell
-            laneRatio={laneRatios.cheap ?? 100}
-            price={view.cheap}
-            t={t}
+                {poolsLoading && !view.pool.length
+                  ? t(`${ns}.models.poolLoading`, { defaultValue: '读取中' })
+                  : route.text}
+              </div>
+            </td>
+          );
+        })}
+        <td className='mo-table__top'>
+          <ModelOpsBars
+            buckets={buckets.length ? buckets : emptyBuckets(48)}
+            height={16}
+            label={t(`${ns}.supply.barsLabel`, {
+              defaultValue: '{{name}} 近 48 小时',
+              name: view.name,
+            })}
           />
-        </span>
-        <span
-          className={`${optional} mo-col-compact mo-ledger__cell--lanes`}
-          role='cell'
+          <div className='sp-sub'>
+            {pooled.request_count > 0
+              ? `${formatRate(pooled.success_rate)} · ${formatLatency(pooled.avg_latency_ms)}`
+              : t(`${ns}.supply.noTraffic`, { defaultValue: '无流量' })}
+          </div>
+        </td>
+        <td className='sp-mono sp-ink sp-end mo-table__top'>
+          {formatSpend(sold?.amount_usd ?? 0)}
+        </td>
+        <td
+          className={`sp-mono sp-end mo-table__top${margin !== null && margin < 0 ? ' is-bad' : ' sp-ink'}`}
         >
-          {poolsLoading && view.pool.length === 0 ? (
-            <span className='mo-sub'>
-              {t(`${ns}.models.poolLoading`, { defaultValue: '读取中' })}
-            </span>
-          ) : view.pool.length === 0 ? (
-            <span className='mo-sub'>
-              {t(`${ns}.models.noSources`, { defaultValue: '无来源' })}
-            </span>
-          ) : (
-            <span
-              aria-label={t(`${ns}.models.poolSummary`, {
-                count: view.pool.length,
-                defaultValue: '{{count}} 个来源',
-              })}
-              className='mo-lanes'
-              role='group'
-            >
-              {LANE_ORDER.map((lane) => {
-                const entries = view.pool.filter(
-                  (entry) => entry.lane === lane,
-                );
-                if (!entries.length) return null;
-                const pooled = aggregatePoolHealth(entries);
-                const tone = healthTone(pooled);
-                const pooledSlices = foldBuckets(poolBuckets(entries), 2);
-                const laneLabel = laneShortName(lane, laneNames, t);
-                return (
-                  <span className='mo-lanes__row' key={lane}>
-                    <span className='mo-lanes__label' title={laneLabel}>
-                      {laneLabel}
-                    </span>
-                    <ModelOpsBars
-                      buckets={
-                        pooledSlices.length ? pooledSlices : emptyBuckets(24)
-                      }
-                      height={8}
-                      label={t(`${ns}.models.laneBarsLabel`, {
-                        defaultValue: '{{name}} {{lane}}的来源合并记录',
-                        lane: laneTitle(lane, laneNames, t),
-                        name: view.name,
-                      })}
-                    />
-                    <span
-                      className={`mo-lanes__uptime mo-lanes__uptime--${tone}`}
-                    >
-                      {pooled.request_count > 0
-                        ? formatRate(pooled.success_rate)
-                        : '—'}
-                    </span>
-                    <span className='mo-lanes__count'>
-                      {t(`${ns}.models.laneSources`, {
-                        defaultValue: '{{count}} 源',
-                        count: entries.length,
-                      })}
-                    </span>
-                  </span>
-                );
-              })}
-            </span>
-          )}
-        </span>
-        <span role='cell'>
+          {margin === null ? '—' : `${margin.toFixed(1)}%`}
+        </td>
+        <td className='sp-end mo-table__top'>
           {deleting ? (
             <Badge variant='neutral'>
               {t('undo.deleting', { defaultValue: '删除中' })}
             </Badge>
           ) : (
-            <Switch
-              aria-label={
-                view.blockReason ||
-                t(`${ns}.models.toggleListing`, {
-                  defaultValue: '上架 {{name}}',
-                  name: view.name,
-                })
-              }
-              checked={view.listed}
-              disabled={!view.listed && (poolsLoading || blocked)}
-              title={view.blockReason || undefined}
-              onCheckedChange={(checked: boolean) =>
-                onToggleListed(view, checked)
-              }
-            />
+            <Button size='sm' variant='soft' onClick={open}>
+              {t(`${ns}.supply.edit`, { defaultValue: '编辑' })}
+            </Button>
           )}
-        </span>
-      </div>
+        </td>
+      </tr>
     );
   }
 }

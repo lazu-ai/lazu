@@ -1,0 +1,948 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import {
+  formatRate,
+  grossMargin,
+  poolCostBasis,
+  primaryShare,
+  weightsForShares,
+  evenShares,
+} from './formatters';
+import { emptyBuckets, ModelOpsBars } from './healthBars';
+import { measuredMargin } from './ModelLedger';
+import ModelOverview from './ModelOverview';
+import {
+  derivedPrice,
+  effectiveRatio,
+  PIN_KEYS,
+  type LaneDraft,
+  type OfficialPrice,
+  type PinKey,
+} from './ratioPricing';
+import { applyUpstreamRows } from './upstreamCheck';
+import { Button } from '../../components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu';
+import { Select } from '../../components/ui/select';
+import { Switch } from '../../components/ui/switch';
+import { Textarea } from '../../components/ui/textarea';
+import { notify } from '../../components/ui/toast';
+import { API } from '../../helpers/api';
+import { showError } from '../../helpers/utils';
+import { useModelOpsSourcesQuery } from '../../hooks/models/useModelOpsQuery';
+import { makerFullLabel } from '../../lib/model-makers';
+import type { ModelView } from './modelView';
+import type { BillingMode, SellPriceRow } from './sellPrices';
+import type {
+  ModelOpsModelSpend,
+  ModelOpsPoolEntry,
+} from '../../hooks/models/useModelOpsQuery';
+import type { TFunction } from 'i18next';
+
+const ns = 'page.console.modelOps';
+const sx = `${ns}.supply.model`;
+
+const money = (value: number | null | undefined, digits = 2) =>
+  value == null || !Number.isFinite(value) ? '—' : `$${value.toFixed(digits)}`;
+const short = (value: number | null | undefined) =>
+  value == null || !Number.isFinite(value)
+    ? '—'
+    : `$${Number(value.toFixed(4)).toString()}`;
+const pct = (value: number | null) =>
+  value == null ? '—' : `${(Math.round(value * 10) / 10).toFixed(1)}%`;
+
+const isObserving = (entry: ModelOpsPoolEntry) =>
+  entry.role === 'inventory' ||
+  Boolean(entry.observation && !entry.observation.ready);
+const isPrimary = (entry: ModelOpsPoolEntry) =>
+  !isObserving(entry) && (entry.role || 'primary') === 'primary';
+
+/* Routes in the order the router tries them: primaries, backups by
+   priority, then routes still being watched. */
+const ordered = (entries: ModelOpsPoolEntry[]) => {
+  const rank = (entry: ModelOpsPoolEntry) =>
+    isObserving(entry) ? 2 : entry.role === 'backup' ? 1 : 0;
+  return [...entries].sort(
+    (a, b) => rank(a) - rank(b) || b.priority - a.priority,
+  );
+};
+
+const pinLabel = (key: PinKey, t: TFunction) =>
+  ({
+    cache_read: t('pricing.cacheRead', { defaultValue: '缓存读取' }),
+    cache_write_5m: t(`${ns}.price.cacheWrite`, { defaultValue: '缓存写入' }),
+    input: t('pricing.input', { defaultValue: '输入' }),
+    output: t('pricing.output', { defaultValue: '输出' }),
+  })[key];
+
+type Props = {
+  canEditPrice: boolean;
+  currentRow: (lane: string) => SellPriceRow | undefined;
+  drafts: Record<string, LaneDraft>;
+  laneLabel: (lane: string) => string;
+  laneRatio: (lane: string) => number;
+  lanes: string[];
+  official: OfficialPrice | null;
+  onEditInfo: () => void;
+  onGoLive: (lane: string, entry: ModelOpsPoolEntry) => void;
+  onListedChange: (listed: boolean) => void;
+  onPatch: (lane: string, patch: Partial<LaneDraft>) => void;
+  onPromote: (lane: string, entry: ModelOpsPoolEntry) => void;
+  spend: ModelOpsModelSpend | undefined;
+  t: TFunction;
+  view: ModelView;
+};
+
+/** The model dialog's body: a price card per lane, long-context prices,
+ *  each lane's routes, and the model's facts. */
+export default function ModelPricingPanel({
+  canEditPrice,
+  currentRow,
+  drafts,
+  laneLabel,
+  laneRatio,
+  lanes,
+  official,
+  onEditInfo,
+  onGoLive,
+  onListedChange,
+  onPatch,
+  onPromote,
+  spend,
+  t,
+  view,
+}: Props) {
+  const queryClient = useQueryClient();
+  const sourcesQuery = useModelOpsSourcesQuery('', 48);
+  const [more, setMore] = useState<Set<string>>(new Set());
+  const [longOpen, setLongOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [shareText, setShareText] = useState<Record<string, string>>({});
+  const [testing, setTesting] = useState<string | null>(null);
+  const record = view.record as Record<string, unknown>;
+  const measured = measuredMargin(spend);
+  const soldLanes = lanes.filter((lane) => drafts[lane]?.exists);
+  /* A route without its own cost row costs its channel's default share of
+     the official price. */
+  const withCost = (entries: ModelOpsPoolEntry[]) =>
+    entries.map((entry) => {
+      const multiplier = (sourcesQuery.data?.items || []).find(
+        (item) => String(item.id) === String(entry.channel_id),
+      )?.cost_multiplier;
+      if (!multiplier || entry.cost_input_per_mtok != null) return entry;
+      return {
+        ...entry,
+        cost_input_per_mtok:
+          official?.input != null ? official.input * multiplier : null,
+        cost_output_per_mtok:
+          official?.output != null ? official.output * multiplier : null,
+      };
+    });
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: ['console'] });
+
+  const toggleMore = (lane: string) =>
+    setMore((current) => {
+      const next = new Set(current);
+      if (next.has(lane)) next.delete(lane);
+      else next.add(lane);
+      return next;
+    });
+
+  /* A primary's share as typed, else as its weight works out to. */
+  const shareOf = (
+    lane: string,
+    primaries: ModelOpsPoolEntry[],
+    entry: ModelOpsPoolEntry,
+  ) => {
+    const typed = shareText[`${lane}:${entry.channel_id}`];
+    if (typed !== undefined) return typed;
+    const weights = drafts[lane]?.weights || {};
+    const weighted = primaries.map((item) => ({
+      weight: Number(weights[item.channel_id] ?? item.weight) || 0,
+    }));
+    const index = primaries.indexOf(entry);
+    return String(
+      Math.round(primaryShare(weighted, weighted[index] || { weight: 0 }) * 100),
+    );
+  };
+  const setShares = (
+    lane: string,
+    primaries: ModelOpsPoolEntry[],
+    percents: string[],
+  ) => {
+    setShareText((current) => {
+      const next = { ...current };
+      primaries.forEach((entry, index) => {
+        next[`${lane}:${entry.channel_id}`] = percents[index];
+      });
+      return next;
+    });
+    const numbers = percents.map((value) => Number(value) || 0);
+    if (numbers.some((value) => value <= 0)) return;
+    const weights = weightsForShares(numbers);
+    const draft = drafts[lane];
+    onPatch(lane, {
+      weights: {
+        ...draft.weights,
+        ...Object.fromEntries(
+          primaries.map((entry, index) => [
+            entry.channel_id,
+            String(weights[index]),
+          ]),
+        ),
+      },
+    });
+  };
+
+  const test = async (entry: ModelOpsPoolEntry) => {
+    setTesting(entry.channel_id);
+    try {
+      await API.get(
+        `/api/channel/test/${entry.channel_id}?model=${encodeURIComponent(view.name)}`,
+      );
+      invalidate();
+    } finally {
+      setTesting(null);
+    }
+  };
+
+  const addChannel = async (source: { id: string; name: string }) => {
+    try {
+      await applyUpstreamRows({
+        added: [{ channels: [source], name: view.name }],
+        catalog: new Set([view.name]),
+        gone: [],
+      });
+      notify.success(
+        t(`${sx}.channelAdded`, {
+          defaultValue: '已接入 {{name}}',
+          name: source.name,
+        }),
+      );
+      invalidate();
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  const tier = record.official_context_tier as
+    | { input_per_mtok?: number; output_per_mtok?: number; threshold?: number }
+    | undefined;
+  const tierLanes = soldLanes
+    .map((lane) => [lane, currentRow(lane)] as const)
+    .filter(([, row]) => (row?.context_tier_threshold ?? 0) > 0);
+  const threshold =
+    Number(tier?.threshold) || tierLanes[0]?.[1]?.context_tier_threshold || 0;
+  const thresholdText =
+    threshold >= 1_000_000
+      ? `${Math.round(threshold / 100_000) / 10}M`
+      : `${Math.round(threshold / 1000)}K`;
+
+  const facts = [
+    record.maker_resolved || record.maker
+      ? makerFullLabel(String(record.maker || record.maker_resolved), t)
+      : view.vendorName,
+    Number(record.input_limit || record.context_length)
+      ? t(`${sx}.context`, {
+          defaultValue: '上下文 {{value}}',
+          value: tokens(Number(record.input_limit || record.context_length)),
+        })
+      : '',
+    Number(record.output_limit)
+      ? t(`${sx}.output`, {
+          defaultValue: '输出 {{value}}',
+          value: tokens(Number(record.output_limit)),
+        })
+      : '',
+  ].filter(Boolean);
+
+  return (
+    <div className='md-body'>
+      <div className='md-prices'>
+        {lanes.map((lane) => {
+          const draft = drafts[lane];
+          if (!draft) return null;
+          const name = laneLabel(lane);
+          const pool = view.lanePools[lane] ?? [];
+          const cost = poolCostBasis(withCost(pool));
+          const costRatio =
+            official?.input && cost.input != null
+              ? `${Math.round((cost.input / official.input) * 100)}%`
+              : '—';
+          if (!draft.exists) {
+            return (
+              <section className='md-price is-off' key={lane}>
+                <div className='md-price__head'>
+                  <b>{name}</b>
+                  <span className='sp-grow' />
+                  <span className='md-cap'>
+                    {t(`${ns}.supply.route.notSold`, { defaultValue: '不卖' })}
+                  </span>
+                </div>
+                {canEditPrice ? (
+                  <Button
+                    size='sm'
+                    variant='soft'
+                    onClick={() => onPatch(lane, { exists: true })}
+                  >
+                    {t(`${sx}.startSelling`, { defaultValue: '开始卖' })}
+                  </Button>
+                ) : null}
+              </section>
+            );
+          }
+          const current = currentRow(lane);
+          const following = draft.mode === 'follow' && Boolean(official);
+          const price = derivedPrice(draft, official, laneRatio(lane), current);
+          const perToken = following || draft.billingMode === 'per_token';
+          const listMargin = perToken
+            ? grossMargin(price.input, price.output, cost.input, cost.output)
+            : null;
+          const priceText = perToken
+            ? `${money(price.input)} / ${money(price.output)}`
+            : draft.billingMode === 'per_call'
+              ? `${short(Number(draft.perCall))}${t(`${ns}.tier.perCallUnit`, { defaultValue: '/ 次' })}`
+              : `${short(Number(draft.perSecond))}${t(`${ns}.tier.perSecondUnit`, { defaultValue: '/ 秒' })}`;
+          return (
+            <section aria-label={name} className='md-price' key={lane}>
+              <div className='md-price__head'>
+                <b>{name}</b>
+                <span
+                  aria-label={t(`${sx}.priceMode`, { defaultValue: '定价方式' })}
+                  className='md-mini-seg'
+                  role='radiogroup'
+                >
+                  {(
+                    [
+                      ['follow', t(`${sx}.byList`, { defaultValue: '按官价' })],
+                      ['fixed', t(`${sx}.fixed`, { defaultValue: '固定价' })],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      aria-checked={draft.mode === mode}
+                      className={draft.mode === mode ? 'is-on' : ''}
+                      disabled={!canEditPrice || (mode === 'follow' && !official)}
+                      key={mode}
+                      role='radio'
+                      type='button'
+                      onClick={() =>
+                        mode === 'fixed'
+                          ? onPatch(lane, {
+                              billingMode: draft.billingMode,
+                              cacheRead: String(price.cache_read ?? ''),
+                              cacheWrite5m: String(price.cache_write_5m ?? ''),
+                              input: String(price.input ?? ''),
+                              mode: 'fixed',
+                              output: String(price.output ?? ''),
+                              pins: {},
+                            })
+                          : onPatch(lane, { mode: 'follow', pins: {} })
+                      }
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </span>
+                <span className='sp-grow' />
+                <span className='md-cap'>
+                  {t(`${sx}.cost`, { defaultValue: '成本' })}{' '}
+                  <span className='sp-mono'>{costRatio}</span>
+                </span>
+              </div>
+              <div className='md-price__row'>
+                <span className='md-cap'>
+                  {t(`${sx}.sell`, { defaultValue: '售价' })}
+                </span>
+                {following ? (
+                  <>
+                    <input
+                      aria-label={t(`${sx}.ratioLabel`, {
+                        defaultValue: '售价占官价比例',
+                      })}
+                      className='md-pin'
+                      disabled={!canEditPrice}
+                      inputMode='decimal'
+                      placeholder={String(laneRatio(lane))}
+                      value={draft.ratio}
+                      onChange={(event) =>
+                        onPatch(lane, { ratio: event.target.value })
+                      }
+                    />
+                    <span className='md-cap'>
+                      {t(`${sx}.ofList`, { defaultValue: '% 官价' })}
+                    </span>
+                  </>
+                ) : draft.billingMode === 'per_token' ? (
+                  <>
+                    <input
+                      aria-label={t('pricing.input', { defaultValue: '输入' })}
+                      className='md-pin'
+                      disabled={!canEditPrice}
+                      inputMode='decimal'
+                      value={draft.input}
+                      onChange={(event) =>
+                        onPatch(lane, { input: event.target.value })
+                      }
+                    />
+                    <span className='md-cap'>/</span>
+                    <input
+                      aria-label={t('pricing.output', { defaultValue: '输出' })}
+                      className='md-pin'
+                      disabled={!canEditPrice}
+                      inputMode='decimal'
+                      value={draft.output}
+                      onChange={(event) =>
+                        onPatch(lane, { output: event.target.value })
+                      }
+                    />
+                    <span className='md-cap'>$/M</span>
+                  </>
+                ) : (
+                  <input
+                    aria-label={t(`${ns}.price.perCallPrice`, {
+                      defaultValue: '每次 $',
+                    })}
+                    className='md-pin'
+                    disabled={!canEditPrice}
+                    inputMode='decimal'
+                    value={
+                      draft.billingMode === 'per_call'
+                        ? draft.perCall
+                        : draft.perSecond
+                    }
+                    onChange={(event) =>
+                      onPatch(
+                        lane,
+                        draft.billingMode === 'per_call'
+                          ? { perCall: event.target.value }
+                          : { perSecond: event.target.value },
+                      )
+                    }
+                  />
+                )}
+                <span className='sp-mono sp-ink md-price__figure'>
+                  {following
+                    ? priceText
+                    : perToken
+                      ? `${t(`${sx}.ofListShort`, { defaultValue: '官价的' })} ${
+                          official?.input && price.input != null
+                            ? `${Math.round((price.input / official.input) * 100)}%`
+                            : '—'
+                        }`
+                      : priceText}
+                </span>
+              </div>
+              <div className='md-cap md-price__margins'>
+                <span>
+                  {t(`${sx}.listMargin`, { defaultValue: '毛利（按牌价）' })}{' '}
+                  <b className='sp-mono'>
+                    {listMargin == null ? '—' : pct(listMargin * 100)}
+                  </b>
+                </span>
+                <span>
+                  {soldLanes.length > 1
+                    ? t(`${sx}.measuredAll`, {
+                        defaultValue: '近 7 天实测（合计）',
+                      })
+                    : t(`${sx}.measured`, { defaultValue: '近 7 天实测' })}{' '}
+                  <b
+                    className={`sp-mono${measured != null && measured < 0 ? ' is-bad' : ''}`}
+                  >
+                    {pct(measured)}
+                  </b>
+                </span>
+                <span className='sp-grow' />
+                <button
+                  aria-expanded={more.has(lane)}
+                  className='md-link'
+                  type='button'
+                  onClick={() => toggleMore(lane)}
+                >
+                  {t(`${sx}.morePrices`, { defaultValue: '更多价格' })}
+                </button>
+              </div>
+              {more.has(lane) ? (
+                <MorePrices
+                  canEditPrice={canEditPrice}
+                  current={current}
+                  draft={draft}
+                  following={following}
+                  laneRatio={laneRatio(lane)}
+                  official={official}
+                  t={t}
+                  onPatch={(patch) => onPatch(lane, patch)}
+                />
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
+
+      {threshold > 0 ? (
+        <div className='md-fold'>
+          <button
+            aria-expanded={longOpen}
+            className='md-fold__head'
+            type='button'
+            onClick={() => setLongOpen(!longOpen)}
+          >
+            {longOpen ? '▾' : '▸'}{' '}
+            {t(`${sx}.longContext`, { defaultValue: '长上下文' })}
+            <span className='md-cap'>
+              {' · '}
+              {t(`${sx}.longContextSummary`, {
+                defaultValue: '超过 {{threshold}} 按 {{price}}',
+                price: `${short(tier?.input_per_mtok)} / ${short(tier?.output_per_mtok)}`,
+                threshold: thresholdText,
+              })}
+            </span>
+          </button>
+          {longOpen ? (
+            <div className='md-fold__body'>
+              {soldLanes.map((lane) => {
+                const row = currentRow(lane);
+                const has = (row?.context_tier_threshold ?? 0) > 0;
+                return (
+                  <div className='md-fold__row' key={lane}>
+                    <span>{laneLabel(lane)}</span>
+                    <span className='sp-mono'>
+                      {has
+                        ? `${short(row?.context_tier_input_per_mtok)} / ${short(row?.context_tier_output_per_mtok)}`
+                        : drafts[lane]?.mode === 'follow'
+                          ? t(`${sx}.longFollows`, {
+                              defaultValue: '跟随官价比例',
+                            })
+                          : '—'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {lanes.map((lane) => {
+        const entries = ordered(view.lanePools[lane] ?? []);
+        if (!drafts[lane]?.exists && !entries.length) return null;
+        const primaries = entries.filter(isPrimary);
+        const candidates = (sourcesQuery.data?.items || []).filter(
+          (source) =>
+            source.lane === lane &&
+            source.status === 1 &&
+            !entries.some(
+              (entry) => String(entry.channel_id) === String(source.id),
+            ),
+        );
+        const backups = entries.filter(
+          (entry) => !isObserving(entry) && entry.role === 'backup',
+        );
+        return (
+          <section className='md-routes' key={lane}>
+            <div className='md-routes__head'>
+              <b>
+                {t(`${sx}.routes`, {
+                  defaultValue: '{{lane}} · 路由',
+                  lane: laneLabel(lane),
+                })}
+              </b>
+              <span className='md-cap'>
+                {t(`${ns}.supply.last48h`, { defaultValue: '近 48 小时' })}
+              </span>
+              <span className='sp-grow' />
+              {primaries.length > 1 ? (
+                <Button
+                  size='sm'
+                  variant='soft'
+                  onClick={() =>
+                    setShares(
+                      lane,
+                      primaries,
+                      evenShares(primaries.length).map(String),
+                    )
+                  }
+                >
+                  {t(`${sx}.even`, { defaultValue: '主用均分' })}
+                </Button>
+              ) : null}
+              <DropdownMenu>
+                <DropdownMenuTrigger>
+                  <Button
+                    disabled={!candidates.length}
+                    size='sm'
+                    variant='soft'
+                  >
+                    {t(`${sx}.addChannel`, { defaultValue: '+ 加渠道' })}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='end'>
+                  {candidates.map((source) => (
+                    <DropdownMenuItem
+                      key={source.id}
+                      onSelect={() => void addChannel(source)}
+                    >
+                      {source.tag ? `${source.tag} · ${source.name}` : source.name}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            {entries.length ? (
+              entries.map((entry) => {
+                const observing = isObserving(entry);
+                const backupIndex = backups.indexOf(entry);
+                const role = observing
+                  ? t(`${ns}.supply.role.observing`, {
+                      defaultValue: '观察中',
+                    })
+                  : entry.role === 'backup'
+                    ? t(`${ns}.supply.role.backup`, {
+                        defaultValue: '备用 {{n}}',
+                        n: backupIndex + 1,
+                      })
+                    : t(`${ns}.supply.role.primary`, {
+                        defaultValue: '主用',
+                      });
+                const bad =
+                  entry.channel_status !== 1 ||
+                  (entry.health?.request_count > 0 &&
+                    (entry.health.success_rate ?? 1) < 0.97);
+                const source = (sourcesQuery.data?.items || []).find(
+                  (item) => String(item.id) === String(entry.channel_id),
+                );
+                return (
+                  <div className='md-route' key={entry.channel_id}>
+                    {observing && entry.observation ? (
+                      <button
+                        className='md-link md-route__role'
+                        type='button'
+                        onClick={() => onGoLive(lane, entry)}
+                      >
+                        {role}
+                      </button>
+                    ) : entry.role === 'backup' ? (
+                      <button
+                        className='md-link md-route__role'
+                        type='button'
+                        onClick={() => onPromote(lane, entry)}
+                      >
+                        {role}
+                      </button>
+                    ) : (
+                      <span className='md-route__role'>{role}</span>
+                    )}
+                    <span className='md-route__name'>
+                      {source?.tag ? `${source.tag} · ${entry.name}` : entry.name}
+                    </span>
+                    <span className='md-route__share'>
+                      {isPrimary(entry) && primaries.length > 1 ? (
+                        <>
+                          <input
+                            aria-label={t(`${sx}.share`, {
+                              defaultValue: '{{name}} 占比',
+                              name: entry.name,
+                            })}
+                            className='md-pin'
+                            inputMode='numeric'
+                            value={shareOf(lane, primaries, entry)}
+                            onChange={(event) =>
+                              setShares(
+                                lane,
+                                primaries,
+                                primaries.map((item) =>
+                                  item === entry
+                                    ? event.target.value
+                                    : shareOf(lane, primaries, item),
+                                ),
+                              )
+                            }
+                          />
+                          <span className='md-cap'>%</span>
+                        </>
+                      ) : null}
+                    </span>
+                    <ModelOpsBars
+                      buckets={
+                        entry.health?.buckets?.length
+                          ? entry.health.buckets
+                          : emptyBuckets(48)
+                      }
+                      height={14}
+                      label={t(`${ns}.supply.barsLabel`, {
+                        defaultValue: '{{name}} 近 48 小时',
+                        name: entry.name,
+                      })}
+                      probed={observing ? 'observing' : undefined}
+                    />
+                    <span
+                      className={`sp-mono md-route__rate${bad ? ' is-bad' : ''}`}
+                    >
+                      {observing && entry.observation
+                        ? t(`${sx}.observeDay`, {
+                            day: entry.observation.complete
+                              ? entry.observation.days_required
+                              : entry.observation.day,
+                            defaultValue: '{{day}}/{{total}} 天',
+                            total: entry.observation.days_required,
+                          })
+                        : entry.health?.request_count > 0
+                          ? formatRate(entry.health.success_rate)
+                          : '—'}
+                    </span>
+                    <Button
+                      loading={testing === entry.channel_id}
+                      size='sm'
+                      variant='soft'
+                      onClick={() => void test(entry)}
+                    >
+                      {t(`${ns}.supply.test`, { defaultValue: '测试' })}
+                    </Button>
+                  </div>
+                );
+              })
+            ) : (
+              <div className='md-route md-route--empty'>
+                {t(`${ns}.supply.route.none`, { defaultValue: '没有渠道' })}
+              </div>
+            )}
+          </section>
+        );
+      })}
+
+      <div className='md-fold'>
+        <button
+          aria-expanded={infoOpen}
+          className='md-fold__head'
+          type='button'
+          onClick={() => setInfoOpen(!infoOpen)}
+        >
+          {infoOpen ? '▾' : '▸'}{' '}
+          {t(`${sx}.info`, { defaultValue: '模型资料' })}
+          {facts.length ? (
+            <span className='md-cap'>{` · ${facts.join(' · ')}`}</span>
+          ) : null}
+        </button>
+        {infoOpen ? (
+          <div className='md-fold__body'>
+            <label className='md-listed'>
+              <span>
+                {t(`${ns}.models.colListed`, { defaultValue: '上架' })}
+              </span>
+              <Switch
+                checked={view.listed}
+                disabled={!view.listed && Boolean(view.blockReason)}
+                title={view.blockReason || undefined}
+                onCheckedChange={(checked: boolean) => onListedChange(checked)}
+              />
+              {view.blockReason && !view.listed ? (
+                <span className='md-cap'>{view.blockReason}</span>
+              ) : null}
+            </label>
+            <ModelOverview t={t} view={view} onEdit={onEditInfo} />
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+const tokens = (value: number) =>
+  value >= 1_000_000
+    ? `${Math.round(value / 100_000) / 10}M`
+    : `${Math.round(value / 1000)}K`;
+
+/** The prices a card does not show: single-item pins while following, or
+ *  the fixed price's billing unit, cache prices and peak hours. */
+function MorePrices({
+  canEditPrice,
+  current,
+  draft,
+  following,
+  laneRatio,
+  official,
+  onPatch,
+  t,
+}: {
+  canEditPrice: boolean;
+  current: SellPriceRow | undefined;
+  draft: LaneDraft;
+  following: boolean;
+  laneRatio: number;
+  official: OfficialPrice | null;
+  onPatch: (patch: Partial<LaneDraft>) => void;
+  t: TFunction;
+}) {
+  if (following && official) {
+    const followed = derivedPrice(
+      { ...draft, pins: {} },
+      official,
+      laneRatio,
+      current,
+    );
+    return (
+      <div className='md-more'>
+        <span className='md-cap'>
+          {t(`${ns}.price.itemsHint`, { defaultValue: '留空 = 跟随比例' })} ·{' '}
+          {t(`${sx}.ratioIs`, {
+            defaultValue: '当前 {{ratio}}%',
+            ratio: effectiveRatio(draft, laneRatio),
+          })}
+        </span>
+        <div className='md-more__grid'>
+          {PIN_KEYS.map((key) => (
+            <label className='md-more__field' key={key}>
+              <span className='md-cap'>{pinLabel(key, t)} $/M</span>
+              <input
+                className='md-pin md-pin--wide'
+                disabled={!canEditPrice}
+                inputMode='decimal'
+                placeholder={
+                  followed[key] == null ? '—' : String(followed[key])
+                }
+                value={draft.pins[key] ?? ''}
+                onChange={(event) => {
+                  const next = { ...draft.pins };
+                  if (event.target.value === '') delete next[key];
+                  else next[key] = event.target.value;
+                  onPatch({ pins: next });
+                }}
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  const fields: Array<[keyof LaneDraft, string]> =
+    draft.billingMode === 'per_token'
+      ? [
+          ['cacheRead', `${pinLabel('cache_read', t)} $/M`],
+          [
+            'cacheWrite5m',
+            `${t('pricing.cacheWrite5m', { defaultValue: '缓存写入 · 5 分钟' })} $/M`,
+          ],
+          [
+            'cacheWrite1h',
+            `${t('pricing.cacheWrite1h', { defaultValue: '缓存写入 · 1 小时' })} $/M`,
+          ],
+        ]
+      : [];
+  return (
+    <div className='md-more'>
+      <div className='md-more__grid'>
+        <label className='md-more__field'>
+          <span className='md-cap'>
+            {t(`${ns}.tier.billingMode`, { defaultValue: '计价方式' })}
+          </span>
+          <Select
+            aria-label={t(`${ns}.tier.billingMode`, {
+              defaultValue: '计价方式',
+            })}
+            disabled={!canEditPrice || Boolean(draft.imagePricing)}
+            options={[
+              {
+                label: t(`${ns}.price.perToken`, { defaultValue: '按 token' }),
+                value: 'per_token',
+              },
+              {
+                label: t(`${ns}.price.perCall`, { defaultValue: '按次' }),
+                value: 'per_call',
+              },
+              {
+                label: t(`${ns}.price.perSecond`, { defaultValue: '按秒' }),
+                value: 'per_second',
+              },
+            ]}
+            size='sm'
+            value={draft.billingMode}
+            onValueChange={(value) =>
+              onPatch({ billingMode: value as BillingMode })
+            }
+          />
+        </label>
+        {fields.map(([field, label]) => (
+          <label className='md-more__field' key={field}>
+            <span className='md-cap'>{label}</span>
+            <input
+              className='md-pin md-pin--wide'
+              disabled={!canEditPrice}
+              inputMode='decimal'
+              value={String(draft[field] ?? '')}
+              onChange={(event) => onPatch({ [field]: event.target.value })}
+            />
+          </label>
+        ))}
+        {draft.imagePricing
+          ? Object.entries(draft.imagePricing).map(([key, amount]) => (
+              <label className='md-more__field' key={key}>
+                <span className='md-cap'>
+                  {key}
+                  {key.endsWith('_usd') ? ' ($)' : ''}
+                </span>
+                <input
+                  className='md-pin md-pin--wide'
+                  disabled={!canEditPrice}
+                  inputMode='decimal'
+                  value={amount}
+                  onChange={(event) =>
+                    onPatch({
+                      imagePricing: {
+                        ...draft.imagePricing!,
+                        [key]: Number(event.target.value),
+                      },
+                    })
+                  }
+                />
+              </label>
+            ))
+          : null}
+        <label className='md-more__field'>
+          <span className='md-cap'>
+            {t(`${ns}.tier.peakHours`, { defaultValue: '高峰 UTC' })}
+          </span>
+          <input
+            className='md-pin md-pin--wide'
+            disabled={!canEditPrice}
+            placeholder='1-4,6-10'
+            value={draft.peakHours}
+            onChange={(event) => onPatch({ peakHours: event.target.value })}
+          />
+        </label>
+        <label className='md-more__field'>
+          <span className='md-cap'>
+            {t(`${ns}.tier.peakMultiplier`, { defaultValue: '倍率 ×' })}
+          </span>
+          <input
+            className='md-pin md-pin--wide'
+            disabled={!canEditPrice}
+            inputMode='decimal'
+            placeholder='2'
+            value={draft.peakMultiplier}
+            onChange={(event) =>
+              onPatch({ peakMultiplier: event.target.value })
+            }
+          />
+        </label>
+      </div>
+      {draft.billingMode === 'per_second' ? (
+        <label className='md-more__field'>
+          <span className='md-cap'>
+            {t(`${ns}.tier.videoPricing`, { defaultValue: '视频价格 JSON' })}
+          </span>
+          <Textarea
+            disabled={!canEditPrice}
+            placeholder='{"resolution_second_usd":{"720p":0.05,"1080p":0.1}}'
+            rows={3}
+            value={draft.videoPricing}
+            onChange={(event) => onPatch({ videoPricing: event.target.value })}
+          />
+        </label>
+      ) : null}
+    </div>
+  );
+}
