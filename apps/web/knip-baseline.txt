@@ -105,10 +105,6 @@ types src/components/layout/routeMeta.ts ConsoleRouteMeta
 types src/components/layout/routeMeta.ts RouteTransitionKind
 types src/components/layout/sidebarVisibility.ts SidebarVisibilityItem
 types src/components/settings/TelegramLinkField.tsx TelegramLinkStatus
-types src/components/ui/combo-chart.tsx ComboAxis
-types src/components/ui/combo-chart.tsx ComboBarSeries
-types src/components/ui/combo-chart.tsx ComboChartProps
-types src/components/ui/combo-chart.tsx ComboTooltipRow
 types src/components/ui/provider-brands.ts ProviderBrandInput
 types src/constants/channel.constants.ts ChannelOption
 types src/context/ConsoleScope/index.tsx ConsoleScope
@@ -149,7 +145,6 @@ types src/pages/Console/Ops/mailApi.ts DigestRun
 types src/pages/Console/Ops/mailApi.ts MailDeliveryDetail
 types src/pages/Console/Ops/mailApi.ts MailDeliveryPage
 types src/pages/Console/Ops/mailApi.ts MailListParams
-types src/pages/Dashboard/overview/overview-parts.tsx ListRow
 types src/pages/Log/sessions/session-format.ts SessionState
 types src/pages/ModelOps/formatters.ts HealthTone
 types src/pages/ModelOps/pricePlans.ts DraftProblem

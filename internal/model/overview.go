@@ -140,17 +140,27 @@ type OverviewTopups struct {
 	Recent         []OverviewTopup `json:"recent"`
 }
 
+type OverviewModelSeries struct {
+	Name           string  `json:"name"`
+	Other          bool    `json:"other,omitempty"`
+	Requests       []int64 `json:"requests"`
+	AmountMicrousd []int64 `json:"amount_microusd"`
+}
+
+const overviewMaxModelSeries = 7
+
 type Overview struct {
-	Start    int64                 `json:"start"`
-	End      int64                 `json:"end"`
-	Bucket   string                `json:"bucket"`
-	TZOffset int64                 `json:"tz_offset"`
-	Totals   OverviewTotals        `json:"totals"`
-	Previous OverviewTotals        `json:"previous"`
-	Series   []OverviewBucket      `json:"series"`
-	Growth   *OverviewGrowth       `json:"growth,omitempty"`
-	Clients  []OverviewClient      `json:"clients,omitempty"`
-	Sessions *OverviewSessionStats `json:"sessions,omitempty"`
+	Start       int64                 `json:"start"`
+	End         int64                 `json:"end"`
+	Bucket      string                `json:"bucket"`
+	TZOffset    int64                 `json:"tz_offset"`
+	Totals      OverviewTotals        `json:"totals"`
+	Previous    OverviewTotals        `json:"previous"`
+	Series      []OverviewBucket      `json:"series"`
+	ModelSeries []OverviewModelSeries `json:"model_series,omitempty"`
+	Growth      *OverviewGrowth       `json:"growth,omitempty"`
+	Clients     []OverviewClient      `json:"clients,omitempty"`
+	Sessions    *OverviewSessionStats `json:"sessions,omitempty"`
 	// Breakdown lists: models and Keys for everyone; users (with margin) and
 	// top-ups for the platform. Operator-only columns are stripped for self.
 	Models []DashboardUsageDimensionRow `json:"models"`
@@ -283,6 +293,9 @@ func BuildOverviewContext(ctx context.Context, req OverviewRequest) (Overview, e
 	if out.Models, err = dashboardRollupDimensionRowsContext(ctx, scope, dashboardDimensionModel, startBucket, endBucket, 50); err != nil {
 		return out, err
 	}
+	if out.ModelSeries, err = buildOverviewModelSeriesContext(ctx, req, scope, index, len(out.Series)); err != nil {
+		return out, err
+	}
 	if req.Platform {
 		if out.Users, err = dashboardRollupDimensionRowsContext(ctx, scope, dashboardDimensionUser, startBucket, endBucket, 20); err != nil {
 			return out, err
@@ -304,6 +317,102 @@ func BuildOverviewContext(ctx context.Context, req OverviewRequest) (Overview, e
 	}
 	if out.Models == nil {
 		out.Models = []DashboardUsageDimensionRow{}
+	}
+	return out, nil
+}
+
+func buildOverviewModelSeriesContext(ctx context.Context, req OverviewRequest, scope int, index map[int64]int, bucketCount int) ([]OverviewModelSeries, error) {
+	if bucketCount == 0 || TelemetryDB() == nil {
+		return nil, nil
+	}
+	var rows []struct {
+		BucketHour     int64
+		DimensionName  string
+		RequestCount   int64
+		AmountMicrousd int64
+	}
+	if err := TelemetryDB().WithContext(ctx).Model(&DashboardUsageHourlyDimension{}).
+		Select("bucket_hour, dimension_name, request_count, amount_microusd").
+		Where("scope_user_id = ? AND dimension_type = ? AND bucket_hour >= ? AND bucket_hour < ?",
+			scope, dashboardDimensionModel, req.Start, req.End).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	type modelAcc struct {
+		name      string
+		totalAmt  int64
+		totalReq  int64
+		requests  []int64
+		amounts   []int64
+	}
+	byName := map[string]*modelAcc{}
+	for _, row := range rows {
+		i, ok := index[req.bucketStart(row.BucketHour)]
+		if !ok {
+			continue
+		}
+		if row.RequestCount == 0 && row.AmountMicrousd == 0 {
+			continue
+		}
+		name := dashboardRollupName(row.DimensionName)
+		acc := byName[name]
+		if acc == nil {
+			acc = &modelAcc{
+				name:     name,
+				requests: make([]int64, bucketCount),
+				amounts:  make([]int64, bucketCount),
+			}
+			byName[name] = acc
+		}
+		acc.totalAmt += row.AmountMicrousd
+		acc.totalReq += row.RequestCount
+		acc.requests[i] += row.RequestCount
+		acc.amounts[i] += row.AmountMicrousd
+	}
+	if len(byName) == 0 {
+		return nil, nil
+	}
+	ranked := make([]*modelAcc, 0, len(byName))
+	for _, acc := range byName {
+		ranked = append(ranked, acc)
+	}
+	sort.Slice(ranked, func(i, j int) bool {
+		if ranked[i].totalAmt != ranked[j].totalAmt {
+			return ranked[i].totalAmt > ranked[j].totalAmt
+		}
+		if ranked[i].totalReq != ranked[j].totalReq {
+			return ranked[i].totalReq > ranked[j].totalReq
+		}
+		return ranked[i].name < ranked[j].name
+	})
+
+	limit := min(len(ranked), overviewMaxModelSeries)
+	out := make([]OverviewModelSeries, 0, limit+1)
+	for _, acc := range ranked[:limit] {
+		out = append(out, OverviewModelSeries{
+			Name:           acc.name,
+			Requests:       acc.requests,
+			AmountMicrousd: acc.amounts,
+		})
+	}
+	if len(ranked) > overviewMaxModelSeries {
+		otherReq := make([]int64, bucketCount)
+		otherAmt := make([]int64, bucketCount)
+		for _, acc := range ranked[overviewMaxModelSeries:] {
+			for i := range bucketCount {
+				otherReq[i] += acc.requests[i]
+				otherAmt[i] += acc.amounts[i]
+			}
+		}
+		out = append(out, OverviewModelSeries{
+			Name:           "other",
+			Other:          true,
+			Requests:       otherReq,
+			AmountMicrousd: otherAmt,
+		})
 	}
 	return out, nil
 }

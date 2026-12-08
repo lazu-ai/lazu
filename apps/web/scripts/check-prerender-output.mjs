@@ -5,7 +5,11 @@ import path from 'node:path';
 import process from 'node:process';
 
 import { loadBuildExtensions } from './extensions.mjs';
-import { allPublicRoutes, htmlEscape, readMarketingContent } from './marketing-utils.mjs';
+import {
+  allPublicRoutes,
+  htmlEscape,
+  readMarketingContent,
+} from './marketing-utils.mjs';
 
 const buildExtensions = await loadBuildExtensions(process.cwd());
 

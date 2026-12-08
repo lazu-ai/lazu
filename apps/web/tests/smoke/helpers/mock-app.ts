@@ -1161,6 +1161,13 @@ export function mockOverview(overrides = {}) {
     totals,
     previous: { ...totals, amount_microusd: 6_000_000 },
     series,
+    model_series: [
+      {
+        name: 'gpt-4o-mini',
+        requests: series.map((b) => b.request_count),
+        amount_microusd: series.map((b) => b.amount_microusd),
+      },
+    ],
     models: [
       {
         id: 0,

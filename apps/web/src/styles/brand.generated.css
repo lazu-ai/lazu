@@ -297,17 +297,27 @@ body[theme-mode="dark"] {
 }
 
 /* source: brand/tokens/data-viz.css */
-/* Lazu chart tokens: a neutral ramp only (brand/BRAND.md §3.4).
-   Single series uses --lazu-chart-1 with --lazu-chart-peak for the focused bar;
-   stacked series use series-1..4 plus a diagonal hatch for "Other"; a
-   comparison line is dashed --lazu-chart-2. Only real anomalies use
-   --lazu-chart-anomaly. */
+/* Lazu chart tokens (brand/BRAND.md §3.4).
+   Neutral ramp for monochrome technical charts; categorical tokens
+   (--lazu-chart-cat-*) strictly for multi-model distribution charts;
+   anomalies use --lazu-chart-anomaly. */
 :root {
   --lazu-chart-series-1: #141414;
   --lazu-chart-series-2: #525252;
   --lazu-chart-series-3: #9a9a9a;
   --lazu-chart-series-4: #d4d4d4;
   --lazu-chart-anomaly: #c81e1e;
+  --lazu-chart-cache-hit: #34c37a;
+
+  --lazu-chart-cat-1: #93c5fd;
+  --lazu-chart-cat-2: #34c37a;
+  --lazu-chart-cat-3: #1664ff;
+  --lazu-chart-cat-4: #fbc272;
+  --lazu-chart-cat-5: #d8bcf7;
+  --lazu-chart-cat-6: #7adbf0;
+  --lazu-chart-cat-7: #7b42f6;
+  --lazu-chart-cat-8: #ff8a3d;
+  --lazu-chart-cat-other: #c7cbd1;
 
   --lazu-data-grid: #efefef;
   --lazu-data-area: rgb(17 17 17 / 6%);
@@ -321,6 +331,17 @@ body[theme-mode="dark"] {
   --lazu-chart-series-3: #636368;
   --lazu-chart-series-4: #3a3a3d;
   --lazu-chart-anomaly: #e5484d;
+  --lazu-chart-cache-hit: #34d399;
+
+  --lazu-chart-cat-1: #60a5fa;
+  --lazu-chart-cat-2: #34d399;
+  --lazu-chart-cat-3: #3b82f6;
+  --lazu-chart-cat-4: #fbbf24;
+  --lazu-chart-cat-5: #c084fc;
+  --lazu-chart-cat-6: #22d3ee;
+  --lazu-chart-cat-7: #a78bfa;
+  --lazu-chart-cat-8: #fb923c;
+  --lazu-chart-cat-other: #52525b;
 
   --lazu-data-grid: #222225;
   --lazu-data-area: rgb(237 237 237 / 8%);

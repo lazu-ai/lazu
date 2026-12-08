@@ -1,7 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  buildModelColorMap,
+  ModelDistributionCard,
+  ModelStackedChart,
+} from './ModelDistributionCharts';
 import {
   bucketLabels,
   useOverviewQuery,
@@ -10,20 +15,17 @@ import {
 import {
   comparisonLabel,
   Delta,
-  ListCard,
   Metric,
-  NeedsLine,
   OverviewHeader,
-  type NeedItem,
 } from './overview-parts';
 import {
   AgentBadge,
   agentName,
   isKnownAgent,
 } from '../../../components/ui/agent-badge';
-import { ComboChart } from '../../../components/ui/combo-chart';
+import { Button } from '../../../components/ui/button';
+import { ErrorState } from '../../../components/ui/error-state';
 import {
-  figureEms,
   formatCount,
   formatMicroUsd,
   formatMicroUsdCompact,
@@ -33,13 +35,17 @@ import {
 import { PendingBlock, PendingValue } from '../../../components/ui/pending';
 import { Select } from '../../../components/ui/select';
 import { API, isRoot } from '../../../helpers';
-import { useChannelHealthQuery } from '../../../hooks/health/useChannelHealthQuery';
+import { useIsMobile } from '../../../hooks/common/useIsMobile';
+import {
+  useChannelHealthQuery,
+  type ChannelHealthStatus,
+} from '../../../hooks/health/useChannelHealthQuery';
+import { useModelInfoReviewsQuery } from '../../../hooks/models/useModelInfoQuery';
 import { unwrap } from '../../../lib/api-error';
 import './overview.css';
 
 const ns = 'page.console.overview';
 const SUCCESS_TARGET = 0.99;
-const CHART_HEIGHT = 290;
 
 type Props = {
   range: OverviewRange;
@@ -52,12 +58,56 @@ type PlatformSummary = {
   low_balance_active?: number;
 };
 
+type TimingDay = {
+  day: string;
+  samples: number;
+  post_samples: number;
+  gateway_pre_p95_ms: number | null;
+  gateway_post_p95_ms: number | null;
+};
+
+type GatewayPerformanceResponse = {
+  timezone: string;
+  days: TimingDay[] | null;
+};
+
+type LedgerTab =
+  | 'sources'
+  | 'models'
+  | 'users'
+  | 'topups'
+  | 'funnel'
+  | 'clients';
+
+type ActionItem = {
+  key: string;
+  tag: string;
+  tone: 'bad' | 'warn' | 'neutral';
+  text: string;
+  actionLabel: string;
+  to: string;
+};
+
+const STATUS_SEVERITY: Record<ChannelHealthStatus, number> = {
+  outage: 3,
+  degraded: 2,
+  unknown: 1,
+  operational: 0,
+};
+
 export default function PlatformOverview({ range, onRange, onExport }: Props) {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const narrow = useIsMobile();
+  const [ledgerTab, setLedgerTab] = useState<LedgerTab>('sources');
+
   const query = useOverviewQuery('platform', range);
   const data = query.data;
   const pending = query.isPending;
+
   const health = useChannelHealthQuery('7d');
+  const root = isRoot();
+
   const summary = useQuery<PlatformSummary>({
     queryKey: ['organizations-summary'],
     queryFn: async () =>
@@ -66,6 +116,21 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
       ),
     staleTime: 60_000,
   });
+
+  const gatewayPerf = useQuery<GatewayPerformanceResponse>({
+    queryKey: ['ops', 'gateway-performance'],
+    queryFn: async () =>
+      unwrap<GatewayPerformanceResponse>(
+        await API.get('/api/ops/gateway-performance', {
+          skipErrorHandler: true,
+        }),
+      ),
+    staleTime: 60_000,
+  });
+
+  const reviews = useModelInfoReviewsQuery(root);
+  const drafts = useAnnouncementDraftCount(root);
+
   const { labels, titles, partial } = useMemo(
     () => bucketLabels(data, i18n.language),
     [data, i18n.language],
@@ -75,12 +140,6 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
     label === 'now' ? nowLabel : label,
   );
   const compare = comparisonLabel(range, t);
-  const bucketWord =
-    data?.bucket === 'hour'
-      ? t(`${ns}.bucket.hour`, { defaultValue: '按小时' })
-      : data?.bucket === 'week'
-        ? t(`${ns}.bucket.week`, { defaultValue: '按周' })
-        : t(`${ns}.bucket.day`, { defaultValue: '按天' });
 
   const totals = data?.totals;
   const previous = data?.previous;
@@ -94,130 +153,254 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
     (totals?.request_count ?? 0) - (totals?.cost_sample_count ?? 0),
   );
 
-  const series = data?.series || [];
-  const rateSeries = series.map((b) =>
-    b.outcome_count > 0
-      ? (b.outcome_count - b.error_count) / b.outcome_count
-      : null,
+  const colorByModel = useMemo(
+    () => buildModelColorMap(data?.model_series, data?.models),
+    [data?.model_series, data?.models],
   );
-  const rateValues = rateSeries.filter((v): v is number => v !== null);
-  const rateFloor = rateValues.length
-    ? Math.min(0.97, Math.floor((Math.min(...rateValues) - 0.004) * 100) / 100)
-    : 0.97;
 
-  const needs: NeedItem[] = [];
-  const weakModels = (data?.models || []).filter(
-    (m) =>
-      m.request_count >= 20 &&
-      m.request_count > 0 &&
-      1 - (m.error_count || 0) / m.request_count < SUCCESS_TARGET,
-  );
-  if (weakModels.length) {
-    const worst = weakModels.reduce((a, b) =>
-      (a.error_count || 0) / a.request_count >
-      (b.error_count || 0) / b.request_count
-        ? a
-        : b,
+  const latestGateway = useMemo(() => {
+    const days = gatewayPerf.data?.days ?? [];
+    for (let i = days.length - 1; i >= 0; i -= 1) {
+      const d = days[i];
+      if (d && (d.samples > 0 || d.post_samples > 0)) {
+        const pre = d.gateway_pre_p95_ms;
+        const post = d.gateway_post_p95_ms;
+        const total =
+          pre != null && post != null ? pre + post : pre != null ? pre : post;
+        return { total, pre, post };
+      }
+    }
+    return null;
+  }, [gatewayPerf.data]);
+
+  const sources = useMemo(() => {
+    return [...(health.data?.providers ?? [])]
+      .filter((p) => !p.disabled)
+      .sort(
+        (a, b) =>
+          STATUS_SEVERITY[b.status] - STATUS_SEVERITY[a.status] ||
+          b.request_count - a.request_count,
+      );
+  }, [health.data]);
+
+  const actions = useMemo<ActionItem[]>(() => {
+    const list: ActionItem[] = [];
+    const weakModels = (data?.models || []).filter(
+      (m) =>
+        m.request_count >= 20 &&
+        m.request_count > 0 &&
+        1 - (m.error_count || 0) / m.request_count < SUCCESS_TARGET,
     );
-    needs.push({
-      key: 'models',
-      to: '/console/health',
-      content: t(`${ns}.needs.model`, {
-        defaultValue: '{{model}} 成功率 {{rate}}，低于 99%',
-        model: worst.name,
-        rate: formatRatio(1 - (worst.error_count || 0) / worst.request_count),
-      }),
-    });
-  }
-  const issues = health.data?.summary?.active_issues ?? 0;
-  if (issues > 0) {
-    needs.push({
-      key: 'channels',
-      to: '/console/health',
-      content: t(`${ns}.needs.channels`, {
-        defaultValue: '{{count}} 个通道需要关注',
-        count: issues,
-      }),
-    });
-  }
-  const lowBalance = summary.data?.low_balance_active ?? 0;
-  if (lowBalance > 0) {
-    needs.push({
-      key: 'balance',
-      to: '/console/organizations?filter=low_balance_active',
-      content: t(`${ns}.needs.lowBalance`, {
-        defaultValue: '{{count}} 个低余额用户仍在消费',
-        count: lowBalance,
-      }),
-    });
-  }
-  const drafts = useAnnouncementDraftCount(isRoot());
-  if ((drafts.data ?? 0) > 0) {
-    needs.push({
-      key: 'drafts',
-      to: '/console/ops/notices',
-      content: t(`${ns}.needs.drafts`, {
-        defaultValue: '{{count}} 条公告待发布',
-        count: drafts.data,
-      }),
-    });
-  }
+    if (weakModels.length) {
+      const worst = weakModels.reduce((a, b) =>
+        (a.error_count || 0) / a.request_count >
+        (b.error_count || 0) / b.request_count
+          ? a
+          : b,
+      );
+      list.push({
+        key: 'models',
+        tag: 'SLA',
+        tone: 'bad',
+        text: `${worst.name} ${formatRatio(1 - (worst.error_count || 0) / worst.request_count)}`,
+        actionLabel: t(`${ns}.action.inspect`, { defaultValue: '查看' }),
+        to: '/console/health',
+      });
+    }
+
+    const issues = health.data?.summary?.active_issues ?? 0;
+    if (issues > 0) {
+      list.push({
+        key: 'channels',
+        tag: t(`${ns}.tag.source`, { defaultValue: '来源' }),
+        tone: 'warn',
+        text: t(`${ns}.needs.channels`, {
+          defaultValue: '{{count}} 个通道需要关注',
+          count: issues,
+        }),
+        actionLabel: t(`${ns}.action.manage`, { defaultValue: '处理' }),
+        to: '/console/model-ops/sources',
+      });
+    }
+
+    if (missingCost > 0) {
+      list.push({
+        key: 'missing-cost',
+        tag: t(`${ns}.tag.cost`, { defaultValue: '成本' }),
+        tone: 'warn',
+        text: t(`${ns}.action.missingCost`, {
+          defaultValue: '{{count}} 笔缺成本',
+          count: formatCount(missingCost),
+        }),
+        actionLabel: t(`${ns}.action.calibrate`, { defaultValue: '校准' }),
+        to: '/console/model-ops/sources',
+      });
+    }
+
+    const lowBalance = summary.data?.low_balance_active ?? 0;
+    if (lowBalance > 0) {
+      list.push({
+        key: 'balance',
+        tag: t(`${ns}.tag.customer`, { defaultValue: '客户' }),
+        tone: 'warn',
+        text: t(`${ns}.needs.lowBalance`, {
+          defaultValue: '{{count}} 个低余额用户仍在消费',
+          count: lowBalance,
+        }),
+        actionLabel: t(`${ns}.action.inspect`, { defaultValue: '查看' }),
+        to: '/console/organizations?filter=low_balance_active',
+      });
+    }
+
+    const lowMarginUsers = (data?.users || []).filter(
+      (u) =>
+        u.amount_microusd > 0 &&
+        (u.gross_margin_microusd || 0) / u.amount_microusd < 0.2,
+    );
+    if (lowMarginUsers.length > 0) {
+      const worstUser = lowMarginUsers[0];
+      const ratio = (
+        ((worstUser.gross_margin_microusd || 0) / worstUser.amount_microusd) *
+        100
+      ).toFixed(1);
+      list.push({
+        key: 'low-margin',
+        tag: t(`${ns}.tag.margin`, { defaultValue: '毛利' }),
+        tone: 'warn',
+        text:
+          lowMarginUsers.length === 1
+            ? `${worstUser.name} ${ratio}%`
+            : t(`${ns}.action.lowMarginMulti`, {
+                defaultValue: '{{count}} 户毛利 < 20%（{{name}} {{ratio}}%）',
+                count: lowMarginUsers.length,
+                name: worstUser.name,
+                ratio,
+              }),
+        actionLabel: t(`${ns}.action.inspect`, { defaultValue: '查看' }),
+        to: '/console/organizations',
+      });
+    }
+
+    const pendingReviews = reviews.data?.pending_count ?? 0;
+    if (root && pendingReviews > 0) {
+      list.push({
+        key: 'sync',
+        tag: t(`${ns}.tag.sync`, { defaultValue: '同步' }),
+        tone: 'neutral',
+        text: t(`${ns}.action.pendingSync`, {
+          defaultValue: 'models.dev {{count}} 条待确认',
+          count: pendingReviews,
+        }),
+        actionLabel: t(`${ns}.action.confirm`, { defaultValue: '确认' }),
+        to: '/console/model-ops',
+      });
+    }
+
+    const draftCount = drafts.data ?? 0;
+    if (root && draftCount > 0) {
+      list.push({
+        key: 'drafts',
+        tag: t(`${ns}.tag.notice`, { defaultValue: '公告' }),
+        tone: 'neutral',
+        text: t(`${ns}.needs.drafts`, {
+          defaultValue: '{{count}} 条公告待发布',
+          count: draftCount,
+        }),
+        actionLabel: t(`${ns}.action.publish`, { defaultValue: '发布' }),
+        to: '/console/ops/notices',
+      });
+    }
+
+    return list;
+  }, [
+    data?.models,
+    data?.users,
+    drafts.data,
+    health.data?.summary?.active_issues,
+    missingCost,
+    reviews.data?.pending_count,
+    root,
+    summary.data?.low_balance_active,
+    t,
+  ]);
 
   const newUsers = growth?.new_users ?? 0;
   const activated = growth?.activated ?? 0;
   const paid = growth?.paid ?? 0;
   const net =
     newUsers + (growth?.returned_users ?? 0) - (growth?.churned_users ?? 0);
-  // No sign-ups means no ratio to state: say nothing rather than print a
-  // dash next to the zero it already explains.
   const pct = (part: number) =>
     newUsers > 0 ? `${Math.round((part / newUsers) * 100)}%` : '';
 
   const clients = data?.clients || [];
   const clientTotal = clients.reduce((sum, c) => sum + c.request_count, 0);
 
-  const moneyEms = pending
-    ? []
-    : [revenue, margin].map((value) => figureEms(formatMicroUsd(value)));
-  // Revenue and margin share one size: side by side they share the group's
-  // room, wrapped on a phone each has all of it.
-  const moneyWidth = moneyEms.length
-    ? {
-        '--money-sum': moneyEms[0] + moneyEms[1],
-        '--money-max': Math.max(...moneyEms),
-      }
-    : undefined;
+  if (query.isError && !data) {
+    return (
+      <div className='ov-page'>
+        <OverviewHeader
+          title={t(`${ns}.platformTitle`, { defaultValue: '平台总览' })}
+          range={range}
+          onRange={onRange}
+          onExport={onExport}
+        />
+        <ErrorState
+          title={t(`${ns}.error.title`, { defaultValue: '平台总览加载失败' })}
+          error={query.error}
+          action={
+            <Button
+              size='sm'
+              variant='secondary'
+              onClick={() => void query.refetch()}
+            >
+              {t('common.retry', { defaultValue: '重试' })}
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
 
   return (
-    <div className='ov-page'>
+    <div className='ov-page ov-v2'>
       <OverviewHeader
         title={t(`${ns}.platformTitle`, { defaultValue: '平台总览' })}
         range={range}
         onRange={onRange}
         onExport={onExport}
-        syncedLabel={
-          query.dataUpdatedAt
-            ? t(`${ns}.synced`, { defaultValue: '同步于 刚刚' })
-            : undefined
-        }
-      />
-      <NeedsLine items={needs} />
+      >
+        <Button
+          size='sm'
+          variant='primary'
+          onClick={() => navigate('/console/model-ops/sources')}
+        >
+          {t(`${ns}.sourcesCta`, { defaultValue: '来源应急' })}
+        </Button>
+      </OverviewHeader>
 
       <section
-        className='ov-panel ov-groups'
+        className='ov-v2-groups3'
         aria-label={t(`${ns}.metrics`, { defaultValue: '关键指标' })}
       >
-        <div className='ov-group'>
-          <span className='ov-group__name'>
-            {t(`${ns}.group.service`, { defaultValue: '服务质量' })}
-          </span>
-          <div className='ov-group__cells'>
-            <div className='ov-cell'>
-              <span className='ov-label'>
+        <div className='ov-panel ov-v2-card'>
+          <div className='ov-v2-card__hd'>
+            <span>
+              {t(`${ns}.group.service`, { defaultValue: '服务质量' })}
+            </span>
+            <span className='lz-mono'>
+              <Metric pending={pending} chars={8}>
+                {formatCount(totals?.request_count)}{' '}
+                {t(`${ns}.legend.requests`, { defaultValue: '请求' })}
+              </Metric>
+            </span>
+          </div>
+          <div className='ov-v2-cells3'>
+            <div className='ov-v2-cell'>
+              <span className='ov-v2-k'>
                 {t(`${ns}.successRate`, { defaultValue: '成功率' })}
               </span>
               <strong
-                className='ov-kv ov-kv--hero'
+                className='ov-v2-v lz-mono'
                 data-alert={
                   successRate !== null && successRate < SUCCESS_TARGET
                     ? ''
@@ -228,52 +411,75 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
                   {formatRatio(successRate)}
                 </Metric>
               </strong>
-              <span className='ov-note'>
-                <Metric pending={pending} chars={14}>
-                  {t(`${ns}.requestsAndFailures`, {
-                    defaultValue: '{{requests}} 次请求 · {{errors}} 次失败',
-                    requests: formatCount(totals?.request_count),
-                    errors: formatCount(totals?.error_count),
-                  })}
+              <span className='ov-v2-s'>
+                <Metric pending={pending} chars={8}>
+                  {t(`${ns}.legend.failures`, { defaultValue: '失败' })}{' '}
+                  {formatCount(totals?.error_count)}
                 </Metric>
               </span>
             </div>
-            <div className='ov-cell'>
-              <span className='ov-label'>
+            <div className='ov-v2-cell'>
+              <span className='ov-v2-k'>
                 {t(`${ns}.p95ttft`, { defaultValue: 'P95 首字' })}
               </span>
-              <strong className='ov-kv'>
-                <Metric pending={pending}>
+              <strong className='ov-v2-v lz-mono'>
+                <Metric pending={pending} chars={5}>
                   {totals?.p95_ttft_ms
                     ? `${(totals.p95_ttft_ms / 1000).toFixed(2)}s`
                     : '—'}
                 </Metric>
               </strong>
-              <span className='ov-note'>
-                {t(`${ns}.streamText`, { defaultValue: '流式文本' })}
+              <span className='ov-v2-s'>
+                {t(`${ns}.streamShort`, { defaultValue: '流式' })}
+              </span>
+            </div>
+            <div className='ov-v2-cell'>
+              <span className='ov-v2-k'>
+                {t(`${ns}.gatewayLatency`, { defaultValue: '网关耗时' })}
+              </span>
+              <strong className='ov-v2-v lz-mono'>
+                <Metric pending={gatewayPerf.isPending} chars={5}>
+                  {latestGateway?.total != null
+                    ? `${Math.round(latestGateway.total)}ms`
+                    : '—'}
+                </Metric>
+              </strong>
+              <span className='ov-v2-s lz-mono'>
+                {latestGateway?.pre != null || latestGateway?.post != null
+                  ? `${latestGateway.pre != null ? Math.round(latestGateway.pre) : '—'} / ${latestGateway.post != null ? Math.round(latestGateway.post) : '—'}ms`
+                  : 'P95'}
               </span>
             </div>
           </div>
         </div>
-        <div
-          className='ov-group ov-group--money'
-          style={moneyWidth as React.CSSProperties}
-        >
-          <span className='ov-group__name'>
-            {t(`${ns}.group.revenue`, { defaultValue: '收入' })}
-          </span>
-          <div className='ov-group__cells'>
-            <div className='ov-cell'>
-              <span className='ov-label'>
+
+        <div className='ov-panel ov-v2-card'>
+          <div className='ov-v2-card__hd'>
+            <span>
+              {t(`${ns}.group.revenueMargin`, { defaultValue: '收入与毛利' })}
+            </span>
+            <span className='lz-mono'>
+              <Metric pending={pending} chars={9}>
+                {t(`${ns}.costShort`, { defaultValue: '成本' })}{' '}
+                {formatMicroUsdCompact(cost)}
+              </Metric>
+            </span>
+          </div>
+          <div className='ov-v2-cells2'>
+            <div className='ov-v2-cell'>
+              <span className='ov-v2-k'>
                 {t(`${ns}.revenue`, { defaultValue: '收入' })}
               </span>
-              <strong className='ov-money'>
-                <Metric pending={pending} chars={8}>
-                  {formatMicroUsd(revenue)}
+              <strong
+                className='ov-v2-v lz-mono'
+                title={pending ? undefined : formatMicroUsd(revenue)}
+              >
+                <Metric pending={pending} chars={7}>
+                  {formatMicroUsdCompact(revenue)}
                 </Metric>
               </strong>
               {pending ? (
-                <PendingValue chars={12} />
+                <PendingValue chars={10} />
               ) : (
                 <Delta
                   current={revenue}
@@ -282,724 +488,744 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
                 />
               )}
             </div>
-            <div className='ov-cell'>
-              <span className='ov-label'>
+            <div className='ov-v2-cell'>
+              <span className='ov-v2-k'>
                 {t(`${ns}.margin`, { defaultValue: '毛利' })}
               </span>
-              <strong className='ov-money'>
-                <Metric pending={pending} chars={8}>
-                  {formatMicroUsd(margin)}
+              <strong
+                className='ov-v2-v lz-mono'
+                title={pending ? undefined : formatMicroUsd(margin)}
+              >
+                <Metric pending={pending} chars={7}>
+                  {formatMicroUsdCompact(margin)}
                 </Metric>
               </strong>
-              <span className='ov-note'>
-                <Metric pending={pending} chars={16}>
-                  {t(`${ns}.marginNote`, {
-                    defaultValue: '毛利率 {{ratio}} · 成本 {{cost}}',
-                    ratio:
-                      revenue > 0
-                        ? `${((margin / revenue) * 100).toFixed(1)}%`
-                        : '—',
-                    cost: formatMicroUsdCompact(cost),
-                  })}
-                  {missingCost > 0
-                    ? t(`${ns}.missingCost`, {
-                        defaultValue: ' · {{count}} 次缺成本',
-                        count: formatCount(missingCost),
-                      })
-                    : ''}
+              <span className='ov-v2-s lz-mono'>
+                <Metric pending={pending} chars={6}>
+                  {revenue > 0
+                    ? `${((margin / revenue) * 100).toFixed(1)}%`
+                    : '—'}
                 </Metric>
               </span>
             </div>
           </div>
         </div>
-        <div className='ov-group'>
-          <span className='ov-group__name'>
-            {t(`${ns}.group.growth`, { defaultValue: '用户增长' })}
-          </span>
-          <div className='ov-group__cells'>
-            <div className='ov-cell'>
-              <span className='ov-label'>
+
+        <div className='ov-panel ov-v2-card'>
+          <div className='ov-v2-card__hd'>
+            <span>{t(`${ns}.group.growth`, { defaultValue: '用户增长' })}</span>
+            <span className='lz-mono'>
+              <Metric pending={pending} chars={8}>
+                {t(`${ns}.totalCustomers`, {
+                  defaultValue: '共 {{count}} 个用户',
+                  count: formatCount(growth?.total_customers),
+                })}
+              </Metric>
+            </span>
+          </div>
+          <div className='ov-v2-cells3'>
+            <div className='ov-v2-cell'>
+              <span className='ov-v2-k'>
                 {t(`${ns}.newUsers`, { defaultValue: '新注册' })}
               </span>
-              <strong className='ov-kv'>
-                <Metric pending={pending}>{formatCount(newUsers)}</Metric>
-              </strong>
-              <span className='ov-note'>
-                <Metric pending={pending} chars={14}>
-                  {t(`${ns}.activationNote`, {
-                    defaultValue: '首次调用 {{a}} · 首充 {{p}}',
-                    a: pct(activated),
-                    p: pct(paid),
-                  })}
+              <strong className='ov-v2-v lz-mono'>
+                <Metric pending={pending} chars={4}>
+                  {formatCount(newUsers)}
                 </Metric>
+              </strong>
+              <span className='ov-v2-s'>
+                {pct(paid)
+                  ? `${t(`${ns}.firstTopupShort`, { defaultValue: '首充' })} ${pct(paid)}`
+                  : '—'}
               </span>
             </div>
-            <div className='ov-cell'>
-              <span className='ov-label'>
+            <div className='ov-v2-cell'>
+              <span className='ov-v2-k'>
                 {t(`${ns}.activeUsers`, { defaultValue: '活跃用户' })}
               </span>
-              <strong className='ov-kv'>
-                <Metric pending={pending}>
+              <strong className='ov-v2-v lz-mono'>
+                <Metric pending={pending} chars={4}>
                   {formatCount(growth?.active_users)}
                 </Metric>
               </strong>
-              <span className='ov-note'>
-                <Metric pending={pending} chars={10}>
-                  {t(`${ns}.totalCustomers`, {
-                    defaultValue: '共 {{count}} 个用户',
-                    count: formatCount(growth?.total_customers),
-                  })}
-                </Metric>
+              <span className='ov-v2-s'>
+                {growth?.churn_applicable
+                  ? `${t(`${ns}.net`, { defaultValue: '净增' })} ${net >= 0 ? '+' : ''}${net}`
+                  : '—'}
               </span>
             </div>
-            <div className='ov-cell'>
-              <span className='ov-label'>
+            <div className='ov-v2-cell'>
+              <span className='ov-v2-k'>
                 {t(`${ns}.churned`, { defaultValue: '流失' })}
               </span>
-              <strong className='ov-kv'>
-                <Metric pending={pending}>
+              <strong className='ov-v2-v lz-mono'>
+                <Metric pending={pending} chars={3}>
                   {growth?.churn_applicable
                     ? formatCount(growth.churned_users)
                     : '—'}
                 </Metric>
               </strong>
-              <span className='ov-note'>
-                {growth && !growth.churn_applicable
-                  ? t(`${ns}.churnNA`, {
-                      defaultValue: '连续 7 天无请求才算，需选 7 天以上',
-                    })
-                  : t(`${ns}.churnNote`, {
-                      defaultValue: '连续 7 天没有请求 · 回流 {{count}}',
-                      count: formatCount(growth?.returned_users),
-                    })}
+              <span className='ov-v2-s'>
+                {t(`${ns}.returned`, { defaultValue: '回流' })}{' '}
+                {formatCount(growth?.returned_users)}
               </span>
             </div>
           </div>
         </div>
       </section>
 
-      <div className='ov-grid-2'>
-        <section className='ov-panel ov-chart-panel'>
-          <div className='ov-chart-panel__title'>
-            <strong>
-              {t(`${ns}.chart.success`, { defaultValue: '成功率' })}
-            </strong>
-            <span className='ov-label'>
-              {bucketWord} ·{' '}
-              {t(`${ns}.chart.successNote`, { defaultValue: '请求量作背景' })}
-            </span>
-          </div>
-          {pending ? (
-            <PendingBlock height={CHART_HEIGHT} />
-          ) : (
-            <ComboChart
-              ariaLabel={t(`${ns}.chart.success`, { defaultValue: '成功率' })}
-              labels={axisLabels}
-              titles={titles}
-              partial={partial}
-              height={CHART_HEIGHT}
-              bars={[
-                {
-                  key: 'req',
-                  label: t(`${ns}.legend.requests`, { defaultValue: '请求' }),
-                  values: series.map((b) => b.request_count),
-                  tone: 'pale',
-                },
-              ]}
-              lines={[
-                {
-                  key: 'rate',
-                  label: t(`${ns}.successRate`, { defaultValue: '成功率' }),
-                  values: rateSeries,
-                  tone: 'ink',
-                },
-              ]}
-              left={{ format: (v) => formatCount(v) }}
-              right={{
-                format: (v) => `${(v * 100).toFixed(1)}%`,
-                min: rateFloor,
-                max: 1,
-              }}
-              threshold={{
-                value: SUCCESS_TARGET,
-                label: t(`${ns}.target`, { defaultValue: '99% 目标' }),
-              }}
-              alertPoints={rateSeries.map(
-                (v) => v !== null && v < SUCCESS_TARGET,
-              )}
-              extraLegend={[
-                {
-                  label: t(`${ns}.target`, { defaultValue: '99% 目标' }),
-                  tone: 'danger',
-                  kind: 'dash',
-                },
-              ]}
-              tooltip={(i) => {
-                const b = series[i];
-                const rate = rateSeries[i];
-                return [
-                  {
-                    label: t(`${ns}.successRate`, { defaultValue: '成功率' }),
-                    value: formatRatio(rate),
-                    tone: 'ink',
-                    alert: rate !== null && rate < SUCCESS_TARGET,
-                  },
-                  {
-                    label: t(`${ns}.legend.requests`, { defaultValue: '请求' }),
-                    value: formatCount(b?.request_count),
-                    tone: 'pale',
-                  },
-                  {
-                    label: t(`${ns}.legend.failures`, { defaultValue: '失败' }),
-                    value: formatCount(b?.error_count),
-                    tone: 'danger',
-                  },
-                ];
-              }}
-            />
-          )}
+      {pending ? (
+        <section className='ov-panel ov-v2-card'>
+          <PendingBlock height={280} />
         </section>
-        <section className='ov-panel ov-chart-panel'>
-          <div className='ov-chart-panel__title'>
-            <strong>
-              {t(`${ns}.chart.money`, { defaultValue: '收入、成本与毛利' })}
-            </strong>
-            <span className='ov-label'>{bucketWord} · USD</span>
-          </div>
-          {pending ? (
-            <PendingBlock height={CHART_HEIGHT} />
-          ) : (
-            <ComboChart
-              ariaLabel={t(`${ns}.chart.money`, {
-                defaultValue: '收入、成本与毛利',
-              })}
-              labels={axisLabels}
-              titles={titles}
-              partial={partial}
-              height={CHART_HEIGHT}
-              bars={[
-                {
-                  key: 'req',
-                  label: t(`${ns}.legend.requests`, { defaultValue: '请求' }),
-                  values: series.map((b) => b.request_count),
-                  tone: 'pale',
-                },
-              ]}
-              lines={[
-                {
-                  key: 'rev',
-                  label: t(`${ns}.revenue`, { defaultValue: '收入' }),
-                  values: series.map((b) => b.amount_microusd),
-                  tone: 'ink',
-                  area: true,
-                },
-                {
-                  key: 'cost',
-                  label: t(`${ns}.cost`, { defaultValue: '上游成本' }),
-                  values: series.map((b) => b.upstream_cost_microusd ?? 0),
-                  tone: 'grey',
-                  dashed: true,
-                },
-              ]}
-              left={{ format: (v) => formatCount(v) }}
-              right={{ format: (v) => formatMicroUsdCompact(v) }}
-              tooltip={(i) => {
-                const b = series[i];
-                const rev = b?.amount_microusd ?? 0;
-                const m = b?.gross_margin_microusd ?? 0;
-                return [
-                  {
-                    label: t(`${ns}.revenue`, { defaultValue: '收入' }),
-                    value: formatMicroUsd(rev),
-                    tone: 'ink',
-                  },
-                  {
-                    label: t(`${ns}.cost`, { defaultValue: '上游成本' }),
-                    value: formatMicroUsd(b?.upstream_cost_microusd ?? 0),
-                    tone: 'grey',
-                  },
-                  {
-                    label: t(`${ns}.margin`, { defaultValue: '毛利' }),
-                    value: `${formatMicroUsd(m)} · ${rev > 0 ? ((m / rev) * 100).toFixed(1) : '0'}%`,
-                    tone: 'ink',
-                  },
-                  {
-                    label: t(`${ns}.legend.requests`, { defaultValue: '请求' }),
-                    value: formatCount(b?.request_count),
-                    tone: 'pale',
-                  },
-                ];
-              }}
-            />
-          )}
-        </section>
-      </div>
+      ) : (
+        <ModelStackedChart
+          title={t(`${ns}.chart.modelSpend`, { defaultValue: '消耗分布' })}
+          subtitle={t(`${ns}.chart.totalSummary`, {
+            defaultValue: '总计 {{amount}} · {{requests}} 请求',
+            amount: formatMicroUsdCompact(revenue),
+            requests: formatCount(totals?.request_count),
+          })}
+          labels={axisLabels}
+          titles={titles}
+          partial={partial}
+          modelSeries={data?.model_series}
+          fallbackSeries={data?.series || []}
+          colorByModel={colorByModel}
+          otherLabel={t(`${ns}.chart.other`, { defaultValue: '其他' })}
+          fallbackLabel={t(`${ns}.spend`, { defaultValue: '消耗' })}
+          metricLabels={{
+            amount: t(`${ns}.spend`, { defaultValue: '消耗' }),
+            requests: t(`${ns}.legend.requests`, { defaultValue: '请求' }),
+          }}
+          modeLabels={{
+            bar: t(`${ns}.chart.bar`, { defaultValue: '柱状图' }),
+            area: t(`${ns}.chart.area`, { defaultValue: '面积图' }),
+          }}
+          emptyLabel={t(`${ns}.noTraffic`, {
+            defaultValue: '这段时间没有请求',
+          })}
+          height={236}
+          maxLabels={narrow ? 5 : 12}
+        />
+      )}
 
-      <div className='ov-grid-growth'>
-        <section className='ov-panel ov-chart-panel'>
-          <div className='ov-chart-panel__title'>
-            <strong>
-              {t(`${ns}.chart.growth`, { defaultValue: '用户增长' })}
-            </strong>
-            <span className='ov-label'>
-              {bucketWord} · {t(`${ns}.people`, { defaultValue: '人' })}
-            </span>
-          </div>
-          {pending ? (
-            <PendingBlock height={CHART_HEIGHT} />
-          ) : (
-            <ComboChart
-              ariaLabel={t(`${ns}.chart.growth`, { defaultValue: '用户增长' })}
-              labels={axisLabels}
-              titles={titles}
-              partial={partial}
-              height={CHART_HEIGHT}
-              bars={[
-                {
-                  key: 'new',
-                  label: t(`${ns}.newUsers`, { defaultValue: '新注册' }),
-                  values: series.map((b) => b.new_users ?? 0),
-                  tone: 'ink',
-                },
-              ]}
-              lines={[
-                {
-                  key: 'active',
-                  label: t(`${ns}.activeUsers`, { defaultValue: '活跃用户' }),
-                  values: series.map((b) => b.active_users ?? 0),
-                  tone: 'grey',
-                },
-              ]}
-              left={{ format: (v) => formatCount(v) }}
-              right={{ format: (v) => formatCount(v) }}
-              tooltip={(i) => {
-                const b = series[i];
-                return [
-                  {
-                    label: t(`${ns}.newUsers`, { defaultValue: '新注册' }),
-                    value: formatCount(b?.new_users ?? 0),
-                    tone: 'ink',
-                  },
-                  {
-                    label: t(`${ns}.returned`, { defaultValue: '回流' }),
-                    value: formatCount(b?.returned_users ?? 0),
-                    tone: 'grey',
-                  },
-                  {
-                    label: t(`${ns}.churned`, { defaultValue: '流失' }),
-                    value:
-                      b?.churned_users === undefined
-                        ? '—'
-                        : formatCount(b.churned_users),
-                    tone: 'danger',
-                  },
-                  {
-                    label: t(`${ns}.activeUsers`, { defaultValue: '活跃用户' }),
-                    value: formatCount(b?.active_users ?? 0),
-                    tone: 'grey',
-                  },
-                ];
-              }}
-            />
-          )}
-        </section>
-        <section className='ov-panel ov-funnel'>
-          <div className='ov-chart-panel__title'>
-            <strong style={{ fontSize: 15 }}>
-              {t(`${ns}.funnel`, { defaultValue: '新用户漏斗' })}
-            </strong>
-            <span className='ov-label'>
-              {t(`${ns}.funnelNote`, {
-                defaultValue: '本期注册的 {{count}} 人',
-                count: formatCount(newUsers),
-              })}
-            </span>
-          </div>
-          {[
-            {
-              key: 'reg',
-              label: t(`${ns}.funnel.registered`, { defaultValue: '注册' }),
-              value: newUsers,
-              pct: '',
-              fill: 'color-mix(in srgb, var(--lazu-ink) 22%, transparent)',
-            },
-            {
-              key: 'act',
-              label: t(`${ns}.funnel.firstRequest`, {
-                defaultValue: '发出第一个请求',
-              }),
-              value: activated,
-              pct: pct(activated),
-              fill: 'color-mix(in srgb, var(--lazu-ink) 40%, transparent)',
-            },
-            {
-              key: 'paid',
-              label: t(`${ns}.funnel.firstTopup`, {
-                defaultValue: '第一次充值',
-              }),
-              value: paid,
-              pct: pct(paid),
-              fill: 'var(--lazu-chart-1)',
-            },
-          ].map((step) => (
-            <div key={step.key} className='ov-funnel__step'>
-              <div className='ov-funnel__head'>
-                <span>{step.label}</span>
-                <span>
-                  <strong>
-                    {pending ? (
-                      <PendingValue chars={3} />
-                    ) : (
-                      formatCount(step.value)
-                    )}
-                  </strong>
-                  <span className='ov-label'> {step.pct}</span>
-                </span>
-              </div>
-              <div className='ov-funnel__track'>
-                <div
-                  className='ov-funnel__fill'
-                  style={{
-                    width: `${newUsers > 0 ? (step.value / newUsers) * 100 : 0}%`,
-                    background: step.fill,
-                  }}
-                />
-              </div>
-            </div>
-          ))}
-          <div className='ov-funnel__facts'>
-            <div>
-              <span className='ov-label'>
-                {t(`${ns}.returned`, { defaultValue: '回流' })}
-              </span>
-              <strong>
-                {pending ? (
-                  <PendingValue chars={3} />
-                ) : (
-                  formatCount(growth?.returned_users)
-                )}
-              </strong>
-            </div>
-            <div>
-              <span className='ov-label'>
-                {t(`${ns}.churned`, { defaultValue: '流失' })}
-              </span>
-              <strong>
-                {pending ? (
-                  <PendingValue chars={3} />
-                ) : growth?.churn_applicable ? (
-                  formatCount(growth.churned_users)
-                ) : (
-                  '—'
-                )}
-              </strong>
-            </div>
-            <div>
-              <span className='ov-label'>
-                {t(`${ns}.net`, { defaultValue: '净增' })}
-              </span>
-              <strong
-                className={net < 0 ? 'ov-alert' : undefined}
-                style={net >= 0 ? { color: 'var(--lazu-success)' } : undefined}
-              >
-                {pending ? (
-                  <PendingValue chars={3} />
-                ) : growth?.churn_applicable ? (
-                  `${net >= 0 ? '+' : ''}${net}`
-                ) : (
-                  '—'
-                )}
-              </strong>
-            </div>
-          </div>
-          <SignupSources
-            sources={growth?.sources}
-            campaigns={growth?.campaigns}
-            landingPages={growth?.landing_pages}
-            pending={pending}
+      <div className='ov-v2-mid'>
+        {pending ? (
+          <section className='ov-panel ov-v2-card'>
+            <PendingBlock height={220} />
+          </section>
+        ) : (
+          <ModelDistributionCard
+            title={t(`${ns}.chart.modelAnalysis`, {
+              defaultValue: '模型调用分析',
+            })}
+            totalLabel={t(`${ns}.chart.totalCount`, {
+              defaultValue: '总计 {{count}}',
+              count: formatCount(totals?.request_count),
+            })}
+            centerLabel={t(`${ns}.chart.totalCalls`, {
+              defaultValue: '总调用',
+            })}
+            totalRequests={totals?.request_count}
+            models={data?.models || []}
+            colorByModel={colorByModel}
+            otherLabel={t(`${ns}.chart.other`, { defaultValue: '其他' })}
+            tabLabels={{
+              ring: t(`${ns}.chart.ring`, { defaultValue: '调用次数分布' }),
+              rank: t(`${ns}.chart.rank`, { defaultValue: '调用次数排行' }),
+            }}
+            emptyLabel={t(`${ns}.noTraffic`, {
+              defaultValue: '这段时间没有请求',
+            })}
           />
+        )}
+
+        <section
+          className='ov-panel ov-v2-card ov-v2-queue'
+          aria-label={t(`${ns}.needs`, { defaultValue: '需要处理' })}
+        >
+          <div className='ov-v2-card__title-row'>
+            <strong>{t(`${ns}.needs`, { defaultValue: '需要处理' })}</strong>
+            <span className='ov-v2-meta lz-mono'>{actions.length}</span>
+          </div>
+          {pending ? (
+            <PendingBlock height={180} />
+          ) : actions.length === 0 ? (
+            <div className='ov-v2-queue__empty'>
+              <span className='ov-v2-dot' data-tone='ok' aria-hidden='true' />
+              <span>
+                {t(`${ns}.queueEmpty`, { defaultValue: '暂无待处理事项' })}
+              </span>
+            </div>
+          ) : (
+            <div className='ov-v2-queue__list'>
+              {actions.map((item) => (
+                <div key={item.key} className='ov-v2-queue__row'>
+                  <div className='ov-v2-queue__main'>
+                    <span className='ov-v2-tag lz-mono' data-tone={item.tone}>
+                      {item.tag}
+                    </span>
+                    <span className='ov-v2-queue__text'>{item.text}</span>
+                  </div>
+                  <Link
+                    to={item.to}
+                    className='ov-v2-queue__btn'
+                    data-tone={item.tone === 'bad' ? 'bad' : undefined}
+                  >
+                    {item.actionLabel}
+                  </Link>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
 
-      <div>
-        <section className='ov-panel' style={{ padding: '16px 20px' }}>
-          <div className='ov-chart-panel__title'>
-            <strong style={{ fontSize: 14.5 }}>
+      <section className='ov-panel ov-v2-card'>
+        <div className='ov-v2-tabs-head'>
+          <div className='ov-v2-tabs' role='tablist'>
+            <button
+              data-owns-chrome
+              type='button'
+              role='tab'
+              aria-selected={ledgerTab === 'sources'}
+              className='ov-v2-tab'
+              onClick={() => setLedgerTab('sources')}
+            >
+              {t(`${ns}.tab.sources`, { defaultValue: '来源健康' })}
+            </button>
+            <button
+              data-owns-chrome
+              type='button'
+              role='tab'
+              aria-selected={ledgerTab === 'models'}
+              className='ov-v2-tab'
+              onClick={() => setLedgerTab('models')}
+            >
+              {t(`${ns}.modelSuccess`, { defaultValue: '模型成功率' })}
+            </button>
+            <button
+              data-owns-chrome
+              type='button'
+              role='tab'
+              aria-selected={ledgerTab === 'users'}
+              className='ov-v2-tab'
+              onClick={() => setLedgerTab('users')}
+            >
+              {t(`${ns}.userMargin`, { defaultValue: '用户毛利' })}
+            </button>
+            <button
+              data-owns-chrome
+              type='button'
+              role='tab'
+              aria-selected={ledgerTab === 'topups'}
+              className='ov-v2-tab'
+              onClick={() => setLedgerTab('topups')}
+            >
+              {t(`${ns}.topups`, { defaultValue: '充值到账' })}
+              {data?.topups
+                ? ` (${formatMicroUsdCompact(data.topups.amount_microusd)})`
+                : ''}
+            </button>
+            <button
+              data-owns-chrome
+              type='button'
+              role='tab'
+              aria-selected={ledgerTab === 'funnel'}
+              className='ov-v2-tab'
+              onClick={() => setLedgerTab('funnel')}
+            >
+              {t(`${ns}.funnel`, { defaultValue: '新用户漏斗' })}
+            </button>
+            <button
+              data-owns-chrome
+              type='button'
+              role='tab'
+              aria-selected={ledgerTab === 'clients'}
+              className='ov-v2-tab'
+              onClick={() => setLedgerTab('clients')}
+            >
               {t(`${ns}.clients`, { defaultValue: '客户端' })}
-            </strong>
-            <span className='ov-note'>
-              {t(`${ns}.clientsNote`, { defaultValue: '用户在用哪些 agent' })}
-            </span>
+            </button>
           </div>
-          <div className='ov-clients__stats'>
-            <span>
-              <span className='ov-note'>
-                {t(`${ns}.sessions`, { defaultValue: '会话' })}
-              </span>
-              <strong>
-                {pending ? (
-                  <PendingValue chars={3} />
-                ) : (
-                  formatCount(data?.sessions?.sessions)
-                )}
-              </strong>
-            </span>
-            <span>
-              <span className='ov-note'>
-                {t(`${ns}.sessionCost`, { defaultValue: '每个会话花费' })}
-              </span>
-              <strong>
-                {pending ? (
-                  <PendingValue chars={4} />
-                ) : (
-                  formatMicroUsd(data?.sessions?.median_amount_microusd)
-                )}
-              </strong>
-            </span>
-            <span>
-              <span className='ov-note'>
-                {t(`${ns}.sessionDuration`, { defaultValue: '每个会话时长' })}
-              </span>
-              <strong>
-                {pending ? (
-                  <PendingValue chars={4} />
-                ) : data?.sessions?.median_duration_seconds != null ? (
-                  formatSessionDuration(
-                    data.sessions.median_duration_seconds,
-                    t,
-                  )
-                ) : (
-                  '—'
-                )}
-              </strong>
-            </span>
-            <span>
-              <span className='ov-note'>
-                {t(`${ns}.subagentShare`, { defaultValue: '用了 subagent' })}
-              </span>
-              <strong>
-                {pending ? (
-                  <PendingValue chars={3} />
-                ) : (
-                  formatRatio(data?.sessions?.subagent_share, 0)
-                )}
-              </strong>
-            </span>
-          </div>
-          {!pending && clients.length === 0 ? (
-            <p className='ov-empty-line'>
-              {t(`${ns}.clientsEmpty`, {
-                defaultValue: '这段时间没有请求。有请求后，这里按客户端拆开。',
-              })}
-            </p>
-          ) : (
-            <>
-              <div className='ov-clients__row ov-clients__row--head'>
-                <span>{t(`${ns}.client`, { defaultValue: '客户端' })}</span>
-                <span>{t(`${ns}.users`, { defaultValue: '用户' })}</span>
-                <span>{t(`${ns}.sessions`, { defaultValue: '会话' })}</span>
-                <span>{t(`${ns}.tokens`, { defaultValue: 'Token 数' })}</span>
-                <span>{t(`${ns}.spend`, { defaultValue: '花费' })}</span>
-                <span>
-                  {t(`${ns}.requestShare`, { defaultValue: '占请求' })}
-                </span>
-              </div>
-              {pending
-                ? Array.from({ length: 5 }, (_, i) => (
-                    <div key={i} className='ov-clients__row'>
-                      <PendingValue chars={12} />
-                      <PendingValue chars={2} />
-                      <PendingValue chars={2} />
-                      <PendingValue chars={4} />
-                      <PendingValue chars={4} />
-                      <PendingValue chars={8} />
-                    </div>
-                  ))
-                : clients.slice(0, 7).map((client) => {
-                    const known = isKnownAgent(client.client);
-                    const share =
-                      clientTotal > 0 ? client.request_count / clientTotal : 0;
-                    const name =
-                      client.client === 'unknown'
-                        ? t(`${ns}.unknownClient`, {
-                            defaultValue: '没认出来的程序',
-                          })
-                        : agentName(client.client);
+          <Link
+            className='ov-link'
+            to={
+              ledgerTab === 'sources'
+                ? '/console/model-ops/sources'
+                : ledgerTab === 'models'
+                  ? '/console/health'
+                  : ledgerTab === 'clients'
+                    ? '/console/usage?scope=platform'
+                    : '/console/organizations'
+            }
+          >
+            {ledgerTab === 'sources'
+              ? t(`${ns}.manageSources`, { defaultValue: '来源管理 →' })
+              : ledgerTab === 'models'
+                ? t(`${ns}.channelHealth`, { defaultValue: '模型状态 →' })
+                : ledgerTab === 'clients'
+                  ? t(`${ns}.view`, { defaultValue: '查看 ›' })
+                  : t(`${ns}.allUsers`, { defaultValue: '全部用户 →' })}
+          </Link>
+        </div>
+
+        <div className='ov-v2-table-wrap'>
+          {ledgerTab === 'sources' ? (
+            !health.isPending && sources.length === 0 ? (
+              <p className='ov-empty-line'>
+                {t(`${ns}.noSources`, { defaultValue: '暂无启用的来源' })}
+              </p>
+            ) : (
+              <table className='ov-v2-table'>
+                <thead>
+                  <tr>
+                    <th>{t(`${ns}.source`, { defaultValue: '来源' })}</th>
+                    <th className='ov-v2-num'>
+                      {t(`${ns}.legend.requests`, { defaultValue: '请求' })}
+                    </th>
+                    <th className='ov-v2-num'>
+                      {t(`${ns}.successRate`, { defaultValue: '成功率' })}
+                    </th>
+                    <th className='ov-v2-num'>
+                      {t(`${ns}.status`, { defaultValue: '状态' })}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {health.isPending
+                    ? Array.from({ length: 4 }, (_, i) => (
+                        <tr key={i}>
+                          <td>
+                            <PendingValue chars={14} />
+                          </td>
+                          <td className='ov-v2-num'>
+                            <PendingValue chars={5} />
+                          </td>
+                          <td className='ov-v2-num'>
+                            <PendingValue chars={5} />
+                          </td>
+                          <td className='ov-v2-num'>
+                            <PendingValue chars={5} />
+                          </td>
+                        </tr>
+                      ))
+                    : sources.slice(0, 8).map((src) => {
+                        const tone =
+                          src.status === 'outage'
+                            ? 'bad'
+                            : src.status === 'degraded'
+                              ? 'warn'
+                              : src.status === 'operational'
+                                ? 'ok'
+                                : 'muted';
+                        const statusLabel =
+                          src.status === 'outage'
+                            ? t(`${ns}.statusOutage`, { defaultValue: '故障' })
+                            : src.status === 'degraded'
+                              ? t(`${ns}.statusDegraded`, {
+                                  defaultValue: '波动',
+                                })
+                              : src.status === 'operational'
+                                ? t(`${ns}.statusOk`, { defaultValue: '正常' })
+                                : '—';
+                        return (
+                          <tr key={src.channel_id}>
+                            <td className='ov-v2-strong'>
+                              {src.channel_name || `#${src.channel_id}`}
+                            </td>
+                            <td className='ov-v2-num lz-mono'>
+                              {formatCount(src.request_count)}
+                            </td>
+                            <td className='ov-v2-num lz-mono'>
+                              {src.success_rate != null
+                                ? formatRatio(src.success_rate)
+                                : '—'}
+                            </td>
+                            <td className='ov-v2-num'>
+                              <span className='ov-v2-status'>
+                                <span
+                                  className='ov-v2-dot'
+                                  data-tone={tone}
+                                  aria-hidden='true'
+                                />
+                                <span>{statusLabel}</span>
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                </tbody>
+              </table>
+            )
+          ) : ledgerTab === 'models' ? (
+            !pending &&
+            (data?.models || []).filter((m) => m.request_count > 0).length ===
+              0 ? (
+              <p className='ov-empty-line'>
+                {t(`${ns}.noTraffic`, { defaultValue: '这段时间没有请求' })}
+              </p>
+            ) : (
+              <table className='ov-v2-table'>
+                <thead>
+                  <tr>
+                    <th>{t(`${ns}.model`, { defaultValue: '模型' })}</th>
+                    <th className='ov-v2-num'>
+                      {t(`${ns}.legend.requests`, { defaultValue: '请求' })}
+                    </th>
+                    <th className='ov-v2-num'>
+                      {t(`${ns}.revenue`, { defaultValue: '收入' })}
+                    </th>
+                    <th className='ov-v2-num'>
+                      {t(`${ns}.successRate`, { defaultValue: '成功率' })}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...(data?.models || [])]
+                    .filter((m) => m.request_count > 0)
+                    .sort(
+                      (a, b) =>
+                        (b.error_count || 0) / b.request_count -
+                        (a.error_count || 0) / a.request_count,
+                    )
+                    .slice(0, 8)
+                    .map((m) => {
+                      const rate = 1 - (m.error_count || 0) / m.request_count;
+                      const sw = colorByModel.get(m.name);
+                      return (
+                        <tr key={m.name}>
+                          <td className='ov-v2-strong lz-mono'>
+                            <span className='ovm-model-cell'>
+                              {sw ? (
+                                <i
+                                  className='ovm-swatch'
+                                  style={{ background: sw }}
+                                  aria-hidden='true'
+                                />
+                              ) : null}
+                              <span>{m.name}</span>
+                            </span>
+                          </td>
+                          <td className='ov-v2-num lz-mono'>
+                            {formatCount(m.request_count)}
+                          </td>
+                          <td
+                            className='ov-v2-num lz-mono'
+                            title={formatMicroUsd(m.amount_microusd)}
+                          >
+                            {formatMicroUsdCompact(m.amount_microusd)}
+                          </td>
+                          <td
+                            className='ov-v2-num lz-mono'
+                            data-tone={
+                              rate < SUCCESS_TARGET ? 'alert' : undefined
+                            }
+                          >
+                            {formatRatio(rate)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            )
+          ) : ledgerTab === 'users' ? (
+            !pending && (data?.users || []).length === 0 ? (
+              <p className='ov-empty-line'>
+                {t(`${ns}.noTraffic`, { defaultValue: '这段时间没有请求' })}
+              </p>
+            ) : (
+              <table className='ov-v2-table'>
+                <thead>
+                  <tr>
+                    <th>{t(`${ns}.user`, { defaultValue: '用户' })}</th>
+                    <th className='ov-v2-num'>
+                      {t(`${ns}.revenue`, { defaultValue: '收入' })}
+                    </th>
+                    <th className='ov-v2-num'>
+                      {t(`${ns}.margin`, { defaultValue: '毛利' })}
+                    </th>
+                    <th className='ov-v2-num'>
+                      {t(`${ns}.marginRate`, { defaultValue: '毛利率' })}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.users || []).slice(0, 8).map((u) => {
+                    const ratio =
+                      u.amount_microusd > 0
+                        ? (u.gross_margin_microusd || 0) / u.amount_microusd
+                        : null;
                     return (
-                      <div key={client.client} className='ov-clients__row'>
-                        <span className='ov-clients__name'>
-                          <AgentBadge
-                            client={
-                              client.client === 'unknown' ? '' : client.client
-                            }
-                            ungrouped={!known}
-                          />
-                          <span
-                            style={
-                              known
-                                ? undefined
-                                : { color: 'var(--lazu-text-muted)' }
-                            }
+                      <tr key={`${u.id}-${u.name}`}>
+                        <td className='ov-v2-strong'>
+                          <Link
+                            className='ov-list__link'
+                            to={`/console/usage?${new URLSearchParams({
+                              scope: 'platform',
+                              owner: u.name || '',
+                              ...(u.id ? { user_id: String(u.id) } : {}),
+                            })}`}
                           >
-                            {name}
-                          </span>
-                        </span>
-                        <span>{formatCount(client.users)}</span>
-                        <span>
-                          {known && client.sessions > 0
-                            ? formatCount(client.sessions)
-                            : '—'}
-                        </span>
-                        <span style={{ fontWeight: 600 }}>
-                          {formatCount(client.tokens)}
-                        </span>
-                        <span className='lz-mono'>
-                          {formatMicroUsdCompact(client.amount_microusd)}
-                        </span>
-                        <span className='ov-share'>
-                          <span className='ov-share__track'>
-                            <i
-                              className='ov-share__fill'
-                              data-faint={known ? undefined : ''}
-                              style={{ width: `${share * 100}%` }}
-                            />
-                          </span>
-                          <span
-                            className='ov-note'
-                            style={{ width: 36, textAlign: 'right' }}
-                          >
-                            {Math.round(share * 100)}%
-                          </span>
-                        </span>
-                      </div>
+                            {u.name}
+                          </Link>
+                        </td>
+                        <td
+                          className='ov-v2-num lz-mono'
+                          title={formatMicroUsd(u.amount_microusd)}
+                        >
+                          {formatMicroUsdCompact(u.amount_microusd)}
+                        </td>
+                        <td
+                          className='ov-v2-num lz-mono'
+                          title={formatMicroUsd(u.gross_margin_microusd ?? 0)}
+                        >
+                          {formatMicroUsdCompact(u.gross_margin_microusd ?? 0)}
+                        </td>
+                        <td
+                          className='ov-v2-num lz-mono'
+                          data-tone={
+                            ratio !== null && ratio < 0.2 ? 'warn' : undefined
+                          }
+                        >
+                          {ratio === null
+                            ? '—'
+                            : `${(ratio * 100).toFixed(1)}%`}
+                        </td>
+                      </tr>
                     );
                   })}
-              <p className='ov-note' style={{ margin: '10px 0 0' }}>
-                {t(`${ns}.clientsFoot`, {
-                  defaultValue:
-                    '虚线标记的是只带通用 SDK 标识的请求（openai-python、httpx 等），多半是用户自己写的程序，不算 agent。',
+                </tbody>
+              </table>
+            )
+          ) : ledgerTab === 'topups' ? (
+            !pending && (data?.topups?.recent || []).length === 0 ? (
+              <p className='ov-empty-line'>
+                {t(`${ns}.topupsEmpty`, {
+                  defaultValue: '这段时间没有到账的充值',
                 })}
               </p>
-            </>
-          )}
-        </section>
-      </div>
-
-      <div className='ov-grid-3'>
-        <ListCard
-          title={t(`${ns}.modelSuccess`, { defaultValue: '模型成功率' })}
-          link={{
-            to: '/console/health',
-            label: t(`${ns}.channelHealth`, { defaultValue: '模型状态 →' }),
-          }}
-          columns={[
-            t(`${ns}.model`, { defaultValue: '模型' }),
-            t(`${ns}.legend.requests`, { defaultValue: '请求' }),
-            t(`${ns}.successRate`, { defaultValue: '成功率' }),
-          ]}
-          pending={pending}
-          empty={t(`${ns}.noTraffic`, { defaultValue: '这段时间没有请求' })}
-          rows={[...(data?.models || [])]
-            .filter((m) => m.request_count > 0)
-            .sort(
-              (a, b) =>
-                (b.error_count || 0) / b.request_count -
-                (a.error_count || 0) / a.request_count,
+            ) : (
+              <table className='ov-v2-table'>
+                <thead>
+                  <tr>
+                    <th>{t(`${ns}.user`, { defaultValue: '用户' })}</th>
+                    <th className='ov-v2-num'>
+                      {t(`${ns}.amount`, { defaultValue: '金额' })}
+                    </th>
+                    <th className='ov-v2-num'>
+                      {t(`${ns}.time`, { defaultValue: '时间' })}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.topups?.recent || []).map((topup, i) => (
+                    <tr key={`${topup.username}-${topup.completed_at}-${i}`}>
+                      <td className='ov-v2-strong'>{topup.username || '—'}</td>
+                      <td
+                        className='ov-v2-num lz-mono'
+                        title={formatMicroUsd(topup.amount_microusd)}
+                      >
+                        {formatMicroUsdCompact(topup.amount_microusd)}
+                      </td>
+                      <td className='ov-v2-num ov-v2-muted'>
+                        {relativeTime(topup.completed_at, i18n.language)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )
-            .slice(0, 6)
-            .map((m) => {
-              const rate = 1 - (m.error_count || 0) / m.request_count;
-              return {
-                key: m.name,
-                name: m.name,
-                mono: true,
-                b: formatCount(m.request_count),
-                c: formatRatio(rate),
-                tone: rate < SUCCESS_TARGET ? ('alert' as const) : undefined,
-              };
-            })}
-          foot={t(`${ns}.modelSuccessFoot`, {
-            defaultValue: '按成功率从低到高，低于 99% 标红',
-          })}
-        />
-        <ListCard
-          title={t(`${ns}.userMargin`, { defaultValue: '用户毛利' })}
-          link={{
-            to: '/console/organizations',
-            label: t(`${ns}.allUsers`, { defaultValue: '全部用户 →' }),
-          }}
-          columns={[
-            t(`${ns}.user`, { defaultValue: '用户' }),
-            t(`${ns}.revenue`, { defaultValue: '收入' }),
-            t(`${ns}.marginRate`, { defaultValue: '毛利率' }),
-          ]}
-          pending={pending}
-          empty={t(`${ns}.noTraffic`, { defaultValue: '这段时间没有请求' })}
-          rows={(data?.users || []).slice(0, 6).map((u) => {
-            const ratio =
-              u.amount_microusd > 0
-                ? (u.gross_margin_microusd || 0) / u.amount_microusd
-                : null;
-            return {
-              key: `${u.id}-${u.name}`,
-              name: (
-                <Link
-                  className='ov-list__link'
-                  to={`/console/usage?${new URLSearchParams({
-                    scope: 'platform',
-                    owner: u.name || '',
-                    ...(u.id ? { user_id: String(u.id) } : {}),
-                  })}`}
-                >
-                  {u.name}
-                </Link>
-              ),
-              b: formatMicroUsd(u.amount_microusd),
-              c: ratio === null ? '—' : `${(ratio * 100).toFixed(1)}%`,
-              tone:
-                ratio !== null && ratio < 0.2 ? ('warn' as const) : undefined,
-            };
-          })}
-          foot={t(`${ns}.userMarginFoot`, {
-            defaultValue: '毛利率低于 20% 标黄',
-          })}
-        />
-        <ListCard
-          title={t(`${ns}.topups`, { defaultValue: '充值到账' })}
-          link={{
-            to: '/console/organizations',
-            label: t(`${ns}.accounts`, { defaultValue: '客户账户 →' }),
-          }}
-          columns={[
-            t(`${ns}.user`, { defaultValue: '用户' }),
-            t(`${ns}.amount`, { defaultValue: '金额' }),
-            t(`${ns}.time`, { defaultValue: '时间' }),
-          ]}
-          pending={pending}
-          empty={t(`${ns}.topupsEmpty`, {
-            defaultValue: '这段时间没有到账的充值',
-          })}
-          rows={(data?.topups?.recent || []).map((topup, i) => ({
-            key: `${topup.username}-${topup.completed_at}-${i}`,
-            name: topup.username || '—',
-            b: formatMicroUsd(topup.amount_microusd),
-            c: (
-              <span className='ov-note'>
-                {relativeTime(topup.completed_at, i18n.language)}
-              </span>
-            ),
-          }))}
-          foot={
-            data?.topups
-              ? t(`${ns}.topupsFoot`, {
-                  defaultValue: '本期到账 {{amount}} · {{count}} 笔',
-                  amount: formatMicroUsd(data.topups.amount_microusd),
-                  count: data.topups.count,
-                })
-              : undefined
-          }
-        />
-      </div>
+          ) : ledgerTab === 'funnel' ? (
+            <div className='ov-v2-funnel-tab'>
+              <div className='ov-v2-funnel'>
+                {[
+                  {
+                    key: 'reg',
+                    label: t(`${ns}.funnel.registered`, {
+                      defaultValue: '注册',
+                    }),
+                    value: newUsers,
+                    ratio: '',
+                    opacity: 0.24,
+                  },
+                  {
+                    key: 'act',
+                    label: t(`${ns}.funnel.firstRequest`, {
+                      defaultValue: '首次请求',
+                    }),
+                    value: activated,
+                    ratio: pct(activated),
+                    opacity: 0.52,
+                  },
+                  {
+                    key: 'paid',
+                    label: t(`${ns}.funnel.firstTopup`, {
+                      defaultValue: '首次充值',
+                    }),
+                    value: paid,
+                    ratio: pct(paid),
+                    opacity: 1,
+                  },
+                ].map((step) => (
+                  <div key={step.key} className='ov-v2-funnel__step'>
+                    <div className='ov-v2-funnel__head'>
+                      <span>{step.label}</span>
+                      <span className='lz-mono'>
+                        <strong>
+                          {pending ? (
+                            <PendingValue chars={3} />
+                          ) : (
+                            formatCount(step.value)
+                          )}
+                        </strong>
+                        {step.ratio ? (
+                          <span className='ov-v2-meta'> · {step.ratio}</span>
+                        ) : null}
+                      </span>
+                    </div>
+                    <div className='ov-v2-funnel__track'>
+                      <div
+                        className='ov-v2-funnel__fill'
+                        style={{
+                          width: `${newUsers > 0 ? (step.value / newUsers) * 100 : 0}%`,
+                          opacity: step.opacity,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <SignupSources
+                sources={growth?.sources}
+                campaigns={growth?.campaigns}
+                landingPages={growth?.landing_pages}
+                pending={pending}
+              />
+            </div>
+          ) : (
+            <div className='ov-v2-clients-tab'>
+              <div className='ov-v2-clients-meta lz-mono'>
+                {pending ? (
+                  <PendingValue chars={18} />
+                ) : (
+                  [
+                    `${t(`${ns}.sessions`, { defaultValue: '会话' })} ${formatCount(data?.sessions?.sessions)}`,
+                    formatMicroUsd(data?.sessions?.median_amount_microusd),
+                    data?.sessions?.median_duration_seconds != null
+                      ? formatSessionDuration(
+                          data.sessions.median_duration_seconds,
+                          t,
+                        )
+                      : '—',
+                    `Sub ${formatRatio(data?.sessions?.subagent_share, 0)}`,
+                  ].join(' · ')
+                )}
+              </div>
+              {!pending && clients.length === 0 ? (
+                <p className='ov-empty-line'>
+                  {t(`${ns}.noTraffic`, { defaultValue: '这段时间没有请求' })}
+                </p>
+              ) : (
+                <table className='ov-v2-table'>
+                  <thead>
+                    <tr>
+                      <th>{t(`${ns}.client`, { defaultValue: '客户端' })}</th>
+                      <th className='ov-v2-num'>
+                        {t(`${ns}.users`, { defaultValue: '用户' })}
+                      </th>
+                      <th className='ov-v2-num'>
+                        {t(`${ns}.tokens`, { defaultValue: 'Token' })}
+                      </th>
+                      <th className='ov-v2-num'>
+                        {t(`${ns}.spend`, { defaultValue: '花费' })}
+                      </th>
+                      <th className='ov-v2-num'>
+                        {t(`${ns}.requestShare`, { defaultValue: '占比' })}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pending
+                      ? Array.from({ length: 4 }, (_, i) => (
+                          <tr key={i}>
+                            <td>
+                              <PendingValue chars={10} />
+                            </td>
+                            <td className='ov-v2-num'>
+                              <PendingValue chars={3} />
+                            </td>
+                            <td className='ov-v2-num'>
+                              <PendingValue chars={5} />
+                            </td>
+                            <td className='ov-v2-num'>
+                              <PendingValue chars={5} />
+                            </td>
+                            <td className='ov-v2-num'>
+                              <PendingValue chars={4} />
+                            </td>
+                          </tr>
+                        ))
+                      : clients.slice(0, 8).map((client) => {
+                          const known = isKnownAgent(client.client);
+                          const share =
+                            clientTotal > 0
+                              ? client.request_count / clientTotal
+                              : 0;
+                          const name =
+                            client.client === 'unknown'
+                              ? t(`${ns}.unknownClient`, {
+                                  defaultValue: '通用 SDK',
+                                })
+                              : agentName(client.client);
+                          return (
+                            <tr key={client.client}>
+                              <td>
+                                <span className='ov-v2-client-name'>
+                                  <AgentBadge
+                                    client={
+                                      client.client === 'unknown'
+                                        ? ''
+                                        : client.client
+                                    }
+                                    ungrouped={!known}
+                                  />
+                                  <span
+                                    className={
+                                      known ? 'ov-v2-strong' : 'ov-v2-muted'
+                                    }
+                                  >
+                                    {name}
+                                  </span>
+                                </span>
+                              </td>
+                              <td className='ov-v2-num lz-mono'>
+                                {formatCount(client.users)}
+                              </td>
+                              <td className='ov-v2-num lz-mono'>
+                                {formatCount(client.tokens)}
+                              </td>
+                              <td
+                                className='ov-v2-num lz-mono'
+                                title={formatMicroUsd(client.amount_microusd)}
+                              >
+                                {formatMicroUsdCompact(client.amount_microusd)}
+                              </td>
+                              <td className='ov-v2-num lz-mono'>
+                                {Math.round(share * 100)}%
+                              </td>
+                            </tr>
+                          );
+                        })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }
@@ -1010,6 +1236,7 @@ type SignupBreakdown = Array<{
   activated: number;
   paid: number;
 }>;
+
 function SignupSources({
   sources,
   campaigns,
@@ -1029,74 +1256,53 @@ function SignupSources({
       : dimension === 'landing'
         ? landingPages
         : sources;
-  if (pending) return <PendingBlock height={64} />;
+  if (pending) return <PendingBlock height={52} />;
   if (!sources || !sources.length) {
     return (
-      <div className='ov-slot'>
-        {t(`${ns}.sourcesEmpty`, {
-          defaultValue:
-            '本期新用户还没有记录到注册来源。推广链接带上 utm_source / utm_campaign，这里就会按来源拆开看转化。',
-        })}
+      <div className='ov-v2-sources__empty'>
+        {t(`${ns}.sourcesEmptyShort`, { defaultValue: '暂无来源记录' })}
       </div>
     );
   }
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        borderTop: '1px solid var(--lazu-border)',
-        paddingTop: 12,
-      }}
-    >
-      <span className='ov-label'>
-        {t(`${ns}.sources`, { defaultValue: '注册来源' })}
-      </span>
-      <Select
-        size='sm'
-        aria-label={t(`${ns}.attributionDimension`, {
-          defaultValue: '归因维度',
-        })}
-        value={dimension}
-        onValueChange={setDimension}
-        options={[
-          {
-            value: 'source',
-            label: t(`${ns}.sources`, { defaultValue: '注册来源' }),
-          },
-          {
-            value: 'campaign',
-            label: t(`${ns}.campaigns`, { defaultValue: '推广活动' }),
-          },
-          {
-            value: 'landing',
-            label: t(`${ns}.landingPages`, { defaultValue: '首次落地页' }),
-          },
-        ]}
-      />
-      {(rows ?? []).map((s) => (
-        <div
-          key={s.source}
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            fontSize: 12.5,
-          }}
-        >
-          <span className='lz-mono' style={{ fontSize: 12 }}>
+    <div className='ov-v2-sources'>
+      <div className='ov-v2-sources__head'>
+        <span className='ov-v2-k'>
+          {t(`${ns}.sources`, { defaultValue: '注册来源' })}
+        </span>
+        <Select
+          size='sm'
+          aria-label={t(`${ns}.attributionDimension`, {
+            defaultValue: '归因维度',
+          })}
+          value={dimension}
+          onValueChange={setDimension}
+          options={[
+            {
+              value: 'source',
+              label: t(`${ns}.sources`, { defaultValue: '注册来源' }),
+            },
+            {
+              value: 'campaign',
+              label: t(`${ns}.campaigns`, { defaultValue: '推广活动' }),
+            },
+            {
+              value: 'landing',
+              label: t(`${ns}.landingPages`, { defaultValue: '首次落地页' }),
+            },
+          ]}
+        />
+      </div>
+      {(rows ?? []).slice(0, 4).map((s) => (
+        <div key={s.source} className='ov-v2-sources__row'>
+          <span className='lz-mono'>
             {s.source ||
               (dimension === 'source'
                 ? t(`${ns}.sourceDirect`, { defaultValue: '直接访问' })
                 : t(`${ns}.attributionMissing`, { defaultValue: '未记录' }))}
           </span>
-          <span className='ov-note' style={{ color: 'var(--lazu-ink)' }}>
-            {t(`${ns}.sourceRow`, {
-              defaultValue: '{{users}} 人 · 调用 {{a}} · 充值 {{p}}',
-              users: s.users,
-              a: s.activated,
-              p: s.paid,
-            })}
+          <span className='lz-mono ov-v2-sources__nums'>
+            {s.users} → {s.activated} → {s.paid}
           </span>
         </div>
       ))}

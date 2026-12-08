@@ -240,3 +240,78 @@ func TestSignupAttributionBreakdownsShareTheSameCohort(t *testing.T) {
 		t.Fatalf("incorrect cohort: %+v", groups)
 	}
 }
+
+func TestBuildOverviewModelSeriesGroupsByBucketAndRollsTailIntoOther(t *testing.T) {
+	db := withOverviewTestDB(t, "overview_model_series")
+	loc := time.FixedZone("UTC+8", 8*3600)
+	start := time.Date(2026, 9, 28, 0, 0, 0, 0, loc).Unix()
+	end := start + 2*86400
+	const self = 11
+
+	// Seed 9 distinct models on day 0 and day 1 for scope=self, plus noise for scope=0.
+	names := []string{"m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9"}
+	for idx, name := range names {
+		amt := int64((len(names) - idx) * 100)
+		req := int64(len(names) - idx)
+		if err := db.Create(&DashboardUsageHourlyDimension{
+			BucketHour:     start + 3600,
+			ScopeUserID:    self,
+			DimensionType:  dashboardDimensionModel,
+			DimensionID:    name,
+			DimensionName:  name,
+			RequestCount:   req,
+			AmountMicrousd: amt,
+		}).Error; err != nil {
+			t.Fatalf("seed dim day0: %v", err)
+		}
+		if idx == 0 || idx == 8 {
+			if err := db.Create(&DashboardUsageHourlyDimension{
+				BucketHour:     start + 86400 + 7200,
+				ScopeUserID:    self,
+				DimensionType:  dashboardDimensionModel,
+				DimensionID:    name,
+				DimensionName:  name,
+				RequestCount:   req * 2,
+				AmountMicrousd: amt * 2,
+			}).Error; err != nil {
+				t.Fatalf("seed dim day1: %v", err)
+			}
+		}
+	}
+	if err := db.Create(&DashboardUsageHourlyDimension{
+		BucketHour:     start + 3600,
+		ScopeUserID:    0,
+		DimensionType:  dashboardDimensionModel,
+		DimensionID:    "platform-only",
+		DimensionName:  "platform-only",
+		RequestCount:   999,
+		AmountMicrousd: 999999,
+	}).Error; err != nil {
+		t.Fatalf("seed platform noise: %v", err)
+	}
+
+	out, err := BuildOverviewContext(context.Background(), OverviewRequest{
+		ScopeUserID: self,
+		Start:       start,
+		End:         end,
+		Bucket:      OverviewBucketDay,
+		TZOffset:    8 * 3600,
+		Now:         end + 3600,
+	})
+	if err != nil {
+		t.Fatalf("BuildOverviewContext: %v", err)
+	}
+	// Top 7 + 1 rolled-up "other" bucket = 8 series.
+	if len(out.ModelSeries) != overviewMaxModelSeries+1 {
+		t.Fatalf("got %d model series, want %d: %+v", len(out.ModelSeries), overviewMaxModelSeries+1, out.ModelSeries)
+	}
+	if out.ModelSeries[0].Name != "m1" || !equalInt64s(out.ModelSeries[0].Requests, []int64{9, 18}) || !equalInt64s(out.ModelSeries[0].AmountMicrousd, []int64{900, 1800}) {
+		t.Fatalf("top model mismatch: %+v", out.ModelSeries[0])
+	}
+	last := out.ModelSeries[overviewMaxModelSeries]
+	// m8 has (2, 200) on day0; m9 has (1, 100) on day0 and (2, 200) on day1.
+	// Wait: m9 total is 300 (> m7? m7 is 300 too; m7 < m9 alphabetically so m7 stays top 7, m8+m9 fold into other).
+	if !last.Other || !equalInt64s(last.Requests, []int64{3, 2}) || !equalInt64s(last.AmountMicrousd, []int64{300, 200}) {
+		t.Fatalf("other rollover mismatch: %+v", last)
+	}
+}

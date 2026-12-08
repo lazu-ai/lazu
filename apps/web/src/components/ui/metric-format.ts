@@ -39,25 +39,21 @@ export function formatMicroUsd(value: number | null | undefined): string {
   }).format(usd);
 }
 
-/** An upper bound on the width, in em, of a figure in the sans at 600 with
- *  tabular digits and the display tracking. CSS divides the room by it, so a
- *  long amount is set smaller instead of running into the next column. */
-export function figureEms(text: string): number {
-  let ems = 0;
-  for (const char of text) ems += char === ',' || char === '.' ? 0.29 : 0.625;
-  return ems;
-}
-
-/** microUSD → "$1.2k" for axes and dense cells. */
+/** microUSD → "$1.2k" / "$1.25M" for axes, KPIs, and dense cells. */
 export function formatMicroUsdCompact(
   value: number | null | undefined,
 ): string {
   if (value === null || value === undefined || !Number.isFinite(value))
     return '—';
   const usd = value / 1_000_000;
-  if (Math.abs(usd) >= 1000) return `$${significant(usd / 1000)}k`;
-  if (Math.abs(usd) >= 100) return `$${usd.toFixed(0)}`;
-  return `$${usd.toFixed(2)}`;
+  const abs = Math.abs(usd);
+  const sign = usd < 0 ? '−' : '';
+  if (abs >= 1e9) return `${sign}$${significant(abs / 1e9)}B`;
+  if (abs >= 1e6) return `${sign}$${significant(abs / 1e6)}M`;
+  if (abs >= 1e3) return `${sign}$${significant(abs / 1e3)}k`;
+  if (abs >= 100) return `${sign}$${abs.toFixed(0)}`;
+  if (abs > 0 && abs < 0.01) return `${sign}$${abs.toFixed(4)}`;
+  return `${sign}$${abs.toFixed(2)}`;
 }
 
 /** 0.9912 → "99.12%". */
