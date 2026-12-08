@@ -174,7 +174,19 @@ export async function applyUpstreamRows({
 }) {
   for (const row of added) {
     if (catalog.has(row.name)) continue;
-    unwrap(await API.post('/api/models/', { model_name: row.name, status: 0 }));
+    /* Created unlisted: the create endpoint lists a new model whatever
+       status it is sent, so the status is set right after. */
+    const created = unwrap<{ id?: number }>(
+      await API.post('/api/models/', { model_name: row.name, status: 0 }),
+    );
+    if (created?.id) {
+      unwrap(
+        await API.put('/api/model_ops/models/status', {
+          ids: [created.id],
+          status: 0,
+        }),
+      );
+    }
   }
   const byChannel = new Map<string, { add: string[]; drop: Set<string> }>();
   const entry = (id: string) => {

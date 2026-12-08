@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { laneTitle, type LaneNames } from './formatters';
 import { routeRoleLabel } from './sourceStatus';
 import {
   addedKey,
@@ -26,21 +25,23 @@ const ns = 'page.console.modelOps.supply.sync';
 /** 新出现 rows shown before 展开其余. */
 const ADDED_ROWS = 6;
 
-const timeOf = (at: number) =>
-  new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+export const timeOf = (at: number) =>
+  new Date(at).toLocaleTimeString([], {
+    hour: '2-digit',
+    hour12: false,
+    minute: '2-digit',
+  });
 
 /** 待同步 — names an upstream started or stopped listing, to take or leave. */
 export default function SyncDialog({
   catalog,
   check,
-  laneNames,
   onClose,
   sources,
   t,
 }: {
   catalog: Set<string>;
   check: UpstreamCheck | null;
-  laneNames: LaneNames;
   onClose: () => void;
   sources: ModelOpsSource[];
   t: TFunction;
@@ -142,6 +143,12 @@ export default function SyncDialog({
     }
   };
 
+  const laneLabel = (lane: string) =>
+    lane === 'direct' || lane === 'cheap'
+      ? t(`page.console.modelOps.supply.lane.${lane}`, {
+          defaultValue: lane === 'direct' ? '稳定' : 'Agent',
+        })
+      : lane;
   const shownAdded = showAll ? added : added.slice(0, ADDED_ROWS);
   const sourceName = (id: string, name: string) => {
     const source = sources.find((item) => String(item.id) === String(id));
@@ -153,29 +160,27 @@ export default function SyncDialog({
       busy={applying}
       className='sy-dialog lazu-modal-content--wide'
       open
-      title={
-        <span className='cd-title'>
-          {t(`${ns}.title`, { defaultValue: '待同步' })}
-          <span className='cd-title__meta'>
-            {check
-              ? t(`${ns}.lastCheck`, {
-                  channels: check.checked,
-                  defaultValue: '上次检查 {{time}} · {{channels}} 个渠道',
-                  time: timeOf(check.at),
-                })
-              : t(`${ns}.never`, { defaultValue: '还没检查过' })}
-          </span>
-          <span className='sp-grow' />
-          <Button loading={checking} size='sm' variant='soft' onClick={check_}>
-            {t(`${ns}.checkNow`, { defaultValue: '立即检查' })}
-          </Button>
-        </span>
-      }
+      title={t(`${ns}.title`, { defaultValue: '待同步' })}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
       body={
         <div className='sy-body'>
+          <div className='sy-bar'>
+            <span className='sy-muted'>
+              {check
+                ? t(`${ns}.lastCheck`, {
+                    channels: check.checked,
+                    defaultValue: '上次检查 {{time}} · {{channels}} 个渠道',
+                    time: timeOf(check.at),
+                  })
+                : t(`${ns}.never`, { defaultValue: '还没检查过' })}
+            </span>
+            <span className='sp-grow' />
+            <Button loading={checking} size='sm' variant='soft' onClick={check_}>
+              {t(`${ns}.checkNow`, { defaultValue: '立即检查' })}
+            </Button>
+          </div>
           {check?.failed.length ? (
             <div className='sy-failed'>
               {t(`${ns}.failed`, {
@@ -305,7 +310,7 @@ export default function SyncDialog({
                         <td>{sourceName(row.channel.id, row.channel.name)}</td>
                         <td>
                           {entry
-                            ? `${laneTitle(row.channel.lane, laneNames, t)} · ${routeRoleLabel(entries, entry, t)}`
+                            ? `${laneLabel(row.channel.lane)} · ${routeRoleLabel(entries, entry, t)}`
                             : '—'}
                         </td>
                         <td className={pools && !left ? 'sy-bad' : ''}>

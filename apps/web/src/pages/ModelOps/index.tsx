@@ -13,7 +13,7 @@ import ModelLedger, { modelNeedsWork } from './ModelLedger';
 import ModelOpsNav from './ModelOpsNav';
 import { buildModelViews, type ModelRecord, type ModelView } from './modelView';
 import { findSellPriceRow, normalizeLaneSlug } from './sellPrices';
-import SyncDialog from './SyncDialog';
+import SyncDialog, { timeOf } from './SyncDialog';
 import ModelUpdates from './UpdatesPage';
 import { pendingRows, useUpstreamCheck } from './upstreamCheck';
 import { Button } from '../../components/ui/button';
@@ -386,12 +386,7 @@ export default function ModelOpsPage() {
     () => new Set(modelNames.filter(Boolean)),
     [modelNames],
   );
-  const lastCheck = upstreamCheck
-    ? new Date(upstreamCheck.at).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : '';
+  const lastCheck = upstreamCheck ? timeOf(upstreamCheck.at) : '';
 
   return (
     <ConsolePage
@@ -662,7 +657,6 @@ export default function ModelOpsPage() {
         <SyncDialog
           catalog={catalogNames}
           check={upstreamCheck}
-          laneNames={laneNames}
           sources={sourcesQuery.data?.items || []}
           t={t}
           onClose={() => setSyncOpen(false)}

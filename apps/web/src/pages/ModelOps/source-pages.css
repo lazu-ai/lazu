@@ -1705,10 +1705,10 @@
   width: min(900px, calc(100vw - 32px));
   max-width: calc(100vw - 32px);
 }
-.sy-dialog .lazu-modal-title .cd-title {
+.sy-bar {
   display: flex;
-  width: 100%;
   align-items: center;
+  gap: 10px;
 }
 .sy-body {
   display: flex;
