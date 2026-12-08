@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { ChevronRight, Clock, Shield, Zap } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import {
@@ -19,6 +20,7 @@ import { notify } from '../../../components/ui/toast';
 import { API } from '../../../helpers/api';
 import { apiErrorHandler, unwrap } from '../../../lib/api-error';
 import { queryKeys } from '../../../lib/query-keys';
+import '../../../styles/settings-surface.css';
 import './rate-limits.css';
 
 const ns = 'page.console.settingV2.access.rateLimits';
@@ -58,8 +60,7 @@ type OverrideAccount = {
   tpm: number;
 };
 
-/** 设置 › 速率限制: the switch, the two ceilings, and every account that has its
- *  own (set on that account's drawer). */
+/** 设置 › 速率限制 — unified with the V3-C 960px settings cards. */
 export default function RateLimits() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -136,7 +137,6 @@ export default function RateLimits() {
     onSuccess: () => {
       notify.success(t('common.saved', { defaultValue: '已保存' }));
       void queryClient.invalidateQueries({ queryKey: RATE_LIMIT_QUERY_KEY });
-      // The upstream settings form shows the same switch.
       void queryClient.invalidateQueries({
         queryKey: [...queryKeys.console.root, 'settings'],
       });
@@ -150,38 +150,54 @@ export default function RateLimits() {
     setDraft((current) => (current ? { ...current, ...next } : current));
 
   const limitPair = (
+    icon: ReactNode,
     label: string,
+    hint: string,
     rpmKey: (typeof LIMIT_FIELDS)[number],
     tpmKey: (typeof LIMIT_FIELDS)[number],
   ) => (
-    <div className='rl-row'>
-      <span className='rl-row__label'>{label}</span>
-      <span className='rl-row__inputs'>
-        {[
-          [rpmKey, 'RPM'],
-          [tpmKey, 'TPM'],
-        ].map(([key, unit]) => {
-          const field = key as (typeof LIMIT_FIELDS)[number];
-          return (
-            <span className='rl-limit' key={field}>
-              {draft ? (
-                <Input
-                  aria-invalid={invalid.includes(field) || undefined}
-                  aria-label={`${label} ${unit}`}
-                  inputMode='numeric'
-                  placeholder={unlimited}
-                  value={draft[field] === '0' ? '' : draft[field]}
-                  onChange={(event) => patch({ [field]: event.target.value })}
-                />
-              ) : (
-                <span className='rl-limit__pending'>
-                  <PendingValue chars={7} />
-                </span>
-              )}
-              <span className='rl-unit'>{unit}</span>
-            </span>
-          );
-        })}
+    <div className='set-row'>
+      <div className='set-row__left'>
+        <span aria-hidden='true' className='set-row__icon'>
+          {icon}
+        </span>
+        <div className='set-row__copy'>
+          <span className='set-row__lb'>{label}</span>
+          <span className='set-row__hint'>{hint}</span>
+        </div>
+      </div>
+      <span className='set-row__vv'>
+        <span className='set-pair'>
+          {[
+            [rpmKey, 'RPM'],
+            [tpmKey, 'TPM'],
+          ].map(([key, unit]) => {
+            const field = key as (typeof LIMIT_FIELDS)[number];
+            return (
+              <span
+                className='set-num set-num--token set-num--numeric'
+                key={field}
+              >
+                {draft ? (
+                  <Input
+                    aria-invalid={invalid.includes(field) || undefined}
+                    aria-label={`${label} ${unit}`}
+                    className='set-num__in'
+                    inputMode='numeric'
+                    placeholder={unlimited}
+                    value={draft[field] === '0' ? '' : draft[field]}
+                    onChange={(event) => patch({ [field]: event.target.value })}
+                  />
+                ) : (
+                  <span className='rl-limit__pending'>
+                    <PendingValue chars={6} />
+                  </span>
+                )}
+                <span className='set-num__u pm-mono'>{unit}</span>
+              </span>
+            );
+          })}
+        </span>
       </span>
     </div>
   );
@@ -201,76 +217,123 @@ export default function RateLimits() {
 
   return (
     <div className='rl-page'>
-      <section className='rl-card'>
-        <div className='rl-row'>
-          <span className='rl-row__label'>
-            <b>{t(`${ns}.switch`, { defaultValue: '启用速率限制' })}</b>
-            <small>
-              {draft == null ? (
-                <PendingValue chars={4} />
-              ) : draft.enabled ? (
-                t(`${ns}.on`, { defaultValue: '已开启' })
-              ) : (
-                t(`${ns}.off`, { defaultValue: '当前关闭' })
-              )}
-            </small>
-          </span>
-          <span>
-            <Switch
-              aria-label={t(`${ns}.switch`, { defaultValue: '启用速率限制' })}
-              checked={draft?.enabled ?? false}
-              disabled={!draft}
-              onChange={(enabled) => patch({ enabled })}
-            />
+      <section className='set-card'>
+        <div className='set-card__hd'>
+          <h2 className='set-card__t'>
+            {t(`${ns}.globalRules`, { defaultValue: '全局规则' })}
+          </h2>
+          <span className='set-card__meta'>
+            {draft == null ? (
+              <PendingValue chars={4} />
+            ) : draft.enabled ? (
+              t(`${ns}.on`, { defaultValue: '已开启' })
+            ) : (
+              t(`${ns}.off`, { defaultValue: '当前关闭' })
+            )}
           </span>
         </div>
-        {limitPair(
-          t(`${ns}.default`, { defaultValue: '全站默认' }),
-          'defaultRpm',
-          'defaultTpm',
-        )}
-        {limitPair(
-          t(`${ns}.unpaid`, { defaultValue: '未充值账户' }),
-          'unpaidRpm',
-          'unpaidTpm',
-        )}
-        <div className='rl-save'>
+        <div className='set-card__body'>
+          <div className='set-row'>
+            <div className='set-row__left'>
+              <span aria-hidden='true' className='set-row__icon'>
+                <Zap size={15} />
+              </span>
+              <div className='set-row__copy'>
+                <span className='set-row__lb'>
+                  {t(`${ns}.switch`, { defaultValue: '启用速率限制' })}
+                </span>
+                <span className='set-row__hint'>
+                  {t(`${ns}.switchHint`, {
+                    defaultValue: '按账户校验 RPM / TPM',
+                  })}
+                </span>
+              </div>
+            </div>
+            <span className='set-row__vv'>
+              <Switch
+                aria-label={t(`${ns}.switch`, { defaultValue: '启用速率限制' })}
+                checked={draft?.enabled ?? false}
+                disabled={!draft}
+                onChange={(enabled) => patch({ enabled })}
+              />
+            </span>
+          </div>
+          {limitPair(
+            <Clock size={15} />,
+            t(`${ns}.default`, { defaultValue: '全站默认' }),
+            t(`${ns}.defaultHint`, { defaultValue: '已充值账户默认上限' }),
+            'defaultRpm',
+            'defaultTpm',
+          )}
+          {limitPair(
+            <Shield size={15} />,
+            t(`${ns}.unpaid`, { defaultValue: '未充值账户' }),
+            t(`${ns}.unpaidHint`, { defaultValue: '首充前默认上限' }),
+            'unpaidRpm',
+            'unpaidTpm',
+          )}
+        </div>
+        <div className='set-card__ft'>
           {invalid.length ? (
             <span className='rl-error'>
               {t(`${ns}.invalid`, { defaultValue: '填非负整数' })}
             </span>
-          ) : null}
-          <Button
-            variant='secondary'
-            disabled={!changed.length || save.isPending}
-            onClick={() => options.data && setDraft(toDraft(options.data))}
-          >
-            {t(`${ns}.revert`, { defaultValue: '撤销' })}
-          </Button>
-          <Button
-            variant='primary'
-            disabled={!changed.length || invalid.length > 0}
-            loading={save.isPending}
-            onClick={() => save.mutate()}
-          >
-            {t(`${ns}.save`, { defaultValue: '保存' })}
-          </Button>
+          ) : (
+            <span>
+              {t(`${ns}.emptyMeansUnlimited`, {
+                defaultValue: '留空或 0 为不限',
+              })}
+            </span>
+          )}
+          <span className='set-card__ft-actions'>
+            <Button
+              variant='secondary'
+              size='sm'
+              disabled={!changed.length || save.isPending}
+              onClick={() => options.data && setDraft(toDraft(options.data))}
+            >
+              {t(`${ns}.revert`, { defaultValue: '撤销' })}
+            </Button>
+            <Button
+              variant='primary'
+              size='sm'
+              disabled={!changed.length || invalid.length > 0}
+              loading={save.isPending}
+              onClick={() => save.mutate()}
+            >
+              {t(`${ns}.save`, { defaultValue: '保存' })}
+            </Button>
+          </span>
         </div>
       </section>
 
-      <section className='rl-card'>
-        <div className='rl-card__head'>
-          <b>{t(`${ns}.overrides`, { defaultValue: '单独设置的账户' })}</b>
+      <section className='set-card'>
+        <div className='set-card__hd'>
+          <h2 className='set-card__t'>
+            {t(`${ns}.overrides`, { defaultValue: '单独设置的账户' })}
+          </h2>
+          {overrides.data ? (
+            <span className='set-card__meta pm-mono'>
+              {t(`${ns}.overrideCount`, {
+                count: overrides.data.total,
+                defaultValue: '{{count}} 户',
+              })}
+            </span>
+          ) : null}
         </div>
         <div className='rl-trow rl-trow--head'>
           <span>{t(`${ns}.account`, { defaultValue: '账户' })}</span>
           <span className='rl-num'>RPM</span>
           <span className='rl-num'>TPM</span>
           <span>{t(`${ns}.remark`, { defaultValue: '备注' })}</span>
-          <span />
+          <span className='rl-open-head'>
+            {t(`${ns}.action`, { defaultValue: '操作' })}
+          </span>
         </div>
         {overrides.isPending ? (
-          <PendingBlock height={46} />
+          <div className='rl-pending'>
+            <PendingBlock height={48} />
+          </div>
         ) : overrides.isError ? (
           <div className='rl-none'>
             {t(`${ns}.overridesFailed`, { defaultValue: '加载失败' })}{' '}
@@ -288,10 +351,10 @@ export default function RateLimits() {
           </div>
         ) : (
           overrides.data.items.map((account) => (
-            <div className='rl-trow' key={account.id}>
+            <div className='rl-trow rl-trow--data' key={account.id}>
               <span className='rl-who'>
-                <span>{account.name}</span>
-                <small>#{account.internal_id}</small>
+                <span className='rl-who__name'>{account.name}</span>
+                <small className='pm-mono'>#{account.internal_id}</small>
               </span>
               <span className='rl-num'>
                 {account.rpm
@@ -309,10 +372,21 @@ export default function RateLimits() {
                 to={`/console/organizations?account=${encodeURIComponent(account.id)}`}
               >
                 {t(`${ns}.open`, { defaultValue: '打开' })}
+                <ChevronRight aria-hidden='true' size={13} />
               </Link>
             </div>
           ))
         )}
+        <div className='set-card__ft'>
+          <span>
+            {t(`${ns}.overrideFooterLeft`, {
+              defaultValue: '在「客户」档案中单独覆写',
+            })}
+          </span>
+          <span>
+            {t(`${ns}.overrideFooterRight`, { defaultValue: '实时生效' })}
+          </span>
+        </div>
       </section>
     </div>
   );

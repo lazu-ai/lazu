@@ -7,33 +7,170 @@
   }
 }
 
-/* 项目设置 uses the personal-settings cards (settings-surface.css); these are
-   the same measurements personal settings renders at: 22px between cards,
-   20/24/12 card header, 16/24 rows. */
+/* ── Project settings — V3-C 1140px stage ─────────────────────────── */
+.console-page-shell.console-review.pj-settings-page > .console-page-topbar,
+.pj-settings-page .pj-set-stack {
+  box-sizing: border-box;
+  margin-inline: auto;
+  max-width: 1140px;
+  width: 100%;
+}
+
 .pj-set-stack {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 18px;
 }
+
 .pj-set-stack .set-card + .set-card {
   margin-top: 0;
 }
-.pj-set-stack .set-card__hd {
-  padding: 20px 24px 12px;
+
+.pj-hero {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 20px;
+  justify-content: space-between;
+  padding: 18px 24px;
 }
-.pj-set-stack .set-row {
-  padding: 16px 24px;
+
+.pj-hero__who {
+  align-items: center;
+  display: flex;
+  gap: 14px;
+  min-width: 0;
 }
+
+.pj-hero__av {
+  align-items: center;
+  background: var(--lazu-surface-muted);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 12px;
+  color: var(--lazu-ink);
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 16px;
+  font-weight: 600;
+  height: 46px;
+  justify-content: center;
+  letter-spacing: -0.02em;
+  width: 46px;
+}
+
+.pj-hero__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pj-hero__name {
+  color: var(--lazu-ink);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.pj-hero__meta {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.pj-cap-pill {
+  align-items: center;
+  background: var(--lazu-surface-muted);
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--lazu-ink-body);
+  cursor: pointer;
+  display: inline-flex;
+  flex-wrap: wrap;
+  font: inherit;
+  font-size: 12.5px;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 14px;
+  transition: border-color var(--lazu-motion-base, 120ms) ease;
+}
+
+.pj-cap-pill:hover:not(:disabled) {
+  border-color: var(--lazu-border-strong);
+}
+
+.pj-cap-pill:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.pj-cap-pill:focus-visible {
+  outline: 2px solid var(--lazu-focus);
+  outline-offset: 2px;
+}
+
+.pj-cap-pill strong {
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-weight: 600;
+}
+
+.pj-cap-pill__sub {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+}
+
+.pj-set-cols2 {
+  align-items: stretch;
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pj-effort-control {
+  padding-left: 45px;
+  width: 100%;
+}
+
+.pj-effort-control .lazu-effort {
+  max-width: 100%;
+  width: 100%;
+}
+
 .pj-invite-expiry {
   display: flex;
   flex-direction: column;
   gap: var(--lazu-space-1);
   font-variant-numeric: tabular-nums;
 }
+
 .pj-invite-expiry small {
   color: var(--lazu-text-muted);
   font-size: var(--lazu-row-label);
 }
+
 .pj-invite-expiry[data-soon] > span {
   color: var(--lazu-warning-strong);
+}
+
+@media (max-width: 960px) {
+  .pj-set-cols2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .pj-hero {
+    padding: 15px 16px;
+  }
+
+  .pj-cap-pill {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .pj-effort-control {
+    padding-left: 0;
+  }
 }

@@ -102,7 +102,6 @@ page.console.ops.mail.drafts.error
 page.console.ops.mail.drafts.spend
 page.console.ops.mail.drafts.title
 page.console.ops.mail.preview.title
-page.console.personal.plan.title
 page.console.plaza.error.description
 page.console.pricing.imageOutputPrice
 page.console.pricingOps.description

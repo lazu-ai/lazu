@@ -1,44 +1,20 @@
-/* 平台设置 › 接入地址: one row per address — address, type, who may use it. */
-.set-addr {
-  border-top: 1px solid var(--lazu-border);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px 22px 20px;
+/* Access addresses inside the V3-C settings card. */
+
+.set-addr__loading {
+  padding: 12px 24px 18px;
 }
 
-.set-addr__row {
-  align-items: center;
-  display: grid;
-  gap: 12px;
-  grid-template-columns: minmax(0, 1fr) 160px 110px 28px;
+.set-addr__edit {
+  height: 26px;
+  padding: 0 9px;
 }
 
-.set-addr__url input,
-input.set-addr__url {
-  font-family: var(--lazu-font-mono);
-  font-size: 13px;
+.set-addr__remove {
+  margin-right: auto;
 }
 
-.set-addr__tail {
-  color: var(--lazu-text-faint);
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.set-addr__actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 4px;
-}
-
-@media (max-width: 720px) {
-  .set-addr__row {
-    grid-template-columns: minmax(0, 1fr) 28px;
-  }
-
-  .set-addr__row > :nth-child(2),
-  .set-addr__row > :nth-child(3) {
-    grid-column: 1;
+@media (max-width: 640px) {
+  .set-addr__loading {
+    padding-inline: 16px;
   }
 }
