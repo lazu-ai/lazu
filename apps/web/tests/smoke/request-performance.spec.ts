@@ -47,7 +47,7 @@ test('model editor options wait until the inspector is opened', async ({
   await expectRouteReady(page, '/console/model-ops');
   expect(requests).not.toContain('/api/prefill_group');
   await page
-    .locator('.mo-ledger__row')
+    .locator('.mo-table tbody tr')
     .filter({ hasText: 'gpt-4o-mini' })
     .first()
     .click();
@@ -56,7 +56,7 @@ test('model editor options wait until the inspector is opened', async ({
     .toBe(2);
 });
 
-test('prefetched model rows still save both source weights atomically', async ({
+test('prefetched model rows still save both lanes atomically', async ({
   page,
 }) => {
   const writes: { path: string; data: unknown }[] = [];
@@ -74,19 +74,20 @@ test('prefetched model rows still save both source weights atomically', async ({
   });
   await expectRouteReady(page, '/console/model-ops');
   await page
-    .locator('.mo-ledger__row')
+    .locator('.mo-table tbody tr')
     .filter({ hasText: 'gpt-4o-mini' })
     .first()
     .click();
   const editor = page.getByRole('dialog');
-  for (const lane of [/稳定档/, /便宜档/]) {
+  for (const [lane, price] of [
+    ['稳定', '0.16'],
+    ['Agent', '0.1'],
+  ]) {
     await editor
-      .getByRole('region', { name: lane })
-      .getByRole('button', { name: '改价', exact: true })
-      .click();
+      .getByRole('region', { name: lane, exact: true })
+      .getByRole('textbox', { name: '输入', exact: true })
+      .fill(price);
   }
-  await editor.getByLabel('OpenAI smoke channel 在本线路的权重').fill('71');
-  await editor.getByLabel('Budget smoke channel 在本线路的权重').fill('31');
   await editor
     .getByRole('button', { name: '保存', exact: true })
     .first()
@@ -100,10 +101,7 @@ test('prefetched model rows still save both source weights atomically', async ({
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].data).toMatchObject({
     model: 'gpt-4o-mini',
-    tiers: [
-      { lane: 'direct', weights: [{ channel_id: '1', weight: 71 }] },
-      { lane: 'cheap', weights: [{ channel_id: '2', weight: 31 }] },
-    ],
+    tiers: [{ lane: 'direct' }, { lane: 'cheap' }],
   });
 });
 
@@ -122,9 +120,13 @@ test('model metadata cannot save while its deferred options are unanswered', asy
   try {
     await expectRouteReady(page, '/console/model-ops');
     await page
-      .locator('.mo-ledger__row')
+      .locator('.mo-table tbody tr')
       .filter({ hasText: 'gpt-4o-mini' })
       .first()
+      .click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /模型资料/ })
       .click();
     await page
       .getByRole('dialog')

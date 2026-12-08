@@ -656,11 +656,11 @@ test('ledger preserves custom maker order and within-maker release order', async
         : undefined,
   });
   await page.goto('/console/model-ops');
-  await expect(page.locator('.mo-ledger__group b')).toHaveText([
-    'OpenAI',
-    'Anthropic',
+  await expect(page.locator('.mo-table tr.sp-group')).toHaveText([
+    /OpenAI/,
+    /Anthropic/,
   ]);
-  const rows = page.locator('.mo-ledger__row');
+  const rows = page.locator('.mo-table tbody tr:not(.sp-group)');
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('gpt-new');
   await expect(rows.nth(1)).toContainText('gpt-old');

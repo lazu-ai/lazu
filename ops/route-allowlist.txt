@@ -9,7 +9,6 @@ GET /api/auth/oidc/callback  # webhook: identity provider redirects the browser 
 GET /api/mail/chart/:file  # webhook: links and images in sent email
 GET /api/mail/unsubscribe  # webhook: links and images in sent email
 GET /api/model_info/reviews/count  # pending: no caller in this repository; the route table decides
-GET /api/model_ops/spend  # pending: no caller in this repository; the route table decides
 GET /api/models/missing  # pending: no caller in this repository; the route table decides
 GET /api/ops/mail/digest/preview  # pending: no caller in this repository; the route table decides
 GET /api/performance/stats  # pending: no caller in this repository; the route table decides

@@ -326,7 +326,8 @@ export default function SourcesPage() {
         (sum, source) => sum + (source.observation?.routes || 0),
         0,
       ),
-      spend,
+      /* Absent when the usage store did not answer: show "—", not $0. */
+      spend: sources.some((source) => source.spend) ? spend : null,
     };
   }, [sources]);
 
@@ -396,7 +397,9 @@ export default function SourcesPage() {
       <div className='sp-stats'>
         <span>
           {t(`${ns}.supply.stat.spend`, { defaultValue: '7 天花费' })}{' '}
-          <b className='sp-mono'>{formatSpend(totals.spend)}</b>
+          <b className='sp-mono'>
+            {totals.spend === null ? '—' : formatSpend(totals.spend)}
+          </b>
         </span>
         <span>
           {t(`${ns}.supply.stat.margin`, { defaultValue: '毛利' })}{' '}

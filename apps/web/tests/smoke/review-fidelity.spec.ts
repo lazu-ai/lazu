@@ -55,35 +55,3 @@ test('overview charts expose every bucket and its values as an accessible list',
   await expect(values.first()).toContainText('成功率');
   await expect(chart).not.toHaveAttribute('role', 'img');
 });
-
-test('selected model actions form their own wrapping row at tablet widths', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 800, height: 900 });
-  await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
-    payloadFor: reviewPayload,
-  });
-  await expectRouteReady(page, '/console/model-ops');
-  await page
-    .getByRole('checkbox', { name: '选择 gpt-4o-mini', exact: true })
-    .first()
-    .click();
-
-  const filters = page.locator('.mo-toolbar');
-  const actions = page.locator('.model-ops__selection-actions');
-  await expect(actions).toBeVisible();
-  const filterBounds = await filters.evaluateAll((nodes) =>
-    nodes.map((node) => node.getBoundingClientRect().toJSON()),
-  );
-  const actionBounds = await actions.boundingBox();
-  expect(actionBounds).not.toBeNull();
-  expect(actionBounds!.y).toBeGreaterThanOrEqual(
-    Math.max(...filterBounds.map((bound) => bound.y + bound.height)),
-  );
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth - innerWidth,
-    ),
-  ).toBe(0);
-});

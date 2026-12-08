@@ -110,8 +110,9 @@ type modelOpsSource struct {
 	// watched before going live; see route_observation.go.
 	Observation *observationView `json:"observation,omitempty"`
 	// Spend is what this channel carried over the spend window (spend_days,
-	// default 7): charged, paid upstream and the margin between them.
-	Spend modelOpsSourceSpend `json:"spend"`
+	// default 7): charged, paid upstream and the margin between them. Absent
+	// when the usage store could not be read.
+	Spend *modelOpsSourceSpend `json:"spend,omitempty"`
 }
 
 type modelOpsSourceSpend struct {
@@ -212,9 +213,13 @@ func GetModelOpsSources(c *gin.Context) {
 	spendRows, err := model.BuildAdminDashboardChannelRowsContext(c.Request.Context(), internalIDs, spendEnd-int64(spendDays*24*60*60), spendEnd)
 	if err != nil {
 		logger.LogWarn(c.Request.Context(), "model ops sources: spend unavailable: "+err.Error())
+	}
+	var spend map[int]modelOpsSourceSpend
+	if err == nil {
+		spend = make(map[int]modelOpsSourceSpend, len(spendRows))
+	} else {
 		spendRows = nil
 	}
-	spend := make(map[int]modelOpsSourceSpend, len(spendRows))
 	for _, row := range spendRows {
 		spend[row.ID] = modelOpsSourceSpend{
 			RequestCount:    row.RequestCount,
@@ -264,8 +269,11 @@ func GetModelOpsSources(c *gin.Context) {
 			CostMultiplier:      modelOpsCostMultiplierPtr(channel),
 			Health:              sourceHealth,
 			Observation:         observation.view,
-			Spend:               spend[channel.Id],
 		})
+		if spend != nil {
+			channelSpend := spend[channel.Id]
+			items[len(items)-1].Spend = &channelSpend
+		}
 	}
 
 	monitor := operation_setting.GetMonitorSetting()
