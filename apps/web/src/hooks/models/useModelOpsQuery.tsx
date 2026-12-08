@@ -382,24 +382,22 @@ export function useModelOpsSellPricesQuery(enabled: boolean) {
  *  ever priced, including 160-odd models from the inherited seed list that the
  *  product has never served. /api/pricing applies the catalog's own 上架 gate,
  *  so it answers "which models can a customer actually buy". */
-/** How many models the 模型 table lists under 在售 — read from the same
- *  admin list and status filter the table uses, so the tab's count and the
- *  table's rows can never disagree. (The public catalog counts something
- *  else: models that are both offered and buyable right now.) */
-export function useOfferedModelCountQuery(enabled: boolean) {
+/** How many models the 模型 table lists by default — read from the same
+ *  admin search endpoint (status=all) the table uses, so the tab's count and
+ *  the table's 全部 chip never disagree. */
+export function useModelOpsModelCountQuery(enabled: boolean) {
   return useQuery({
     enabled,
-    queryKey: queryKeys.console.table('model-ops-offered-count', {}),
+    queryKey: queryKeys.console.table('model-ops-model-count', {}),
     staleTime: 60 * 1000,
     queryFn: async (): Promise<number> => {
-      const response = await API.get(
-        '/api/models/search?p=1&page_size=1&status=offered',
-        { skipErrorHandler: true },
-      );
+      const response = await API.get('/api/models/search?p=1&page_size=1', {
+        skipErrorHandler: true,
+      });
       const data = unwrap<{ total?: unknown }>(response);
       const total = Number(data?.total);
       if (!Number.isFinite(total)) {
-        throw new Error('Invalid offered-model count');
+        throw new Error('Invalid model count');
       }
       return total;
     },

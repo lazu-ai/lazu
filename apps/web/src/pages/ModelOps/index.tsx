@@ -447,6 +447,28 @@ export default function ModelOpsPage() {
               {t(`${ns}.supply.sync.gone`, { defaultValue: '不再提供' })}{' '}
               <b className='sp-mono is-bad'>{upstreamPending.gone.length}</b>
             </span>
+            {upstreamCheck.failed.length ? (
+              <span>
+                {t(`${ns}.supply.sync.failedCount`, {
+                  count: upstreamCheck.failed.length,
+                  defaultValue: '{{count}} 个渠道检查失败',
+                })}
+              </span>
+            ) : null}
+          </>
+        ) : upstreamCheck?.failed.length ? (
+          <>
+            <span className='sp-ink sp-strong'>
+              {t(`${ns}.supply.sync.checkFailed`, {
+                defaultValue: '上游检查未完成',
+              })}
+            </span>
+            <span className='mo-sync__bad'>
+              {t(`${ns}.supply.sync.failedCount`, {
+                count: upstreamCheck.failed.length,
+                defaultValue: '{{count}} 个渠道检查失败',
+              })}
+            </span>
           </>
         ) : (
           <span className='sp-ink sp-strong'>
@@ -474,7 +496,9 @@ export default function ModelOpsPage() {
                 count: upstreamPending.total,
                 defaultValue: '查看 {{count}} 项',
               })
-            : t(`${ns}.supply.sync.check`, { defaultValue: '检查' })}
+            : upstreamCheck?.failed.length
+              ? t(`${ns}.supply.sync.viewFailed`, { defaultValue: '查看失败' })
+              : t(`${ns}.supply.sync.check`, { defaultValue: '检查' })}
         </Button>
       </div>
 
@@ -596,6 +620,7 @@ export default function ModelOpsPage() {
               laneRatios={laneRatios}
               poolsLoading={poolsQuery.isLoading}
               spend={spendQuery.data || {}}
+              spendUnavailable={spendQuery.isError}
               t={t}
               views={needsWork ? issueViews : views}
               onSelect={(id) => {

@@ -298,6 +298,7 @@ export default function SourcesPage() {
     }
     return [...map.entries()]
       .map(([name, items]) => ({
+        hasSpend: items.some((item) => Boolean(item.spend?.cost_sample_count)),
         items,
         name,
         spend: items.reduce(
@@ -465,7 +466,9 @@ export default function SourcesPage() {
                         {t(`${ns}.supply.groupMeta`, {
                           count: group.items.length,
                           defaultValue: '{{count}} 个渠道 · 7 天 {{spend}}',
-                          spend: formatSpend(group.spend),
+                          spend: group.hasSpend
+                            ? formatSpend(group.spend)
+                            : '—',
                         })}
                       </span>
                     </td>

@@ -264,9 +264,14 @@
 
 .mo-pagenav__count {
   color: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 400;
+}
+
+.mo-pagenav__sep {
+  color: var(--lazu-text-faint);
 }
 
 /* Segmented choice inside the discount rule editor. */

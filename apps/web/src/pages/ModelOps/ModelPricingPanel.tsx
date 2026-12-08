@@ -245,6 +245,34 @@ export default function ModelPricingPanel({
       ? `${Math.round(threshold / 100_000) / 10}M`
       : `${Math.round(threshold / 1000)}K`;
 
+  const capabilities =
+    (record.capabilities as Record<string, boolean> | undefined) || {};
+  const modalities = (record.modalities as
+    | { input?: string[] }
+    | undefined) || {
+    input: [],
+  };
+  const capSummary = [
+    capabilities.supports_function_calling
+      ? t(`${ns}.info.capability.supports_function_calling`, {
+          defaultValue: '工具调用',
+        })
+      : '',
+    (modalities.input || []).includes('image')
+      ? t(`${ns}.info.modality.image`, { defaultValue: '图片' })
+      : '',
+    capabilities.supports_prompt_caching
+      ? t(`${ns}.info.capability.supports_prompt_caching`, {
+          defaultValue: '提示缓存',
+        })
+      : '',
+    capabilities.supports_reasoning
+      ? t(`${ns}.info.overview.thinking`, { defaultValue: '思考' })
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' / ');
+
   const facts = [
     record.maker_resolved || record.maker
       ? makerFullLabel(String(record.maker || record.maker_resolved), t)
@@ -261,6 +289,7 @@ export default function ModelPricingPanel({
           value: tokens(Number(record.output_limit)),
         })
       : '',
+    capSummary,
   ].filter(Boolean);
 
   return (

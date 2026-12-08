@@ -164,6 +164,7 @@ type ModelLedgerProps = {
   onSelect: (id: string) => void;
   poolsLoading: boolean;
   spend: Record<string, ModelOpsModelSpend>;
+  spendUnavailable?: boolean;
   t: TFunction;
   views: ModelView[];
 };
@@ -177,6 +178,7 @@ export default function ModelLedger({
   onSelect,
   poolsLoading,
   spend,
+  spendUnavailable = false,
   t,
   views,
 }: ModelLedgerProps) {
@@ -343,7 +345,7 @@ export default function ModelLedger({
           </div>
         </td>
         <td className='sp-mono sp-ink sp-end mo-table__top'>
-          {formatSpend(sold?.amount_usd ?? 0)}
+          {spendUnavailable ? '—' : formatSpend(sold?.amount_usd ?? 0)}
         </td>
         <td
           className={`sp-mono sp-end mo-table__top${margin !== null && margin < 0 ? ' is-bad' : ' sp-ink'}`}

@@ -453,19 +453,21 @@ export default function ChannelDialog({
       : t(`${ns}.createTitle`, { defaultValue: '新建渠道' });
   const loading = Boolean(loadId) && !base;
 
+  const subtitle = sourceId
+    ? [source?.tag ?? base?.tag, source?.name ?? base?.name]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+
   return (
     <Modal
       busy={saving}
-      className='cd-dialog lazu-modal-content--wide'
+      className='cd-dialog lazu-modal-content--xwide'
       open
       title={
         <span className='cd-title'>
           {title}
-          {source ? (
-            <span className='cd-title__meta'>
-              {[source.tag, source.name].filter(Boolean).join(' · ')}
-            </span>
-          ) : null}
+          {subtitle ? <span className='cd-title__meta'>{subtitle}</span> : null}
         </span>
       }
       onOpenChange={(open) => {

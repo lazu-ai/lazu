@@ -1,9 +1,10 @@
 import { NavLink } from 'react-router-dom';
+import { pendingRows, useUpstreamCheck } from './upstreamCheck';
 import { PendingValue } from '../../components/ui/pending';
 import { useDelayedReveal } from '../../hooks/common/useDelayedReveal';
 import {
+  useModelOpsModelCountQuery,
   useModelOpsSourcesQuery,
-  useOfferedModelCountQuery,
 } from '../../hooks/models/useModelOpsQuery';
 import type { TFunction } from 'i18next';
 
@@ -16,9 +17,10 @@ const ns = 'page.console.modelOps';
  */
 export default function ModelOpsNav({ t }: { t: TFunction }) {
   const sourcesQuery = useModelOpsSourcesQuery('', 48);
-  const offeredQuery = useOfferedModelCountQuery(true);
+  const modelsQuery = useModelOpsModelCountQuery(true);
+  const upstreamPending = pendingRows(useUpstreamCheck()).total;
   const revealPending = useDelayedReveal(
-    offeredQuery.isPending || sourcesQuery.isPending,
+    modelsQuery.isPending || sourcesQuery.isPending,
   );
   const items = [
     {
@@ -26,13 +28,15 @@ export default function ModelOpsNav({ t }: { t: TFunction }) {
       failed: sourcesQuery.isError,
       label: t(`${ns}.nav.channels`, { defaultValue: '渠道' }),
       pending: sourcesQuery.isPending,
+      syncCount: 0,
       to: '/console/model-ops/sources',
     },
     {
-      count: offeredQuery.data,
-      failed: offeredQuery.isError,
+      count: modelsQuery.data,
+      failed: modelsQuery.isError,
       label: t(`${ns}.nav.models`, { defaultValue: '模型' }),
-      pending: offeredQuery.isPending,
+      pending: modelsQuery.isPending,
+      syncCount: upstreamPending,
       to: '/console/model-ops',
     },
   ];
@@ -70,6 +74,17 @@ export default function ModelOpsNav({ t }: { t: TFunction }) {
               item.count
             )}
           </span>
+          {item.syncCount > 0 ? (
+            <>
+              <span aria-hidden='true' className='mo-pagenav__sep'>
+                ·
+              </span>
+              <span>
+                {t(`${ns}.supply.sync.title`, { defaultValue: '待同步' })}
+              </span>
+              <span className='mo-pagenav__count'>{item.syncCount}</span>
+            </>
+          ) : null}
         </NavLink>
       ))}
     </nav>

@@ -413,6 +413,8 @@ test('待同步 joins a model an upstream started listing and leaves it unlisted
   await dialog.getByRole('button', { name: '立即检查' }).click();
   const added = dialog.getByRole('row', { name: /gpt-new-smoke/ });
   await expect(added).toBeVisible();
+  // The Models tab behind the modal updates to show the pending upstream count.
+  await expect(page.locator('nav.mo-pagenav')).toContainText(/待同步\s*1/);
   // A name the catalog lacks waits for a person to tick it.
   await expect(added.getByRole('checkbox')).not.toBeChecked();
   await added.getByRole('checkbox').check();
@@ -421,6 +423,9 @@ test('待同步 joins a model an upstream started listing and leaves it unlisted
   await expect
     .poll(() => writes.filter((w) => w.pathname === '/api/channel/').length)
     .toBeGreaterThan(0);
+  await expect(
+    page.getByRole('navigation', { name: '模型与供应页面' }),
+  ).not.toContainText('待同步');
   const create = writes.find(
     (w) => w.pathname === '/api/models/' && w.method === 'POST',
   );
@@ -431,6 +436,37 @@ test('待同步 joins a model an upstream started listing and leaves it unlisted
   const put = writes.find((w) => w.pathname === '/api/channel/');
   expect(put.payload.models).toBe('gpt-4o-mini,gpt-new-smoke');
   expect(put.payload).not.toHaveProperty('key');
+
+  await app.expectNoUnexpectedErrors();
+});
+
+test('failed upstream checks report the failure instead of claiming no changes', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url) => {
+      const { pathname } = new URL(url);
+      if (pathname.startsWith('/api/channel/fetch_models/')) {
+        return { success: true, message: '', data: [] };
+      }
+      return undefined;
+    },
+  });
+  await expectRouteReady(page, '/console/model-ops');
+  await page.evaluate(() =>
+    window.localStorage.removeItem('lazu.modelOps.upstreamCheck'),
+  );
+  await page.getByRole('button', { name: '检查', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '立即检查' }).click();
+  await expect(dialog).toContainText('没有返回模型列表');
+  await expect(dialog).not.toContainText('上游模型没有变化');
+  await dialog.getByRole('button', { name: '取消' }).click();
+
+  const banner = page.locator('.mo-sync');
+  await expect(banner).toContainText('上游检查未完成');
+  await expect(banner).not.toContainText('上游模型没有变化');
 
   await app.expectNoUnexpectedErrors();
 });

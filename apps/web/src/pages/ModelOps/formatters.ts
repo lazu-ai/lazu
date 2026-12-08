@@ -68,12 +68,12 @@ export const formatUsd = (value: number | null | undefined, digits = 2) => {
 
 /** Price-per-Mtok values span four orders of magnitude ($0.14 → $75.00); a fixed
  *  2dp would render cheap models as $0.00. */
-/** Money in the ledgers: whole dollars from $100, cents below. */
+/** Money in the ledgers: whole dollars for $0 and from $100, cents below. */
 export const formatSpend = (value: number | null | undefined) => {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return '—';
   }
-  const digits = Math.abs(value) >= 100 ? 0 : 2;
+  const digits = value === 0 || Math.abs(value) >= 100 ? 0 : 2;
   return `$${value.toLocaleString('en-US', {
     maximumFractionDigits: digits,
     minimumFractionDigits: digits,

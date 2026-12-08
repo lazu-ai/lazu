@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { routeRoleLabel } from './sourceStatus';
 import {
@@ -11,7 +12,9 @@ import {
   type UpstreamCheck,
 } from './upstreamCheck';
 import { Button } from '../../components/ui/button';
-import { Modal } from '../../components/ui/modal';
+import { Checkbox } from '../../components/ui/checkbox';
+import { IconButton } from '../../components/ui/icon-button';
+import { ModalFrame, ModalTitle } from '../../components/ui/modal';
 import { notify } from '../../components/ui/toast';
 import { showError } from '../../helpers/utils';
 import {
@@ -150,47 +153,58 @@ export default function SyncDialog({
         })
       : lane;
   const shownAdded = showAll ? added : added.slice(0, ADDED_ROWS);
+  const listSep = t(`${ns}.listSep`, { defaultValue: '、' });
   const sourceName = (id: string, name: string) => {
     const source = sources.find((item) => String(item.id) === String(id));
     return source?.tag ? `${source.tag} · ${name}` : name;
   };
 
   return (
-    <Modal
+    <ModalFrame
       busy={applying}
-      className='sy-dialog lazu-modal-content--wide'
+      className='sy-dialog md-dialog lazu-modal-content--xwide'
+      hideClose
       open
-      title={t(`${ns}.title`, { defaultValue: '待同步' })}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      body={
+    >
+      <div className='md-head'>
+        <ModalTitle className='md-head__title sy-title'>
+          {t(`${ns}.title`, { defaultValue: '待同步' })}
+        </ModalTitle>
+        <span className='md-head__meta'>
+          {check
+            ? t(`${ns}.lastCheck`, {
+                channels: check.checked,
+                count: check.checked,
+                defaultValue: '上次检查 {{time}} · {{channels}} 个渠道',
+                time: timeOf(check.at),
+              })
+            : t(`${ns}.never`, { defaultValue: '还没检查过' })}
+        </span>
+        <span className='sp-grow' />
+        <Button loading={checking} size='sm' variant='soft' onClick={check_}>
+          {t(`${ns}.checkNow`, { defaultValue: '立即检查' })}
+        </Button>
+        <IconButton
+          aria-label={t('common.close', { defaultValue: '关闭' })}
+          className='md-head__close'
+          size='sm'
+          title={t('common.close', { defaultValue: '关闭' })}
+          variant='secondary'
+          onClick={onClose}
+        >
+          <X size={16} />
+        </IconButton>
+      </div>
+      <div className='md-scroll'>
         <div className='sy-body'>
-          <div className='sy-bar'>
-            <span className='sy-muted'>
-              {check
-                ? t(`${ns}.lastCheck`, {
-                    channels: check.checked,
-                    defaultValue: '上次检查 {{time}} · {{channels}} 个渠道',
-                    time: timeOf(check.at),
-                  })
-                : t(`${ns}.never`, { defaultValue: '还没检查过' })}
-            </span>
-            <span className='sp-grow' />
-            <Button
-              loading={checking}
-              size='sm'
-              variant='soft'
-              onClick={check_}
-            >
-              {t(`${ns}.checkNow`, { defaultValue: '立即检查' })}
-            </Button>
-          </div>
           {check?.failed.length ? (
             <div className='sy-failed'>
               {t(`${ns}.failed`, {
                 defaultValue: '{{names}} 没有返回模型列表',
-                names: check.failed.map((item) => item.name).join('、'),
+                names: check.failed.map((item) => item.name).join(listSep),
               })}
             </div>
           ) : null}
@@ -202,7 +216,15 @@ export default function SyncDialog({
             </div>
           ) : !added.length && !gone.length ? (
             <div className='sy-empty'>
-              {t(`${ns}.nothing`, { defaultValue: '上游模型没有变化。' })}
+              {check.failed.length
+                ? check.checked > 0
+                  ? t(`${ns}.restUnchanged`, {
+                      defaultValue: '其余渠道的上游模型没有变化。',
+                    })
+                  : t(`${ns}.noneAnswered`, {
+                      defaultValue: '没有渠道返回模型列表，无法比对。',
+                    })
+                : t(`${ns}.nothing`, { defaultValue: '上游模型没有变化。' })}
             </div>
           ) : null}
           {added.length ? (
@@ -229,11 +251,10 @@ export default function SyncDialog({
                     return (
                       <tr key={addedKey(row)}>
                         <td className='sy-check'>
-                          <input
+                          <Checkbox
                             aria-label={row.name}
                             checked={isOn(addedKey(row))}
-                            type='checkbox'
-                            onChange={() => flip(addedKey(row))}
+                            onCheckedChange={() => flip(addedKey(row))}
                           />
                         </td>
                         <td className='sp-mono sp-ink'>{row.name}</td>
@@ -242,7 +263,7 @@ export default function SyncDialog({
                             .map((channel) =>
                               sourceName(channel.id, channel.name),
                             )
-                            .join('、')}
+                            .join(listSep)}
                         </td>
                         <td className={inCatalog ? '' : 'sy-muted'}>
                           {inCatalog
@@ -306,11 +327,10 @@ export default function SyncDialog({
                     return (
                       <tr key={goneKey(row)}>
                         <td className='sy-check'>
-                          <input
+                          <Checkbox
                             aria-label={row.model}
                             checked={isOn(goneKey(row))}
-                            type='checkbox'
-                            onChange={() => flip(goneKey(row))}
+                            onCheckedChange={() => flip(goneKey(row))}
                           />
                         </td>
                         <td className='sp-mono sp-ink'>{row.model}</td>
@@ -340,30 +360,28 @@ export default function SyncDialog({
             </section>
           ) : null}
         </div>
-      }
-      footer={
-        <>
-          <Button
-            disabled={!check || count === added.length + gone.length}
-            variant='secondary'
-            onClick={ignoreRest}
-          >
-            {t(`${ns}.ignoreRest`, { defaultValue: '忽略未勾选的' })}
-          </Button>
-          <span className='sp-grow' />
-          <Button variant='secondary' onClick={onClose}>
-            {t('common.cancel', { defaultValue: '取消' })}
-          </Button>
-          <Button
-            disabled={!count}
-            loading={applying}
-            variant='primary'
-            onClick={apply}
-          >
-            {t(`${ns}.apply`, { count, defaultValue: '应用 {{count}} 项' })}
-          </Button>
-        </>
-      }
-    />
+      </div>
+      <div className='md-foot'>
+        <Button
+          disabled={!check || count === added.length + gone.length}
+          variant='secondary'
+          onClick={ignoreRest}
+        >
+          {t(`${ns}.ignoreRest`, { defaultValue: '忽略未勾选的' })}
+        </Button>
+        <span className='sp-grow' />
+        <Button variant='secondary' onClick={onClose}>
+          {t('common.cancel', { defaultValue: '取消' })}
+        </Button>
+        <Button
+          disabled={!count}
+          loading={applying}
+          variant='primary'
+          onClick={apply}
+        >
+          {t(`${ns}.apply`, { count, defaultValue: '应用 {{count}} 项' })}
+        </Button>
+      </div>
+    </ModalFrame>
   );
 }

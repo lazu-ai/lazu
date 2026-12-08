@@ -1074,9 +1074,11 @@
 }
 
 /* ── 渠道弹窗 ── */
-.lazu-modal-content.cd-dialog {
-  width: min(800px, calc(100vw - 32px));
-  max-width: calc(100vw - 32px);
+@media (min-width: 768px) {
+  body .lazu-modal-content.cd-dialog:not(.whats-new-panel) {
+    width: min(800px, calc(100vw - 32px));
+    max-width: none;
+  }
 }
 .cd-title {
   display: inline-flex;
@@ -1199,7 +1201,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--lazu-border);
 }
@@ -1212,7 +1214,7 @@
   color: var(--lazu-text-muted);
 }
 .cd-search {
-  width: 140px;
+  width: 104px;
   height: 28px;
   padding: 0 10px;
   border: 0;
@@ -1323,7 +1325,8 @@
   font-weight: 500;
   color: var(--lazu-ink);
 }
-.mo-sync b.is-bad {
+.mo-sync b.is-bad,
+.mo-sync__bad {
   color: var(--lazu-danger);
 }
 .mo-sync__when {
@@ -1404,14 +1407,36 @@
 }
 
 /* ── 待同步弹窗 ── */
-.lazu-modal-content.sy-dialog {
-  width: min(900px, calc(100vw - 32px));
-  max-width: calc(100vw - 32px);
+@media (min-width: 768px) {
+  body .lazu-modal-content.sy-dialog.md-dialog:not(.whats-new-panel) {
+    width: min(900px, calc(100vw - 32px));
+    max-width: none;
+    height: auto;
+    max-height: calc(100dvh - 48px);
+    border-radius: var(--lazu-radius-overlay);
+  }
 }
-.sy-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+@media (max-width: 767px) {
+  body .lazu-modal-content.sy-dialog.md-dialog:not(.whats-new-panel) {
+    border-radius: 0;
+    height: 100dvh;
+    max-height: 100dvh;
+    max-width: none;
+    width: 100vw;
+  }
+  .sy-dialog .md-head {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .sy-dialog .md-head__meta {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+.md-dialog .sy-title {
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
 }
 .sy-body {
   display: flex;
@@ -1450,6 +1475,7 @@
   padding: 10px;
   border-bottom: 1px solid var(--lazu-border);
   vertical-align: middle;
+  white-space: nowrap;
 }
 .sy-table .sy-check {
   width: 28px;
@@ -1582,7 +1608,7 @@
 }
 .md-price__margins {
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 6px 14px;
 }
 .md-price__margins b {
   font-weight: 500;
