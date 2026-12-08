@@ -34,6 +34,7 @@ test("platform user margin drills into that user's usage by identity", async ({
         : undefined,
   });
   await expectRouteReady(page, '/console');
+  await page.getByRole('tab', { name: '用户毛利', exact: true }).click();
   const logs = page.waitForRequest(
     (r) =>
       new URL(r.url()).pathname === '/api/log/' &&
@@ -90,7 +91,7 @@ for (const role of [10, 100]) {
         announcementRequests.push(request.url());
     });
     await expectRouteReady(page, '/console');
-    const task = page.locator('.ov-needs a[href="/console/ops/notices"]');
+    const task = page.locator('.ov-v2-queue a[href="/console/ops/notices"]');
     if (role === 100) {
       await expect(task).toBeVisible();
       await expect.poll(() => announcementRequests.length).toBeGreaterThan(0);

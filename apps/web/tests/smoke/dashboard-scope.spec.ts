@@ -29,9 +29,9 @@ for (const savedScope of [null, 'workspace:removed', 'workspace:default']) {
     await expect(
       page.getByRole('heading', { name: '平台总览', exact: true }),
     ).toBeVisible();
-    await expect(page.locator('.ov-groups .ov-money').first()).toContainText(
-      '120',
-    );
+    await expect(
+      page.locator('.ov-v2-groups3 .ov-v2-v').filter({ hasText: '120' }),
+    ).toBeVisible();
     expect(overviewScopes).toEqual(['platform']);
 
     const exportRequest = page.waitForRequest(
@@ -102,6 +102,7 @@ test('platform user drilldowns carry their own scope without changing the saved 
     },
   });
   await expectRouteReady(page, '/console');
+  await page.getByRole('tab', { name: '用户毛利', exact: true }).click();
   const href = await page
     .getByRole('link', { name: 'customer-42', exact: true })
     .getAttribute('href');
