@@ -446,6 +446,12 @@ func AddChannel(c *gin.Context) {
 		httperr.Write(c, err)
 		return
 	}
+	for _, created := range channels {
+		if err := model.ReplaceProviderCostPricesForChannel(created.Id, created.ProviderCostPrices); err != nil {
+			httperr.Write(c, err)
+			return
+		}
+	}
 	model.WriteAdminAuditLog(c, "channel.create", "channel", "batch", addChannelRequest.Channel.Name, nil, gin.H{
 		"mode":     addChannelRequest.Mode,
 		"count":    len(channels),
@@ -626,12 +632,15 @@ func UpdateChannel(c *gin.Context) {
 			// 覆盖模式：直接使用新密钥（默认行为，不需要特殊处理）
 		}
 	}
+	// Update reloads the stored row into channel, which drops the cost rows
+	// the request carried; keep them to write after it.
+	costRows := channel.ProviderCostPrices
 	err = channel.Update()
 	if err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	if err := model.ReplaceProviderCostPricesForChannel(channel.Id, channel.ProviderCostPrices); err != nil {
+	if err := model.ReplaceProviderCostPricesForChannel(channel.Id, costRows); err != nil {
 		httperr.Write(c, err)
 		return
 	}
@@ -679,4 +688,3 @@ func FetchModels(c *gin.Context) {
 		"data":    models,
 	})
 }
-
