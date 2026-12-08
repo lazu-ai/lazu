@@ -60,10 +60,12 @@ const (
 	// renders it as 未分类 and offers it as a filter, which is how an operator
 	// finds the rows still waiting on a decision.
 	ChannelSourceUnclassified = "unclassified"
-	ChannelSourceOfficial     = "official"   // 官方 — the model vendor's own API
-	ChannelSourceCloud        = "cloud"      // 云厂商 — Bedrock / Vertex / Azure style resale
-	ChannelSourceAggregator   = "aggregator" // 聚合 — OpenRouter and friends
-	ChannelSourceReverse      = "reverse"    // 非官方 — unofficial gateways; stored value predates the label
+	ChannelSourceOfficial     = "official"     // 官方 — the model vendor's own API
+	ChannelSourceCloud        = "cloud"        // 云厂商 — Bedrock / Vertex / Azure style resale
+	ChannelSourceAggregator   = "aggregator"   // 聚合 — OpenRouter and friends
+	ChannelSourceReverse      = "reverse"      // 非官方 — unofficial gateways; stored value predates the label
+	ChannelSourceAccountPool  = "account_pool" // 号池 — several upstream accounts rotated behind one key
+	ChannelSourceSelfHosted   = "self_hosted"  // 自建算力 — inference we run ourselves
 )
 
 // NormalizeChannelSourceType maps stored/user input onto the known source
@@ -80,6 +82,10 @@ func NormalizeChannelSourceType(sourceType string) string {
 		return ChannelSourceAggregator
 	case ChannelSourceReverse, "rev":
 		return ChannelSourceReverse
+	case ChannelSourceAccountPool:
+		return ChannelSourceAccountPool
+	case ChannelSourceSelfHosted:
+		return ChannelSourceSelfHosted
 	default:
 		return ChannelSourceUnclassified
 	}
@@ -89,7 +95,8 @@ func NormalizeChannelSourceType(sourceType string) string {
 // 未分类 is a legal stored value but not a decision, so it is excluded.
 func IsValidChannelSourceType(sourceType string) bool {
 	switch strings.ToLower(strings.TrimSpace(sourceType)) {
-	case ChannelSourceOfficial, ChannelSourceCloud, ChannelSourceAggregator, ChannelSourceReverse:
+	case ChannelSourceOfficial, ChannelSourceCloud, ChannelSourceAggregator, ChannelSourceReverse,
+		ChannelSourceAccountPool, ChannelSourceSelfHosted:
 		return true
 	default:
 		return false
@@ -124,7 +131,7 @@ type Channel struct {
 	Other  string `json:"other"`
 	Models string `json:"models"`
 	Group  string `json:"group" gorm:"type:varchar(64);default:'direct'"`
-	// SourceType is 官方/云厂商/聚合/非官方. Column default is empty on purpose so the
+	// SourceType is 官方/云厂商/聚合/非官方/号池/自建算力. Column default is empty on purpose so the
 	// one-time backfill (backfillChannelSourceTypes) can tell "never classified"
 	// apart from "deliberately set to official"; reads go through GetSourceType.
 	SourceType        string  `json:"source_type" gorm:"type:varchar(24);default:'';index"`

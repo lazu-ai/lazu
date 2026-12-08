@@ -31,7 +31,7 @@ describe('routeMeta', () => {
       'nav.modelOps',
     );
     expect(resolveConsoleRouteMeta('/console/model-ops').fallback).toBe(
-      '模型运营',
+      '模型与供应',
     );
     expect(resolveConsoleRouteMeta('/console/wallet').label).toBe('nav.wallet');
     expect(resolveConsoleRouteMeta('/console/health').label).toBe(

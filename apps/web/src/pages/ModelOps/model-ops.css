@@ -23,11 +23,6 @@
 /* The shared trigger is width:100% so it can fill a form column. In a wrapping
    filter row that makes every select claim its own line, so size it to content
    here instead. */
-.model-ops__select {
-  flex: 0 0 auto;
-  min-width: 9.5rem;
-  width: auto;
-}
 
 .model-ops__card {
   background: var(--lazu-surface);
@@ -160,14 +155,6 @@
 .model-ops__price-note b {
   color: var(--lazu-success);
   font-variant-numeric: tabular-nums;
-}
-
-.model-ops__price-note b.model-ops__margin--thin {
-  color: var(--lazu-warning-strong);
-}
-
-.model-ops__price-note b.model-ops__margin--negative {
-  color: var(--lazu-danger);
 }
 
 /* One source of the tier: type, name, its own record in thin bars, its
@@ -538,10 +525,6 @@
   width: 100%;
   min-width: 0;
 }
-.model-ops-page--compact .model-ops__select {
-  flex: 0 1 180px;
-  min-width: 140px;
-}
 .model-ops-page--compact .model-ops__table td:last-child {
   white-space: nowrap;
 }
@@ -585,45 +568,6 @@
 
 /* One watched source on this tier: its progress, its four results, and the
    control that takes it live. */
-.model-ops__observe {
-  align-items: center;
-  background: color-mix(in srgb, var(--lazu-surface-selected) 45%, transparent);
-  border-radius: var(--lazu-radius-badge);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  margin-top: 2px;
-  padding: 9px 12px;
-}
-
-.model-ops__observe-title {
-  color: var(--lazu-text-faint);
-  font-size: var(--lazu-health-meta-text);
-}
-
-.model-ops__observe-title b {
-  color: var(--lazu-ink);
-  font-family: var(--lazu-font-mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-}
-
-.model-ops__observe-check {
-  align-items: center;
-  color: var(--lazu-text-muted);
-  display: inline-flex;
-  font-size: var(--lazu-health-meta-text);
-  gap: 5px;
-  white-space: nowrap;
-}
-
-.model-ops__observe-dot {
-  border-radius: 50%;
-  display: inline-block;
-  flex: none;
-  height: 6px;
-  width: 6px;
-}
 
 .model-ops__observe-dot--ok {
   background: var(--lazu-success);
@@ -637,22 +581,12 @@
   background: var(--lazu-border-strong);
 }
 
-.model-ops__observe-value {
-  color: var(--lazu-ink);
-  font-family: var(--lazu-font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
 .model-ops__observe-value--bad {
   color: var(--lazu-danger);
 }
 
 .model-ops__observe-value--wait {
   color: var(--lazu-text-faint);
-}
-
-.model-ops__observe-action {
-  margin-left: auto;
 }
 
 .mo-ledger__row > span.mo-rowbtns {
@@ -794,43 +728,6 @@
 /* ---- toolbar chips ------------------------------------------------------ */
 /* The views filter one table, so they are the shared segmented box rather
    than a row of pills with an ink one (canvas 2026-10-14). */
-.mo-chips {
-  background: var(--lazu-surface-muted);
-  border-radius: 10px;
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 3px;
-}
-
-.console-page-shell.console-review .lazu-button.mo-chip {
-  background: transparent;
-  border-color: transparent;
-  border-radius: 7px;
-  box-shadow: none;
-  color: var(--lazu-text-muted);
-  height: 30px;
-}
-
-.console-page-shell.console-review .lazu-button.mo-chip:hover {
-  background: transparent;
-  color: var(--lazu-ink);
-}
-
-.console-page-shell.console-review .lazu-button.mo-chip.is-on,
-.console-page-shell.console-review .lazu-button.mo-chip.is-on:hover {
-  background: var(--lazu-surface-solid);
-  border-color: transparent;
-  box-shadow: 0 0 0 1px var(--lazu-border);
-  color: var(--lazu-ink);
-}
-
-.mo-chip__n {
-  color: var(--lazu-text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  margin-left: 6px;
-}
 
 /* ---- 定价与来源 --------------------------------------------------------- */
 .mo-pricing {
@@ -869,12 +766,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.mo-ltable {
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-surface);
-  overflow: hidden;
-}
-
 .mo-ltable__row {
   align-items: center;
   border-top: 1px solid var(--lazu-border);
@@ -908,7 +799,6 @@
   font-weight: 600;
 }
 
-.mo-ltable__ratio,
 .mo-ltable__sell {
   align-items: center;
   display: flex;
@@ -916,68 +806,18 @@
   min-width: 0;
 }
 
-.mo-ltable__ratio .lazu-input,
-.mo-ltable__ratio-input {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  text-align: right;
-  width: 72px;
-}
-
-.mo-ltable__unit {
-  font-weight: 600;
-}
-
 .mo-ltable__actions {
   text-align: right;
-}
-
-.mo-ltable__panel {
-  background: var(--lazu-surface-muted);
-  border-top: 1px solid var(--lazu-border);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px 14px 14px 122px;
 }
 
 .mo-ltable__panel--pool {
   padding-left: 14px;
 }
 
-.mo-ltable__panel-head {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-}
-
-.mo-ltable__fields {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.mo-ltable__mode {
-  width: 140px;
-}
-
-.mo-field__pinned {
-  border-color: var(--lazu-ink);
-  font-weight: 600;
-}
-
 .mo-pool {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.mo-lanecell {
-  align-items: center;
-  display: inline-flex;
-  gap: 6px;
-  white-space: nowrap;
 }
 
 @media (max-width: 720px) {
@@ -987,17 +827,8 @@
   .mo-official__label {
     grid-column: 1 / -1;
   }
-  .mo-ltable {
-    overflow-x: auto;
-  }
   .mo-ltable__row {
     min-width: 640px;
-  }
-  .mo-ltable__panel {
-    padding-left: 14px;
-  }
-  .mo-ltable__fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1109,61 +940,14 @@
   margin: 2px 0 8px;
 }
 
-.mo-ltable__fields > .mo-field {
-  align-items: stretch;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
 /* ---- 来源 toolbar (canvas 5C) -------------------------------------------
    Search, then the lane switch with its settings beside it, a rule, then
    the two state filters as pills that toggle on their own. */
-.mo-sources-page .mo-toolbar {
-  gap: 12px;
-}
-
-.model-ops-page--compact.mo-sources-page .mo-toolbar__search {
-  flex: 0 1 280px;
-  min-width: min(240px, 100%);
-  width: 280px;
-}
-
-.model-ops-page--compact.mo-sources-page .mo-toolbar__search input {
-  height: 36px;
-}
 
 .mo-toolbar__lanes {
   align-items: center;
   display: inline-flex;
   gap: 4px;
-}
-
-.mo-sources-page .mo-chips {
-  flex-wrap: nowrap;
-}
-
-.console-page-shell.console-review .mo-sources-page .lazu-button.mo-chip,
-.console-page-shell.console-review.mo-sources-page .lazu-button.mo-chip {
-  font-size: 12.5px;
-  font-weight: 450;
-  gap: 6px;
-  height: 28px;
-  padding: 0 12px;
-}
-
-.console-page-shell.console-review.mo-sources-page .lazu-button.mo-chip.is-on {
-  font-weight: 500;
-}
-
-.mo-chips .mo-chip .mo-dot {
-  height: 6px;
-  width: 6px;
-}
-
-.mo-sources-page .mo-chip__n {
-  color: var(--lazu-text-faint);
-  margin-left: 0;
 }
 
 .mo-lane-settings.lazu-icon-button {

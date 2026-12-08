@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { formatInfoValue, modalityLabel } from './modelInfo';
 import { Badge } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
 import { useModelInfoReviewsQuery } from '../../hooks/models/useModelInfoQuery';
 import type { ModelView } from './modelView';
 import type { TFunction } from 'i18next';
@@ -10,7 +9,7 @@ import type { ReactNode } from 'react';
 const ns = 'page.console.modelOps.info';
 
 type Props = {
-  onEdit: () => void;
+  extraFacts?: ReactNode;
   t: TFunction;
   view: ModelView;
 };
@@ -49,7 +48,7 @@ const shortTokens = (value: unknown) => {
   return `${Math.round(number / 1000)}K`;
 };
 
-export default function ModelOverview({ onEdit, t, view }: Props) {
+export default function ModelOverview({ extraFacts, t, view }: Props) {
   const record = view.record as Record_;
   const reviews = useModelInfoReviewsQuery();
   const sources = (record.info_sources as Record<string, string>) || {};
@@ -157,7 +156,7 @@ export default function ModelOverview({ onEdit, t, view }: Props) {
   ) => (
     <div className='mdl-stat' key={key}>
       <p className='mdl-cap'>{label}</p>
-      <p className='mdl-stat__value'>
+      <p className='mdl-stat__value sp-mono'>
         {value}
         {badge}
       </p>
@@ -226,25 +225,14 @@ export default function ModelOverview({ onEdit, t, view }: Props) {
             : '—',
           Number(tier?.threshold) > 0
             ? t(`${ns}.overview.longContext`, {
-                defaultValue: '长上下文 {{input}} / {{output}}',
-                input: cents(tier?.input_per_mtok),
-                output: cents(tier?.output_per_mtok),
+                defaultValue: '超 {{threshold}} 按 {{input}} / {{output}}',
+                input: money(tier?.input_per_mtok),
+                output: money(tier?.output_per_mtok),
+                threshold: shortTokens(tier?.threshold),
               })
             : '',
           sourceBadge('official_price'),
         )}
-        <div className='mdl-stats__edit'>
-          <Button size='sm' variant='secondary' onClick={onEdit}>
-            {t(`${ns}.overview.edit`, { defaultValue: '编辑资料' })}
-          </Button>
-          <span className='mdl-cap' title={String(record.models_dev_id || '')}>
-            {record.info_locked
-              ? t(`${ns}.overview.locked`, { defaultValue: '已锁定' })
-              : record.models_dev_id
-                ? 'models.dev'
-                : t(`${ns}.source.manual`, { defaultValue: '手填' })}
-          </span>
-        </div>
       </div>
 
       <div className='mdl-facts'>
@@ -309,6 +297,7 @@ export default function ModelOverview({ onEdit, t, view }: Props) {
             </span>
           </>
         ) : null}
+        {extraFacts}
       </div>
     </div>
   );

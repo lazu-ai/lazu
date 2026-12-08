@@ -1,22 +1,16 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  TriangleAlert,
-  X,
-} from 'lucide-react';
+import { TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   formatPerMtok,
   laneNamesOf,
-  laneShortName,
   laneTitle,
+  primaryShare,
 } from './formatters';
-import LanePricing from './LanePricing';
 import ModelEditForm from './ModelEditForm';
 import ModelMetaForm from './ModelMetaForm';
-import ModelOverview from './ModelOverview';
+import ModelPricingPanel from './ModelPricingPanel';
 import './model-detail.css';
+import './source-pages.css';
 import { GoLiveDialog } from './observation';
 import {
   derivedPrice,
@@ -28,17 +22,15 @@ import {
   validateDraft,
   type LaneDraft,
 } from './ratioPricing';
-import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { IconButton } from '../../components/ui/icon-button';
 import { Modal, ModalFrame, ModalTitle } from '../../components/ui/modal';
 import { Skeleton } from '../../components/ui/skeleton';
-import { notify } from '../../components/ui/toast';
-import { copy } from '../../helpers/clipboard';
 import { useChannelLanesQuery } from '../../hooks/models/useModelOpsDimensions';
 import {
   useModelOpsMutations,
   type ModelOpsLane,
+  type ModelOpsModelSpend,
   type ModelOpsPoolEntry,
 } from '../../hooks/models/useModelOpsQuery';
 import { makerFullLabel } from '../../lib/model-makers';
@@ -61,10 +53,10 @@ export type SaveTierRequest = Array<{
 
 type ModelInspectorProps = {
   canEditPrice: boolean;
+  /** What the model sold and cost over the last 7 days. */
+  spend?: ModelOpsModelSpend;
   /** The active sell-price row a lane carries now. */
   currentRow: (lane: string) => SellPriceRow | undefined;
-  hasNext: boolean;
-  hasPrev: boolean;
   /** `true` for 新增模型: no row behind the dialog, only the 资料 page. */
   isNew?: boolean;
   isSavingTier: boolean;
@@ -75,8 +67,6 @@ type ModelInspectorProps = {
   onClose: () => void;
   onDelete: (view: ModelView) => void;
   onMetaSaved: () => void;
-  onNext: () => void;
-  onPrev: () => void;
   onSaveTiers: (modelName: string, tiers: SaveTierRequest) => Promise<void>;
   onTabChange: (tab: InspectorTab) => void;
   /** False until the sell prices have loaded: the lanes show as grey blocks
@@ -87,31 +77,26 @@ type ModelInspectorProps = {
   t: TFunction;
   tab: InspectorTab;
   view: ModelView;
-  windowHours: number;
 };
 
 /** One model, centred over the ledger it was opened from. */
 export default function ModelInspector({
   canEditPrice,
   currentRow,
-  hasNext,
-  hasPrev,
   isNew = false,
   isSavingTier,
   metaForm,
   onClose,
   onDelete,
   onMetaSaved,
-  onNext,
-  onPrev,
   onSaveTiers,
   onTabChange,
   prefillModel,
   pricesReady = true,
+  spend,
   t,
   tab,
   view,
-  windowHours,
 }: ModelInspectorProps) {
   const editingInfo = isNew || tab !== 'pricing';
   const lanesQuery = useChannelLanesQuery();
@@ -123,7 +108,12 @@ export default function ModelInspector({
   }, [lanes]);
   const laneNames = useMemo(() => laneNamesOf(lanes), [lanes]);
   const laneName = (slug: string) => laneTitle(slug, laneNames, t);
-  const laneShort = (slug: string) => laneShortName(slug, laneNames, t);
+  const laneLabel = (slug: string) =>
+    slug === 'direct' || slug === 'cheap'
+      ? t(`${ns}.supply.lane.${slug}`, {
+          defaultValue: slug === 'direct' ? '稳定' : 'Agent',
+        })
+      : laneTitle(slug, laneNames, t);
   const laneRatio = (slug: string) =>
     Number(lanes.find((item) => item.slug === slug)?.price_ratio) || 100;
 
@@ -187,15 +177,6 @@ export default function ModelInspector({
     setInitial((current) => ({ ...current, ...structuredClone(additions) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drafts, laneSlugs, pricesReady]);
-
-  const resetLane = (lane: string) => {
-    setProblem('');
-    setDrafts((current) =>
-      initial[lane]
-        ? { ...current, [lane]: structuredClone(initial[lane]) }
-        : current,
-    );
-  };
 
   const patch = (lane: string, next: Partial<LaneDraft>) =>
     setDrafts((current) => ({
@@ -294,6 +275,21 @@ export default function ModelInspector({
           }
         }
       }
+      /* The dialog edits primaries' shares; the confirmation says them the
+         same way, before and after. */
+      const primaries = (view.lanePools[lane] ?? []).filter(
+        (entry) =>
+          (entry.role || 'primary') === 'primary' &&
+          !(entry.observation && !entry.observation.ready),
+      );
+      const shareText = (
+        entry: ModelOpsPoolEntry,
+        weightOf: (item: ModelOpsPoolEntry) => number,
+      ) => {
+        if (!primaries.includes(entry)) return String(weightOf(entry));
+        const weighted = primaries.map((item) => ({ weight: weightOf(item) }));
+        return `${Math.round(primaryShare(weighted, weighted[primaries.indexOf(entry)]) * 100)}%`;
+      };
       const weights = (view.lanePools[lane] ?? [])
         .filter(
           (entry) =>
@@ -301,10 +297,19 @@ export default function ModelInspector({
             String(entry.weight),
         )
         .map((entry) => {
+          const shared = primaries.includes(entry);
           changes.push({
-            after: draft.weights[entry.channel_id],
-            before: String(entry.weight),
-            label: `${name} · ${entry.name} ${t(`${ns}.tier.weight`, { defaultValue: '权重' })}`,
+            after: shareText(
+              entry,
+              (item) =>
+                Number(draft.weights[item.channel_id] ?? item.weight) || 0,
+            ),
+            before: shareText(entry, (item) => item.weight),
+            label: `${name} · ${entry.name} ${
+              shared
+                ? t(`${ns}.supply.model.shareShort`, { defaultValue: '占比' })
+                : t(`${ns}.tier.weight`, { defaultValue: '权重' })
+            }`,
           });
           return {
             channel_id: entry.channel_id,
@@ -330,22 +335,6 @@ export default function ModelInspector({
 
   const makerKey = String(record.maker || record.maker_resolved || '');
   const maker = makerKey ? makerFullLabel(makerKey, t) : view.vendorName;
-  const facts = [
-    maker,
-    String(record.family || ''),
-    String(record.release_date || ''),
-  ].filter(Boolean);
-  const initialLetter = (maker || view.name || '?')
-    .trim()
-    .charAt(0)
-    .toUpperCase();
-
-  const copyName = async () => {
-    if (await copy(view.name))
-      notify.success(
-        t(`${ns}.inspector.copied`, { defaultValue: '已复制模型名' }),
-      );
-  };
 
   const metaFormProps = {
     createVendor: metaForm.createVendor,
@@ -356,90 +345,44 @@ export default function ModelInspector({
   return (
     <ModalFrame
       busy={isSavingTier}
-      className='mo-dialog mdl-dialog lazu-modal-content--xwide'
+      className='mo-dialog mdl-dialog md-dialog lazu-modal-content--xwide'
       hideClose
       open
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
-      <div className='mdl-head'>
+      <div className='md-head'>
+        <ModalTitle
+          className={isNew ? 'md-head__title' : 'md-head__title sp-mono'}
+        >
+          {isNew
+            ? t(`${ns}.action.addModel`, { defaultValue: '新增模型' })
+            : view.name}
+        </ModalTitle>
         {!isNew ? (
-          <span aria-hidden='true' className='mdl-head__mark'>
-            {initialLetter}
+          <span className='md-head__meta'>
+            {[
+              maker,
+              official
+                ? `${t(`${ns}.supply.official`, { defaultValue: '官价' })} $${Number((official.input ?? 0).toFixed(4))} / $${Number((official.output ?? 0).toFixed(4))}`
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
         ) : null}
-        <div className='mdl-head__title'>
-          <div className='mdl-head__line'>
-            <ModalTitle className='mdl-head__name'>
-              {isNew
-                ? t(`${ns}.action.addModel`, { defaultValue: '新增模型' })
-                : view.name}
-            </ModalTitle>
-            {!isNew ? (
-              <Badge variant={view.listed ? 'success' : 'neutral'}>
-                {view.listed
-                  ? t(`${ns}.models.onSale`, { defaultValue: '在售' })
-                  : t(`${ns}.models.unlisted`, { defaultValue: '未上架' })}
-              </Badge>
-            ) : null}
-          </div>
-          {!isNew && facts.length ? (
-            <p className='mdl-cap'>{facts.join(' · ')}</p>
-          ) : null}
-        </div>
-        <div className='mdl-head__tools'>
-          {!isNew ? (
-            <>
-              <IconButton
-                aria-label={t(`${ns}.inspector.prev`, {
-                  defaultValue: '上一个',
-                })}
-                className='mdl-head__step'
-                disabled={!hasPrev}
-                size='sm'
-                variant='ghost'
-                onClick={onPrev}
-              >
-                <ChevronLeft size={16} />
-              </IconButton>
-              <IconButton
-                aria-label={t(`${ns}.inspector.next`, {
-                  defaultValue: '下一个',
-                })}
-                className='mdl-head__step'
-                disabled={!hasNext}
-                size='sm'
-                variant='ghost'
-                onClick={onNext}
-              >
-                <ChevronRight size={16} />
-              </IconButton>
-              <IconButton
-                aria-label={t(`${ns}.inspector.copyName`, {
-                  defaultValue: '复制模型名',
-                })}
-                size='sm'
-                title={t(`${ns}.inspector.copyName`, {
-                  defaultValue: '复制模型名',
-                })}
-                variant='ghost'
-                onClick={() => void copyName()}
-              >
-                <Copy size={16} />
-              </IconButton>
-            </>
-          ) : null}
-          <IconButton
-            aria-label={t('common.close', { defaultValue: '关闭' })}
-            size='sm'
-            title={t('common.close', { defaultValue: '关闭' })}
-            variant='ghost'
-            onClick={onClose}
-          >
-            <X size={16} />
-          </IconButton>
-        </div>
+        <span className='sp-grow' />
+        <IconButton
+          aria-label={t('common.close', { defaultValue: '关闭' })}
+          className='md-head__close'
+          size='sm'
+          title={t('common.close', { defaultValue: '关闭' })}
+          variant='secondary'
+          onClick={onClose}
+        >
+          <X size={16} />
+        </IconButton>
       </div>
 
       {isNew ? (
@@ -467,42 +410,41 @@ export default function ModelInspector({
           }}
         />
       ) : (
-        <div className='mdl-body'>
-          <ModelOverview t={t} view={view} onEdit={() => onTabChange('info')} />
-
-          <div className='mdl-body__lanes'>
-            {view.blockReason ? (
-              <div
-                className={`mo-notice mo-notice--${view.neitherPriced ? 'bad' : 'warn'}`}
-              >
+        <>
+          <div className='md-scroll'>
+            {view.listed && view.blockReason ? (
+              <div className='mo-notice mo-notice--warn'>
                 <TriangleAlert aria-hidden='true' size={14} />
                 <span>{view.blockReason}</span>
               </div>
             ) : null}
             {pricesReady ? (
-              <LanePricing
+              <ModelPricingPanel
                 canEditPrice={canEditPrice}
                 currentRow={currentRow}
                 drafts={drafts}
-                laneName={laneShort}
+                laneLabel={laneLabel}
                 laneRatio={laneRatio}
                 lanes={laneSlugs}
-                modelName={view.name}
                 official={official}
-                pools={view.lanePools}
-                saving={isSavingTier}
+                spend={spend}
                 t={t}
-                windowHours={windowHours}
+                view={view}
+                onEditInfo={() => onTabChange('info')}
                 onGoLive={(lane, entry) => setGoLive({ entry, lane })}
+                onListedChange={(listed) =>
+                  ops.batchStatusMutation.mutate({
+                    ids: [view.id],
+                    status: listed ? 1 : 0,
+                  })
+                }
                 onPatch={patch}
                 onPromote={(lane, entry) => setPromote({ entry, lane })}
-                onReset={resetLane}
-                onSave={buildPreview}
               />
             ) : (
-              <div className='mdl-lanes-wait'>
-                <Skeleton height={300} />
-                <Skeleton height={300} />
+              <div className='md-prices md-prices--loading'>
+                <Skeleton height={132} />
+                <Skeleton height={132} />
               </div>
             )}
             {problem ? (
@@ -512,7 +454,21 @@ export default function ModelInspector({
               </div>
             ) : null}
           </div>
-        </div>
+          <div className='md-foot'>
+            <span className='sp-grow' />
+            <Button variant='secondary' onClick={onClose}>
+              {t('common.cancel', { defaultValue: '取消' })}
+            </Button>
+            <Button
+              disabled={!pricesReady}
+              loading={isSavingTier}
+              variant='primary'
+              onClick={buildPreview}
+            >
+              {t('common.save', { defaultValue: '保存' })}
+            </Button>
+          </div>
+        </>
       )}
 
       <Modal

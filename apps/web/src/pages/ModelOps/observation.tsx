@@ -6,7 +6,6 @@ import type {
   ModelOpsObservation,
   ModelOpsObservationCheck,
   ModelOpsObservationCheckKind,
-  ModelOpsObservationState,
 } from '../../hooks/models/useModelOpsQuery';
 import type { TFunction } from 'i18next';
 
@@ -125,9 +124,6 @@ const checkRuns = (
   return `${check.passed} / ${check.runs}`;
 };
 
-const toneOf = (state: ModelOpsObservationState | undefined) =>
-  state === 'pass' ? 'ok' : state === 'fail' ? 'bad' : 'wait';
-
 /** Why a watched source or route cannot go live yet, in one or two sentences. */
 export const observationBlockers = (
   observation: ModelOpsObservation,
@@ -237,95 +233,6 @@ export function GoLiveButton({
         {label}
       </Button>
     </Tooltip>
-  );
-}
-
-/** The tier card's strip for one watched source on this model and lane. */
-export function ObservationStrip({
-  disabledReason,
-  name,
-  observation,
-  onGoLive,
-  t,
-}: {
-  disabledReason?: string;
-  name: string;
-  observation: ModelOpsObservation;
-  onGoLive: () => void;
-  t: TFunction;
-}) {
-  const cells: Array<{
-    key: string;
-    label: string;
-    state: ModelOpsObservationState | undefined;
-    value: string;
-  }> = [
-    {
-      key: 'success',
-      label: t(`${ns}.observation.checkSuccess`, { defaultValue: '成功率' }),
-      state: observation.success_state,
-      value:
-        observation.success_rate == null
-          ? t(`${ns}.observation.pending`, { defaultValue: '待测' })
-          : formatRate(observation.success_rate),
-    },
-    ...(['billing', 'long_context', 'tools'] as const).map((kind) => {
-      const check = observationCheck(observation, kind);
-      return {
-        key: kind,
-        label:
-          kind === 'long_context'
-            ? longContextLabel(observation, t)
-            : checkName(kind, t),
-        state: check?.state,
-        value: checkRuns(check, t),
-      };
-    }),
-  ];
-  return (
-    <div className='model-ops__observe'>
-      <span className='model-ops__observe-title'>
-        {observation.complete
-          ? t(`${ns}.observation.stripDone`, {
-              defaultValue: '{{name}} · 观察',
-              name,
-            })
-          : t(`${ns}.observation.strip`, {
-              defaultValue: '{{name}} · 观察中',
-              name,
-            })}{' '}
-        <b>
-          {observation.complete
-            ? t(`${ns}.observation.doneDays`, {
-                defaultValue: '期满 {{total}} 天',
-                total: observation.days_required,
-              })
-            : observationProgress(observation, t)}
-        </b>
-      </span>
-      {cells.map((cell) => (
-        <span className='model-ops__observe-check' key={cell.key}>
-          <i
-            aria-hidden='true'
-            className={`model-ops__observe-dot model-ops__observe-dot--${toneOf(cell.state)}`}
-          />
-          {cell.label}{' '}
-          <span
-            className={`model-ops__observe-value model-ops__observe-value--${toneOf(cell.state)}`}
-          >
-            {cell.value}
-          </span>
-        </span>
-      ))}
-      <span className='model-ops__observe-action'>
-        <GoLiveButton
-          disabledReason={disabledReason}
-          observation={observation}
-          t={t}
-          onClick={onGoLive}
-        />
-      </span>
-    </div>
   );
 }
 

@@ -1,21 +1,29 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ListOrdered, Plus, Search } from 'lucide-react';
+import { Ellipsis, Plus, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { laneHasAnyPrice, laneNamesOf } from './formatters';
+import { laneNamesOf } from './formatters';
 import LanesDialog from './LanesDialog';
 import MakerOrderDialog from './MakerOrderDialog';
 import ModelInspector, {
   type InspectorTab,
   type SaveTierRequest,
 } from './ModelInspector';
-import ModelLedger from './ModelLedger';
+import ModelLedger, { modelNeedsWork } from './ModelLedger';
 import ModelOpsNav from './ModelOpsNav';
 import { buildModelViews, type ModelRecord, type ModelView } from './modelView';
 import { findSellPriceRow, normalizeLaneSlug } from './sellPrices';
+import SyncDialog, { timeOf } from './SyncDialog';
 import ModelUpdates from './UpdatesPage';
+import { pendingRows, useUpstreamCheck } from './upstreamCheck';
 import { Button } from '../../components/ui/button';
 import ConsolePage from '../../components/ui/console-page';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu';
 import { Input } from '../../components/ui/input';
 import { Pagination } from '../../components/ui/pagination';
 import { notify } from '../../components/ui/toast';
@@ -28,6 +36,8 @@ import {
   useModelOpsMutations,
   useModelOpsPoolsQuery,
   useModelOpsSellPricesQuery,
+  useModelOpsSourcesQuery,
+  useModelOpsSpendQuery,
   type ModelOpsLane,
 } from '../../hooks/models/useModelOpsQuery';
 import {
@@ -40,6 +50,7 @@ import type ModelMetaForm from './ModelMetaForm';
 import type { ComponentProps } from 'react';
 import './model-ops.css';
 import './ledger.css';
+import './source-pages.css';
 
 const ns = 'page.console.modelOps';
 const WINDOW_HOURS = 48;
@@ -63,23 +74,15 @@ export default function ModelOpsPage() {
 
   const [savingTier, setSavingTier] = useState(false);
   const [makersOpen, setMakersOpen] = useState(false);
+  const [lanesOpen, setLanesOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [needsWork, setNeedsWork] = useState(false);
+  const upstreamCheck = useUpstreamCheck();
+  const upstreamPending = pendingRows(upstreamCheck);
+  const sourcesQuery = useModelOpsSourcesQuery('', WINDOW_HOURS);
   const reviewsQuery = useModelInfoReviewsQuery();
   const pendingView = searchParams.get('view') === 'pending';
   const pendingCount = reviewsQuery.data?.pending_count;
-  const pendingRelease = useMemo(
-    () =>
-      new Set(
-        (reviewsQuery.data?.items || [])
-          .filter(
-            (row) =>
-              row.status === 'pending' &&
-              row.field === 'release_date' &&
-              (row.kind === 'diff' || row.kind === 'first_run'),
-          )
-          .map((row) => row.model_name),
-      ),
-    [reviewsQuery.data],
-  );
   const inspectorOpenedFromLedger = useRef(false);
 
   const canEditPrice = isRoot();
@@ -167,6 +170,7 @@ export default function ModelOpsPage() {
   }, [models.models, selectedDetailQuery.data]);
 
   const poolsQuery = useModelOpsPoolsQuery(modelNames);
+  const spendQuery = useModelOpsSpendQuery(modelNames, 7);
   const sellPricesQuery = useModelOpsSellPricesQuery(canEditPrice);
   const ops = useModelOpsMutations(t);
 
@@ -311,52 +315,6 @@ export default function ModelOpsPage() {
       current.filter((item) => String(item.id) !== String(view.id)),
     );
   };
-  const deleteSelected = () => {
-    const ids = ((models.selectedModels || []) as ModelRecord[]).map(
-      (record) => record.id,
-    );
-    if (!ids.length) return;
-    const count = ids.length;
-    /* Models have no batch endpoint, so the commit is one DELETE each and a
-       retry only sends the ones that have not gone through. With several
-       requests there is no single keepalive; leaving the page tries them. */
-    const remaining = new Set(ids);
-    deferUndoable({
-      keys: ids.map((id) => `model:${String(id)}`),
-      message: t('undo.model.deletedMany', {
-        count,
-        defaultValue: '已删除 {{count}} 个模型',
-      }),
-      restored: t('undo.model.restoredMany', {
-        count,
-        defaultValue: '已恢复 {{count}} 个模型',
-      }),
-      failed: t('undo.model.failedMany', {
-        count,
-        defaultValue: '没删成，{{count}} 个模型已放回',
-      }),
-      commit: async () => {
-        const results = await Promise.allSettled(
-          [...remaining].map(async (id) => {
-            unwrap(await API.delete(`/api/models/${id}`, quiet));
-            remaining.delete(id);
-          }),
-        );
-        const failure = results.find(
-          (result): result is PromiseRejectedResult =>
-            result.status === 'rejected',
-        );
-        if (failure) {
-          // Some may have gone through; show the list as it now is.
-          models.refresh();
-          throw failure.reason;
-        }
-      },
-      onCommitted: models.refresh,
-    });
-    models.setSelectedModels([]);
-  };
-
   const pricingOwners = useMemo(() => {
     const result = new Map<string, string>();
     const records = [...((models.models || []) as ModelRecord[])];
@@ -409,41 +367,6 @@ export default function ModelOpsPage() {
     }
   };
 
-  const selectedIds = useMemo(
-    () =>
-      new Set<number | string>(
-        ((models.selectedModels || []) as ModelRecord[]).map(
-          (record) => record.id,
-        ),
-      ),
-    [models.selectedModels],
-  );
-  const selectionContext = JSON.stringify([
-    models.page,
-    models.pageSize,
-    models.filters,
-  ]);
-  const selectedPageRef = useRef(selectionContext);
-  useEffect(() => {
-    if (selectedPageRef.current === selectionContext) return;
-    selectedPageRef.current = selectionContext;
-    models.setSelectedModels([]);
-  }, [selectionContext, models.setSelectedModels]);
-  const bulkListBlockReason = useMemo(
-    () =>
-      ((models.selectedModels || []) as ModelRecord[])
-        .map((record) =>
-          views.find((view) => String(view.id) === String(record.id)),
-        )
-        .find((view) => view?.blockReason)?.blockReason || null,
-    [models.selectedModels, views],
-  );
-
-  const setFilter = (patch: Record<string, string>) => {
-    const next = { ...models.draftFilters, ...patch };
-    models.setDraftFilters(next);
-    models.submitFilters(next);
-  };
   const setPendingView = (on: boolean) => {
     const params = new URLSearchParams(searchParams);
     if (on) params.set('view', 'pending');
@@ -451,52 +374,184 @@ export default function ModelOpsPage() {
     setSearchParams(params);
   };
 
-  /* Page-scoped, like the list it counts. */
-  const riskCount = useMemo(
-    () => views.filter((view) => !laneHasAnyPrice(view.direct)).length,
-    [views],
+  const issueViews = useMemo(
+    () =>
+      views.filter((view) =>
+        modelNeedsWork(view, spendQuery.data?.[view.name], t),
+      ),
+    [spendQuery.data, t, views],
   );
-  const status = models.draftFilters.status || 'offered';
-  const tier = models.draftFilters.tier || 'all';
+  const searching = Boolean(String(models.draftFilters.keyword || '').trim());
+  const catalogNames = useMemo(
+    () => new Set(modelNames.filter(Boolean)),
+    [modelNames],
+  );
+  const lastCheck = upstreamCheck ? timeOf(upstreamCheck.at) : '';
 
   return (
     <ConsolePage
       appearance='review'
-      className='model-ops-page--compact'
-      title={t(`${ns}.title`, { defaultValue: '模型运营' })}
+      className='model-ops-page--compact sp-page'
+      title={t(`${ns}.title`, { defaultValue: '模型与供应' })}
       tabs={<ModelOpsNav t={t} />}
       actions={
         <>
-          <LanesDialog t={t} />
-          <Button
-            size='sm'
-            variant='secondary'
-            onClick={() => setMakersOpen(true)}
-          >
-            <ListOrdered size={14} />
-            {t(`${ns}.makers.open`, { defaultValue: '厂商顺序' })}
-          </Button>
-          <Button
-            size='sm'
-            variant='secondary'
-            onClick={() => setSelectedId('new', false, 'info')}
-          >
-            <Plus size={14} />
-            {t(`${ns}.action.addModel`, { defaultValue: '新增模型' })}
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger>
+              <Button
+                aria-label={t(`${ns}.supply.more`, { defaultValue: '更多' })}
+                size='sm'
+                variant='secondary'
+              >
+                <Ellipsis aria-hidden='true' size={14} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align='end'>
+              <DropdownMenuItem onSelect={() => setLanesOpen(true)}>
+                {t(`${ns}.lanes.title`, { defaultValue: '线路' })}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setMakersOpen(true)}>
+                {t(`${ns}.makers.open`, { defaultValue: '厂商顺序' })}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => setSelectedId('new', false, 'info')}
+              >
+                {t(`${ns}.action.addModel`, { defaultValue: '新增模型' })}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             size='sm'
             variant='primary'
             onClick={() => navigate('/console/model-ops/sources/new')}
           >
             <Plus size={14} />
-            {t(`${ns}.action.connectSource`, { defaultValue: '新增来源' })}
+            {t(`${ns}.supply.create`, { defaultValue: '新建渠道' })}
           </Button>
         </>
       }
     >
-      <div className='mo-toolbar'>
-        <span className='lazu-input-affix mo-toolbar__search'>
+      <div className='mo-sync'>
+        {upstreamCheck && upstreamPending.total ? (
+          <>
+            <span className='sp-ink sp-strong'>
+              {t(`${ns}.supply.sync.changed`, {
+                defaultValue: '上游模型有变化',
+              })}
+            </span>
+            <span>
+              {t(`${ns}.supply.sync.added`, { defaultValue: '新出现' })}{' '}
+              <b className='sp-mono'>{upstreamPending.added.length}</b>
+            </span>
+            <span>
+              {t(`${ns}.supply.sync.gone`, { defaultValue: '不再提供' })}{' '}
+              <b className='sp-mono is-bad'>{upstreamPending.gone.length}</b>
+            </span>
+            {upstreamCheck.failed.length ? (
+              <span>
+                {t(`${ns}.supply.sync.failedCount`, {
+                  count: upstreamCheck.failed.length,
+                  defaultValue: '{{count}} 个渠道检查失败',
+                })}
+              </span>
+            ) : null}
+          </>
+        ) : upstreamCheck?.failed.length ? (
+          <>
+            <span className='sp-ink sp-strong'>
+              {t(`${ns}.supply.sync.checkFailed`, {
+                defaultValue: '上游检查未完成',
+              })}
+            </span>
+            <span className='mo-sync__bad'>
+              {t(`${ns}.supply.sync.failedCount`, {
+                count: upstreamCheck.failed.length,
+                defaultValue: '{{count}} 个渠道检查失败',
+              })}
+            </span>
+          </>
+        ) : (
+          <span className='sp-ink sp-strong'>
+            {upstreamCheck
+              ? t(`${ns}.supply.sync.unchanged`, {
+                  defaultValue: '上游模型没有变化',
+                })
+              : t(`${ns}.supply.sync.upstreamModels`, {
+                  defaultValue: '上游模型',
+                })}
+          </span>
+        )}
+        <span className='mo-sync__when'>
+          {upstreamCheck
+            ? t(`${ns}.supply.sync.lastAt`, {
+                defaultValue: '上次检查 {{time}}',
+                time: lastCheck,
+              })
+            : t(`${ns}.supply.sync.never`, { defaultValue: '还没检查过' })}
+        </span>
+        <span className='sp-grow' />
+        <Button size='sm' variant='secondary' onClick={() => setSyncOpen(true)}>
+          {upstreamCheck && upstreamPending.total
+            ? t(`${ns}.supply.sync.view`, {
+                count: upstreamPending.total,
+                defaultValue: '查看 {{count}} 项',
+              })
+            : upstreamCheck?.failed.length
+              ? t(`${ns}.supply.sync.viewFailed`, { defaultValue: '查看失败' })
+              : t(`${ns}.supply.sync.check`, { defaultValue: '检查' })}
+        </Button>
+      </div>
+
+      <div className='mo-filterbar'>
+        <div
+          aria-label={t(`${ns}.models.view`, { defaultValue: '视图' })}
+          className='mo-seg'
+          role='group'
+        >
+          {(
+            [
+              [
+                'all',
+                `${t(`${ns}.models.chipAll`, { defaultValue: '全部' })} ${models.total ?? ''}`,
+                !pendingView && !needsWork,
+                () => {
+                  setPendingView(false);
+                  setNeedsWork(false);
+                },
+              ],
+              [
+                'issue',
+                `${t(`${ns}.supply.needsWork`, { defaultValue: '需要处理' })} ${issueViews.length}`,
+                !pendingView && needsWork,
+                () => {
+                  setPendingView(false);
+                  setNeedsWork(true);
+                },
+              ],
+              ...(pendingCount || pendingView
+                ? [
+                    [
+                      'pending',
+                      `${t(`${ns}.supply.infoPending`, { defaultValue: '资料待处理' })} ${pendingCount || ''}`,
+                      pendingView,
+                      () => setPendingView(true),
+                    ] as const,
+                  ]
+                : []),
+            ] as Array<readonly [string, string, boolean, () => void]>
+          ).map(([key, label, active, onClick]) => (
+            <button
+              aria-pressed={active}
+              className={`mo-seg__item${active ? ' is-on' : ''}`}
+              key={key}
+              type='button'
+              onClick={onClick}
+            >
+              {label.trim()}
+            </button>
+          ))}
+        </div>
+        <span className='lazu-input-affix mo-filterbar__search'>
           <span className='lazu-input-affix__prefix'>
             <Search aria-hidden='true' size={14} />
           </span>
@@ -505,9 +560,10 @@ export default function ModelOpsPage() {
               defaultValue: '搜索模型',
             })}
             disabled={pendingView}
-            placeholder={t(`${ns}.models.searchPlaceholder`, {
-              defaultValue: '搜索模型 / 厂商…',
+            placeholder={t(`${ns}.models.searchLabel`, {
+              defaultValue: '搜索模型',
             })}
+            type='search'
             value={models.draftFilters.keyword}
             onChange={(event) =>
               models.setDraftFilters((current: Record<string, string>) => ({
@@ -521,127 +577,22 @@ export default function ModelOpsPage() {
             }}
           />
         </span>
-        <div
-          aria-label={t(`${ns}.models.view`, { defaultValue: '视图' })}
-          className='mo-chips'
-          role='group'
-        >
-          {(
-            [
-              [
-                'offered',
-                t(`${ns}.models.chipOffered`, { defaultValue: '在售' }),
-                !pendingView && status === 'offered' && tier === 'all',
-                () => {
-                  setPendingView(false);
-                  setFilter({ status: 'offered', tier: 'all' });
-                },
-                null,
-              ],
-              [
-                'all',
-                t(`${ns}.models.chipAll`, { defaultValue: '全部' }),
-                !pendingView && status === 'all' && tier === 'all',
-                () => {
-                  setPendingView(false);
-                  setFilter({ status: 'all', tier: 'all' });
-                },
-                null,
-              ],
-              ...(riskCount > 0 || tier === 'atRisk'
-                ? [
-                    [
-                      'risk',
-                      t(`${ns}.models.chipRisk`, { defaultValue: '未定价' }),
-                      !pendingView && tier === 'atRisk',
-                      () => {
-                        setPendingView(false);
-                        setFilter({ status: 'all', tier: 'atRisk' });
-                      },
-                      tier === 'atRisk' ? null : riskCount,
-                    ] as const,
-                  ]
-                : []),
-              [
-                'pending',
-                t(`${ns}.models.chipPending`, { defaultValue: '待处理' }),
-                pendingView,
-                () => setPendingView(true),
-                pendingCount ? pendingCount : null,
-              ],
-            ] as Array<
-              readonly [string, string, boolean, () => void, number | null]
-            >
-          ).map(([key, label, active, onClick, count]) => (
-            <Button
-              aria-pressed={active}
-              className={`mo-chip${active ? ' is-on' : ''}`}
-              key={key}
-              size='sm'
-              variant='secondary'
-              onClick={onClick}
-            >
-              {label}
-              {count ? <span className='mo-chip__n'>{count}</span> : null}
-            </Button>
-          ))}
-        </div>
+        <span className='sp-grow' />
+        <span className='mo-filterbar__hint'>
+          {t(`${ns}.supply.legend`, {
+            defaultValue:
+              '售价 = 官价的百分比 · 路由 = 主用 / 备用 / 观察中 数量',
+          })}
+        </span>
       </div>
 
       {pendingView ? (
         <ModelUpdates />
       ) : (
         <>
-          {models.selectedModels?.length ? (
-            <div className='model-ops__selection-actions'>
-              <span className='mo-sub'>
-                {t(`${ns}.models.selected`, {
-                  count: models.selectedModels.length,
-                  defaultValue: '已选 {{count}} 个模型',
-                })}
-              </span>
-              <Button
-                disabled={Boolean(bulkListBlockReason)}
-                size='sm'
-                title={bulkListBlockReason || undefined}
-                variant='secondary'
-                onClick={() =>
-                  ops.batchStatusMutation.mutate({
-                    ids: models.selectedModels.map((m: ModelRecord) => m.id),
-                    status: 1,
-                  })
-                }
-              >
-                {t(`${ns}.models.bulkList`, { defaultValue: '批量上架' })}
-              </Button>
-              <Button
-                size='sm'
-                variant='secondary'
-                onClick={() =>
-                  ops.batchStatusMutation.mutate({
-                    ids: models.selectedModels.map((m: ModelRecord) => m.id),
-                    status: 0,
-                  })
-                }
-              >
-                {t(`${ns}.models.bulkUnlist`, { defaultValue: '批量下架' })}
-              </Button>
-              <Button size='sm' variant='soft-danger' onClick={deleteSelected}>
-                {t('page.console.tables.delete')}
-              </Button>
-              <Button
-                size='sm'
-                variant='ghost'
-                onClick={() => models.setSelectedModels([])}
-              >
-                {t('common.cancel', { defaultValue: '取消' })}
-              </Button>
-            </div>
-          ) : null}
-
           {models.isLoading ? (
-            <div className='mo-ledger'>
-              <div className='mo-ledger__empty'>
+            <div className='sp-card'>
+              <div className='sp-empty'>
                 <span className='mo-state'>
                   <span aria-hidden='true' className='mo-state__spinner' />
                   {t(`${ns}.models.loading`, {
@@ -650,46 +601,32 @@ export default function ModelOpsPage() {
                 </span>
               </div>
             </div>
-          ) : views.length === 0 ? (
-            <div className='mo-ledger'>
-              <div className='mo-ledger__empty'>
-                <div className='lazu-state-title'>
-                  {t(`${ns}.models.emptyTitle`, {
-                    defaultValue: '没有符合条件的模型',
-                  })}
-                </div>
+          ) : (needsWork ? issueViews : views).length === 0 ? (
+            <div className='sp-card'>
+              <div className='sp-empty'>
+                {needsWork
+                  ? t(`${ns}.supply.nothingToDo`, {
+                      defaultValue: '没有需要处理的模型',
+                    })
+                  : t(`${ns}.models.emptyTitle`, {
+                      defaultValue: '没有符合条件的模型',
+                    })}
               </div>
             </div>
           ) : (
             <ModelLedger
+              expandAll={needsWork || searching}
               isUndoPending={isUndoPending}
-              laneNames={laneNames}
               laneRatios={laneRatios}
-              pendingRelease={pendingRelease}
               poolsLoading={poolsQuery.isLoading}
-              selectedId={selectedId}
-              selectedIds={selectedIds}
+              spend={spendQuery.data || {}}
+              spendUnavailable={spendQuery.isError}
               t={t}
-              views={views}
+              views={needsWork ? issueViews : views}
               onSelect={(id) => {
                 inspectorOpenedFromLedger.current = true;
                 setSelectedId(id);
               }}
-              onToggleListed={(view, listed) =>
-                ops.batchStatusMutation.mutate({
-                  ids: [view.id],
-                  status: listed ? 1 : 0,
-                })
-              }
-              onToggleSelection={(view, checked) =>
-                models.setSelectedModels((current: ModelRecord[]) =>
-                  checked
-                    ? current.some((item) => item.id === view.id)
-                      ? current
-                      : [...current, view.record]
-                    : current.filter((item) => item.id !== view.id),
-                )
-              }
             />
           )}
 
@@ -714,10 +651,6 @@ export default function ModelOpsPage() {
           canEditPrice={canEditPrice}
           pricesReady={!canEditPrice || sellPricesQuery.isSuccess}
           currentRow={currentRow(selected.name)}
-          hasNext={
-            !isNew && selectedIndex >= 0 && selectedIndex < views.length - 1
-          }
-          hasPrev={!isNew && selectedIndex > 0}
           isNew={isNew}
           isSavingTier={savingTier}
           metaForm={{
@@ -731,29 +664,13 @@ export default function ModelOpsPage() {
           prefillModel={searchParams.get('prefill') || undefined}
           t={t}
           tab={panelTab}
+          spend={spendQuery.data?.[selected.name]}
           view={selected}
-          windowHours={WINDOW_HOURS}
           onClose={closeInspector}
           onDelete={deleteNow}
           onMetaSaved={() => {
             queryClient.invalidateQueries({ queryKey: ['console'] });
             if (isNew) closeInspector();
-          }}
-          onNext={() => {
-            if (selectedIndex >= 0)
-              setSelectedId(
-                String(views[selectedIndex + 1].id),
-                true,
-                panelTab,
-              );
-          }}
-          onPrev={() => {
-            if (selectedIndex > 0)
-              setSelectedId(
-                String(views[selectedIndex - 1].id),
-                true,
-                panelTab,
-              );
           }}
           onSaveTiers={handleSaveTiers}
           onTabChange={setPanelTab}
@@ -761,6 +678,16 @@ export default function ModelOpsPage() {
       ) : null}
 
       <MakerOrderDialog open={makersOpen} t={t} onOpenChange={setMakersOpen} />
+      <LanesDialog open={lanesOpen} t={t} onOpenChange={setLanesOpen} />
+      {syncOpen ? (
+        <SyncDialog
+          catalog={catalogNames}
+          check={upstreamCheck}
+          sources={sourcesQuery.data?.items || []}
+          t={t}
+          onClose={() => setSyncOpen(false)}
+        />
+      ) : null}
     </ConsolePage>
   );
 }

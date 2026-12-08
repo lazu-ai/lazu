@@ -583,6 +583,23 @@ func BuildAdminDashboardModelRowsContext(ctx context.Context, modelNames []strin
 	)
 }
 
+// BuildAdminDashboardChannelRowsContext is BuildAdminDashboardModelRowsContext
+// keyed by the channel that served each request instead of the model: one row
+// per channel id that carried traffic in the window.
+func BuildAdminDashboardChannelRowsContext(ctx context.Context, channelIDs []int, startTimestamp int64, endTimestamp int64) ([]DashboardUsageDimensionRow, error) {
+	if len(channelIDs) == 0 {
+		return []DashboardUsageDimensionRow{}, nil
+	}
+	window := normalizeDashboardUsageWindow(startTimestamp, endTimestamp)
+	return scanDashboardUsageRows(
+		dashboardUsageBaseQuery(window).WithContext(ctx).Where("logs.channel_id IN ?", channelIDs),
+		"logs.channel_id",
+		"''",
+		"logs.channel_id",
+		len(channelIDs),
+	)
+}
+
 func scanDashboardTTFTStatsContext(ctx context.Context, userID int, role int, window DashboardUsageWindow, totals *DashboardUsageTotals) error {
 	if TelemetryDB() == nil || totals == nil || (!routingFactsAreViews(TelemetryDB()) && !TelemetryDB().WithContext(ctx).Migrator().HasColumn(&RoutingOutcome{}, "ttft_ms")) {
 		return nil

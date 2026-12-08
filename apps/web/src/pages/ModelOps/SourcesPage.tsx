@@ -1,52 +1,39 @@
-import {
-  AlertTriangle,
-  Columns3,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Power,
-  Search,
-  ShieldCheck,
-  Trash2,
-  Zap,
-} from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { Fragment, useMemo, useState } from 'react';
 import {
   Navigate,
   useNavigate,
   useParams,
   useSearchParams,
 } from 'react-router-dom';
-import { formatLatency, formatRate, healthTone } from './formatters';
-import { ModelOpsBars } from './healthBars';
+import ChannelDialog from './ChannelDialog';
+import {
+  formatLatency,
+  formatRate,
+  formatSpend,
+  healthTone,
+} from './formatters';
+import { ModelOpsBars, emptyBuckets } from './healthBars';
 import ModelOpsNav from './ModelOpsNav';
-import { ObservationDialog, observationSummaryLine } from './ObservationDialog';
+import { ObservationDialog } from './ObservationDialog';
 import SourceDialog, {
   SOURCE_DIALOG_TABS,
   type SourceDialogTab,
 } from './SourceDialog';
-import { isObservingSource, sourceAdapterLabel } from './sourceStatus';
+import { routeRoleLabel, sourceAdapterLabel } from './sourceStatus';
 import { sourceTypeLabel } from './SourceTypeBadge';
 import { Button } from '../../components/ui/button';
-import { Checkbox } from '../../components/ui/checkbox';
 import ConsolePage from '../../components/ui/console-page';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../../components/ui/dropdown-menu';
-import { IconButton } from '../../components/ui/icon-button';
-import { Input } from '../../components/ui/input';
-import { resolveProviderBrand } from '../../components/ui/provider-brands';
-import { ProviderLogo } from '../../components/ui/provider-icons';
-import { StatusBarsLegend } from '../../components/ui/status-bars';
 import { deferUndoable, useUndoPending } from '../../components/ui/undo-toast';
 import { API } from '../../helpers/api';
-import { useChannelsQuery } from '../../hooks/channels/useChannelsQuery';
+import {
+  useChannelDetailQuery,
+  useChannelsQuery,
+} from '../../hooks/channels/useChannelsQuery';
 import { useChannelLanesQuery } from '../../hooks/models/useModelOpsDimensions';
 import {
   useModelOpsMutations,
+  useModelOpsPoolsQuery,
   useModelOpsSourcesQuery,
   type ModelOpsSource,
 } from '../../hooks/models/useModelOpsQuery';
@@ -55,142 +42,231 @@ import type { TFunction } from 'i18next';
 import './model-ops.css';
 import './ledger.css';
 import './source-pages.css';
-import '../../components/ui/row-actions.css';
 
 const ns = 'page.console.modelOps';
 const WINDOW_HOURS = 48;
 const LIST = '/console/model-ops/sources';
+const MODEL_ROWS = 4;
 
-type View = 'all' | 'live' | 'observing' | 'off';
-type OptionalColumn = 'health' | 'models';
+/** "$4,218" — whole dollars past a hundred, cents below. */
 
-const viewOf = (source: ModelOpsSource): Exclude<View, 'all'> =>
-  source.status !== 1
-    ? 'off'
-    : isObservingSource(source)
-      ? 'observing'
-      : 'live';
+/** What the channel costs: its default percent of the official price, else
+ *  the fixed price its own cost rows hold. */
+export const channelCostLabel = (source: ModelOpsSource) => {
+  if (source.cost_multiplier && source.cost_multiplier > 0) {
+    return `${Math.round(source.cost_multiplier * 1000) / 10}%`;
+  }
+  if (source.cost_request_usd != null) return `$${source.cost_request_usd}`;
+  if (source.cost_second_usd != null) return `$${source.cost_second_usd}/s`;
+  if (source.cost_input_per_mtok != null) {
+    return `$${source.cost_input_per_mtok} / $${source.cost_output_per_mtok ?? 0}`;
+  }
+  return '—';
+};
 
-/* A click that landed on a control inside the row belongs to that control. */
-const fromControl = (event: React.MouseEvent | React.KeyboardEvent) =>
-  Boolean(
-    (event.target as HTMLElement | null)?.closest(
-      'a, button, input, label, [role="menu"], [role="menuitem"]',
-    ),
-  );
+const upstreamOf = (source: ModelOpsSource, t: TFunction) =>
+  source.tag?.trim() ||
+  t(`${ns}.supply.noUpstream`, { defaultValue: '未分组' });
 
-function StatusCell({
-  onOpenObservation,
+type Issue = { text: string; tone: 'bad' | 'muted' | 'warn' };
+
+/** The one thing a channel row asks the operator to look at, if any. */
+const issueOf = (source: ModelOpsSource, t: TFunction): Issue | null => {
+  if (source.status !== 1) {
+    return {
+      text: t(`${ns}.supply.issue.off`, { defaultValue: '已停用' }),
+      tone: 'muted',
+    };
+  }
+  if (source.needs_classification) {
+    return {
+      text: t(`${ns}.supply.issue.unclassified`, {
+        defaultValue: '货源未填',
+      }),
+      tone: 'warn',
+    };
+  }
+  const tone = healthTone(source.health, source.status);
+  if (tone === 'bad' || tone === 'warn') {
+    return {
+      text: t(
+        tone === 'bad' ? `${ns}.supply.issue.bad` : `${ns}.supply.issue.warn`,
+        {
+          defaultValue: tone === 'bad' ? '故障 · {{rate}}' : '波动 · {{rate}}',
+          rate: formatRate(source.health.success_rate),
+        },
+      ),
+      tone,
+    };
+  }
+  if (source.observation?.models) {
+    return {
+      text: t(`${ns}.supply.issue.observing`, {
+        count: source.observation.models,
+        defaultValue: '{{count}} 个观察中',
+      }),
+      tone: 'muted',
+    };
+  }
+  return null;
+};
+
+/** The expanded row: connection facts, then every model the channel serves
+ *  with its role, 48 hours and latest rate. */
+function ChannelDetailRow({
+  onTest,
+  onTestAll,
   source,
   t,
+  testing,
 }: {
-  onOpenObservation: (source: ModelOpsSource) => void;
+  onTest: (model: string) => void;
+  onTestAll: () => void;
   source: ModelOpsSource;
   t: TFunction;
+  testing: boolean;
 }) {
-  const view = viewOf(source);
-  const observation = source.observation;
-  if (view === 'off') {
-    return (
-      <span className='src-state'>
-        <span className='src-state__line'>
-          <span className='src-badge is-off'>
-            {t(`${ns}.sources.stateOff`, { defaultValue: '停用' })}
-          </span>
-        </span>
-      </span>
-    );
-  }
-  if (view === 'observing' && observation) {
-    const day = observation.complete
-      ? observation.days_required
-      : observation.day;
-    const progress = observation.complete
-      ? 1
-      : Math.min(1, observation.day / (observation.days_required || 1));
-    const summary = observation.summary;
-    const parts = summary ? (observationSummaryLine(summary, t) ?? []) : [];
-    const problems = summary?.problem_count ?? 0;
-    return (
-      <span className='src-state'>
-        <span className='src-state__line'>
-          <span className='src-badge is-watch'>
-            {t(`${ns}.sources.observing`, { defaultValue: '观察中' })}
-          </span>
-          <span className='src-hint src-mono'>
-            {t(`${ns}.sources.observeDays`, {
-              day,
-              defaultValue: '{{day}}/{{total}} 天',
-              total: observation.days_required,
-            })}
-          </span>
-        </span>
-        <button
-          data-owns-chrome=''
-          className='src-state__line src-state__watch'
-          type='button'
-          onClick={() => onOpenObservation(source)}
-        >
-          <span
-            aria-label={t(`${ns}.sources.observeProgress`, {
-              day,
-              defaultValue: '观察进度 {{day}}/{{total}} 天',
-              total: observation.days_required,
-            })}
-            className='src-track'
-            role='img'
-          >
-            <b style={{ width: `${Math.round(progress * 100)}%` }} />
-          </span>
-          {problems > 0 ? (
-            <span className='src-state__problems'>
-              <AlertTriangle aria-hidden='true' size={12} />
-              {t(`${ns}.sources.problems`, {
-                count: problems,
-                defaultValue: '{{count}} 个有问题',
-              })}
-            </span>
-          ) : (
-            <span className='src-hint'>
-              {parts.map((part) => part.text).join(' · ') ||
-                t(`${ns}.sources.goLiveCheck`, {
-                  count: observation.models ?? 0,
-                  defaultValue: '上线检查 · {{count}}',
-                })}
-            </span>
-          )}
-        </button>
-      </span>
-    );
-  }
+  const [showAll, setShowAll] = useState(false);
+  const names = useMemo(() => source.model_names || [], [source.model_names]);
+  const pools = useModelOpsPoolsQuery(names).data;
+  const detail = useChannelDetailQuery(source.id, true).data;
+  const mapping = useMemo(() => {
+    try {
+      return detail?.model_mapping
+        ? (JSON.parse(detail.model_mapping) as Record<string, string>)
+        : {};
+    } catch {
+      return {};
+    }
+  }, [detail?.model_mapping]);
+  const shown = showAll ? names : names.slice(0, MODEL_ROWS);
+  const keyLabel = source.key_fingerprint
+    ? `sk-••••${source.key_fingerprint}`
+    : '—';
+
   return (
-    <span className='src-state'>
-      <span className='src-state__line'>
-        <span className='src-badge is-live'>
-          {t(`${ns}.sources.stateLive`, { defaultValue: '正式' })}
-        </span>
-        {observation ? (
-          <button
-            data-owns-chrome=''
-            className='src-hint src-state__some'
-            type='button'
-            onClick={() => onOpenObservation(source)}
+    <tr className='sp-detail'>
+      <td colSpan={7}>
+        <div className='sp-facts'>
+          <span>
+            {t(`${ns}.supply.protocol`, { defaultValue: '协议' })}{' '}
+            <b>{sourceAdapterLabel(source, t)}</b>
+          </span>
+          <span>
+            {t(`${ns}.supply.address`, { defaultValue: '地址' })}{' '}
+            <b className='sp-mono'>{source.endpoint || '—'}</b>
+          </span>
+          <span>
+            Key <b className='sp-mono'>{keyLabel}</b>
+          </span>
+          <span className='sp-grow' />
+          <Button
+            loading={testing}
+            size='sm'
+            variant='secondary'
+            onClick={onTestAll}
           >
-            {t(`${ns}.sources.someObserving`, {
-              count: observation.models ?? 0,
-              defaultValue: '{{count}} 个观察中',
+            {t(`${ns}.supply.testAll`, { defaultValue: '全部测试' })}
+          </Button>
+        </div>
+        <table className='sp-models'>
+          <thead>
+            <tr>
+              <th>{t(`${ns}.supply.colModel`, { defaultValue: '模型' })}</th>
+              <th>{t(`${ns}.supply.colRole`, { defaultValue: '角色' })}</th>
+              <th>
+                {t(`${ns}.supply.col48h`, { defaultValue: '近 48 小时' })}
+              </th>
+              <th>
+                {t(`${ns}.supply.colRate`, {
+                  defaultValue: '成功率 · 延迟',
+                })}
+              </th>
+              <th aria-label={t('common.actions', { defaultValue: '操作' })} />
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((name) => {
+              const entries = pools?.[name]?.[source.lane] || [];
+              const entry = entries.find(
+                (item) => String(item.channel_id) === String(source.id),
+              );
+              const tone = entry ? healthTone(entry.health) : 'idle';
+              const upstream = mapping[name];
+              return (
+                <tr key={name}>
+                  <td>
+                    <div className='sp-mono sp-ink'>{name}</div>
+                    {upstream && upstream !== name ? (
+                      <div className='sp-mono sp-sub'>
+                        {t(`${ns}.supply.upstreamName`, {
+                          defaultValue: '上游叫 {{name}}',
+                          name: upstream,
+                        })}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td>{entry ? routeRoleLabel(entries, entry, t) : '—'}</td>
+                  <td>
+                    <ModelOpsBars
+                      buckets={
+                        entry?.health.buckets?.length
+                          ? entry.health.buckets
+                          : emptyBuckets(WINDOW_HOURS)
+                      }
+                      height={16}
+                      label={name}
+                      probed={
+                        entry?.health.source === 'probe'
+                          ? entry.observation
+                            ? 'observing'
+                            : 'idle'
+                          : undefined
+                      }
+                    />
+                  </td>
+                  <td className={`sp-mono${tone === 'bad' ? ' is-bad' : ''}`}>
+                    {entry
+                      ? `${formatRate(entry.health.success_rate)} · ${formatLatency(entry.health.avg_latency_ms)}`
+                      : '—'}
+                  </td>
+                  <td className='sp-end'>
+                    <Button
+                      size='sm'
+                      variant='soft'
+                      onClick={() => onTest(name)}
+                    >
+                      {t(`${ns}.supply.test`, { defaultValue: '测试' })}
+                    </Button>
+                  </td>
+                </tr>
+              );
             })}
+          </tbody>
+        </table>
+        {names.length > MODEL_ROWS ? (
+          <button
+            className='sp-more'
+            type='button'
+            onClick={() => setShowAll((value) => !value)}
+          >
+            {showAll
+              ? t(`${ns}.supply.collapse`, { defaultValue: '收起' })
+              : t(`${ns}.supply.expandModels`, {
+                  count: names.length - MODEL_ROWS,
+                  defaultValue: '··· 展开其余 {{count}} 个模型',
+                })}
           </button>
         ) : null}
-      </span>
-    </span>
+      </td>
+    </tr>
   );
 }
 
 /**
- * 模型运营 · 来源 — the supply side, one row per upstream account. Clicking a
- * row or 新建来源 opens a centered dialog over the ledger, keeping filters,
- * search and scroll intact.
+ * 模型与供应 · 渠道 — every channel, grouped under its upstream. A row opens
+ * in place to show its models; 编辑 and 复制 open the channel dialog over
+ * the list.
  */
 export default function SourcesPage() {
   const { id: activeId = '' } = useParams();
@@ -198,81 +274,94 @@ export default function SourcesPage() {
   const navigate = useNavigate();
   const channels = useChannelsQuery();
   const { t } = channels;
-  const modelFilter = searchParams.get('model')?.trim() || '';
-  const sourcesQuery = useModelOpsSourcesQuery(modelFilter, WINDOW_HOURS);
+  const sourcesQuery = useModelOpsSourcesQuery('', WINDOW_HOURS);
   const ops = useModelOpsMutations(t);
   const lanes = useChannelLanesQuery().data ?? [];
-  const defaultLane = lanes[0]?.slug;
-
-  const [keyword, setKeyword] = useState('');
-  const [view, setView] = useState<View>('all');
-  const [hidden, setHidden] = useState<Set<OptionalColumn>>(new Set());
+  const [openId, setOpenId] = useState<string | null>(null);
   const [observed, setObserved] = useState<ModelOpsSource | null>(null);
-
-  const sources = useMemo(
-    () => sourcesQuery.data?.items || [],
-    [sourcesQuery.data?.items],
-  );
-  const windowHours = sourcesQuery.data?.rules?.window_hours ?? WINDOW_HOURS;
-
-  const base = useMemo(() => {
-    const needle = keyword.trim().toLowerCase();
-    if (!needle) return sources;
-    return sources.filter((source) => {
-      const lane = lanes.find((item) => item.slug === source.lane)?.name;
-      const haystack =
-        `${source.name} ${source.endpoint} ${source.type_name} ${lane || ''} ${(source.model_names || []).join(' ')}`.toLowerCase();
-      return haystack.includes(needle);
-    });
-  }, [keyword, lanes, sources]);
-  const inView: Record<View, (source: ModelOpsSource) => boolean> = {
-    all: () => true,
-    live: (source) => viewOf(source) === 'live',
-    observing: (source) => viewOf(source) === 'observing',
-    off: (source) => viewOf(source) === 'off',
-  };
-  const rows = base.filter(inView[view]);
+  const [testingId, setTestingId] = useState<string | null>(null);
 
   const undoPending = useUndoPending();
-  const isUndoPending = (source: ModelOpsSource) =>
-    undoPending.has(`channel:${String(source.id)}`);
-  const deleteNow = (source: ModelOpsSource) => {
-    const name = source.name;
-    const path = `/api/channel/${source.id}/`;
-    deferUndoable({
-      keys: [`channel:${String(source.id)}`],
-      message: t('undo.channel.deleted', {
-        defaultValue: '已删除 {{name}}',
+  const sources = useMemo(
+    () =>
+      (sourcesQuery.data?.items || []).filter(
+        (source) => !undoPending.has(`channel:${String(source.id)}`),
+      ),
+    [sourcesQuery.data?.items, undoPending],
+  );
+
+  const groups = useMemo(() => {
+    const map = new Map<string, ModelOpsSource[]>();
+    for (const source of sources) {
+      const key = upstreamOf(source, t);
+      map.set(key, [...(map.get(key) || []), source]);
+    }
+    return [...map.entries()]
+      .map(([name, items]) => ({
+        hasSpend: items.some((item) => Boolean(item.spend?.cost_sample_count)),
+        items,
         name,
-      }),
-      restored: t('undo.channel.restored', {
-        defaultValue: '已恢复 {{name}}',
-        name,
-      }),
-      failed: t('undo.channel.failed', {
-        defaultValue: '没删成，{{name}} 已放回',
-        name,
-      }),
-      commit: async () =>
-        unwrap(await API.delete(path, { skipErrorHandler: true })),
-      keepalive: { method: 'DELETE', path },
-      onCommitted: channels.refresh,
-    });
+        spend: items.reduce(
+          (sum, item) => sum + (item.spend?.upstream_cost_usd || 0),
+          0,
+        ),
+      }))
+      .sort((a, b) => b.spend - a.spend || a.name.localeCompare(b.name));
+  }, [sources, t]);
+
+  const totals = useMemo(() => {
+    let spend = 0;
+    let amount = 0;
+    let gross = 0;
+    for (const source of sources) {
+      spend += source.spend?.upstream_cost_usd || 0;
+      amount += source.spend?.amount_usd || 0;
+      gross += source.spend?.gross_margin_usd || 0;
+    }
+    return {
+      bad: sources.filter(
+        (source) => source.status === 1 && healthTone(source.health) === 'bad',
+      ).length,
+      margin: amount > 0 ? gross / amount : null,
+      observing: sources.reduce(
+        (sum, source) => sum + (source.observation?.routes || 0),
+        0,
+      ),
+      /* Absent when the usage store did not answer: show "—", not $0. */
+      spend: sources.some((source) => source.spend) ? spend : null,
+    };
+  }, [sources]);
+
+  const laneName = (slug: string) =>
+    slug === 'direct'
+      ? t(`${ns}.supply.lane.direct`, { defaultValue: '稳定' })
+      : slug === 'cheap'
+        ? t(`${ns}.supply.lane.cheap`, { defaultValue: 'Agent' })
+        : lanes.find((lane) => lane.slug === slug)?.name || slug;
+
+  const testModel = async (source: ModelOpsSource, model: string) => {
+    await API.get(
+      `/api/channel/test/${source.id}?model=${encodeURIComponent(model)}`,
+    );
+    ops.invalidate();
+  };
+  const testAll = async (source: ModelOpsSource) => {
+    setTestingId(source.id);
+    try {
+      for (const model of source.model_names || []) {
+        await API.get(
+          `/api/channel/test/${source.id}?model=${encodeURIComponent(model)}`,
+          { skipErrorHandler: true },
+        ).catch(() => undefined);
+      }
+    } finally {
+      setTestingId(null);
+      ops.invalidate();
+    }
   };
 
-  const buildListSearch = () => {
-    const kept = new URLSearchParams();
-    if (modelFilter) kept.set('model', modelFilter);
-    const str = kept.toString();
-    return str ? `?${str}` : '';
-  };
-
-  const open = (source: ModelOpsSource, querySuffix = '') =>
-    navigate(`${LIST}/${source.id}${querySuffix}`);
-
-  const closeDialog = () => navigate(`${LIST}${buildListSearch()}`);
-
-  /* Legacy query links: ?new=1 and ?source=<id>. */
+  const closeDialog = () => navigate(LIST);
+  const copyOf = searchParams.get('copy');
   const legacySource = searchParams.get('source');
   if (!activeId && searchParams.get('new') === '1') {
     return <Navigate replace to={`${LIST}/new`} />;
@@ -281,548 +370,286 @@ export default function SourcesPage() {
     return <Navigate replace to={`${LIST}/${legacySource}`} />;
   }
 
+  /* 全部设置: the full form, for the fields the channel dialog leaves out. */
   const rawTab = searchParams.get('tab') as SourceDialogTab | null;
-  const dialogTab: SourceDialogTab =
-    rawTab && SOURCE_DIALOG_TABS.includes(rawTab) ? rawTab : 'models';
-
-  const setDialogTab = (next: SourceDialogTab) => {
-    const params = new URLSearchParams(searchParams);
-    if (next === 'models') params.delete('tab');
-    else params.set('tab', next);
-    setSearchParams(params, { replace: true });
-  };
-
+  const fullForm = Boolean(rawTab && SOURCE_DIALOG_TABS.includes(rawTab));
   const activeSource =
     activeId && activeId !== 'new'
       ? (sources.find((item) => String(item.id) === activeId) ?? null)
       : null;
-  const navPool = rows.length ? rows : sources;
-  const activeIdx = activeSource
-    ? navPool.findIndex((item) => String(item.id) === String(activeSource.id))
-    : -1;
-
-  const visible = (key: OptionalColumn) => !hidden.has(key);
-  const template = [
-    '32px',
-    'minmax(0, 1.35fr)',
-    '170px',
-    visible('models') ? '60px' : null,
-    visible('health') ? 'minmax(290px, 1.6fr)' : null,
-    '28px',
-  ]
-    .filter(Boolean)
-    .join(' ');
-  const columns: Array<[OptionalColumn, string]> = [
-    ['models', t(`${ns}.sources.colModels`, { defaultValue: '模型' })],
-    [
-      'health',
-      t(`${ns}.sources.colHealth`, {
-        defaultValue: '{{hours}} 小时健康',
-        hours: windowHours,
-      }),
-    ],
-  ];
 
   return (
     <ConsolePage
       appearance='review'
-      className='model-ops-page--compact src-page src-page--list'
-      title={t(`${ns}.title`, { defaultValue: '模型运营' })}
+      className='model-ops-page--compact sp-page'
+      title={t(`${ns}.title`, { defaultValue: '模型与供应' })}
       tabs={<ModelOpsNav t={t} />}
       actions={
-        <>
-          <Button
-            loading={ops.testAllSourcesMutation.isPending}
-            size='sm'
-            variant='secondary'
-            onClick={() => ops.testAllSourcesMutation.mutate()}
-          >
-            <Zap size={14} />
-            {t(`${ns}.sources.testAll`, { defaultValue: '测试全部' })}
-          </Button>
-          <Button
-            size='sm'
-            variant='primary'
-            onClick={() => navigate(`${LIST}/new`)}
-          >
-            <Plus size={14} />
-            {t(`${ns}.sources.create`, { defaultValue: '新建来源' })}
-          </Button>
-        </>
+        <Button
+          size='sm'
+          variant='primary'
+          onClick={() => navigate(`${LIST}/new`)}
+        >
+          <Plus size={14} />
+          {t(`${ns}.supply.create`, { defaultValue: '新建渠道' })}
+        </Button>
       }
     >
-      <section className='src-panel src-list'>
-        <div className='src-toolbar'>
-          <span className='lazu-input-affix src-search'>
-            <span className='lazu-input-affix__prefix'>
-              <Search aria-hidden='true' size={14} />
-            </span>
-            <Input
-              aria-label={t(`${ns}.sources.searchLabel`, {
-                defaultValue: '搜索来源',
-              })}
-              placeholder={t(`${ns}.sources.searchShort`, {
-                defaultValue: '搜来源或模型…',
-              })}
-              value={keyword}
-              onChange={(event) => setKeyword(event.target.value)}
-            />
-          </span>
-          <div
-            aria-label={t(`${ns}.sources.statusFilter`, {
-              defaultValue: '状态',
-            })}
-            className='src-seg'
-            role='group'
-          >
-            {(
-              [
-                ['all', t(`${ns}.sources.viewAll`, { defaultValue: '全部' })],
-                [
-                  'live',
-                  t(`${ns}.sources.stateLive`, { defaultValue: '正式' }),
-                ],
-                [
-                  'observing',
-                  t(`${ns}.sources.observing`, { defaultValue: '观察中' }),
-                ],
-                ['off', t(`${ns}.sources.stateOff`, { defaultValue: '停用' })],
-              ] as Array<[View, string]>
-            ).map(([key, label]) => (
-              <button
-                data-owns-chrome=''
-                aria-pressed={view === key}
-                className={`src-seg__item${view === key ? ' is-on' : ''}`}
-                key={key}
-                type='button'
-                onClick={() => setView(key)}
-              >
-                {label}
-                <span className='src-num'>
-                  {base.filter(inView[key]).length}
-                </span>
-              </button>
-            ))}
-          </div>
-          <span className='src-toolbar__end'>
-            {visible('health') ? (
-              <StatusBarsLegend
-                className='src-bars-legend'
-                items={[
-                  {
-                    tone: 'ok',
-                    label: t(`${ns}.sources.legendLive`, {
-                      defaultValue: '正式',
-                    }),
-                  },
-                  {
-                    probe: true,
-                    tone: 'ok',
-                    label: t(`${ns}.sources.legendProbe`, {
-                      defaultValue: '抽测',
-                    }),
-                  },
-                  {
-                    tone: 'warn',
-                    label: t(`${ns}.sources.legendWarn`, {
-                      defaultValue: '波动',
-                    }),
-                  },
-                  {
-                    tone: 'bad',
-                    label: t(`${ns}.sources.legendBad`, {
-                      defaultValue: '故障',
-                    }),
-                  },
-                ]}
-              />
-            ) : null}
-            <DropdownMenu>
-              <DropdownMenuTrigger>
-                <Button size='sm' variant='secondary'>
-                  <Columns3 size={14} />
-                  {t(`${ns}.sources.columns`, { defaultValue: '列' })}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align='end' className='src-colmenu'>
-                {columns.map(([key, label]) => (
-                  <Checkbox
-                    checked={visible(key)}
-                    key={key}
-                    labelClassName='src-colmenu__item'
-                    onCheckedChange={(checked: boolean) =>
-                      setHidden((previous) => {
-                        const next = new Set(previous);
-                        if (checked) next.delete(key);
-                        else next.add(key);
-                        return next;
-                      })
-                    }
-                  >
-                    {label}
-                  </Checkbox>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </span>
-        </div>
+      <div className='sp-stats'>
+        <span>
+          {t(`${ns}.supply.stat.spend`, { defaultValue: '7 天花费' })}{' '}
+          <b className='sp-mono'>
+            {totals.spend === null ? '—' : formatSpend(totals.spend)}
+          </b>
+        </span>
+        <span>
+          {t(`${ns}.supply.stat.margin`, { defaultValue: '毛利' })}{' '}
+          <b className='sp-mono'>
+            {totals.margin === null ? '—' : formatRate(totals.margin)}
+          </b>
+        </span>
+        <span>
+          {t(`${ns}.supply.stat.bad`, { defaultValue: '故障渠道' })}{' '}
+          <b className={`sp-mono${totals.bad ? ' is-bad' : ''}`}>
+            {totals.bad}
+          </b>
+        </span>
+        <span>
+          {t(`${ns}.supply.stat.observing`, { defaultValue: '观察中' })}{' '}
+          <b className='sp-mono'>{totals.observing}</b>
+        </span>
+      </div>
 
-        <div
-          aria-label={t(`${ns}.sources.colName`, { defaultValue: '来源' })}
-          className='src-table'
-          role='table'
-        >
-          <div
-            className='src-srow src-srow--head'
-            role='row'
-            style={{ gridTemplateColumns: template }}
-          >
-            <span role='columnheader' />
-            <span className='src-th' role='columnheader'>
-              {t(`${ns}.sources.colName`, { defaultValue: '来源' })}
-            </span>
-            <span className='src-th' role='columnheader'>
-              {t(`${ns}.sources.colState`, { defaultValue: '状态' })}
-            </span>
-            {columns
-              .filter(([key]) => visible(key))
-              .map(([key, label]) => (
-                <span
-                  className={`src-th${key === 'models' ? ' is-num' : ''}${key === 'health' ? ' src-th--health' : ''}`}
-                  key={key}
-                  role='columnheader'
-                >
-                  {key === 'health' ? (
-                    <>
-                      <span>{label}</span>
-                      <span>
-                        {t(`${ns}.sources.now`, { defaultValue: '现在' })}
-                      </span>
-                    </>
-                  ) : (
-                    label
-                  )}
-                </span>
-              ))}
-            <span role='columnheader' />
-          </div>
-
-          {sourcesQuery.isLoading ? (
-            <div className='src-empty'>
-              <span className='mo-state'>
-                <span aria-hidden='true' className='mo-state__spinner' />
-                {t(`${ns}.sources.loading`, { defaultValue: '正在读取来源' })}
-              </span>
-            </div>
-          ) : sources.length === 0 ? (
-            <div className='src-empty src-empty--tall'>
-              <div className='lazu-state-title'>
-                {t(`${ns}.sources.emptyTitle`, { defaultValue: '还没有来源' })}
-              </div>
-              <div className='lazu-state-description'>
-                {t(`${ns}.sources.emptyDescription`, {
-                  defaultValue: '新增一个来源，才能给线路供货。',
+      <div className='sp-card'>
+        <table className='sp-table'>
+          <thead>
+            <tr>
+              <th className='sp-col-name'>
+                {t(`${ns}.supply.colChannel`, { defaultValue: '渠道' })}
+              </th>
+              <th>
+                {t(`${ns}.supply.colSourceLane`, {
+                  defaultValue: '货源 · 线路',
                 })}
-              </div>
-              <Button
-                size='sm'
-                variant='primary'
-                onClick={() => navigate(`${LIST}/new`)}
-              >
-                {t(`${ns}.sources.create`, { defaultValue: '新建来源' })}
-              </Button>
-            </div>
-          ) : rows.length === 0 ? (
-            <div className='src-empty'>
-              {t(`${ns}.sources.noMatch`, {
-                defaultValue: '没有符合筛选的来源',
-              })}
-            </div>
-          ) : (
-            rows.map((source) => {
-              const deleting = isUndoPending(source);
-              const tone = healthTone(source.health, source.status);
-              const all = source.health.buckets || [];
-              const measured = all.some(
-                (bucket) => bucket.success_rate !== null,
-              );
-              const bars = measured ? all : [];
-              const observing = viewOf(source) === 'observing';
-              const lane = lanes.find((item) => item.slug === source.lane);
-              const showLane =
-                lanes.length > 1 && source.lane && source.lane !== defaultLane;
-              const rawLaneName = lane?.name || source.lane;
-              const laneLabel =
-                rawLaneName === 'Agent 专线' ? 'Agent' : rawLaneName;
-              return (
-                <div
-                  aria-label={source.name}
-                  className={`src-srow${deleting ? ' is-undo-pending' : ''}`}
-                  key={source.id}
-                  role='row'
-                  style={{ gridTemplateColumns: template }}
-                  tabIndex={deleting ? -1 : 0}
-                  onClick={(event) => {
-                    if (deleting || fromControl(event)) return;
-                    open(source);
-                  }}
-                  onKeyDown={(event) => {
-                    if (deleting || fromControl(event)) return;
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      open(source);
-                    }
-                  }}
-                >
-                  <span className='src-logo-cell' role='cell'>
-                    <ProviderLogo
-                      brand={resolveProviderBrand({
-                        id: source.endpoint,
-                        name: `${source.type_name || ''} ${source.name}`,
-                      })}
-                      decorative
-                      size={28}
-                    />
-                  </span>
-                  <span className='src-sname' role='cell'>
-                    <span className='src-sname__name'>{source.name}</span>
-                    <span className='src-sname__meta'>
-                      <span className='src-tag'>
-                        {sourceTypeLabel(source.source_type, t)}
+              </th>
+              <th>{t(`${ns}.supply.colCost`, { defaultValue: '成本' })}</th>
+              <th>{t(`${ns}.supply.colModels`, { defaultValue: '模型' })}</th>
+              <th>
+                {t(`${ns}.supply.colIssue`, { defaultValue: '需要处理' })}
+              </th>
+              <th className='sp-end'>
+                {t(`${ns}.supply.colSpend`, { defaultValue: '7 天花费' })}
+              </th>
+              <th aria-label={t('common.actions', { defaultValue: '操作' })} />
+            </tr>
+          </thead>
+          <tbody>
+            {sourcesQuery.isLoading ? (
+              <tr>
+                <td className='sp-empty' colSpan={7}>
+                  {t(`${ns}.supply.loading`, { defaultValue: '正在读取渠道' })}
+                </td>
+              </tr>
+            ) : sources.length === 0 ? (
+              <tr>
+                <td className='sp-empty' colSpan={7}>
+                  {t(`${ns}.supply.empty`, { defaultValue: '还没有渠道' })}
+                </td>
+              </tr>
+            ) : (
+              groups.map((group) => (
+                <Fragment key={group.name}>
+                  <tr className='sp-group'>
+                    <td colSpan={7}>
+                      <b>{group.name}</b>
+                      <span>
+                        {t(`${ns}.supply.groupMeta`, {
+                          count: group.items.length,
+                          defaultValue: '{{count}} 个渠道 · 7 天 {{spend}}',
+                          spend: group.hasSpend
+                            ? formatSpend(group.spend)
+                            : '—',
+                        })}
                       </span>
-                      {showLane ? (
-                        <span
-                          className={`src-tag${source.lane === 'cheap' ? ' src-tag--agent' : ''}`}
-                        >
-                          <span aria-hidden='true' className='src-tag__dot' />
-                          {laneLabel}
-                        </span>
-                      ) : null}
-                      <span className='src-hint'>
-                        {sourceAdapterLabel(source, t)}
-                      </span>
-                    </span>
-                  </span>
-                  <span role='cell'>
-                    {deleting ? (
-                      <span className='src-badge is-off'>
-                        {t('undo.deleting', { defaultValue: '删除中' })}
-                      </span>
-                    ) : (
-                      <StatusCell
-                        source={source}
-                        t={t}
-                        onOpenObservation={setObserved}
-                      />
-                    )}
-                  </span>
-                  {visible('models') ? (
-                    <span className='src-mono is-num' role='cell'>
-                      {source.model_count}
-                    </span>
-                  ) : null}
-                  {visible('health') ? (
-                    <span className='src-health' role='cell'>
-                      {bars.length ? (
-                        <span className='src-health__line'>
-                          <ModelOpsBars
-                            buckets={bars}
-                            height={16}
-                            label={t(`${ns}.sources.probeTitle`, {
-                              defaultValue:
-                                '{{hours}} 小时内按等分时段的成功率',
-                              hours: windowHours,
-                            })}
-                            probed={
-                              source.health.source === 'probe'
-                                ? observing
-                                  ? 'observing'
-                                  : 'idle'
-                                : undefined
+                    </td>
+                  </tr>
+                  {group.items.map((source) => {
+                    const open = openId === source.id;
+                    const issue = issueOf(source, t);
+                    const toggle = () => setOpenId(open ? null : source.id);
+                    return (
+                      <Fragment key={source.id}>
+                        <tr
+                          aria-expanded={open}
+                          className={`sp-row${open ? ' is-open' : ''}`}
+                          tabIndex={0}
+                          onClick={(event) => {
+                            if ((event.target as HTMLElement).closest('button'))
+                              return;
+                            toggle();
+                          }}
+                          onKeyDown={(event) => {
+                            if (
+                              event.target === event.currentTarget &&
+                              (event.key === 'Enter' || event.key === ' ')
+                            ) {
+                              event.preventDefault();
+                              toggle();
                             }
-                            onSelectSlice={() => open(source, '?tab=records')}
-                          />
-                          <span
-                            className={`src-mono src-health__rate is-${tone}`}
-                          >
-                            {source.health.request_count > 0
-                              ? formatRate(source.health.success_rate)
-                              : '—'}
-                          </span>
-                        </span>
-                      ) : null}
-                      <span className='src-health__sub src-hint'>
-                        {bars.length ? (
-                          <span className='src-mono'>−{windowHours}h</span>
-                        ) : null}
-                        <span>
-                          {!bars.length
-                            ? t(`${ns}.sources.notMeasured`, {
-                                defaultValue: '尚未观测',
-                              })
-                            : observing
-                              ? t(`${ns}.sources.probeShort`, {
-                                  defaultValue: '抽测 {{ok}}/{{total}}',
-                                  ok: (
-                                    source.health.request_count -
-                                    source.health.error_count
-                                  ).toLocaleString(),
-                                  total:
-                                    source.health.request_count.toLocaleString(),
-                                })
-                              : source.health.request_count > 0
-                                ? t(`${ns}.sources.healthFigures`, {
-                                    defaultValue:
-                                      '均值 {{latency}} · {{requests}} 次',
-                                    latency: formatLatency(
-                                      source.health.avg_latency_ms,
-                                    ),
-                                    requests:
-                                      source.health.request_count.toLocaleString(),
-                                  })
-                                : t(`${ns}.sources.idleWindow`, {
-                                    defaultValue: '窗口内无流量',
-                                  })}
-                        </span>
-                      </span>
-                    </span>
-                  ) : null}
-                  <span className='src-more' role='cell'>
-                    {deleting ? null : (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger>
-                          <IconButton
-                            aria-label={t(`${ns}.sources.more`, {
-                              defaultValue: '更多操作 {{name}}',
-                              name: source.name,
-                            })}
-                            size='sm'
-                            variant='ghost'
-                          >
-                            <MoreHorizontal size={16} />
-                          </IconButton>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          align='end'
-                          className='min-w-[160px]'
+                          }}
                         >
-                          <DropdownMenuItem onSelect={() => open(source)}>
-                            <span className='lazu-dropdown-item__icon'>
-                              <Pencil size={14} />
+                          <td className='sp-col-name'>
+                            <span aria-hidden='true' className='sp-caret'>
+                              {open ? '▾' : '▸'}
                             </span>
-                            {t('page.console.tables.edit', {
-                              defaultValue: '编辑',
-                            })}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={() =>
-                              ops.testSourceMutation.mutate(source.id)
-                            }
-                          >
-                            <span className='lazu-dropdown-item__icon'>
-                              <Zap size={14} />
+                            <span className='sp-ink sp-strong'>
+                              {source.name}
                             </span>
-                            {t(`${ns}.sources.test`, { defaultValue: '测试' })}
-                          </DropdownMenuItem>
-                          {source.observation ? (
-                            <DropdownMenuItem
-                              onSelect={() => setObserved(source)}
-                            >
-                              <span className='lazu-dropdown-item__icon'>
-                                <ShieldCheck size={14} />
+                          </td>
+                          <td>
+                            <span className='sp-chips'>
+                              <span className='sp-chip'>
+                                {sourceTypeLabel(source.source_type, t)}
                               </span>
-                              {t(`${ns}.sources.goLiveCheck`, {
-                                count: source.observation.models ?? 0,
-                                defaultValue: '上线检查 · {{count}}',
-                              })}
-                            </DropdownMenuItem>
-                          ) : null}
-                          <DropdownMenuItem
-                            onSelect={() =>
-                              ops.sourceStatusMutation.mutate({
-                                enabled: source.status !== 1,
-                                source,
-                              })
-                            }
-                          >
-                            <span className='lazu-dropdown-item__icon'>
-                              <Power size={14} />
+                              <span
+                                className={`sp-chip${source.lane === 'direct' ? ' is-ink' : ''}`}
+                              >
+                                {laneName(source.lane)}
+                              </span>
                             </span>
-                            {source.status === 1
-                              ? t(`${ns}.sources.disable`, {
-                                  defaultValue: '停用',
-                                })
-                              : t(`${ns}.sources.enable`, {
-                                  defaultValue: '启用',
+                          </td>
+                          <td className='sp-mono'>
+                            {channelCostLabel(source)}
+                          </td>
+                          <td className='sp-mono'>{source.model_count}</td>
+                          <td className={issue ? `is-${issue.tone}` : ''}>
+                            {issue &&
+                            source.observation?.models &&
+                            issue.tone === 'muted' &&
+                            source.status === 1 ? (
+                              <button
+                                className='sp-link'
+                                type='button'
+                                onClick={() => setObserved(source)}
+                              >
+                                {issue.text}
+                              </button>
+                            ) : (
+                              issue?.text
+                            )}
+                          </td>
+                          <td className='sp-mono sp-end'>
+                            {source.spend?.cost_sample_count
+                              ? formatSpend(source.spend.upstream_cost_usd)
+                              : '—'}
+                          </td>
+                          <td className='sp-end'>
+                            <span className='sp-actions'>
+                              <Button
+                                size='sm'
+                                variant='soft'
+                                onClick={() =>
+                                  navigate(`${LIST}/new?copy=${source.id}`)
+                                }
+                              >
+                                {t(`${ns}.supply.copy`, {
+                                  defaultValue: '复制',
                                 })}
-                          </DropdownMenuItem>
-                          <div
-                            className='lazu-dropdown-separator'
-                            role='separator'
-                          />
-                          <DropdownMenuItem
-                            className='lazu-dropdown-item--danger'
-                            onSelect={() => deleteNow(source)}
-                          >
-                            <span className='lazu-dropdown-item__icon'>
-                              <Trash2 size={14} />
+                              </Button>
+                              <Button
+                                size='sm'
+                                variant='soft'
+                                onClick={() => navigate(`${LIST}/${source.id}`)}
+                              >
+                                {t(`${ns}.supply.edit`, {
+                                  defaultValue: '编辑',
+                                })}
+                              </Button>
                             </span>
-                            {t('page.console.tables.delete', {
-                              defaultValue: '删除',
-                            })}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </span>
-                </div>
-              );
-            })
-          )}
-        </div>
-        <div className='src-foot'>
-          <span>
-            {t(`${ns}.sources.total`, {
-              count: rows.length,
-              defaultValue: '共 {{count}} 个来源',
-            })}
-          </span>
-        </div>
-      </section>
+                          </td>
+                        </tr>
+                        {open ? (
+                          <ChannelDetailRow
+                            source={source}
+                            t={t}
+                            testing={testingId === source.id}
+                            onTest={(model) => void testModel(source, model)}
+                            onTestAll={() => void testAll(source)}
+                          />
+                        ) : null}
+                      </Fragment>
+                    );
+                  })}
+                </Fragment>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
 
-      {activeId ? (
+      {activeId && fullForm ? (
         <SourceDialog
           channels={channels}
-          hasNext={activeIdx >= 0 && activeIdx < navPool.length - 1}
-          hasPrev={activeIdx > 0}
+          hasNext={false}
+          hasPrev={false}
           isSourcesLoading={sourcesQuery.isLoading}
           source={activeSource}
           sourceId={activeId}
-          tab={dialogTab}
+          tab={rawTab as SourceDialogTab}
           onClose={closeDialog}
-          onCreated={(createdId) => {
+          onCreated={() => {
             void sourcesQuery.refetch();
-            if (createdId) {
-              navigate(`${LIST}/${createdId}`, { replace: true });
-            } else {
-              closeDialog();
-            }
+            closeDialog();
           }}
-          onNext={() => {
-            const next = navPool[activeIdx + 1];
-            if (next)
-              open(next, dialogTab !== 'models' ? `?tab=${dialogTab}` : '');
-          }}
-          onPrev={() => {
-            const prev = navPool[activeIdx - 1];
-            if (prev)
-              open(prev, dialogTab !== 'models' ? `?tab=${dialogTab}` : '');
-          }}
+          onNext={() => undefined}
+          onPrev={() => undefined}
           onSaved={() => {
             void sourcesQuery.refetch();
             closeDialog();
           }}
-          onTabChange={setDialogTab}
+          onTabChange={(next) => {
+            const params = new URLSearchParams(searchParams);
+            params.set('tab', next);
+            setSearchParams(params, { replace: true });
+          }}
+        />
+      ) : activeId ? (
+        <ChannelDialog
+          channels={channels}
+          copyOf={activeId === 'new' ? copyOf : null}
+          lanes={lanes}
+          source={activeSource}
+          sourceId={activeId === 'new' ? null : activeId}
+          sources={sources}
+          onClose={closeDialog}
+          onDeleted={(source) => {
+            const path = `/api/channel/${source.id}/`;
+            closeDialog();
+            deferUndoable({
+              keys: [`channel:${String(source.id)}`],
+              message: t('undo.channel.deleted', {
+                defaultValue: '已删除 {{name}}',
+                name: source.name,
+              }),
+              restored: t('undo.channel.restored', {
+                defaultValue: '已恢复 {{name}}',
+                name: source.name,
+              }),
+              failed: t('undo.channel.failed', {
+                defaultValue: '没删成，{{name}} 已放回',
+                name: source.name,
+              }),
+              commit: async () =>
+                unwrap(await API.delete(path, { skipErrorHandler: true })),
+              keepalive: { method: 'DELETE', path },
+              onCommitted: channels.refresh,
+            });
+          }}
+          onFullForm={() => navigate(`${LIST}/${activeId}?tab=connection`)}
+          onSaved={() => {
+            void sourcesQuery.refetch();
+            closeDialog();
+          }}
         />
       ) : null}
 

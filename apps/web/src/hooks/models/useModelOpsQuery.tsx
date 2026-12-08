@@ -23,6 +23,8 @@ export type ModelOpsSourceType =
   | 'cloud'
   | 'official'
   | 'reverse'
+  | 'account_pool'
+  | 'self_hosted'
   /** No one has classified this source yet. The backfill never guesses, so this
    *  is what every pre-existing channel reports until an operator decides. */
   | 'unclassified';
@@ -142,9 +144,23 @@ export type ModelOpsSourceObservationDetail = {
 
 export type ModelOpsRouteRole = 'backup' | 'inventory' | 'primary';
 
+/** What one channel carried over the sources endpoint's spend window. */
+export type ModelOpsSourceSpend = {
+  amount_usd: number;
+  cost_sample_count: number;
+  gross_margin_usd: number;
+  request_count: number;
+  upstream_cost_usd: number;
+};
+
 export type ModelOpsSource = {
   auto_ban: boolean;
   base_url: string;
+  /** Default cost as a fraction of the official price; null when unset. */
+  cost_multiplier?: number | null;
+  spend?: ModelOpsSourceSpend;
+  /** The upstream this channel is grouped under. */
+  tag?: string;
   cost_input_per_mtok: number | null;
   cost_output_per_mtok: number | null;
   cost_request_usd?: number | null;
@@ -253,6 +269,58 @@ export function modelOpsPoolsQueryOptions(key: string) {
   };
 }
 
+/** What one model sold and cost over the last `days`, from the request log. */
+export type ModelOpsModelSpend = {
+  amount_usd: number;
+  cost_sample_count: number;
+  gross_margin_usd: number;
+  request_count: number;
+};
+
+type SpendRow = {
+  amount_microusd?: number;
+  cost_sample_count?: number;
+  gross_margin_microusd?: number;
+  name?: string;
+  request_count?: number;
+};
+
+/** Revenue and measured margin per model, for exactly the names on screen. */
+export function useModelOpsSpendQuery(modelNames: string[], days = 7) {
+  const key = useMemo(
+    () => [...modelNames].sort().join(','),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [modelNames.join(',')],
+  );
+  return useQuery({
+    enabled: key.length > 0,
+    queryKey: queryKeys.console.table('model-ops-spend', {
+      accountId: getUserIdFromLocalStorage(),
+      days,
+      key,
+    }),
+    queryFn: async (): Promise<Record<string, ModelOpsModelSpend>> => {
+      const response = await API.get(
+        `/api/model_ops/spend?days=${days}&models=${encodeURIComponent(key)}`,
+        { skipErrorHandler: true },
+      );
+      const data = readPayload<{ items?: SpendRow[] }>(response, {});
+      const result: Record<string, ModelOpsModelSpend> = {};
+      for (const row of data.items || []) {
+        if (!row.name) continue;
+        result[row.name] = {
+          amount_usd: (Number(row.amount_microusd) || 0) / 1e6,
+          cost_sample_count: Number(row.cost_sample_count) || 0,
+          gross_margin_usd: (Number(row.gross_margin_microusd) || 0) / 1e6,
+          request_count: Number(row.request_count) || 0,
+        };
+      }
+      return result;
+    },
+    staleTime: 60 * 1000,
+  });
+}
+
 export function useModelOpsSourcesQuery(modelName = '', windowHours = 48) {
   const model = modelName.trim();
   return useQuery({
@@ -314,24 +382,22 @@ export function useModelOpsSellPricesQuery(enabled: boolean) {
  *  ever priced, including 160-odd models from the inherited seed list that the
  *  product has never served. /api/pricing applies the catalog's own 上架 gate,
  *  so it answers "which models can a customer actually buy". */
-/** How many models the 模型 table lists under 在售 — read from the same
- *  admin list and status filter the table uses, so the tab's count and the
- *  table's rows can never disagree. (The public catalog counts something
- *  else: models that are both offered and buyable right now.) */
-export function useOfferedModelCountQuery(enabled: boolean) {
+/** How many models the 模型 table lists by default — read from the same
+ *  admin search endpoint (status=all) the table uses, so the tab's count and
+ *  the table's 全部 chip never disagree. */
+export function useModelOpsModelCountQuery(enabled: boolean) {
   return useQuery({
     enabled,
-    queryKey: queryKeys.console.table('model-ops-offered-count', {}),
+    queryKey: queryKeys.console.table('model-ops-model-count', {}),
     staleTime: 60 * 1000,
     queryFn: async (): Promise<number> => {
-      const response = await API.get(
-        '/api/models/search?p=1&page_size=1&status=offered',
-        { skipErrorHandler: true },
-      );
+      const response = await API.get('/api/models/search?p=1&page_size=1', {
+        skipErrorHandler: true,
+      });
       const data = unwrap<{ total?: unknown }>(response);
       const total = Number(data?.total);
       if (!Number.isFinite(total)) {
-        throw new Error('Invalid offered-model count');
+        throw new Error('Invalid model count');
       }
       return total;
     },

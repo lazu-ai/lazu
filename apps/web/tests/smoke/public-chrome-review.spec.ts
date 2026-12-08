@@ -39,7 +39,7 @@ test('platform admin links sit in the sidebar beside workspace navigation', asyn
     nav.getByRole('link', { name: 'API Keys', exact: true }),
   ).toBeVisible();
   await expect(
-    nav.getByRole('link', { name: '模型运营', exact: true }),
+    nav.getByRole('link', { name: '模型与供应', exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: '平台管理' })).toHaveCount(0);
 });
@@ -53,7 +53,7 @@ test('members never receive the platform section', async ({ page }) => {
   ).toBeVisible();
   await expect(nav.getByText('平台管理', { exact: true })).toHaveCount(0);
   await expect(
-    nav.getByRole('link', { name: '模型运营', exact: true }),
+    nav.getByRole('link', { name: '模型与供应', exact: true }),
   ).toHaveCount(0);
 });
 

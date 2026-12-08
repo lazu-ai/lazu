@@ -2,164 +2,22 @@
 import { expect, test } from '@playwright/test';
 import { expectRouteReady, setupMockedApp, fail } from './helpers/mock-app';
 
-/* 模型运营 replaces the old 模型管理 / 定价运营 / 渠道 routes. These specs replace
-   model-list.spec.ts, channel-list.spec.ts and channel-filter.spec.ts and keep
-   their assertion strength: the key-reveal path, the filter query state and the
-   admin-only guard all still have to hold. */
+/* 模型与供应: a 渠道 tab (channels grouped by upstream) and a 模型 tab (one
+   row per model with each lane's price and routes), plus the channel, model
+   and 待同步 dialogs. The key-reveal path, the admin-only guard and the
+   no-$0-listing guard still have to hold. */
 
-test('模型 tab renders both lanes and pooled source health from real fields', async ({
-  page,
-}) => {
-  const app = await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
-  });
-  await expectRouteReady(page, '/console/model-ops');
+const modelRow = (page, name) =>
+  page.locator('.mo-table tbody tr', { hasText: name }).first();
 
-  const row = page
-    .locator('.mo-ledger__row', { hasText: 'gpt-4o-mini' })
-    .first();
-  await expect(row).toBeVisible();
-
-  // Both lane prices remain visible in the approved compact table.
-  await expect(row).toContainText('0.15 / 0.6');
-  // Headers carry the names set in 线路设置 (the mock calls them 稳定档 and
-  // 便宜档), not fixed copy.
-  await expect(
-    page.getByRole('columnheader', { name: '稳定档线路', exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('columnheader', { name: '便宜档线路', exact: true }),
-  ).toBeVisible();
-  await expect(row).toContainText('0.09 / 0.36');
-
-  // Route health is now aggregated from source records; absent observations
-  // remain unknown rather than labelling a source abnormal.
-  await expect(
-    row.getByRole('group', { name: '3 个来源', exact: true }),
-  ).toBeVisible();
-  await expect(
-    row.getByRole('group', {
-      name: 'gpt-4o-mini 稳定档线路的来源合并记录',
-      exact: true,
-    }),
-  ).toBeVisible();
-
-  // The row opens the model's dialog: its overview, then both lanes priced.
-  await row.locator('.mo-name').first().click();
-  const expanded = page.getByRole('dialog');
-  await expect(
-    expanded.getByRole('button', { name: '编辑资料', exact: true }),
-  ).toBeVisible();
-  await expect(expanded).toContainText('稳定档');
-  await expect(expanded).toContainText('便宜档');
-
-  await app.expectNoUnexpectedErrors();
-});
-
-test('上架 toggle is disabled with a stated reason when neither lane has a price', async ({
-  page,
-}) => {
-  const app = await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
-  });
-  await expectRouteReady(page, '/console/model-ops');
-
-  const row = page
-    .locator('.mo-ledger__row', { hasText: 'gemini-image-4' })
-    .first();
-  await expect(row).toContainText('未定价，上架后按 $0 计费');
-  await expect(row.getByRole('switch')).toHaveAccessibleName(
-    '没有任何档位售价，上架后请求会按 $0 计费',
-  );
-  await expect(row.getByRole('switch')).toBeDisabled();
-
-  await app.expectNoUnexpectedErrors();
-});
-
-test('上架 toggle is disabled when the priced stable tier has no enabled source', async ({
-  page,
-}) => {
-  const app = await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
-  });
-  await expectRouteReady(page, '/console/model-ops');
-
-  const row = page
-    .locator('.mo-ledger__row', { hasText: 'priced-without-stable-pool' })
-    .first();
-  await expect(row.getByRole('switch')).toHaveAccessibleName(
-    '稳定档线路没有已启用的来源，当前无法路由请求',
-  );
-  await expect(row.getByRole('switch')).toBeDisabled();
-
-  await app.expectNoUnexpectedErrors();
-});
-
-/* The registry's own seed names. A name that already says 专线 is not given a
-   second 线路, in the ledger or in the dialog. */
-test('模型 tab follows a lane renamed in 线路设置', async ({ page }) => {
-  const lane = (slug, name, sort) => ({
-    slug,
-    name,
-    enabled: true,
-    builtin: true,
-    ever_enabled: true,
-    sort,
-    sources: 1,
-    priced: 1,
-  });
-  const app = await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
-    payloadFor: (url) =>
-      new URL(url).pathname === '/api/model_ops/lanes'
-        ? {
-            success: true,
-            message: '',
-            data: {
-              items: [
-                lane('direct', '官方直连', 0),
-                lane('cheap', 'Agent 专线', 1),
-              ],
-            },
-          }
-        : undefined,
-  });
-  await expectRouteReady(page, '/console/model-ops');
-
-  await expect(
-    page.getByRole('columnheader', { name: '官方直连线路', exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('columnheader', { name: 'Agent 专线', exact: true }),
-  ).toBeVisible();
-
-  const gpt = page
-    .locator('.mo-ledger__row', { hasText: 'gpt-4o-mini' })
-    .first();
-  await expect(gpt.locator('.mo-lanes__label').first()).toHaveText('官方直连');
-  await expect(
-    gpt.getByRole('group', {
-      name: 'gpt-4o-mini Agent 专线的来源合并记录',
-      exact: true,
-    }),
-  ).toBeVisible();
-
-  const blocked = page
-    .locator('.mo-ledger__row', { hasText: 'priced-without-stable-pool' })
-    .first();
-  await expect(blocked.getByRole('switch')).toHaveAccessibleName(
-    '官方直连线路没有已启用的来源，当前无法路由请求',
-  );
-
-  await gpt.locator('.mo-name').first().click();
+const openModel = async (page, name) => {
+  await modelRow(page, name).getByRole('button', { name: '编辑' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Agent 专线');
-  await expect(dialog).not.toContainText('专线线路');
+  await expect(dialog).toContainText(name);
+  return dialog;
+};
 
-  await app.expectNoUnexpectedErrors();
-});
-
-test('expanding a model reveals both tier cards with their pools and weights', async ({
+test('模型 tab shows each lane as a share of the list price with its routes', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, {
@@ -167,33 +25,69 @@ test('expanding a model reveals both tier cards with their pools and weights', a
   });
   await expectRouteReady(page, '/console/model-ops');
 
-  const row = page
-    .locator('.mo-ledger__row', { hasText: 'gpt-4o-mini' })
-    .first();
-  await row.locator('.mo-name').first().click();
-
-  const expanded = page.getByRole('dialog');
-  await expect(expanded).toBeVisible();
-  const stable = expanded.getByRole('region', { name: /稳定档/ });
-  const cheap = expanded.getByRole('region', { name: /便宜档/ });
-  // Cost basis exists for both pools, so each shows a real margin, not "—".
-  // Matches the router's weight+10 smoothing: 0.11 @ 80 and 0.62 @ 15
-  // ($0.1905, shown to the cent).
-  await expect(stable).toContainText('成本 $0.19');
-  await expect(stable).toContainText('-25.3%');
-  await expect(cheap).toContainText('$0.06');
-  await expect(cheap).toContainText('33.3%');
-  // Pool-local weights become fields once the lane is in 改价.
-  await stable.getByRole('button', { name: '改价', exact: true }).click();
   await expect(
-    expanded.getByLabel('OpenAI smoke channel 在本线路的权重'),
-  ).toHaveValue('70');
+    page.getByRole('columnheader', { name: '稳定 · 售价 / 路由' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('columnheader', { name: 'Agent · 售价 / 路由' }),
+  ).toBeVisible();
+
+  const row = modelRow(page, 'gpt-4o-mini');
+  await expect(row).toBeVisible();
+  // Routes are counted in words, never by colour alone.
+  await expect(row).toContainText('主用');
+  await expect(row).toContainText('官价');
+
+  const dialog = await openModel(page, 'gpt-4o-mini');
+  await expect(dialog.getByRole('region', { name: '稳定' })).toBeVisible();
+  await expect(dialog.getByRole('region', { name: 'Agent' })).toBeVisible();
+  await expect(dialog).toContainText('稳定 · 路由');
+  await expect(dialog).toContainText('OpenAI smoke channel');
+  const infoToggle = dialog.getByRole('button', { name: /模型资料/ });
+  await expect(infoToggle).toHaveAttribute('aria-expanded', 'true');
+  await infoToggle.click();
+  await expect(infoToggle).toHaveAttribute('aria-expanded', 'false');
+  await infoToggle.click();
+  await expect(infoToggle).toHaveAttribute('aria-expanded', 'true');
 
   await app.expectNoUnexpectedErrors();
 });
 
-test('saving both tiers sends one atomic row request', async ({ page }) => {
-  const requests: Array<{ pathname: string; payload: unknown }> = [];
+test('上架 stays off with a stated reason when no lane has a price', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+  });
+  await expectRouteReady(page, '/console/model-ops');
+
+  const dialog = await openModel(page, 'gemini-image-4');
+  const listed = dialog.getByRole('switch');
+  await expect(listed).toBeDisabled();
+  await expect(dialog).toContainText('上架后请求会按 $0 计费');
+
+  await app.expectNoUnexpectedErrors();
+});
+
+test('上架 stays off when the priced stable lane has no enabled channel', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+  });
+  await expectRouteReady(page, '/console/model-ops');
+
+  const dialog = await openModel(page, 'priced-without-stable-pool');
+  await expect(dialog.getByRole('switch')).toBeDisabled();
+  await expect(dialog).toContainText('没有已启用的来源');
+
+  await app.expectNoUnexpectedErrors();
+});
+
+test('a price change is confirmed first, then saved in one request', async ({
+  page,
+}) => {
+  const requests = [];
   page.on('request', (request) => {
     const pathname = new URL(request.url()).pathname;
     if (
@@ -212,314 +106,70 @@ test('saving both tiers sends one atomic row request', async ({ page }) => {
   });
   await expectRouteReady(page, '/console/model-ops');
 
-  const row = page
-    .locator('.mo-ledger__row', { hasText: 'gpt-4o-mini' })
-    .first();
-  await row.locator('.mo-name').first().click();
-  const expanded = page.getByRole('dialog');
-  await expanded
-    .getByRole('region', { name: /稳定档/ })
-    .getByRole('button', { name: '改价', exact: true })
-    .click();
-  await expanded
-    .getByRole('region', { name: /便宜档/ })
-    .getByRole('button', { name: '改价', exact: true })
-    .click();
-  await expanded.getByLabel('OpenAI smoke channel 在本线路的权重').fill('71');
-  await expanded.getByLabel('Budget smoke channel 在本线路的权重').fill('31');
-  await expanded
-    .getByRole('button', { name: '保存', exact: true })
-    .first()
-    .click();
+  const dialog = await openModel(page, 'gpt-4o-mini');
+  // The mock has no list price, so the lane is priced in dollars.
+  const stable = dialog.getByRole('region', { name: '稳定' });
+  await expect(stable.getByRole('radio', { name: '固定价' })).toBeChecked();
+  await expect(stable.getByRole('radio', { name: '按官价' })).toBeDisabled();
+  await stable.getByRole('textbox', { name: '输入' }).fill('0.16');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
 
   expect(requests).toHaveLength(0);
   await page.getByRole('button', { name: '确认保存' }).click();
   await expect.poll(() => requests.length).toBe(1);
   expect(requests[0].pathname).toBe('/api/model_ops/models/tier_config');
-  expect(requests[0].payload).toMatchObject({
-    model: 'gpt-4o-mini',
-    tiers: [
-      {
-        lane: 'direct',
-        weights: [{ channel_id: '1', weight: 71 }],
-      },
-      {
-        lane: 'cheap',
-        weights: [{ channel_id: '2', weight: 31 }],
-      },
-    ],
-  });
+  expect(requests[0].payload).toMatchObject({ model: 'gpt-4o-mini' });
+  expect(requests[0].payload.tiers.map((tier) => tier.lane)).toContain(
+    'direct',
+  );
   await app.expectNoUnexpectedErrors();
 });
 
-test('来源 list is a table with state, models and health columns', async ({
+test('the model dialog opens before the sell prices, then shows each lane', async ({
   page,
 }) => {
-  const app = await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
   });
-  await expectRouteReady(page, '/console/model-ops/sources');
-
-  const table = page.getByRole('table', { name: '来源' });
-  await expect(table.getByRole('columnheader')).toContainText([
-    '来源',
-    '状态',
-    '模型',
-  ]);
-  const bad = page.getByRole('row', { name: 'google-2' });
-  // Status is never colour-only: the row states the failure in words.
-  await expect(bad).toContainText('80.0%');
-  await expect(bad).toContainText('未分类');
-  await expect(bad).toContainText('正式');
-
-  const healthy = page.getByRole('row', { name: 'OpenAI smoke channel' });
-  // The default lane goes unlabelled; another lane is named on the row.
-  await expect(
-    page.getByRole('row', { name: 'Budget smoke channel' }),
-  ).toContainText('便宜档');
-
-  // 编辑 / 测试 / 停用 / 删除 live behind ⋯.
-  await healthy
-    .getByRole('button', { name: '更多操作 OpenAI smoke channel' })
-    .click();
-  await expect(page.getByRole('menuitem', { name: '编辑' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: '测试' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: '停用' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: '删除' })).toBeVisible();
-  await page.keyboard.press('Escape');
-
-  // The row opens a centered dialog over the sources list without leaving it.
-  await healthy.click();
-  await expect(page).toHaveURL(/\/console\/model-ops\/sources\/1$/);
-  await expect(page.getByRole('dialog')).toContainText('OpenAI smoke channel');
-  await expect(page.locator('.src-list')).toBeVisible();
-  await expect(page.locator('body')).not.toContainText('sk-smoke-channel-key');
-
-  await app.expectNoUnexpectedErrors();
-});
-
-test('来源 filters by state and searches names, models and lanes', async ({
-  page,
-}) => {
-  const app = await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
+  await setupMockedApp(page, { consoleScope: 'platform:operations' });
+  await page.route('**/api/pricing/sell_prices*', async (route) => {
+    await pending;
+    await route.fallback();
   });
-  await expectRouteReady(page, '/console/model-ops/sources');
-
-  const rows = page.locator('.src-srow:not(.src-srow--head)');
-  await expect(rows).toHaveCount(3);
-  await page
-    .getByRole('group', { name: '状态' })
-    .getByRole('button', { name: /正式/ })
-    .click();
-  await expect(rows).toHaveCount(3);
-  await page
-    .getByRole('group', { name: '状态' })
-    .getByRole('button', { name: /停用/ })
-    .click();
-  await expect(rows).toHaveCount(0);
-  await page
-    .getByRole('group', { name: '状态' })
-    .getByRole('button', { name: /全部/ })
-    .click();
-  await page.getByLabel('搜索来源', { exact: true }).fill('gemini-image-4');
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText('google-2');
-  await page.getByLabel('搜索来源', { exact: true }).fill('便宜档');
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText('Budget smoke channel');
-
-  await app.expectNoUnexpectedErrors();
-});
-
-test('a watched source shows its badge, progress and problems in the status column', async ({
-  page,
-}) => {
-  const app = await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
-    payloadFor: (url) => {
-      const { pathname } = new URL(url);
-      if (pathname !== '/api/model_ops/sources') return undefined;
-      return {
-        success: true,
-        message: '',
-        data: {
-          items: [
-            {
-              id: '9',
-              internal_id: 9,
-              name: 'Watched smoke channel',
-              type: 14,
-              type_name: 'Anthropic',
-              source_type: 'reverse',
-              needs_classification: false,
-              lane: 'cheap',
-              status: 1,
-              endpoint: 'watch.example',
-              key_fingerprint: 'w9w9',
-              model_count: 4,
-              cost_input_per_mtok: null,
-              cost_output_per_mtok: null,
-              model_names: ['claude-opus-4-8'],
-              health: {
-                source: 'probe',
-                request_count: 194,
-                error_count: 0,
-                success_rate: 1,
-                avg_latency_ms: 1200,
-                buckets: [1, 1, 1, 1].map((rate, index) => ({
-                  start_at: new Date(
-                    Date.now() - (4 - index) * 3600_000,
-                  ).toISOString(),
-                  end_at: new Date(
-                    Date.now() - (3 - index) * 3600_000,
-                  ).toISOString(),
-                  request_count: 40,
-                  error_count: 0,
-                  success_rate: rate,
-                })),
-              },
-              observation: {
-                checks: [],
-                complete: false,
-                day: 3,
-                days_required: 7,
-                live_routes: 0,
-                models: 4,
-                ready: false,
-                routes: 4,
-                samples: 194,
-                failures: 0,
-                started_at: new Date(Date.now() - 2 * 86400_000).toISOString(),
-                success_rate: 1,
-                success_state: 'pass',
-                summary: {
-                  all_passed: 1,
-                  pending: 0,
-                  problem_count: 3,
-                  problems: [
-                    { model: 'claude-opus-4-8', kind: 'probe' },
-                    { model: 'claude-opus-5-5', kind: 'probe' },
-                    { model: 'claude-fable-5-1', kind: 'probe' },
-                  ],
-                  ready: 1,
-                },
-              },
-            },
-          ],
-          rules: null,
-        },
-      };
-    },
-  });
-  await expectRouteReady(page, '/console/model-ops/sources');
-
-  const row = page.getByRole('row', { name: 'Watched smoke channel' });
-  // The state is a badge in its own column, never a stripe down the row.
-  await expect(row).toContainText('观察中');
-  await expect(row).toContainText('3/7 天');
-  await expect(row).toContainText('3 个有问题');
-  await expect(row).toContainText('抽测 194/194');
-  await expect(row.getByRole('img', { name: '观察进度 3/7 天' })).toBeVisible();
-
-  await app.expectNoUnexpectedErrors();
-});
-
-test('来源 dialog: maker-grouped models and 线路 tab', async ({ page }) => {
-  const app = await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
-  });
-  await expectRouteReady(page, '/console/model-ops/sources/1');
-
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('OpenAI smoke channel');
-
-  const models = dialog.getByRole('table', { name: '模型' });
-  const served = models.getByRole('row').filter({ hasText: 'gpt-4o-mini' });
-  await expect(
-    served.getByRole('checkbox', { name: '供货 gpt-4o-mini' }),
-  ).toBeChecked();
-
-  await dialog.getByRole('tab', { name: '线路' }).click();
-  await expect(page).toHaveURL(/tab=routing/);
-  const nav = dialog.getByRole('navigation', { name: '线路设置分段' });
-  await expect(nav.getByRole('button')).toHaveText([
-    '线路与权重',
-    /限流\s*未限制/,
-    '行为',
-    '成本基准',
-    '厂商高级设置',
-  ]);
-  await expect(dialog.getByRole('tab', { name: '同步' })).toHaveCount(0);
-
-  await app.expectNoUnexpectedErrors();
-});
-
-test('新建来源 opens a centered dialog: type, connection test, then maker-grouped models', async ({
-  page,
-}) => {
-  const created = [];
-  const app = await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
-    payloadFor: (url, request) => {
-      const { pathname } = new URL(url);
-      if (pathname === '/api/channel/fetch_models') {
-        return {
-          success: true,
-          message: '',
-          data: ['gpt-4o-mini', 'gpt-5-preview'],
-        };
-      }
-      if (pathname === '/api/channel/' && request.method() === 'POST') {
-        created.push(request.postDataJSON());
-        return { success: true, message: '', data: { ids: ['9'] } };
-      }
-      return undefined;
-    },
-  });
-  await expectRouteReady(page, '/console/model-ops/sources/new');
-
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('新建来源');
-  await expect(
-    dialog.getByRole('radio', { name: 'OpenAI 兼容' }),
-  ).toBeChecked();
-  const submit = dialog.getByRole('button', { name: /创建来源并供货/ });
-  await expect(submit).toBeDisabled();
-
-  await dialog.getByPlaceholder('生产 OpenAI 池').fill('Smoke new source');
-  await dialog
-    .getByPlaceholder('https://api.example.com')
-    .fill('https://api.example.com');
-  await dialog.getByPlaceholder('sk-…').fill('sk-smoke-new');
-  await dialog.getByRole('button', { name: '测试连接' }).click();
-  await expect(dialog).toContainText('上游列出 2 个模型');
-
-  await dialog.getByRole('checkbox', { name: 'gpt-5-preview' }).check();
-  await expect(submit).toHaveText(/创建来源并供货 1 个/);
-
-  await app.expectNoUnexpectedErrors();
-});
-
-test('bookmarked model, pricing and channel URLs resolve to their current owners', async ({
-  page,
-}) => {
-  const app = await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
-  });
-
-  // expectRouteReady asserts the URL is unchanged, so redirects are checked
-  // with a plain navigation.
-  for (const [from, to] of [
-    ['/console/models', /\/console\/models$/],
-    ['/console/pricing', /\/console\/model-ops$/],
-    ['/console/channel', /\/console\/model-ops\/sources$/],
-  ]) {
-    await page.goto(from, { waitUntil: 'domcontentloaded' });
-    await expect(page).toHaveURL(to);
-    await expect(page.locator('#root')).toContainText(/\S/);
+  try {
+    await expectRouteReady(page, '/console/model-ops');
+    const dialog = await openModel(page, 'gpt-4o-mini');
+    await expect(dialog.locator('.md-prices .lazu-skeleton')).toHaveCount(2);
+    await expect(dialog.getByRole('button', { name: '保存' })).toBeDisabled();
+    release();
+    await expect(dialog.locator('.md-prices .lazu-skeleton')).toHaveCount(0);
+    await expect(dialog.getByRole('region', { name: '稳定' })).toBeVisible();
+    await expect(dialog.getByRole('region', { name: 'Agent' })).toBeVisible();
+  } finally {
+    release();
   }
+});
 
+test('on a phone the model dialog is a full-screen sheet and the page never scrolls sideways', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectRouteReady(page, '/console/model-ops');
+  // The wide table scrolls inside its card, not the page.
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(390);
+  const dialog = await openModel(page, 'gpt-4o-mini');
+  await expect
+    .poll(async () => (await dialog.boundingBox())?.width)
+    .toBeLessThanOrEqual(390);
+  await expect
+    .poll(async () => (await dialog.boundingBox())?.height)
+    .toBeLessThanOrEqual(844);
   await app.expectNoUnexpectedErrors();
 });
 
@@ -543,9 +193,7 @@ test('model deletion runs behind an undo and puts the row back when it fails', a
   await page.getByRole('button', { name: '删除模型', exact: true }).click();
   // No confirmation: the row reads 删除中 and the toast offers 撤销.
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  const row = page
-    .locator('.mo-ledger__row', { hasText: 'gpt-4o-mini' })
-    .first();
+  const row = modelRow(page, 'gpt-4o-mini');
   await expect(row).toContainText('删除中');
   await expect(
     page.getByRole('button', { name: '撤销', exact: true }),
@@ -559,58 +207,293 @@ test('model deletion runs behind an undo and puts the row back when it fails', a
   ).toBeVisible();
 });
 
-test('the model dialog opens 编辑资料 in place and ledger rows stay one line on mobile', async ({
+test('渠道 tab groups channels by upstream and opens a row to its models', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, {
     consoleScope: 'platform:operations',
   });
-  await expectRouteReady(page, '/console/model-ops');
-  await page
-    .locator('.mo-ledger__row', { hasText: 'gpt-4o-mini' })
-    .locator('.mo-name')
-    .first()
-    .click();
+  await expectRouteReady(page, '/console/model-ops/sources');
+
+  await expect(page.getByRole('columnheader')).toContainText([
+    '渠道',
+    '货源 · 线路',
+    '成本',
+    '模型',
+    '需要处理',
+    '7 天花费',
+  ]);
+  const official = page.getByRole('row', { name: /OpenAI smoke channel/ });
+  await expect(official).toContainText('官方');
+  await expect(official).toContainText('稳定');
+  await expect(
+    page.getByRole('row', { name: /Budget smoke channel/ }),
+  ).toContainText('Agent');
+  // A channel whose kind was never set says so in words.
+  await expect(page.getByRole('row', { name: /google-2/ })).toContainText(
+    '货源未填',
+  );
+
+  await official.getByText('OpenAI smoke channel').click();
+  await expect(page.getByRole('button', { name: '全部测试' })).toBeVisible();
+  await expect(page.locator('.sp-detail')).toContainText('gpt-4o-mini');
+
+  await official.getByRole('button', { name: '编辑' }).click();
+  await expect(page).toHaveURL(/\/console\/model-ops\/sources\/1$/);
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: '编辑资料', exact: true }).click();
-  await expect(page).toHaveURL(/panel=info/);
-  await dialog
-    .getByRole('button', { name: '取消', exact: true })
-    .first()
-    .click();
-  await expect(page).not.toHaveURL(/panel=info/);
-  await page.screenshot({
-    path: '../../.local-results/screenshots/model-ops-feedback/inspector.png',
-    fullPage: true,
+  await expect(dialog).toContainText('编辑渠道');
+  await expect(page.locator('body')).not.toContainText('sk-smoke-channel-key');
+
+  await app.expectNoUnexpectedErrors();
+});
+
+test('a watched channel names its observing routes in the 需要处理 column', async ({
+  page,
+}) => {
+  const watched = {
+    id: '9',
+    internal_id: 9,
+    name: 'Watched smoke channel',
+    type: 14,
+    type_name: 'Anthropic',
+    source_type: 'reverse',
+    needs_classification: false,
+    lane: 'cheap',
+    status: 1,
+    endpoint: 'watch.example',
+    key_fingerprint: 'w9w9',
+    model_count: 4,
+    cost_input_per_mtok: null,
+    cost_output_per_mtok: null,
+    model_names: ['claude-opus-4-8'],
+    health: {
+      source: 'probe',
+      request_count: 194,
+      error_count: 0,
+      success_rate: 1,
+      avg_latency_ms: 1200,
+      buckets: [],
+    },
+    observation: {
+      checks: [],
+      complete: false,
+      day: 3,
+      days_required: 7,
+      live_routes: 0,
+      models: 4,
+      ready: false,
+      routes: 4,
+      samples: 194,
+      failures: 0,
+      started_at: new Date(Date.now() - 2 * 86400_000).toISOString(),
+      success_rate: 1,
+      success_state: 'pass',
+    },
+  };
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url) =>
+      new URL(url).pathname === '/api/model_ops/sources'
+        ? {
+            success: true,
+            message: '',
+            data: { items: [watched], rules: null },
+          }
+        : undefined,
   });
-  // On a phone the dialog takes the whole screen rather than overflowing it.
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect
-    .poll(async () => (await dialog.boundingBox())?.width)
-    .toBeLessThanOrEqual(390);
-  await expect
-    .poll(async () => (await dialog.boundingBox())?.height)
-    .toBeLessThanOrEqual(844);
-  await page.screenshot({
-    path: '../../.local-results/screenshots/model-ops-feedback/inspector-mobile.png',
-    fullPage: true,
+  await expectRouteReady(page, '/console/model-ops/sources');
+
+  const row = page.getByRole('row', { name: /Watched smoke channel/ });
+  await expect(row).toContainText('非官方');
+  await expect(row).toContainText('4 个观察中');
+  await expect(page.locator('.sp-stats')).toContainText('观察中 4');
+
+  await app.expectNoUnexpectedErrors();
+});
+
+test('渠道 dialog: one key, the kind sets the lane, and 稳定 for 非官方 only warns', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
   });
-  await page.keyboard.press('Escape');
-  const row = page.locator('.mo-ledger__row').first();
-  const height = await row.evaluate((el) => el.getBoundingClientRect().height);
-  expect(height).toBeLessThan(70);
-  const cells = await row
-    .locator(':scope > span')
-    .evaluateAll((els) =>
-      els
-        .filter((el) => getComputedStyle(el).display !== 'none')
-        .map(
-          (el) =>
-            el.getBoundingClientRect().top +
-            el.getBoundingClientRect().height / 2,
-        ),
-    );
-  expect(Math.max(...cells) - Math.min(...cells)).toBeLessThan(2);
+  await expectRouteReady(page, '/console/model-ops/sources/1');
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('编辑渠道');
+  await expect(
+    dialog.getByRole('checkbox', { name: 'gpt-4o-mini' }),
+  ).toBeChecked();
+
+  const kind = dialog.getByRole('radiogroup', { name: '货源' });
+  const lane = dialog.getByRole('radiogroup', { name: '线路' });
+  await kind.getByRole('radio', { name: '非官方' }).click();
+  await expect(lane.getByRole('radio', { name: 'Agent' })).toBeChecked();
+  await lane.getByRole('radio', { name: '稳定' }).click();
+  await expect(dialog).toContainText('非官方进稳定线路');
+  await expect(dialog.getByRole('button', { name: '保存' })).toBeEnabled();
+  // Removed from this dialog: they live behind 全部设置.
+  await expect(dialog).not.toContainText('会话粘性');
+  await expect(dialog).not.toContainText('超时');
+
+  await app.expectNoUnexpectedErrors();
+});
+
+test('新建渠道 detects the upstream models and counts the chosen ones', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url) =>
+      new URL(url).pathname === '/api/channel/fetch_models'
+        ? {
+            success: true,
+            message: '',
+            data: ['gpt-4o-mini', 'gpt-5-preview'],
+          }
+        : undefined,
+  });
+  await expectRouteReady(page, '/console/model-ops/sources/new');
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('新建渠道');
+  await dialog.getByLabel('地址').fill('https://api.example.com');
+  await dialog.getByLabel('API Key').fill('sk-smoke-new');
+  await dialog.getByRole('button', { name: '检测模型' }).click();
+  await expect(dialog).toContainText('检测到 2');
+  await expect(
+    dialog.getByRole('checkbox', { name: 'gpt-5-preview' }),
+  ).toBeVisible();
+
+  await app.expectNoUnexpectedErrors();
+});
+
+test('待同步 joins a model an upstream started listing and leaves it unlisted in the catalog', async ({
+  page,
+}) => {
+  const writes = [];
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url, request) => {
+      const { pathname } = new URL(url);
+      const method = request.method();
+      if (pathname.startsWith('/api/channel/fetch_models/')) {
+        return {
+          success: true,
+          message: '',
+          data: ['gpt-4o-mini', 'gpt-new-smoke'],
+        };
+      }
+      if (/^\/api\/channel\/\d+$/.test(pathname) && method === 'GET') {
+        return {
+          success: true,
+          message: '',
+          data: {
+            id: Number(pathname.split('/').pop()),
+            name: 'smoke',
+            models: 'gpt-4o-mini',
+            model_mapping: '',
+            status: 1,
+          },
+        };
+      }
+      if (method !== 'GET' && pathname.startsWith('/api/')) {
+        writes.push({ method, pathname, payload: request.postDataJSON() });
+        if (pathname === '/api/models/' && method === 'POST') {
+          return { success: true, message: '', data: { id: 77 } };
+        }
+        return { success: true, message: '', data: {} };
+      }
+      return undefined;
+    },
+  });
+  await expectRouteReady(page, '/console/model-ops');
+  await page.evaluate(() =>
+    window.localStorage.removeItem('lazu.modelOps.upstreamCheck'),
+  );
+  await page.getByRole('button', { name: '检查', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('待同步');
+  await dialog.getByRole('button', { name: '立即检查' }).click();
+  const added = dialog.getByRole('row', { name: /gpt-new-smoke/ });
+  await expect(added).toBeVisible();
+  // The Models tab behind the modal updates to show the pending upstream count.
+  await expect(page.locator('nav.mo-pagenav')).toContainText(/待同步\s*1/);
+  // A name the catalog lacks waits for a person to tick it.
+  await expect(added.getByRole('checkbox')).not.toBeChecked();
+  await added.getByRole('checkbox').check();
+  await dialog.getByRole('button', { name: /应用 \d+ 项/ }).click();
+
+  await expect
+    .poll(() => writes.filter((w) => w.pathname === '/api/channel/').length)
+    .toBeGreaterThan(0);
+  await expect(
+    page.getByRole('navigation', { name: '模型与供应页面' }),
+  ).not.toContainText('待同步');
+  const create = writes.find(
+    (w) => w.pathname === '/api/models/' && w.method === 'POST',
+  );
+  expect(create.payload).toMatchObject({ model_name: 'gpt-new-smoke' });
+  expect(
+    writes.find((w) => w.pathname === '/api/model_ops/models/status').payload,
+  ).toMatchObject({ ids: [77], status: 0 });
+  const put = writes.find((w) => w.pathname === '/api/channel/');
+  expect(put.payload.models).toBe('gpt-4o-mini,gpt-new-smoke');
+  expect(put.payload).not.toHaveProperty('key');
+
+  await app.expectNoUnexpectedErrors();
+});
+
+test('failed upstream checks report the failure instead of claiming no changes', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url) => {
+      const { pathname } = new URL(url);
+      if (pathname.startsWith('/api/channel/fetch_models/')) {
+        return { success: true, message: '', data: [] };
+      }
+      return undefined;
+    },
+  });
+  await expectRouteReady(page, '/console/model-ops');
+  await page.evaluate(() =>
+    window.localStorage.removeItem('lazu.modelOps.upstreamCheck'),
+  );
+  await page.getByRole('button', { name: '检查', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '立即检查' }).click();
+  await expect(dialog).toContainText('没有返回模型列表');
+  await expect(dialog).not.toContainText('上游模型没有变化');
+  await dialog.getByRole('button', { name: '取消' }).click();
+
+  const banner = page.locator('.mo-sync');
+  await expect(banner).toContainText('上游检查未完成');
+  await expect(banner).not.toContainText('上游模型没有变化');
+
+  await app.expectNoUnexpectedErrors();
+});
+
+test('bookmarked model, pricing and channel URLs resolve to their current owners', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+  });
+
+  // expectRouteReady asserts the URL is unchanged, so redirects are checked
+  // with a plain navigation.
+  for (const [from, to] of [
+    ['/console/models', /\/console\/models$/],
+    ['/console/pricing', /\/console\/model-ops$/],
+    ['/console/channel', /\/console\/model-ops\/sources$/],
+  ]) {
+    await page.goto(from, { waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(to);
+    await expect(page.locator('#root')).toContainText(/\S/);
+  }
+
   await app.expectNoUnexpectedErrors();
 });
 
@@ -680,67 +563,6 @@ test('来源表单 edits request overrides and keeps the stored ones on save', a
   await app.expectNoUnexpectedErrors();
 });
 
-// The undo toast sits outside the dialog; pressing it must neither be
-// blocked by the dialog nor count as dismissing it.
-test('undoing a lane deletion from its toast keeps the lanes dialog open', async ({
-  page,
-}) => {
-  const deletes = [];
-  await setupMockedApp(page, {
-    consoleScope: 'platform:operations',
-    payloadFor: (url, request) => {
-      const p = new URL(url).pathname;
-      if (request.method() === 'DELETE') {
-        deletes.push(p);
-        return { success: true, data: null };
-      }
-      if (p === '/api/model_ops/lanes')
-        return {
-          success: true,
-          message: '',
-          data: {
-            items: [
-              {
-                slug: 'direct',
-                name: '稳定档',
-                enabled: true,
-                builtin: true,
-                ever_enabled: true,
-                sort: 0,
-                sources: 2,
-                priced: 2,
-              },
-              {
-                slug: 'trial',
-                name: '试用档',
-                enabled: false,
-                builtin: false,
-                ever_enabled: false,
-                sort: 5,
-                sources: 0,
-                priced: 0,
-              },
-            ],
-          },
-        };
-      return undefined;
-    },
-  });
-  await expectRouteReady(page, '/console/model-ops');
-  await page.getByRole('button', { name: '线路', exact: true }).first().click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: '试用档' }).click();
-  await dialog.getByRole('button', { name: '删除', exact: true }).click();
-  await expect(page.locator('.lazu-undo-toast')).toBeVisible();
-  await page
-    .locator('.lazu-undo-toast')
-    .getByRole('button', { name: '撤销' })
-    .click();
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('试用档');
-  expect(deletes).toHaveLength(0);
-});
-
 test('编辑资料 sends the facts and the fields in one save', async ({
   page,
 }) => {
@@ -801,38 +623,64 @@ test('编辑资料 sends the facts and the fields in one save', async ({
   await app.expectNoUnexpectedErrors();
 });
 
-test('the model dialog opens before the sell prices, with its lanes waiting', async ({
+// The undo toast sits outside the dialog; pressing it must neither be
+// blocked by the dialog nor count as dismissing it.
+test('undoing a lane deletion from its toast keeps the lanes dialog open', async ({
   page,
 }) => {
-  let release = () => {};
-  const pending = new Promise<void>((resolve) => {
-    release = resolve;
+  const deletes = [];
+  await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url, request) => {
+      const p = new URL(url).pathname;
+      if (request.method() === 'DELETE') {
+        deletes.push(p);
+        return { success: true, data: null };
+      }
+      if (p === '/api/model_ops/lanes')
+        return {
+          success: true,
+          message: '',
+          data: {
+            items: [
+              {
+                slug: 'direct',
+                name: '稳定档',
+                enabled: true,
+                builtin: true,
+                ever_enabled: true,
+                sort: 0,
+                sources: 2,
+                priced: 2,
+              },
+              {
+                slug: 'trial',
+                name: '试用档',
+                enabled: false,
+                builtin: false,
+                ever_enabled: false,
+                sort: 5,
+                sources: 0,
+                priced: 0,
+              },
+            ],
+          },
+        };
+      return undefined;
+    },
   });
-  await setupMockedApp(page, { consoleScope: 'platform:operations' });
-  await page.route('**/api/pricing/sell_prices*', async (route) => {
-    await pending;
-    await route.fallback();
-  });
-  try {
-    await expectRouteReady(page, '/console/model-ops');
-    await page
-      .locator('.mo-ledger__row', { hasText: 'gpt-4o-mini' })
-      .locator('.mo-name')
-      .first()
-      .click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.locator('.mdl-lanes-wait')).toBeVisible();
-    await expect(dialog).not.toContainText('未开');
-    // Layout height: the box also carries the open animation's scale.
-    const height = () =>
-      dialog.evaluate((element) => (element as HTMLElement).offsetHeight);
-    const before = await height();
-    release();
-    await expect(dialog.locator('.mdl-lanes-wait')).toHaveCount(0);
-    await expect(dialog).toContainText('稳定档');
-    await expect(dialog).toContainText('便宜档');
-    expect(await height()).toBe(before);
-  } finally {
-    release();
-  }
+  await expectRouteReady(page, '/console/model-ops');
+  await page.getByRole('button', { name: '更多', exact: true }).click();
+  await page.getByRole('menuitem', { name: '线路', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '试用档' }).click();
+  await dialog.getByRole('button', { name: '删除', exact: true }).click();
+  await expect(page.locator('.lazu-undo-toast')).toBeVisible();
+  await page
+    .locator('.lazu-undo-toast')
+    .getByRole('button', { name: '撤销' })
+    .click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('试用档');
+  expect(deletes).toHaveLength(0);
 });

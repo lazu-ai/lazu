@@ -56,9 +56,9 @@ test('console navigation keeps the shell stable without a page-entry flash', asy
 
   await page
     .locator('.sidebar-v2__content')
-    .getByRole('link', { name: '模型运营', exact: true })
+    .getByRole('link', { name: '模型与供应', exact: true })
     .click();
-  await expect(page.getByRole('heading', { name: '模型运营' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '模型与供应' })).toBeVisible();
 
   const probe = await page.evaluate(() => {
     window.__lazuRouteTransitionProbe?.observer.disconnect();

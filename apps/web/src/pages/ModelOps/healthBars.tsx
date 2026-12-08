@@ -60,28 +60,6 @@ export const emptyBuckets = (count: number): ModelOpsProbeBucket[] =>
     success_rate: null,
   }));
 
-/** Pairs of slices folded into one, for a column too narrow for 48 bars. */
-export const foldBuckets = (
-  buckets: ModelOpsProbeBucket[],
-  factor: number,
-): ModelOpsProbeBucket[] => {
-  if (factor <= 1) return buckets;
-  const folded: ModelOpsProbeBucket[] = [];
-  for (let index = 0; index < buckets.length; index += factor) {
-    const group = buckets.slice(index, index + factor);
-    const requests = group.reduce((sum, b) => sum + b.request_count, 0);
-    const errors = group.reduce((sum, b) => sum + b.error_count, 0);
-    folded.push({
-      start_at: group[0].start_at,
-      end_at: group[group.length - 1].end_at,
-      request_count: requests,
-      error_count: errors,
-      success_rate: requests > 0 ? Math.max(0, 1 - errors / requests) : null,
-    });
-  }
-  return folded;
-};
-
 type ModelOpsBarsProps = {
   buckets: ModelOpsProbeBucket[];
   label: string;

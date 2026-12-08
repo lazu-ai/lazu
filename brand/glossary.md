@@ -21,11 +21,13 @@
 
 | Concept | 简体中文 (`zh-CN`) | 繁体中文 (`zh-TW`) | English (`en`) | 日本語 (`ja`) | Scope & notes |
 | --- | --- | --- | --- | --- | --- |
-| Supply / host entity | **上游** | **上游** | **Provider** | **プロバイダー** | 供货方或自建算力/基础设施归组主体，聚合成本、预算与毛利。 |
-| Concrete credential / pool | **节点** | **節點** | **Deployment** | **ノード** | 某个上游下的一把凭据、一个逻辑号池或一个自托管推理实例。 |
-| Per-model routing pool | **路由池** | **路由池** | **Route pool** | **ルートプール** | 某个 `(Model, Lane)` 下参与调度的节点集合。 |
+| Supply / host entity | **上游** | **上游** | **Provider** | **プロバイダー** | 供货方或自建算力的归组名，渠道列表按它分组并合计花费。 |
+| Concrete credential / pool | **渠道** | **渠道** | **Channel** | **チャネル** | 某个上游下的一把 Key、一个号池或一个自托管推理实例；一个渠道一把 Key，只进一条线路。 |
+| Per-model routing | **路由** | **路由** | **Routes** | **ルート** | 某个 `(Model, Lane)` 下参与调度的渠道及其角色。 |
 
-### 1.3 Provider kinds（上游类型 · 6 类无斜杠，联动默认成本与线路护栏）
+### 1.3 Channel kinds（货源 · 联动默认成本与线路提醒）
+
+新建渠道时只给 `official`、`unofficial`、`account_pool`、`self_hosted` 四类；`cloud` 和 `aggregator` 保留给已有渠道。`unofficial` 在代码里的值是 `reverse`。
 
 | Code slug | 简体中文 (`zh-CN`) | 繁体中文 (`zh-TW`) | English (`en`) | 日本語 (`ja`) | Default cost & lane policy |
 | --- | --- | --- | --- | --- | --- |
@@ -33,8 +35,8 @@
 | `cloud` | **云平台** | **雲端平台** | **Cloud** | **クラウド** | 授权云托管（Azure / Bedrock / Vertex 等）；全站仅模型研发方独占「厂商」二字。 |
 | `aggregator` | **商业聚合** | **商業聚合** | **Aggregator** | **アグリゲーター** | 默认按官价折扣；准入全线。 |
 | `self_hosted` | **自建算力** | **自建算力** | **Self-hosted** | **セルフホスト** | 自托管 GPU / 开源模型推理；默认固定单价；准入全线。 |
-| `account_pool` | **自建号池** | **自建帳號池** | **Account pool** | **アカウントプール** | 多账号轮转池；默认包月摊销；系统护栏默认仅准入 `Agent` 线路。 |
-| `unofficial` | **非官方** | **非官方** | **Unofficial** | **非公式** | 第三方非官方中转；默认按官价折扣；系统护栏默认仅准入 `Agent` 线路。 |
+| `account_pool` | **号池** | **帳號池** | **Account pool** | **アカウントプール** | 多账号轮转池；默认进 `Agent` 线路，放进稳定线路时提醒、不拦截。 |
+| `unofficial` | **非官方** | **非官方** | **Unofficial** | **非公式** | 第三方非官方中转；默认按官价折扣；默认进 `Agent` 线路，放进稳定线路时提醒、不拦截。 |
 
 ### 1.4 Routing roles, cost modes & runtime status（路由角色、成本与运行态）
 
@@ -46,7 +48,6 @@
 | Multi-primary split | **分流** · **占比** | **分流** · **佔比** | **Traffic split** · **Share** | **振り分け** · **割合** | 单主用时隐藏；多主用显示归一化百分比（如 `70%` / `30%`），支持一键均分。 |
 | Cost: discount | **按官价折扣** | **依官價折扣** | **List discount** | **定価割引** | 官价 × 折扣系数。 |
 | Cost: fixed | **固定单价** | **固定單價** | **Fixed rate** | **固定単価** | 合同价、官价 100% 或按条/按秒固定单价。 |
-| Cost: monthly | **包月摊销** | **月費攤銷** | **Monthly fixed** | **月額按分** | 月度固定投入 + 实时估算等效系数 + 周期实算一键校准。 |
 | Manual switch | **启用 / 已停用** | **啟用 / 已停用** | **Enabled / Disabled** | **有効 / 無効** | 停用后不接流量也不消耗探活预算。 |
 | Runtime health | **正常 / 波动 / 故障** | **正常 / 波動 / 異常** | **Healthy / Degraded / Unhealthy** | **正常 / 不安定 / 障害** | 系统自动判定，与人工开关分离。 |
 | Auto-bypass hint | **已自动绕过 · Xm 后重试** | **已自動略過 · Xm 後重試** | **Auto-bypassed · Retry in Xm** | **自動回避中 · X分後に再試行** | 故障暂避提示，到期自动复测恢复。 |
@@ -56,7 +57,7 @@
 | Route area | 简体中文 (`zh-CN`) | 繁体中文 (`zh-TW`) | English (`en`) | 日本語 (`ja`) |
 | --- | --- | --- | --- | --- |
 | Customer ledger & discounts | **客户** | **客戶** | **Customers** | **顧客** |
-| Models, providers & deployments | **模型与供应** | **模型與供應** | **Models & Supply** | **モデル・供給** |
+| Models, providers & channels | **模型与供应** | **模型與供應** | **Models & Supply** | **モデル・供給** |
 | Announcements & growth ops | **增长与内容** | **成長與內容** | **Growth** | **グロース** |
 | Platform configuration | **设置** | **設定** | **Settings** | **設定** |
 
@@ -66,7 +67,7 @@
 
 | Locale | Never use | Use instead | Why |
 | --- | --- | --- | --- |
-| `zh-CN` | `渠道`、`通道`（界面文案） | **节点** / **上游** | 区分供货主体与具体接入实例，避免多义混用。 |
+| `zh-CN` | `节点`、`通道`、`来源`（指接入实例） | **渠道**（实例）/ **上游**（归组） | 区分供货主体与具体接入实例，避免多义混用。 |
 | `zh-CN` | `档位`、`选档`、`分组`（指服务档） | **线路** | 全站统一为线路（`稳定` / `Agent 专线`）。 |
 | `zh-CN` | `供应商`（指代模型厂商） | **厂商** | 价格方案优先级必须写 `模型 › 厂商 › 全场`。 |
 | `zh-CN` | `库存`、`仅探活`、`兜底`、`已熔断`、`自动禁用`、`权重`（界面文案） | **观察中** / **备用** / **故障（已自动绕过）** / **分流 · 占比** | 去除仓库词与后端黑话，统一自然产品语言。 |
@@ -82,4 +83,4 @@
 2. **英语统一 sentence case**：按钮、表头、导航与标题均使用 sentence case（仅首词与专有名词大写，如 `Traffic split`、`Custom pricing`），克制陈述事实，不加感叹号与营销夸饰。
 3. **专有名词与代码标识不翻译**：品牌名（`Lazu`、`OpenAI`、`Anthropic`、`Stripe`）、模型 ID、API 路径、HTTP 状态码、环境变量、CLI 命令与 JSON 字段名在四语中保持原样。
 4. **告警与报错遵循「事实 → 影响 → 一个动作」**：四语均先陈述客观状态与影响，再给出明确可执行的下一步，不直接透出原始堆栈或裸错误码。
-5. **内外边界不越界**：面向客户的页面（模型目录、模型状态、客户日志、文档站）绝不出现 `上游`、`节点`、`路由池`、`成本`、`毛利`、`号池` 等平台内部词汇。
+5. **内外边界不越界**：面向客户的页面（模型目录、模型状态、客户日志、文档站）绝不出现 `上游`、`渠道`、`路由`、`成本`、`毛利`、`号池` 等平台内部词汇。

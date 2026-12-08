@@ -55,6 +55,8 @@ export const SOURCE_TYPES: ModelOpsSourceType[] = [
   'cloud',
   'aggregator',
   'reverse',
+  'account_pool',
+  'self_hosted',
 ];
 
 export const formatUsd = (value: number | null | undefined, digits = 2) => {
@@ -66,6 +68,18 @@ export const formatUsd = (value: number | null | undefined, digits = 2) => {
 
 /** Price-per-Mtok values span four orders of magnitude ($0.14 → $75.00); a fixed
  *  2dp would render cheap models as $0.00. */
+/** Money in the ledgers: whole dollars for $0 and from $100, cents below. */
+export const formatSpend = (value: number | null | undefined) => {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return '—';
+  }
+  const digits = value === 0 || Math.abs(value) >= 100 ? 0 : 2;
+  return `$${value.toLocaleString('en-US', {
+    maximumFractionDigits: digits,
+    minimumFractionDigits: digits,
+  })}`;
+};
+
 export const formatPerMtok = (value: number | null | undefined) => {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return '—';
@@ -188,12 +202,6 @@ export const grossMargin = (
   return (revenue - cost) / revenue;
 };
 
-export const marginClass = (margin: number) => {
-  if (margin < 0) return 'model-ops__margin--negative';
-  if (margin < 0.1) return 'model-ops__margin--thin';
-  return '';
-};
-
 /** Newest active row per (model, lane); the sell-price table is append-only and
  *  versioned, so the first match in the API's ordering wins. */
 /** Index sell prices by model and lane.
@@ -257,3 +265,41 @@ export function laneShortName(slug: string, names: LaneNames, t: TFunction) {
   if (slug === 'cheap') return t(`${ns}.tier.cheap`, { defaultValue: 'Agent' });
   return slug;
 }
+
+/* The router adds 10 to every weight before its weighted pick (ability.go and
+   relay/router/priority.go), so a primary's real share of traffic is
+   (weight + 10) over the sum of (weight + 10). The console shows and edits
+   that share, never the raw weight. */
+const ROUTER_WEIGHT_FLOOR = 10;
+
+type Weighted = { weight: number };
+
+/** A primary's share of its lane's traffic, 0..1. */
+export const primaryShare = (primaries: Weighted[], entry: Weighted) => {
+  const total = primaries.reduce(
+    (sum, item) => sum + Math.max(0, item.weight) + ROUTER_WEIGHT_FLOOR,
+    0,
+  );
+  return total > 0
+    ? (Math.max(0, entry.weight) + ROUTER_WEIGHT_FLOOR) / total
+    : 0;
+};
+
+/** Weights that make the router split traffic by these percentages. */
+export const weightsForShares = (percents: number[]): number[] => {
+  const shares = percents.map((value) => Math.max(1, value));
+  const smallest = Math.min(...shares);
+  const scale = Math.max(1, ROUTER_WEIGHT_FLOOR / smallest);
+  return shares.map((value) =>
+    Math.max(0, Math.round(value * scale) - ROUTER_WEIGHT_FLOOR),
+  );
+};
+
+/** Even percentages that add up to 100. */
+export const evenShares = (count: number): number[] => {
+  if (count <= 0) return [];
+  const base = Math.floor(100 / count);
+  return Array.from({ length: count }, (_, index) =>
+    index < 100 - base * count ? base + 1 : base,
+  );
+};

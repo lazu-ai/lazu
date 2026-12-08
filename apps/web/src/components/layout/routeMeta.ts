@@ -55,7 +55,7 @@ export const CONSOLE_ROUTE_META: readonly ConsoleRouteMeta[] = [
     match: '/console/model-ops',
     icon: 'models',
     label: 'nav.modelOps',
-    fallback: '模型运营',
+    fallback: '模型与供应',
   },
   {
     match: '/console/health',
