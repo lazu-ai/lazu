@@ -156,8 +156,8 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 
 ### 7.3 Model operations (`/console/model-ops`)
 
-- Canonical vocabulary across all four locales (`厂商 / Author`, `上游 / Provider`, `节点 / Deployment`, `线路 / Lane`, `主用 / 备用 / 观察中`, `分流 / 占比`) is governed solely by [glossary.md](glossary.md) — never `档位`, `渠道`, `库存`, `Vendor`, or `Maker` in operator copy.
-- Two primary areas under `模型与供应`: models (`模型`) and supply (`上游与节点`); `待处理` lives with models, and `专属折扣` (`/console/price-plans`) links from customer / pricing navigation rather than remaining an orphan route.
+- Canonical vocabulary across all four locales (`厂商 / Author`, `上游 / Provider`, `渠道 / Channel`, `线路 / Lane`, `主用 / 备用 / 观察中`, `分流 / 占比`) is governed solely by [glossary.md](glossary.md) — never `档位`, `节点`, `库存`, `Vendor`, or `Maker` in operator copy.
+- Two primary areas under `模型与供应`: models (`模型`) and channels (`渠道`, grouped by `上游`); `待处理` lives with models, and `专属折扣` (`/console/price-plans`) links from customer / pricing navigation rather than remaining an orphan route.
 - **Order & facts:** every catalog surface reads the server's single order (maker order → newest release → flagship before light). A daily `models.dev` sync fills empty facts and proposes billing-affecting diffs under `待处理`.
 - **Pricing & dialogs:** each lane is priced as a percent of the official list price (or a rare pinned override via `改单项`); billing reads stored price versions only. A model opens in a dialog (up to `1080px`, fixed height from the first frame, no explanatory prose): `资料` overview with inline `编辑资料` preview, side-by-side lane cards with 48h source bars and in-place `改价` with before/after confirmation. A source opens in an `880px` dialog (`凭据 / 模型 / 线路`). Long-context pricing is edited per lane under one switch and a shared threshold (a neutral `长上下文` tag in logs).
 

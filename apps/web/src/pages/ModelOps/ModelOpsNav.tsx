@@ -39,7 +39,7 @@ export default function ModelOpsNav({ t }: { t: TFunction }) {
 
   return (
     <nav
-      aria-label={t(`${ns}.nav.label`, { defaultValue: '模型运营页面' })}
+      aria-label={t(`${ns}.nav.label`, { defaultValue: '模型与供应页面' })}
       className='mo-pagenav'
     >
       {items.map((item) => (

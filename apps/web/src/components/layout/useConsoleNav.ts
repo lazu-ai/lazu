@@ -259,7 +259,7 @@ export function useConsoleNav() {
             },
             {
               // 模型管理 + 定价运营 + 渠道 are one decision, so one page.
-              text: t('nav.modelOps', { defaultValue: '模型运营' }),
+              text: t('nav.modelOps', { defaultValue: '模型与供应' }),
               itemKey: 'model_ops',
               allowed: platformUser,
             },
