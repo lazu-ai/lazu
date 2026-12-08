@@ -144,7 +144,7 @@ enforces the first two by machine; the rest are on review.
 ### Required Practices
 
 - Put new shared frontend components under `apps/web/src/components/ui/`.
-- Read `brand/BRAND.md` and the relevant locked foundation before changing product UI, public web, Docs presentation, or product information architecture.
+- Read `brand/BRAND.md`, `brand/glossary.md`, and the relevant locked foundation before changing product UI, i18n bundles (`apps/web/src/i18n/locales/*.json`), public web, Docs presentation, or product information architecture. Follow `brand/glossary.md` for all four locales (`zh-CN`, `zh-TW`, `en`, `ja`) — never machine-convert Simplified to Traditional Chinese, and never translate Japanese terminology literally from Chinese characters.
 - Use Conventional Commits, for example `feat(web): ...` or `chore(repo): ...`.
 - Validate frontend changes in proportion to risk. For routine small features and
   low-risk UI/navigation adjustments, finish the implementation and use focused
@@ -180,10 +180,7 @@ that gets found and quoted. Shape every public-page change for that.
    cites what its repository or documentation states, carries the date it was
    checked, and says "not documented" rather than guessing. Describe what
    each project is for; never rank, and never write "better than".
-4. **Four locales ship together.** Every public page exists in en, zh, zh-TW
-   and ja in the same PR, with internal links prefixed per locale, and its
-   sidebar entry in `apps/docs/components/docs-nav.ts`. `make test-docs`
-   refuses a topic missing from a locale.
+4. **Four locales ship together, following `brand/glossary.md`.** Every public page exists in en, zh, zh-TW and ja in the same PR, with internal links prefixed per locale, its sidebar entry in `apps/docs/components/docs-nav.ts`, and terminology aligned with `brand/glossary.md` (localized for Taiwan `zh-TW` and modern Japanese `ja`, never literal character conversion). `make test-docs` refuses a topic missing from a locale.
 5. **Generated surfaces are regenerated, never hand-edited.** The docs build
    emits a Markdown twin, `llms.txt`, `llms-full.txt` and the sitemap for
    every route (`apps/docs/scripts/sync-openapi.ts`). A change to
