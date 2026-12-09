@@ -1,10 +1,17 @@
 package relay
 
 import (
-	"github.com/tidwall/gjson"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
+
+	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
+	openaichannel "github.com/lazu-ai/lazu/internal/relay/channel/openai"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 )
 
@@ -62,5 +69,52 @@ func TestAfterRawOverrideRestoresADeletedStream(t *testing.T) {
 	body, err := afterRawOverride(info, []byte(`{"model":"m"}`))
 	if err != nil || !gjson.GetBytes(body, "stream").Bool() {
 		t.Fatalf("body %s err %v", body, err)
+	}
+}
+
+func TestBridgeBodyPreservesOperatorServiceTierOverrideOnly(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+
+	adaptor := &openaichannel.Adaptor{}
+	makeInfo := func(tier string, override map[string]interface{}) *relaycommon.RelayInfo {
+		req := &textgen.Request{
+			Model:        textgen.ModelRef{Canonical: "m", Upstream: "m"},
+			Conversation: []textgen.InputItem{{Kind: textgen.InputMessage, Role: "user", Content: []textgen.ContentPart{{Kind: textgen.ContentText, Text: "hi"}}}},
+		}
+		req.Metadata.ServiceTier = tier
+		return &relaycommon.RelayInfo{
+			ProtocolPlan: &textgen.RelayPlan{
+				ClientProtocol:   textgen.Protocol{Family: textgen.ProtocolOpenAIResponses},
+				UpstreamProtocol: textgen.Protocol{Family: textgen.ProtocolOpenAIChat, Dialect: "openai_chat_compatible"},
+				Native:           false,
+			},
+			ProtocolRequest: req,
+			ChannelMeta: &relaycommon.ChannelMeta{
+				ChannelType:          constant.ChannelTypeOpenAI,
+				UpstreamModelName:    "m",
+				ChannelOtherSettings: dto.ChannelOtherSettings{AllowServiceTier: false},
+				ParamOverride:        override,
+			},
+		}
+	}
+
+	// Client-supplied service_tier without operator override must still be stripped.
+	clientOnly, bridged, err := BridgeBody(c, makeInfo("priority", nil), adaptor)
+	if err != nil || !bridged {
+		t.Fatalf("clientOnly bridged=%v err=%v", bridged, err)
+	}
+	if gjson.GetBytes(clientOnly, "service_tier").Exists() {
+		t.Fatalf("client service_tier must be stripped when allow_service_tier=false: %s", clientOnly)
+	}
+
+	// Operator param_override setting service_tier=flex must survive RemoveDisabledFields.
+	operatorFlex, bridged, err := BridgeBody(c, makeInfo("flex", map[string]interface{}{"service_tier": "flex"}), adaptor)
+	if err != nil || !bridged {
+		t.Fatalf("operatorFlex bridged=%v err=%v", bridged, err)
+	}
+	if got := gjson.GetBytes(operatorFlex, "service_tier").String(); got != "flex" {
+		t.Fatalf("expected operator service_tier=flex, got %q in %s", got, operatorFlex)
 	}
 }

@@ -443,6 +443,12 @@ func setSemanticOverride(request *textgen.Request, key string, value interface{}
 			return true, fmt.Errorf("channel param_override %s must be boolean", key)
 		}
 		request.Lifecycle.Store = textgen.Some(flag)
+	case "service_tier":
+		tier, ok := value.(string)
+		if !ok || strings.TrimSpace(tier) == "" {
+			return true, fmt.Errorf("channel param_override %s must be a non-empty string", key)
+		}
+		request.Metadata.ServiceTier = strings.TrimSpace(tier)
 	default:
 		return false, nil
 	}
@@ -475,6 +481,8 @@ func deleteSemanticOverride(request *textgen.Request, key string) bool {
 		request.Reasoning.Effort = ""
 	case "store":
 		request.Lifecycle.Store = textgen.Option[bool]{}
+	case "service_tier":
+		request.Metadata.ServiceTier = ""
 	default:
 		return false
 	}

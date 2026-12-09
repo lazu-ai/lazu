@@ -14,6 +14,7 @@ var (
 		"prefix:gpt-image-",
 		"prefix:ideogram_generate_",
 		"gemini-nano-banana-2",
+		"gemini-nano-banana-3",
 		"flux-",
 		"flux.1-",
 	}

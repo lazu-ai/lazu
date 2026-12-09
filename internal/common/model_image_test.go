@@ -14,6 +14,8 @@ func TestIsImageGenerationModelCurrentFamilies(t *testing.T) {
 		{model: "gemini-3.1-flash-lite-image", want: true},
 		{model: "gemini-2.0-flash-exp-image-generation", want: true},
 		{model: "gemini-nano-banana-2", want: true},
+		{model: "gemini-nano-banana-2.1", want: true},
+		{model: "gemini-nano-banana-3", want: true},
 		{model: "imagen-4.0-generate-001", want: true},
 		{model: "ideogram_generate_V_2_TURBO", want: true},
 		{model: "ideogram_remix_V_2", want: false},
