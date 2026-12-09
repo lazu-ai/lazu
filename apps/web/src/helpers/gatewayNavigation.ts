@@ -1,8 +1,4 @@
-export type GatewayScopeKind =
-  | 'workspace_manager'
-  | 'member'
-  | 'key_pass'
-  | 'platform';
+export type GatewayScopeKind = 'workspace_manager' | 'member' | 'platform';
 
 type GatewayNavigationCandidate = {
   allowed?: boolean;
@@ -51,45 +47,21 @@ export function resolveGatewayHref({
             allowed: canAdmin,
           },
         ]
-      : scopeKind === 'key_pass'
-        ? [
-            { section: 'workspace', module: 'usage', href: '/console/usage' },
-            {
-              section: 'workspace',
-              module: 'model_market',
-              href: '/console/models',
-            },
-            {
-              section: 'workspace',
-              module: 'key_inspector',
-              href: '/console/key',
-            },
-            {
-              section: 'account',
-              module: 'personal',
-              href: '/console/personal',
-            },
-          ]
-        : [
-            { section: 'workspace', module: 'detail', href: '/console' },
-            { section: 'workspace', module: 'token', href: '/console/token' },
-            {
-              section: 'workspace',
-              module: 'model_market',
-              href: '/console/models',
-            },
-            { section: 'workspace', module: 'usage', href: '/console/usage' },
-            {
-              section: 'workspace',
-              module: 'key_inspector',
-              href: '/console/key',
-            },
-            {
-              section: 'account',
-              module: 'personal',
-              href: '/console/personal',
-            },
-          ];
+      : [
+          { section: 'workspace', module: 'detail', href: '/console' },
+          { section: 'workspace', module: 'token', href: '/console/token' },
+          {
+            section: 'workspace',
+            module: 'model_market',
+            href: '/console/models',
+          },
+          { section: 'workspace', module: 'usage', href: '/console/usage' },
+          {
+            section: 'account',
+            module: 'personal',
+            href: '/console/personal',
+          },
+        ];
 
   return (
     candidates.find(

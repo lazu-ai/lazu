@@ -37,13 +37,6 @@ describe('Console scope model', () => {
     expect(getDefaultConsoleScopeId(scopes)).toBe('workspace:default');
   });
 
-  it('renders an explicit Key Pass when the session carries key scope', () => {
-    const scopes = getConsoleScopes({ role: 1, key_name: 'production' });
-    expect(scopes).toContainEqual(
-      expect.objectContaining({ kind: 'key_pass', meta: 'API Key' }),
-    );
-  });
-
   it('preserves an explicit workspace name that matches the fallback label', () => {
     const [scope] = getConsoleScopes({
       role: 1,
@@ -60,8 +53,5 @@ describe('Console scope model', () => {
       canAccessConsoleScope('platform', ['member', 'workspace_manager']),
     ).toBe(false);
     expect(canAccessConsoleScope('member', ['platform'])).toBe(false);
-    expect(canAccessConsoleScope('key_pass', ['member', 'key_pass'])).toBe(
-      true,
-    );
   });
 });

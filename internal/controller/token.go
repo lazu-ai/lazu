@@ -392,19 +392,16 @@ func normalizeTokenInputKey(raw string) string {
 	return common.NormalizeAPIKey(raw)
 }
 
-func inspectTokenUsage(c *gin.Context, requireOwner bool) {
+func InspectTokenUsage(c *gin.Context) {
 	var req TokenInspectRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		httperr.Invalid(c, "api_key")
 		return
 	}
-	userID := 0
-	if requireOwner {
-		userID = c.GetInt("id")
-		if userID <= 0 {
-			httperr.Code(c, types.ErrorCodeSessionRequired)
-			return
-		}
+	userID := c.GetInt("id")
+	if userID <= 0 {
+		httperr.Code(c, types.ErrorCodeSessionRequired)
+		return
 	}
 
 	tokenKey := normalizeTokenInputKey(req.APIKey)
@@ -424,20 +421,13 @@ func inspectTokenUsage(c *gin.Context, requireOwner bool) {
 		credentialFailure(c, err)
 		return
 	}
-	if requireOwner {
-		pc, ok := legacyProjectContext(c, "")
-		if !ok {
-			return
-		}
-		if _, err := model.CheckProjectTokenAction(model.CoreDB(), pc.Project.ID, userID, token.Id, model.ProjectReadPersonalResource); err != nil {
-			keyFailure(c, err)
-			return
-		}
-	} else {
-		if _, err := model.ResolveProjectPrincipal(model.CoreDB(), token.Id, time.Now().UTC()); err != nil {
-			credentialFailure(c, err)
-			return
-		}
+	pc, ok := legacyProjectContext(c, "")
+	if !ok {
+		return
+	}
+	if _, err := model.CheckProjectTokenAction(model.CoreDB(), pc.Project.ID, userID, token.Id, model.ProjectReadPersonalResource); err != nil {
+		keyFailure(c, err)
+		return
 	}
 
 	now := common.GetTimestamp()
@@ -564,14 +554,6 @@ func inspectTokenUsage(c *gin.Context, requireOwner bool) {
 			},
 		},
 	})
-}
-
-func InspectTokenUsage(c *gin.Context) {
-	inspectTokenUsage(c, true)
-}
-
-func PublicInspectTokenUsage(c *gin.Context) {
-	inspectTokenUsage(c, false)
 }
 
 func AddToken(c *gin.Context) {

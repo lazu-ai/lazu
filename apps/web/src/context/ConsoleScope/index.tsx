@@ -19,11 +19,7 @@ import type {
   ProjectSummary,
 } from '../../features/projects/types';
 
-export type ConsoleScopeKind =
-  | 'workspace_manager'
-  | 'member'
-  | 'key_pass'
-  | 'platform';
+export type ConsoleScopeKind = 'workspace_manager' | 'member' | 'platform';
 
 export type ConsoleScopeProject = {
   id: string;
@@ -50,7 +46,6 @@ export type ConsoleScope = {
 };
 
 export type ConsoleScopeCopy = {
-  keyMeta?: string;
   platformAdmin?: string;
   platformLabel?: string;
   workspaceFallback?: string;
@@ -61,7 +56,6 @@ export type ConsoleScopeCopy = {
 type SessionUser = {
   email?: unknown;
   id?: unknown;
-  key_name?: unknown;
   role?: unknown;
   username?: unknown;
   workspace_id?: unknown;
@@ -116,7 +110,6 @@ export const getConsoleScopeMeta = (
   scope: ConsoleScope,
   copy: ConsoleScopeCopy = {},
 ) => {
-  if (scope.kind === 'key_pass') return copy.keyMeta || scope.meta;
   if (scope.kind === 'platform') return copy.platformAdmin || scope.meta;
   // A workspace's meta is the viewer's project role, never their platform role.
   return scope.meta === WORKSPACE_MANAGER_META
@@ -175,17 +168,6 @@ export function getConsoleScopes(
           plane: 'customer',
         },
       ];
-
-  const keyName = text(user.key_name);
-  if (keyName) {
-    scopes.push({
-      id: `key:${keyName}`,
-      kind: 'key_pass',
-      label: keyName,
-      meta: 'API Key',
-      plane: 'customer',
-    });
-  }
 
   if (platformOperator) {
     scopes.push({

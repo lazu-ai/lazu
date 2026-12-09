@@ -13,6 +13,7 @@ const APP_PATTERNS = [
   '/login/password',
   '/reset',
   '/quickstart',
+  '/key',
   '/keyusage',
   '/user/reset',
   '/auth/oidc/callback',

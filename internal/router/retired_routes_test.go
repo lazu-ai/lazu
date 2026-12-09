@@ -31,6 +31,7 @@ func TestRetiredRoutes(t *testing.T) {
 		"GET /api/community/models/example",
 		"GET /dashboard/billing/usage",
 		"GET /v1/dashboard/billing/subscription",
+		"POST /api/public/token/inspect",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		w := httptest.NewRecorder()

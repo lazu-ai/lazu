@@ -2,7 +2,6 @@ import { surfaceForPath } from '../../extensions';
 
 const consoleRouteLoaders: Record<string, () => Promise<unknown>> = {
   '/console': () => import('../../pages/Dashboard'),
-  '/console/key': () => import('../../pages/KeyInspector'),
   '/console/health': () => import('../../pages/ChannelHealth'),
   '/console/model-ops': () => import('../../pages/ModelOps'),
   '/console/personal': () =>

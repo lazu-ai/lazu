@@ -16,13 +16,11 @@
  * arrive inside that window and the best loading state is the one that never
  * appeared.
  */
-import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { normalizeShellPath } from './route-shell';
 import { useDelayedReveal } from '../../hooks/common/useDelayedReveal';
 import { AuthFrame } from '../auth/AuthFrame';
 import DoorSkeleton, { useDoorReveal } from '../auth/DoorSkeleton';
-import { KeyLookupHeading } from '../ui/key-lookup';
 import { Skeleton } from '../ui/skeleton';
 
 function ContentSkeleton() {
@@ -69,7 +67,6 @@ function ConsoleSkeletonRows() {
 const CONSOLE_SHAPED_ROUTES = new Set<string>([]);
 
 const Loading = () => {
-  const { t } = useTranslation();
   const location = useLocation();
   const pathname = normalizeShellPath(location.pathname);
   const isLogin = pathname === '/login' || pathname === '/login/password';
@@ -89,37 +86,6 @@ const Loading = () => {
   if (isLogin) {
     // The split itself does not wait: only the form column does.
     return <AuthFrame>{doorRevealed ? <DoorSkeleton /> : null}</AuthFrame>;
-  }
-
-  if (pathname === '/key' || pathname === '/keyusage') {
-    return (
-      <section className='console-page-shell' aria-busy='true'>
-        <div className='console-page-body'>
-          <div
-            className='key-lookup'
-            data-key-loading=''
-            style={{ visibility: revealed ? 'visible' : 'hidden' }}
-          >
-            <KeyLookupHeading />
-            <div className='key-lookup__form'>
-              <div className='lazu-field'>
-                <span className='lazu-label'>
-                  {t('legacy.i18n.api_key.5df1d83e18')}
-                </span>
-                <Skeleton height={36} width='100%' />
-              </div>
-              <div className='lazu-field'>
-                <span className='lazu-label'>
-                  {t('legacy.i18n.date_range.3783f29c30')}
-                </span>
-                <Skeleton className='key-lookup__date-skeleton' width='100%' />
-              </div>
-              <Skeleton height={40} width={64} />
-            </div>
-          </div>
-        </div>
-      </section>
-    );
   }
 
   if (isConsoleShaped) {

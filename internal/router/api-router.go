@@ -28,7 +28,6 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/public/status", controller.GetPublicStatus)
 		apiRouter.GET("/public/changelog", controller.GetPublicChangelog)
 		apiRouter.GET("/public/changelog.md", controller.GetPublicChangelogMarkdown)
-		apiRouter.POST("/public/token/inspect", middleware.LookupRateLimit(), controller.PublicInspectTokenUsage)
 		apiRouter.GET("/pricing", middleware.TryUserAuth(), controller.GetPricing)
 		apiRouter.GET("/pricing/sell_prices", middleware.RootAuth(), controller.GetModelSellPrices)
 		apiRouter.PUT("/pricing/sell_prices", middleware.RootAuth(), controller.UpsertModelSellPrice)

@@ -426,7 +426,6 @@ test('workspace docs stay visible when every workspace module is disabled', asyn
     files: false,
     usage: false,
     members: false,
-    key_inspector: false,
   };
   const app = await setupMockedApp(page, {
     status: {

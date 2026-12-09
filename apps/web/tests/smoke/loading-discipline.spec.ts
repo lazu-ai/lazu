@@ -54,12 +54,6 @@ const ROUTES: Route[] = [
     settled: /Legal|法律/,
   },
   {
-    path: '/key',
-    mocked: false,
-    forbiddenWhileLoading: [],
-    settled: /API Key/i,
-  },
-  {
     path: '/console',
     mocked: true,
     role: 1,

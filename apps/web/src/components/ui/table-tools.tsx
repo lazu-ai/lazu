@@ -99,18 +99,6 @@ export function compactNumber(value: unknown, fallback = '-') {
   }).format(number);
 }
 
-export function formatUnixTime(value: unknown, fallback = '-') {
-  const number = Number(value);
-  if (!Number.isFinite(number) || number <= 0) {
-    return fallback;
-  }
-  const millis = number > 100000000000 ? number : number * 1000;
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(millis));
-}
-
 export function InlineCode({
   children,
   title,

@@ -19,7 +19,6 @@ const ROUTER_MAP = {
   user: '/console/organizations',
   usage: '/console/usage',
   tasks: '/console/tasks',
-  key_inspector: '/console/key',
   setting: '/console/setting',
   announcements: '/console/ops',
   detail: '/console',
@@ -33,7 +32,6 @@ const ROUTER_MAP = {
 
 type RouterKey = keyof typeof ROUTER_MAP;
 type ItemKey = RouterKey | 'docs' | (string & {});
-type ScopeKind = 'workspace_manager' | 'member' | 'key_pass' | 'platform';
 
 export type ConsoleNavItem = {
   /** Set for entries that leave the console (docs): an anchor, not a Link. */
@@ -69,30 +67,7 @@ type DraftItem = {
 /* Two independent axes decide visibility: the site role owns the
  * platform-admin section, the console scope owns the tenant sections, so the
  * admin group never asks the viewer to switch scope first. Admins keep their
- * own workspace group (their own keys, usage and wallet). The account group
- * survives every scope; an API-key pass loses the wallet and is limited to the
- * pages a bare key can use. */
-const scopeAllowsItem = (
-  scopeKind: ScopeKind,
-  sectionKey: string,
-  itemKey: ItemKey,
-) => {
-  if (itemKey === 'docs') return true;
-  if (sectionKey === 'admin') return true;
-  if (sectionKey === 'project') return scopeKind !== 'key_pass';
-  if (sectionKey === 'account') {
-    return itemKey === 'personal' || scopeKind !== 'key_pass';
-  }
-  if (scopeKind !== 'key_pass') return true;
-  return [
-    'model_market',
-    'channel_health',
-    'usage',
-    'tasks',
-    'key_inspector',
-    'personal',
-  ].includes(itemKey);
-};
+ * own workspace group (their own keys, usage and wallet). */
 
 export function useConsoleNav() {
   const { t } = useTranslation(['projects', 'translation'], {
@@ -281,9 +256,7 @@ export function useConsoleNav() {
 
     return drafts.flatMap((section) => {
       const items = section.items.filter(
-        (item) =>
-          scopeAllowsItem(activeScope.kind, section.key, item.itemKey) &&
-          !(item.itemKey === 'token' && keysPaused),
+        (item) => !(item.itemKey === 'token' && keysPaused),
       );
       const show = shouldRenderSidebarSection(
         items,
@@ -310,7 +283,6 @@ export function useConsoleNav() {
       ];
     });
   }, [
-    activeScope.kind,
     docsHref,
     hasSectionVisibleModules,
     isModuleVisible,

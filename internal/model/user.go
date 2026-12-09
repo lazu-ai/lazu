@@ -142,13 +142,12 @@ func generateDefaultSidebarConfigForRole(userRole int) string {
 
 	// 工作区 - 所有用户都可以访问
 	defaultConfig["workspace"] = map[string]interface{}{
-		"enabled":       true,
-		"detail":        true,
-		"model_market":  true,
-		"token":         true,
-		"search":        false,
-		"usage":         true,
-		"key_inspector": false,
+		"enabled":      true,
+		"detail":       true,
+		"model_market": true,
+		"token":        true,
+		"search":       false,
+		"usage":        true,
 	}
 
 	// 我的账户 - 所有用户都可以访问

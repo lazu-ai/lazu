@@ -34,7 +34,6 @@ const budgets = {
   // ceiling follows with ~15 KiB of headroom.
   markdownJavaScript: 80 * 1024,
   markdownCss: 12 * 1024,
-  vchartRuntime: 350 * 1024,
   // Whole locale graphs, including errors. Since 2026-10 each language's
   // chunk carries only that language, its fallbacks resolved at build time
   // (scripts/locale-bundles.ts), not every fallback language: zh 129.61 ->
@@ -180,27 +179,6 @@ for (const locale of ['en', 'zh', 'zh-TW', 'ja']) {
     budgets.marketingRouteJavaScript,
   );
 }
-
-const vchartEntryNames = new Set(['VChartSimple', 'vchart-simple']);
-const vchartEntryKeys = Object.entries(manifest)
-  .filter(([, item]) => item?.isDynamicEntry && vchartEntryNames.has(item.name))
-  .map(([key]) => key);
-if (vchartEntryKeys.length !== vchartEntryNames.size) {
-  throw new Error('Vite manifest is missing one or more lazy VChart entries');
-}
-const vchartKeys = new Set();
-for (const key of vchartEntryKeys) {
-  for (const dependency of collectNonStaticGraph(key))
-    vchartKeys.add(dependency);
-}
-const vchartJavaScript = [...vchartKeys]
-  .map((key) => manifest[key]?.file)
-  .filter((file) => typeof file === 'string' && file.endsWith('.js'));
-addBudget(
-  'VChart runtime',
-  [...new Set(vchartJavaScript)],
-  budgets.vchartRuntime,
-);
 
 for (const locale of ['en', 'zh', 'zh-TW', 'ja']) {
   const localeKeys = [

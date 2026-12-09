@@ -1,6 +1,3 @@
-// ========== UI 配置常量 ==========
-export const CHART_CONFIG = { mode: 'desktop-browser' };
-
 // ========== 公告类型配置 ==========
 // `tone` is the Yunmu-facing axis: it selects a token pair in
 // announcement-timeline.css. `dotColor` is retained for legacy legend

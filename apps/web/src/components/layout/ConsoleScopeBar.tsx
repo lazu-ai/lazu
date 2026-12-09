@@ -23,7 +23,6 @@ const ConsoleScopeBar = () => {
     (scope) => scope.plane === 'platform',
   );
   const scopeCopy = {
-    keyMeta: t('console.scope.keyMeta', { defaultValue: 'API Key' }),
     platformAdmin: t('console.scope.platformAdminRole', {
       defaultValue: 'Administrator',
     }),
@@ -42,13 +41,11 @@ const ConsoleScopeBar = () => {
   };
   const scopeLabel = getConsoleScopeLabel(activeScope, scopeCopy);
   const scopeKindLabel =
-    activeScope.kind === 'key_pass'
-      ? t('console.scope.currentKey', { defaultValue: 'API key' })
-      : activeScope.plane === 'platform'
-        ? t('console.scope.currentRange', { defaultValue: 'Current scope' })
-        : t('console.scope.currentSpace', {
-            defaultValue: 'Current workspace',
-          });
+    activeScope.plane === 'platform'
+      ? t('console.scope.currentRange', { defaultValue: 'Current scope' })
+      : t('console.scope.currentSpace', {
+          defaultValue: 'Current workspace',
+        });
 
   const selectScope = (scopeId: string) => {
     const nextScope = availableScopes.find((scope) => scope.id === scopeId);
@@ -56,8 +53,7 @@ const ConsoleScopeBar = () => {
 
     if (nextScope.id === activeScope.id) return;
 
-    const destination =
-      nextScope.kind === 'key_pass' ? '/console/usage' : '/console';
+    const destination = '/console';
     setActiveScope(scopeId);
     if (location.pathname !== destination) navigate(destination);
   };
@@ -74,13 +70,11 @@ const ConsoleScopeBar = () => {
       <span className='console-scope-bar__option-copy'>
         <strong>{getConsoleScopeLabel(scope, scopeCopy)}</strong>
         <small>
-          {scope.kind === 'key_pass'
-            ? t('console.scope.currentKey', { defaultValue: 'API key' })
-            : scope.plane === 'platform'
-              ? scopeCopy.platformLabel
-              : t('console.scope.currentSpace', {
-                  defaultValue: 'Current workspace',
-                })}{' '}
+          {scope.plane === 'platform'
+            ? scopeCopy.platformLabel
+            : t('console.scope.currentSpace', {
+                defaultValue: 'Current workspace',
+              })}{' '}
           · {getConsoleScopeMeta(scope, scopeCopy)}
         </small>
       </span>
