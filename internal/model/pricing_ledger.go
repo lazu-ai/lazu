@@ -154,13 +154,47 @@ func (price ProviderCostPrice) WithOfficialContextTier(official ModelOfficialPri
 		value := *cost * (*long / base)
 		return &value
 	}
+	// Official catalog rows only carry a single base cache-write price (5m),
+	// not separate base 30m/1h/12h write prices. Scale those long-context
+	// write tiers by the row's list-price ratio so 1h/12h tiers are not skewed
+	// by the 5m price and still inherit when the official 5m write price is 0.
+	rowRatio, hasRowRatio := officialRowScaleRatio(price, official)
+	scaledByRowRatio := func(cost, long *float64) *float64 {
+		if cost == nil || long == nil || !hasRowRatio {
+			return nil
+		}
+		value := *long * rowRatio
+		return &value
+	}
 	price.ContextTierThreshold = tier.Threshold
 	price.ContextTierInputPerMtok = scaled(price.InputPerMtok, official.InputPerMtok(), tier.InputPerMtok)
 	price.ContextTierOutputPerMtok = scaled(price.OutputPerMtok, official.OutputPerMtok(), tier.OutputPerMtok)
 	price.ContextTierCacheReadPerMtok = scaled(price.CacheReadPerMtok, official.CacheReadPerMtok, tier.CacheReadPerMtok)
 	price.ContextTierCacheWrite5mPerMtok = scaled(price.CacheWrite5mPerMtok, official.CacheWritePerMtok, tier.CacheWrite5mPerMtok)
-	price.ContextTierCacheWrite30mPerMtok = scaled(price.CacheWrite30mPerMtok, official.CacheWritePerMtok, tier.CacheWrite30mPerMtok)
+	if price.ContextTierCacheWrite30mPerMtok = scaled(price.CacheWrite30mPerMtok, official.CacheWritePerMtok, tier.CacheWrite30mPerMtok); price.ContextTierCacheWrite30mPerMtok == nil {
+		price.ContextTierCacheWrite30mPerMtok = scaledByRowRatio(price.CacheWrite30mPerMtok, tier.CacheWrite30mPerMtok)
+	}
+	price.ContextTierCacheWrite12hPerMtok = scaledByRowRatio(price.CacheWrite12hPerMtok, tier.CacheWrite12hPerMtok)
+	price.ContextTierCacheWrite1hPerMtok = scaledByRowRatio(price.CacheWrite1hPerMtok, tier.CacheWrite1hPerMtok)
 	return price
+}
+
+func officialRowScaleRatio(price ProviderCostPrice, official ModelOfficialPrice) (float64, bool) {
+	pairs := []struct {
+		cost *float64
+		base float64
+	}{
+		{price.InputPerMtok, official.InputPerMtok()},
+		{price.OutputPerMtok, official.OutputPerMtok()},
+		{price.CacheWrite5mPerMtok, official.CacheWritePerMtok},
+		{price.CacheReadPerMtok, official.CacheReadPerMtok},
+	}
+	for _, p := range pairs {
+		if p.cost != nil && *p.cost > 0 && p.base > 0 {
+			return *p.cost / p.base, true
+		}
+	}
+	return 0, false
 }
 
 func pickTierPrice(tier, base *float64) *float64 {
