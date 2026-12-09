@@ -5,6 +5,9 @@ import {
   DEFAULT_EXTRA_LIMIT,
   defaultAliasModels,
   defaultExtraModels,
+  modelPriceDisplay,
+  modelTierBadge,
+  pickerHasTieredModel,
   priceLabel,
   variantBaseOf,
   defaultLightModel,
@@ -849,5 +852,112 @@ describe('lane offers', () => {
       laneOffer(model([{ available: true, key: 'cheap' }]), 'codex').kind,
     ).toBe('direct-only');
     expect(laneOffer(undefined, 'codex').kind).toBe('direct-only');
+  });
+});
+
+describe('context tier preview pricing (K4)', () => {
+  const result = buildPicker({
+    facts: [
+      fact('claude-haiku-5-5', {
+        endpointTypes: ['anthropic', 'openai'],
+        inputPerMtok: 0.1,
+        lanes: [
+          {
+            available: true,
+            contextTier: {
+              inputPerMtok: 0.5,
+              outputPerMtok: 2.5,
+              threshold: 100_000,
+            },
+            inputPerMtok: 0.1,
+            key: 'direct',
+            outputPerMtok: 0.5,
+          },
+        ],
+        outputPerMtok: 0.5,
+        vendorID: 'v-anthropic',
+      }),
+      fact('gpt-6-luna', {
+        endpointTypes: ['openai', 'openai-response'],
+        inputPerMtok: 2.5,
+        lanes: [
+          {
+            available: true,
+            contextTier: {
+              inputPerMtok: 5,
+              outputPerMtok: 22.5,
+              threshold: 272_000,
+            },
+            inputPerMtok: 2.5,
+            key: 'direct',
+            outputPerMtok: 15,
+          },
+          {
+            available: true,
+            inputPerMtok: 0.5,
+            key: 'cheap',
+            outputPerMtok: 3,
+          },
+        ],
+        outputPerMtok: 15,
+        vendorID: 'v-openai',
+      }),
+      fact('claude-sonnet-5-5', {
+        endpointTypes: ['anthropic', 'openai'],
+        inputPerMtok: 2,
+        lanes: [
+          {
+            available: true,
+            inputPerMtok: 2,
+            key: 'direct',
+            outputPerMtok: 10,
+          },
+        ],
+        outputPerMtok: 10,
+        vendorID: 'v-anthropic',
+      }),
+    ],
+    toolId: 'cursor',
+    vendorNames: VENDORS,
+  });
+
+  it('builds trigger badges and switches prices across ≤100K and >200K modes', () => {
+    const haiku = findPickerModel(result, 'claude-haiku-5-5')!;
+    const luna = findPickerModel(result, 'gpt-6-luna')!;
+    const sonnet = findPickerModel(result, 'claude-sonnet-5-5')!;
+
+    expect(pickerHasTieredModel(result, () => 'direct')).toBe(true);
+    expect(modelTierBadge(haiku, 'direct')).toBe('>100K 5×');
+    expect(modelTierBadge(luna, 'direct')).toBe('>272K 2×');
+    expect(modelTierBadge(luna, 'cheap')).toBe('');
+    expect(modelTierBadge(sonnet, 'direct')).toBe('');
+
+    expect(modelPriceDisplay(haiku, 'direct', 'base')).toEqual({
+      crossed: false,
+      price: '$0.1 / $0.5',
+      tagKind: 'base',
+      tiered: true,
+    });
+    expect(modelPriceDisplay(haiku, 'direct', 'long')).toEqual({
+      crossed: true,
+      price: '$0.5 / $2.5',
+      tagKind: 'mult',
+      tagValue: '5×',
+      tiered: true,
+    });
+    // >200K has not crossed a 272K threshold yet, so base price stays with the threshold hint.
+    expect(modelPriceDisplay(luna, 'direct', 'long')).toEqual({
+      crossed: false,
+      price: '$2.5 / $15',
+      tagKind: 'threshold',
+      tagValue: '>272K 2×',
+      tiered: true,
+    });
+    expect(modelPriceDisplay(sonnet, 'direct', 'long')).toEqual({
+      crossed: false,
+      price: '$2 / $10',
+      tagKind: 'flat',
+      tiered: false,
+    });
   });
 });

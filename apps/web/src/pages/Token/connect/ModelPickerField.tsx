@@ -17,9 +17,11 @@ import {
   findPickerModel,
   groupToRevealFor,
   releaseLabel,
+  type ModelPriceDisplay,
   type ModelTier,
   type PickerModel,
   type PickerResult,
+  type PricePreviewMode,
 } from './modelPicker';
 import {
   Popover,
@@ -125,26 +127,37 @@ function buildRows(
  *  front of it. The single-model field closes it on a pick; the multi-model
  *  field keeps it open and toggles. */
 function ModelPickerPopover({
+  contextPreview = 'base',
   current,
+  hasTieredModels = false,
   id,
   isOn,
+  onContextPreviewChange,
   onOpenChange,
   onPick,
   open,
   priceForModel,
+  priceInfoForModel,
   result,
   t,
   trigger,
 }: {
+  contextPreview?: PricePreviewMode;
   /** The model the keyboard opens on and the list scrolls to. */
   current: string;
+  hasTieredModels?: boolean;
   id: string;
   isOn: (model: string) => boolean;
+  onContextPreviewChange?: (mode: PricePreviewMode) => void;
   onOpenChange: (open: boolean) => void;
   /** Returns true to keep the list open after the pick. */
   onPick: (model: string) => boolean | void;
   open: boolean;
   priceForModel: (model: PickerModel) => string;
+  priceInfoForModel?: (
+    model: PickerModel,
+    mode: PricePreviewMode,
+  ) => ModelPriceDisplay;
   result: PickerResult;
   t: TFunction;
   trigger: ReactElement;
@@ -252,10 +265,37 @@ function ModelPickerPopover({
       ? optionId(id, active)
       : undefined;
 
+  const showContextSwitch = Boolean(
+    hasTieredModels && onContextPreviewChange && priceInfoForModel,
+  );
+  const isLongPreview = showContextSwitch && contextPreview === 'long';
+  const formatPriceTag = (info: ModelPriceDisplay): string => {
+    if (info.tagKind === 'flat') {
+      return t('page.console.token.connect.ctxTier.flat', {
+        defaultValue: '平价',
+      });
+    }
+    if (info.tagKind === 'base') {
+      return t('page.console.token.connect.ctxTier.base', {
+        defaultValue: '基础段',
+      });
+    }
+    if (info.tagKind === 'mult' || info.tagKind === 'threshold') {
+      return info.tagValue || '';
+    }
+    return '';
+  };
+
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger>{trigger}</PopoverTrigger>
-      <PopoverContent align='start' className='tok-model__pop'>
+      <PopoverContent
+        align='start'
+        className={cn(
+          'tok-model__pop',
+          showContextSwitch && 'tok-model__pop--tiered',
+        )}
+      >
         <div className='tok-model__search'>
           <Search aria-hidden='true' size={14} />
           <input
@@ -274,8 +314,67 @@ function ModelPickerPopover({
             role='combobox'
             value={query}
           />
-          <kbd>esc</kbd>
+          {showContextSwitch ? (
+            <div
+              aria-label={t('page.console.token.connect.ctxTier.switchLabel', {
+                defaultValue: '按输入长度预览价格',
+              })}
+              className='tok-model__ctx-seg'
+              role='group'
+            >
+              <button
+                aria-pressed={!isLongPreview}
+                data-owns-chrome='true'
+                onClick={() => onContextPreviewChange?.('base')}
+                type='button'
+              >
+                {t('page.console.token.connect.ctxTier.shortOpt', {
+                  defaultValue: '≤100K 价',
+                })}
+              </button>
+              <button
+                aria-pressed={isLongPreview}
+                data-owns-chrome='true'
+                onClick={() => onContextPreviewChange?.('long')}
+                type='button'
+              >
+                {t('page.console.token.connect.ctxTier.longOpt', {
+                  defaultValue: '>200K 价',
+                })}
+              </button>
+            </div>
+          ) : (
+            <kbd>esc</kbd>
+          )}
         </div>
+        {showContextSwitch ? (
+          <div className='tok-model__colhead' aria-hidden='true'>
+            <span>
+              {t('page.console.token.connect.ctxTier.colModel', {
+                defaultValue: '模型 ID',
+              })}
+            </span>
+            <span>
+              {t('page.console.token.connect.ctxTier.colTier', {
+                defaultValue: '档位',
+              })}
+            </span>
+            <span>
+              {t('page.console.token.connect.ctxTier.colDate', {
+                defaultValue: '发布日期',
+              })}
+            </span>
+            <span>
+              {isLongPreview
+                ? t('page.console.token.connect.ctxTier.colPriceLong', {
+                    defaultValue: '>200K 实付价（入/出）',
+                  })
+                : t('page.console.token.connect.ctxTier.colPriceShort', {
+                    defaultValue: '≤100K 基础价（入/出）',
+                  })}
+            </span>
+          </div>
+        ) : null}
         <div
           className='tok-model__list'
           id={`${id}-list`}
@@ -336,6 +435,10 @@ function ModelPickerPopover({
             }
             const position = modelRows.indexOf(row);
             const on = isOn(row.model.id);
+            const priceInfo = showContextSwitch
+              ? priceInfoForModel?.(row.model, contextPreview)
+              : undefined;
+            const priceTag = priceInfo ? formatPriceTag(priceInfo) : '';
             return (
               <button
                 aria-selected={on}
@@ -367,42 +470,94 @@ function ModelPickerPopover({
                   {releaseLabel(row.model)}
                 </span>
                 <span className='tok-model__price'>
-                  {priceForModel(row.model)}
+                  {priceInfo ? (
+                    <>
+                      <span
+                        className={cn(
+                          'tok-model__price-num',
+                          priceInfo.crossed && 'is-crossed',
+                        )}
+                      >
+                        {priceInfo.price}
+                      </span>
+                      {priceTag ? (
+                        <span
+                          className={cn(
+                            'tok-model__price-tag',
+                            priceInfo.crossed && 'is-crossed',
+                          )}
+                        >
+                          {priceTag}
+                        </span>
+                      ) : null}
+                    </>
+                  ) : (
+                    priceForModel(row.model)
+                  )}
                 </span>
               </button>
             );
           })}
         </div>
+        {showContextSwitch ? (
+          <div className='tok-model__foot'>
+            <span>
+              {isLongPreview
+                ? t('page.console.token.connect.ctxTier.footLong', {
+                    defaultValue:
+                      '当前按单次总输入 >200K（含缓存）显示实际档位价；平价模型保持原价。',
+                  })
+                : t('page.console.token.connect.ctxTier.footShort', {
+                    defaultValue:
+                      '当前按 ≤100K 基础段显示；点击右侧「>200K 价」可预览长会话加价变化。',
+                  })}
+            </span>
+          </div>
+        ) : null}
       </PopoverContent>
     </Popover>
   );
 }
 
 export function ModelPickerField({
+  contextPreview = 'base',
   disabled,
+  hasTieredModels,
   id,
   label,
   lane,
   onChange,
+  onContextPreviewChange,
   priceForModel,
+  priceInfoForModel,
   result,
   t,
+  tierBadgeForModel,
   value,
 }: {
+  contextPreview?: PricePreviewMode;
   disabled?: boolean;
+  hasTieredModels?: boolean;
   id: string;
   label: string;
   /** This model's own lane control, rendered under the field. Absent for a
    *  field whose model has no lane to choose between. */
   lane?: ReactNode;
   onChange: (model: string) => void;
+  onContextPreviewChange?: (mode: PricePreviewMode) => void;
   priceForModel: (model: PickerModel) => string;
+  priceInfoForModel?: (
+    model: PickerModel,
+    mode: PricePreviewMode,
+  ) => ModelPriceDisplay;
   result: PickerResult;
   t: TFunction;
+  tierBadgeForModel?: (model: PickerModel) => string;
   value: string;
 }) {
   const [open, setOpen] = useState(false);
   const selected = findPickerModel(result, value);
+  const tierBadge = selected ? tierBadgeForModel?.(selected) || '' : '';
 
   return (
     <div className='tok-connect__field'>
@@ -410,13 +565,17 @@ export function ModelPickerField({
         {label}
       </span>
       <ModelPickerPopover
+        contextPreview={contextPreview}
         current={value}
+        hasTieredModels={hasTieredModels}
         id={id}
         isOn={(model) => model === value}
+        onContextPreviewChange={onContextPreviewChange}
         onOpenChange={setOpen}
         onPick={onChange}
         open={open}
         priceForModel={priceForModel}
+        priceInfoForModel={priceInfoForModel}
         result={result}
         t={t}
         trigger={
@@ -440,6 +599,12 @@ export function ModelPickerField({
                 {tierLabel(selected.tier, t)}
               </span>
             ) : null}
+            {tierBadge ? (
+              <span className='tok-model__ctier'>
+                <span className='tok-model__ctier-dot' aria-hidden='true' />
+                {tierBadge}
+              </span>
+            ) : null}
             <ChevronDown aria-hidden='true' size={14} />
           </button>
         }
@@ -455,14 +620,18 @@ export function ModelPickerField({
  *  picker adds more, staying open so several can be ticked in one go. */
 export function ModelMultiField({
   candidates,
+  contextPreview = 'base',
   disabled,
   fixed,
+  hasTieredModels,
   hint,
   id,
   label,
   laneFor,
   note,
+  onContextPreviewChange,
   priceForModel,
+  priceInfoForModel,
   onChange,
   result,
   t,
@@ -472,10 +641,12 @@ export function ModelMultiField({
    *  with. Unticking one leaves its row in place rather than making it
    *  vanish, so the list reads the same before and after. */
   candidates?: string[];
+  contextPreview?: PricePreviewMode;
   disabled?: boolean;
   /** Models already on the list through their own fields (the default and
    *  light ones): ticked in the picker, not rows, not toggled. */
   fixed: string[];
+  hasTieredModels?: boolean;
   hint?: string;
   id: string;
   label: string;
@@ -484,7 +655,12 @@ export function ModelMultiField({
   /** The line above the rows, to the right of the label. */
   note?: string;
   onChange: (models: string[]) => void;
+  onContextPreviewChange?: (mode: PricePreviewMode) => void;
   priceForModel: (model: PickerModel) => string;
+  priceInfoForModel?: (
+    model: PickerModel,
+    mode: PricePreviewMode,
+  ) => ModelPriceDisplay;
   result: PickerResult;
   t: TFunction;
   values: string[];
@@ -545,13 +721,17 @@ export function ModelMultiField({
           );
         })}
         <ModelPickerPopover
+          contextPreview={contextPreview}
           current={values[values.length - 1] || ''}
+          hasTieredModels={hasTieredModels}
           id={id}
           isOn={(model) => pinned.has(model) || chosen.has(model)}
+          onContextPreviewChange={onContextPreviewChange}
           onOpenChange={setOpen}
           onPick={toggle}
           open={open}
           priceForModel={priceForModel}
+          priceInfoForModel={priceInfoForModel}
           result={result}
           t={t}
           trigger={

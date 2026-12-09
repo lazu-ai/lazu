@@ -8,9 +8,21 @@
  */
 
 import { makerDefaultLabel } from '../../../lib/model-makers';
+import {
+  formatTierMultiplier,
+  formatTierThreshold,
+} from '../../Routes/catalog';
 import type { ConnectTool, ConnectToolId } from './tools';
 
 export type ModelTier = 'balanced' | 'flagship' | 'light';
+
+export type PricePreviewMode = 'base' | 'long';
+
+export type PickerContextTier = {
+  inputPerMtok?: number;
+  outputPerMtok?: number;
+  threshold: number;
+};
 
 /** One priced lane of a model, as the catalog publishes it. */
 export type PickerLane = {
@@ -18,6 +30,7 @@ export type PickerLane = {
   /** The one client this lane's sources accept, when they accept only one.
    *  A lane can be live and still refuse every tool but this. */
   clientOnly?: string;
+  contextTier?: PickerContextTier;
   inputPerMtok?: number;
   key: Lane;
   outputPerMtok?: number;
@@ -27,6 +40,7 @@ export type Lane = 'cheap' | 'direct';
 
 /** One catalog row, reduced to what the picker shows and sorts by. */
 export type PickerFact = {
+  contextTier?: PickerContextTier;
   endpointTypes: string[];
   inputPerMtok?: number;
   lanes?: PickerLane[];
@@ -43,6 +57,7 @@ export type PickerFact = {
 };
 
 export type PickerModel = {
+  contextTier?: PickerContextTier;
   id: string;
   inputPerMtok?: number;
   lanes?: PickerLane[];
@@ -394,6 +409,7 @@ export function buildPicker(args: BuildArgs): PickerResult {
       ? makerDefaultLabel(fact.maker)
       : vendorLabel(vendorNameOf(fact));
   const toModel = (fact: PickerFact, variants: PickerModel[]): PickerModel => ({
+    contextTier: fact.contextTier,
     id: fact.model,
     inputPerMtok: fact.inputPerMtok,
     lanes: fact.lanes,
@@ -597,6 +613,41 @@ const money = (value: number): string => {
   return `$${Number(value.toFixed(4))}`;
 };
 
+/** Input token threshold used by the K4 `>200K` preview toggle in the picker. */
+const LONG_CONTEXT_PREVIEW_TOKENS = 200_001;
+
+const resolveLaneRates = (model: PickerModel, lane: Lane = 'direct') => {
+  if (lane === 'direct') {
+    if (model.lanes?.length) {
+      const direct = model.lanes.find((entry) => entry.key === 'direct');
+      if (!direct) return null;
+      return {
+        contextTier: direct.contextTier ?? model.contextTier,
+        input: direct.inputPerMtok ?? model.inputPerMtok,
+        output: direct.outputPerMtok ?? model.outputPerMtok,
+      };
+    }
+    return {
+      contextTier: model.contextTier,
+      input: model.inputPerMtok,
+      output: model.outputPerMtok,
+    };
+  }
+  const row = (model.lanes || []).find((entry) => entry.key === lane);
+  if (!row) return null;
+  return {
+    contextTier: row.contextTier,
+    input: row.inputPerMtok,
+    output: row.outputPerMtok,
+  };
+};
+
+const formatPair = (input?: number, output?: number): string => {
+  if (input === undefined) return '';
+  const tail = output === undefined ? '' : ` / ${money(output)}`;
+  return `${money(input)}${tail}`;
+};
+
 /** Price as the rows print it: input and output per million tokens. A
  *  agent-lane-only model may carry its default cheap rate at the top level, so
  *  an absent direct lane must stay blank rather than borrowing that rate. */
@@ -604,24 +655,101 @@ export const priceLabel = (
   model: PickerModel,
   lane: Lane = 'direct',
 ): string => {
-  let input = model.inputPerMtok;
-  let output = model.outputPerMtok;
-  if (
-    lane === 'direct' &&
-    model.lanes?.length &&
-    !model.lanes.some((entry) => entry.key === 'direct')
-  ) {
-    return '';
+  const rates = resolveLaneRates(model, lane);
+  return rates ? formatPair(rates.input, rates.output) : '';
+};
+
+/** Compact trigger badge such as `>100K 5×` or `>200K 2×`, or `""` when flat. */
+export const modelTierBadge = (
+  model: PickerModel,
+  lane: Lane = 'direct',
+): string => {
+  const rates = resolveLaneRates(model, lane);
+  const tier = rates?.contextTier;
+  if (!rates || !tier || !(tier.threshold > 0)) return '';
+  const tierIn = tier.inputPerMtok ?? rates.input;
+  const tierOut = tier.outputPerMtok ?? rates.output;
+  const mult = formatTierMultiplier(rates.input, rates.output, tierIn, tierOut);
+  const threshold = `>${formatTierThreshold(tier.threshold)}`;
+  return mult ? `${threshold} ${mult.compact}` : threshold;
+};
+
+export type ModelPriceDisplay = {
+  crossed: boolean;
+  price: string;
+  tagKind: 'base' | 'flat' | 'mult' | 'none' | 'threshold';
+  tagValue?: string;
+  tiered: boolean;
+};
+
+/** K4 price cell state for either `≤100K` (`base`) or `>200K` (`long`) preview. */
+export const modelPriceDisplay = (
+  model: PickerModel,
+  lane: Lane = 'direct',
+  mode: PricePreviewMode = 'base',
+): ModelPriceDisplay => {
+  const rates = resolveLaneRates(model, lane);
+  if (!rates || rates.input === undefined) {
+    return { crossed: false, price: '', tagKind: 'none', tiered: false };
   }
-  if (lane !== 'direct') {
-    const row = (model.lanes || []).find((entry) => entry.key === lane);
-    if (!row) return '';
-    input = row.inputPerMtok;
-    output = row.outputPerMtok;
+  const basePrice = formatPair(rates.input, rates.output);
+  const tier = rates.contextTier;
+  if (!tier || !(tier.threshold > 0)) {
+    return {
+      crossed: false,
+      price: basePrice,
+      tagKind: 'flat',
+      tiered: false,
+    };
   }
-  if (input === undefined) return '';
-  const tail = output === undefined ? '' : ` / ${money(output)}`;
-  return `${money(input)}${tail}`;
+  if (mode === 'base') {
+    return {
+      crossed: false,
+      price: basePrice,
+      tagKind: 'base',
+      tiered: true,
+    };
+  }
+  const tierIn = tier.inputPerMtok ?? rates.input;
+  const tierOut = tier.outputPerMtok ?? rates.output;
+  const mult = formatTierMultiplier(rates.input, rates.output, tierIn, tierOut);
+  if (tier.threshold < LONG_CONTEXT_PREVIEW_TOKENS) {
+    return {
+      crossed: true,
+      price: formatPair(tierIn, tierOut),
+      tagKind: 'mult',
+      tagValue: mult?.compact,
+      tiered: true,
+    };
+  }
+  return {
+    crossed: false,
+    price: basePrice,
+    tagKind: 'threshold',
+    tagValue: modelTierBadge(model, lane),
+    tiered: true,
+  };
+};
+
+export const pickerHasTieredModel = (
+  result: PickerResult,
+  laneOf: (id: string) => Lane,
+): boolean => {
+  for (const section of result.sections) {
+    for (const group of section.groups) {
+      for (const model of group.models) {
+        if (modelTierBadge(model, laneOf(model.id))) return true;
+        if (
+          model.variants.some((variant) =>
+            Boolean(modelTierBadge(variant, laneOf(variant.id))),
+          )
+        ) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 };
 
 /** The single client a tool speaks as, when a lane can insist on one. Only

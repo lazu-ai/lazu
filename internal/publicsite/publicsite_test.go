@@ -104,9 +104,28 @@ func TestModelPageListsLongContextPrices(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(body)
-	for _, want := range []string{"lazu-prices__row--tier", "输入超过 272k", "$8.00", "$30.00", "$7.25", "$27.50", "整单按长上下文价计费"} {
+	for _, want := range []string{"lazu-prices__row--dual", "lazu-prices__stack", "线路 / 分段", "&gt;272K", "$8.00", "$30.00", "$7.25", "$27.50", "整单按长上下文价计费"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("model page lacks %q", want)
+		}
+	}
+	if strings.Contains(html, "lazu-prices__row--tier") {
+		t.Error("model page still renders legacy tier sub-rows instead of D3 dual-stack cells")
+	}
+
+	// Verify C1 dual micro-price cells also render on /models index cards.
+	for index := range catalog.Models {
+		if catalog.Models[index].ID == "claude-opus-5-5" {
+			catalog.Models[index] = model
+		}
+	}
+	indexHTML, err := RenderModelsIndex(catalog, "zh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"lazu-tier-chip", "lazu-tierpair", "≤272K", "&gt;272K", "$7.25 / $27.50"} {
+		if !strings.Contains(string(indexHTML), want) {
+			t.Errorf("models index lacks %q", want)
 		}
 	}
 

@@ -60,6 +60,15 @@ type LaneView struct {
 	CacheRead  string
 	CacheWrite string
 	Flat       string // per-call / per-second price
+
+	// C1 card dual micro-price cells when this lane has a long-context tier.
+	HasTier       bool
+	TierThreshold string
+	TierMult      string
+	TierCompact   string
+	BasePair      string
+	LongPair      string
+	BaseUnitLabel string
 }
 
 // EcoHarness is the agent tool a maker's agent lane is meant for. The agent
@@ -145,6 +154,32 @@ func buildLane(lane Lane, model Model, locale string) LaneView {
 	if list.Output != nil {
 		view.Output = MoneyShort(*list.Output)
 	}
+	if tier := LaneTier(lane, model); tier != nil && list.PerCall == nil && list.PerSecond == nil && list.Input != nil {
+		tierIn, tierOut, _, _ := TierPrices(tier, list, nil, nil)
+		basePair := MoneyShort(*list.Input)
+		longPair := ""
+		if tierIn != nil {
+			longPair = MoneyShort(*tierIn)
+		}
+		unitLabel := T(locale, "unit.inShort")
+		if list.Output != nil {
+			basePair += " / " + MoneyShort(*list.Output)
+			unitLabel = T(locale, "unit.inOut")
+		}
+		if tierOut != nil && longPair != "" {
+			longPair += " / " + MoneyShort(*tierOut)
+		}
+		if basePair != "" && longPair != "" {
+			compact, full := TierMultipliers(list.Input, list.Output, tierIn, tierOut)
+			view.HasTier = true
+			view.TierThreshold = TierThreshold(tier.Threshold)
+			view.TierMult = full
+			view.TierCompact = compact
+			view.BasePair = basePair
+			view.LongPair = longPair
+			view.BaseUnitLabel = unitLabel
+		}
+	}
 	read, write := LaneCache(lane, model)
 	if read != nil {
 		view.CacheRead = MoneyShort(*read)
@@ -187,14 +222,15 @@ func roundHalf(value float64) float64 { return float64(int(value + 0.5)) }
 // ----- catalog page ----------------------------------------------------------
 
 type CardView struct {
-	ID      string
-	Name    string
-	Href    string
-	IsNew   bool
-	Meta    string
-	Search  string
-	Lanes   []LaneView
-	Summary string
+	ID        string
+	Name      string
+	Href      string
+	IsNew     bool
+	TierBadge string
+	Meta      string
+	Search    string
+	Lanes     []LaneView
+	Summary   string
 }
 
 type GroupView struct {
@@ -282,6 +318,12 @@ func BuildModelsPage(catalog Catalog, locale string) ModelsPage {
 				for index := range view.Bars {
 					view.Bars[index].Title = ""
 				}
+				if card.TierBadge == "" && view.HasTier {
+					card.TierBadge = ">" + view.TierThreshold
+					if view.TierCompact != "" {
+						card.TierBadge += " " + view.TierCompact
+					}
+				}
 				card.Lanes = append(card.Lanes, view)
 			}
 			view.Cards = append(view.Cards, card)
@@ -301,18 +343,27 @@ type Fact struct {
 }
 
 type PriceRow struct {
-	Label      string
-	Tier       bool // a long-context sub-row under the row above
-	Chip       string
-	ChipKind   string
-	Muted      bool
-	Input      string
-	Output     string
-	CacheRead  string
-	CacheWrite string
-	Flat       string
-	Uptime     string
-	Bars       []Bar
+	Label             string
+	Chip              string
+	ChipKind          string
+	Muted             bool
+	Input             string
+	Output            string
+	CacheRead         string
+	CacheWrite        string
+	Flat              string
+	Uptime            string
+	Bars              []Bar
+	HasTier           bool
+	TierThreshold     string
+	TierSub           string
+	LongInput         string
+	LongInputMult     string
+	LongOutput        string
+	LongOutputMult    string
+	LongCacheRead     string
+	LongCacheReadMult string
+	LongCacheWrite    string
 }
 
 type Sample struct {
@@ -351,6 +402,7 @@ type ModelPage struct {
 	PerImage       bool
 	PerToken       bool
 	HasCache       bool
+	HasTier        bool
 	ImagePriceRows []ImagePriceRow
 	VideoPriceRows []ImagePriceRow
 	PriceRows      []PriceRow
@@ -629,7 +681,8 @@ func BuildModelPage(catalog Catalog, model Model, locale string, docsBase string
 	}
 
 	// Price rows: the maker's official price (when the table knows it), then
-	// each lane with its week.
+	// each lane with its week. Long-context tiers stack cleanly inside the
+	// same row (D3) so readers scan both ranges without extra sub-rows.
 	lanes := Lanes(model)
 	page.PerToken = true
 	for _, lane := range lanes {
@@ -639,6 +692,8 @@ func BuildModelPage(catalog Catalog, model Model, locale string, docsBase string
 		}
 	}
 	tiered := false
+	var primaryTierThreshold int64
+	var primaryTierMult string
 	page.HasCache = model.OfficialCacheRead != nil || model.OfficialCacheWrite != nil
 	if page.PerToken && model.OfficialInput > 0 {
 		row := PriceRow{Label: T(locale, "prices.official", makerName), Muted: true,
@@ -647,16 +702,19 @@ func BuildModelPage(catalog Catalog, model Model, locale string, docsBase string
 		if model.OfficialOutput > 0 {
 			row.Output = MoneyShort(model.OfficialOutput)
 		}
-		page.PriceRows = append(page.PriceRows, row)
 		if tier := model.OfficialTier; tier != nil && tier.Threshold > 0 {
 			base := ListPrice{Input: &model.OfficialInput}
 			if model.OfficialOutput > 0 {
 				base.Output = &model.OfficialOutput
 			}
-			row := tierRow(tier, base, model.OfficialCacheRead, model.OfficialCacheWrite, true, locale)
-			page.PriceRows = append(page.PriceRows, row)
+			applyTierToRow(&row, tier, base, model.OfficialCacheRead, model.OfficialCacheWrite, true, locale)
 			tiered = true
+			if primaryTierThreshold == 0 {
+				primaryTierThreshold = tier.Threshold
+				_, primaryTierMult = TierMultipliers(base.Input, base.Output, tier.Input, tier.Output)
+			}
 		}
+		page.PriceRows = append(page.PriceRows, row)
 	}
 	for _, lane := range lanes {
 		view := buildLane(lane, model, locale)
@@ -688,15 +746,33 @@ func BuildModelPage(catalog Catalog, model Model, locale string, docsBase string
 		if view.CacheRead != "" || view.CacheWrite != "" {
 			page.HasCache = true
 		}
-		page.PriceRows = append(page.PriceRows, row)
 		if tier := LaneTier(lane, model); tier != nil && !view.Off && page.PerToken {
 			read, write := LaneCache(lane, model)
-			page.PriceRows = append(page.PriceRows, tierRow(tier, list, read, write, false, locale))
+			applyTierToRow(&row, tier, list, read, write, false, locale)
 			tiered = true
+			if primaryTierThreshold == 0 {
+				primaryTierThreshold = tier.Threshold
+				tierIn, tierOut, _, _ := TierPrices(tier, list, read, write)
+				_, primaryTierMult = TierMultipliers(list.Input, list.Output, tierIn, tierOut)
+			}
 		}
+		page.PriceRows = append(page.PriceRows, row)
 	}
+	page.HasTier = tiered
 	if tiered {
-		page.PricesNote += " " + T(locale, "prices.tierNote")
+		threshold := TierThreshold(primaryTierThreshold)
+		page.PricesNote += " " + T(locale, "prices.tierDualNote", threshold, threshold) + " " + T(locale, "prices.tierNote")
+		tierVal := ">" + threshold
+		if primaryTierMult != "" {
+			tierVal += " (" + primaryTierMult + ")"
+		}
+		// Insert tier threshold right after Context & Max output in the Facts strip.
+		insertAt := len(page.Facts)
+		if insertAt > 2 {
+			insertAt = 2
+		}
+		tierFact := Fact{Label: T(locale, "fact.tierThreshold"), Value: tierVal, Big: true}
+		page.Facts = append(page.Facts[:insertAt], append([]Fact{tierFact}, page.Facts[insertAt:]...)...)
 	}
 
 	page.Capabilities = Capabilities(model, locale)
@@ -763,17 +839,35 @@ func dash(value string) string {
 // UpdatedLabel is the time the catalog was read, for "updated" stamps.
 func UpdatedLabel(at time.Time) string { return at.UTC().Format("2006-01-02 15:04") + " UTC" }
 
-// tierRow is the long-context line printed under a price row.
-func tierRow(tier *ContextTier, base ListPrice, read, write *float64, muted bool, locale string) PriceRow {
+// applyTierToRow attaches D3 dual-stack long-context pricing onto a PriceRow.
+func applyTierToRow(row *PriceRow, tier *ContextTier, base ListPrice, read, write *float64, muted bool, locale string) {
 	input, output, cacheRead, cacheWrite := TierPrices(tier, base, read, write)
 	money := func(value *float64) string {
 		if value == nil {
-			return "—"
+			return ""
 		}
 		return MoneyShort(*value)
 	}
-	return PriceRow{Label: T(locale, "prices.tier", TokenWindow(tier.Threshold)), Tier: true, Muted: muted,
-		Input: money(input), Output: money(output), CacheRead: money(cacheRead), CacheWrite: dash(cacheWriteLabel(cacheWrite, tier.CacheWrite30m, tier.CacheWrite12h))}
+	threshold := TierThreshold(tier.Threshold)
+	_, fullMult := TierMultipliers(base.Input, base.Output, input, output)
+	row.HasTier = true
+	row.TierThreshold = threshold
+	if muted {
+		row.TierSub = T(locale, "prices.tierOfficialSub", threshold, threshold)
+	} else if fullMult != "" {
+		row.TierSub = T(locale, "prices.tierLaneSub", fullMult)
+	} else {
+		row.TierSub = T(locale, "prices.tierLaneSubPlain")
+	}
+	row.LongInput = money(input)
+	row.LongOutput = money(output)
+	row.LongCacheRead = money(cacheRead)
+	row.LongCacheWrite = cacheWriteLabel(cacheWrite, tier.CacheWrite30m, tier.CacheWrite12h)
+	if !muted {
+		row.LongInputMult = SingleMultiplier(base.Input, input)
+		row.LongOutputMult = SingleMultiplier(base.Output, output)
+		row.LongCacheReadMult = SingleMultiplier(read, cacheRead)
+	}
 }
 
 // ModelAction is an extra button on a model page, after "Get an API key".

@@ -11,9 +11,13 @@ import {
   defaultModel,
   findPickerModel,
   laneOffer,
+  modelPriceDisplay,
+  modelTierBadge,
+  pickerHasTieredModel,
   toolEndpointLabel,
   priceLabel,
   type PickerModel,
+  type PricePreviewMode,
 } from './modelPicker';
 import { ModelMultiField, ModelPickerField } from './ModelPickerField';
 import { buildSnippet, snippetHidesKey } from './snippets';
@@ -170,6 +174,8 @@ export function ConnectModal({
   const [sonnetPinned, setSonnetPinned] = useState(false);
   const [extras, setExtras] = useState<string[]>([]);
   const [extrasPinned, setExtrasPinned] = useState(false);
+  const [contextPreview, setContextPreview] =
+    useState<PricePreviewMode>('base');
   // One lane per model, not one per Key. An entry exists only where the user
   // moved a model off its vendor default; everything else reads through.
   const [modelLanes, setModelLanes] = useState<Record<string, Lane>>({});
@@ -213,6 +219,7 @@ export function ConnectModal({
       setOpusPinned(false);
       setSonnetPinned(false);
       setExtrasPinned(false);
+      setContextPreview('base');
     }
   }, [open]);
 
@@ -308,6 +315,11 @@ export function ConnectModal({
   // Every price in the dialog is the price of the lane that model will take.
   const priceForModel = (candidate: PickerModel): string =>
     priceLabel(candidate, laneOf(candidate.id));
+  const priceInfoForModel = (candidate: PickerModel, mode: PricePreviewMode) =>
+    modelPriceDisplay(candidate, laneOf(candidate.id), mode);
+  const tierBadgeForModel = (candidate: PickerModel): string =>
+    modelTierBadge(candidate, laneOf(candidate.id));
+  const hasTieredModels = pickerHasTieredModel(picker, laneOf);
 
   const cheapVendorNames = useMemo(
     () =>
@@ -939,23 +951,30 @@ export function ConnectModal({
           >
             {tool.usesModel ? (
               <ModelPickerField
+                contextPreview={contextPreview}
                 disabled={modelOptions.length === 0}
+                hasTieredModels={hasTieredModels}
                 id='tok-connect-model'
                 label={t('page.console.token.connect.model', {
                   defaultValue: '默认模型',
                 })}
                 lane={laneSlotFor(model, 'tok-connect-model-label')}
                 onChange={setModel}
+                onContextPreviewChange={setContextPreview}
                 priceForModel={priceForModel}
+                priceInfoForModel={priceInfoForModel}
                 result={picker}
                 t={t}
+                tierBadgeForModel={tierBadgeForModel}
                 value={model}
               />
             ) : null}
             {tool.usesModel && tool.extraModels === 'aliases' ? (
               <>
                 <ModelPickerField
+                  contextPreview={contextPreview}
                   disabled={modelOptions.length === 0}
+                  hasTieredModels={hasTieredModels}
                   id='tok-connect-opus'
                   label={t('page.console.token.connect.alias.opus', {
                     defaultValue: '旗舰档 · /model opus',
@@ -965,13 +984,18 @@ export function ConnectModal({
                     setOpusPinned(true);
                     setOpus(next);
                   }}
+                  onContextPreviewChange={setContextPreview}
                   priceForModel={priceForModel}
+                  priceInfoForModel={priceInfoForModel}
                   result={picker}
                   t={t}
+                  tierBadgeForModel={tierBadgeForModel}
                   value={opus}
                 />
                 <ModelPickerField
+                  contextPreview={contextPreview}
                   disabled={modelOptions.length === 0}
+                  hasTieredModels={hasTieredModels}
                   id='tok-connect-sonnet'
                   label={t('page.console.token.connect.alias.sonnet', {
                     defaultValue: '均衡档 · /model sonnet',
@@ -981,16 +1005,21 @@ export function ConnectModal({
                     setSonnetPinned(true);
                     setSonnet(next);
                   }}
+                  onContextPreviewChange={setContextPreview}
                   priceForModel={priceForModel}
+                  priceInfoForModel={priceInfoForModel}
                   result={picker}
                   t={t}
+                  tierBadgeForModel={tierBadgeForModel}
                   value={sonnet}
                 />
               </>
             ) : null}
             {tool.usesModel && tool.lightSlot ? (
               <ModelPickerField
+                contextPreview={contextPreview}
                 disabled={modelOptions.length === 0}
+                hasTieredModels={hasTieredModels}
                 id='tok-connect-light'
                 label={
                   tool.extraModels === 'aliases'
@@ -1006,9 +1035,12 @@ export function ConnectModal({
                   setLightPinned(true);
                   setLight(next);
                 }}
+                onContextPreviewChange={setContextPreview}
                 priceForModel={priceForModel}
+                priceInfoForModel={priceInfoForModel}
                 result={picker}
                 t={t}
+                tierBadgeForModel={tierBadgeForModel}
                 value={light}
               />
             ) : null}
@@ -1027,7 +1059,9 @@ export function ConnectModal({
             ) : null}
             {tool.usesModel && tool.extraModels === 'list' ? (
               <ModelMultiField
+                contextPreview={contextPreview}
                 disabled={modelOptions.length === 0}
+                hasTieredModels={hasTieredModels}
                 hint={
                   tool.id === 'codex'
                     ? t('page.console.token.connect.extrasHintCodex', {
@@ -1070,7 +1104,9 @@ export function ConnectModal({
                   setExtrasPinned(true);
                   setExtras(next);
                 }}
+                onContextPreviewChange={setContextPreview}
                 priceForModel={priceForModel}
+                priceInfoForModel={priceInfoForModel}
                 result={picker}
                 t={t}
                 values={extras}

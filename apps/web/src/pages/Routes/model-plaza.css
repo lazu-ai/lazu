@@ -207,7 +207,8 @@ body[theme-mode='dark'] .plaza-card:hover {
 .plaza-card__top {
   align-items: center;
   display: flex;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
   pointer-events: none;
   position: relative;
   z-index: 2;
@@ -219,6 +220,36 @@ body[theme-mode='dark'] .plaza-card:hover {
   font-size: 13px;
   font-weight: 600;
   margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plaza-tier-chip {
+  align-items: center;
+  background: var(--lazu-badge-bg);
+  border-radius: 6px;
+  color: var(--lazu-badge-fg);
+  display: inline-flex;
+  flex: none;
+  font-family: var(--lazu-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  gap: 4px;
+  line-height: 1.4;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
+.plaza-tier-chip__dot {
+  background: var(--lazu-warn-dot);
+  border-radius: 999px;
+  display: inline-block;
+  flex: none;
+  height: 5.5px;
+  width: 5.5px;
 }
 
 /* ---- lanes: the health page's lane block with the lane's price ---- */
@@ -470,6 +501,52 @@ body[theme-mode='dark'] .plaza-card:hover {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   margin-top: -2px;
+}
+
+/* C1 dual micro-price cells for long-context tiered lanes on cards. */
+.plaza-tierpair {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 2px 0;
+}
+
+.plaza-tierpair__cell {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border);
+  border-radius: 7px;
+  min-width: 0;
+  padding: 6px 8px;
+}
+
+.plaza-tierpair__cell.is-long {
+  background: var(--lazu-surface-inset);
+  border-color: var(--lazu-border-card);
+}
+
+.plaza-tierpair__head {
+  color: var(--lazu-text-muted);
+  display: flex;
+  font-family: var(--lazu-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  gap: 4px;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.plaza-tierpair__mult {
+  color: var(--lazu-warning);
+  font-weight: 600;
+}
+
+.plaza-tierpair__val {
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .plaza-laneblock__figures {

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   applyLanePeak,
   discountMarkOf,
+  formatTierMultiplier,
   formatTierThreshold,
   heroPriceOf,
   laneContextTiers,
@@ -40,6 +41,16 @@ const WEEK_SLICE_SECONDS = 7200;
 
 export const money = (value?: number) =>
   value == null ? null : `$${value < 1 ? value.toFixed(3) : value.toFixed(2)}`;
+
+/** Compact currency for dual micro-price cells: `$0.10`, `$0.50`, `$0.046`, `$4.00`. */
+const moneyCompact = (value?: number) => {
+  if (value == null) return null;
+  if (value >= 1) return `$${value.toFixed(2)}`;
+  const text = value.toFixed(5).replace(/0+$/, '');
+  const dot = text.indexOf('.');
+  const decimals = dot >= 0 ? text.length - dot - 1 : 0;
+  return decimals < 2 ? `$${value.toFixed(2)}` : `$${text}`;
+};
 
 const formatMs = (value?: number) => {
   if (value == null || value <= 0) return undefined;
@@ -272,6 +283,37 @@ export function LaneBlock({
   const cache =
     variant === 'detail' ? cacheLine(lane, model, t) : ([] as string[]);
 
+  const primaryTier =
+    variant === 'card' && hero?.kind === 'input' ? tiers[0] : undefined;
+  const remainingTiers = primaryTier ? tiers.slice(1) : tiers;
+  const activeBaseIn = hero ? (discounted ? hero.mine : hero.list) : undefined;
+  const activeBaseOut = hero
+    ? discounted && hero.mineOut != null
+      ? hero.mineOut
+      : hero.listOut
+    : undefined;
+  const primaryTierMult = primaryTier
+    ? formatTierMultiplier(
+        activeBaseIn,
+        activeBaseOut,
+        primaryTier.input,
+        primaryTier.output,
+      )
+    : null;
+  const primaryThreshold = primaryTier
+    ? formatTierThreshold(primaryTier.threshold)
+    : '';
+  const basePairText = primaryTier
+    ? [moneyCompact(activeBaseIn), moneyCompact(activeBaseOut)]
+        .filter(Boolean)
+        .join(' / ')
+    : '';
+  const longPairText = primaryTier
+    ? [moneyCompact(primaryTier.input), moneyCompact(primaryTier.output)]
+        .filter(Boolean)
+        .join(' / ')
+    : '';
+
   return (
     <div className={`plaza-laneblock plaza-laneblock--${variant}`}>
       <div className='plaza-laneblock__head'>
@@ -352,7 +394,36 @@ export function LaneBlock({
         </span>
       </div>
 
-      {hero ? (
+      {primaryTier && basePairText && longPairText ? (
+        <div className='plaza-tierpair'>
+          <div className='plaza-tierpair__cell'>
+            <div className='plaza-tierpair__head'>
+              <span>≤{primaryThreshold}</span>
+              <span>
+                {activeBaseOut != null
+                  ? t('page.console.plaza.tier.inOut', {
+                      defaultValue: '入/出',
+                    })
+                  : t('page.console.plaza.tier.input', {
+                      defaultValue: '输入',
+                    })}
+              </span>
+            </div>
+            <div className='plaza-tierpair__val'>{basePairText}</div>
+          </div>
+          <div className='plaza-tierpair__cell is-long'>
+            <div className='plaza-tierpair__head'>
+              <span>&gt;{primaryThreshold}</span>
+              {primaryTierMult ? (
+                <span className='plaza-tierpair__mult'>
+                  {primaryTierMult.full}
+                </span>
+              ) : null}
+            </div>
+            <div className='plaza-tierpair__val'>{longPairText}</div>
+          </div>
+        </div>
+      ) : hero ? (
         <div className='plaza-laneblock__price'>
           {discounted && planZhe == null ? (
             <s className='plaza-laneblock__was'>{money(hero.list)}</s>
@@ -431,7 +502,7 @@ export function LaneBlock({
         <div className='plaza-laneblock__cache'>{cache.join(' · ')}</div>
       ) : null}
 
-      {tiers.map((tier) => (
+      {remainingTiers.map((tier) => (
         <LaneTierLine key={tier.threshold} tier={tier} />
       ))}
 
