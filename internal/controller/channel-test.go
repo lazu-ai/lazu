@@ -630,9 +630,10 @@ func marshalChannelTestRequest(convertedRequest any, info *relaycommon.RelayInfo
 // from hour to hour and model to model.
 const probePrompt = "Count from 1 to 100, separated by single spaces. Output only the numbers."
 
-// probeImagePrompt asks for the simplest image a model can draw, so the probe
-// measures the route rather than the model's ambition.
-const probeImagePrompt = "A single red circle centred on a plain white background."
+// probeImagePrompt asks for a simple, neutral scene rather than an emblem-like
+// geometric shape (a red circle on white trips Gemini's IMAGE_RECITATION filter
+// as a flag), so the probe measures the route rather than safety heuristics.
+const probeImagePrompt = "A small matte blue ceramic mug resting on a plain light gray table."
 
 // probeReasoningCap is the output ceiling for a reasoning model whose thinking
 // cannot be switched off entirely. At ChannelProbeMaxOutputTokens such a model

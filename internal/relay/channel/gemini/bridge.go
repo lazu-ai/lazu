@@ -335,10 +335,10 @@ func extraBodyThinking(request *textgen.Request) (*dto.GeminiThinkingConfig, boo
 		}
 		level = strings.ToLower(strings.TrimSpace(level))
 		switch level {
-		case "minimal", "low", "medium", "high":
+		case "minimal", "low", "medium", "high", "xhigh":
 			config.ThinkingLevel = level
 		default:
-			return nil, false, errors.New("extra_body.google.thinking_config.thinking_level must be one of minimal, low, medium, or high")
+			return nil, false, errors.New("extra_body.google.thinking_config.thinking_level must be one of minimal, low, medium, high, or xhigh")
 		}
 	}
 	return config, true, nil

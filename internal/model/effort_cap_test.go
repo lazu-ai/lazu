@@ -31,6 +31,7 @@ func TestClampEffortPerVendor(t *testing.T) {
 		{"gpt-6-sol", "ultra", "max", "max", true},
 		{"claude-opus-5", "max", "medium", "medium", true},
 		{"claude-opus-5", "high", "minimal", "none", true},
+		{"gemini-4-neon", "max", "xhigh", "xhigh", true},
 		{"gemini-3-pro", "high", "medium", "low", true},
 		{"deepseek-v4-pro", "high", "medium", "low", true},
 		{"deepseek-v4-pro", "max", "xhigh", "high", true},

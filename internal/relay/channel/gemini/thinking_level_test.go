@@ -37,6 +37,34 @@ func TestConvertOpenAIExtraBodyMapsNativeGeminiThinkingLevel(t *testing.T) {
 	}
 }
 
+func TestConvertOpenAIExtraBodyMapsNativeGeminiThinkingLevelXHigh(t *testing.T) {
+	request := dto.GeneralOpenAIRequest{
+		Model:     "gemini-4-neon",
+		Messages:  []dto.Message{{Role: "user", Content: "hi"}},
+		ExtraBody: json.RawMessage(`{"google":{"thinking_config":{"thinking_level":"xhigh"}}}`),
+	}
+	info := &relaycommon.RelayInfo{
+		ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "gemini-4-neon"},
+	}
+
+	converted, err := convertChatRequest(t, request, info)
+	if err != nil {
+		t.Fatalf("convert request: %v", err)
+	}
+	thinkingConfig := converted.GenerationConfig.ThinkingConfig
+	if thinkingConfig == nil || thinkingConfig.ThinkingLevel != "xhigh" {
+		t.Fatalf("expected native xhigh thinking level, got %#v", thinkingConfig)
+	}
+
+	raw, err := json.Marshal(converted)
+	if err != nil {
+		t.Fatalf("marshal Gemini request: %v", err)
+	}
+	if !strings.Contains(string(raw), `"thinkingLevel":"xhigh"`) {
+		t.Fatalf("expected Gemini thinkingLevel xhigh in upstream request: %s", raw)
+	}
+}
+
 func TestConvertOpenAIExtraBodyRejectsInvalidGeminiThinkingLevel(t *testing.T) {
 	request := dto.GeneralOpenAIRequest{
 		Model:     "gemini-3.7-flash",
