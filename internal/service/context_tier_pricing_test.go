@@ -196,3 +196,124 @@ func TestListPriceCostRowTakesTheOfficialTier(t *testing.T) {
 		t.Fatalf("a source's own cost row must not inherit the lab tier: %+v", own)
 	}
 }
+
+func TestListPriceCostRowInheritsLongCacheWriteLifetimes(t *testing.T) {
+	db := setupModelInfoTestDB(t, "cost_official_tier_cache_lifetimes")
+	if err := db.AutoMigrate(&model.ProviderCostPrice{}); err != nil {
+		t.Fatal(err)
+	}
+	rows := []interface{}{
+		// 5m + 1h cache writes (e.g. Claude long-context tier), with a 50%-of-list seed row.
+		&model.Model{
+			ModelName:                 "haiku-tier-test",
+			Status:                    1,
+			OfficialInputPrice:        0.10 / 1e6,
+			OfficialOutputPrice:       0.50 / 1e6,
+			OfficialCacheReadPerMtok:  0.01,
+			OfficialCacheWritePerMtok: 0.125,
+			OfficialContextTier: model.ModelContextTier{
+				Threshold:           100_000,
+				InputPerMtok:        float(0.50),
+				OutputPerMtok:       float(2.50),
+				CacheReadPerMtok:    float(0.05),
+				CacheWrite5mPerMtok: float(0.625),
+				CacheWrite1hPerMtok: float(1.00),
+			},
+		},
+		&model.ProviderCostPrice{
+			ModelName:           "haiku-tier-test",
+			Provider:            "seed",
+			ChannelID:           0,
+			PricingVersion:      1,
+			InputPerMtok:        float(0.05),
+			OutputPerMtok:       float(0.25),
+			CacheReadPerMtok:    float(0.005),
+			CacheWrite5mPerMtok: float(0.0625),
+			CacheWrite1hPerMtok: float(0.10),
+		},
+		// 30m + 12h cache writes where official 5m write price is 0 (e.g. GPT-6.2).
+		&model.Model{
+			ModelName:                "gpt-6.2-tier-test",
+			Status:                   1,
+			OfficialInputPrice:       2.0 / 1e6,
+			OfficialOutputPrice:      10.0 / 1e6,
+			OfficialCacheReadPerMtok: 0.10,
+			OfficialContextTier: model.ModelContextTier{
+				Threshold:            272_000,
+				InputPerMtok:         float(4.0),
+				OutputPerMtok:        float(15.0),
+				CacheReadPerMtok:     float(0.20),
+				CacheWrite30mPerMtok: float(5.0),
+				CacheWrite12hPerMtok: float(10.0),
+			},
+		},
+		&model.ProviderCostPrice{
+			ModelName:            "gpt-6.2-tier-test",
+			Provider:             "seed",
+			ChannelID:            0,
+			PricingVersion:       1,
+			InputPerMtok:         float(1.6),
+			OutputPerMtok:        float(8.0),
+			CacheReadPerMtok:     float(0.08),
+			CacheWrite30mPerMtok: float(2.0),
+			CacheWrite12hPerMtok: float(4.0),
+		},
+		// Unpriced 1h write on the cost row must stay nil instead of inventing a tier rate.
+		&model.Model{
+			ModelName:                 "haiku-no-1h-cost",
+			Status:                    1,
+			OfficialInputPrice:        0.10 / 1e6,
+			OfficialOutputPrice:       0.50 / 1e6,
+			OfficialCacheWritePerMtok: 0.125,
+			OfficialContextTier: model.ModelContextTier{
+				Threshold:           100_000,
+				InputPerMtok:        float(0.50),
+				CacheWrite5mPerMtok: float(0.625),
+				CacheWrite1hPerMtok: float(1.00),
+			},
+		},
+		&model.ProviderCostPrice{
+			ModelName:           "haiku-no-1h-cost",
+			Provider:            "seed",
+			ChannelID:           0,
+			PricingVersion:      1,
+			InputPerMtok:        float(0.10),
+			OutputPerMtok:       float(0.50),
+			CacheWrite5mPerMtok: float(0.125),
+		},
+	}
+	rows = append(rows, servedModel("haiku-tier-test", 9103)...)
+	rows = append(rows, servedModel("gpt-6.2-tier-test", 9104)...)
+	rows = append(rows, servedModel("haiku-no-1h-cost", 9105)...)
+	for _, row := range rows {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	model.RefreshPricing()
+
+	haiku, ok := model.GetActiveProviderCostPrice("haiku-tier-test", 0)
+	if !ok {
+		t.Fatal("missing haiku-tier-test cost row")
+	}
+	haikuLong, tiered := haiku.ForInputTokens(150_000)
+	if !tiered || haikuLong.CacheWrite5mPerMtok == nil || !floatsClose(*haikuLong.CacheWrite5mPerMtok, 0.3125) ||
+		haikuLong.CacheWrite1hPerMtok == nil || !floatsClose(*haikuLong.CacheWrite1hPerMtok, 0.50) {
+		t.Fatalf("haiku long cache writes = 5m:%v 1h:%v", haikuLong.CacheWrite5mPerMtok, haikuLong.CacheWrite1hPerMtok)
+	}
+
+	gpt, ok := model.GetActiveProviderCostPrice("gpt-6.2-tier-test", 0)
+	if !ok {
+		t.Fatal("missing gpt-6.2-tier-test cost row")
+	}
+	gptLong, tiered := gpt.ForInputTokens(300_000)
+	if !tiered || gptLong.CacheWrite30mPerMtok == nil || !floatsClose(*gptLong.CacheWrite30mPerMtok, 4.0) ||
+		gptLong.CacheWrite12hPerMtok == nil || !floatsClose(*gptLong.CacheWrite12hPerMtok, 8.0) {
+		t.Fatalf("gpt long cache writes = 30m:%v 12h:%v", gptLong.CacheWrite30mPerMtok, gptLong.CacheWrite12hPerMtok)
+	}
+
+	no1h, ok := model.GetActiveProviderCostPrice("haiku-no-1h-cost", 0)
+	if !ok || no1h.ContextTierCacheWrite1hPerMtok != nil {
+		t.Fatalf("unpriced 1h cache write must not invent a tier cost: %+v", no1h.ContextTierCacheWrite1hPerMtok)
+	}
+}
