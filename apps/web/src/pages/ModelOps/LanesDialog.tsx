@@ -190,7 +190,7 @@ export default function LanesDialog({
                       <span className='mo-sub'>
                         {t(`${ns}.lanes.sources`, {
                           count: lane.sources,
-                          defaultValue: '{{count}} 个来源',
+                          defaultValue: '{{count}} 个渠道',
                         })}
                         {!lane.enabled
                           ? ` · ${t(`${ns}.lanes.stopped`, { defaultValue: '已停用' })}`

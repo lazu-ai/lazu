@@ -380,7 +380,7 @@ export default function RateLimits() {
         <div className='set-card__ft'>
           <span>
             {t(`${ns}.overrideFooterLeft`, {
-              defaultValue: '在「客户」档案中单独覆写',
+              defaultValue: '在「用户」档案中单独覆写',
             })}
           </span>
           <span>

@@ -546,7 +546,7 @@ export default function OrganizationsPage() {
     },
     onSuccess: () => {
       notify.success(
-        t('page.console.orgs.created', { defaultValue: '客户账户已创建' }),
+        t('page.console.orgs.created', { defaultValue: '用户账户已创建' }),
       );
       setCreating(false);
       setCreateForm(emptyCreateForm);
@@ -1053,7 +1053,7 @@ export default function OrganizationsPage() {
       appearance='review'
       title={t('page.console.orgs.title', { defaultValue: '用户' })}
       description={t('page.console.orgs.description', {
-        defaultValue: '平台客户的额度、消费、余额与访问状态。',
+        defaultValue: '平台用户的额度、消费、余额与访问状态。',
       })}
       className='users-page--compact orgs-ledger'
       actions={
@@ -1301,10 +1301,10 @@ export default function OrganizationsPage() {
               empty={
                 <EmptyState
                   title={t('page.console.orgs.empty.title', {
-                    defaultValue: '还没有客户账户',
+                    defaultValue: '还没有用户账户',
                   })}
                   description={t('page.console.orgs.empty.description', {
-                    defaultValue: '用户注册后会作为客户账户出现在这里。',
+                    defaultValue: '用户注册后会出现在这里。',
                   })}
                 />
               }

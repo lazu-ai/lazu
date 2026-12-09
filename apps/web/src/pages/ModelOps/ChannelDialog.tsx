@@ -34,14 +34,14 @@ type CostRow = Record<string, unknown> & { model_name?: string };
 type Row = { cost: string; model: string; on: boolean; upstream: string };
 
 /* The four kinds the dialog offers. A channel saved under an older kind
-   (云厂商, 聚合, 未分类) keeps it as a fifth choice until someone picks. */
+   (云平台, 聚合, 未分类) keeps it as a fifth choice until someone picks. */
 const KINDS = ['official', 'reverse', 'account_pool', 'self_hosted'] as const;
 const KIND_DEFAULTS: Record<string, string> = {
   account_pool: '号池',
   aggregator: '聚合',
-  cloud: '云厂商',
+  cloud: '云平台',
   official: '官方',
-  reverse: '非官方',
+  reverse: '转售',
   self_hosted: '自建算力',
   unclassified: '未分类',
 };
@@ -510,10 +510,10 @@ export default function ChannelDialog({
             <div className='cd-row'>
               <div className='cd-field'>
                 <span className='cd-label'>
-                  {t(`${ns}.kind`, { defaultValue: '货源' })}
+                  {t(`${ns}.kind`, { defaultValue: '类型' })}
                 </span>
                 <Segmented
-                  label={t(`${ns}.kind`, { defaultValue: '货源' })}
+                  label={t(`${ns}.kind`, { defaultValue: '类型' })}
                   options={kindOptions}
                   value={kind}
                   onChange={pickKind}

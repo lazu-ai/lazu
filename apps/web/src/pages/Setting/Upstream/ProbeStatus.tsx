@@ -32,13 +32,13 @@ export default function ProbeStatus() {
       ) : (
         <span>
           {t('page.console.settingV2.upstream.retry.footerLeft', {
-            defaultValue: '节点状态见「模型状态」',
+            defaultValue: '渠道状态见「模型状态」',
           })}
         </span>
       )}
       <span>
         {t('page.console.settingV2.upstream.retry.footerRight', {
-          defaultValue: '同节点失败自动重试',
+          defaultValue: '同渠道失败自动重试',
         })}
       </span>
     </div>

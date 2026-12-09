@@ -418,7 +418,7 @@ export default function ModelUpdates() {
               count={groups.tiers.length}
               hint={t(`${ns}.tier.hint`, {
                 defaultValue:
-                  '长输入的请求可能按低价卖出去。照抄官方分档前先看渠道实际账单：中转不一定转嫁长上下文加价',
+                  '长输入的请求可能按低价卖出去。照抄官方分段前先看渠道实际账单：转售渠道不一定转嫁长上下文加价',
               })}
               id='mo-updates-tier'
               title={t(`${ns}.tier.title`, {

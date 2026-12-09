@@ -81,7 +81,7 @@ const issueOf = (source: ModelOpsSource, t: TFunction): Issue | null => {
   if (source.needs_classification) {
     return {
       text: t(`${ns}.supply.issue.unclassified`, {
-        defaultValue: '货源未填',
+        defaultValue: '类型未填',
       }),
       tone: 'warn',
     };
@@ -429,7 +429,7 @@ export default function SourcesPage() {
               </th>
               <th>
                 {t(`${ns}.supply.colSourceLane`, {
-                  defaultValue: '货源 · 线路',
+                  defaultValue: '类型 · 线路',
                 })}
               </th>
               <th>{t(`${ns}.supply.colCost`, { defaultValue: '成本' })}</th>

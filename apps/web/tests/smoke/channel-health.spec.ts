@@ -41,7 +41,7 @@ const laneRow = (page, model, lane) =>
     .first();
 
 const openProviderView = async (page) => {
-  await page.getByRole('tab', { name: '按供应商' }).click();
+  await page.getByRole('tab', { name: '按渠道' }).click();
 };
 
 test('the provider ledger cards one row per upstream with its own evidence', async ({
@@ -58,7 +58,7 @@ test('the provider ledger cards one row per upstream with its own evidence', asy
     'true',
   );
 
-  await page.getByRole('tab', { name: '按供应商' }).click();
+  await page.getByRole('tab', { name: '按渠道' }).click();
 
   const cards = page.locator('.chealth-provider');
   await expect(cards).toHaveCount(3);
@@ -438,7 +438,7 @@ test('pausing an upstream runs at once and its receipt re-enables it', async ({
   // Pausing is taken back exactly by re-enabling, so it asks nothing first;
   // the receipt says what left the pools and carries the way back.
   const pause = statusPut(2);
-  await page.getByRole('button', { name: '停用这个来源' }).click();
+  await page.getByRole('button', { name: '停用这个渠道' }).click();
   await pause;
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText(/已停用 relay-blossom/)).toBeVisible();
@@ -470,7 +470,7 @@ test('lowering the weight says it does not stop traffic and restores the old wei
     );
 
   const floor = weightPut(0);
-  await page.getByRole('button', { name: '把它的权重降到最低' }).click();
+  await page.getByRole('button', { name: '把它的分流降到最低' }).click();
   expect((await floor).postDataJSON()).toMatchObject({
     channel_id: '3',
     routes: [{ lane: 'cheap', model: 'claude-sonnet-5' }],
@@ -484,7 +484,7 @@ test('lowering the weight says it does not stop traffic and restores the old wei
 
   // The way back puts each route on the weight it held before (w70 here).
   const restore = weightPut(70);
-  await page.getByRole('button', { name: '恢复权重', exact: true }).click();
+  await page.getByRole('button', { name: '恢复分流', exact: true }).click();
   expect((await restore).postDataJSON()).toMatchObject({
     channel_id: '3',
     routes: [{ lane: 'cheap', model: 'claude-sonnet-5' }],
@@ -518,7 +518,7 @@ test('a member never sees the by-upstream view', async ({ page }) => {
   await expectRouteReady(page, '/console/health');
 
   // No toggle, no ledger — and the matrix is what they land on.
-  await expect(page.getByRole('tab', { name: '按供应商' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: '按渠道' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: '按模型' })).toHaveCount(0);
   await expect(page.locator('.chealth-provider')).toHaveCount(0);
   await expect(page.locator('.chealth-mcard').first()).toBeVisible();
@@ -604,7 +604,7 @@ test('a customer sees model status, an operator sees channel health', async ({
   await expect(page.getByLabel('线路', { exact: true })).toBeVisible();
   await expect(page.getByLabel('通道', { exact: true })).toHaveCount(0);
   // The by-upstream lens stays an operator tool.
-  await expect(page.getByRole('tab', { name: '按供应商' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: '按渠道' })).toHaveCount(0);
 
   await app.expectNoUnexpectedErrors();
 });
@@ -627,10 +627,10 @@ test('an operator reads the same page as everyone else', async ({ page }) => {
   await expect(page.getByLabel('线路', { exact: true })).toBeVisible();
 
   // The by-upstream lens is the operator's; its title names the lens.
-  await expect(page.getByRole('tab', { name: '按供应商' })).toBeVisible();
-  await page.getByRole('tab', { name: '按供应商' }).click();
+  await expect(page.getByRole('tab', { name: '按渠道' })).toBeVisible();
+  await page.getByRole('tab', { name: '按渠道' }).click();
   await expect(
-    page.getByRole('heading', { name: '模型状态 · 按供应商', exact: true }),
+    page.getByRole('heading', { name: '模型状态 · 按渠道', exact: true }),
   ).toBeVisible();
 
   await app.expectNoUnexpectedErrors();

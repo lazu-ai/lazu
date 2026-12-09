@@ -270,7 +270,7 @@ export default function SourceDialog({
         <div className='mo-dialog__head src-dialog__head--create'>
           <div className='mo-dialog__title-block'>
             <ModalTitle className='mo-dialog__title'>
-              {t(`${ns}.newTitle`, { defaultValue: '新建来源' })}
+              {t(`${ns}.newTitle`, { defaultValue: '新建渠道' })}
             </ModalTitle>
           </div>
           <div className='mo-dialog__tools'>

@@ -8,6 +8,6 @@
   "channel_test_failed": "The channel test failed: the upstream returned an error. Check the key, base URL and test model, then test again.",
   "channel_test_not_sent": "The test could not be built for this channel, so nothing was sent upstream. Check its type, model mapping and pricing.",
   "channel_route_not_found": "This channel does not serve that model in that lane. Refresh the page to see its current routes.",
-  "route_observation_incomplete": "This source is still under observation. It can go live after seven days, once every check has passed.",
-  "route_observation_none": "This source has no models under observation. Refresh the page to see its current state."
+  "route_observation_incomplete": "This channel is still observing. It can go live after seven days, once every check has passed.",
+  "route_observation_none": "This channel has no models observing. Refresh the page to see its current state."
 }

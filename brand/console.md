@@ -19,7 +19,7 @@ Governs every `/console/*` surface, the console interaction contract, feedback s
   - **Icons** (`helpers/lucide.tsx`): line chart, 2×2 grid, activity, key, three lines, play square, file; card and locate for 钱包 and 个人设置.
   - **Project group** (managers of a shared project; a solo owner sees 成员与预算 only): 成员与预算, 项目设置 (owner).
   - **账户:** 钱包 (a project member sees 我的预算), 个人设置.
-  - **平台管理** (by role, never through a scope switch): 客户, 模型与供应, 增长与内容, 设置 (canonical 4-locale names in [glossary.md](glossary.md)).
+  - **平台管理** (by role, never through a scope switch): 用户, 模型与供应, 运营 (extensions may add admin entries), 设置 (canonical 4-locale names in [glossary.md](glossary.md)).
   - Modules a deployment turns off disappear from all three places at once.
 - **Widths:** every console page fills the main area (right of the sidebar, below the top bar) with `28–32px` side padding and no `980px` / `1240px` cap; content caps at `1440px`, centred, only when the main area is wider than `1504px`. Single-column form pages (个人设置, payment and onboarding flows) keep a centred `980px` stage.
 - **Spatial rhythm** ([BRAND.md](BRAND.md) §2.3): display pages (总览, 钱包) keep `36px` top padding, `22–24px` section gaps and `20–28px` card padding, with at most six blocks (banner excluded), at most three rows per summary card and no wide multi-column tables on primary views except the wallet's payment records, laid out as multi-column cards across the full width; workspace pages keep `32px` top padding, `18px` section gaps, rows of at least `44px`, at most seven default columns and a one-line toolbar.
@@ -148,7 +148,7 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 
 - **Rows:** `label | value + actions | explanation`, action beside the value; a single column below `640px`.
 - **Personal:** one `760px` column inside the `980px` stage, `1fr | 288px` rows, three cards (`账号`, `邮件`, `数据`); switches save immediately. Language, theme and sign-out live in the account menu, not here.
-- **Platform:** four tabs (`Accounts & access`, `Billing`, `Models & upstreams`, `Observability`), one group mounted at a time across the full main area; an unsaved-switch guard; long templates preview in one line and edit in a dialog. Deployment credentials show as one status line only where actionable (mail test-send, probe override; none on Billing). Account tiers live under `Accounts & access` as `速率与等级` (never `档位`).
+- **Platform:** five tabs (`Access`, `Billing`, `Site & email`, `Routing & providers`, `Observability`), one group mounted at a time across the full main area; an unsaved-switch guard; long templates preview in one line and edit in a dialog. Deployment credentials show as one status line only where actionable (mail test-send, probe override; none on Billing). Account tiers live under `Access` as `速率与等级` (never `档位`).
 
 ### 7.2 Customer accounts (`/console/organizations`)
 
@@ -156,7 +156,7 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 
 ### 7.3 Model operations (`/console/model-ops`)
 
-- Canonical vocabulary across all four locales (`厂商 / Author`, `上游 / Provider`, `渠道 / Channel`, `线路 / Lane`, `主用 / 备用 / 观察中`, `分流 / 占比`) is governed solely by [glossary.md](glossary.md) — never `档位`, `节点`, `库存`, `Vendor`, or `Maker` in operator copy.
+- Canonical vocabulary across all four locales (`厂商 / Author`, `上游 / Providers`, `渠道 / Channels`, `类型 / Type`, `线路 / Lane`, `主用 / 备用 / 观察中`, `分流 / 占比`) is governed solely by [glossary.md](glossary.md) — never `档位`, `节点`, `通道`, `货源`, `库存`, `Vendor`, or `Maker` in operator copy.
 - Two primary areas under `模型与供应`: models (`模型`) and channels (`渠道`, grouped by `上游`); `待处理` lives with models, and `专属折扣` (`/console/price-plans`) links from customer / pricing navigation rather than remaining an orphan route.
 - **Order & facts:** every catalog surface reads the server's single order (maker order → newest release → flagship before light). A daily `models.dev` sync fills empty facts and proposes billing-affecting diffs under `待处理`.
 - **Pricing & dialogs:** each lane is priced as a percent of the official list price (or a rare pinned override via `改单项`); billing reads stored price versions only. A model opens in a dialog (up to `1080px`, fixed height from the first frame, no explanatory prose): `资料` overview with inline `编辑资料` preview, side-by-side lane cards with 48h source bars and in-place `改价` with before/after confirmation. A source opens in an `880px` dialog (`凭据 / 模型 / 线路`). Long-context pricing is edited per lane under one switch and a shared threshold (a neutral `长上下文` tag in logs).

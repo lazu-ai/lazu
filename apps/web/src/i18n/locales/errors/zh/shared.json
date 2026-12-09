@@ -41,7 +41,7 @@
   "pricing_not_configured": "这个模型在所选线路上还没有定价，暂时无法使用。请换用其他模型。",
   "model_not_found": "模型目录里没有这个模型。请检查模型名称。",
   "model_not_allowed": "这把 API Key 不能使用所请求的模型。请检查 Key 的模型范围。",
-  "token_vendor_denied": "这把 API Key 不能使用这个供应商的模型。请检查 Key 的供应商范围。",
+  "token_vendor_denied": "这把 API Key 不能使用这个厂商的模型。请检查 Key 的厂商范围。",
   "no_available_channel": "暂时没有线路能服务这个模型。请稍后再试，或换用其他模型。",
   "invalid_channel_id": "指定的渠道编号无效。",
   "channel_disabled": "指定的渠道已停用。",

@@ -213,7 +213,7 @@ export default function ModelInspector({
               })
             : issue === 'weight'
               ? t(`${ns}.models.invalidWeight`, {
-                  defaultValue: '来源权重必须是大于或等于 0 的整数。',
+                  defaultValue: '渠道分流值必须是大于或等于 0 的整数。',
                 })
               : t(`${ns}.price.badPrice`, {
                   defaultValue: '价格必须是非负数字。',
@@ -308,7 +308,7 @@ export default function ModelInspector({
             label: `${name} · ${entry.name} ${
               shared
                 ? t(`${ns}.supply.model.shareShort`, { defaultValue: '占比' })
-                : t(`${ns}.tier.weight`, { defaultValue: '权重' })
+                : t(`${ns}.tier.weight`, { defaultValue: '分流占比' })
             }`,
           });
           return {

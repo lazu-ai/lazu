@@ -114,13 +114,13 @@ export default function PricePlansPage() {
         defaultValue: '专属折扣',
       })}
       description={t(`${ns}.description`, {
-        defaultValue: '给指定客户的折扣。',
+        defaultValue: '给指定用户的折扣。',
       })}
     >
       <div className='pp-toolbar'>
         <span className='mo-sub'>
           {t(`${ns}.precedence`, {
-            defaultValue: '优先级：模型 › 供应商 › 全场',
+            defaultValue: '优先级：模型 › 厂商 › 全场',
           })}
         </span>
         <Button
@@ -149,9 +149,7 @@ export default function PricePlansPage() {
           <div className='mo-ledger__head'>
             <span>{t(`${ns}.col.plan`, { defaultValue: '方案' })}</span>
             <span>{t(`${ns}.col.default`, { defaultValue: '全场默认' })}</span>
-            <span>
-              {t(`${ns}.col.vendors`, { defaultValue: '供应商规则' })}
-            </span>
+            <span>{t(`${ns}.col.vendors`, { defaultValue: '厂商规则' })}</span>
             <span>{t(`${ns}.col.models`, { defaultValue: '模型例外' })}</span>
             <span>{t(`${ns}.col.lanes`, { defaultValue: '线路' })}</span>
             <span>{t(`${ns}.col.members`, { defaultValue: '成员' })}</span>

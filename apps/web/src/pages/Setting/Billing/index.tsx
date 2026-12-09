@@ -56,7 +56,7 @@ const createSections = (t: TFunction): SettingSection[] => [
       <div className='set-card__ft'>
         <span>
           {t('page.console.settingV2.billing.inflow.footerLeft', {
-            defaultValue: '模型售价在「模型与供应」维护 · 折扣在「客户」配置',
+            defaultValue: '模型售价在「模型与供应」维护 · 折扣在「用户」配置',
           })}
         </span>
         <span>

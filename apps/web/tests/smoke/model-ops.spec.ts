@@ -79,7 +79,7 @@ test('上架 stays off when the priced stable lane has no enabled channel', asyn
 
   const dialog = await openModel(page, 'priced-without-stable-pool');
   await expect(dialog.getByRole('switch')).toBeDisabled();
-  await expect(dialog).toContainText('没有已启用的来源');
+  await expect(dialog).toContainText('没有已启用的渠道');
 
   await app.expectNoUnexpectedErrors();
 });
@@ -217,7 +217,7 @@ test('渠道 tab groups channels by upstream and opens a row to its models', asy
 
   await expect(page.getByRole('columnheader')).toContainText([
     '渠道',
-    '货源 · 线路',
+    '类型 · 线路',
     '成本',
     '模型',
     '需要处理',
@@ -231,7 +231,7 @@ test('渠道 tab groups channels by upstream and opens a row to its models', asy
   ).toContainText('Agent');
   // A channel whose kind was never set says so in words.
   await expect(page.getByRole('row', { name: /google-2/ })).toContainText(
-    '货源未填',
+    '类型未填',
   );
 
   await official.getByText('OpenAI smoke channel').click();
@@ -304,14 +304,14 @@ test('a watched channel names its observing routes in the 需要处理 column', 
   await expectRouteReady(page, '/console/model-ops/sources');
 
   const row = page.getByRole('row', { name: /Watched smoke channel/ });
-  await expect(row).toContainText('非官方');
+  await expect(row).toContainText('转售');
   await expect(row).toContainText('4 个观察中');
   await expect(page.locator('.sp-stats')).toContainText('观察中 4');
 
   await app.expectNoUnexpectedErrors();
 });
 
-test('渠道 dialog: one key, the kind sets the lane, and 稳定 for 非官方 only warns', async ({
+test('渠道 dialog: one key, the kind sets the lane, and 稳定 for 转售 only warns', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, {
@@ -325,12 +325,12 @@ test('渠道 dialog: one key, the kind sets the lane, and 稳定 for 非官方 o
     dialog.getByRole('checkbox', { name: 'gpt-4o-mini' }),
   ).toBeChecked();
 
-  const kind = dialog.getByRole('radiogroup', { name: '货源' });
+  const kind = dialog.getByRole('radiogroup', { name: '类型' });
   const lane = dialog.getByRole('radiogroup', { name: '线路' });
-  await kind.getByRole('radio', { name: '非官方' }).click();
+  await kind.getByRole('radio', { name: '转售' }).click();
   await expect(lane.getByRole('radio', { name: 'Agent' })).toBeChecked();
   await lane.getByRole('radio', { name: '稳定' }).click();
-  await expect(dialog).toContainText('非官方进稳定线路');
+  await expect(dialog).toContainText('转售进稳定线路');
   await expect(dialog.getByRole('button', { name: '保存' })).toBeEnabled();
   // Removed from this dialog: they live behind 全部设置.
   await expect(dialog).not.toContainText('会话粘性');
@@ -534,7 +534,7 @@ test('来源表单 edits request overrides and keeps the stored ones on save', a
   await expectRouteReady(page, '/console/model-ops/sources/1?tab=routing');
   await page
     .getByRole('navigation', { name: '线路设置分段' })
-    .getByRole('button', { name: '厂商高级设置' })
+    .getByRole('button', { name: '上游高级设置' })
     .click();
 
   await expect(page.locator('#channel-param-override')).toHaveValue(

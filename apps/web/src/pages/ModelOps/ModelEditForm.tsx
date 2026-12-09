@@ -525,7 +525,7 @@ export default function ModelEditForm({
               ) : (
                 <p className='mdl-cap'>
                   {t(`${editNs}.interfacesNone`, {
-                    defaultValue: '按来源自动判断',
+                    defaultValue: '按渠道自动判断',
                   })}
                 </p>
               )}
@@ -965,7 +965,7 @@ export default function ModelEditForm({
         <aside className='mdl-form__side'>
           <p className='mdl-cap'>
             {t(`${editNs}.previewTitle`, {
-              defaultValue: '客户在「模型」页看到的样子',
+              defaultValue: '用户在「模型」页看到的样子',
             })}
           </p>
           <div className='mdl-preview'>

@@ -186,19 +186,22 @@ export const normalizeSidebarModulePresetName = (
   return DEFAULT_SIDEBAR_MODULE_PRESET;
 };
 
-/* Workspace modules extensions add are on by default in both presets, like
-   the core's. Merged at call time: the extension list is not ready while
-   modules load. */
+/* Modules extensions add are on by default in both presets, like the core's.
+   Merged at call time: the extension list is not ready while modules load. */
 const withExtensionModules = (
   config: SidebarModulesConfig,
 ): SidebarModulesConfig => {
-  const modules = Object.fromEntries(
-    webExtensions().flatMap((extension) =>
-      (extension.defaultModules?.workspace ?? []).map((key) => [key, true]),
-    ),
-  );
-  if (Object.keys(modules).length === 0 || !config.workspace) return config;
-  return { ...config, workspace: { ...modules, ...config.workspace } };
+  let next = config;
+  for (const section of ['workspace', 'admin'] as const) {
+    const modules = Object.fromEntries(
+      webExtensions().flatMap((extension) =>
+        (extension.defaultModules?.[section] ?? []).map((key) => [key, true]),
+      ),
+    );
+    if (Object.keys(modules).length === 0 || !next[section]) continue;
+    next = { ...next, [section]: { ...modules, ...next[section] } };
+  }
+  return next;
 };
 
 export const getSidebarPresetConfig = (

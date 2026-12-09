@@ -1,4 +1,5 @@
 import { isAdminRole } from './roles';
+import { extensionSidebarEntries } from '../extensions';
 
 const DEFAULT_AUTH_DESTINATION = '/console';
 
@@ -82,7 +83,13 @@ export const postLoginDestination = (
   ) {
     return DEFAULT_AUTH_DESTINATION;
   }
-  return ADMIN_DESTINATIONS.some(within) && !isAdminRole(role)
+  const adminDestinations = [
+    ...ADMIN_DESTINATIONS,
+    ...extensionSidebarEntries()
+      .filter((entry) => entry.section === 'admin')
+      .map((entry) => entry.to.toLowerCase()),
+  ];
+  return adminDestinations.some(within) && !isAdminRole(role)
     ? DEFAULT_AUTH_DESTINATION
     : destination;
 };

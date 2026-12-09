@@ -37,9 +37,9 @@ var locales = []locale{
 		lang: "en", page: "apps/docs/pages/errors.mdx",
 		columns: [5]string{"Number", "Code", "HTTP", "Type", "What it means and what to do"},
 		headings: map[string]string{
-			"1": "LZ-1xxx · The request", "20": "LZ-20xx · API keys", "21": "LZ-21xx · Console sessions",
+			"1": "LZ-1xxx · The request", "20": "LZ-20xx · API Keys", "21": "LZ-21xx · Console sessions",
 			"22": "LZ-22xx · Sign-in and registration", "23": "LZ-23xx · Access", "26": "LZ-26xx · Decisions",
-			"3": "LZ-3xxx · Wallet and budgets", "4": "LZ-4xxx · Models and routes", "5": "LZ-5xxx · Rate and capacity",
+			"3": "LZ-3xxx · Credits and budgets", "4": "LZ-4xxx · Models and lanes", "5": "LZ-5xxx · Rate and capacity",
 			"6": "LZ-6xxx · Upstream providers", "7": "LZ-7xxx · Console", "9": "LZ-9xxx · Internal",
 		},
 	},
@@ -71,8 +71,8 @@ var locales = []locale{
 			"26": "LZ-26xx · 判別モデル",
 			"1":  "LZ-1xxx · リクエスト", "20": "LZ-20xx · API キー", "21": "LZ-21xx · コンソールのセッション",
 			"22": "LZ-22xx · サインインと登録", "23": "LZ-23xx · アクセス",
-			"3": "LZ-3xxx · ウォレットと予算", "4": "LZ-4xxx · モデルとルート", "5": "LZ-5xxx · レートと容量",
-			"6": "LZ-6xxx · 上流プロバイダー", "7": "LZ-7xxx · コンソール", "9": "LZ-9xxx · 内部エラー",
+			"3": "LZ-3xxx · クレジットと予算", "4": "LZ-4xxx · モデルとレーン", "5": "LZ-5xxx · レートと容量",
+			"6": "LZ-6xxx · プロバイダー", "7": "LZ-7xxx · コンソール", "9": "LZ-9xxx · 内部エラー",
 		},
 	},
 }

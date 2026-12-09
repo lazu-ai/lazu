@@ -24,6 +24,7 @@ import {
   AlignLeft,
   File,
   Locate,
+  TrendingUp,
 } from 'lucide-react';
 import React from 'react';
 
@@ -101,6 +102,8 @@ export function getLucideIcon(
     case 'status':
     case 'announcements':
       return <Megaphone {...commonProps} color={iconColor} />;
+    case 'trending':
+      return <TrendingUp {...commonProps} color={iconColor} />;
     default:
       return <CircleUser {...commonProps} color={iconColor} />;
   }

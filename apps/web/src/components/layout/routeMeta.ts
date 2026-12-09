@@ -1,4 +1,4 @@
-import { surfaceForPath } from '../../extensions';
+import { extensionRouteMeta, surfaceForPath } from '../../extensions';
 export type ConsoleRouteMeta = {
   /** Chinese fallback for labels whose i18n key is not in the locale bundles
    *  yet. Render sites pass it as `defaultValue` so a new route never shows a
@@ -103,6 +103,7 @@ export const isNavigationPathActive = (pathname: string, target: string) =>
   target === '/console' ? pathname === target : isPathWithin(pathname, target);
 
 export const resolveConsoleRouteMeta = (pathname: string): ConsoleRouteMeta =>
+  extensionRouteMeta().find(({ match }) => isPathWithin(pathname, match)) ??
   CONSOLE_ROUTE_META.find(({ match }) => isPathWithin(pathname, match)) ??
   CONSOLE_ROUTE_META[CONSOLE_ROUTE_META.length - 1];
 

@@ -166,7 +166,7 @@ export default function AccessAddresses() {
       <div className='set-card__ft'>
         <span>
           {t('page.console.settingV2.access.addresses.description', {
-            defaultValue: '新地址需在客户档案逐个开通',
+            defaultValue: '新地址需在用户档案逐个开通',
           })}
         </span>
         <button

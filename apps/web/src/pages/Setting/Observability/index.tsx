@@ -71,7 +71,7 @@ const createSections = (t: TFunction): SettingSection[] => [
       <div className='set-card__ft'>
         <span>
           {t('page.console.settingV2.obs.health.footerLeft', {
-            defaultValue: '节点实时健康见「模型状态」',
+            defaultValue: '渠道实时健康见「模型状态」',
           })}
         </span>
         <span>

@@ -146,14 +146,16 @@ export function useConsoleNav() {
               itemKey: 'tasks',
               moduleKey: 'usage',
             },
-            ...extensionSidebarEntries().map((entry) => ({
-              text: entry.label(t),
-              itemKey: entry.moduleKey,
-              to: entry.to,
-              iconKey: entry.iconKey,
-              allowed: entry.enabled ? entry.enabled(status) : true,
-              leavesConsole: entry.leavesConsole,
-            })),
+            ...extensionSidebarEntries()
+              .filter((entry) => (entry.section ?? 'workspace') === 'workspace')
+              .map((entry) => ({
+                text: entry.label(t),
+                itemKey: entry.moduleKey,
+                to: entry.to,
+                iconKey: entry.iconKey,
+                allowed: entry.enabled ? entry.enabled(status) : true,
+                leavesConsole: entry.leavesConsole,
+              })),
           ],
           'workspace',
         ).concat({
@@ -228,12 +230,12 @@ export function useConsoleNav() {
         items: visible(
           [
             {
-              text: t('nav.sidebarOrganizations', { defaultValue: '组织' }),
+              text: t('nav.sidebarOrganizations', { defaultValue: '用户' }),
               itemKey: 'user',
               allowed: platformUser,
             },
             {
-              // 模型管理 + 定价运营 + 渠道 are one decision, so one page.
+              // 模型与供应: channels, models, pricing and routing in one place.
               text: t('nav.modelOps', { defaultValue: '模型与供应' }),
               itemKey: 'model_ops',
               allowed: platformUser,
@@ -243,6 +245,18 @@ export function useConsoleNav() {
               itemKey: 'announcements',
               allowed: platformUser,
             },
+            ...extensionSidebarEntries()
+              .filter((entry) => entry.section === 'admin')
+              .map((entry) => ({
+                text: entry.label(t),
+                itemKey: entry.moduleKey,
+                to: entry.to,
+                iconKey: entry.iconKey,
+                allowed:
+                  platformUser &&
+                  (entry.enabled ? entry.enabled(status) : true),
+                leavesConsole: entry.leavesConsole,
+              })),
             {
               text: t('nav.sidebarSettings', { defaultValue: '设置' }),
               itemKey: 'setting',
