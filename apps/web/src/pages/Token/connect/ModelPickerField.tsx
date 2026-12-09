@@ -356,7 +356,7 @@ function ModelPickerPopover({
             </span>
             <span>
               {t('page.console.token.connect.ctxTier.colTier', {
-                defaultValue: '档位',
+                defaultValue: '级别',
               })}
             </span>
             <span>
@@ -505,7 +505,7 @@ function ModelPickerPopover({
               {isLongPreview
                 ? t('page.console.token.connect.ctxTier.footLong', {
                     defaultValue:
-                      '当前按单次总输入 >200K（含缓存）显示实际档位价；平价模型保持原价。',
+                      '当前按单次总输入 >200K（含缓存）显示实际分段价；平价模型保持原价。',
                   })
                 : t('page.console.token.connect.ctxTier.footShort', {
                     defaultValue:

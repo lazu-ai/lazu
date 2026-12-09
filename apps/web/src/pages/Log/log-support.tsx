@@ -1505,7 +1505,7 @@ export function LogDetailPanel({
                   <span className='logv2-d__tier-sep' aria-hidden='true' />
                   <DetailFact
                     label={t('page.console.log.d.billingTier', {
-                      defaultValue: '计费档位',
+                      defaultValue: '计费分段',
                     })}
                   >
                     <span className='logv2-d__tierval'>
