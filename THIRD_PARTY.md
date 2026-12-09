@@ -127,8 +127,6 @@ site (`apps/docs/package.json`). Their own dependencies are pinned in
 | web  | `@tanstack/react-query`            | 5.100.11 | MIT                     |
 | web  | `@tanstack/react-query-devtools`   | 5.100.11 | MIT                     |
 | web  | `@tanstack/react-table`            | 8.21.3   | MIT                     |
-| web  | `@visactor/react-vchart`           | 1.8.11   | MIT                     |
-| web  | `@visactor/vchart`                 | 1.8.11   | MIT                     |
 | web  | `axios`                            | 1.20.0   | MIT                     |
 | web  | `class-variance-authority`         | 0.7.1    | Apache-2.0              |
 | web  | `clsx`                             | 2.1.1    | MIT                     |

@@ -82,7 +82,6 @@ export const CONSOLE_ROUTE_META: readonly ConsoleRouteMeta[] = [
     icon: 'model_market',
     label: 'nav.sidebarModels',
   },
-  { match: '/console/key', icon: 'key_inspector', label: 'nav.keyInspector' },
   {
     match: '/console/wallet',
     icon: 'wallet',

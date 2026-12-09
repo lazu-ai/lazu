@@ -8,7 +8,6 @@ import {
 } from 'react-router-dom';
 import Loading from './components/layout/AppLoading';
 import MarketingLayout from './components/marketing/MarketingLayout';
-import { useConsoleScope } from './context/ConsoleScope';
 import { extensionOpsTabs, webExtensions } from './extensions';
 import { TokenGate, WalletGate } from './features/projects/gates';
 import { ProjectRoute, TeamRoute } from './features/projects/ProjectRoute';
@@ -44,7 +43,6 @@ const TasksPage = lazy(() => import('./pages/Tasks/TasksPage'));
 const SessionDetail = lazy(
   () => import('./pages/Log/sessions/SessionDetailPage'),
 );
-const KeyInspector = lazy(() => import('./pages/KeyInspector'));
 const OpsPage = lazy(() => import('./pages/Console/Ops'));
 const ModelRoutesPage = lazy(() => import('./pages/Routes'));
 const ChannelHealthPage = lazy(() => import('./pages/ChannelHealth'));
@@ -87,22 +85,6 @@ const InviteAcceptPage = lazy(
 );
 const Quickstart = lazy(() => import('./pages/Quickstart'));
 const NotFound = lazy(notFoundLoader);
-/** Retired: every Key in the console now has an owner and a row, and that row
- *  answers "how much has this Key used" in place.
- *
- *  A Key Pass holds a key without a console account, so it cannot see that
- *  table — /console/token admits only workspace managers and members. Its
- *  bookmark goes to the public inspector, which is the page this route used to
- *  wrap. Everyone else lands on the row that replaced it. */
-const RetiredKeyInspector = () => {
-  const { activeScope } = useConsoleScope();
-  return (
-    <Navigate
-      to={activeScope?.kind === 'key_pass' ? '/key' : '/console/token'}
-      replace
-    />
-  );
-};
 
 function App() {
   const location = useLocation();
@@ -133,17 +115,6 @@ function App() {
             </Route>
           ))}
           <Route path='/status' element={<Navigate to='/' replace />} />
-          {/* Public surfaces that used to wear the console's header: a
-              visitor who is not signed in got a nav full of doors they
-              cannot open. */}
-          <Route
-            path='/key'
-            element={
-              <Suspense fallback={<Loading></Loading>} key={location.pathname}>
-                <KeyInspector />
-              </Suspense>
-            }
-          />
           <Route path='*' element={<NotFound />} />
         </Route>
         <Route
@@ -229,12 +200,7 @@ function App() {
           path='/console/models'
           element={
             <PrivateRoute
-              allowedScopes={[
-                'workspace_manager',
-                'member',
-                'key_pass',
-                'platform',
-              ]}
+              allowedScopes={['workspace_manager', 'member', 'platform']}
             >
               <Suspense fallback={<Loading></Loading>} key={location.pathname}>
                 <ModelRoutesPage mode='console' />
@@ -263,12 +229,7 @@ function App() {
           path='/console/health'
           element={
             <PrivateRoute
-              allowedScopes={[
-                'workspace_manager',
-                'member',
-                'key_pass',
-                'platform',
-              ]}
+              allowedScopes={['workspace_manager', 'member', 'platform']}
             >
               <ModuleRoute
                 section='workspace'
@@ -297,9 +258,10 @@ function App() {
             </PrivateRoute>
           }
         />
+        <Route path='/key' element={<Navigate to='/console/token' replace />} />
         <Route
           path='/keyusage'
-          element={<Navigate to='/console/key' replace />}
+          element={<Navigate to='/console/token' replace />}
         />
         {/* The old user-management page folded into 组织; bookmarks land there. */}
         <Route
@@ -373,12 +335,7 @@ function App() {
           path='/console/personal'
           element={
             <PrivateRoute
-              allowedScopes={[
-                'workspace_manager',
-                'member',
-                'key_pass',
-                'platform',
-              ]}
+              allowedScopes={['workspace_manager', 'member', 'platform']}
             >
               <Suspense fallback={<Loading></Loading>} key={location.pathname}>
                 <PersonalSetting />
@@ -439,12 +396,7 @@ function App() {
           path='/console/usage'
           element={
             <PrivateRoute
-              allowedScopes={[
-                'workspace_manager',
-                'member',
-                'key_pass',
-                'platform',
-              ]}
+              allowedScopes={['workspace_manager', 'member', 'platform']}
             >
               <Suspense fallback={<Loading></Loading>} key={location.pathname}>
                 <Usage />
@@ -456,12 +408,7 @@ function App() {
           path='/console/tasks'
           element={
             <PrivateRoute
-              allowedScopes={[
-                'workspace_manager',
-                'member',
-                'key_pass',
-                'platform',
-              ]}
+              allowedScopes={['workspace_manager', 'member', 'platform']}
             >
               <Suspense fallback={<Loading></Loading>} key={location.pathname}>
                 <TasksPage />
@@ -473,12 +420,7 @@ function App() {
           path='/console/usage/sessions/:id'
           element={
             <PrivateRoute
-              allowedScopes={[
-                'workspace_manager',
-                'member',
-                'key_pass',
-                'platform',
-              ]}
+              allowedScopes={['workspace_manager', 'member', 'platform']}
             >
               <Suspense fallback={<Loading></Loading>} key={location.pathname}>
                 <SessionDetail />
@@ -486,7 +428,10 @@ function App() {
             </PrivateRoute>
           }
         />
-        <Route path='/console/key' element={<RetiredKeyInspector />} />
+        <Route
+          path='/console/key'
+          element={<Navigate to='/console/token' replace />}
+        />
         {/* An unmatched console address is still a console address: it keeps
             the sidebar and the console top bar, and must not also collect the
             public header from the marketing catch-all. */}

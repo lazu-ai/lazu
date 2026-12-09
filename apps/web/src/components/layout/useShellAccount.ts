@@ -6,7 +6,6 @@ import {
   LANGUAGE_OPTIONS,
   normalizeLanguage,
 } from './headerbar/ChromeControls';
-import { useConsoleScope } from '../../context/ConsoleScope';
 import { useActualTheme, useSetTheme } from '../../context/Theme';
 import { useSession } from '../../context/User';
 import { useProject } from '../../features/projects/ProjectContext';
@@ -19,7 +18,6 @@ export function useShellAccount() {
   const { i18n } = useTranslation();
   const user = useSession().user;
   const project = useProject();
-  const { activeScope } = useConsoleScope();
   const { isModuleVisible } = useSidebar();
   const self = useSelfQuery(Boolean(user));
   const { hasUnread } = useAnnouncementsUnread(Boolean(user));
@@ -39,10 +37,9 @@ export function useShellAccount() {
   const placeName =
     project.enabled && project.current ? project.currentName : viewerName;
   const projectShared = project.enabled && Boolean(project.current?.isShared);
-  /* An API-key pass has no wallet, a deployment can switch the page off, and
-     a project member spends a budget, not a balance of their own. */
-  const showWallet =
-    activeScope.kind !== 'key_pass' && isModuleVisible('account', 'wallet');
+  /* A deployment can switch the wallet page off, and a project member spends a
+     budget rather than a balance of their own. */
+  const showWallet = isModuleVisible('account', 'wallet');
   const balanceMicro = projectShared
     ? project.isManager
       ? project.current?.balanceMicro

@@ -29,7 +29,6 @@ const EXACT: Record<string, ChunkLoader> = {
     import('../features/projects/pages/MembersPage'),
   '/console/project/settings': () =>
     import('../features/projects/pages/SettingsPage'),
-  '/key': () => import('../pages/KeyInspector'),
   '/login': () => import('../components/auth/LoginForm'),
   '/reset': () => import('../components/auth/PasswordResetForm'),
 };

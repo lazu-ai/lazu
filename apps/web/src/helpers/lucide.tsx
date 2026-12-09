@@ -51,8 +51,6 @@ export function getLucideIcon(
       return <MessageSquare {...commonProps} color={iconColor} />;
     case 'token':
       return <Key {...commonProps} color={iconColor} />;
-    case 'key_inspector':
-      return <Key {...commonProps} color={iconColor} />;
     case 'files':
       return <FileText {...commonProps} color={iconColor} />;
     case 'image':

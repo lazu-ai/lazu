@@ -105,10 +105,10 @@ describe('normalizeSidebarModulesConfig', () => {
     );
   });
 
-  it('defaults to the saas preset with secondary modules hidden', () => {
+  it('defaults to the saas preset with core modules enabled', () => {
     const normalized = normalizeSidebarModulesConfig();
 
-    expect(normalized.workspace.key_inspector).toBe(false);
+    expect(normalized.workspace.token).toBe(true);
     expect(normalized.account.wallet).toBe(true);
     expect(normalized.account.personal).toBe(true);
     expect(normalized.admin.announcements).toBe(true);
@@ -127,14 +127,14 @@ describe('normalizeSidebarModulesConfig', () => {
     expect(normalized.admin.model_ops).toBe(true);
   });
 
-  it('lets explicit module flags restore secondary modules', () => {
+  it('lets explicit module flags override workspace defaults', () => {
     const normalized = normalizeSidebarModulesConfig({
       workspace: {
-        key_inspector: true,
+        channel_health: false,
       },
     });
 
-    expect(normalized.workspace.key_inspector).toBe(true);
+    expect(normalized.workspace.channel_health).toBe(false);
   });
 });
 

@@ -51,11 +51,6 @@ export const SIDEBAR_SECTION_DEFINITIONS: SidebarSectionDefinition[] = [
         title: 'sidebar.module.usage.title',
         description: 'sidebar.module.usage.description',
       },
-      {
-        key: 'key_inspector',
-        title: 'sidebar.module.keyInspector.title',
-        description: 'sidebar.module.keyInspector.description',
-      },
     ],
   },
   {
@@ -120,7 +115,6 @@ const SAAS_SIDEBAR_ADMIN_CONFIG: SidebarModulesConfig = {
     channel_health: true,
     token: true,
     usage: true,
-    key_inspector: false,
   },
   account: {
     enabled: true,
@@ -146,7 +140,6 @@ const SAAS_SIDEBAR_USER_CONFIG: SidebarModulesConfig = {
     channel_health: true,
     token: true,
     usage: true,
-    key_inspector: false,
   },
   account: {
     enabled: true,

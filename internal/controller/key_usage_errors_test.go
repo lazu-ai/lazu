@@ -72,9 +72,12 @@ func TestInspectTokenUsageWithoutSessionIsSessionRequired(t *testing.T) {
 	assertKeyUsageError(t, w, body, http.StatusUnauthorized, "session_required", true)
 }
 
-func TestPublicInspectTokenUsageBlankKeyIsInvalidField(t *testing.T) {
-	w, body := serveKeyUsage(t, http.MethodPost, "/api/public/token/inspect", "/api/public/token/inspect",
-		[]byte(`{"api_key":"   "}`), PublicInspectTokenUsage)
+func TestInspectTokenUsageBlankKeyIsInvalidField(t *testing.T) {
+	setSession := func(c *gin.Context) {
+		c.Set("id", 7)
+	}
+	w, body := serveKeyUsage(t, http.MethodPost, "/api/token/inspect", "/api/token/inspect",
+		[]byte(`{"api_key":"   "}`), InspectTokenUsage, setSession)
 	assertKeyUsageError(t, w, body, http.StatusBadRequest, "invalid_request", true)
 	if body.Error.Param != "api_key" {
 		t.Fatalf("param = %q, want api_key", body.Error.Param)

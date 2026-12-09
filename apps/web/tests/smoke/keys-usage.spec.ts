@@ -8,26 +8,14 @@ async function openUsage(page, index = 0) {
   await page.getByRole('menuitem', { name: '查看用量' }).click();
 }
 
-test('the retired key inspector route lands on API Keys', async ({ page }) => {
-  await setupMockedApp(page);
-  await page.goto('/console/key');
-  await page.waitForURL('**/console/token');
-  await expect(page.getByRole('heading', { name: 'API Keys' })).toBeVisible();
-});
-
-test('a Key Pass keeps its inspector instead of a forbidden page', async ({
-  page,
-}) => {
-  // /console/token admits workspace managers and members only, so sending a
-  // Key Pass there would replace its inspector with the forbidden page. Its
-  // bookmark goes to the public inspector the retired route used to wrap.
-  await setupMockedApp(page, {
-    consoleScope: 'key:ci-key',
-    user: { key_name: 'ci-key' },
+for (const retired of ['/console/key', '/key', '/keyusage']) {
+  test(`the retired ${retired} route lands on API Keys`, async ({ page }) => {
+    await setupMockedApp(page);
+    await page.goto(retired);
+    await page.waitForURL('**/console/token');
+    await expect(page.getByRole('heading', { name: 'API Keys' })).toBeVisible();
   });
-  await page.goto('/console/key');
-  await page.waitForURL((url) => url.pathname === '/key');
-});
+}
 
 test("a key's usage opens from its menu, not the editor", async ({ page }) => {
   const app = await setupMockedApp(page);

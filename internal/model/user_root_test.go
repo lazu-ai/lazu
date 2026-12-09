@@ -33,7 +33,7 @@ func TestGenerateDefaultSidebarConfigForRoleUsesSaasPreset(t *testing.T) {
 	if !config["workspace"]["model_market"] || !config["workspace"]["token"] || !config["workspace"]["usage"] {
 		t.Fatalf("expected core workspace modules to be enabled: %#v", config["workspace"])
 	}
-	if config["workspace"]["search"] || config["workspace"]["key_inspector"] {
+	if config["workspace"]["search"] {
 		t.Fatalf("expected secondary workspace modules hidden by default: %#v", config["workspace"])
 	}
 	if !config["account"]["personal"] || !config["account"]["enabled"] {

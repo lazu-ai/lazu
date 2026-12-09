@@ -20,7 +20,7 @@ Governs every `/console/*` surface, the console interaction contract, feedback s
   - **Project group** (managers of a shared project; a solo owner sees 成员与预算 only): 成员与预算, 项目设置 (owner).
   - **账户:** 钱包 (a project member sees 我的预算), 个人设置.
   - **平台管理** (by role, never through a scope switch): 客户, 模型与供应, 增长与内容, 设置 (canonical 4-locale names in [glossary.md](glossary.md)).
-  - An API-key pass sees only 模型, 模型状态, 用量与日志 and 个人设置. Modules a deployment turns off disappear from all three places at once.
+  - Modules a deployment turns off disappear from all three places at once.
 - **Widths:** every console page fills the main area (right of the sidebar, below the top bar) with `28–32px` side padding and no `980px` / `1240px` cap; content caps at `1440px`, centred, only when the main area is wider than `1504px`. Single-column form pages (个人设置, payment and onboarding flows) keep a centred `980px` stage.
 - **Spatial rhythm** ([BRAND.md](BRAND.md) §2.3): display pages (总览, 钱包) keep `36px` top padding, `22–24px` section gaps and `20–28px` card padding, with at most six blocks (banner excluded), at most three rows per summary card and no wide multi-column tables on primary views except the wallet's payment records, laid out as multi-column cards across the full width; workspace pages keep `32px` top padding, `18px` section gaps, rows of at least `44px`, at most seven default columns and a one-line toolbar.
 - **Type & icons:** Page titles `Geist 600` `22–26px` (`-0.025em`), kept on phone; money `Geist 600` + `tabular-nums`, scaling down rather than wrapping; `Geist Mono` only for IDs, endpoints, prices, code, formulas and chart axes; icons `1.5px` monochrome strokes.
@@ -176,5 +176,5 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 
 - **Model directory (`/models`, `/console/models`):** `1240px` on the public page, the full main area in the console; one headline price per card; badges only for exceptions; context rounds to one decimal (`1M`, never `1000k`); un-overlaid `16:9` video previews.
 - **Legal pages (`/privacy`, `/terms`):** page head + a chapter rail that follows scroll + mono enumerators; links keep the URL locale prefix.
-- **Key inspector:** `/console/key` redirects to the Keys table with inline per-Key usage; the public `/key` stays for Key Pass users.
+- **Key inspector (retired):** `/key`, `/keyusage`, and `/console/key` redirect to the Keys table (`/console/token`) with inline per-Key usage.
 - **References:** `apps/web/src/components/layout/PageLayout.tsx`, `apps/web/src/styles/ui.css`, `brand/tokens/colors.css`, `brand/tokens/ui.css`, `brand/tokens/data-viz.css`.

@@ -27,7 +27,7 @@ export default defineConfig({
     react(),
     localeBundles(__dirname),
     // Emit a treemap to `dist/stats.html` so we can audit why
-    // vchart-simple, mermaid.core, etc. are large without guessing.
+    // mermaid.core, etc. are large without guessing.
     // The visualizer plugin only runs during `vite build`; `vite dev`
     // is unaffected because no `bundle` Rollup hook fires there.
     // `dist/stats.html` is gitignored — open it locally after a build
@@ -62,8 +62,6 @@ export default defineConfig({
     },
     // Let Rollup follow dynamic-import boundaries. Manual vendor chunks caused
     // circular dependencies that promoted Markdown and Mermaid into index.html.
-    // VChart stays route-lazy and is gated by its gzip budget; its minified
-    // source is ~1.26 MB, so keep Vite's raw-size warning above that boundary.
     chunkSizeWarningLimit: 1300,
   },
   server: {
