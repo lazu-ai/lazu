@@ -91,7 +91,7 @@ Lazu のすべてのレスポンス（成功・失敗とも）には次が含ま
 X-Lazu-Request-Id: req_lazu_01KSBV4MC6THZ9TCZEM38KPYRX
 ```
 
-`LZ-` 番号と一緒にサポートチケットへ貼り付けてください。ルーティング、上流呼び出し、課金までの経路を追跡できます。
+`LZ-` 番号と一緒にサポートチケットへ貼り付けてください。ルーティング、プロバイダー呼び出し、課金までの経路を追跡できます。
 
 <Callout type="info">
 Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエラーは、中立的な「一時的に利用できません」という説明だけを返します。原因はリクエスト ID に記録されます。
@@ -190,9 +190,9 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 | <a id="lz-2606"></a>`LZ-2606` | `unsupported_decision_parameter` | 400 | `invalid_request_error` | このパラメーターには対応していません。判定はストリーミングできません。 |
 | <a id="lz-2607"></a>`LZ-2607` | `question_generation_failed` | 502 | `api_error` | 生成された質問の検証に失敗しました。生成料金は返金されます。 |
 | <a id="lz-2608"></a>`LZ-2608` | `upstream_decision_invalid` | 502 | `api_error` | 判定モデルの応答形式が正しくありません。 |
-| <a id="lz-2609"></a>`LZ-2609` | `upstream_capacity` | 429 | `rate_limit_error` | 上流の処理容量に達しました。指定時間後に再試行してください。 |
+| <a id="lz-2609"></a>`LZ-2609` | `upstream_capacity` | 429 | `rate_limit_error` | プロバイダーの処理容量に達しました。指定時間後に再試行してください。 |
 
-### LZ-3xxx · ウォレットと予算
+### LZ-3xxx · クレジットと予算
 
 | 番号 | Code | HTTP | タイプ | 意味と対処 |
 | --- | --- | --- | --- | --- |
@@ -204,13 +204,13 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 | <a id="lz-3501"></a>`LZ-3501` | `platform_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | プラットフォームの支出上限に達しました。プラットフォーム管理者に連絡してください。 |
 | <a id="lz-3601"></a>`LZ-3601` | `pricing_not_configured` | 503 | `api_error` | このモデルは選択したレーンでまだ価格が設定されていないため、利用できません。別のモデルを選んでください。 |
 
-### LZ-4xxx · モデルとルート
+### LZ-4xxx · モデルとレーン
 
 | 番号 | Code | HTTP | タイプ | 意味と対処 |
 | --- | --- | --- | --- | --- |
 | <a id="lz-4001"></a>`LZ-4001` | `model_not_found` | 404 | `not_found_error` | このモデルはモデルカタログにありません。モデル名を確認してください。 |
 | <a id="lz-4002"></a>`LZ-4002` | `model_not_allowed` | 403 | `permission_error` | この API キーでは指定したモデルを利用できません。キーのモデル範囲を確認してください。 |
-| <a id="lz-4003"></a>`LZ-4003` | `token_vendor_denied` | 403 | `permission_error` | この API キーではこのベンダーのモデルを利用できません。キーのベンダー範囲を確認してください。 |
+| <a id="lz-4003"></a>`LZ-4003` | `token_vendor_denied` | 403 | `permission_error` | この API キーではこの開発元のモデルを利用できません。キーの開発元範囲を確認してください。 |
 | <a id="lz-4101"></a>`LZ-4101` | `no_available_channel` | 503 | `overloaded_error` | 現在このモデルを提供できるルートがありません。しばらくしてからお試しいただくか、別のモデルを選んでください。 |
 | <a id="lz-4102"></a>`LZ-4102` | `invalid_channel_id` | 400 | `invalid_request_error` | 指定されたチャネル ID が無効です。 |
 | <a id="lz-4103"></a>`LZ-4103` | `channel_disabled` | 403 | `permission_error` | 指定されたチャネルは無効化されています。 |
@@ -230,7 +230,7 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 | <a id="lz-5201"></a>`LZ-5201` | `upstream_rate_limited` | 429 | `rate_limit_error` | このモデルは現在リクエストを制限しています。少し待ってからお試しください。 |
 | <a id="lz-5301"></a>`LZ-5301` | `too_many_attempts` | 429 | `rate_limit_error` | 試行回数が多すぎます。少し待ってからお試しください。 |
 
-### LZ-6xxx · 上流プロバイダー
+### LZ-6xxx · プロバイダー
 
 | 番号 | Code | HTTP | タイプ | 意味と対処 |
 | --- | --- | --- | --- | --- |
@@ -292,16 +292,16 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 | <a id="lz-7204"></a>`LZ-7204` | `secret_unavailable` | 409 | `conflict_error` | この API キーはダイジェストのみ保存されているため、完全なキーを表示できません。完全なキーが必要な場合は新しく作成してください。 |
 | <a id="lz-7205"></a>`LZ-7205` | `key_not_found` | 404 | `not_found_error` | この API キーが見つかりません。削除された可能性があります。ページを再読み込みしてください。 |
 | <a id="lz-7301"></a>`LZ-7301` | `channel_not_found` | 404 | `not_found_error` | このチャネルはすでに存在しません。削除された可能性があります。一覧を再読み込みしてください。 |
-| <a id="lz-7303"></a>`LZ-7303` | `channel_lane_invalid` | 400 | `invalid_request_error` | ティア「\{\{lane\}\}」は存在しません。チャネルは既存のティアのいずれか 1 つに属します。一覧から選択してください。 |
+| <a id="lz-7303"></a>`LZ-7303` | `channel_lane_invalid` | 400 | `invalid_request_error` | レーン「\{\{lane\}\}」は存在しません。チャネルは既存のレーンのいずれか 1 つに属します。一覧から選択してください。 |
 | <a id="lz-7304"></a>`LZ-7304` | `channel_settings_invalid` | 400 | `invalid_request_error` | チャネルの追加設定を読み取れなかったため、保存されませんでした。JSON の形式と値を確認してください。 |
 | <a id="lz-7305"></a>`LZ-7305` | `channel_model_name_too_long` | 400 | `invalid_request_error` | 255 文字を超えるモデル名があるため、チャネルは保存されませんでした。短くするか削除してください。 |
 | <a id="lz-7312"></a>`LZ-7312` | `channel_upstream_models_failed` | 502 | `api_error` | アップストリームからモデル一覧が返されませんでした。キーと接続先 URL を確認するか、モデルを手動で入力してください。 |
 | <a id="lz-7313"></a>`LZ-7313` | `channel_task_running` | 409 | `conflict_error` | 同じメンテナンス処理がすでに実行中のため、新たに開始しませんでした。完了してからもう一度お試しください。 |
 | <a id="lz-7314"></a>`LZ-7314` | `channel_test_failed` | 502 | `api_error` | チャネルのテストに失敗しました。アップストリームがエラーを返しました。キー、接続先 URL、テスト用モデルを確認してから、もう一度テストしてください。 |
 | <a id="lz-7315"></a>`LZ-7315` | `channel_test_not_sent` | 422 | `invalid_request_error` | このチャネル用のテストリクエストを作成できなかったため、アップストリームには送信していません。チャネルの種類、モデルのマッピング、料金設定を確認してください。 |
-| <a id="lz-7316"></a>`LZ-7316` | `channel_route_not_found` | 404 | `not_found_error` | このチャネルは、そのティアでこのモデルを提供していません。ページを再読み込みして最新のルートを確認してください。 |
-| <a id="lz-7317"></a>`LZ-7317` | `route_observation_incomplete` | 409 | `conflict_error` | このソースはまだ観察期間中です。7 日が経過し、すべてのチェックに合格すると公開できます。 |
-| <a id="lz-7318"></a>`LZ-7318` | `route_observation_none` | 404 | `not_found_error` | このソースには観察中のモデルがありません。ページを再読み込みして最新の状態を確認してください。 |
+| <a id="lz-7316"></a>`LZ-7316` | `channel_route_not_found` | 404 | `not_found_error` | このチャネルは、そのレーンでこのモデルを提供していません。ページを再読み込みして最新のルートを確認してください。 |
+| <a id="lz-7317"></a>`LZ-7317` | `route_observation_incomplete` | 409 | `conflict_error` | このチャネルはまだ検証期間中です。7 日が経過し、すべてのチェックに合格すると公開できます。 |
+| <a id="lz-7318"></a>`LZ-7318` | `route_observation_none` | 404 | `not_found_error` | このチャネルには検証中のモデルがありません。ページを再読み込みして最新の状態を確認してください。 |
 | <a id="lz-7401"></a>`LZ-7401` | `setting_invalid` | 400 | `invalid_request_error` | 設定値の一部が受け付けられなかったため、保存されていません。形式と値を確認してから、もう一度保存してください。 |
 | <a id="lz-7402"></a>`LZ-7402` | `content_limit_exceeded` | 400 | `invalid_request_error` | このリストには最大 \{\{limit\}\} 件まで登録できます。いくつか削除してから保存してください。 |
 | <a id="lz-7403"></a>`LZ-7403` | `announcement_not_found` | 404 | `not_found_error` | このお知らせはすでに存在しません。一覧を更新してください。 |
@@ -331,13 +331,13 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 | <a id="lz-7434"></a>`LZ-7434` | `telegram_link_unavailable` | 409 | `conflict_error` | 現在ここでは Telegram を連携できません。このデプロイのボットがメッセージを受信していません。 |
 | <a id="lz-7435"></a>`LZ-7435` | `telegram_not_linked` | 409 | `conflict_error` | Telegram アカウントが連携されていません。先に連携してから Telegram を選んでください。 |
 | <a id="lz-7501"></a>`LZ-7501` | `model_name_taken` | 409 | `conflict_error` | \{\{model\}\} という名前のモデルはすでに存在します。別の名前にするか、既存のモデルを編集してください。 |
-| <a id="lz-7502"></a>`LZ-7502` | `vendor_name_taken` | 409 | `conflict_error` | \{\{vendor\}\} という名前のベンダーはすでに存在します。別の名前にするか、既存のベンダーを編集してください。 |
+| <a id="lz-7502"></a>`LZ-7502` | `vendor_name_taken` | 409 | `conflict_error` | \{\{vendor\}\} という名前の開発元はすでに存在します。別の名前にするか、既存の開発元を編集してください。 |
 | <a id="lz-7503"></a>`LZ-7503` | `prefill_group_name_taken` | 409 | `conflict_error` | \{\{name\}\} という名前のプリセットグループはすでに存在します。別の名前にしてください。 |
 | <a id="lz-7510"></a>`LZ-7510` | `lane_not_found` | 404 | `not_found_error` | レーン \{\{lane\}\} は存在しません。再読み込みして現在のレーンを確認してください。 |
 | <a id="lz-7511"></a>`LZ-7511` | `lane_builtin_locked` | 409 | `conflict_error` | レーン \{\{lane\}\} は組み込みのため、停止も削除もできません。 |
 | <a id="lz-7512"></a>`LZ-7512` | `lane_ever_enabled` | 409 | `conflict_error` | レーン \{\{lane\}\} は過去にトラフィックを処理したため、削除できません。代わりに停止してください。 |
-| <a id="lz-7513"></a>`LZ-7513` | `lane_has_no_sources` | 409 | `conflict_error` | レーン \{\{lane\}\} にはまだソースがなく、有効にするとこのレーンへのリクエストはすべて失敗します。先にソースを移してください。 |
-| <a id="lz-7514"></a>`LZ-7514` | `lane_in_use` | 409 | `conflict_error` | レーン \{\{lane\}\} にはまだソース、価格、または割引が残っています。削除する前にそれらを移動または削除してください。 |
+| <a id="lz-7513"></a>`LZ-7513` | `lane_has_no_sources` | 409 | `conflict_error` | レーン \{\{lane\}\} にはまだチャネルがなく、有効にするとこのレーンへのリクエストはすべて失敗します。先にチャネルを移してください。 |
+| <a id="lz-7514"></a>`LZ-7514` | `lane_in_use` | 409 | `conflict_error` | レーン \{\{lane\}\} にはまだチャネル、価格、または割引が残っています。削除する前にそれらを移動または削除してください。 |
 | <a id="lz-7520"></a>`LZ-7520` | `tier_not_found` | 404 | `not_found_error` | ティア \{\{tier\}\} は存在しません。再読み込みして現在のティアを確認してください。 |
 | <a id="lz-7521"></a>`LZ-7521` | `tier_exists` | 409 | `conflict_error` | \{\{tier\}\} という名前のティアはすでに存在します。別の名前にするか、そのティアを編集してください。 |
 | <a id="lz-7522"></a>`LZ-7522` | `tier_builtin_locked` | 409 | `conflict_error` | ティア \{\{tier\}\} は組み込みのため、削除できません。 |
@@ -347,7 +347,7 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 | <a id="lz-7532"></a>`LZ-7532` | `sell_price_model_served` | 409 | `conflict_error` | 有効なチャネルがまだ \{\{model\}\} を提供しています。価格を削除するとリクエストが拒否されます。先にそれらのチャネルを無効にしてください。 |
 | <a id="lz-7533"></a>`LZ-7533` | `sell_price_model_discounted` | 409 | `conflict_error` | \{\{model\}\} には有効な割引が残っています。価格を削除する前に割引を解除してください。 |
 | <a id="lz-7534"></a>`LZ-7534` | `model_listing_unpriced` | 409 | `conflict_error` | 次のモデルはどのレーンにも販売価格がなく、公開すると $0 で課金されます: \{\{models\}\}。公開する前に価格を設定してください。 |
-| <a id="lz-7535"></a>`LZ-7535` | `model_listing_no_source` | 409 | `conflict_error` | 次のモデルはレーン \{\{lane\}\} に有効なソースがありません: \{\{models\}\}。公開する前にソースを追加してください。 |
+| <a id="lz-7535"></a>`LZ-7535` | `model_listing_no_source` | 409 | `conflict_error` | 次のモデルはレーン \{\{lane\}\} に有効なチャネルがありません: \{\{models\}\}。公開する前にチャネルを追加してください。 |
 | <a id="lz-7601"></a>`LZ-7601` | `feature_unavailable` | 403 | `permission_error` | このアカウントではチームプロジェクトが有効になっていません。 |
 | <a id="lz-7602"></a>`LZ-7602` | `project_context_mismatch` | 400 | `invalid_request_error` | このページのプロジェクトとリクエストのプロジェクトが一致しません。ページを再読み込みしてください。 |
 | <a id="lz-7603"></a>`LZ-7603` | `project_not_found` | 404 | `not_found_error` | このプロジェクトが見つからないか、すでにメンバーではありません。 |

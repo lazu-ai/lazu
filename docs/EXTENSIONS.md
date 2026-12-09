@@ -27,9 +27,10 @@ lists them, so a change that adds a hook adds its line there too.
 ## Web app
 
 `src/extensions/index.ts` finds `src/extensions/<name>/extension.tsx`
-(routes, full-screen surfaces, 运营 tabs, sidebar entries, settings fields,
-wallet and dashboard content, public header and footer links, public chrome
-for server-rendered sections). The types are in `src/extensions/types.ts`.
+(routes, route metadata, full-screen surfaces, 运营 tabs, workspace and admin
+sidebar entries, settings fields, wallet and dashboard content, public header
+and footer links, public chrome for server-rendered sections). The types are in
+`src/extensions/types.ts`.
 Next to it:
 
 - `i18n.ts` — locale namespaces, surface languages, client badges.

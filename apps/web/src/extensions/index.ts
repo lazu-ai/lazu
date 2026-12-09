@@ -5,6 +5,7 @@ import type {
   TopUpOffer,
   WebExtension,
 } from './types';
+import type { ConsoleRouteMeta } from '../components/layout/routeMeta';
 
 export type {
   ExtensionSurface,
@@ -51,6 +52,9 @@ export const extensionOpsTabs = (): readonly OpsTab[] =>
 
 export const extensionSidebarEntries = (): readonly SidebarEntry[] =>
   webExtensions().flatMap((extension) => extension.sidebar ?? []);
+
+export const extensionRouteMeta = (): readonly ConsoleRouteMeta[] =>
+  webExtensions().flatMap((extension) => extension.routeMeta ?? []);
 
 /* The surface whose prefix contains pathname, if any. */
 export const surfaceForPath = (

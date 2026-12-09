@@ -5,9 +5,9 @@ const ns = 'page.console.modelOps.sourceType';
 
 const DEFAULTS: Record<ModelOpsSourceType, string> = {
   aggregator: '聚合',
-  cloud: '云厂商',
+  cloud: '云平台',
   official: '官方',
-  reverse: '非官方',
+  reverse: '转售',
   account_pool: '号池',
   self_hosted: '自建算力',
   unclassified: '未分类',

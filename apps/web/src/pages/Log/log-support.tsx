@@ -1773,7 +1773,7 @@ export function UsageLogFilters({
     chips.push({
       key: 'channel',
       label: t('page.console.log.filter.chipChannel', {
-        defaultValue: '来源 ID：{{value}}',
+        defaultValue: '渠道 ID：{{value}}',
         value: applied.channel,
       }),
       clear: () => applyFilters({ channel: '' }),

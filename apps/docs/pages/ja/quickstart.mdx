@@ -7,7 +7,7 @@ description: "Lazu の API キーを作成し、任意の OpenAI SDK の接続�
 
 ## 1. キーを作成してモデルを選ぶ
 
-[コンソール](https://lazu.ai/console/token)でキーを作成します。下記の環境変数を設定し、そのキーでカタログを取得してください。`supported_endpoints` に `/v1/chat/completions` が含まれるモデルを選び、ID を `LAZU_MODEL` に設定します。カタログはアクセス範囲と機能を示しますが、実際の上流リクエストの成功を保証するものではありません。
+[コンソール](https://lazu.ai/console/token)でキーを作成します。下記の環境変数を設定し、そのキーでカタログを取得してください。`supported_endpoints` に `/v1/chat/completions` が含まれるモデルを選び、ID を `LAZU_MODEL` に設定します。カタログはアクセス範囲と機能を示しますが、実際のプロバイダーへのリクエスト成功を保証するものではありません。
 
 ```bash
 export LAZU_API_ORIGIN="https://api.lazu.ai"
@@ -74,6 +74,6 @@ console.log(response.choices[0].message.content);
 
 ## 3. 結果と使用量を確認する
 
-返されたテキストを読み、レスポンスヘッダーの `X-Request-Id` を保存します。コンソールの使用量・ログで請求を確認するか、同じキーで `GET /api/usage/requests/{request_id}` を呼び出します。上流レスポンス本文の ID が Lazu のリクエスト ID とは限りません。
+返されたテキストを読み、レスポンスヘッダーの `X-Request-Id` を保存します。コンソールの使用量・ログで請求を確認するか、同じキーで `GET /api/usage/requests/{request_id}` を呼び出します。プロバイダーのレスポンス本文の ID が Lazu のリクエスト ID とは限りません。
 
 [画像・動画・音声](/ja/endpoints/media) · [価格とレーン](/ja/models/pricing)

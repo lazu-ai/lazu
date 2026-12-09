@@ -61,7 +61,7 @@ export function CapacityFields({ form, disabled }: FieldsProps) {
         <FieldLabel
           code='shared_limit_group'
           hint={t(`${ns}.decision.groupHint`, {
-            defaultValue: '同一上游账户的来源填同名，共用下面两项',
+            defaultValue: '同一上游账户的渠道填同名，共用下面两项',
           })}
           htmlFor='shared-limit-group'
           text={t(`${ns}.field.shared_limit_group`, {

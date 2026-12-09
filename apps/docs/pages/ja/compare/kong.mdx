@@ -18,7 +18,7 @@ description: "Kong AI Gateway は Kong Gateway 上のプラグイン群。プロ
 | | Kong AI Gateway | Lazu |
 | --- | --- | --- |
 | 形態 | Kong Gateway 上のプラグイン（OpenResty 上の Lua） | Go ゲートウェイと worker、React コンソール、Vocs ドキュメント。1 つの Docker Compose スタック |
-| 設定 | 宣言的 YAML（decK）、Admin API、Konnect UI | 上流、価格、ユーザー、お知らせはコンソール |
+| 設定 | 宣言的 YAML（decK）、Admin API、Konnect UI | プロバイダー、価格、ユーザー、お知らせはコンソール |
 | オープンソース | `ai-proxy`（17 プロバイダー）、`ai-prompt-guard`、`ai-request-transformer` | リポジトリにあるすべて |
 | Enterprise のみ | `ai-proxy-advanced`（負荷分散、フェイルオーバー、サーキットブレーカー）、`ai-rate-limiting-advanced`（トークンとコストの上限）、`ai-semantic-cache` | なし |
 | アカウント | Kong のコンシューマーとコンシューマーグループ。Enterprise ではグループ別のトークン枠とコスト予算 | ユーザー、チームとプロジェクト、メンバー予算、API キー |
@@ -30,11 +30,11 @@ description: "Kong AI Gateway は Kong Gateway 上のプラグイン群。プロ
 
 ## お金
 
-Kong のコスト管理はレート制限です。`ai-rate-limiting-advanced` がモデルの入力・出力価格からリクエストごとのコストを計算し、コンシューマーグループの時間窓を使い切るとブロックします。上限に達したリクエスト自体は完了する、という但し書きが文書化されています。これは Enterprise プラグインです。Lazu のは残高です。上流を呼ぶ前に前払い残高から見積額を予約し、プロバイダーが報告した利用量で精算し、各次元をプロバイダー計測、ローカル推定、取得不能のいずれかとして記録し、アカウントが賄えないリクエストはプロバイダーに届く前に拒否されます（[課金契約](https://github.com/lazu-ai/lazu/blob/main/docs/GATEWAY.md)）。
+Kong のコスト管理はレート制限です。`ai-rate-limiting-advanced` がモデルの入力・出力価格からリクエストごとのコストを計算し、コンシューマーグループの時間窓を使い切るとブロックします。上限に達したリクエスト自体は完了する、という但し書きが文書化されています。これは Enterprise プラグインです。Lazu のは残高です。プロバイダーを呼ぶ前に前払い残高から見積額を予約し、プロバイダーが報告した利用量で精算し、各次元をプロバイダー計測、ローカル推定、取得不能のいずれかとして記録し、アカウントが賄えないリクエストはプロバイダーに届く前に拒否されます（[課金契約](https://github.com/lazu-ai/lazu/blob/main/docs/GATEWAY.md)）。
 
 ## プロトコル
 
-Kong のオープンソース `ai-proxy` は OpenAI 形式のリクエストを受け付け、各プロバイダー向けに変換します。ネイティブの `llm_format` モードは Anthropic、Bedrock、Cohere、Gemini、Hugging Face のリクエストをそのまま転送しますが、そのプロバイダーにのみ送れます。Lazu は 3 系統をネイティブに受け付け、無損失と検証されたエッジに沿ってのみ相互変換します。上流が運べない機能を必要とするリクエストは、上流を呼ぶ前に機能名を示す `400` で拒否します（[設計ノート](https://github.com/lazu-ai/lazu/blob/main/docs/PROTOCOL.md)）。
+Kong のオープンソース `ai-proxy` は OpenAI 形式のリクエストを受け付け、各プロバイダー向けに変換します。ネイティブの `llm_format` モードは Anthropic、Bedrock、Cohere、Gemini、Hugging Face のリクエストをそのまま転送しますが、そのプロバイダーにのみ送れます。Lazu は 3 系統をネイティブに受け付け、無損失と検証されたエッジに沿ってのみ相互変換します。プロバイダーが対応できない機能を必要とするリクエストは、プロバイダーを呼ぶ前に機能名を示す `400` で拒否します（[設計ノート](https://github.com/lazu-ai/lazu/blob/main/docs/PROTOCOL.md)）。
 
 ## Kong にあって Lazu にないもの
 

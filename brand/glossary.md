@@ -10,9 +10,9 @@
 
 | Concept | 简体中文 (`zh-CN`) | 繁体中文 (`zh-TW`) | English (`en`) | 日本語 (`ja`) | Scope & notes |
 | --- | --- | --- | --- | --- | --- |
-| Model creator | **厂商** | **廠商** | **Author** | **開発元** | 训练模型的 AI 公司（如 OpenAI、Anthropic、Google、DeepSeek）。对外不使用 `Vendor` 或 `Maker`。 |
+| Model creator | **厂商** | **廠商** | **Author** | **開発元** | 训练与发布模型的 AI 公司（如 OpenAI、Anthropic、Google、DeepSeek），沿用 OpenRouter 的 `Author` 术语。对外不使用 `Vendor`、`Maker` 或 `供应商`。 |
 | Model | **模型** | **模型** | **Model** | **モデル** | 对外目录与计费模型 ID；品牌名与模型 ID 四语均不翻译。 |
-| Service tier | **线路** | **線路** | **Lane** | **レーン** | 对客户可见的唯一服务档位；售价挂在 `(Model, Lane)` 上。 |
+| Service tier | **线路** | **線路** | **Lane** | **レーン** | 对客户可见的唯一服务分档；售价挂在 `(Model, Lane)` 上。禁用 `档位`、`选档`、`通道`（指线路）与 `分组`。 |
 | ├ Stable tier | **稳定** | **穩定** | **Stable** | **安定** | 高可用商业或直连线路。 |
 | └ Agent tier | **Agent 专线** *(窄列 `Agent`)* | **Agent 專線** *(窄列 `Agent`)* | **Agent** | **Agent 専用** *(窄列 `Agent`)* | 高性价比编码 Agent 线路，不自动回切稳定线。 |
 | Custom discounts | **专属折扣** | **專屬折扣** | **Custom pricing** | **専用割引** | 优先级顺序：`模型 › 厂商 › 全场`（`Model › Author › All`）。 |
@@ -21,22 +21,23 @@
 
 | Concept | 简体中文 (`zh-CN`) | 繁体中文 (`zh-TW`) | English (`en`) | 日本語 (`ja`) | Scope & notes |
 | --- | --- | --- | --- | --- | --- |
-| Supply / host entity | **上游** | **上游** | **Provider** | **プロバイダー** | 供货方或自建算力的归组名，渠道列表按它分组并合计花费。 |
-| Concrete credential / pool | **渠道** | **渠道** | **Channel** | **チャネル** | 某个上游下的一把 Key、一个号池或一个自托管推理实例；一个渠道一把 Key，只进一条线路。 |
+| Supply / host entity | **上游** | **上游** | **Provider** *(复数 `Providers`)* | **プロバイダー** | 供货方或自建算力的归组名，渠道列表按它分组并合计花费。日语禁用假朋友 `上流`。 |
+| Concrete credential / pool | **渠道** | **渠道** | **Channel** *(复数 `Channels`)* | **チャネル** | 某个上游下的一把 Key、一个号池或一个自托管推理实例；一个渠道一把 Key，只进一条线路。禁用 `节点`、`通道`、`来源`、`Source`、`ソース`。 |
+| Channel type field | **类型** *(列头 `类型 · 线路`)* | **類型** *(列頭 `類型 · 線路`)* | **Type** *(column `Type · Lane`)* | **種別** *(列見出し `種別 · レーン`)* | 渠道采购/承载分类字段标签，禁用 `货源` 与 `Source`。 |
 | Per-model routing | **路由** | **路由** | **Routes** | **ルート** | 某个 `(Model, Lane)` 下参与调度的渠道及其角色。 |
 
-### 1.3 Channel kinds（货源 · 联动默认成本与线路提醒）
+### 1.3 Channel types（渠道类型 · 联动默认成本与线路提醒）
 
-新建渠道时只给 `official`、`unofficial`、`account_pool`、`self_hosted` 四类；`cloud` 和 `aggregator` 保留给已有渠道。`unofficial` 在代码里的值是 `reverse`。
+新建渠道时提供 `official`、`reverse`、`account_pool`、`self_hosted` 四类；`cloud` 和 `aggregator` 保留给已有渠道。`reverse` 在界面上统一译为 **转售 / Reseller**。
 
 | Code slug | 简体中文 (`zh-CN`) | 繁体中文 (`zh-TW`) | English (`en`) | 日本語 (`ja`) | Default cost & lane policy |
 | --- | --- | --- | --- | --- | --- |
-| `official` | **官方直连** | **官方直連** | **Official** | **公式直接** | 默认按官价或固定单价；准入全线。 |
+| `official` | **官方直连** *(窄列 `官方`)* | **官方直連** *(窄列 `官方`)* | **Official** | **公式直接** *(窄列 `公式`)* | 默认按官价或固定单价；准入全线。 |
 | `cloud` | **云平台** | **雲端平台** | **Cloud** | **クラウド** | 授权云托管（Azure / Bedrock / Vertex 等）；全站仅模型研发方独占「厂商」二字。 |
-| `aggregator` | **商业聚合** | **商業聚合** | **Aggregator** | **アグリゲーター** | 默认按官价折扣；准入全线。 |
+| `aggregator` | **商业聚合** *(窄列 `聚合`)* | **商業聚合** *(窄列 `聚合`)* | **Aggregator** | **アグリゲーター** | 默认按官价折扣；准入全线。 |
 | `self_hosted` | **自建算力** | **自建算力** | **Self-hosted** | **セルフホスト** | 自托管 GPU / 开源模型推理；默认固定单价；准入全线。 |
 | `account_pool` | **号池** | **帳號池** | **Account pool** | **アカウントプール** | 多账号轮转池；默认进 `Agent` 线路，放进稳定线路时提醒、不拦截。 |
-| `unofficial` | **非官方** | **非官方** | **Unofficial** | **非公式** | 第三方非官方中转；默认按官价折扣；默认进 `Agent` 线路，放进稳定线路时提醒、不拦截。 |
+| `reverse` | **转售** | **轉售** | **Reseller** | **リセラー** | 第三方转售/中转渠道；默认按官价折扣；默认进 `Agent` 线路，放进稳定线路时提醒、不拦截。 |
 
 ### 1.4 Routing roles, cost modes & runtime status（路由角色、成本与运行态）
 
@@ -52,14 +53,30 @@
 | Runtime health | **正常 / 波动 / 故障** | **正常 / 波動 / 異常** | **Healthy / Degraded / Unhealthy** | **正常 / 不安定 / 障害** | 系统自动判定，与人工开关分离。 |
 | Auto-bypass hint | **已自动绕过 · Xm 后重试** | **已自動略過 · Xm 後重試** | **Auto-bypassed · Retry in Xm** | **自動回避中 · X分後に再試行** | 故障暂避提示，到期自动复测恢复。 |
 
-### 1.5 Platform admin navigation（平台管理导航）
+### 1.5 Console navigation & settings tabs（控制台导航与设置分组）
 
-| Route area | 简体中文 (`zh-CN`) | 繁体中文 (`zh-TW`) | English (`en`) | 日本語 (`ja`) |
+| Area / route | 简体中文 (`zh-CN`) | 繁体中文 (`zh-TW`) | English (`en`) | 日本語 (`ja`) |
 | --- | --- | --- | --- | --- |
-| Customer ledger & discounts | **客户** | **客戶** | **Customers** | **顧客** |
-| Models, providers & channels | **模型与供应** | **模型與供應** | **Models & Supply** | **モデル・供給** |
-| Announcements & growth ops | **增长与内容** | **成長與內容** | **Growth** | **グロース** |
-| Platform configuration | **设置** | **設定** | **Settings** | **設定** |
+| Workspace · Overview | **总览** | **總覽** | **Overview** | **概要** |
+| Workspace · Models | **模型** | **模型** | **Models** | **モデル** |
+| Workspace · Health | **模型状态** | **模型狀態** | **Model status** | **モデルの状態** |
+| Workspace · Keys | **API Keys** | **API Keys** | **API Keys** | **API キー** |
+| Workspace · Usage | **用量与日志** | **用量與日誌** | **Usage & logs** | **使用量とログ** |
+| Workspace · Tasks | **生成任务** | **生成任務** | **Tasks** | **生成タスク** |
+| Workspace · Docs | **文档** | **文件** | **Docs** | **ドキュメント** |
+| Account · Balance | **钱包** | **錢包** | **Credits** | **クレジット** |
+| Account · Personal | **个人设置** | **個人設定** | **Personal settings** | **個人設定** |
+| Admin · Users | **用户** | **使用者** | **Users** | **ユーザー** |
+| Admin · Supply | **模型与供应** | **模型與供應** | **Models & supply** | **モデル・供給** |
+| Admin · Operations | **运营** | **營運** | **Operations** | **運用** |
+| Admin · Settings | **设置** | **設定** | **Settings** | **設定** |
+| Settings · Accounts | **注册与访问** | **註冊與存取** | **Access** | **アクセス** |
+| Settings · Billing | **充值与计费** | **儲值與計費** | **Billing** | **課金・請求** |
+| Settings · Site | **站点与邮件** | **網站與郵件** | **Site & email** | **サイト・メール** |
+| Settings · Upstream | **请求与上游** | **請求與上游** | **Routing & providers** | **ルーティングとプロバイダー** |
+| Settings · Observability | **日志与监控** | **日誌與監控** | **Observability** | **オブザーバビリティ** |
+
+*(Deployments with extensions may register additional workspace or admin sidebar entries via the generic extension hook.)*
 
 ---
 
@@ -67,20 +84,20 @@
 
 | Locale | Never use | Use instead | Why |
 | --- | --- | --- | --- |
-| `zh-CN` | `节点`、`通道`、`来源`（指接入实例） | **渠道**（实例）/ **上游**（归组） | 区分供货主体与具体接入实例，避免多义混用。 |
+| `zh-CN` | `节点`、`通道`、`来源`（指接入实例）、`货源` | **渠道**（实例）/ **上游**（归组）/ **类型**（字段） | 区分供货主体与具体接入实例，避免多义混用与批发黑话。 |
 | `zh-CN` | `档位`、`选档`、`分组`（指服务档） | **线路** | 全站统一为线路（`稳定` / `Agent 专线`）。 |
-| `zh-CN` | `供应商`（指代模型厂商） | **厂商** | 价格方案优先级必须写 `模型 › 厂商 › 全场`。 |
-| `zh-CN` | `库存`、`仅探活`、`兜底`、`已熔断`、`自动禁用`、`权重`（界面文案） | **观察中** / **备用** / **故障（已自动绕过）** / **分流 · 占比** | 去除仓库词与后端黑话，统一自然产品语言。 |
-| `zh-TW` | `默认`、`信息`、`账号`、`号池`、`云厂商`、`占比`、`增长`、`并发`、`绕过` | **預設** / **資訊** / **帳號** / **帳號池** / **雲端平台** / **佔比** / **成長** / **並行** / **略過** | 禁止大陆用词机械简转繁，按台湾工程社区习惯本地化。 |
-| `en` | `Vendor` / `Maker`（对外界面）、`Self-pool`、`Inventory`、`Standby`（路由策略） | **Author** / **Account pool** / **Observing** / **Fallback** | 对齐国际 AI 网关通行术语，避免中式英语。 |
-| `ja` | `著者`（指厂商）、`上流`（指上游）、`在庫`（指观察中）、`観察中`、`自建` | **開発元** / **プロバイダー** / **検証中** / **セルフホスト** | 禁止汉字直译假朋友（`上流` 在日语指需求分析阶段，`著者` 指图书作者）。 |
+| `zh-CN` | `供应商`（指代模型厂商或渠道）、`模型运营`、`非官方` | **厂商** / **渠道** / **模型与供应** / **转售** | 价格方案优先级写 `模型 › 厂商 › 全场`，渠道类型统一用 `转售`。 |
+| `zh-CN` | `库存`、`仅探活`、`兜底`、`已熔断`、`自动禁用`、`权重`（路由界面文案） | **观察中** / **备用** / **故障（已自动绕过）** / **分流 · 占比** | 去除仓库词与后端黑话，统一自然产品语言。 |
+| `zh-TW` | `默认`、`信息`、`账号`、`号池`、`云厂商`、`占比`、`增长`、`并发`、`绕过`、`檔位`、`選檔`、`通道`、`節點`、`供應商`、`庫存`、`權重`、`模型營運`、`非官方`、`文檔` | **預設** / **資訊** / **帳號** / **帳號池** / **雲端平台** / **佔比** / **成長** / **並行** / **略過** / **線路** / **渠道** / **廠商** / **觀察中** / **分流 · 佔比** / **模型與供應** / **轉售** / **文件** | 禁止大陆用词机械简转繁，按台湾工程社区习惯本地化。 |
+| `en` | `Vendor` / `Maker`（模型厂商）、`Source`（指渠道或渠道类型）、`Self-pool`、`Inventory`、`Standby`（路由策略）、`Unofficial`、`API keys`、`Usage and logs` | **Author** / **Channel** / **Type** / **Account pool** / **Observing** / **Fallback** / **Reseller** / **API Keys** / **Usage & logs** | 对齐国际 AI 网关通行术语，避免中式英语与旧词回流。 |
+| `ja` | `著者`（指厂商）、`上流`（指上游）、`在庫`、`観察中`、`自建`、`ベンダー` / `メーカー`（指厂商）、`ソース`（指渠道，`ソースコード` 除外）、`モデル運営` | **開発元** / **プロバイダー** / **検証中** / **セルフホスト** / **チャネル** / **モデル・供給** | 禁止汉字直译假朋友（`上流` 在日语指需求分析阶段，`著者` 指图书作者）。 |
 
 ---
 
 ## 3. Localization & copywriting rules（四语写作与翻译规范）
 
 1. **四语同 PR 交付，禁止机械转换**：新增或修改 UI 文案（`apps/web/src/i18n/locales/*.json`）、公开文档（`apps/docs/pages/`）或邮件时，四语同步更新；`zh-TW` 必须按台湾惯用技术词汇审校，不得直接用简繁转换脚本交差；`ja` 必须使用现代云服务/开发者日语（行业标准片假名 + 简洁动词，避免生硬汉译与老旧机房术语）。
-2. **英语统一 sentence case**：按钮、表头、导航与标题均使用 sentence case（仅首词与专有名词大写，如 `Traffic split`、`Custom pricing`），克制陈述事实，不加感叹号与营销夸饰。
+2. **英语统一 sentence case（专有组合词除外）**：按钮、表头、导航与标题均使用 sentence case（仅首词与专有名词大写，如 `Traffic split`、`Custom pricing`、`API Keys`），克制陈述事实，不加感叹号与营销夸饰。
 3. **专有名词与代码标识不翻译**：品牌名（`Lazu`、`OpenAI`、`Anthropic`、`Stripe`）、模型 ID、API 路径、HTTP 状态码、环境变量、CLI 命令与 JSON 字段名在四语中保持原样。
 4. **告警与报错遵循「事实 → 影响 → 一个动作」**：四语均先陈述客观状态与影响，再给出明确可执行的下一步，不直接透出原始堆栈或裸错误码。
 5. **内外边界不越界**：面向客户的页面（模型目录、模型状态、客户日志、文档站）绝不出现 `上游`、`渠道`、`路由`、`成本`、`毛利`、`号池` 等平台内部词汇。

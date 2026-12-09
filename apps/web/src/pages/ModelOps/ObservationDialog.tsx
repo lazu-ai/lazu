@@ -716,7 +716,7 @@ export function ObservationDialog({
         <div className='mo-obsd__foot'>
           <span className='mo-obsd__note'>
             {t(`${ns}.observation.footNote`, {
-              defaultValue: '上线后成为{{lane}}线路的备用，不动现有权重。',
+              defaultValue: '上线后成为{{lane}}线路的备用，不动现有分流占比。',
               lane: laneName,
             })}
           </span>
@@ -831,7 +831,7 @@ export function ObservationDialog({
           open={pending?.kind === 'remove'}
           title={t(`${ns}.observation.confirmRemoveTitle`, {
             count: removeChoice.size,
-            defaultValue: '从这个来源移除 {{count}} 个模型？',
+            defaultValue: '从这个渠道移除 {{count}} 个模型？',
           })}
           body={
             <div className='mo-obsd-confirm__body'>

@@ -7,7 +7,7 @@
   "budget_request_not_found": "这条预算申请已不存在。刷新列表查看最新状态。",
   "undo_expired": "10 分钟的撤销时间已过。需要重新邀请。",
   "invalid_budget": "预算必须是 0 或更大的金额，留空表示不限。检查金额后再保存。",
-  "invalid_effort_cap": "这个推理强度上限不是可选档位。请从列表中选择。",
+  "invalid_effort_cap": "这个推理强度上限不是可选级别。请从列表中选择。",
   "invalid_settings": "有一项项目设置的值无效。检查设置后再保存。",
   "cannot_edit_own_budget": "不能改自己的预算。请另一位管理员修改。",
   "cannot_change_owner": "所有者的角色和状态不能改。",

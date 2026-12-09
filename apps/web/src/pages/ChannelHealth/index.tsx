@@ -594,7 +594,7 @@ export function ChannelHealthPage() {
         ) ??
         liveLanes(provider)[0];
       if (!lane) {
-        showError(t(`${ns}.provider.paused`, { defaultValue: '来源已停用' }));
+        showError(t(`${ns}.provider.paused`, { defaultValue: '渠道已停用' }));
         return;
       }
       try {
@@ -632,13 +632,13 @@ export function ChannelHealthPage() {
          is the by-upstream lens, which renames itself below. */
       title={
         view === 'provider'
-          ? t(`${ns}.title`, { defaultValue: '模型状态 · 按供应商' })
+          ? t(`${ns}.title`, { defaultValue: '模型状态 · 按渠道' })
           : t(`${ns}.customerTitle`, { defaultValue: '模型状态' })
       }
       description={
         view === 'provider'
           ? t(`${ns}.description.provider`, {
-              defaultValue: '上游供应商谁在承载、谁在拖后腿。',
+              defaultValue: '上游渠道谁在承载、谁在拖后腿。',
             })
           : t(`${ns}.description.model`, {
               defaultValue: '过去 7 天每个模型能不能用、快不快。',
@@ -678,7 +678,7 @@ export function ChannelHealthPage() {
               role='tab'
               type='button'
             >
-              {t(`${ns}.view.provider`, { defaultValue: '按供应商' })}
+              {t(`${ns}.view.provider`, { defaultValue: '按渠道' })}
             </button>
             <button
               aria-selected={view === 'model'}
@@ -731,7 +731,7 @@ export function ChannelHealthPage() {
             placeholder={
               view === 'provider'
                 ? t(`${ns}.searchProvider`, {
-                    defaultValue: '搜索模型或供应商',
+                    defaultValue: '搜索模型或渠道',
                   })
                 : t(`${ns}.search`, { defaultValue: '搜索模型' })
             }
@@ -813,9 +813,9 @@ export function ChannelHealthPage() {
                 {summary.provider_outage_count ||
                 summary.provider_degraded_count
                   ? t(`${ns}.tile.providersWithIssues`, {
-                      defaultValue: '供应商 · 故障 / 降级',
+                      defaultValue: '渠道 · 故障 / 波动',
                     })
-                  : t(`${ns}.tile.providers`, { defaultValue: '供应商' })}
+                  : t(`${ns}.tile.providers`, { defaultValue: '渠道' })}
               </span>
             </div>
           ) : null}
@@ -883,7 +883,7 @@ export function ChannelHealthPage() {
               const laneSummary =
                 lanes.length === 1
                   ? laneLabel(lanes[0])
-                  : t(`${ns}.provider.mixedLanes`, { defaultValue: '双通道' });
+                  : t(`${ns}.provider.mixedLanes`, { defaultValue: '双线路' });
               return (
                 <div
                   aria-pressed={
@@ -1015,7 +1015,7 @@ export function ChannelHealthPage() {
               <div>
                 <div className='chealth-panel__section-label'>
                   {t(`${ns}.provider.routes`, {
-                    defaultValue: '承载的通道 · 份额 · 成功率',
+                    defaultValue: '承载的线路 · 占比 · 成功率',
                   })}
                 </div>
                 <div className='chealth-pool'>
@@ -1061,7 +1061,7 @@ export function ChannelHealthPage() {
                 </div>
                 <p className='chealth-panel__hint'>
                   {t(`${ns}.provider.jumpHint`, {
-                    defaultValue: '点一条通道跳到按模型视图。',
+                    defaultValue: '点一条线路跳到按模型视图。',
                   })}
                 </p>
               </div>
@@ -1074,9 +1074,9 @@ export function ChannelHealthPage() {
                   variant='primary'
                 >
                   {selectedProvider.disabled
-                    ? t(`${ns}.provider.paused`, { defaultValue: '来源已停用' })
+                    ? t(`${ns}.provider.paused`, { defaultValue: '渠道已停用' })
                     : t(`${ns}.provider.pause`, {
-                        defaultValue: '停用这个来源',
+                        defaultValue: '停用这个渠道',
                       })}
                 </Button>
                 <Button
@@ -1086,7 +1086,7 @@ export function ChannelHealthPage() {
                   variant='secondary'
                 >
                   {t(`${ns}.provider.floor`, {
-                    defaultValue: '把它的权重降到最低',
+                    defaultValue: '把它的分流降到最低',
                   })}
                 </Button>
                 <Button
@@ -1094,7 +1094,7 @@ export function ChannelHealthPage() {
                   onClick={() => void runTest(selectedProvider)}
                   variant='secondary'
                 >
-                  {t(`${ns}.provider.test`, { defaultValue: '测试这个来源' })}
+                  {t(`${ns}.provider.test`, { defaultValue: '测试这个渠道' })}
                 </Button>
               </div>
 

@@ -212,10 +212,10 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
     if (issues > 0) {
       list.push({
         key: 'channels',
-        tag: t(`${ns}.tag.source`, { defaultValue: '来源' }),
+        tag: t(`${ns}.tag.source`, { defaultValue: '渠道' }),
         tone: 'warn',
         text: t(`${ns}.needs.channels`, {
-          defaultValue: '{{count}} 个通道需要关注',
+          defaultValue: '{{count}} 个渠道需要关注',
           count: issues,
         }),
         actionLabel: t(`${ns}.action.manage`, { defaultValue: '处理' }),
@@ -241,7 +241,7 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
     if (lowBalance > 0) {
       list.push({
         key: 'balance',
-        tag: t(`${ns}.tag.customer`, { defaultValue: '客户' }),
+        tag: t(`${ns}.tag.customer`, { defaultValue: '用户' }),
         tone: 'warn',
         text: t(`${ns}.needs.lowBalance`, {
           defaultValue: '{{count}} 个低余额用户仍在消费',
@@ -374,7 +374,7 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
           variant='primary'
           onClick={() => navigate('/console/model-ops/sources')}
         >
-          {t(`${ns}.sourcesCta`, { defaultValue: '来源应急' })}
+          {t(`${ns}.sourcesCta`, { defaultValue: '渠道应急' })}
         </Button>
       </OverviewHeader>
 
@@ -693,7 +693,7 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
               className='ov-v2-tab'
               onClick={() => setLedgerTab('sources')}
             >
-              {t(`${ns}.tab.sources`, { defaultValue: '来源健康' })}
+              {t(`${ns}.tab.sources`, { defaultValue: '渠道健康' })}
             </button>
             <button
               data-owns-chrome
@@ -762,7 +762,7 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
             }
           >
             {ledgerTab === 'sources'
-              ? t(`${ns}.manageSources`, { defaultValue: '来源管理 →' })
+              ? t(`${ns}.manageSources`, { defaultValue: '渠道管理 →' })
               : ledgerTab === 'models'
                 ? t(`${ns}.channelHealth`, { defaultValue: '模型状态 →' })
                 : ledgerTab === 'clients'
@@ -775,13 +775,13 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
           {ledgerTab === 'sources' ? (
             !health.isPending && sources.length === 0 ? (
               <p className='ov-empty-line'>
-                {t(`${ns}.noSources`, { defaultValue: '暂无启用的来源' })}
+                {t(`${ns}.noSources`, { defaultValue: '暂无启用的渠道' })}
               </p>
             ) : (
               <table className='ov-v2-table'>
                 <thead>
                   <tr>
-                    <th>{t(`${ns}.source`, { defaultValue: '来源' })}</th>
+                    <th>{t(`${ns}.source`, { defaultValue: '渠道' })}</th>
                     <th className='ov-v2-num'>
                       {t(`${ns}.legend.requests`, { defaultValue: '请求' })}
                     </th>

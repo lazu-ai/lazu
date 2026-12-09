@@ -60,7 +60,7 @@ test('first run shows the three steps and a quick start under waiting cards', as
   // Three steps on the board: balance, first Key, first call. A password
   // step is not one of them, even for a social sign-up.
   await expect(guide.locator('.onb-row')).toHaveCount(3);
-  await expect(guide.getByText('设置兜底密码', { exact: true })).toHaveCount(0);
+  await expect(guide.getByText('设置备用密码', { exact: true })).toHaveCount(0);
   await expect(guide.locator('.lz-code')).toContainText('$LAZU_API_KEY');
   await expect(guide.locator('.lz-code')).toContainText('ANTHROPIC_BASE_URL');
   await guide.getByRole('tab', { name: 'cURL' }).click();

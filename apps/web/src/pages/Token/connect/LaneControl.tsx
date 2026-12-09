@@ -169,7 +169,7 @@ export function LaneTable({
       <div className='tok-connect__label-row'>
         <span className='tok-connect__label'>
           {t('page.console.token.connect.laneTable', {
-            defaultValue: '线路 · 这把 Key 上有 Agent 专线来源的模型',
+            defaultValue: '线路 · 这把 Key 上支持 Agent 专线的模型',
           })}
         </span>
         <span className='tok-connect__note'>

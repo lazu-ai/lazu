@@ -133,7 +133,7 @@ export function buildModelViews({
     const hasAgentPrice = laneHasAnyPrice(cheap);
     if (!hasDirectPrice && !hasAgentPrice) {
       blockReason = t(`${ns}.models.blockedNoPrice`, {
-        defaultValue: '没有任何档位售价，上架后请求会按 $0 计费',
+        defaultValue: '没有任何线路售价，上架后请求会按 $0 计费',
       });
     } else if (
       !poolsLoading &&
@@ -142,7 +142,7 @@ export function buildModelViews({
       )
     ) {
       blockReason = t(`${ns}.models.blockedNoLanePool`, {
-        defaultValue: '{{lane}}没有已启用的来源，当前无法路由请求',
+        defaultValue: '{{lane}}没有已启用的渠道，当前无法路由请求',
         lane: laneTitle(hasDirectPrice ? 'direct' : 'cheap', laneNames, t),
       });
     }

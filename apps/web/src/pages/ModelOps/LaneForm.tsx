@@ -85,7 +85,7 @@ export default function LaneForm({
             <span className='mo-sub'>
               {' · '}
               {t(`${ns}.lane.slugHint`, {
-                defaultValue: '小写英文，建后不能改；Key 指定档位、账单里用它',
+                defaultValue: '小写英文，建后不能改；Key 指定线路、账单里用它',
               })}
             </span>
           </span>
@@ -105,7 +105,9 @@ export default function LaneForm({
             {t(`${ns}.lane.note`, { defaultValue: '一句话说明' })}
             <span className='mo-sub'>
               {' · '}
-              {t(`${ns}.lane.noteHint`, { defaultValue: '用户在选档时看到' })}
+              {t(`${ns}.lane.noteHint`, {
+                defaultValue: '用户在选择线路时看到',
+              })}
             </span>
           </span>
           <Input
@@ -186,7 +188,7 @@ export default function LaneForm({
           <span />
         ) : lane?.builtin ? (
           <span className='mo-sub'>
-            {t(`${ns}.lane.builtin`, { defaultValue: '内置档位，不能停用' })}
+            {t(`${ns}.lane.builtin`, { defaultValue: '内置线路，不能停用' })}
           </span>
         ) : lane?.ever_enabled ? (
           <Button

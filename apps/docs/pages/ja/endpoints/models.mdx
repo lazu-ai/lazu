@@ -67,7 +67,7 @@ import {
     定価。単位は 100 万トークンあたりの米ドル（または 1 回・1 秒あたり）。
   </Field>
   <Field name="data[].official_pricing" type="object">
-    メーカー自身が公表している定価（100 万トークンあたりの米ドル）。比較用で、公表がなければ返りません。
+    開発元自身が公表している定価（100 万トークンあたりの米ドル）。比較用で、公表がなければ返りません。
   </Field>
   <Field name="data[].your_price" type="object">
     キー付きのとき：このキーの価格が定価と異なる場合に返ります。
@@ -82,7 +82,7 @@ import {
     <code>?include=health</code> のときだけ返ります。
   </Field>
   <Field name="vendors[]" type="object[]">
-    並んでいるモデルのメーカー。<code>data[].vendor_id</code> がそのどれかを指します。
+    並んでいるモデルの開発元。<code>data[].vendor_id</code> がそのどれかを指します。
   </Field>
 </FieldList>
 

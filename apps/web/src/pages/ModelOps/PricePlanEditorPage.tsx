@@ -560,9 +560,7 @@ export default function PricePlanEditorPage() {
 
           <section className='pp-card pp-rules'>
             <div className='pp-card__head'>
-              <b>
-                {t(`${ns}.edit.vendorRules`, { defaultValue: '供应商规则' })}
-              </b>
+              <b>{t(`${ns}.edit.vendorRules`, { defaultValue: '厂商规则' })}</b>
               <span className='mo-sub'>
                 {t(`${ns}.edit.vendorRulesNote`, {
                   defaultValue: '含新上线模型',
@@ -576,7 +574,7 @@ export default function PricePlanEditorPage() {
                     size='sm'
                   >
                     <Plus size={14} aria-hidden='true' />
-                    {t(`${ns}.edit.addVendor`, { defaultValue: '添加供应商' })}
+                    {t(`${ns}.edit.addVendor`, { defaultValue: '添加厂商' })}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent align='end' className='pp-picker'>
@@ -624,7 +622,7 @@ export default function PricePlanEditorPage() {
               <>
                 <div className='pp-rule pp-rule--head'>
                   <span>
-                    {t(`${ns}.edit.vendor`, { defaultValue: '供应商' })}
+                    {t(`${ns}.edit.vendor`, { defaultValue: '厂商' })}
                   </span>
                   <span className='pp-rule__end'>
                     {t(`${ns}.edit.discount`, { defaultValue: '折扣' })}

@@ -5,6 +5,147 @@ import process from 'node:process';
 const root = resolve(import.meta.dirname, '..');
 const sourceRoot = join(root, 'src');
 const checkedExtensions = new Set(['.css', '.ts', '.tsx']);
+
+// Glossary & localization guardrails (brand/glossary.md § 2).
+// Applied to all four locale trees under src/i18n/locales/ and any generic
+// extension locale files under src/extensions/*/locales/.
+const glossaryRules = {
+  zh: [
+    { pattern: /货源/g, reason: 'use 类型 (brand/glossary.md § 1.2)' },
+    { pattern: /非官方/g, reason: 'use 转售 (brand/glossary.md § 1.3)' },
+    { pattern: /云厂商/g, reason: 'use 云平台 (brand/glossary.md § 1.3)' },
+    {
+      pattern: /模型运营/g,
+      reason: 'use 模型与供应 (brand/glossary.md § 1.5)',
+    },
+    { pattern: /档位|选档/g, reason: 'use 线路 (brand/glossary.md § 1.1)' },
+    { pattern: /库存/g, reason: 'use 观察中 (brand/glossary.md § 1.4)' },
+    { pattern: /兜底/g, reason: 'use 备用 or 补测 (brand/glossary.md § 2)' },
+    { pattern: /自动禁用/g, reason: 'use 自动绕过 (brand/glossary.md § 2)' },
+    { pattern: /节点/g, reason: 'use 渠道 (brand/glossary.md § 1.2)' },
+    {
+      pattern: /熔断/g,
+      reason: 'use 拦截 or 自动绕过 (brand/glossary.md § 2)',
+    },
+  ],
+  'zh-TW': [
+    { pattern: /貨源/g, reason: 'use 類型 (brand/glossary.md § 1.2)' },
+    { pattern: /非官方/g, reason: 'use 轉售 (brand/glossary.md § 1.3)' },
+    {
+      pattern: /雲廠商|雲端廠商/g,
+      reason: 'use 雲端平台 (brand/glossary.md § 1.3)',
+    },
+    {
+      pattern: /模型營運/g,
+      reason: 'use 模型與供應 (brand/glossary.md § 1.5)',
+    },
+    { pattern: /檔位|選檔/g, reason: 'use 線路 (brand/glossary.md § 1.1)' },
+    { pattern: /庫存/g, reason: 'use 觀察中 (brand/glossary.md § 1.4)' },
+    { pattern: /兜底/g, reason: 'use 備用 or 補測 (brand/glossary.md § 2)' },
+    { pattern: /節點/g, reason: 'use 渠道 (brand/glossary.md § 1.2)' },
+    {
+      pattern: /熔斷/g,
+      reason: 'use 攔截 or 自動略過 (brand/glossary.md § 2)',
+    },
+    {
+      pattern: /默认|信息|账号|号池|云厂商|占比|并发|绕过|文檔|創建/g,
+      reason: 'use Taiwan technical wording in zh-TW (brand/glossary.md § 2)',
+    },
+  ],
+  en: [
+    {
+      pattern: /\b(?:Unofficial|unofficial)\b/g,
+      reason: 'use Reseller (brand/glossary.md § 1.3)',
+    },
+    {
+      pattern: /\bSelf-pool\b/gi,
+      reason: 'use Account pool (brand/glossary.md § 1.3)',
+    },
+    {
+      pattern: /\bModel Operations\b/g,
+      reason: 'use Models & supply (brand/glossary.md § 1.5)',
+    },
+    {
+      pattern: /\bUsage and logs\b/g,
+      reason: 'use Usage & logs (brand/glossary.md § 1.5)',
+    },
+    {
+      pattern: /\bGeneration tasks\b/g,
+      reason: 'use Tasks (brand/glossary.md § 1.5)',
+    },
+    {
+      pattern: /\bAPI keys\b/g,
+      reason: 'use API Keys (brand/glossary.md § 1.5)',
+    },
+    {
+      pattern: /\b(?:Inventory|Standby)\b/gi,
+      reason: 'use Observing / Fallback (brand/glossary.md § 1.4)',
+    },
+    {
+      pattern: /\b(?:Vendor|Maker)s?\b/gi,
+      reason: 'use Author / Provider (brand/glossary.md § 1.1)',
+    },
+  ],
+  ja: [
+    { pattern: /上流/g, reason: 'use プロバイダー (brand/glossary.md § 1.2)' },
+    { pattern: /著者/g, reason: 'use 開発元 (brand/glossary.md § 1.1)' },
+    { pattern: /在庫/g, reason: 'use 検証中 (brand/glossary.md § 1.4)' },
+    { pattern: /観察中/g, reason: 'use 検証中 (brand/glossary.md § 1.4)' },
+    { pattern: /自建/g, reason: 'use セルフホスト (brand/glossary.md § 1.3)' },
+    {
+      pattern: /モデル運営|モデル運用/g,
+      reason: 'use モデル・供給 (brand/glossary.md § 1.5)',
+    },
+    { pattern: /非公式/g, reason: 'use リセラー (brand/glossary.md § 1.3)' },
+    {
+      pattern: /クラウド事業者/g,
+      reason: 'use クラウド (brand/glossary.md § 1.3)',
+    },
+    {
+      pattern: /モデル稼働状況/g,
+      reason: 'use モデルの状態 (brand/glossary.md § 1.5)',
+    },
+    {
+      pattern: /ベンダー|メーカー/g,
+      reason: 'use 開発元 or プロバイダー (brand/glossary.md § 1.1)',
+    },
+  ],
+};
+
+function localeFromPath(relativeFile) {
+  const match =
+    relativeFile.match(/\/(zh-TW|zh|en|ja)\.json$/) ||
+    relativeFile.match(/\/errors\/(zh-TW|zh|en|ja)\/[^/]+\.json$/);
+  return match ? match[1] : null;
+}
+
+function walkLocaleLeaves(node, prefix, out) {
+  if (typeof node === 'string') {
+    out.push([prefix, node]);
+    return;
+  }
+  if (node && typeof node === 'object') {
+    for (const [key, value] of Object.entries(node)) {
+      walkLocaleLeaves(value, prefix ? `${prefix}.${key}` : key, out);
+    }
+  }
+}
+
+async function collectJsonFiles(directory) {
+  let entries;
+  try {
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const files = await Promise.all(
+    entries.map(async (entry) => {
+      const path = join(directory, entry.name);
+      return entry.isDirectory() ? collectJsonFiles(path) : [path];
+    }),
+  );
+  return files.flat().filter((file) => extname(file) === '.json');
+}
 const forbidden = [
   {
     pattern: /@radix-ui\/|from\s+['"]radix-ui['"]/g,
@@ -128,6 +269,36 @@ for (const file of files) {
     for (const match of source.matchAll(rule.pattern)) {
       const line = source.slice(0, match.index).split('\n').length;
       violations.push(`${relativeFile}:${line}: ${match[0]} (${rule.reason})`);
+    }
+  }
+}
+
+const localeFiles = [
+  ...(await collectJsonFiles(join(sourceRoot, 'i18n', 'locales'))),
+  ...(await collectJsonFiles(join(sourceRoot, 'extensions'))).filter((file) =>
+    relative(root, file).replaceAll('\\', '/').includes('/locales/'),
+  ),
+];
+for (const file of localeFiles) {
+  const relativeFile = relative(root, file).replaceAll('\\', '/');
+  const locale = localeFromPath(relativeFile);
+  if (!locale) continue;
+  const rules = glossaryRules[locale];
+  if (!rules) continue;
+  const parsed = JSON.parse(await readFile(file, 'utf8'));
+  const leaves = [];
+  walkLocaleLeaves(parsed, '', leaves);
+  for (const [key, value] of leaves) {
+    // Ignore interpolation tokens such as {{vendor}} or {{source}}.
+    const text = value.replace(/\{\{[^}]+\}\}/g, '');
+    for (const rule of rules) {
+      rule.pattern.lastIndex = 0;
+      const match = rule.pattern.exec(text);
+      if (match) {
+        violations.push(
+          `${relativeFile}#${key}: "${match[0]}" (${rule.reason})`,
+        );
+      }
     }
   }
 }

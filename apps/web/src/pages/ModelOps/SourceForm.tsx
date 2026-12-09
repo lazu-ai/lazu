@@ -568,7 +568,7 @@ export default function SourceForm({
   const sectionNav: Array<[RoutingSection, string, string | null]> = [
     [
       'lane',
-      t(`${ns}.section.laneWeight`, { defaultValue: '线路与权重' }),
+      t(`${ns}.section.laneWeight`, { defaultValue: '线路与分流' }),
       null,
     ],
     [
@@ -714,7 +714,7 @@ export default function SourceForm({
           protocol. */}
         <label className='lazu-label'>
           {t(`${ns}.field.source_type`, {
-            defaultValue: '来源类型',
+            defaultValue: '渠道类型',
           })}
         </label>
         <Controller
@@ -737,7 +737,7 @@ export default function SourceForm({
         <FieldMessage>
           {t(`${ns}.help.source_type`, {
             defaultValue:
-              '官方 / 云厂商 / 聚合 / 非官方。只影响台账分类与筛选，不改变路由。',
+              '官方直连 / 云平台 / 商业聚合 / 自建算力 / 号池 / 转售。只影响台账分类与筛选，不改变路由。',
           })}
         </FieldMessage>
       </Field>
@@ -840,7 +840,7 @@ export default function SourceForm({
           {values.claude_code_client_only ? (
             <Input
               aria-label={t(`${ns}.field.claude_code_user_agent`, {
-                defaultValue: '这个来源的抽测 User-Agent',
+                defaultValue: '这个渠道的抽测 User-Agent',
               })}
               disabled={loading}
               {...form.register('claude_code_user_agent')}
@@ -965,7 +965,7 @@ export default function SourceForm({
       <section className='mo-form-sect' id='source-sect-lane'>
         <h3 className='mo-form-sect__title'>
           {t(`${ns}.section.laneWeight`, {
-            defaultValue: '线路与权重',
+            defaultValue: '线路与分流',
           })}
         </h3>
         <div className='mo-form__grid mo-form__grid--3'>
@@ -1022,7 +1022,7 @@ export default function SourceForm({
             />
             <FieldMessage>
               {t(`${ns}.help.weightShort`, {
-                defaultValue: '同一线路里按权重分流。',
+                defaultValue: '同一线路里按分流占比分配。',
               })}
             </FieldMessage>
             <FieldMessage error>
@@ -1044,7 +1044,7 @@ export default function SourceForm({
             />
             <FieldMessage>
               {t(`${ns}.help.priorityShort`, {
-                defaultValue: '高的先用，相同再看权重。',
+                defaultValue: '高的先用，相同再按分流占比分配。',
               })}
             </FieldMessage>
             <FieldMessage error>
@@ -1102,7 +1102,7 @@ export default function SourceForm({
           <FieldMessage className='mo-form__switch-note'>
             {t(`${ns}.help.observe_new_routes`, {
               defaultValue:
-                '新接入的模型先放进库存，只被探测、不接流量；观察期满且各项检查通过后，在来源台账或模型的线路卡上线。已在服务的模型不受影响。',
+                '新接入的模型先进入观察中，只被探测、不接流量；观察期满且各项检查通过后，在渠道台账或模型的线路卡上线。已在服务的模型不受影响。',
             })}
           </FieldMessage>
         </div>
@@ -1831,7 +1831,7 @@ export default function SourceForm({
           >
             {t(`${ns}.create.submit`, {
               count: pickedCount,
-              defaultValue: '创建来源并供货 {{count}} 个',
+              defaultValue: '创建渠道并接入 {{count}} 个模型',
             })}
           </Button>
         </div>
@@ -1846,7 +1846,7 @@ export default function SourceForm({
         <div
           aria-busy='true'
           aria-label={t(`${ns}.loadingDetail`, {
-            defaultValue: '正在读取来源详情',
+            defaultValue: '正在读取渠道详情',
           })}
           className='src-panel src-panel--pad mo-form-skeleton'
           role='status'

@@ -1,3 +1,4 @@
+import type { ConsoleRouteMeta } from '../components/layout/routeMeta';
 import type { SettingField } from '../pages/Setting/settingsRuntime';
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
@@ -47,8 +48,10 @@ export interface OpsTab {
   render: (context: OpsTabContext) => ReactNode;
 }
 
-/* An entry in the console sidebar's 工作台 group. */
+/* An entry in the console sidebar (工作台 by default, or 平台管理). */
 export interface SidebarEntry {
+  /* Sidebar section this entry joins; defaults to 'workspace'. */
+  section?: 'workspace' | 'admin';
   /* Module key, as listed in the sidebar module settings. */
   moduleKey: string;
   to: string;
@@ -95,11 +98,12 @@ export interface WebExtension {
   name: string;
   /* <Route> elements the app renders beside its own. */
   routes?: ReactNode;
+  routeMeta?: ConsoleRouteMeta[];
   surfaces?: ExtensionSurface[];
   opsTabs?: OpsTab[];
   sidebar?: SidebarEntry[];
   /* Module keys switched on by default in both sidebar presets. */
-  defaultModules?: { workspace?: string[] };
+  defaultModules?: { admin?: string[]; workspace?: string[] };
   /* Settings › 账户与访问 › 部署: extra fields, their defaults and schema. */
   deploymentSettings?: {
     fields: (t: TFunction) => SettingField[];

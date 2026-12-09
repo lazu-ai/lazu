@@ -77,7 +77,7 @@ function buildRows(
               vendor: section.label,
             })
           : t('page.console.token.connect.otherVendors', {
-              defaultValue: '其他供应商',
+              defaultValue: '其他厂商',
             }),
     });
     section.groups.forEach((group) => {
@@ -264,11 +264,11 @@ function ModelPickerPopover({
             aria-controls={`${id}-list`}
             aria-expanded
             aria-label={t('page.console.token.connect.searchModels', {
-              defaultValue: '搜模型名，或供应商',
+              defaultValue: '搜模型名，或厂商',
             })}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('page.console.token.connect.searchModels', {
-              defaultValue: '搜模型名，或供应商',
+              defaultValue: '搜模型名，或厂商',
             })}
             ref={searchRef}
             role='combobox'

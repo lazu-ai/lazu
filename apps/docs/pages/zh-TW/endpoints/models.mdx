@@ -18,7 +18,7 @@ import {
   method="GET"
   path="/v1/models"
   title="模型列表"
-  description="OpenAI 相容的模型探索介面。回傳目錄形狀：每筆記錄有 id、object、owned_by，以及價格、通道、上下文與能力。"
+  description="OpenAI 相容的模型探索介面。回傳目錄形狀：每筆記錄有 id、object、owned_by，以及價格、線路、上下文與能力。"
   aside={
     <EndpointRail
       endpoint="models"
@@ -73,10 +73,10 @@ import {
     帶 Key 時回傳：這把 Key 的價格與標價不同時出現。
   </Field>
   <Field name="data[].lanes[]" type="object[]">
-    模型在售的通道。<code>lane</code> 為 <code>stable</code>（穩定線）或 <code>agent</code>（Agent 專線）；<code>key</code> 是舊名（<code>stable</code> 或 <code>eco</code>）。
+    模型在售的線路。<code>lane</code> 為 <code>stable</code>（穩定線）或 <code>agent</code>（Agent 專線）；<code>key</code> 是舊名（<code>stable</code> 或 <code>eco</code>）。
   </Field>
   <Field name="data[].lanes[].client_only" type="string">
-    這條通道只服務一種客戶端時為 <code>codex</code> 或 <code>claude_code</code>。
+    這條線路只服務一種客戶端時為 <code>codex</code> 或 <code>claude_code</code>。
   </Field>
   <Field name="data[].lanes[].health" type="object">
     僅在 <code>?include=health</code> 時回傳。

@@ -167,9 +167,9 @@ test('settings groups use second-level headings below the page title', async ({
 });
 
 for (const [language, title, access] of [
-  ['en', 'Platform settings', 'Registration & access'],
+  ['en', 'Platform settings', 'Access'],
   ['zh-TW', '平台設定', '註冊與存取'],
-  ['ja', 'プラットフォーム設定', '登録とアクセス'],
+  ['ja', 'プラットフォーム設定', 'アクセス'],
 ]) {
   test(`settings navigation is localized in ${language}`, async ({ page }) => {
     await setupMockedApp(page, { language });

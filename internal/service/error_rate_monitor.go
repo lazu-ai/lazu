@@ -143,12 +143,12 @@ func (m *ErrorRateMonitor) sendAlertEmail(errorCount int64, windowStart time.Tim
 		}
 	}
 	if topCount > 0 {
-		facts = append(facts, common.MailFact{Label: "样本最多的通道", Value: fmt.Sprintf("#%d · %d / %d", top, topCount, len(recentErrors))})
+		facts = append(facts, common.MailFact{Label: "样本最多的渠道", Value: fmt.Sprintf("#%d · %d / %d", top, topCount, len(recentErrors))})
 	}
 	facts = append(facts, common.MailFact{Label: "下次告警最早", Value: time.Now().Add(m.cooldown).Format("15:04")})
 	blocks := []common.MailBlock{{Facts: facts}}
 	if len(recentErrors) > 0 {
-		table := &common.MailTable{Head: []string{"时间", "通道", "模型", "错误"}}
+		table := &common.MailTable{Head: []string{"时间", "渠道", "模型", "错误"}}
 		for _, entry := range recentErrors {
 			timestamp := entry.Timestamp
 			if len(timestamp) > 19 {

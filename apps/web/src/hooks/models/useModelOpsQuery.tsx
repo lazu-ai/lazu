@@ -498,7 +498,7 @@ export function useModelOpsMutations(t: TFunction) {
     onSuccess: () => {
       notify.success(
         t('page.console.modelOps.testAllStarted', {
-          defaultValue: '已开始测试全部来源',
+          defaultValue: '已开始测试全部渠道',
         }),
       );
     },

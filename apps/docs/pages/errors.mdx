@@ -137,7 +137,7 @@ message; the cause is recorded against the request ID.
 | <a id="lz-1014"></a>`LZ-1014` | `state_conflict` | 409 | `conflict_error` | This action does not apply in the current state. Refresh to see the latest state. |
 | <a id="lz-1901"></a>`LZ-1901` | `client_canceled` | 499 | `api_connection_error` | The request was canceled. |
 
-### LZ-20xx · API keys
+### LZ-20xx · API Keys
 
 | Number | Code | HTTP | Type | What it means and what to do |
 | --- | --- | --- | --- | --- |
@@ -192,7 +192,7 @@ message; the cause is recorded against the request ID.
 | <a id="lz-2305"></a>`LZ-2305` | `channel_selection_denied` | 403 | `permission_error` | Only administrators can pin a request to a specific channel. |
 | <a id="lz-2306"></a>`LZ-2306` | `project_access_suspended` | 403 | `permission_error` | Your access to this project is suspended. Contact a project admin. |
 | <a id="lz-2307"></a>`LZ-2307` | `address_not_enabled` | 403 | `permission_error` | This API address is not enabled for your account. Switch back to the default API address. |
-| <a id="lz-2308"></a>`LZ-2308` | `account_deleted` | 403 | `permission_error` | This account has been deleted. Signing in again the way you used to within 30 days of the deletion restores it. After that the account is cleared: it can no longer sign in or use API keys, and its balance is forfeited. Contact an administrator if you have questions. |
+| <a id="lz-2308"></a>`LZ-2308` | `account_deleted` | 403 | `permission_error` | This account has been deleted. Signing in again the way you used to within 30 days of the deletion restores it. After that the account is cleared: it can no longer sign in or use API Keys, and its balance is forfeited. Contact an administrator if you have questions. |
 
 ### LZ-26xx · Decisions
 
@@ -208,7 +208,7 @@ message; the cause is recorded against the request ID.
 | <a id="lz-2608"></a>`LZ-2608` | `upstream_decision_invalid` | 502 | `api_error` | The decision provider returned an invalid response. |
 | <a id="lz-2609"></a>`LZ-2609` | `upstream_capacity` | 429 | `rate_limit_error` | Upstream capacity is exhausted. Retry after the indicated delay. |
 
-### LZ-3xxx · Wallet and budgets
+### LZ-3xxx · Credits and budgets
 
 | Number | Code | HTTP | Type | What it means and what to do |
 | --- | --- | --- | --- | --- |
@@ -220,13 +220,13 @@ message; the cause is recorded against the request ID.
 | <a id="lz-3501"></a>`LZ-3501` | `platform_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | The platform spending limit has been reached. Contact the platform administrator. |
 | <a id="lz-3601"></a>`LZ-3601` | `pricing_not_configured` | 503 | `api_error` | This model has no price on the selected lane yet, so it can't be used. Choose another model. |
 
-### LZ-4xxx · Models and routes
+### LZ-4xxx · Models and lanes
 
 | Number | Code | HTTP | Type | What it means and what to do |
 | --- | --- | --- | --- | --- |
 | <a id="lz-4001"></a>`LZ-4001` | `model_not_found` | 404 | `not_found_error` | This model is not in the model catalog. Check the model name. |
 | <a id="lz-4002"></a>`LZ-4002` | `model_not_allowed` | 403 | `permission_error` | This API key is not allowed to use the requested model. Check the key's model scope. |
-| <a id="lz-4003"></a>`LZ-4003` | `token_vendor_denied` | 403 | `permission_error` | This API key is not allowed to use models from this vendor. Check the key's vendor scope. |
+| <a id="lz-4003"></a>`LZ-4003` | `token_vendor_denied` | 403 | `permission_error` | This API Key is not allowed to use models from this author. Check the key's author scope. |
 | <a id="lz-4101"></a>`LZ-4101` | `no_available_channel` | 503 | `overloaded_error` | No route can serve this model right now. Try again later or choose another model. |
 | <a id="lz-4102"></a>`LZ-4102` | `invalid_channel_id` | 400 | `invalid_request_error` | The requested channel ID is invalid. |
 | <a id="lz-4103"></a>`LZ-4103` | `channel_disabled` | 403 | `permission_error` | The requested channel is disabled. |
@@ -304,7 +304,7 @@ message; the cause is recorded against the request ID.
 | <a id="lz-7131"></a>`LZ-7131` | `referral_not_pending` | 409 | `invalid_request_error` | This referral reward is no longer pending. |
 | <a id="lz-7201"></a>`LZ-7201` | `key_name_too_long` | 400 | `invalid_request_error` | This API key name is too long. Keep it within \{\{max_length\}\} characters. |
 | <a id="lz-7202"></a>`LZ-7202` | `key_enable_blocked` | 409 | `conflict_error` | This API key has expired or used up its allowance, so it can't be enabled. Extend its expiry or raise its allowance first. |
-| <a id="lz-7203"></a>`LZ-7203` | `key_limit_reached` | 409 | `conflict_error` | You already hold \{\{limit\}\} API keys in this project, the most allowed. Delete a key you no longer use, then create a new one. |
+| <a id="lz-7203"></a>`LZ-7203` | `key_limit_reached` | 409 | `conflict_error` | You already hold \{\{limit\}\} API Keys in this project, the most allowed. Delete a key you no longer use, then create a new one. |
 | <a id="lz-7204"></a>`LZ-7204` | `secret_unavailable` | 409 | `conflict_error` | Only a fingerprint of this API key was kept, so the full key can't be shown. Create a new key if you need the full value. |
 | <a id="lz-7205"></a>`LZ-7205` | `key_not_found` | 404 | `not_found_error` | This API key no longer exists. It may have been deleted. Refresh the page. |
 | <a id="lz-7301"></a>`LZ-7301` | `channel_not_found` | 404 | `not_found_error` | This channel no longer exists. It may have been deleted; refresh the list. |
@@ -316,8 +316,8 @@ message; the cause is recorded against the request ID.
 | <a id="lz-7314"></a>`LZ-7314` | `channel_test_failed` | 502 | `api_error` | The channel test failed: the upstream returned an error. Check the key, base URL and test model, then test again. |
 | <a id="lz-7315"></a>`LZ-7315` | `channel_test_not_sent` | 422 | `invalid_request_error` | The test could not be built for this channel, so nothing was sent upstream. Check its type, model mapping and pricing. |
 | <a id="lz-7316"></a>`LZ-7316` | `channel_route_not_found` | 404 | `not_found_error` | This channel does not serve that model in that lane. Refresh the page to see its current routes. |
-| <a id="lz-7317"></a>`LZ-7317` | `route_observation_incomplete` | 409 | `conflict_error` | This source is still under observation. It can go live after seven days, once every check has passed. |
-| <a id="lz-7318"></a>`LZ-7318` | `route_observation_none` | 404 | `not_found_error` | This source has no models under observation. Refresh the page to see its current state. |
+| <a id="lz-7317"></a>`LZ-7317` | `route_observation_incomplete` | 409 | `conflict_error` | This channel is still observing. It can go live after seven days, once every check has passed. |
+| <a id="lz-7318"></a>`LZ-7318` | `route_observation_none` | 404 | `not_found_error` | This channel has no models observing. Refresh the page to see its current state. |
 | <a id="lz-7401"></a>`LZ-7401` | `setting_invalid` | 400 | `invalid_request_error` | A setting value was not accepted, so it was not saved. Check its format and value, then save again. |
 | <a id="lz-7402"></a>`LZ-7402` | `content_limit_exceeded` | 400 | `invalid_request_error` | This list can hold at most \{\{limit\}\} items. Remove some and save again. |
 | <a id="lz-7403"></a>`LZ-7403` | `announcement_not_found` | 404 | `not_found_error` | This announcement no longer exists. Refresh the list. |
@@ -347,13 +347,13 @@ message; the cause is recorded against the request ID.
 | <a id="lz-7434"></a>`LZ-7434` | `telegram_link_unavailable` | 409 | `conflict_error` | Telegram accounts cannot be linked here yet: this deployment's bot does not receive messages. |
 | <a id="lz-7435"></a>`LZ-7435` | `telegram_not_linked` | 409 | `conflict_error` | No Telegram account is linked. Link one first, then choose Telegram. |
 | <a id="lz-7501"></a>`LZ-7501` | `model_name_taken` | 409 | `conflict_error` | A model named \{\{model\}\} already exists. Choose another name or edit the existing model. |
-| <a id="lz-7502"></a>`LZ-7502` | `vendor_name_taken` | 409 | `conflict_error` | A vendor named \{\{vendor\}\} already exists. Choose another name or edit the existing vendor. |
+| <a id="lz-7502"></a>`LZ-7502` | `vendor_name_taken` | 409 | `conflict_error` | An author named \{\{vendor\}\} already exists. Choose another name or edit the existing author. |
 | <a id="lz-7503"></a>`LZ-7503` | `prefill_group_name_taken` | 409 | `conflict_error` | A prefill group named \{\{name\}\} already exists. Choose another name. |
 | <a id="lz-7510"></a>`LZ-7510` | `lane_not_found` | 404 | `not_found_error` | Lane \{\{lane\}\} does not exist. Refresh to see the current lanes. |
 | <a id="lz-7511"></a>`LZ-7511` | `lane_builtin_locked` | 409 | `conflict_error` | Lane \{\{lane\}\} is built in, so it cannot be stopped or deleted. |
 | <a id="lz-7512"></a>`LZ-7512` | `lane_ever_enabled` | 409 | `conflict_error` | Lane \{\{lane\}\} has carried traffic before, so it cannot be deleted. Stop it instead. |
-| <a id="lz-7513"></a>`LZ-7513` | `lane_has_no_sources` | 409 | `conflict_error` | Lane \{\{lane\}\} has no sources yet; enabling it would drop every request sent to it. Move a source into it first. |
-| <a id="lz-7514"></a>`LZ-7514` | `lane_in_use` | 409 | `conflict_error` | Lane \{\{lane\}\} still has sources, prices or discounts. Move or remove them before deleting the lane. |
+| <a id="lz-7513"></a>`LZ-7513` | `lane_has_no_sources` | 409 | `conflict_error` | Lane \{\{lane\}\} has no channels yet; enabling it would drop every request sent to it. Move a channel into it first. |
+| <a id="lz-7514"></a>`LZ-7514` | `lane_in_use` | 409 | `conflict_error` | Lane \{\{lane\}\} still has channels, prices, or discounts. Move or remove them before deleting the lane. |
 | <a id="lz-7520"></a>`LZ-7520` | `tier_not_found` | 404 | `not_found_error` | Tier \{\{tier\}\} does not exist. Refresh to see the current tiers. |
 | <a id="lz-7521"></a>`LZ-7521` | `tier_exists` | 409 | `conflict_error` | A tier named \{\{tier\}\} already exists. Choose another name or edit that tier. |
 | <a id="lz-7522"></a>`LZ-7522` | `tier_builtin_locked` | 409 | `conflict_error` | Tier \{\{tier\}\} is built in, so it cannot be deleted. |
@@ -363,7 +363,7 @@ message; the cause is recorded against the request ID.
 | <a id="lz-7532"></a>`LZ-7532` | `sell_price_model_served` | 409 | `conflict_error` | Enabled channels still serve \{\{model\}\}; without a price its requests would be refused. Disable those channels first. |
 | <a id="lz-7533"></a>`LZ-7533` | `sell_price_model_discounted` | 409 | `conflict_error` | \{\{model\}\} still has an active discount. Remove the discount before removing the price. |
 | <a id="lz-7534"></a>`LZ-7534` | `model_listing_unpriced` | 409 | `conflict_error` | These models have no sell price on any lane and would be billed at $0: \{\{models\}\}. Set a price before listing them. |
-| <a id="lz-7535"></a>`LZ-7535` | `model_listing_no_source` | 409 | `conflict_error` | These models have no enabled source on lane \{\{lane\}\}: \{\{models\}\}. Add a source before listing them. |
+| <a id="lz-7535"></a>`LZ-7535` | `model_listing_no_source` | 409 | `conflict_error` | These models have no enabled channel on lane \{\{lane\}\}: \{\{models\}\}. Add a channel before listing them. |
 | <a id="lz-7601"></a>`LZ-7601` | `feature_unavailable` | 403 | `permission_error` | Team projects are not enabled for this account. |
 | <a id="lz-7602"></a>`LZ-7602` | `project_context_mismatch` | 400 | `invalid_request_error` | The project on this page does not match the project in the request. Reload the page. |
 | <a id="lz-7603"></a>`LZ-7603` | `project_not_found` | 404 | `not_found_error` | This project was not found, or you are no longer a member. |
