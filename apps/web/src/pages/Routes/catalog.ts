@@ -510,3 +510,58 @@ export const laneContextTiers = (
 
 export const laneContextTier = (lane: Lane): ContextTier | undefined =>
   laneContextTiers(lane)[0];
+
+const formatMultiplierValue = (ratio: number) => `${Number(ratio.toFixed(1))}×`;
+
+/** Compact (`2×`) and full (`2×/1.5×`) surcharge multipliers for a context tier. */
+export const formatTierMultiplier = (
+  baseInput?: number,
+  baseOutput?: number,
+  tierInput?: number,
+  tierOutput?: number,
+): { compact: string; full: string } | null => {
+  const inRatio =
+    baseInput != null && baseInput > 0 && tierInput != null
+      ? tierInput / baseInput
+      : undefined;
+  const outRatio =
+    baseOutput != null && baseOutput > 0 && tierOutput != null
+      ? tierOutput / baseOutput
+      : undefined;
+  const inUp = inRatio != null && inRatio > 1.01 ? inRatio : undefined;
+  const outUp = outRatio != null && outRatio > 1.01 ? outRatio : undefined;
+  if (inUp == null && outUp == null) return null;
+  const primary = inUp ?? (outUp as number);
+  const compact = formatMultiplierValue(primary);
+  if (inUp != null && outUp != null && Math.abs(inUp - outUp) >= 0.05) {
+    return {
+      compact,
+      full: `${formatMultiplierValue(inUp)}/${formatMultiplierValue(outUp)}`,
+    };
+  }
+  return { compact, full: compact };
+};
+
+/** The card-level badge for a model with long-context tiered pricing. */
+export const modelPrimaryContextTier = (
+  model: CatalogModel,
+  lanes: Lane[],
+  now: Date = new Date(),
+): { compactRatio?: string; threshold: number } | null => {
+  for (const lane of lanes) {
+    if (lane.available === false) continue;
+    const tier = laneContextTiers(lane, now)[0];
+    if (!tier || !(tier.threshold > 0)) continue;
+    const hero = heroPriceOf(lane, model, now);
+    const baseIn =
+      hero?.kind === 'input' ? (hero.mine ?? hero.list) : undefined;
+    const baseOut =
+      hero?.kind === 'input' ? (hero.mineOut ?? hero.listOut) : undefined;
+    const mult = formatTierMultiplier(baseIn, baseOut, tier.input, tier.output);
+    return {
+      compactRatio: mult?.compact,
+      threshold: tier.threshold,
+    };
+  }
+  return null;
+};

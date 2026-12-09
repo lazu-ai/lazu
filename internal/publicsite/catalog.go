@@ -456,6 +456,60 @@ func LaneTier(lane Lane, model Model) *ContextTier {
 	return nil
 }
 
+// TierThreshold formats a long-context threshold like "100K", "200K", "272K", "1M".
+func TierThreshold(tokens int64) string {
+	if tokens <= 0 {
+		return ""
+	}
+	if tokens >= 1_000_000 && tokens%100_000 == 0 {
+		millions := float64(tokens) / 1_000_000
+		return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.2f", millions), "0"), ".") + "M"
+	}
+	return fmt.Sprintf("%dK", int64(math.Round(float64(tokens)/1000)))
+}
+
+func formatMultiplier(ratio float64) string {
+	rounded := math.Round(ratio*10) / 10
+	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.1f", rounded), "0"), ".") + "×"
+}
+
+// SingleMultiplier returns "2×", "1.5×", etc. when tier exceeds base, or "".
+func SingleMultiplier(base, tier *float64) string {
+	if base == nil || tier == nil || *base <= 0 {
+		return ""
+	}
+	ratio := *tier / *base
+	if ratio <= 1.01 {
+		return ""
+	}
+	return formatMultiplier(ratio)
+}
+
+// TierMultipliers returns compact ("2×") and full ("2×/1.5×") tier multipliers.
+func TierMultipliers(baseIn, baseOut, tierIn, tierOut *float64) (compact, full string) {
+	var inRatio, outRatio float64
+	hasIn := baseIn != nil && *baseIn > 0 && tierIn != nil && *tierIn / *baseIn > 1.01
+	hasOut := baseOut != nil && *baseOut > 0 && tierOut != nil && *tierOut / *baseOut > 1.01
+	if hasIn {
+		inRatio = *tierIn / *baseIn
+	}
+	if hasOut {
+		outRatio = *tierOut / *baseOut
+	}
+	if !hasIn && !hasOut {
+		return "", ""
+	}
+	primary := inRatio
+	if !hasIn {
+		primary = outRatio
+	}
+	compact = formatMultiplier(primary)
+	if hasIn && hasOut && math.Abs(inRatio-outRatio) >= 0.05 {
+		return compact, formatMultiplier(inRatio) + "/" + formatMultiplier(outRatio)
+	}
+	return compact, compact
+}
+
 // TierPrices fills a tier's missing dimensions from the base prices.
 func TierPrices(tier *ContextTier, base ListPrice, read, write *float64) (input, output, cacheRead, cacheWrite *float64) {
 	return firstOf(tier.Input, base.Input), firstOf(tier.Output, base.Output),

@@ -558,6 +558,69 @@ body.lazu-site {
   font-size: 11px;
 }
 
+/* C1 card micro-badge & dual price cells on public /models */
+.lazu-tier-chip {
+  align-items: center;
+  background: var(--lazu-badge-bg);
+  border-radius: 6px;
+  color: var(--lazu-badge-fg);
+  display: inline-flex;
+  flex: none;
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  gap: 5px;
+  line-height: 1.4;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+.lazu-tierpair {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 2px 0;
+}
+
+.lazu-tierpair__cell {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border);
+  border-radius: 7px;
+  min-width: 0;
+  padding: 6px 8px;
+}
+
+.lazu-tierpair__cell.is-long {
+  background: var(--lazu-surface-inset);
+  border-color: var(--lazu-border-card);
+}
+
+.lazu-tierpair__head {
+  color: var(--lazu-text-muted);
+  display: flex;
+  font-family: var(--lazu-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  gap: 4px;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.lazu-tierpair__mult {
+  color: var(--lazu-warning);
+  font-weight: 600;
+}
+
+.lazu-tierpair__val {
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .lazu-catalog__empty {
   color: var(--lazu-text-muted);
   margin: 0;
@@ -824,17 +887,50 @@ body.lazu-site {
   color: var(--lazu-text-muted);
 }
 
-/* Long-context line: belongs to the row above, so it drops the divider and
-   reads as a sub-row. */
-.lazu-prices__row--tier > span {
-  border-top: 0;
-  padding-top: 0;
+/* D3 dual-stack cells: ≤threshold on top, >threshold underneath in one row. */
+.lazu-prices__row > .lazu-prices__stack {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 3px;
+  justify-content: center;
 }
 
-.lazu-prices__row--tier > .lazu-prices__lane {
+.lazu-prices__lane-top {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lazu-prices__tiersub {
+  align-items: center;
   color: var(--lazu-text-muted);
-  font-size: 13px;
-  padding-left: 24px;
+  display: inline-flex;
+  font-size: 11.5px;
+  gap: 5px;
+  line-height: 1.3;
+}
+
+.lazu-prices__base {
+  font-family: var(--lazu-font-mono);
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.lazu-prices__long {
+  color: var(--lazu-ink-body);
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.lazu-prices__row--muted .lazu-prices__long {
+  color: var(--lazu-text-muted);
+}
+
+.lazu-prices__long small {
+  color: var(--lazu-text-muted);
+  font-size: 11px;
 }
 
 .lazu-prices__strong {
@@ -1222,13 +1318,8 @@ body.lazu-site {
     grid-column: 1 / -1;
   }
 
-  .lazu-prices__row.lazu-prices__row--tier {
-    border-top: 0;
-    padding-top: 0;
-  }
-
-  .lazu-prices__row--tier > .lazu-prices__lane {
-    padding-left: 0;
+  .lazu-prices__row > .lazu-prices__stack[data-label] {
+    gap: 2px;
   }
 
   .lazu-prices__health {

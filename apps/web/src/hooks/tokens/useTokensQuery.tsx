@@ -74,6 +74,12 @@ type TokenPageData = {
   total: number;
 };
 
+export type TokenContextTierFact = {
+  inputPerMtok?: number;
+  outputPerMtok?: number;
+  threshold: number;
+};
+
 /** One priced lane of a model: its rate, and whether it can serve anyone
  *  today. `clientOnly` names the single client the lane's sources accept
  *  ("codex"), which is why a lane can be live and still unusable from another
@@ -81,6 +87,7 @@ type TokenPageData = {
 export type TokenModelLaneFact = {
   available: boolean;
   clientOnly?: string;
+  contextTier?: TokenContextTierFact;
   inputPerMtok?: number;
   key: 'cheap' | 'direct';
   outputPerMtok?: number;
@@ -90,6 +97,8 @@ export type TokenModelLaneFact = {
 export type TokenModelFact = {
   /** Context window in tokens, when the catalog records one. */
   contextLength?: number;
+  /** Long-context tier on the default lane, when the catalog publishes one. */
+  contextTier?: TokenContextTierFact;
   /** Protocols this model answers on (openai, anthropic, gemini, embeddings…),
    *  straight from the pricing catalog. An empty list means the deployment
    *  did not say, and the model is treated as usable everywhere. */
@@ -549,6 +558,26 @@ async function fetchTokenModels(): Promise<string[]> {
   return items.map((item) => String(item.id || '')).filter(Boolean);
 }
 
+function normalizeContextTier(
+  pricing: unknown,
+): TokenContextTierFact | undefined {
+  if (!isRecord(pricing)) return undefined;
+  const tiers = Array.isArray(pricing.context_tiers)
+    ? pricing.context_tiers.filter(isRecord)
+    : [];
+  const raw =
+    (isRecord(pricing.context_tier) ? pricing.context_tier : undefined) ??
+    tiers[0];
+  if (!raw) return undefined;
+  const threshold = Number(raw.threshold);
+  if (!Number.isFinite(threshold) || threshold <= 0) return undefined;
+  return {
+    inputPerMtok: catalogPrice(raw.input ?? raw.input_per_million),
+    outputPerMtok: catalogPrice(raw.output ?? raw.output_per_million),
+    threshold,
+  };
+}
+
 function normalizeModelLaneFacts(value: unknown): TokenModelLaneFact[] {
   if (!Array.isArray(value)) return [];
   return value.filter(isRecord).map((lane) => {
@@ -556,6 +585,7 @@ function normalizeModelLaneFacts(value: unknown): TokenModelLaneFact[] {
     return {
       available: Boolean(lane.available),
       clientOnly: lane.client_only ? String(lane.client_only) : undefined,
+      contextTier: normalizeContextTier(pricing),
       inputPerMtok: catalogPrice(pricing.input),
       key: catalogLaneSlug(lane),
       outputPerMtok: catalogPrice(pricing.output),
@@ -582,6 +612,7 @@ export async function fetchTokenVendorOptions(): Promise<TokenVendorOptions> {
           Number(item.context_length) > 0
             ? Number(item.context_length)
             : undefined,
+        contextTier: normalizeContextTier(pricing),
         endpointTypes: Array.isArray(item.supported_endpoint_types)
           ? item.supported_endpoint_types.map(String)
           : [],

@@ -19,6 +19,7 @@ import {
   healthTone,
   laneContextTier,
   laneListPrice,
+  modelPrimaryContextTier,
   releaseDateOf,
   resolveLanes,
   type CatalogModel,
@@ -989,6 +990,7 @@ const CatalogCard = memo(function CatalogCard({
   const lanes = resolveLanes(model);
   const released = releaseDateOf(model);
   const allDown = lanesAreDown(lanes);
+  const primaryTier = modelPrimaryContextTier(model, lanes);
   return (
     <article key={model.id} className='plaza-card'>
       <button
@@ -1029,6 +1031,13 @@ const CatalogCard = memo(function CatalogCard({
               defaultValue: '新发布',
             })}
           </Badge>
+        ) : null}
+        {primaryTier ? (
+          <span className='plaza-tier-chip'>
+            <span className='plaza-tier-chip__dot' aria-hidden='true' />
+            &gt;{formatTierThreshold(primaryTier.threshold)}
+            {primaryTier.compactRatio ? ` ${primaryTier.compactRatio}` : ''}
+          </span>
         ) : null}
         {maker ? (
           <span className='plaza-card__maker'>

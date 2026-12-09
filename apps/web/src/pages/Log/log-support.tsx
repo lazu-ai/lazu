@@ -42,6 +42,7 @@ import {
 import { LazuApiError, readApiError, unwrap } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
 import { useOverviewQuery } from '../Dashboard/overview/overview-api';
+import { formatTierThreshold } from '../Routes/catalog';
 import { formatTaskCost, formatTaskSeconds } from '../Tasks/format';
 import { taskSpecText, type ConsoleTask } from '../Tasks/task-parts';
 import { UsageRangeCalendarRow, UsageRangeSeg } from '../Usage/UsageRangeSeg';
@@ -570,17 +571,20 @@ export function renderLogCell(
     const onPlan = Boolean(parseQuoteBreakdown(record)?.discount?.plan);
     return tier || onPlan ? (
       <span className='logv2-cost'>
-        {formatCost(record.amount_microusd)}
+        {tier ? (
+          <span
+            className='logv2-cost__tier'
+            title={t('page.console.log.contextTier.tag', {
+              defaultValue: '长上下文',
+            })}
+          >
+            &gt;{formatTierThreshold(tier.threshold)}
+          </span>
+        ) : null}
+        <span>{formatCost(record.amount_microusd)}</span>
         {onPlan ? (
           <span className='logv2-chip logv2-chip--plan'>
             {t('page.console.log.m3.planTag', { defaultValue: '专属' })}
-          </span>
-        ) : null}
-        {tier ? (
-          <span className='logv2-chip logv2-chip--tier'>
-            {t('page.console.log.contextTier.tag', {
-              defaultValue: '长上下文',
-            })}
           </span>
         ) : null}
       </span>
@@ -1132,6 +1136,7 @@ export function LogDetailPanel({
   const isTokenLog = [0, 2, 5].includes(type);
   const lane = logLane(record);
   const saving = officialSaving(record);
+  const tier = logContextTier(record);
 
   const duration = recordedSeconds(record);
   const firstTokenMs = firstTokenMsOf(other);
@@ -1180,17 +1185,43 @@ export function LogDetailPanel({
   const priceRows = rows.filter((row) => row.amountMicrousd > 0).slice(0, 2);
   const none = EMPTY_CELL;
 
+  const tierRates: string[] = [];
+  if (tier) {
+    const pick = (dim: string, labelKey: string, fallback: string) => {
+      const row = rows.find((item) => item.dimension === dim && item.unit);
+      if (!row?.unit) return null;
+      return `${t(labelKey, { defaultValue: fallback })} ${row.unit.replace(/\/M$/, '')}`;
+    };
+    const cacheWrite = rows.find(
+      (item) => item.dimension.startsWith('cache_write') && item.unit,
+    );
+    [
+      pick('input', 'page.console.log.d.rateIn', '入'),
+      pick('cache_read', 'page.console.log.d.rateCacheRead', '缓读'),
+      cacheWrite?.unit
+        ? `${t('page.console.log.d.rateCacheWrite', { defaultValue: '缓写' })} ${cacheWrite.unit.replace(/\/M$/, '')}`
+        : null,
+      pick('output', 'page.console.log.d.rateOut', '出'),
+    ].forEach((part) => {
+      if (part) tierRates.push(part);
+    });
+  }
+
   const chargeSub = saving
     ? t('page.console.log.d.officialSaved', {
         defaultValue: '官方价 {{official}} · 省 {{pct}}%',
         official: formatCost(saving.official),
         pct: saving.pct,
       })
-    : priceRows.length
-      ? priceRows
-          .map((row) => `${row.label} ${formatCost(row.amountMicrousd)}`)
-          .join(' · ')
-      : undefined;
+    : tier
+      ? t('page.console.log.d.tierChargeSub', {
+          defaultValue: '长上下文段',
+        })
+      : priceRows.length
+        ? priceRows
+            .map((row) => `${row.label} ${formatCost(row.amountMicrousd)}`)
+            .join(' · ')
+        : undefined;
   const retryMini = (
     <DetailMini
       label={t('page.console.log.column.retry')}
@@ -1469,6 +1500,44 @@ export function LogDetailPanel({
                   <span className='logv2-mono'>{reasoning || none}</span>
                 </DetailFact>
               )}
+              {tier ? (
+                <>
+                  <span className='logv2-d__tier-sep' aria-hidden='true' />
+                  <DetailFact
+                    label={t('page.console.log.d.billingTier', {
+                      defaultValue: '计费分段',
+                    })}
+                  >
+                    <span className='logv2-d__tierval'>
+                      <span className='logv2-d__tierdot' aria-hidden='true' />
+                      <span className='logv2-mono'>
+                        &gt;{formatTierThreshold(tier.threshold)}
+                      </span>
+                      <span>
+                        {t('page.console.log.contextTier.tag', {
+                          defaultValue: '长上下文',
+                        })}
+                      </span>
+                      {tier.inputTokens > 0 ? (
+                        <span className='logv2-d__tier-in'>
+                          ({shortTokens(tier.inputTokens)})
+                        </span>
+                      ) : null}
+                    </span>
+                  </DetailFact>
+                  {tierRates.length ? (
+                    <DetailFact
+                      label={t('page.console.log.d.appliedRates', {
+                        defaultValue: '执行单价',
+                      })}
+                    >
+                      <span className='logv2-mono logv2-d__rates'>
+                        {tierRates.join(' · ')}
+                      </span>
+                    </DetailFact>
+                  ) : null}
+                </>
+              ) : null}
             </div>
           </section>
           <section className='logv2-d__col'>

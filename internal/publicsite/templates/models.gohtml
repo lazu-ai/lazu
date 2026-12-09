@@ -11,7 +11,18 @@
     {{- end}}
   </div>
   {{- if not .Off}}
-  {{- if .Price}}
+  {{- if .HasTier}}
+  <div class="lazu-tierpair">
+    <div class="lazu-tierpair__cell">
+      <div class="lazu-tierpair__head"><span>≤{{.TierThreshold}}</span><span>{{.BaseUnitLabel}}</span></div>
+      <div class="lazu-tierpair__val">{{.BasePair}}</div>
+    </div>
+    <div class="lazu-tierpair__cell is-long">
+      <div class="lazu-tierpair__head"><span>&gt;{{.TierThreshold}}</span>{{if .TierMult}}<span class="lazu-tierpair__mult">{{.TierMult}}</span>{{end}}</div>
+      <div class="lazu-tierpair__val">{{.LongPair}}</div>
+    </div>
+  </div>
+  {{- else if .Price}}
   <div class="lazu-lane__price"><b>{{.Price}}</b> <span class="lazu-lane__unit">{{.Unit}}{{if .OutText}} {{.OutText}}{{end}}</span></div>
   {{- end}}
   {{template "bars" (barsOf .Label .Bars)}}
@@ -73,6 +84,7 @@
         <span class="lazu-card__title">
           <span class="lazu-card__id">{{.Name}}</span>
           {{- if .IsNew}}<span class="lazu-chip">{{t "models.new"}}</span>{{end}}
+          {{- if .TierBadge}}<span class="lazu-tier-chip"><span class="lazu-dot lazu-dot--warning" aria-hidden="true"></span>{{.TierBadge}}</span>{{end}}
         </span>
         <span class="lazu-card__meta">{{.Meta}}</span>
         {{- range .Lanes}}{{template "lane" .}}{{end}}

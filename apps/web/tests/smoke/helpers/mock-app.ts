@@ -1311,16 +1311,19 @@ export const catalogFromPricingRows = (
       currency: 'USD',
       input: row.input_per_mtok,
       output: row.output_per_mtok,
+      ...(row.context_tier ? { context_tier: row.context_tier } : {}),
     },
     lanes: Array.isArray(row.lanes)
       ? (row.lanes as Array<Record<string, unknown>>).map((lane) => ({
           lane: lane.channel_group === 'cheap' ? 'agent' : 'stable',
           available: lane.available,
           client_only: lane.client_only,
+          ...(lane.health ? { health: lane.health } : {}),
           pricing: {
             currency: 'USD',
             input: lane.input_per_mtok,
             output: lane.output_per_mtok,
+            ...(lane.context_tier ? { context_tier: lane.context_tier } : {}),
           },
         }))
       : [],

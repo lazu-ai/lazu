@@ -4,9 +4,11 @@ import {
   contextLengthOf,
   discountMarkOf,
   formatContextLength,
+  formatTierMultiplier,
   healthTone,
   heroPriceOf,
   laneOfficialRatio,
+  modelPrimaryContextTier,
   planZheOf,
   lanePeakFactor,
   peakActiveNow,
@@ -234,5 +236,45 @@ describe('DeepSeek peak calendar from the server', () => {
         new Date(at),
       ),
     ).toBe(factor);
+  });
+});
+
+describe('context tier multipliers and card badges (C1)', () => {
+  it('formats symmetric and asymmetric tier multipliers', () => {
+    expect(formatTierMultiplier(0.1, 0.5, 0.5, 2.5)).toEqual({
+      compact: '5×',
+      full: '5×',
+    });
+    expect(formatTierMultiplier(2, 12, 4, 18)).toEqual({
+      compact: '2×',
+      full: '2×/1.5×',
+    });
+    expect(formatTierMultiplier(4, 20, 4, 20)).toBeNull();
+  });
+
+  it('extracts the primary context tier badge from available lanes', () => {
+    const model: CatalogModel = {
+      id: 'gemini-3.1-pro-preview',
+      lanes: [
+        {
+          available: true,
+          key: 'stable',
+          pricing: {
+            context_tier: { input: 4, output: 18, threshold: 200_000 },
+            input: 2,
+            output: 12,
+          },
+        },
+      ],
+    };
+    expect(modelPrimaryContextTier(model, resolveLanes(model))).toEqual({
+      compactRatio: '2×',
+      threshold: 200_000,
+    });
+    expect(
+      modelPrimaryContextTier({ id: 'flat' }, [
+        { available: true, key: 'stable', pricing: { input: 4, output: 20 } },
+      ]),
+    ).toBeNull();
   });
 });

@@ -46,7 +46,7 @@
     <p class="lazu-model__note">{{$m.PricesNote}}</p>
     <div class="lazu-prices{{if not $m.PerToken}} lazu-prices--flat{{else if not $m.HasCache}} lazu-prices--nocache{{end}}" role="table">
       <div class="lazu-prices__row lazu-prices__row--head" role="row">
-        <span role="columnheader">{{t "prices.lane"}}</span>
+        <span role="columnheader">{{if $m.HasTier}}{{t "prices.laneTier"}}{{else}}{{t "prices.lane"}}{{end}}</span>
         {{- if $m.PerToken}}
         <span role="columnheader">{{t "prices.input"}}</span><span role="columnheader">{{t "prices.output"}}</span>
         {{- if $m.HasCache}}<span role="columnheader">{{t "prices.cacheRead"}}</span><span role="columnheader">{{t "prices.cacheWrite"}}</span>{{end}}
@@ -56,17 +56,33 @@
         <span role="columnheader">{{t "prices.availability"}}</span>
       </div>
       {{- range $m.PriceRows}}
-      <div class="lazu-prices__row{{if .Muted}} lazu-prices__row--muted{{end}}{{if .Tier}} lazu-prices__row--tier{{end}}" role="row">
-        <span role="cell" class="lazu-prices__lane">{{.Label}}{{if .Chip}} <span class="lazu-chip lazu-chip--sm{{if eq .ChipKind "ink"}} lazu-chip--ink{{end}}">{{.Chip}}</span>{{end}}</span>
+      <div class="lazu-prices__row{{if .Muted}} lazu-prices__row--muted{{end}}{{if .HasTier}} lazu-prices__row--dual{{end}}" role="row">
+        <span role="cell" class="lazu-prices__lane{{if .HasTier}} lazu-prices__stack{{end}}">
+          <span class="lazu-prices__lane-top">{{.Label}}{{if .Chip}} <span class="lazu-chip lazu-chip--sm{{if eq .ChipKind "ink"}} lazu-chip--ink{{end}}">{{.Chip}}</span>{{end}}</span>
+          {{- if .HasTier}}
+          <span class="lazu-prices__tiersub">{{if .Muted}}<span class="lazu-site-mono">{{.TierSub}}</span>{{else}}<span class="lazu-dot lazu-dot--warning" aria-hidden="true"></span><span class="lazu-site-mono">&gt;{{.TierThreshold}}</span> {{.TierSub}}{{end}}</span>
+          {{- end}}
+        </span>
         {{- if $m.PerToken}}
-        <span role="cell" data-label="{{t "prices.input"}}" class="lazu-num{{if not .Muted}} lazu-prices__strong{{end}}">{{.Input}}</span>
-        <span role="cell" data-label="{{t "prices.output"}}" class="lazu-num{{if not .Muted}} lazu-prices__strong{{end}}">{{.Output}}</span>
-        {{- if $m.HasCache}}<span role="cell" data-label="{{t "prices.cacheRead"}}" class="lazu-num lazu-prices__cache">{{.CacheRead}}</span><span role="cell" data-label="{{t "prices.cacheWrite"}}" class="lazu-num lazu-prices__cache">{{.CacheWrite}}</span>{{end}}
+        <span role="cell" data-label="{{t "prices.input"}}" class="lazu-num{{if .HasTier}} lazu-prices__stack{{else if not .Muted}} lazu-prices__strong{{end}}">
+          {{- if .HasTier}}<span class="lazu-prices__base{{if not .Muted}} lazu-prices__strong{{end}}">{{.Input}}</span>{{if .LongInput}}<span class="lazu-prices__long">{{.LongInput}}{{if .LongInputMult}} <small>{{.LongInputMult}}</small>{{end}}</span>{{end}}{{else}}{{.Input}}{{end}}
+        </span>
+        <span role="cell" data-label="{{t "prices.output"}}" class="lazu-num{{if .HasTier}} lazu-prices__stack{{else if not .Muted}} lazu-prices__strong{{end}}">
+          {{- if .HasTier}}<span class="lazu-prices__base{{if not .Muted}} lazu-prices__strong{{end}}">{{.Output}}</span>{{if .LongOutput}}<span class="lazu-prices__long">{{.LongOutput}}{{if .LongOutputMult}} <small>{{.LongOutputMult}}</small>{{end}}</span>{{end}}{{else}}{{.Output}}{{end}}
+        </span>
+        {{- if $m.HasCache}}
+        <span role="cell" data-label="{{t "prices.cacheRead"}}" class="lazu-num lazu-prices__cache{{if .HasTier}} lazu-prices__stack{{end}}">
+          {{- if .HasTier}}<span class="lazu-prices__base">{{.CacheRead}}</span>{{if .LongCacheRead}}<span class="lazu-prices__long">{{.LongCacheRead}}{{if .LongCacheReadMult}} <small>{{.LongCacheReadMult}}</small>{{end}}</span>{{end}}{{else}}{{.CacheRead}}{{end}}
+        </span>
+        <span role="cell" data-label="{{t "prices.cacheWrite"}}" class="lazu-num lazu-prices__cache{{if .HasTier}} lazu-prices__stack{{end}}">
+          {{- if .HasTier}}<span class="lazu-prices__base">{{.CacheWrite}}</span>{{if .LongCacheWrite}}<span class="lazu-prices__long">{{.LongCacheWrite}}</span>{{end}}{{else}}{{.CacheWrite}}{{end}}
+        </span>
+        {{- end}}
         {{- else}}
         <span role="cell" data-label="{{t "prices.perCall"}}" class="lazu-num lazu-prices__strong">{{.Flat}}</span>
         {{- end}}
         <span role="cell" class="lazu-prices__health">
-          {{- if .Bars}}<span class="lazu-num">{{.Uptime}}</span>{{template "bars" (barsOf .Label .Bars)}}{{else if not .Tier}}—{{end}}
+          {{- if .Bars}}<span class="lazu-num">{{.Uptime}}</span>{{template "bars" (barsOf .Label .Bars)}}{{else}}—{{end}}
         </span>
       </div>
       {{- end}}
