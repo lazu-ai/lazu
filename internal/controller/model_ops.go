@@ -156,6 +156,15 @@ type modelOpsPoolEntry struct {
 	Observation *observationView `json:"observation,omitempty"`
 }
 
+func GetModelOpsSourceCount(c *gin.Context) {
+	var total int64
+	if err := model.CoreDB().WithContext(c.Request.Context()).Model(&model.Channel{}).Count(&total).Error; err != nil {
+		httperr.Write(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"count": total})
+}
+
 // GetModelOpsSources backs the 来源 tab: one row per channel with its cost basis,
 // what it serves, and its stability over the requested window.
 func GetModelOpsSources(c *gin.Context) {
@@ -210,7 +219,9 @@ func GetModelOpsSources(c *gin.Context) {
 	spendEnd := time.Now().UTC().Unix()
 	/* Spend is a column on the list, not the list: when the usage store
 	   cannot answer, the channels still come back with empty spend. */
-	spendRows, err := model.BuildAdminDashboardChannelRowsContext(c.Request.Context(), internalIDs, spendEnd-int64(spendDays*24*60*60), spendEnd)
+	spendCtx, cancelSpend := context.WithTimeout(c.Request.Context(), 500*time.Millisecond)
+	spendRows, err := model.BuildAdminDashboardChannelRowsContext(spendCtx, internalIDs, spendEnd-int64(spendDays*24*60*60), spendEnd)
+	cancelSpend()
 	if err != nil {
 		logger.LogWarn(c.Request.Context(), "model ops sources: spend unavailable: "+err.Error())
 	}

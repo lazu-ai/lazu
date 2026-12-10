@@ -450,3 +450,16 @@ func TestHeadPublicWithSize(t *testing.T) {
 		t.Fatalf("expected missing file to return exists=false size=0, got exists=%v size=%d", exists, size)
 	}
 }
+
+func TestScheduledPgDumpTargetsForSplitAndSharedStores(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://localhost/core")
+	t.Setenv("LOG_SQL_DSN", "postgres://localhost/telemetry")
+	targets := configuredPgDumpTargets()
+	if len(targets) != 2 || targets[0].scope != "" || targets[1].scope != "telemetry" || !HasTelemetryBackupTarget() {
+		t.Fatal("split stores must get independent backup targets")
+	}
+	t.Setenv("LOG_SQL_DSN", "postgres://localhost/core")
+	if targets := configuredPgDumpTargets(); len(targets) != 1 || HasTelemetryBackupTarget() {
+		t.Fatal("a shared PostgreSQL store must be backed up once")
+	}
+}

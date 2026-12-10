@@ -200,11 +200,15 @@ func listExportUsageLogs(c *gin.Context, access *model.ProjectLogAccess, role in
 	filter := projectLogFilter(c)
 	filter.Start = window.StartTimestamp
 	filter.End = window.EndTimestamp
-	rows, err := model.ListProjectLogPageContext(ctx, *access, filter, 0, 50000)
+	rows, err := model.ReadProjectUsageLogExport(ctx, *access, filter, 50000)
 	if err != nil {
 		return nil, err
 	}
-	views, err := model.ProjectLogViews(access.Project, rows)
+	logPointers := make([]*model.Log, len(rows))
+	for i := range rows {
+		logPointers[i] = &rows[i]
+	}
+	views, err := model.ProjectLogViews(access.Project, logPointers)
 	if err != nil {
 		return nil, err
 	}

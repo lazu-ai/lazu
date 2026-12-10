@@ -290,6 +290,7 @@ func usageSliceFactsContext(ctx context.Context, db *gorm.DB, from, to int64, lo
 		COALESCE(logs.prompt_tokens,0) AS prompt_tokens, COALESCE(logs.completion_tokens,0) AS completion_tokens`
 	for _, logType := range logTypes {
 		query := db.WithContext(ctx).Table("logs").Where("logs.type = ? AND logs.created_at >= ? AND logs.created_at < ?", logType, from, to)
+		query = logDatePartitions(query, from, to-1)
 		if scope != nil {
 			query = scope(query)
 		}
@@ -708,6 +709,33 @@ func buildAdminDashboardUserRowsFromSlicesContext(ctx context.Context, filters D
 			return strconv.Itoa(s.UserID), s.UserID, name
 		}
 		return usageSliceIDKey(s.UserID, name), s.UserID, name
+	}), limit), nil
+}
+
+// buildModelOpsSpendFromSlices reads the same consume-only scope as the raw
+// model and channel statistics. Only the two partial hours read request rows.
+func buildModelOpsSpendFromSlices(ctx context.Context, window DashboardUsageWindow, dimension string, values any, limit int) ([]DashboardUsageDimensionRow, error) {
+	read := usageSliceRead{
+		logTypes:    []int{LogTypeConsume},
+		withOutcome: true,
+		columns:     "log_type, channel_id, model_name, request_count, amount_microusd, upstream_cost_usd, gross_margin_usd, cost_sample_count, prompt_tokens, completion_tokens, cached_input_tokens, error_count, last_used_at, latency_samples, latency_ms_sum, latency_buckets",
+		slices: func(tx *gorm.DB) *gorm.DB {
+			return tx.Where(dimension+" IN ?", values)
+		},
+		raw: func(tx *gorm.DB) *gorm.DB {
+			return tx.Where("logs."+dimension+" IN ?", values)
+		},
+	}
+	slices, err := loadUsageSlicesContext(ctx, read, window.StartTimestamp, window.EndTimestamp+1)
+	if err != nil {
+		return nil, err
+	}
+	return rankUsageSliceGroups(groupUsageSlices(slices, true, func(row *DashboardUsageHourlySlice) (string, int, string) {
+		if dimension == "channel_id" {
+			return strconv.Itoa(row.ChannelID), row.ChannelID, ""
+		}
+		name := usageSliceName(row.ModelName)
+		return name, 0, name
 	}), limit), nil
 }
 

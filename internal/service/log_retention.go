@@ -59,6 +59,9 @@ func RunLogRetentionOnce(now time.Time) {
 			common.SysLog("agent session content retention completed; cutoff=" + now.UTC().AddDate(0, 0, -contentDays).Format(time.RFC3339))
 		}
 	}
+	if store := model.TelemetryDB(); store != nil && store.Dialector.Name() == "postgres" {
+		return
+	}
 	if common.LogRetentionDays <= 0 {
 		common.SysDebug("log retention disabled")
 		return

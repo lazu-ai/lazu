@@ -86,7 +86,7 @@ func ProjectLogsQuery(access ProjectLogAccess, filter ProjectLogFilter) *gorm.DB
 	if filter.Keyword != "" {
 		query = query.Where("(logs.request_id = ? OR logs.content LIKE ?)", filter.Keyword, filter.Keyword+"%")
 	}
-	return query
+	return logDatePartitions(query, filter.Start, filter.End)
 }
 
 // ListProjectLogsContext keeps the exact count independent of page limits.
@@ -118,7 +118,7 @@ func ListProjectLogPageContext(ctx context.Context, access ProjectLogAccess, fil
 }
 
 func projectLogPageQuery(query *gorm.DB, offset, limit int) *gorm.DB {
-	return orderLogsNewestFirst(query).Offset(offset).Limit(limit)
+	return newestLogPage(query, offset, limit)
 }
 
 // SearchProjectLogs finds the request with this id among the project's logs

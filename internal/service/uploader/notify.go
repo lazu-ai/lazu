@@ -15,6 +15,10 @@ const (
 )
 
 func NotifyPgDumpResult(res PgDumpResult) {
+	key, label := pgDumpIncidentKey, "Database backup"
+	if res.Scope == "telemetry" {
+		key, label = pgDumpIncidentKey+"-telemetry", "Telemetry database backup"
+	}
 	if res.Reason == pgDumpAlreadyRunning && res.Err == nil {
 		// A run that is still going has no new outcome. Keep the last real
 		// result, so a dump that hangs ages into a stopped backup in the
@@ -22,13 +26,13 @@ func NotifyPgDumpResult(res PgDumpResult) {
 		return
 	}
 	if res.Reason != "" && res.Err == nil {
-		alerting.RecordHealth(pgDumpIncidentKey, "Database backup", "skipped", res.Reason)
+		alerting.RecordHealth(key, label, "skipped", res.Reason)
 		return
 	}
 	if res.Err != nil {
-		alerting.RecordHealth(pgDumpIncidentKey, "Database backup", "failed", fmt.Sprintf("错误：%v", res.Err))
+		alerting.RecordHealth(key, label, "failed", fmt.Sprintf("错误：%v", res.Err))
 		alerting.Report(alerting.Incident{
-			Key:         pgDumpIncidentKey,
+			Key:         key,
 			Fingerprint: pgDumpFailureFingerprint(res),
 			Priority:    alerting.PriorityMaintenance,
 			Message: fmt.Sprintf("❌ Lazu pg_dump FAILED\nerror: %v\nstderr: %s",
@@ -37,8 +41,8 @@ func NotifyPgDumpResult(res PgDumpResult) {
 		return
 	}
 	summary := fmt.Sprintf("大小 %s，耗时 %s", humanSize(res.SizeBytes), formatHealthDuration(res.Duration))
-	alerting.RecordHealth(pgDumpIncidentKey, "Database backup", "ok", summary)
-	alerting.Resolve(pgDumpIncidentKey, fmt.Sprintf("✅ Lazu pg_dump recovered\nkey=%s", res.Key))
+	alerting.RecordHealth(key, label, "ok", summary)
+	alerting.Resolve(key, fmt.Sprintf("✅ Lazu pg_dump recovered\nkey=%s", res.Key))
 }
 
 func notifyUploadResult(summary *UploadSummary, runErr error) {

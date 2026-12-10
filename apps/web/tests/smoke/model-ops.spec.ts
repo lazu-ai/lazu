@@ -17,6 +17,29 @@ const openModel = async (page, name) => {
   return dialog;
 };
 
+test('模型 tab fetches a channel count without loading the channel ledger', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+  });
+  const listRequests: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/model_ops/sources') {
+      listRequests.push(request.url());
+    }
+  });
+  const count = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/model_ops/sources/count' &&
+      response.ok(),
+  );
+  await expectRouteReady(page, '/console/model-ops');
+  await count;
+  expect(listRequests).toEqual([]);
+  await app.expectNoUnexpectedErrors();
+});
+
 test('模型 tab shows each lane as a share of the list price with its routes', async ({
   page,
 }) => {

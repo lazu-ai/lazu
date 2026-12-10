@@ -351,3 +351,20 @@ func TestBuildBusinessDigestSectionShowsYesterdayWhenTheWeekFails(t *testing.T) 
 		t.Fatalf("the failed weekly read should raise attention: %v", section.Attention)
 	}
 }
+
+func TestBackupDigestSeparatesCoreAndTelemetryFreshness(t *testing.T) {
+	now := time.Now()
+	core, telemetry := splitDigestBackups([]storage.ObjectInfo{
+		{Key: "pg-dump/2026-12/core.sql.gz", LastModified: now, Size: 100},
+		{Key: "pg-dump/telemetry/2026-12/telemetry.sql.gz", LastModified: now.Add(-72 * time.Hour), Size: 400},
+	})
+	if len(core) != 1 || len(telemetry) != 1 {
+		t.Fatal("backup prefixes must match independent stores")
+	}
+	if _, warnings := formatBackupDigest(now, core); len(warnings) != 0 {
+		t.Fatalf("current Core backup reported stale: %v", warnings)
+	}
+	if _, warnings := formatBackupDigest(now, telemetry); len(warnings) != 1 {
+		t.Fatalf("fresh Core backup masked stale Telemetry backup: %v", warnings)
+	}
+}

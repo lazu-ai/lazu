@@ -402,6 +402,7 @@ func SetApiRouter(router *gin.Engine) {
 		modelOpsRoute.Use(middleware.RootAuth())
 		{
 			modelOpsRoute.GET("/sources", controller.GetModelOpsSources)
+			modelOpsRoute.GET("/sources/count", controller.GetModelOpsSourceCount)
 			modelOpsRoute.GET("/pools", controller.GetModelOpsPools)
 			modelOpsRoute.GET("/spend", controller.GetModelOpsSpend)
 			modelOpsRoute.PUT("/pool_weight", controller.UpdateModelOpsPoolWeight)

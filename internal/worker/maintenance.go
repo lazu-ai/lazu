@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/service"
 )
 
@@ -14,8 +15,13 @@ func (t *LogRetentionTask) Name() string     { return "log_retention" }
 func (t *LogRetentionTask) Interval() time.Duration {
 	return 24 * time.Hour
 }
-func (t *LogRetentionTask) Run(_ context.Context) error {
+func (t *LogRetentionTask) Run(ctx context.Context) error {
 	service.RunLogRetentionOnce(time.Now())
+	if store := model.TelemetryDB(); store != nil && store.Dialector.Name() == "postgres" {
+		// The explicit one-shot name still expires request details. Both
+		// task names now share the same partitioned retention and lease.
+		return NewRoutingRetentionTask().Run(ctx)
+	}
 	return nil
 }
 

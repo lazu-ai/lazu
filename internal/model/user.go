@@ -224,7 +224,7 @@ func forEachActiveConsumerIDBatch(since int64, visit func([]int) error) error {
 	lastID := -1
 	for {
 		var ids []int
-		if err := TelemetryDB().Model(&Log{}).
+		if err := logDatePartitions(TelemetryDB().Model(&Log{}), since, 0).
 			Select("user_id").
 			Where("type = ? AND created_at >= ? AND user_id > ?", LogTypeConsume, since, lastID).
 			Group("user_id").

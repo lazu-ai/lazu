@@ -263,6 +263,20 @@ func planRelayRetry(c *gin.Context, err *types.LazuError, attempt int, elapsed t
 	return plan
 }
 
+// A capacity lease covers the channel/account, including its other keys.
+// Give a recovering lease one recheck after Retry-After, then require
+// another compatible channel. Provider-generated 429s follow their policy.
+func limitLocalCapacityRecheck(plan relayRetryPlan, rejections int) relayRetryPlan {
+	if !plan.Retry || rejections < 2 {
+		return plan
+	}
+	if plan.Pick == pickSameChannel {
+		return relayRetryPlan{Reason: "channel capacity still exhausted after its recheck"}
+	}
+	plan.Pick = pickDifferentChannelOnly
+	return plan
+}
+
 // decisionFailureMovesToAnotherChannel lists the decision failures another
 // channel may not share: capacity, an invalid answer, a server error, and the
 // channel's own account being refused (billing or credentials). Resending to
