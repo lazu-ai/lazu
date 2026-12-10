@@ -128,12 +128,8 @@ func medianOf(query func() *gorm.DB, column string) (*float64, error) {
 	return &value, nil
 }
 
-// ProjectLogsRangeStat answers the strip for a project's log under the same
-// filters as the list, whatever result the list itself is narrowed to.
-func ProjectLogsRangeStat(access ProjectLogAccess, filter ProjectLogFilter) (LogRangeStat, error) {
-	return ProjectLogsRangeStatContext(context.Background(), access, filter)
-}
-
+// ProjectLogsRangeStatContext answers the strip for a project's log under
+// the same filters as the list.
 func ProjectLogsRangeStatContext(ctx context.Context, access ProjectLogAccess, filter ProjectLogFilter) (LogRangeStat, error) {
 	return buildLogRangeStat(func(logType int, start, end int64) *gorm.DB {
 		f := filter

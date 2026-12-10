@@ -60,10 +60,6 @@ func runLeasedRoutingRetention(ctx context.Context) error {
 	return err
 }
 
-func PurgeOldRoutingData() error {
-	return PurgeOldRoutingDataAt(time.Now().UTC())
-}
-
 func PurgeOldRoutingDataAt(now time.Time) error {
 	return purgeOldRoutingDataContext(context.Background(), now)
 }
