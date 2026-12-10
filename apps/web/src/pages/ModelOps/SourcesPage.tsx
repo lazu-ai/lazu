@@ -539,7 +539,9 @@ export default function SourcesPage() {
                             )}
                           </td>
                           <td className='sp-mono sp-end'>
-                            {source.spend?.cost_sample_count
+                            {source.spend &&
+                            (source.spend.cost_sample_count > 0 ||
+                              source.spend.request_count === 0)
                               ? formatSpend(source.spend.upstream_cost_usd)
                               : '—'}
                           </td>

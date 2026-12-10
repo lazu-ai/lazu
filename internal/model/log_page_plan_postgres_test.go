@@ -162,4 +162,25 @@ SELECT i,'log_plan_'||i, (?::bigint + i %% 86400) * 1000, ?::bigint + i %% 86400
 	if _, total, atLeast, err := GetAllLogs(0, month.Start, month.End, "", "", 0, "", 0, 5, 0, ""); err != nil || total != int64(LogCountExactLimit) || !atLeast {
 		t.Fatalf("admin month count: total=%d atLeast=%t err=%v", total, atLeast, err)
 	}
+	t.Run("indexed-partition-window-keeps-page-sized-scans", func(t *testing.T) {
+		t.Setenv("LAZU_LOG_PARTITION_PRUNING", "true")
+		if err := db.Exec(`CREATE INDEX logs_late_created ON logs (created_at DESC, id DESC)
+			WHERE (request_ts IS NULL OR request_ts < (created_at - 86400) * 1000 OR request_ts > (created_at + 86400) * 1000)`).Error; err != nil {
+			t.Fatal(err)
+		}
+		for i, query := range []*gorm.DB{
+			projectLogPageQuery(ProjectLogsQuery(dense, month), 0, 5),
+			projectLogPageQuery(ProjectLogsQuery(medium, month), 0, 5),
+			newestLogPage(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, ""), 0, 5),
+		} {
+			nodes := explainLogPage(t, db, query)
+			if read := logRowsRead(nodes); read > 64 {
+				for _, node := range nodes {
+					t.Log(node["Node Type"], node["Index Name"], node["Relation Name"], node["Actual Rows"], node["Filter"], node["Index Cond"])
+				}
+				t.Fatalf("pruned page %d read %.0f rows", i, read)
+			}
+		}
+	})
+
 }

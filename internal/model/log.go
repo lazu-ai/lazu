@@ -926,7 +926,7 @@ func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName
 	if err != nil {
 		return nil, 0, false, err
 	}
-	err = orderLogsNewestFirst(tx).Limit(num).Offset(startIdx).Find(&logs).Error
+	err = newestLogPage(tx, startIdx, num).Find(&logs).Error
 	if err != nil {
 		return nil, 0, false, err
 	}
@@ -938,6 +938,85 @@ var usageRequestLogTypes = []int{LogTypeConsume, LogTypeError, LogTypeRefund}
 // allLogsQuery is the administrator's request log list before its order and page.
 // Default listing (logType == LogTypeUnknown) returns only API request records
 // (consume, error, refund); control-plane and system events live in Audit Logs.
+// The exception branch needs its partial indexes to preserve the bounded
+// newest-first plan. Enable after concurrent index installation.
+func logPartitionPruningEnabled() bool {
+	return common.GetEnvOrDefaultBool("LAZU_LOG_PARTITION_PRUNING", false)
+}
+
+// logDatePartitions selects the ordinary admission-time window and a disjoint
+// exception branch. Delayed jobs, clock skew and undated rows still match the
+// caller's exact created_at predicate.
+const logDatePartitionWindowKey = "lazu:log-date-partition-window"
+const logDateExceptionSQL = "(request_ts IS NULL OR request_ts < (created_at - 86400) * 1000 OR request_ts > (created_at + 86400) * 1000)"
+
+type logDatePartitionWindow struct {
+	ordinary string
+	args     []any
+	start    int64
+	end      int64
+}
+
+func logDatePartitions(query *gorm.DB, start, end int64) *gorm.DB {
+	if !routingFactsAreViews(TelemetryDB()) || !logPartitionPruningEnabled() || (start <= 0 && end <= 0) {
+		return query
+	}
+	if start > math.MaxInt64/1000-86400 || end > math.MaxInt64/1000-86400 {
+		return query
+	}
+	bounds := make([]string, 0, 2)
+	args := make([]any, 0, 2)
+	if start > 0 {
+		bounds = append(bounds, "request_ts >= ?")
+		args = append(args, logRequestTSFloor(start))
+	}
+	if end > 0 {
+		bounds = append(bounds, "request_ts <= ?")
+		args = append(args, logRequestTSCeiling(end))
+	}
+	window := logDatePartitionWindow{ordinary: strings.Join(bounds, " AND "), args: args, start: start, end: end}
+	source := query.Session(&gorm.Session{NewDB: true}).Raw(
+		"SELECT * FROM logs WHERE "+window.ordinary+
+			" UNION ALL SELECT * FROM logs WHERE "+window.exception(),
+		append(append([]any{}, args...), args...)...,
+	)
+	return query.Table("(?) AS logs", source).Set(logDatePartitionWindowKey, window)
+}
+
+func (window logDatePartitionWindow) exception() string {
+	return logDateExceptionSQL + " AND (" + window.ordinary + ") IS NOT TRUE"
+}
+
+func newestLogPage(query *gorm.DB, offset, limit int) *gorm.DB {
+	value, partitioned := query.Get(logDatePartitionWindowKey)
+	if !partitioned || offset < 0 || limit <= 0 || offset > int(^uint(0)>>1)-limit {
+		return orderLogsNewestFirst(query).Offset(offset).Limit(limit)
+	}
+	window := value.(logDatePartitionWindow)
+	// Limit each ordered branch before combining it. A global LIMIT over
+	// a bare UNION can make PostgreSQL sort every row of a dense partition.
+	ordinary := orderLogsNewestFirst(query.Session(&gorm.Session{}).Table("logs")).
+		Where(window.ordinary, window.args...).Limit(offset + limit)
+	// Isolate the sparse late rows before asking for a project/Key sort.
+	// Otherwise the planner can walk every ordinary row of a medium-sized
+	// project to prove the exception branch is empty.
+	lateSQL := "SELECT * FROM logs WHERE " + window.exception()
+	lateArgs := append([]any{}, window.args...)
+	if window.start > 0 {
+		lateSQL += " AND created_at >= ?"
+		lateArgs = append(lateArgs, window.start)
+	}
+	if window.end > 0 {
+		lateSQL += " AND created_at <= ?"
+		lateArgs = append(lateArgs, window.end)
+	}
+	late := query.Session(&gorm.Session{NewDB: true}).Raw(lateSQL+" OFFSET 0", lateArgs...)
+	exceptions := orderLogsNewestFirst(query.Session(&gorm.Session{}).Table("(?) AS logs", late)).Limit(offset + limit)
+	source := query.Session(&gorm.Session{NewDB: true}).Raw("(?) UNION ALL (?)", ordinary.Select("logs.*"), exceptions.Select("logs.*"))
+	page := query.Session(&gorm.Session{NewDB: true}).Table("(?) AS logs", source)
+	return orderLogsNewestFirst(page).Offset(offset).Limit(limit)
+}
+
 func allLogsQuery(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, userID int, tokenName string, channel int, group string) *gorm.DB {
 	var tx *gorm.DB
 	if logType == LogTypeUnknown {
@@ -969,7 +1048,7 @@ func allLogsQuery(logType int, startTimestamp int64, endTimestamp int64, modelNa
 	if group != "" {
 		tx = tx.Where("logs."+logGroupCol+" = ?", group)
 	}
-	return tx.Model(&Log{})
+	return logDatePartitions(tx.Model(&Log{}), startTimestamp, endTimestamp)
 }
 
 // resolveLogChannelNames fills each admin log row's channel name.
@@ -1165,7 +1244,7 @@ func getConsumeSummaryByScope(scopeColumn string, scopeID int, startTimestamp in
 		tx = tx.Where("created_at <= ?", endTimestamp)
 	}
 
-	err = tx.Select(
+	err = logDatePartitions(tx, startTimestamp, endTimestamp).Select(
 		"COUNT(*) AS request_count, " +
 			"COALESCE(SUM(amount_microusd), 0) AS amount_microusd, " +
 			"COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens, " +
@@ -1198,7 +1277,7 @@ func getUsageSeriesByScope(scopeColumn string, scopeID int, startTimestamp int64
 	}
 
 	var points []TokenUsageSeriesPoint
-	if err := tx.Select(
+	if err := logDatePartitions(tx, startTimestamp, endTimestamp).Select(
 		bucketExpr + " AS bucket, " +
 			"COUNT(*) AS request_count, " +
 			"COALESCE(SUM(amount_microusd), 0) AS amount_microusd, " +
@@ -1249,7 +1328,7 @@ func GetTokenModelUsageByTokenID(tokenID int, startTimestamp int64, endTimestamp
 		tx = tx.Where("created_at <= ?", endTimestamp)
 	}
 
-	err = tx.Select(
+	err = logDatePartitions(tx, startTimestamp, endTimestamp).Select(
 		"model_name, " +
 			"COUNT(*) AS request_count, " +
 			"COALESCE(SUM(amount_microusd), 0) AS amount_microusd, " +
@@ -1266,9 +1345,9 @@ func GetTokenModelUsageByTokenID(tokenID int, startTimestamp int64, endTimestamp
 	return usages, err
 }
 
-func GetTokenConsumeLogsByTokenIDWithFilters(tokenID int, startTimestamp int64, endTimestamp int64, startIdx int, num int, filter TokenConsumeLogFilter) (logs []*Log, total int64, err error) {
+func GetTokenConsumeLogsByTokenIDWithFilters(tokenID int, startTimestamp int64, endTimestamp int64, startIdx int, num int, filter TokenConsumeLogFilter) (logs []*Log, total int64, atLeast bool, err error) {
 	if tokenID <= 0 {
-		return nil, 0, types.Err(types.ErrorCodeInvalidRequest, types.D{"field": "token_id"})
+		return nil, 0, false, types.Err(types.ErrorCodeInvalidRequest, types.D{"field": "token_id"})
 	}
 	if num <= 0 {
 		num = common.ItemsPerPage
@@ -1281,14 +1360,15 @@ func GetTokenConsumeLogsByTokenIDWithFilters(tokenID int, startTimestamp int64, 
 	}
 
 	tx := tokenConsumeLogsQuery(tokenID, startTimestamp, endTimestamp, filter)
-	if err = tx.Count(&total).Error; err != nil {
-		return nil, 0, err
+	total, atLeast, err = countLogsCapped(tx)
+	if err != nil {
+		return nil, 0, false, err
 	}
-	if err = orderLogsNewestFirst(tx).Limit(num).Offset(startIdx).Find(&logs).Error; err != nil {
-		return nil, 0, err
+	if err = newestLogPage(tx, startIdx, num).Find(&logs).Error; err != nil {
+		return nil, 0, false, err
 	}
 	formatUserLogs(logs)
-	return logs, total, nil
+	return logs, total, atLeast, nil
 }
 
 // tokenConsumeLogsQuery is a key's consume log list before its order and page.
@@ -1314,7 +1394,7 @@ func tokenConsumeLogsQuery(tokenID int, startTimestamp int64, endTimestamp int64
 		)
 	}
 
-	return tx
+	return logDatePartitions(tx, startTimestamp, endTimestamp)
 }
 
 func DeleteOldLog(ctx context.Context, targetTimestamp int64, limit int) (int64, error) {

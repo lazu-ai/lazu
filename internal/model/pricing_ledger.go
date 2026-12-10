@@ -1,6 +1,8 @@
 package model
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1495,6 +1497,10 @@ func GetUserWalletLedgerEvents(userID int, limit int) ([]AccountLedgerEvent, err
 // before it. Rows are streamed in ledger order so high-volume accounts do not
 // load or serialize every request movement.
 func GetUserWalletLedgerRange(userID int, start, end time.Time, location *time.Location) (WalletLedgerRange, error) {
+	return GetUserWalletLedgerRangeContext(context.Background(), userID, start, end, location)
+}
+
+func GetUserWalletLedgerRangeContext(ctx context.Context, userID int, start, end time.Time, location *time.Location) (WalletLedgerRange, error) {
 	result := WalletLedgerRange{Items: make([]WalletLedgerDailyMovement, 0)}
 	if CoreDB() == nil || !CoreDB().Migrator().HasTable(&WalletLedger{}) {
 		return result, nil
@@ -1506,11 +1512,20 @@ func GetUserWalletLedgerRange(userID int, start, end time.Time, location *time.L
 		location = time.UTC
 	}
 
+	db := CoreDB().WithContext(ctx)
+	if db.Dialector.Name() == "postgres" {
+		var err error
+		err = db.Transaction(func(tx *gorm.DB) error {
+			result, err = readPostgresWalletLedgerRange(tx, userID, start, end, location)
+			return err
+		}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+		return result, err
+	}
 	// Upgrade seeds represent the entire pre-ledger balance, not a real credit
 	// on the migration day. Count a seed as baseline whenever it exists before
 	// this range ends, even when its created_at falls inside the selected range,
 	// and exclude it from the daily movement stream below.
-	if err := CoreDB().Model(&WalletLedger{}).
+	if err := db.Model(&WalletLedger{}).
 		Where("user_id = ?", userID).
 		Where(
 			"((created_at < ? AND (ref_type IS NULL OR ref_type <> ?)) OR (ref_type = ? AND created_at < ?))",
@@ -1524,7 +1539,7 @@ func GetUserWalletLedgerRange(userID int, start, end time.Time, location *time.L
 		return WalletLedgerRange{}, err
 	}
 
-	rows, err := CoreDB().Model(&WalletLedger{}).
+	rows, err := db.Model(&WalletLedger{}).
 		Select("delta_microusd", "created_at").
 		Where("user_id = ? AND created_at >= ? AND created_at < ?", userID, start, end).
 		Where("ref_type IS NULL OR ref_type <> ?", openingBalanceRefType).
@@ -1542,7 +1557,7 @@ func GetUserWalletLedgerRange(userID int, start, end time.Time, location *time.L
 			DeltaMicrousd billing.MicroUSD
 			CreatedAt     time.Time
 		}
-		if err := CoreDB().ScanRows(rows, &movement); err != nil {
+		if err := db.ScanRows(rows, &movement); err != nil {
 			return WalletLedgerRange{}, err
 		}
 

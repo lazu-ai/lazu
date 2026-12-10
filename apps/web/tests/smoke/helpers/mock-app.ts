@@ -1034,6 +1034,9 @@ function payloadFor(
       ],
     });
   }
+  if (pathname === '/api/model_ops/sources/count') {
+    return ok({ count: modelOpsSources.length });
+  }
   if (pathname === '/api/model_ops/sources') {
     return ok({
       items: modelOpsSources.map((source) => ({

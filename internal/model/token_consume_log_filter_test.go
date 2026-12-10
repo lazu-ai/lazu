@@ -78,7 +78,7 @@ func TestGetTokenConsumeLogsByTokenIDWithFilters_KeywordRespectsTokenBoundary(t 
 		t.Fatalf("failed to seed logs: %v", err)
 	}
 
-	logs, total, err := GetTokenConsumeLogsByTokenIDWithFilters(
+	logs, total, _, err := GetTokenConsumeLogsByTokenIDWithFilters(
 		1,
 		0,
 		0,
@@ -242,7 +242,7 @@ func TestGetTokenConsumeLogsByTokenIDWithFilters_ModelAndKeyword(t *testing.T) {
 		t.Fatalf("failed to seed logs: %v", err)
 	}
 
-	logs, total, err := GetTokenConsumeLogsByTokenIDWithFilters(
+	logs, total, _, err := GetTokenConsumeLogsByTokenIDWithFilters(
 		9,
 		0,
 		0,
@@ -274,7 +274,7 @@ func TestPublicTokenLogsRedactAccounting(t *testing.T) {
 	if err := telemetryDB.Create(&source).Error; err != nil {
 		t.Fatal(err)
 	}
-	logs, _, err := GetTokenConsumeLogsByTokenIDWithFilters(7, 0, 0, 0, 10, TokenConsumeLogFilter{})
+	logs, _, _, err := GetTokenConsumeLogsByTokenIDWithFilters(7, 0, 0, 0, 10, TokenConsumeLogFilter{})
 	if err != nil || len(logs) != 1 {
 		t.Fatalf("logs: %v %v", logs, err)
 	}

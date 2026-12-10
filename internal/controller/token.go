@@ -485,7 +485,7 @@ func InspectTokenUsage(c *gin.Context) {
 		logKeyword = logKeyword[:80]
 	}
 
-	recentLogs, totalLogs, err := model.GetTokenConsumeLogsByTokenIDWithFilters(
+	recentLogs, totalLogs, totalAtLeast, err := model.GetTokenConsumeLogsByTokenIDWithFilters(
 		token.Id,
 		startTimestamp,
 		endTimestamp,
@@ -544,10 +544,11 @@ func InspectTokenUsage(c *gin.Context) {
 		},
 		"by_model": modelUsage,
 		"logs": gin.H{
-			"page":      page,
-			"page_size": pageSize,
-			"total":     totalLogs,
-			"items":     recentLogs,
+			"page":           page,
+			"page_size":      pageSize,
+			"total":          totalLogs,
+			"total_at_least": totalAtLeast,
+			"items":          recentLogs,
 			"filters": gin.H{
 				"log_model_name": logModelName,
 				"log_keyword":    logKeyword,

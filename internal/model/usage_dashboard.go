@@ -3,6 +3,7 @@ package model
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -574,6 +575,9 @@ func BuildAdminDashboardModelRowsContext(ctx context.Context, modelNames []strin
 	}
 	window := normalizeDashboardUsageWindow(startTimestamp, endTimestamp)
 	modelNameExpr := "COALESCE(NULLIF(logs.model_name, ''), 'unknown')"
+	if usageSlicesAvailable() {
+		return buildModelOpsSpendFromSlices(ctx, window, "model_name", names, len(names))
+	}
 	return scanDashboardUsageRows(
 		dashboardUsageBaseQuery(window).WithContext(ctx).Where("logs.model_name IN ?", names),
 		"0",
@@ -591,6 +595,9 @@ func BuildAdminDashboardChannelRowsContext(ctx context.Context, channelIDs []int
 		return []DashboardUsageDimensionRow{}, nil
 	}
 	window := normalizeDashboardUsageWindow(startTimestamp, endTimestamp)
+	if usageSlicesAvailable() {
+		return buildModelOpsSpendFromSlices(ctx, window, "channel_id", channelIDs, len(channelIDs))
+	}
 	return scanDashboardUsageRows(
 		dashboardUsageBaseQuery(window).WithContext(ctx).Where("logs.channel_id IN ?", channelIDs),
 		"logs.channel_id",
@@ -816,11 +823,47 @@ func ListDashboardUsageLogsContext(ctx context.Context, userID int, role int, wi
 	}
 	tx := allLogsQuery(filters.LogType, window.StartTimestamp, window.EndTimestamp, filters.ModelName, filters.Username,
 		filters.UserID, filters.TokenName, filters.ChannelID, filters.Group).WithContext(ctx)
+	return readUsageLogExport(tx, limit)
+}
+
+func ReadProjectUsageLogExport(ctx context.Context, access ProjectLogAccess, filter ProjectLogFilter, limit int) ([]Log, error) {
+	return readUsageLogExport(ProjectLogsQuery(access, filter).WithContext(ctx), limit)
+}
+
+// Keep one MVCC snapshot through the export so writes that arrive between
+// batches cannot change the selected rows. A canceled download closes it.
+func readUsageLogExport(query *gorm.DB, limit int) ([]Log, error) {
+	const batchSize = 2000
 	var logs []Log
-	if err := orderLogsNewestFirst(tx).Limit(limit).Find(&logs).Error; err != nil {
-		return nil, err
-	}
-	return logs, nil
+	err := query.Transaction(func(tx *gorm.DB) error {
+		var rows []Log
+		for len(logs) < limit {
+			page := tx.Session(&gorm.Session{})
+			if len(logs) > 0 {
+				last := logs[len(logs)-1]
+				page = page.Where("(logs.created_at, logs.id) < (?, ?)", last.CreatedAt, last.Id)
+			}
+			size := min(batchSize, limit-len(logs))
+			rows = rows[:0]
+			page = newestLogPage(page, 0, size)
+			if tx.Dialector.Name() == "postgres" {
+				page = page.Select(
+					"logs.id", "logs.public_id", "logs.request_id", "logs.created_at", "logs.user_id", "logs.username",
+					"logs.token_id", "logs.token_name", "logs.model_name", "logs.type", "logs.amount_microusd",
+					"logs.prompt_tokens", "logs.completion_tokens", "logs.use_time", "logs.is_stream", `logs."group"`, "logs.ip",
+				)
+			}
+			if err := page.Find(&rows).Error; err != nil {
+				return err
+			}
+			logs = append(logs, rows...)
+			if len(rows) < size {
+				break
+			}
+		}
+		return nil
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	return logs, err
 }
 
 func BuildUsageLogsCSV(logs []Log) ([]byte, error) {

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
-	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -28,6 +28,7 @@ var pgDumpRunning int32 // 0 idle, 1 running
 // PgDumpResult captures the outcome of a single dump job for downstream
 // notification / logging hooks.
 type PgDumpResult struct {
+	Scope      string
 	Key        string
 	SizeBytes  int64
 	StartedAt  time.Time
@@ -47,16 +48,8 @@ func StartPgDumpScheduler() {
 		common.SysLog("pg_dump scheduler disabled: artifact_storage.s3 not configured")
 		return
 	}
-	dsn := strings.TrimSpace(os.Getenv("DATABASE_URL"))
-	if dsn == "" {
-		dsn = strings.TrimSpace(cfg.Database.URL)
-	}
-	if dsn == "" {
-		common.SysLog("pg_dump scheduler disabled: DATABASE_URL not set")
-		return
-	}
-	if !strings.HasPrefix(dsn, "postgres://") && !strings.HasPrefix(dsn, "postgresql://") {
-		common.SysLog("pg_dump scheduler disabled: not a postgres DSN")
+	if len(configuredPgDumpTargets()) == 0 {
+		common.SysLog("pg_dump scheduler disabled: no PostgreSQL backup targets configured")
 		return
 	}
 
@@ -73,14 +66,9 @@ func StartPgDumpScheduler() {
 	// 05:30 also sits after the hourly job's :00 push, giving any
 	// in-flight JSONL upload time to finish before the dump starts.
 	_, err = pgDumpCron.AddFunc("30 5 * * *", func() {
-		res := RunPgDumpOnce(context.Background(), dsn)
-		if res.Err != nil {
-			common.SysError(fmt.Sprintf("pg_dump job failed: %v (stderr: %s)", res.Err, res.DumpStderr))
-		} else {
-			common.SysLog(fmt.Sprintf("pg_dump job ok: key=%s size=%s duration=%s",
-				res.Key, humanSize(res.SizeBytes), res.Duration.Truncate(time.Millisecond)))
+		if err := RunScheduledPgDumps(context.Background()); err != nil {
+			common.SysError("pg_dump job failed: " + err.Error())
 		}
-		NotifyPgDumpResult(res)
 	})
 	if err != nil {
 		common.SysError("failed to schedule pg_dump job: " + err.Error())
@@ -89,12 +77,70 @@ func StartPgDumpScheduler() {
 	pgDumpCron.Start()
 }
 
+const TelemetryBackupPrefix = "pg-dump/telemetry/"
+
+type pgDumpTarget struct {
+	scope string
+	dsn   string
+}
+
+func configuredPgDumpTargets() []pgDumpTarget {
+	core := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	if core == "" {
+		core = strings.TrimSpace(common.AppConfig.Database.URL)
+	}
+	telemetry := strings.TrimSpace(os.Getenv("LOG_SQL_DSN"))
+	targets := make([]pgDumpTarget, 0, 2)
+	if strings.HasPrefix(core, "postgres://") || strings.HasPrefix(core, "postgresql://") {
+		targets = append(targets, pgDumpTarget{dsn: core})
+	}
+	if telemetry != core && (strings.HasPrefix(telemetry, "postgres://") || strings.HasPrefix(telemetry, "postgresql://")) {
+		targets = append(targets, pgDumpTarget{scope: "telemetry", dsn: telemetry})
+	}
+	return targets
+}
+
+func HasTelemetryBackupTarget() bool {
+	for _, target := range configuredPgDumpTargets() {
+		if target.scope == "telemetry" {
+			return true
+		}
+	}
+	return false
+}
+
+// RunScheduledPgDumps backs up each configured store in order, and keeps
+// their upload results independent. One failed store need not block the next.
+func RunScheduledPgDumps(ctx context.Context) error {
+	var errs []error
+	for _, target := range configuredPgDumpTargets() {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(errs, err)...)
+		}
+		dumpCtx, cancel := context.WithTimeout(ctx, 90*time.Minute)
+		result := runPgDump(dumpCtx, target.dsn, target.scope)
+		cancel()
+		NotifyPgDumpResult(result)
+		if result.Err != nil {
+			errs = append(errs, result.Err)
+		} else if result.Key != "" {
+			common.SysLog(fmt.Sprintf("pg_dump job ok: key=%s size=%s duration=%s",
+				result.Key, humanSize(result.SizeBytes), result.Duration.Truncate(time.Millisecond)))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 const pgDumpAlreadyRunning = "skipped: already running"
 
 // RunPgDumpOnce performs one pg_dump and uploads the gzipped output to R2.
 // Exposed so admin endpoints / restore drills can trigger an immediate dump.
 func RunPgDumpOnce(ctx context.Context, dsn string) PgDumpResult {
-	res := PgDumpResult{StartedAt: time.Now()}
+	return runPgDump(ctx, dsn, "")
+}
+
+func runPgDump(ctx context.Context, dsn, scope string) PgDumpResult {
+	res := PgDumpResult{Scope: scope, StartedAt: time.Now()}
 	if !atomic.CompareAndSwapInt32(&pgDumpRunning, 0, 1) {
 		res.Reason = pgDumpAlreadyRunning
 		return res
@@ -135,6 +181,7 @@ func RunPgDumpOnce(ctx context.Context, dsn string) PgDumpResult {
 		"--clean",
 		"--if-exists",
 		"--format=plain",
+		"--lock-wait-timeout=5s",
 	)
 	cmd.Stdout = gw
 	cmd.Stderr = &dumpErr
@@ -163,7 +210,11 @@ func RunPgDumpOnce(ctx context.Context, dsn string) PgDumpResult {
 	localStart := res.StartedAt.In(loc)
 	stamp := localStart.Format("2006-01-02_1504")
 	yearMonth := localStart.Format("2006-01")
-	key := fmt.Sprintf("pg-dump/%s/%s-%s.sql.gz", yearMonth, dbName, stamp)
+	prefix := "pg-dump/"
+	if scope == "telemetry" {
+		prefix = TelemetryBackupPrefix
+	}
+	key := fmt.Sprintf("%s%s/%s-%s.sql.gz", prefix, yearMonth, dbName, stamp)
 
 	client, err := storage.NewS3(common.AppConfig.ArtifactStorage.S3)
 	if err != nil {
@@ -172,17 +223,14 @@ func RunPgDumpOnce(ctx context.Context, dsn string) PgDumpResult {
 		return res
 	}
 
-	size, err := dumpFile.Seek(0, io.SeekEnd)
-	if err == nil {
-		_, err = dumpFile.Seek(0, io.SeekStart)
-	}
+	info, err := dumpFile.Stat()
 	if err != nil {
-		res.Err = fmt.Errorf("rewind dump temp file: %w", err)
+		res.Err = fmt.Errorf("stat dump temp file: %w", err)
 		res.Duration = time.Since(res.StartedAt)
 		return res
 	}
-	res.SizeBytes = size
-	if err := client.Put(ctx, key, dumpFile, "application/gzip"); err != nil {
+	res.SizeBytes = info.Size()
+	if err := client.PutFromFile(ctx, key, dumpFile.Name()); err != nil {
 		res.Err = fmt.Errorf("upload %s: %w", key, err)
 		res.Duration = time.Since(res.StartedAt)
 		return res

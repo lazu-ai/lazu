@@ -247,7 +247,7 @@ func GetUserWalletLedger(c *gin.Context) {
 		}
 		payerID = pc.Project.OwnerUserID
 	}
-	ledger, err := model.GetUserWalletLedgerRange(payerID, start, end, location)
+	ledger, err := model.GetUserWalletLedgerRangeContext(c.Request.Context(), payerID, start, end, location)
 	if err != nil {
 		httperr.Write(c, err)
 		return

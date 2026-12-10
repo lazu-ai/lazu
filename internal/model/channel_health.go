@@ -835,16 +835,18 @@ func channelHealthScan(db *gorm.DB, query string, dest interface{}, args ...inte
 // Resolving every outcome by id was a self-join of logs that cost 1.1 s of a
 // 1.75 s seven-day read on 2026-10-14.
 func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool) (string, []interface{}) {
+	outcomes, args := healthEventPartitions("logs", "ro_outcome_at", from, to)
+	args = append(args, from, to)
 	attempts := ""
-	args := []interface{}{from, to, from, to}
 	if hasAttempts {
+		attemptSource, attemptArgs := healthEventPartitions("routing_attempt_outcome", "outcome_at", from, to)
 		attempts = ` UNION ALL
 			SELECT request_id,outcome_at,decision_id,channel_id,final_group,status_code,error_code,error_type,
 				provider_attempted,health_eligible,health_failed,total_duration_ms,
 				NULL::bigint,NULL::bigint,NULL::boolean,NULL::bigint,NULL::boolean,NULL::bigint,NULL::bigint,NULL::bigint,
 				'attempt'::text,FALSE,NULL::text,NULL::text
-			FROM routing_attempt_outcome WHERE outcome_at >= ? AND outcome_at < ? AND ` + strings.ReplaceAll(ChannelHealthEvidenceExpr, "o.", "routing_attempt_outcome.")
-		args = append(args, from, to)
+			FROM (` + attemptSource + `) routing_attempt_outcome WHERE ` + strings.ReplaceAll(ChannelHealthEvidenceExpr, "o.", "routing_attempt_outcome.")
+		args = append(args, attemptArgs...)
 	}
 	query := `WITH health_outcomes AS MATERIALIZED (
 		SELECT snap.ro_request_id AS request_id, snap.ro_outcome_at AS outcome_at,
@@ -860,8 +862,8 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool) (st
 			'outcome'::text AS fact,
 			snap.rd_id IS NOT DISTINCT FROM snap.ro_decision_id AS decision_on_row,
 			snap.rd_resolved_model AS row_resolved_model, snap.rd_requested_model AS row_requested_model
-		FROM logs snap
-		WHERE snap.ro_request_id IS NOT NULL AND snap.ro_outcome_at >= ? AND snap.ro_outcome_at < ? AND ` + strings.ReplaceAll(ChannelHealthEvidenceExpr, "o.", "snap.ro_") + `
+		FROM (` + outcomes + `) snap
+		WHERE snap.ro_request_id IS NOT NULL AND ` + strings.ReplaceAll(ChannelHealthEvidenceExpr, "o.", "snap.ro_") + `
 		UNION ALL
 		SELECT old.request_id,old.outcome_at,old.decision_id,old.channel_id,old.final_group,old.status_code,
 			old.error_code,old.error_type,old.provider_attempted,old.health_eligible,old.health_failed,
@@ -879,7 +881,10 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool) (st
 		WHERE snap.rd_id IN (SELECT decision_id FROM health_decision_keys)
 		UNION ALL
 		SELECT old.id,old.resolved_model,old.requested_model
-		FROM health_decision_keys keys JOIN LATERAL (
+		FROM (
+			SELECT decision_id FROM health_decision_keys
+			WHERE decision_id <= (SELECT MAX(id) FROM routing_decision_legacy)
+		) keys JOIN LATERAL (
 			SELECT id,request_id,resolved_model,requested_model FROM routing_decision_legacy
 			WHERE id=keys.decision_id OFFSET 0
 		) old ON TRUE
@@ -893,4 +898,22 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool) (st
 		CASE WHEN o.decision_on_row THEN o.row_requested_model ELSE d.requested_model END AS decision_requested_model
 	FROM health_outcomes o LEFT JOIN health_decisions d ON d.id=o.decision_id AND NOT o.decision_on_row OFFSET 0`
 	return query, args
+}
+
+// healthEventPartitions keeps outcome_at exact, including observations whose
+// admission preceded the ordinary partition window by more than a day.
+func healthEventPartitions(table, outcomeColumn string, from, to time.Time) (string, []interface{}) {
+	outcomeRange := outcomeColumn + " >= ? AND " + outcomeColumn + " < ?"
+	if !logPartitionPruningEnabled() {
+		return "SELECT * FROM " + table + " WHERE " + outcomeRange, []interface{}{from, to}
+	}
+	admissionRange := "request_ts >= ? AND request_ts <= ?"
+	outcomeEpoch := "(extract(epoch from " + outcomeColumn + " AT TIME ZONE 'UTC') * 1000)"
+	source := "SELECT * FROM " + table + " WHERE " + outcomeRange + " AND " + admissionRange +
+		" UNION ALL SELECT * FROM " + table + " WHERE " + outcomeRange +
+		" AND (request_ts IS NULL OR request_ts < " + outcomeEpoch + " - 86400000 OR request_ts > " + outcomeEpoch + " + 86400000)" +
+		" AND (" + admissionRange + ") IS NOT TRUE"
+	floor := from.Add(-24 * time.Hour).UnixMilli()
+	ceiling := to.Add(24 * time.Hour).UnixMilli()
+	return source, []interface{}{from, to, floor, ceiling, from, to, floor, ceiling}
 }

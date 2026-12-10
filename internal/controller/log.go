@@ -99,7 +99,7 @@ func GetLogsStat(c *gin.Context) {
 	end, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
 	userID, _ := strconv.Atoi(c.Query("user_id"))
 	channel, _ := strconv.Atoi(c.Query("channel"))
-	stat, err := model.AdminLogsRangeStat(model.AdminLogFilter{Start: start, End: end, ModelName: c.Query("model_name"), Username: c.Query("username"),
+	stat, err := model.AdminLogsRangeStatContext(c.Request.Context(), model.AdminLogFilter{Start: start, End: end, ModelName: c.Query("model_name"), Username: c.Query("username"),
 		TokenName: c.Query("token_name"), Group: c.Query("group"), UserID: userID, Channel: channel})
 	if err != nil {
 		logFailure(c, err)
@@ -113,7 +113,7 @@ func GetLogsSelfStat(c *gin.Context) {
 	if !ok {
 		return
 	}
-	stat, err := model.ProjectLogsRangeStat(access, projectLogFilter(c))
+	stat, err := model.ProjectLogsRangeStatContext(c.Request.Context(), access, projectLogFilter(c))
 	if err != nil {
 		logFailure(c, err)
 		return

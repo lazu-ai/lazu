@@ -179,6 +179,35 @@ func TestPostgresUsageSlicesMatchRawReads(t *testing.T) {
 				requireUsageSliceLatency(t, fmt.Sprintf("users %+v", filters), want, got)
 				requireSameUsage(t, want, got)
 			}
+			ctx := context.Background()
+			raw := dashboardUsageBaseQuery(normalizeDashboardUsageWindow(window.from, window.to))
+			models := []string{"model-01", "model-02"}
+			name := "COALESCE(NULLIF(logs.model_name, ''), 'unknown')"
+			wantModels, err := scanDashboardUsageRows(raw.Session(&gorm.Session{}).Where("logs.model_name IN ?", models), "0", name, name, len(models))
+			if err != nil {
+				t.Fatal(err)
+			}
+			gotModels, err := BuildAdminDashboardModelRowsContext(ctx, models, window.from, window.to)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(wantModels) > 0 || len(gotModels) > 0 {
+				requireUsageSliceLatency(t, "model spend", wantModels, gotModels)
+				requireSameUsage(t, wantModels, gotModels)
+			}
+			channels := []int{2, 3}
+			wantChannels, err := scanDashboardUsageRows(raw.Session(&gorm.Session{}).Where("logs.channel_id IN ?", channels), "logs.channel_id", "''", "logs.channel_id", len(channels))
+			if err != nil {
+				t.Fatal(err)
+			}
+			gotChannels, err := BuildAdminDashboardChannelRowsContext(ctx, channels, window.from, window.to)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(wantChannels) > 0 || len(gotChannels) > 0 {
+				requireUsageSliceLatency(t, "channel spend", wantChannels, gotChannels)
+				requireSameUsage(t, wantChannels, gotChannels)
+			}
 			want, err := legacyOverviewClientRows(window.from, window.to+1)
 			if err != nil {
 				t.Fatal(err)
