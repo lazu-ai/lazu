@@ -45,7 +45,7 @@ func TestModelSellPriceRemovalBlocker(t *testing.T) {
 		t.Fatalf("failed to create model: %v", err)
 	}
 	if err := db.Create(&Ability{
-		Group: ChannelLaneDirect, Model: "served-model", ChannelId: 1, Enabled: true,
+		Group: ChannelLaneDirect, Model: "served-model", ChannelId: 1, Enabled: true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to create ability: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestPriceRemovalScopesLaneDependencies(t *testing.T) {
 	if err := db.Create(&Model{ModelName: "listed-model", Status: 1, LifecycleStatus: ModelLifecycleActive}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: "listed-model", ChannelId: 1, Enabled: true}).Error; err != nil {
+	if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: "listed-model", ChannelId: 1, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if reason := ModelSellPriceRemovalBlocker("listed-model", ChannelLaneAgent); reason != nil {
@@ -79,7 +79,7 @@ func TestPriceRemovalScopesLaneDependencies(t *testing.T) {
 	if reason := ModelSellPriceRemovalBlocker("listed-model", ChannelLaneAgent); reason != nil {
 		t.Fatalf("other-lane discount blocked: %v", reason)
 	}
-	if err := db.Create(&Ability{Group: ChannelLaneAgent, Model: "listed-model", ChannelId: 2, Enabled: true}).Error; err != nil {
+	if err := db.Create(&Ability{Group: ChannelLaneAgent, Model: "listed-model", ChannelId: 2, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if reason := ModelSellPriceRemovalBlocker("listed-model", ChannelLaneAgent); reason == nil {

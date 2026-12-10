@@ -40,13 +40,11 @@ export const bucketTone = (successRate: number | null): HealthTone => {
   return 'bad';
 };
 
-export const laneToKey = (lane: ModelOpsLane): LaneKey =>
-  lane === 'cheap' ? 'agent' : 'stable';
+export const laneToKey = (lane: ModelOpsLane): LaneKey => lane;
 
-export const keyToLane = (key: LaneKey): ModelOpsLane =>
-  key === 'agent' ? 'cheap' : 'direct';
+export const keyToLane = (key: LaneKey): ModelOpsLane => key;
 
-export const LANE_ORDER: ModelOpsLane[] = ['direct', 'cheap'];
+export const LANE_ORDER: ModelOpsLane[] = ['stable', 'agent'];
 
 /** Display order. 未分类 leads because it is the state that needs action. */
 export const SOURCE_TYPES: ModelOpsSourceType[] = [
@@ -164,9 +162,7 @@ export const poolCostBasis = (entries: ModelOpsPoolEntry[] | undefined) => {
       if (!entry.enabled || entry.channel_status !== 1) return;
       const value = entry[field];
       if (value === null || value === undefined) return;
-      // Match getRandomSatisfiedChannel exactly: it smooths every source by
-      // +10 before the weighted random pick, including zero-weight sources.
-      const weight = Math.max(0, entry.weight) + 10;
+      const weight = Math.max(0, entry.weight);
       weightSum += weight;
       valueSum += value * weight;
     });
@@ -207,7 +203,7 @@ export const grossMargin = (
 /** Index sell prices by model and lane.
  *
  *  The lane is read as written, not folded onto 稳定. Lanes are a registry an
- *  operator adds to now, and the old `=== 'cheap' ? 'cheap' : 'direct'` shape
+ *  operator adds to now, and the old `=== 'agent' ? 'agent' : 'stable'` shape
  *  filed every other lane's row under `direct` — so a third lane's price could
  *  be displayed as the stable price, and become the baseline a stable-price
  *  edit starts from. A lane this page does not render is simply absent. */
@@ -245,10 +241,10 @@ export function laneTitle(slug: string, names: LaneNames, t: TFunction) {
       ? name
       : t(`${ns}.price.laneName`, { defaultValue: '{{name}}线路', name });
   }
-  if (slug === 'direct') {
+  if (slug === 'stable') {
     return t(`${ns}.price.stableLane`, { defaultValue: '稳定线路' });
   }
-  if (slug === 'cheap') {
+  if (slug === 'agent') {
     return t(`${ns}.price.agentLane`, { defaultValue: 'Agent 专线' });
   }
   return t(`${ns}.price.laneName`, {
@@ -260,40 +256,26 @@ export function laneTitle(slug: string, names: LaneNames, t: TFunction) {
 /** A lane as a row label reads it: the registry name alone. */
 export function laneShortName(slug: string, names: LaneNames, t: TFunction) {
   if (names[slug]) return names[slug];
-  if (slug === 'direct')
+  if (slug === 'stable')
     return t(`${ns}.tier.stable`, { defaultValue: '稳定' });
-  if (slug === 'cheap') return t(`${ns}.tier.cheap`, { defaultValue: 'Agent' });
+  if (slug === 'agent') return t(`${ns}.tier.cheap`, { defaultValue: 'Agent' });
   return slug;
 }
 
-/* The router adds 10 to every weight before its weighted pick (ability.go and
-   relay/router/priority.go), so a primary's real share of traffic is
-   (weight + 10) over the sum of (weight + 10). The console shows and edits
-   that share, never the raw weight. */
-const ROUTER_WEIGHT_FLOOR = 10;
-
 type Weighted = { weight: number };
 
-/** A primary's share of its lane's traffic, 0..1. */
+/** A primary's share of the eligible primary pool. */
 export const primaryShare = (primaries: Weighted[], entry: Weighted) => {
   const total = primaries.reduce(
-    (sum, item) => sum + Math.max(0, item.weight) + ROUTER_WEIGHT_FLOOR,
+    (sum, item) => sum + Math.max(0, item.weight),
     0,
   );
-  return total > 0
-    ? (Math.max(0, entry.weight) + ROUTER_WEIGHT_FLOOR) / total
-    : 0;
+  return total > 0 ? Math.max(0, entry.weight) / total : 0;
 };
 
-/** Weights that make the router split traffic by these percentages. */
-export const weightsForShares = (percents: number[]): number[] => {
-  const shares = percents.map((value) => Math.max(1, value));
-  const smallest = Math.min(...shares);
-  const scale = Math.max(1, ROUTER_WEIGHT_FLOOR / smallest);
-  return shares.map((value) =>
-    Math.max(0, Math.round(value * scale) - ROUTER_WEIGHT_FLOOR),
-  );
-};
+/** Positive shares retain two decimal places; zero never enters the draw. */
+export const weightsForShares = (percents: number[]): number[] =>
+  percents.map((value) => Math.max(0, Math.round(value * 100)));
 
 /** Even percentages that add up to 100. */
 export const evenShares = (count: number): number[] => {

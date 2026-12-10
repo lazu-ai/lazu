@@ -441,8 +441,8 @@ func SearchModelsWithFilters(keyword string, vendor string, status string, tier 
 				OR model_ops_prices.request_usd IS NOT NULL
 				OR model_ops_prices.second_usd IS NOT NULL)
 	)`
-	directPriceExists := strings.Replace(priceExists, "AND model_ops_prices.active = ?", "AND model_ops_prices.channel_group = 'direct' AND model_ops_prices.active = ?", 1)
-	agentPriceExists := strings.Replace(priceExists, "AND model_ops_prices.active = ?", "AND model_ops_prices.channel_group = 'cheap' AND model_ops_prices.active = ?", 1)
+	directPriceExists := strings.Replace(priceExists, "AND model_ops_prices.active = ?", "AND model_ops_prices.channel_group = 'stable' AND model_ops_prices.active = ?", 1)
+	agentPriceExists := strings.Replace(priceExists, "AND model_ops_prices.active = ?", "AND model_ops_prices.channel_group = 'agent' AND model_ops_prices.active = ?", 1)
 	switch strings.TrimSpace(tier) {
 	case "unpriced":
 		db = db.Where("NOT "+priceExists, true)

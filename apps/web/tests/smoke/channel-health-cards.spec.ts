@@ -71,7 +71,7 @@ test('operator routes sharing a public lane retain separate names and state', as
         mockedChannelHealth.rows,
       ) as ChannelHealthRow[];
       const direct = rows[0];
-      direct.lane_slug = 'direct';
+      direct.lane_slug = 'stable';
       rows.push({
         ...direct,
         lane_slug: 'turbo',

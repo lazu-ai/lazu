@@ -227,7 +227,7 @@ func TestMigrateDBOmitsRemovedAuditTables(t *testing.T) {
 	common.LogSqlType = common.DatabaseTypeSQLite
 	initCol()
 
-	if err := migrateDB(); err != nil {
+	if err := runSchemaMigrations(db, schemaVersionPrimary, migrateDB); err != nil {
 		t.Fatalf("migrateDB failed: %v", err)
 	}
 	if db.Migrator().HasTable(&Log{}) {

@@ -214,7 +214,7 @@ func TestSetRelayRouter_ListModelsAcceptsNormalizedTokenModelLimit(t *testing.T)
 		Group:     "relay-group",
 		Model:     "gpt-4o-gizmo-demo",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}
 	if err := model.CoreDB().Create(ability).Error; err != nil {
 		t.Fatalf("failed to insert ability: %v", err)
@@ -288,7 +288,7 @@ func TestSetRelayRouter_ListModelsPublicRichResponseWithoutAuth(t *testing.T) {
 		Group:     "public-group",
 		Model:     "public-rich-model",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to insert ability: %v", err)
 	}
@@ -368,7 +368,7 @@ func TestSetRelayRouter_ListModelsIncludesOptionalHealth(t *testing.T) {
 		Group:     "health-group",
 		Model:     "health-model",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to insert ability: %v", err)
 	}
@@ -457,9 +457,9 @@ func TestSetRelayRouter_ListModelsHealthDeduplicatesChannelGroups(t *testing.T) 
 		t.Fatalf("failed to insert disabled channel: %v", err)
 	}
 	for _, ability := range []model.Ability{
-		{Group: "health-group-a", Model: "dedupe-health-model", ChannelId: activeChannel.Id, Enabled: true},
-		{Group: "health-group-b", Model: "dedupe-health-model", ChannelId: activeChannel.Id, Enabled: true},
-		{Group: "health-group-a", Model: "dedupe-health-model", ChannelId: disabledChannel.Id, Enabled: true},
+		{Group: "health-group-a", Model: "dedupe-health-model", ChannelId: activeChannel.Id, Enabled: true, Weight: 10},
+		{Group: "health-group-b", Model: "dedupe-health-model", ChannelId: activeChannel.Id, Enabled: true, Weight: 10},
+		{Group: "health-group-a", Model: "dedupe-health-model", ChannelId: disabledChannel.Id, Enabled: true, Weight: 10},
 	} {
 		if err := model.CoreDB().Create(&ability).Error; err != nil {
 			t.Fatalf("failed to insert ability: %v", err)
@@ -533,7 +533,7 @@ func TestSetRouter_ModelsJSONServesPublicCatalog(t *testing.T) {
 		Group:     "static-group",
 		Model:     "static-model",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to insert ability: %v", err)
 	}
@@ -778,7 +778,7 @@ func TestSetRelayRouter_ListModelsWithKeyAddsPersonalizedView(t *testing.T) {
 			Group:     model.ChannelLaneDirect,
 			Model:     name,
 			ChannelId: channel.Id,
-			Enabled:   true,
+			Enabled:   true, Weight: 10,
 		}).Error; err != nil {
 			t.Fatalf("failed to insert ability: %v", err)
 		}

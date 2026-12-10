@@ -23,7 +23,7 @@ func TestDecisionRoutingRejectsOtherProviderDialects(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, name := range []string{common.OpenAIDecisionModel, "gpt-6-luna", "jev-1.13", "clef"} {
-			if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: name, Enabled: true}).Error; err != nil {
+			if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: name, Enabled: true, Weight: 10}).Error; err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -61,7 +61,7 @@ func TestJevImageRoutingExcludesTextOnlyChannel(t *testing.T) {
 		if err := model.CoreDB().Create(&ch).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := model.CoreDB().Create(&model.Ability{ChannelId: ch.Id, Group: model.ChannelLaneDirect, Model: "jev-1.13", Enabled: true, Priority: &priority}).Error; err != nil {
+		if err := model.CoreDB().Create(&model.Ability{ChannelId: ch.Id, Group: model.ChannelLaneDirect, Model: "jev-1.13", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -8,10 +8,10 @@ description: "What changed in the Lazu API, the model catalog and these docs, ne
 ## 2026-12-06 — Lane names, model lists and scheduled changes
 
 - The two lanes are named `stable` and `agent` everywhere you write one: API key lane settings (`group`, `vendor_groups`, `model_lanes`), price plans and channel settings accept them. The older names keep working and mean the same lanes: `direct` is stable, `cheap` and `eco` are agent. A custom lane can no longer use these names.
-- The model catalog (`/v1/models`, `/models.json`, `/api/models/catalog`, `/api/user/models/catalog`) adds `lanes[].lane` with the public name. `lanes[].key` keeps `stable` / `eco` until 2027-03-06 and then sends the same value as `lane`.
+- The catalog now returns the same canonical name in both `lanes[].key` and `lanes[].lane`. API key settings return canonical names too. The legacy `/api/pricing` feed preserves its original values.
 - The model catalog also adds `official_pricing` (the maker's own list price, USD per million tokens), `vendor_id` with a `vendors` list, `video_capabilities` for video models, and `lanes[].client_only` when a lane serves only Codex or Claude Code. A list price stored per token is now shown per million on the model pages instead of being left out.
 - Model pages and `/models.md` name the agent lane `agent` (it was `eco`), and the console reads models from the model catalog.
-- Scheduled for 2027-03-06: responses that return a lane (`group` and `vendor_groups` on API keys, `lanes[].key`) switch from `direct` / `cheap` / `eco` to `stable` / `agent`; `/v1/models` with an API key lists only the models that key can call, as the Anthropic format already does. Read `/models.json` for the full public list.
+- Scheduled for 2027-03-06: `/v1/models` with an API key lists only the models that key can call, as the Anthropic format already does. Read `/models.json` for the full public list.
 - Deprecated, removal on or after 2027-03-06: `GET /api/v1/models/info` (use `/models.json`) and `GET /api/user/models` (use `/api/user/models/catalog`). Both answer with `Deprecation` and `Sunset` headers until then.
 - `/api/pricing` stays as it is for existing integrations; new integrations read `/models.json`.
 - The `/v1/models` docs now describe the catalog shape it returns.

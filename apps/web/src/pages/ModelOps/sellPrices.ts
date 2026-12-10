@@ -1,3 +1,4 @@
+import { canonicalLane as normalizeLaneSlug } from '../../lib/lane';
 /** Shape and write rules for `/api/pricing/sell_prices`.
  *
  *  The endpoint is a versioned full-row upsert: it deactivates the current row
@@ -100,7 +101,7 @@ export type SellPriceRow = LanePrice & {
 export const findSellPriceRow = (
   rows: SellPriceRow[],
   requestedModelName: string,
-  lane: 'cheap' | 'direct',
+  lane: 'agent' | 'stable',
   pricingModelName?: string,
 ) => {
   const owner = pricingModelName || requestedModelName;
@@ -154,7 +155,8 @@ export const groupSellPrices = (rows: SellPriceRow[]): PricedModel[] => {
   const byName = new Map<string, PricedModel>();
   const seen = new Set<string>();
   rows.forEach((row) => {
-    const lane = row.channel_group === 'cheap' ? 'agent' : 'stable';
+    const lane =
+      normalizeLaneSlug(row.channel_group) === 'agent' ? 'agent' : 'stable';
     const laneKey = `${row.model_name}:${lane}`;
     if (seen.has(laneKey)) return;
     seen.add(laneKey);
@@ -257,7 +259,7 @@ export const lanePayload = (
     ...base,
     ...editedFields(model[lane] || emptyLane(), laneBillingMode(model, lane)),
     model_name: model.model_name,
-    channel_group: lane === 'agent' ? 'cheap' : 'direct',
+    channel_group: lane === 'agent' ? 'agent' : 'stable',
     active: true,
     source: 'manual',
   };
@@ -314,13 +316,5 @@ export const laneChanged = (
   );
 };
 
-/** The historical aliases for 稳定 collapse onto it; every other slug is kept
- *  as written. Lanes come from a registry an operator can add to, so folding an
- *  unknown one onto `direct` would attribute its price to the wrong lane. */
-export const normalizeLaneSlug = (raw?: string | null): string => {
-  const value = String(raw ?? '')
-    .trim()
-    .toLowerCase();
-  if (value === '' || value === 'default' || value === 'auto') return 'direct';
-  return value;
-};
+// Lanes are registry values, including custom slugs.
+export { canonicalLane as normalizeLaneSlug } from '../../lib/lane';

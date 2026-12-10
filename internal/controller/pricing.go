@@ -28,7 +28,11 @@ func GetPricing(c *gin.Context) {
 		response["rate_limit_ceiling"] = gin.H{"rpm": rpm, "tpm": tpm, "enabled": setting.ModelRequestRateLimitEnabled}
 		// A customer on a price plan sees it here so the model page can show
 		// their price beside the official and standard ones.
-		response["price_plan"] = pricePlanViewFor(user.PricePlanID)
+		plan := pricePlanViewFor(user.PricePlanID)
+		if plan != nil {
+			plan.Lanes = legacyPricingLane(plan.Lanes)
+		}
+		response["price_plan"] = plan
 	}
 	c.JSON(200, response)
 }
@@ -50,12 +54,25 @@ func applyPricingLaneServiceability(rows []model.Pricing) []model.Pricing {
 			state := serviceability[row.ModelName][model.NormalizeChannelLane(lane.ChannelGroup)]
 			lane.Available = state.Available
 			lane.ClientOnly = state.ClientOnly
+			lane.ChannelGroup = legacyPricingLane(lane.ChannelGroup)
 			lanes = append(lanes, lane)
 		}
 		row.Lanes = lanes
 		result = append(result, row)
 	}
 	return result
+}
+
+// Only the frozen pricing feed uses the pre-schema-41 lane values.
+func legacyPricingLane(lane string) string {
+	switch lane {
+	case model.ChannelLaneDirect:
+		return "direct"
+	case model.ChannelLaneAgent:
+		return "cheap"
+	default:
+		return lane
+	}
 }
 
 func buildPricingSummary(rows []model.Pricing) gin.H {

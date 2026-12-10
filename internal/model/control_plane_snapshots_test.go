@@ -68,7 +68,7 @@ func TestControlPlaneAPIReadersUseRedisWithoutSQLIntegration(t *testing.T) {
 		common.OptionMap = map[string]string{}
 	}
 	channel := &Channel{Id: 9911, Key: "sk-control-snapshot-secret", KeyDigest: "digest", KeyDigests: "digests", Status: common.ChannelStatusEnabled, Type: constant.ChannelTypeOpenAI}
-	ability := &Ability{ChannelId: channel.Id, Group: ChannelLaneAgent, Model: "snapshot-model", Enabled: true}
+	ability := &Ability{ChannelId: channel.Id, Group: ChannelLaneAgent, Model: "snapshot-model", Enabled: true, Weight: 10}
 	if err := publishChannelRoutingSnapshot([]*Channel{channel}, []*Ability{ability}, 0); err != nil {
 		t.Fatal(err)
 	}

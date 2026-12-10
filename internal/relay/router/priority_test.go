@@ -46,7 +46,7 @@ func TestProtocolRoutingPrefersNativeOverHigherPriorityBridge(t *testing.T) {
 		if err := model.CoreDB().Create(channel).Error; err != nil {
 			t.Fatalf("create channel: %v", err)
 		}
-		if err := model.CoreDB().Create(&model.Ability{Group: channel.Group, Model: "test-model", ChannelId: channel.Id, Enabled: true}).Error; err != nil {
+		if err := model.CoreDB().Create(&model.Ability{Group: channel.Group, Model: "test-model", ChannelId: channel.Id, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatalf("create ability: %v", err)
 		}
 	}
@@ -76,7 +76,7 @@ func TestProtocolRoutingSkipsChannelBelowEstimatedInputContext(t *testing.T) {
 		if err := model.CoreDB().Create(channel).Error; err != nil {
 			t.Fatalf("create channel: %v", err)
 		}
-		if err := model.CoreDB().Create(&model.Ability{Group: channel.Group, Model: "test-model", ChannelId: channel.Id, Enabled: true}).Error; err != nil {
+		if err := model.CoreDB().Create(&model.Ability{Group: channel.Group, Model: "test-model", ChannelId: channel.Id, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatalf("create ability: %v", err)
 		}
 	}
@@ -125,7 +125,7 @@ func TestPriorityRouterSelectsExistingChannel(t *testing.T) {
 		Group:     "direct",
 		Model:     "gpt-test",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to create ability: %v", err)
 	}
@@ -290,7 +290,7 @@ func TestProtocolRoutingRanksDegradedPlansBelowLosslessOnes(t *testing.T) {
 		if err := model.CoreDB().Create(channel).Error; err != nil {
 			t.Fatalf("create channel: %v", err)
 		}
-		if err := model.CoreDB().Create(&model.Ability{Group: channel.Group, Model: "test-model", ChannelId: channel.Id, Enabled: true}).Error; err != nil {
+		if err := model.CoreDB().Create(&model.Ability{Group: channel.Group, Model: "test-model", ChannelId: channel.Id, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatalf("create ability: %v", err)
 		}
 	}

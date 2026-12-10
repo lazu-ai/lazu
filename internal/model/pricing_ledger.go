@@ -211,7 +211,7 @@ type ModelSellPrice struct {
 	VideoPricing         *billing.VideoPrices `json:"video_pricing,omitempty" gorm:"type:text;serializer:json"`
 	ID                   uint                 `json:"id" gorm:"primaryKey"`
 	ModelName            string               `json:"model_name" gorm:"type:varchar(191);index:idx_model_sell_prices_model_lane_version,unique;not null"`
-	ChannelGroup         string               `json:"channel_group" gorm:"type:varchar(32);default:'direct';index:idx_model_sell_prices_model_lane_version,unique;not null"`
+	ChannelGroup         string               `json:"channel_group" gorm:"type:varchar(32);default:'stable';index:idx_model_sell_prices_model_lane_version,unique;not null"`
 	InputPerMtok         *float64             `json:"input_per_mtok,omitempty" gorm:"type:decimal(20,10)"`
 	OutputPerMtok        *float64             `json:"output_per_mtok,omitempty" gorm:"type:decimal(20,10)"`
 	CacheReadPerMtok     *float64             `json:"cache_read_per_mtok,omitempty" gorm:"type:decimal(20,10)"`

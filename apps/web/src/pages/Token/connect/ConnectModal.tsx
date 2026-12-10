@@ -62,7 +62,7 @@ export type ConnectClient = Pick<
   ReturnType<typeof useTokensQuery>,
   't' | 'modelOptions' | 'vendorOptions' | 'revealKey' | 'updateTokenConnect'
 >;
-type Lane = 'direct' | 'cheap';
+type Lane = 'stable' | 'agent';
 
 const KEY_PLACEHOLDER = 'YOUR_LAZU_KEY';
 const lastToolStorageKey = (id: unknown) => `token-connect:${String(id)}`;
@@ -299,13 +299,13 @@ export function ConnectModal({
     const vendor = laneVendors.find(
       (entry) => entry.laneFamily === familyOfModel(id),
     );
-    return vendor && vendorGroups[String(vendor.id)] === 'cheap'
-      ? 'cheap'
-      : 'direct';
+    return vendor && vendorGroups[String(vendor.id)] === 'agent'
+      ? 'agent'
+      : 'stable';
   };
   const laneOf = (id: string): Lane =>
     laneOffer(findPickerModel(picker, id), tool.id).kind === 'agent-lane-only'
-      ? 'cheap'
+      ? 'agent'
       : (modelLanes[id] ?? vendorLaneOf(id));
   const setLaneOf = (id: string, next: Lane) =>
     setModelLanes((current) => ({ ...current, [id]: next }));
@@ -324,7 +324,7 @@ export function ConnectModal({
   const cheapVendorNames = useMemo(
     () =>
       laneVendors
-        .filter((vendor) => vendorGroups[String(vendor.id)] === 'cheap')
+        .filter((vendor) => vendorGroups[String(vendor.id)] === 'agent')
         .map((vendor) => vendor.laneLabel),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [laneVendors, record?.vendor_groups],
@@ -384,12 +384,12 @@ export function ConnectModal({
       <span>
         {writtenModels.length
           ? t('page.console.token.connect.laneSummary', {
-              agent: writtenModels.filter((id) => laneOf(id) === 'cheap')
+              agent: writtenModels.filter((id) => laneOf(id) === 'agent')
                 .length,
               count: writtenModels.length,
               defaultValue:
                 '本次写入 {{count}} 个模型 · Agent {{agent}} · 标准 {{direct}}。',
-              direct: writtenModels.filter((id) => laneOf(id) === 'direct')
+              direct: writtenModels.filter((id) => laneOf(id) === 'stable')
                 .length,
             })
           : null}{' '}

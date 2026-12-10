@@ -35,8 +35,15 @@ import { PendingValue } from '../../components/ui/pending';
 import { Select, SelectItem } from '../../components/ui/select';
 import { notify } from '../../components/ui/toast';
 import { copy, showError } from '../../helpers/utils';
+import { canonicalLane } from '../../lib/lane';
 import { queryKeys } from '../../lib/query-keys';
 import './audit-logs.css';
+
+const auditValue = (field: string, value: string) =>
+  /(?:^|\.)(group|lane|lanes|channel_group)$/.test(field) &&
+  /^(direct|cheap|eco)$/.test(value)
+    ? canonicalLane(value)
+    : value;
 
 const ALL_VALUE = '__all';
 const DEFAULT_PAGE_SIZE = 20;
@@ -106,12 +113,12 @@ function AuditExpandedWell({
                             : 'audit-mono audit-diff-old'
                         }
                       >
-                        {diff.before || '—'}
+                        {auditValue(diff.field, diff.before || '—')}
                       </span>
                     </td>
                     <td>
                       <span className={diffAfterTone(diff, item.status)}>
-                        {diff.after || '—'}
+                        {auditValue(diff.field, diff.after || '—')}
                       </span>
                     </td>
                   </tr>

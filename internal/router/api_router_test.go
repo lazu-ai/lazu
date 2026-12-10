@@ -163,7 +163,7 @@ func TestSetApiRouter_ModelCatalogAcceptsBearerAPIKey(t *testing.T) {
 		Group:     model.ChannelLaneDirect,
 		Model:     "catalog-gpt",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}
 	if err := model.CoreDB().Create(ability).Error; err != nil {
 		t.Fatalf("failed to insert ability: %v", err)
@@ -237,10 +237,10 @@ func TestSetApiRouter_UserModelCatalogUsesPublishedLanesForSessionTiers(t *testi
 	}
 
 	abilities := []model.Ability{
-		{Group: model.ChannelLaneDirect, Model: "session-direct", ChannelId: 4201, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "session-shared", ChannelId: 4201, Enabled: true},
-		{Group: model.ChannelLaneAgent, Model: "session-cheap", ChannelId: 4202, Enabled: true},
-		{Group: model.ChannelLaneAgent, Model: "session-shared", ChannelId: 4202, Enabled: true},
+		{Group: model.ChannelLaneDirect, Model: "session-direct", ChannelId: 4201, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneDirect, Model: "session-shared", ChannelId: 4201, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneAgent, Model: "session-cheap", ChannelId: 4202, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneAgent, Model: "session-shared", ChannelId: 4202, Enabled: true, Weight: 10},
 	}
 	if err := model.CoreDB().Create(&abilities).Error; err != nil {
 		t.Fatalf("failed to insert abilities: %v", err)
@@ -407,8 +407,8 @@ func TestSetApiRouter_ModelCatalogFiltersUnavailableAndVendorLimitedModels(t *te
 	}
 
 	abilities := []*model.Ability{
-		{Group: model.ChannelLaneDirect, Model: "allowed-model", ChannelId: 4101, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "blocked-vendor-model", ChannelId: 4102, Enabled: true},
+		{Group: model.ChannelLaneDirect, Model: "allowed-model", ChannelId: 4101, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneDirect, Model: "blocked-vendor-model", ChannelId: 4102, Enabled: true, Weight: 10},
 	}
 	for _, ability := range abilities {
 		if err := model.CoreDB().Create(ability).Error; err != nil {
@@ -523,8 +523,8 @@ func TestSetApiRouter_ModelCatalogExcludesCheapLaneWithoutVendorGroups(t *testin
 	}
 
 	abilities := []*model.Ability{
-		{Group: model.ChannelLaneDirect, Model: "base-model", ChannelId: 4401, Enabled: true},
-		{Group: model.ChannelLaneAgent, Model: "vendor-override-model", ChannelId: 4402, Enabled: true},
+		{Group: model.ChannelLaneDirect, Model: "base-model", ChannelId: 4401, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneAgent, Model: "vendor-override-model", ChannelId: 4402, Enabled: true, Weight: 10},
 	}
 	for _, ability := range abilities {
 		if err := model.CoreDB().Create(ability).Error; err != nil {

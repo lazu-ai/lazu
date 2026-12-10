@@ -192,7 +192,7 @@ it('connection updates retain project and version without replacing budget polic
   await realProjectsClient.updateTokenConnect('key-1', 'project-a', {
     expected_version: 3,
     product: 'codex',
-    vendor_groups: { openai: 'cheap' },
+    vendor_groups: { openai: 'agent' },
   });
   expect(http.put).toHaveBeenCalledWith(
     '/api/token/',
@@ -201,7 +201,7 @@ it('connection updates retain project and version without replacing budget polic
       project_id: 'project-a',
       expected_version: 3,
       product: 'codex',
-      vendor_groups: { openai: 'cheap' },
+      vendor_groups: { openai: 'agent' },
     },
     expect.objectContaining({ params: { connect_only: true } }),
   );

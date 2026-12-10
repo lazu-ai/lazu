@@ -36,7 +36,7 @@ const HEALTH_WINDOW = '7d' as const;
 type LaneFilter = 'all' | 'stable' | 'agent';
 /** One route of a source as the weight call names it, with the weight it
  *  held before, so lowering it can be taken back. */
-type LaneRoute = { lane: 'cheap' | 'direct'; model: string; weight: number };
+type LaneRoute = { lane: 'agent' | 'stable'; model: string; weight: number };
 type KindFilter = 'all' | ChannelHealthKind;
 
 /** Sections in the order the server sends them; this is the fallback for a
@@ -444,11 +444,6 @@ export function ChannelHealthPage() {
 
   const emptyBuckets = compactBuckets([], PROVIDER_CARD_SLICES);
 
-  /* Two levers, and they do different things. Weight only re-proportions:
-     the picker adds a base weight to every live route, so even weight 0 keeps
-     a share of the traffic. Pausing the upstream is the only action that
-     actually stops it. The copy below says exactly that, because an operator
-     reaching for one during an incident has to know which one they got. */
   const liveLanes = (provider: ChannelHealthProvider) =>
     provider.lanes.filter((lane) => !lane.disabled);
 
@@ -504,7 +499,7 @@ export function ChannelHealthPage() {
 
   const runFloor = async (provider: ChannelHealthProvider) => {
     const routes: LaneRoute[] = liveLanes(provider).map((lane) => ({
-      lane: lane.lane === 'agent' ? 'cheap' : 'direct',
+      lane: lane.lane === 'agent' ? 'agent' : 'stable',
       model: lane.model_name,
       weight: lane.weight,
     }));
@@ -512,8 +507,6 @@ export function ChannelHealthPage() {
     setFlooringId(provider.channel_id);
     try {
       await setWeights(provider.channel_id, 0, routes);
-      // Weight 0 is not off: the picker adds a base weight to every live
-      // route, so the receipt says the source still takes a share.
       notify.success(
         t(`${ns}.floor.doneShare`, {
           count: routes.length,
@@ -603,7 +596,7 @@ export function ChannelHealthPage() {
         unwrap<unknown>(
           await API.post(`/api/channel/${provider.channel_id}/probe`, {
             model_name: lane.model_name,
-            lane: lane.lane === 'agent' ? 'cheap' : 'direct',
+            lane: lane.lane === 'agent' ? 'agent' : 'stable',
           }),
         );
         notify.success(
@@ -1086,7 +1079,7 @@ export function ChannelHealthPage() {
                   variant='secondary'
                 >
                   {t(`${ns}.provider.floor`, {
-                    defaultValue: '把它的分流降到最低',
+                    defaultValue: '停止所有路由的分流',
                   })}
                 </Button>
                 <Button

@@ -15,7 +15,7 @@ func TestProjectTokenConnectionPreservesConcurrentUsage(t *testing.T) {
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
-	token := Token{UserId: user.Id, Key: strings.Repeat("a", 48), Name: "keep name", Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: 1000, VendorGroups: TokenVendorGroupMap{"1": "cheap"}}
+	token := Token{UserId: user.Id, Key: strings.Repeat("a", 48), Name: "keep name", Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: 1000, VendorGroups: TokenVendorGroupMap{"1": "agent"}}
 	if err := db.Create(&token).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestProjectTokenConnectionPreservesConcurrentUsage(t *testing.T) {
 	if err := db.First(&saved, token.Id).Error; err != nil {
 		t.Fatal(err)
 	}
-	if saved.RemainQuota != 900 || saved.UsedQuota != 100 || saved.Status != common.TokenStatusDisabled || saved.Name != token.Name || saved.VendorGroups["1"] != "cheap" || saved.Product != "codex" {
+	if saved.RemainQuota != 900 || saved.UsedQuota != 100 || saved.Status != common.TokenStatusDisabled || saved.Name != token.Name || saved.VendorGroups["1"] != "agent" || saved.Product != "codex" {
 		t.Fatalf("connection save changed unrelated fields: %+v", saved)
 	}
 	if stale.RemainQuota != 900 || stale.ProjectVersion != token.ProjectVersion+1 {

@@ -189,10 +189,10 @@ func TestSelectVideoCanaryCandidates(t *testing.T) {
 		}
 	}
 	for _, ability := range []model.Ability{
-		{Group: model.ChannelLaneDirect, Model: "seedance-2.5", ChannelId: 61, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "seedance-2.5", ChannelId: 62, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "seedance-2.5", ChannelId: 63, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "veo-3", ChannelId: 61, Enabled: true},
+		{Group: model.ChannelLaneDirect, Model: "seedance-2.5", ChannelId: 61, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneDirect, Model: "seedance-2.5", ChannelId: 62, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneDirect, Model: "seedance-2.5", ChannelId: 63, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneDirect, Model: "veo-3", ChannelId: 61, Enabled: true, Weight: 10},
 	} {
 		if err := db.Create(&ability).Error; err != nil {
 			t.Fatalf("seed ability: %v", err)

@@ -93,9 +93,9 @@ export const tokenFormSchema = z
     tokenCount: z.coerce.number().int().min(1).max(100),
     tpm_limit: z.coerce.number().int().min(0),
     unlimited_quota: z.boolean(),
-    vendor_groups: z.record(z.string(), z.enum(['direct', 'cheap'])),
+    vendor_groups: z.record(z.string(), z.enum(['stable', 'agent'])),
     /* Written by the connect dialog; the full edit sends it back as it is. */
-    model_lanes: z.record(z.string(), z.enum(['direct', 'cheap'])).optional(),
+    model_lanes: z.record(z.string(), z.enum(['stable', 'agent'])).optional(),
     vendor_limits: z.array(z.string()),
     vendor_limits_enabled: z.boolean(),
     model_scope_vendors: z.array(z.string()),
@@ -851,12 +851,12 @@ export function TokenFormDrawer({
   const save = async (formValues: TokenFormData) => {
     const submittedVendorGroups = (formValues.vendor_groups || {}) as Record<
       string,
-      'direct' | 'cheap'
+      'stable' | 'agent'
     >;
     const allowedVendorGroups = Object.fromEntries(
       Object.entries(submittedVendorGroups).filter(
         ([vendorId, lane]) =>
-          lane === 'cheap' && allowedLaneVendorIds.has(vendorId),
+          lane === 'agent' && allowedLaneVendorIds.has(vendorId),
       ),
     );
     if (team?.disabled) return;
@@ -884,12 +884,12 @@ export function TokenFormDrawer({
   };
   const vendorGroups = (values.vendor_groups || {}) as Record<
     string,
-    'direct' | 'cheap'
+    'stable' | 'agent'
   >;
-  const updateVendorGroup = (vendorId: string, lane: 'direct' | 'cheap') => {
+  const updateVendorGroup = (vendorId: string, lane: 'stable' | 'agent') => {
     const nextVendorGroups = { ...vendorGroups };
-    if (lane === 'cheap') {
-      nextVendorGroups[vendorId] = 'cheap';
+    if (lane === 'agent') {
+      nextVendorGroups[vendorId] = 'agent';
     } else {
       delete nextVendorGroups[vendorId];
     }
@@ -900,7 +900,7 @@ export function TokenFormDrawer({
     const set = new Set<string>();
     for (const vendor of tokenLaneVendors) {
       const vid = String(vendor.id || '').trim();
-      if (vid && vendorGroups[vid] === 'cheap') {
+      if (vid && vendorGroups[vid] === 'agent') {
         set.add(FAMILY_TO_MAKER[vendor.laneFamily]);
       }
     }
@@ -1676,8 +1676,8 @@ export function TokenFormDrawer({
     </div>
   );
 
-  const laneText = (lane: 'direct' | 'cheap', short: boolean) =>
-    lane === 'direct'
+  const laneText = (lane: 'stable' | 'agent', short: boolean) =>
+    lane === 'stable'
       ? t('page.console.token.form.laneDirect', { defaultValue: '稳定' })
       : short
         ? 'Agent'
@@ -1701,7 +1701,7 @@ export function TokenFormDrawer({
       >
         {tokenLaneVendors.map((vendor) => {
           const vendorId = String(vendor.id);
-          const lane = vendorGroups[vendorId] || 'direct';
+          const lane = vendorGroups[vendorId] || 'stable';
           const maker = FAMILY_TO_MAKER_LABEL[vendor.laneFamily];
           return (
             <div className='tok-lane' key={vendorId}>
@@ -1717,7 +1717,7 @@ export function TokenFormDrawer({
                 )}
               </span>
               {seg(
-                (['direct', 'cheap'] as const).map(
+                (['stable', 'agent'] as const).map(
                   (value) =>
                     [value, laneText(value, editLayout && !narrow)] as const,
                 ),

@@ -40,16 +40,15 @@ type ChannelLane struct {
 	PriceRatio float64 `json:"price_ratio,omitempty"`
 }
 
-// The two builtin lanes. The agent lane serves coding agents from
-// third-party subscription pools; its slug "cheap" predates that name and is
-// kept, because a slug is never renamed (see ChannelLane).
+// The two builtin lanes. Schema 41 migrated their historical slugs so storage
+// and API responses use the same values.
 const (
-	LaneSlugDirect = "direct"
-	LaneSlugAgent  = "cheap"
+	LaneSlugDirect = "stable"
+	LaneSlugAgent  = "agent"
 )
 
 var defaultChannelLanes = []ChannelLane{
-	{Slug: LaneSlugDirect, Name: "稳定", Note: "官方与云厂商直连，优先保稳定", Color: "evidence", Enabled: true, Builtin: true, EverEnabled: true, Sort: 0, PriceRatio: 100},
+	{Slug: LaneSlugDirect, Name: "稳定", Note: "官方与云平台直连，优先保稳定", Color: "evidence", Enabled: true, Builtin: true, EverEnabled: true, Sort: 0, PriceRatio: 100},
 	{Slug: LaneSlugAgent, Name: "Agent 专线", Note: "第三方订阅池，只给 Claude Code、Codex 等编码 Agent 用", Color: "warning", Enabled: true, Builtin: true, EverEnabled: true, Sort: 1, PriceRatio: 50},
 }
 
@@ -66,40 +65,15 @@ func cloneChannelLanes(src []ChannelLane) []ChannelLane {
 	return out
 }
 
-// Public lane names. The two builtin lanes are stored as "direct" and
-// "cheap", slugs that are never renamed, but every public surface names them
-// "stable" and "agent". The catalog's older lane key "eco" also means the
-// agent lane.
-const (
-	LanePublicStable = "stable"
-	LanePublicAgent  = "agent"
-)
-
-// NormalizeLaneSlug lowercases and trims, and maps every accepted name of a
-// builtin lane onto its stored slug: "", "default", "auto" and "stable" are
-// the direct lane, "agent" and "eco" the agent lane. Anything else is passed
-// through unchanged so an unknown slug stays visible to the caller rather than
-// silently becoming the default. Because a custom lane's slug goes through
-// here too, the public names can never be taken by a custom lane.
+// NormalizeLaneSlug accepts legacy builtin names at input boundaries while
+// preserving custom slugs. A missing lane defaults to the stable lane.
 func NormalizeLaneSlug(slug string) string {
 	s := strings.ToLower(strings.TrimSpace(slug))
 	switch s {
-	case "", "default", "auto", LanePublicStable:
+	case "", "default", "auto", "direct":
 		return LaneSlugDirect
-	case LanePublicAgent, "eco":
+	case "cheap", "eco":
 		return LaneSlugAgent
-	}
-	return s
-}
-
-// PublicLaneName is the name a public surface shows for a lane: "stable" and
-// "agent" for the builtin lanes, the slug itself for a custom lane.
-func PublicLaneName(slug string) string {
-	switch s := NormalizeLaneSlug(slug); s {
-	case LaneSlugDirect:
-		return LanePublicStable
-	case LaneSlugAgent:
-		return LanePublicAgent
 	default:
 		return s
 	}
@@ -116,7 +90,7 @@ func ChannelLanes2JSONString() string {
 }
 
 // UpdateChannelLanesByJSONString replaces the registry wholesale. The two
-// builtin lanes are re-seeded when a payload omits them: losing `direct` would
+// builtin lanes are re-seeded when a payload omits them: losing `stable` would
 // leave every unrouted request without a lane to fall back to.
 func UpdateChannelLanesByJSONString(jsonStr string) error {
 	next := cloneChannelLanes(defaultChannelLanes)
@@ -164,7 +138,7 @@ func sanitizeChannelLanes(in []ChannelLane) ([]ChannelLane, error) {
 			// The agent lane was named 便宜 and then 优惠 before it was named
 			// for what it is; a registry still carrying an old default name or
 			// note takes the current one, while an operator's own name stays.
-			if lane.Name == lane.Slug || (lane.Slug == LaneSlugAgent && (lane.Name == "便宜" || lane.Name == "优惠")) {
+			if lane.Name == lane.Slug || strings.EqualFold(lane.Name, "direct") && lane.Slug == LaneSlugDirect || strings.EqualFold(lane.Name, "cheap") && lane.Slug == LaneSlugAgent || (lane.Slug == LaneSlugAgent && (lane.Name == "便宜" || lane.Name == "优惠")) {
 				lane.Name = builtin.Name
 			}
 			if lane.Slug == LaneSlugAgent && lane.Note == "价格更低的一批来源" {

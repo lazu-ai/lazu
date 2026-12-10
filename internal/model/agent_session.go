@@ -139,25 +139,28 @@ func sessionPreview(text string) string {
 // Lanes a request ran on, as the 请求 table names them.
 const (
 	sessionLaneStable   = "stable"
-	sessionLaneEco      = "eco"
+	sessionLaneEco      = "agent"
 	sessionLaneFallback = "fallback"
 )
 
 // sessionLogLane reads the lane a settled request ran on: the agent lane's
-// group is projected as eco; the direct group is the stable lane, or a fallback when the
+// group is projected as agent; the stable group is a fallback when the
 // Key had asked for another lane. Anything else ran on no customer lane.
 func sessionLogLane(log *Log) string {
-	switch strings.ToLower(strings.TrimSpace(log.Group)) {
-	case "cheap":
+	if strings.TrimSpace(log.Group) == "" {
+		return ""
+	}
+	switch canonicalStoredLane(strings.ToLower(strings.TrimSpace(log.Group))) {
+	case ChannelLaneAgent:
 		return sessionLaneEco
-	case "direct":
+	case ChannelLaneDirect:
 		var other struct {
 			LaneRequested string `json:"lane_requested"`
 		}
 		if log.Other != "" {
 			_ = json.Unmarshal([]byte(log.Other), &other)
 		}
-		if requested := strings.TrimSpace(other.LaneRequested); requested != "" && requested != "direct" {
+		if requested := strings.TrimSpace(other.LaneRequested); requested != "" && NormalizeChannelLane(requested) != ChannelLaneDirect {
 			return sessionLaneFallback
 		}
 		return sessionLaneStable

@@ -32,7 +32,7 @@ func NormalizeChannelLane(group string) string {
 // PublicLaneName is the lane's public name: "stable" or "agent" for the
 // builtin lanes, the slug for a custom lane.
 func PublicLaneName(group string) string {
-	return setting.PublicLaneName(group)
+	return setting.NormalizeLaneSlug(group)
 }
 
 // IsValidChannelLane reports whether new traffic may use the lane. A lane that
@@ -121,7 +121,7 @@ type Channel struct {
 	TestModel          *string `json:"test_model"`
 	Status             int     `json:"status" gorm:"default:1"`
 	Name               string  `json:"name" gorm:"index"`
-	Weight             *uint   `json:"weight" gorm:"default:0"`
+	Weight             *uint   `json:"weight" gorm:"default:10"`
 	CreatedTime        int64   `json:"created_time" gorm:"bigint"`
 	LastBusinessUsedAt int64   `json:"last_business_used_at" gorm:"bigint;default:0"`
 	TestTime           int64   `json:"test_time" gorm:"bigint"`
@@ -130,7 +130,7 @@ type Channel struct {
 	// Other carries the Gemini API version for Gemini channels.
 	Other  string `json:"other"`
 	Models string `json:"models"`
-	Group  string `json:"group" gorm:"type:varchar(64);default:'direct'"`
+	Group  string `json:"group" gorm:"type:varchar(64);default:'stable'"`
 	// SourceType is 官方/云厂商/聚合/非官方/号池/自建算力. Column default is empty on purpose so the
 	// one-time backfill (backfillChannelSourceTypes) can tell "never classified"
 	// apart from "deliberately set to official"; reads go through GetSourceType.
@@ -526,7 +526,7 @@ func (channel *Channel) GetPriority() int64 {
 
 func (channel *Channel) GetWeight() int {
 	if channel.Weight == nil {
-		return 0
+		return 10
 	}
 	return int(*channel.Weight)
 }

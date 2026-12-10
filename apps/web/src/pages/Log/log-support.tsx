@@ -40,6 +40,7 @@ import {
   useUsageLogsQuery,
 } from '../../hooks/usage-logs/useUsageLogsQuery';
 import { LazuApiError, readApiError, unwrap } from '../../lib/api-error';
+import { canonicalLane } from '../../lib/lane';
 import { queryKeys } from '../../lib/query-keys';
 import { useOverviewQuery } from '../Dashboard/overview/overview-api';
 import { formatTierThreshold } from '../Routes/catalog';
@@ -341,12 +342,14 @@ const logLane = (record: LogRecord | null): LogLane | null => {
   const group = String(record.group || record.otherParsed?.group || '')
     .trim()
     .toLowerCase();
-  if (group === 'cheap') return 'agent';
-  if (group !== 'direct') return null;
+  if (group && canonicalLane(group) === 'agent') return 'agent';
+  if (!group || canonicalLane(group) !== 'stable') return null;
   // The gateway records the lane a Key asked for only when it had to serve
   // the request on the stable lane instead.
   const requested = String(record.otherParsed?.lane_requested || '');
-  return requested && requested !== 'direct' ? 'fallback' : 'stable';
+  return requested && canonicalLane(requested) !== 'stable'
+    ? 'fallback'
+    : 'stable';
 };
 
 function LaneChip({ lane, t }: { lane: LogLane; t: TFunction }) {
@@ -1791,8 +1794,8 @@ export function UsageLogFilters({
 
   const laneOptions: Array<{ label: string; value: string }> = [
     { label: t('page.console.log.lane.all'), value: '' },
-    { label: t('page.console.log.lane.stable'), value: 'direct' },
-    { label: t('page.console.log.lane.agent'), value: 'cheap' },
+    { label: t('page.console.log.lane.stable'), value: 'stable' },
+    { label: t('page.console.log.lane.agent'), value: 'agent' },
   ];
   const pickLane = (value: string) => {
     form.setValue('group', value);

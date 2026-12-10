@@ -35,9 +35,8 @@ export async function fetchUserModelCatalog({
 export const catalogPrice = (value: unknown): number | undefined =>
   value != null && Number.isFinite(Number(value)) ? Number(value) : undefined;
 
-/** The stored lane slug (direct / cheap) for a catalog lane. Settings the
- *  console writes still use the stored slugs. */
-export const catalogLaneSlug = (lane: CatalogRecord): 'cheap' | 'direct' =>
+/** The canonical slug for a built-in catalog lane. */
+export const catalogLaneSlug = (lane: CatalogRecord): 'agent' | 'stable' =>
   publicLane(String(lane.lane ?? lane.key ?? '')) === 'agent'
-    ? 'cheap'
-    : 'direct';
+    ? 'agent'
+    : 'stable';

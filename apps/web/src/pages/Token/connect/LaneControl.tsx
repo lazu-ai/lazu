@@ -40,7 +40,7 @@ export function LaneControl({
   value: Lane;
 }) {
   const laneName = (lane: Lane) =>
-    lane === 'direct'
+    lane === 'stable'
       ? t('page.console.token.form.laneDirect', { defaultValue: '标准' })
       : t('page.console.token.form.laneAgent', { defaultValue: 'Agent 专线' });
 
@@ -75,9 +75,9 @@ export function LaneControl({
   const locked = offer.kind === 'client-locked';
   // The Key still says cheap for a model this tool cannot reach it on. The
   // switch stays live so the user can move it, and the row turns to warn.
-  const conflict = locked && value === 'cheap';
+  const conflict = locked && value === 'agent';
   const priceOf = (lane: Lane) =>
-    lane === 'direct' ? offer.directPrice : offer.cheapPrice;
+    lane === 'stable' ? offer.directPrice : offer.cheapPrice;
 
   return (
     <div className='tok-lane'>
@@ -86,8 +86,8 @@ export function LaneControl({
         className={cn('tok-lane__seg', conflict && 'is-conflict')}
         role='radiogroup'
       >
-        {(['direct', 'cheap'] as const).map((lane) => {
-          const unreachable = locked && lane === 'cheap' && !conflict;
+        {(['stable', 'agent'] as const).map((lane) => {
+          const unreachable = locked && lane === 'agent' && !conflict;
           return (
             <button
               aria-checked={value === lane}
@@ -160,7 +160,7 @@ export function LaneTable({
   if (!groups.length) return null;
 
   const laneName = (lane: Lane) =>
-    lane === 'direct'
+    lane === 'stable'
       ? t('page.console.token.form.laneDirect', { defaultValue: '标准' })
       : t('page.console.token.form.laneAgent', { defaultValue: 'Agent 专线' });
 

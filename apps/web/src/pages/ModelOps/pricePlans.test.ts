@@ -21,7 +21,7 @@ const plan: PricePlan = {
   default_pct: null,
   ends_at: null,
   id: 1,
-  lanes: 'direct',
+  lanes: 'stable',
   member_count: 2,
   name: '合作方案 A',
   note: '',
@@ -60,7 +60,7 @@ describe('price plan helpers', () => {
     // Official is per token here (LiteLLM unit) — 2.5e-6 = $2.50 / 1M.
     expect(
       previewRow(draft, {
-        lanes: [{ channel_group: 'direct', input_per_mtok: 2 }],
+        lanes: [{ channel_group: 'stable', input_per_mtok: 2 }],
         model_name: 'gpt-big',
         official_input_price: 2.5e-6,
         vendor_id: 'v_openai',
@@ -69,7 +69,7 @@ describe('price plan helpers', () => {
     // A lane already cheaper than the plan price keeps its own price.
     expect(
       previewRow(draft, {
-        lanes: [{ channel_group: 'direct', input_per_mtok: 1 }],
+        lanes: [{ channel_group: 'stable', input_per_mtok: 1 }],
         model_name: 'gpt-big',
         official_input_price: 2.5,
         vendor_id: 'v_openai',
@@ -78,7 +78,7 @@ describe('price plan helpers', () => {
     // No official price: the percentage comes off the lane price.
     expect(
       previewRow(draft, {
-        lanes: [{ channel_group: 'direct', input_per_mtok: 2 }],
+        lanes: [{ channel_group: 'stable', input_per_mtok: 2 }],
         model_name: 'gpt-big',
         vendor_id: 'v_openai',
       })?.mine,
@@ -86,9 +86,9 @@ describe('price plan helpers', () => {
     // 仅 Agent 专线 previews the agent lane.
     expect(
       previewRow(
-        { ...draft, lanes: 'cheap' },
+        { ...draft, lanes: 'agent' },
         {
-          lanes: [{ channel_group: 'direct', input_per_mtok: 2 }],
+          lanes: [{ channel_group: 'stable', input_per_mtok: 2 }],
           model_name: 'gpt-big',
           vendor_id: 'v_openai',
         },

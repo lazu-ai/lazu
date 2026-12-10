@@ -145,7 +145,7 @@ func TestDecisionIntegration(t *testing.T) {
 				if err := model.CoreDB().Create(&ch).Error; err != nil {
 					t.Fatal(err)
 				}
-				if err := model.CoreDB().Create(&model.Ability{ChannelId: ch.Id, Group: model.ChannelLaneDirect, Model: name, Enabled: true, Priority: &priority}).Error; err != nil {
+				if err := model.CoreDB().Create(&model.Ability{ChannelId: ch.Id, Group: model.ChannelLaneDirect, Model: name, Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 					t.Fatal(err)
 				}
 				if err := model.CoreDB().Create(&model.Model{ModelName: name, Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact, Capabilities: model.ModelCapabilities{SupportsResponseSchema: i == 1 && scenario != "generator-capability", SupportsVision: i == 1}}).Error; err != nil {
@@ -166,7 +166,7 @@ func TestDecisionIntegration(t *testing.T) {
 				if err := model.CoreDB().Create(&ch).Error; err != nil {
 					t.Fatal(err)
 				}
-				if err := model.CoreDB().Create(&model.Ability{ChannelId: ch.Id, Group: model.ChannelLaneDirect, Model: "jev-1.14", Enabled: true, Priority: &priority}).Error; err != nil {
+				if err := model.CoreDB().Create(&model.Ability{ChannelId: ch.Id, Group: model.ChannelLaneDirect, Model: "jev-1.14", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}

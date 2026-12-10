@@ -1374,7 +1374,7 @@ func buildCatalogLanes(
 			available = options.availableLanesByModel[pricing.ModelName][group]
 		}
 		catalogLane := dto.ModelCatalogLane{
-			Key:              catalogLaneKey(group),
+			Key:              model.PublicLaneName(group),
 			Lane:             model.PublicLaneName(group),
 			Available:        available,
 			ClientOnly:       options.laneClientOnly[pricing.ModelName][group],
@@ -1410,10 +1410,10 @@ func buildCatalogLanes(
 }
 
 func catalogLaneKey(group string) string {
-	if group == model.ChannelLaneAgent {
-		return "eco"
+	if model.NormalizeChannelLane(group) == model.ChannelLaneAgent {
+		return model.ChannelLaneAgent
 	}
-	return "stable"
+	return model.ChannelLaneDirect
 }
 
 func buildCatalogUsageCapabilities(

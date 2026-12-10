@@ -44,7 +44,7 @@ describe('Seedream price estimates and edits', () => {
     draft.imagePricing!.output_usd = 0.05;
     expect(pro.output_usd).toBe(0.045);
     expect(validateDraft(draft)).toBeNull();
-    expect(lanePayload(draft, row, 'direct', row.model_name)).toMatchObject({
+    expect(lanePayload(draft, row, 'stable', row.model_name)).toMatchObject({
       request_usd: 0.05,
       image_pricing: { ...pro, output_usd: 0.05 },
     });

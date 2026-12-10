@@ -74,7 +74,7 @@ const channel = {
   name: 'OpenAI smoke channel',
   type: 1,
   status: 1,
-  group: 'direct',
+  group: 'stable',
   source_type: 'official',
   models: 'gpt-4o-mini',
   priority: 1,
@@ -86,7 +86,7 @@ const cheapChannel = {
   name: 'Budget smoke channel',
   type: 1,
   status: 1,
-  group: 'cheap',
+  group: 'agent',
   source_type: 'aggregator',
   models: 'gpt-4o-mini',
   priority: 2,
@@ -103,12 +103,12 @@ const model = {
   output_per_mtok: 0.6,
   lanes: [
     {
-      channel_group: 'direct',
+      channel_group: 'stable',
       input_per_mtok: 0.15,
       output_per_mtok: 0.6,
     },
     {
-      channel_group: 'cheap',
+      channel_group: 'agent',
       input_per_mtok: 0.09,
       output_per_mtok: 0.36,
     },
@@ -134,7 +134,7 @@ const noStablePoolModel = {
   status: 0,
   lanes: [
     {
-      channel_group: 'direct',
+      channel_group: 'stable',
       input_per_mtok: 0.2,
       output_per_mtok: 0.8,
     },
@@ -163,7 +163,7 @@ const modelOpsSources = [
     type_name: 'OpenAI',
     source_type: 'official',
     needs_classification: false,
-    lane: 'direct',
+    lane: 'stable',
     status: 1,
     base_url: 'https://api.openai.com',
     endpoint: 'api.openai.com',
@@ -196,7 +196,7 @@ const modelOpsSources = [
     type_name: 'OpenAI',
     source_type: 'aggregator',
     needs_classification: false,
-    lane: 'cheap',
+    lane: 'agent',
     status: 1,
     base_url: 'https://openrouter.ai',
     endpoint: 'openrouter.ai',
@@ -227,7 +227,7 @@ const modelOpsSources = [
     type_name: 'Gemini',
     source_type: 'unclassified',
     needs_classification: true,
-    lane: 'direct',
+    lane: 'stable',
     status: 1,
     base_url: 'https://vertex.example',
     endpoint: 'vertex.example',
@@ -254,14 +254,14 @@ const modelOpsSources = [
 
 const modelOpsPools = {
   'gpt-4o-mini': {
-    direct: [
+    stable: [
       {
         channel_id: '1',
         channel_internal_id: 1,
         name: 'OpenAI smoke channel',
         source_type: 'official',
         type: 1,
-        lane: 'direct',
+        lane: 'stable',
         weight: 70,
         priority: 1,
         enabled: true,
@@ -283,7 +283,7 @@ const modelOpsPools = {
         name: 'google-2',
         source_type: 'cloud',
         type: 24,
-        lane: 'direct',
+        lane: 'stable',
         weight: 5,
         priority: 0,
         enabled: true,
@@ -300,14 +300,14 @@ const modelOpsPools = {
         },
       },
     ],
-    cheap: [
+    agent: [
       {
         channel_id: '2',
         channel_internal_id: 2,
         name: 'Budget smoke channel',
         source_type: 'aggregator',
         type: 1,
-        lane: 'cheap',
+        lane: 'agent',
         weight: 30,
         priority: 2,
         enabled: true,
@@ -326,10 +326,10 @@ const modelOpsPools = {
     ],
   },
   'gemini-image-4': {
-    direct: [],
+    stable: [],
   },
   'priced-without-stable-pool': {
-    direct: [],
+    stable: [],
   },
 };
 
@@ -942,7 +942,7 @@ function payloadFor(
           .filter((lane) => model[lane])
           .map((lane) => ({
             model_name: model.model_name,
-            channel_group: lane === 'eco' ? 'cheap' : 'direct',
+            channel_group: lane === 'eco' ? 'agent' : 'stable',
             active: model[lane].enabled !== false,
             input_per_mtok: model[lane].input_per_million,
             output_per_mtok: model[lane].output_per_million,
@@ -1012,7 +1012,7 @@ function payloadFor(
     return ok({
       items: [
         {
-          slug: 'direct',
+          slug: 'stable',
           name: '稳定档',
           enabled: true,
           builtin: true,
@@ -1022,7 +1022,7 @@ function payloadFor(
           priced: 2,
         },
         {
-          slug: 'cheap',
+          slug: 'agent',
           name: '便宜档',
           enabled: true,
           builtin: true,
@@ -1058,7 +1058,7 @@ function payloadFor(
     return ok({ updated: 1, weight: 0 });
   }
   if (pathname === '/api/model_ops/pool_weight') {
-    return ok({ model: 'gpt-4o-mini', lane: 'direct', weight: 1 });
+    return ok({ model: 'gpt-4o-mini', lane: 'stable', weight: 1 });
   }
   if (pathname === '/api/model_ops/models/tier_config') {
     return ok({ model: 'gpt-4o-mini', tiers: 2 });

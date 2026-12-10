@@ -229,6 +229,7 @@ func SelectByAffinity(req *RequestContext, record AffinityRecord) (*Decision, st
 	if len(groups) == 0 && req.DefaultGroup != "" {
 		groups = []string{req.DefaultGroup}
 	}
+	record.Group = model.NormalizeChannelLane(record.Group)
 	laneIndex := slices.Index(groups, record.Group)
 	if laneIndex < 0 {
 		return nil, AffinitySkipLaneChanged

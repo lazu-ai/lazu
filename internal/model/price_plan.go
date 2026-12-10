@@ -23,8 +23,8 @@ import (
 // One request is discounted by one rule, the most specific that applies:
 // a model exception, then the model's vendor, then the plan default.
 const (
-	PricePlanLanesDirect = "direct"
-	PricePlanLanesAgent  = "cheap" // the agent lane's slug; see setting.LaneSlugAgent
+	PricePlanLanesDirect = ChannelLaneDirect
+	PricePlanLanesAgent  = ChannelLaneAgent
 	PricePlanLanesAll    = "all"
 
 	PricePlanRuleVendor = "vendor"
@@ -40,7 +40,7 @@ type PricePlan struct {
 	// DefaultPct is the percentage off the official price for models no rule
 	// names; nil leaves them at the standard price.
 	DefaultPct *float64   `json:"default_pct" gorm:"type:decimal(10,4)"`
-	Lanes      string     `json:"lanes" gorm:"type:varchar(16);not null;default:'direct'"`
+	Lanes      string     `json:"lanes" gorm:"type:varchar(16);not null;default:'stable'"`
 	StartsAt   *time.Time `json:"starts_at"`
 	EndsAt     *time.Time `json:"ends_at"`
 	Active     bool       `json:"active" gorm:"not null;default:true"`

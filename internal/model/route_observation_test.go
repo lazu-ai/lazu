@@ -186,8 +186,8 @@ func TestFixAbilityKeepsRoles(t *testing.T) {
 func TestLoadActiveRouteObservationsRequiresInventory(t *testing.T) {
 	db := setupRouteObservationTestDB(t)
 	if err := db.Create(&[]Ability{
-		{Group: ChannelLaneAgent, Model: "parked", ChannelId: 21, Enabled: true, Role: AbilityRoleInventory},
-		{Group: ChannelLaneAgent, Model: "serving", ChannelId: 21, Enabled: true, Role: AbilityRolePrimary},
+		{Group: ChannelLaneAgent, Model: "parked", ChannelId: 21, Enabled: true, Role: AbilityRoleInventory, Weight: 10},
+		{Group: ChannelLaneAgent, Model: "serving", ChannelId: 21, Enabled: true, Role: AbilityRolePrimary, Weight: 10},
 	}).Error; err != nil {
 		t.Fatalf("seed abilities: %v", err)
 	}

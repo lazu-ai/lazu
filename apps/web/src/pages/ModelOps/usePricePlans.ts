@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API } from '../../helpers/api';
 import { apiErrorHandler, unwrap } from '../../lib/api-error';
+import { canonicalLane } from '../../lib/lane';
 import {
   catalogLaneSlug,
   catalogPrice,
@@ -26,14 +27,14 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const toPlan = (raw: unknown): PricePlan => {
   const record = isRecord(raw) ? raw : {};
   const rules = Array.isArray(record.rules) ? record.rules : [];
-  const lanes = String(record.lanes || 'direct');
+  const lanes = canonicalLane(String(record.lanes || 'stable'));
   return {
     active: record.active !== false,
     default_pct:
       record.default_pct == null ? null : Number(record.default_pct) || null,
     ends_at: typeof record.ends_at === 'string' ? record.ends_at : null,
     id: Number(record.id) || 0,
-    lanes: lanes === 'all' || lanes === 'cheap' ? lanes : 'direct',
+    lanes: lanes === 'all' || lanes === 'agent' ? lanes : 'stable',
     member_count: Number(record.member_count) || 0,
     name: String(record.name || ''),
     note: String(record.note || ''),

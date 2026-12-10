@@ -1933,7 +1933,7 @@ paths:
                   group:
                     {
                       type: string,
-                      description: "Lane the key routes on, under its older name: direct (stable lane) or cheap (agent lane). From 2027-03-06 it returns stable or agent. Writes accept stable, agent and the older names.",
+                      description: "The lane assigned to the key. Writes also accept the legacy direct, cheap and eco aliases.",
                     }
                   remain_quota:
                     {
@@ -1953,8 +1953,8 @@ paths:
                   vendor_groups:
                     type: object
                     additionalProperties:
-                      { type: string, enum: [direct, cheap] }
-                    description: "Per-vendor lane preference, under the older names: direct (stable lane) or cheap (agent lane). A vendor not listed uses the stable lane. From 2027-03-06 values are stable or agent. Writes accept stable, agent and the older names."
+                      { type: string, examples: [stable, agent] }
+                    description: "Per-author lane preference. An author without a preference uses the stable lane. Writes also accept the legacy aliases."
               example:
                 id: 42
                 name: "production-bot"
@@ -1970,7 +1970,7 @@ paths:
                   configured: { rpm: 120, tpm: 300000 }
                   effective: { rpm: 120, tpm: 300000 }
                   tpm_counting: "prompt_plus_max_output_times_completion_count"
-                group: "Tier2"
+                group: "stable"
                 remain_quota: 12500000
                 used_quota: 3850000
                 unlimited_quota: false
@@ -1979,7 +1979,7 @@ paths:
                 vendor_groups:
                   {
                     "vendor_pub_openai": "direct",
-                    "vendor_pub_anthropic": "cheap",
+                    "vendor_pub_anthropic": "agent",
                   }
         "401": { $ref: "#/components/responses/Unauthorized" }
 components:
@@ -2597,10 +2597,10 @@ components:
       properties:
         key:
           type: string
-          description: Older lane key, sent until 2027-03-06 and then the same as `lane`. `stable` is the stable lane; `eco` is the agent lane.
-          enum:
+          description: Public lane slug. Same value as `lane`.
+          examples:
             - stable
-            - eco
+            - agent
         lane:
           type: string
           description: The lane's public name. `stable` is the stable lane; `agent` is the agent lane. A custom lane sends its own slug.

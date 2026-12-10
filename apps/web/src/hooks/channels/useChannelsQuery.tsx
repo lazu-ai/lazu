@@ -6,6 +6,7 @@ import { notify } from '../../components/ui/toast';
 import { API } from '../../helpers/api';
 import { showError, showSuccess } from '../../helpers/utils';
 import { apiErrorHandler, unwrap } from '../../lib/api-error';
+import { canonicalLane } from '../../lib/lane';
 import { queryKeys } from '../../lib/query-keys';
 
 type LooseRecord = Record<string, unknown>;
@@ -68,7 +69,7 @@ type SaveChannelVariables = {
   values: ChannelFormValues;
 };
 
-const DEFAULT_CHANNEL_GROUP = 'direct';
+const DEFAULT_CHANNEL_GROUP = 'stable';
 const DEFAULT_SOURCE_TYPE = 'unclassified';
 const SOURCE_TYPE_VALUES = [
   'unclassified',
@@ -90,7 +91,7 @@ const normalizeSourceType = (value: unknown): string => {
 };
 
 const normalizeChannelGroup = (value: unknown): string =>
-  String(value || '').trim() === 'cheap' ? 'cheap' : DEFAULT_CHANNEL_GROUP;
+  canonicalLane(String(value ?? DEFAULT_CHANNEL_GROUP));
 
 const skipErrorHandlerConfig = { skipErrorHandler: true };
 
@@ -215,7 +216,7 @@ const normalizeChannelDetail = (data: LooseRecord = {}): ChannelFormValues => {
         : '',
     video_family: String(settings.video_family || ''),
     video_status_url_template: String(settings.video_status_url_template || ''),
-    weight: Number(data.weight ?? 0),
+    weight: Number(data.weight ?? 10),
   };
 };
 
@@ -251,7 +252,7 @@ const normalizeChannelPayload = (
     status: values.status ? 1 : 2,
     tag: String(values.tag || '').trim(),
     type: Number(values.type || 1),
-    weight: Math.max(0, Number(values.weight || 0)),
+    weight: Math.max(0, Number(values.weight ?? 10)),
   };
 
   if (editingChannel?.id && !payload.key) {

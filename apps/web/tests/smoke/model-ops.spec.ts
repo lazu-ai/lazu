@@ -134,17 +134,73 @@ test('a price change is confirmed first, then saved in one request', async ({
   const stable = dialog.getByRole('region', { name: '稳定' });
   await expect(stable.getByRole('radio', { name: '固定价' })).toBeChecked();
   await expect(stable.getByRole('radio', { name: '按官价' })).toBeDisabled();
-  await stable.getByRole('textbox', { name: '输入' }).fill('0.16');
+  await stable.getByRole('textbox', { name: '输入', exact: true }).fill('0.16');
+  await stable.getByRole('button', { name: '更多价格' }).click();
+  await stable.getByRole('combobox', { name: '长上下文' }).click();
+  await page.getByRole('option', { name: '自定义长上下文价格' }).click();
+  await stable
+    .getByRole('textbox', { name: '输入 token 阈值（留空关闭）' })
+    .fill('200000');
+  await stable
+    .getByRole('textbox', { name: '输入 $/M', exact: true })
+    .fill('0.32');
+  await test.info().attach('long-context-price-editor', {
+    body: await dialog.screenshot(),
+    contentType: 'image/png',
+  });
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
 
   expect(requests).toHaveLength(0);
+  await expect(page.getByText('200000', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '确认保存' }).click();
   await expect.poll(() => requests.length).toBe(1);
   expect(requests[0].pathname).toBe('/api/model_ops/models/tier_config');
   expect(requests[0].payload).toMatchObject({ model: 'gpt-4o-mini' });
-  expect(requests[0].payload.tiers.map((tier) => tier.lane)).toContain(
-    'direct',
+  expect(requests[0].payload.tiers).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        lane: 'stable',
+        price: expect.objectContaining({
+          context_tier_threshold: 200000,
+          context_tier_input_per_mtok: 0.32,
+        }),
+      }),
+    ]),
   );
+  await app.expectNoUnexpectedErrors();
+});
+
+test('a model route can save zero and a canceled toggle keeps its weight', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+  });
+  await expectRouteReady(page, '/console/model-ops');
+  const dialog = await openModel(page, 'gpt-4o-mini');
+  const route = dialog
+    .locator('.md-route', { hasText: 'OpenAI smoke channel' })
+    .first();
+  const stop = route.getByRole('button', { name: '停止分流', exact: true });
+  await stop.click();
+  await route.getByRole('button', { name: '恢复分流', exact: true }).click();
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(dialog.getByText('尚未修改任何设置')).toBeVisible();
+
+  await stop.click();
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  const saved = page.waitForRequest(
+    (request) =>
+      new URL(request.url()).pathname === '/api/model_ops/models/tier_config' &&
+      request.method() !== 'GET',
+  );
+  await page.getByRole('button', { name: '确认保存' }).click();
+  expect((await saved).postDataJSON().tiers).toEqual([
+    expect.objectContaining({
+      lane: 'stable',
+      weights: [{ channel_id: '1', weight: 0 }],
+    }),
+  ]);
   await app.expectNoUnexpectedErrors();
 });
 
@@ -281,7 +337,7 @@ test('a watched channel names its observing routes in the 需要处理 column', 
     type_name: 'Anthropic',
     source_type: 'reverse',
     needs_classification: false,
-    lane: 'cheap',
+    lane: 'agent',
     status: 1,
     endpoint: 'watch.example',
     key_fingerprint: 'w9w9',
@@ -404,7 +460,7 @@ test('渠道 dialog edits single-model fixed rate, batch list discount, and chan
     tag: 'Acme',
     type: 1,
     status: 1,
-    group: 'direct',
+    group: 'stable',
     source_type: 'aggregator',
     models: 'gpt-6.1-sol,gpt-6-luna,gpt-6-sol,gpt-4o-mini',
     priority: 1,
@@ -689,7 +745,7 @@ test('来源表单 edits request overrides and keeps the stored ones on save', a
     name: 'OpenAI smoke channel',
     type: 1,
     status: 1,
-    group: 'direct',
+    group: 'stable',
     source_type: 'official',
     models: 'gpt-4o-mini',
     priority: 1,
@@ -827,7 +883,7 @@ test('undoing a lane deletion from its toast keeps the lanes dialog open', async
           data: {
             items: [
               {
-                slug: 'direct',
+                slug: 'stable',
                 name: '稳定档',
                 enabled: true,
                 builtin: true,

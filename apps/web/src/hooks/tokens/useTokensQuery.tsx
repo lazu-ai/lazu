@@ -89,7 +89,7 @@ export type TokenModelLaneFact = {
   clientOnly?: string;
   contextTier?: TokenContextTierFact;
   inputPerMtok?: number;
-  key: 'cheap' | 'direct';
+  key: 'agent' | 'stable';
   outputPerMtok?: number;
 };
 
@@ -140,7 +140,7 @@ export type TokenFormValues = ApiRecord & {
   model_limits?: string[] | string;
   model_limits_enabled?: boolean;
   metadata?: string;
-  model_lanes?: Record<string, 'direct' | 'cheap'>;
+  model_lanes?: Record<string, 'stable' | 'agent'>;
   product?: string;
   rate_limits_enabled?: boolean;
   remain_quota?: number | string;
@@ -148,7 +148,7 @@ export type TokenFormValues = ApiRecord & {
   tokenCount?: number | string;
   tpm_limit?: number | string;
   unlimited_quota?: boolean;
-  vendor_groups?: Record<string, 'direct' | 'cheap'>;
+  vendor_groups?: Record<string, 'stable' | 'agent'>;
   vendor_limits?: Array<number | string>;
   vendor_limits_enabled?: boolean;
   /** Vendors the Key is scoped to wholesale, beside the individually named
@@ -366,14 +366,14 @@ function readPeriodCapSpent(value: unknown): number {
 
 function normalizeVendorGroups(
   value: unknown,
-): Record<string, 'direct' | 'cheap'> {
+): Record<string, 'stable' | 'agent'> {
   if (!isRecord(value)) {
     return {};
   }
-  const result: Record<string, 'direct' | 'cheap'> = {};
+  const result: Record<string, 'stable' | 'agent'> = {};
   Object.entries(value).forEach(([vendorId, lane]) => {
-    if (lane === 'cheap') {
-      result[vendorId] = 'cheap';
+    if (lane === 'agent') {
+      result[vendorId] = 'agent';
     }
   });
   return result;
@@ -907,9 +907,9 @@ export function useTokensQuery(
     id: TokenId,
     fields: {
       expected_version?: number;
-      model_lanes?: Record<string, 'direct' | 'cheap'>;
+      model_lanes?: Record<string, 'stable' | 'agent'>;
       product?: string;
-      vendor_groups?: Record<string, 'direct' | 'cheap'>;
+      vendor_groups?: Record<string, 'stable' | 'agent'>;
     },
   ) => {
     const payload: Record<string, unknown> = {

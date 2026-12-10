@@ -16,7 +16,7 @@ import type { TFunction } from 'i18next';
 /** Supply-side layers the 模型运营 page reads. Everything in here maps 1:1 onto a
  *  real backend field — see /api/model_ops in internal/controller/model_ops.go. */
 
-export type ModelOpsLane = 'cheap' | 'direct';
+export type ModelOpsLane = 'agent' | 'stable';
 
 export type ModelOpsSourceType =
   | 'aggregator'

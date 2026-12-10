@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const pricingRegistryRedisKey = "lazu:pricing:registry:v1"
+const pricingRegistryRedisKey = "lazu:pricing:registry:v2"
 
 type pricingRegistry struct {
 	Revision      int64               `json:"revision"`

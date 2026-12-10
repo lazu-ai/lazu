@@ -196,11 +196,14 @@ func selectProtocolCompatibleChannel(c *gin.Context, group, modelName string, ex
 	}
 	totalWeight := 0
 	for _, candidate := range tier {
-		totalWeight += int(candidate.Weight) + 10
+		totalWeight += int(candidate.Weight)
+	}
+	if totalWeight <= 0 {
+		return nil, selectedGroup, nil
 	}
 	pick := common.GetRandomInt(totalWeight)
 	for _, candidate := range tier {
-		pick -= int(candidate.Weight) + 10
+		pick -= int(candidate.Weight)
 		if pick < 0 {
 			return candidate.Channel, selectedGroup, nil
 		}

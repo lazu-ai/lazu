@@ -1567,8 +1567,8 @@ export function mockTokenVendorOptions() {
             ? vendors[2].id
             : vendors[3].id,
       lanes: [
-        { key: 'direct' as const, available: true },
-        { key: 'cheap' as const, available: true },
+        { key: 'stable' as const, available: true },
+        { key: 'agent' as const, available: true },
       ],
     })),
   };

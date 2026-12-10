@@ -90,7 +90,7 @@ func installChannelRoutingCache(channels []*Channel, abilities []*Ability) {
 	}
 	for _, ability := range abilities {
 		channel, ok := newChannelId2channel[ability.ChannelId]
-		if !ok || !ability.Enabled || channel.Status != common.ChannelStatusEnabled {
+		if !ok || !ability.Enabled || ability.Weight == 0 || channel.Status != common.ChannelStatusEnabled {
 			continue
 		}
 		if NormalizeAbilityRole(ability.Role) == AbilityRoleInventory {
@@ -252,19 +252,17 @@ func getRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 		}
 	}
 
-	// 平滑系数
-	smoothingFactor := 10
 	// Calculate the total weight of all channels up to endIdx
 	totalWeight := 0
 	for _, ability := range targetAbilities {
-		totalWeight += int(ability.Weight) + smoothingFactor
+		totalWeight += int(ability.Weight)
 	}
 	// Generate a random value in the range [0, totalWeight)
 	randomWeight := rand.Intn(totalWeight)
 
 	// Find a channel based on its weight
 	for _, ability := range targetAbilities {
-		randomWeight -= int(ability.Weight) + smoothingFactor
+		randomWeight -= int(ability.Weight)
 		if randomWeight < 0 {
 			return channelsIDM[ability.ChannelID], nil
 		}
@@ -324,7 +322,7 @@ func getRoutingCandidates(group string, modelName string) ([]RoutingCandidate, e
 	result := make([]RoutingCandidate, 0, len(abilities))
 	for _, ability := range abilities {
 		channel, ok := channelsIDM[ability.ChannelID]
-		if !ok || channel.Status != common.ChannelStatusEnabled {
+		if !ok || channel.Status != common.ChannelStatusEnabled || ability.Weight == 0 {
 			continue
 		}
 		result = append(result, RoutingCandidate{Channel: channel, Priority: ability.Priority, Weight: ability.Weight})

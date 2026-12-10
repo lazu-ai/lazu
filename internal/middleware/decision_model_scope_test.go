@@ -94,7 +94,7 @@ func TestOfficialDecisionVendorRestrictionsRemainEffective(t *testing.T) {
 		if err := model.CoreDB().Create(&model.Model{ModelName: name, VendorID: 1, Status: 1, NameRule: model.NameRuleExact, LifecycleStatus: model.ModelLifecycleActive}).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: 101, Enabled: true}).Error; err != nil {
+		if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: 101, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}

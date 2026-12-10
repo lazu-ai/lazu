@@ -52,7 +52,7 @@ func seedVideoProviderRoute(t *testing.T, vendorID int, vendorName string, model
 		Group:     model.ChannelLaneDirect,
 		Model:     modelName,
 		ChannelId: channelID,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to create ability %s: %v", modelName, err)
 	}
@@ -701,7 +701,7 @@ func TestSubmitVideoJobRetriesAnotherEligibleChannel(t *testing.T) {
 		Model:     "sora-retry",
 		ChannelId: 6402,
 		Enabled:   true,
-		Priority:  &priorityLow,
+		Priority:  &priorityLow, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("create second retry ability: %v", err)
 	}

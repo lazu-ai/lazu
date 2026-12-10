@@ -270,7 +270,7 @@ test('U3 usage log shows quiet threshold prefix and Model-column tiered facts wi
                 completion_tokens: 2600,
                 use_time: 2,
                 is_stream: true,
-                group: 'direct',
+                group: 'stable',
                 amount_microusd: 89400,
                 request_id: 'req_flat_101',
                 other: JSON.stringify({
@@ -306,7 +306,7 @@ test('U3 usage log shows quiet threshold prefix and Model-column tiered facts wi
                 completion_tokens: 3900,
                 use_time: 2,
                 is_stream: true,
-                group: 'direct',
+                group: 'stable',
                 amount_microusd: 25800,
                 request_id: 'req_tiered_102',
                 other: JSON.stringify({

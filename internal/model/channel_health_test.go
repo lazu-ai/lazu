@@ -170,7 +170,7 @@ func TestChannelHealthPercentilesExcludeExplicitlyDisabledChannel(t *testing.T) 
 	}
 	for _, channelID := range []int{91, 92} {
 		if err := db.Create(&Ability{
-			Group: ChannelLaneDirect, Model: "percentile-model", ChannelId: channelID, Enabled: true,
+			Group: ChannelLaneDirect, Model: "percentile-model", ChannelId: channelID, Enabled: true, Weight: 10,
 		}).Error; err != nil {
 			t.Fatalf("seed ability: %v", err)
 		}
@@ -213,7 +213,7 @@ func TestChannelHealthLatencyExcludesFailedTraffic(t *testing.T) {
 	if err := db.Create(&Channel{Id: 93, Name: "latency-source", Status: common.ChannelStatusEnabled}).Error; err != nil {
 		t.Fatalf("seed channel: %v", err)
 	}
-	if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: "latency-model", ChannelId: 93, Enabled: true}).Error; err != nil {
+	if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: "latency-model", ChannelId: 93, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatalf("seed ability: %v", err)
 	}
 	for index, duration := range []int{1000, 2000, 5, 9000} {
@@ -1026,7 +1026,7 @@ func TestChannelHealthPercentilesLeaveOutExcludedRoutes(t *testing.T) {
 		t.Fatalf("seed channel: %v", err)
 	}
 	if err := db.Create(&Ability{
-		Group: ChannelLaneDirect, Model: "gpt-5.2", ChannelId: 2, Enabled: true, Role: AbilityRoleBackup,
+		Group: ChannelLaneDirect, Model: "gpt-5.2", ChannelId: 2, Enabled: true, Role: AbilityRoleBackup, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("seed ability: %v", err)
 	}
@@ -1060,7 +1060,7 @@ func TestChannelHealthPercentilesRankFoldedAliasesTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"gpt-4o-gizmo-*", "gpt-4o-gizmo-a", "gpt-4o-gizmo-b"} {
-		if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: name, ChannelId: 7, Enabled: true}).Error; err != nil {
+		if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: name, ChannelId: 7, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1105,12 +1105,12 @@ func TestChannelHealthPublicPercentilesPoolSamplesBeforeRanking(t *testing.T) {
 		}
 	}
 	for _, ability := range []Ability{
-		{Group: ChannelLaneDirect, Model: "pooled", ChannelId: 1, Enabled: true},
-		{Group: "turbo", Model: "pooled-variant", ChannelId: 2, Enabled: true},
-		{Group: ChannelLaneAgent, Model: "pooled", ChannelId: 1, Enabled: true},
-		{Group: "standby", Model: "pooled", ChannelId: 1, Enabled: true, Role: AbilityRoleBackup},
-		{Group: ChannelLaneDirect, Model: "pooled", ChannelId: 3, Enabled: true},
-		{Group: ChannelLaneDirect, Model: "other", ChannelId: 1, Enabled: true},
+		{Group: ChannelLaneDirect, Model: "pooled", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: "turbo", Model: "pooled-variant", ChannelId: 2, Enabled: true, Weight: 10},
+		{Group: ChannelLaneAgent, Model: "pooled", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: "standby", Model: "pooled", ChannelId: 1, Enabled: true, Role: AbilityRoleBackup, Weight: 10},
+		{Group: ChannelLaneDirect, Model: "pooled", ChannelId: 3, Enabled: true, Weight: 10},
+		{Group: ChannelLaneDirect, Model: "other", ChannelId: 1, Enabled: true, Weight: 10},
 	} {
 		if err := db.Create(&ability).Error; err != nil {
 			t.Fatal(err)
@@ -1169,7 +1169,7 @@ func TestChannelHealthLegacyProbeDoesNotSetQuietLaneLatency(t *testing.T) {
 	if err := db.Create(&Channel{Id: 8, Name: "quiet", Type: 1, Status: common.ChannelStatusEnabled}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: "quiet-model", ChannelId: 8, Enabled: true}).Error; err != nil {
+	if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: "quiet-model", ChannelId: 8, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, probe := range []ChannelProbeResult{

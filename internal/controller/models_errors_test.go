@@ -283,7 +283,7 @@ func TestModelCatalogErrors(t *testing.T) {
 func TestMissingModelsHideDatabaseErrors(t *testing.T) {
 	db := setupModelsErrorTestDB(t)
 	// Missing-models reads the enabled abilities, then the models table.
-	if err := db.Create(&model.Ability{Group: model.ChannelLaneDirect, Model: "orphan-model", ChannelId: 1, Enabled: true}).Error; err != nil {
+	if err := db.Create(&model.Ability{Group: model.ChannelLaneDirect, Model: "orphan-model", ChannelId: 1, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Migrator().DropTable(&model.Model{}, &model.ModelMetadata{}); err != nil {

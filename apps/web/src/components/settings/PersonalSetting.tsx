@@ -120,7 +120,7 @@ type PricePlanRule = {
 type PricePlanView = {
   default_pct?: number | null;
   ends_at?: string | null;
-  lanes: 'all' | 'cheap' | 'direct';
+  lanes: 'all' | 'agent' | 'stable';
   live: boolean;
   name: string;
   rules: PricePlanRule[];
