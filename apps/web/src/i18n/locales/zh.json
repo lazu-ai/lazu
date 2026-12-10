@@ -401,6 +401,7 @@
     "page.console.audit.empty.title": "过去 {{range}} 暂无审计记录",
     "page.console.audit.empty.widenRange": "切到过去 {{range}}",
     "page.console.audit.exportFailed": "导出审计日志失败",
+    "page.console.audit.exportLimited": "仅导出了最新的 {{count}} 条匹配审计记录。缩短时间范围后可导出其余记录。",
     "page.console.audit.filter.actorAria": "按操作人筛选",
     "page.console.audit.filter.actorPrefix": "操作人：",
     "page.console.audit.filter.all": "全部",

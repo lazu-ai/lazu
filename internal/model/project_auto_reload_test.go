@@ -86,10 +86,11 @@ func TestAutoReloadTurningOnNeedsASavedCard(t *testing.T) {
 		t.Fatalf("numbers save without a card: %+v %v", row, err)
 	}
 	// The card lands through a setup session; a stale session is ignored.
-	if _, err := BeginProjectAutoReloadSetup(project.ID, ProjectAutoReloadSettings{ThresholdUSD: 10, AmountUSD: 50, MonthlyCapUSD: 300}, time.Now()); err != nil {
+	attempt, err := BeginProjectAutoReloadSetup(project.ID, ProjectAutoReloadSettings{ThresholdUSD: 10, AmountUSD: 50, MonthlyCapUSD: 300}, time.Now())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := AttachProjectAutoReloadSetupSession(project.ID, "cs_new"); err != nil {
+	if err := AttachProjectAutoReloadSetupSession(project.ID, attempt.SetupSessionID, "cs_new"); err != nil {
 		t.Fatal(err)
 	}
 	_, applied, err := CompleteProjectAutoReloadSetup(ProjectAutoReloadCard{ProjectID: project.ID, CustomerID: "cus_reload", SessionID: "cs_old", PaymentMethodID: "pm_old", Brand: "visa", Last4: "0001"})
@@ -186,10 +187,14 @@ func TestAutoReloadOneOrderInFlightAndMonthlySum(t *testing.T) {
 func TestAutoReloadDeclinePausesOnceAndMailsOnce(t *testing.T) {
 	db, owner, project := setupAutoReloadTestDB(t)
 	now := time.Date(2026, 10, 19, 3, 12, 0, 0, time.UTC)
-	if _, err := BeginProjectAutoReloadSetup(project.ID, ProjectAutoReloadSettings{ThresholdUSD: 10, AmountUSD: 50, MonthlyCapUSD: 300}, now); err != nil {
+	attempt, err := BeginProjectAutoReloadSetup(project.ID, ProjectAutoReloadSettings{ThresholdUSD: 10, AmountUSD: 50, MonthlyCapUSD: 300}, now)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := CompleteProjectAutoReloadSetup(ProjectAutoReloadCard{ProjectID: project.ID, CustomerID: "cus_reload", PaymentMethodID: "pm_card", Brand: "visa", Last4: "0341"}); err != nil {
+	if err := AttachProjectAutoReloadSetupSession(project.ID, attempt.SetupSessionID, "cs_decline"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := CompleteProjectAutoReloadSetup(ProjectAutoReloadCard{ProjectID: project.ID, CustomerID: "cus_reload", SessionID: "cs_decline", PaymentMethodID: "pm_card", Brand: "visa", Last4: "0341"}); err != nil {
 		t.Fatal(err)
 	}
 	order, err := BeginProjectAutoReloadTopUp(project.ID, 50, "https://lazu.test", now)
@@ -232,7 +237,14 @@ func TestAutoReloadDeclinePausesOnceAndMailsOnce(t *testing.T) {
 	if rows, err := ClaimProjectAutoReloadDue(now.Add(time.Hour), 10); err != nil || len(rows) != 0 {
 		t.Fatalf("paused row claimed: %d %v", len(rows), err)
 	}
-	if _, _, err := CompleteProjectAutoReloadSetup(ProjectAutoReloadCard{ProjectID: project.ID, CustomerID: "cus_reload", PaymentMethodID: "pm_new", Brand: "mastercard", Last4: "4444"}); err != nil {
+	replacement, err := BeginProjectAutoReloadSetup(project.ID, ProjectAutoReloadSettings{ThresholdUSD: 10, AmountUSD: 50, MonthlyCapUSD: 300}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AttachProjectAutoReloadSetupSession(project.ID, replacement.SetupSessionID, "cs_replacement"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := CompleteProjectAutoReloadSetup(ProjectAutoReloadCard{ProjectID: project.ID, CustomerID: "cus_reload", SessionID: "cs_replacement", PaymentMethodID: "pm_new", Brand: "mastercard", Last4: "4444"}); err != nil {
 		t.Fatal(err)
 	}
 	db.Where("project_id = ?", project.ID).First(&row)
@@ -254,4 +266,61 @@ func TestAutoReloadDeclinePausesOnceAndMailsOnce(t *testing.T) {
 
 func itoa(v int) string {
 	return strconv.Itoa(v)
+}
+
+func TestAutoReloadDisableInvalidatesCheckoutAttempts(t *testing.T) {
+	for _, updateSettings := range []bool{false, true} {
+		t.Run(strconv.FormatBool(updateSettings), func(t *testing.T) {
+			_, _, project := setupAutoReloadTestDB(t)
+			settings := ProjectAutoReloadSettings{ThresholdUSD: 10, AmountUSD: 50, MonthlyCapUSD: 300}
+			now := time.Now()
+			begin := func() ProjectAutoReload {
+				t.Helper()
+				row, err := BeginProjectAutoReloadSetup(project.ID, settings, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return row
+			}
+			old := begin()
+			if err := AttachProjectAutoReloadSetupSession(project.ID, old.SetupSessionID, "cs_old"); err != nil {
+				t.Fatal(err)
+			}
+			disable := func() {
+				t.Helper()
+				var err error
+				if updateSettings {
+					enabled := false
+					_, err = SaveProjectAutoReloadSettings(project.ID, settings, &enabled)
+				} else {
+					_, err = DisableProjectAutoReload(project.ID)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			disable()
+			card := ProjectAutoReloadCard{ProjectID: project.ID, CustomerID: "cus_reload", SessionID: "cs_old", PaymentMethodID: "pm_old"}
+			if row, applied, err := CompleteProjectAutoReloadSetup(card); err != nil || applied || row.Enabled {
+				t.Fatalf("stale checkout after disable: applied=%t enabled=%t err=%v", applied, row.Enabled, err)
+			}
+
+			inFlight := begin()
+			disable()
+			current := begin()
+			if err := AttachProjectAutoReloadSetupSession(project.ID, inFlight.SetupSessionID, "cs_late"); !errors.Is(err, ErrProjectStateConflict) {
+				t.Fatalf("late response attached to newer attempt: %v", err)
+			}
+			if err := ClearProjectAutoReloadSetup(project.ID, "cs_old"); err != nil {
+				t.Fatal(err)
+			}
+			if err := AttachProjectAutoReloadSetupSession(project.ID, current.SetupSessionID, "cs_current"); err != nil {
+				t.Fatal(err)
+			}
+			card.SessionID = "cs_current"
+			if row, applied, err := CompleteProjectAutoReloadSetup(card); err != nil || !applied || !row.Enabled {
+				t.Fatalf("current checkout: applied=%t enabled=%t err=%v", applied, row.Enabled, err)
+			}
+		})
+	}
 }

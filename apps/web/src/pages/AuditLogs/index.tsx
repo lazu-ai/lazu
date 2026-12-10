@@ -365,7 +365,10 @@ export default function AuditLogsPage() {
     if (exporting) return;
     setExporting(true);
     try {
-      await exportAuditLogsCSV(queryParams);
+      const limit = await exportAuditLogsCSV(queryParams);
+      if (limit !== null) {
+        notify.warning(t('page.console.audit.exportLimited', { count: limit }));
+      }
     } catch (error) {
       showError(error, t('page.console.audit.exportFailed'));
     } finally {

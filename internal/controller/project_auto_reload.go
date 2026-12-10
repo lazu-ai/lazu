@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -73,7 +72,7 @@ func projectAutoReloadPayload(project model.Project, row model.ProjectAutoReload
 	return gin.H{
 		"configured": configured, "enabled": row.Enabled,
 		"threshold_usd": row.ThresholdUSD, "amount_usd": row.AmountUSD, "monthly_cap_usd": row.MonthlyCapUSD,
-		"card": card, "setup_pending": row.SetupSessionID != "" && now.Unix()-row.SetupStartedAt < int64(autoReloadSetupPendingWindow/time.Second),
+		"card": card, "setup_pending": row.HasSetupSession() && now.Unix()-row.SetupStartedAt < int64(autoReloadSetupPendingWindow/time.Second),
 		"paused_reason": row.PausedReason, "paused_at": row.PausedAt, "last_failure": row.LastFailure, "last_failed_at": row.LastFailedAt,
 		"last_run_at": row.LastRunAt, "last_charge_at": row.LastChargeAt, "last_reload": lastReload,
 		"month_spent_usd": spent, "min_amount_usd": getStripeMinTopup(), "max_amount_usd": getStripeMaxTopup(),
@@ -103,18 +102,22 @@ func GetProjectAutoReload(c *gin.Context) {
 		projectFailure(c, err)
 		return
 	}
-	if row.SetupSessionID != "" {
+	if row.HasSetupSession() {
 		// A save the owner never finished is asked about only while its
 		// session can still complete; after that it is forgotten, so an
 		// abandoned tab does not cost a Stripe call on every wallet view.
 		if time.Now().Unix()-row.SetupStartedAt >= int64(autoReloadSetupPendingWindow/time.Second) {
-			if err := model.ClearProjectAutoReloadSetup(pc.Project.ID); err != nil {
+			if err := model.ClearProjectAutoReloadSetup(pc.Project.ID, row.SetupSessionID); err != nil {
 				projectFailure(c, err)
 				return
 			}
-			row.SetupSessionID, row.SetupStartedAt = "", 0
+			row, configured, err = model.GetProjectAutoReload(pc.Project.ID)
+			if err != nil {
+				projectFailure(c, err)
+				return
+			}
 		} else if service.StripeSecretUsable() {
-			if completed, applied, err := confirmProjectAutoReloadSession(c, pc.Project, row.SetupSessionID); err == nil && applied {
+			if completed, applied, err := confirmProjectAutoReloadSession(c, pc.Project, row.SetupSessionID, ""); err == nil && applied {
 				row = completed
 			}
 		}
@@ -216,13 +219,13 @@ func StartProjectAutoReloadSetup(c *gin.Context) {
 		SetupIntentData:   &stripe.CheckoutSessionSetupIntentDataParams{Metadata: metadata, Description: stripe.String("Lazu auto-reload card")},
 	}
 	params.Context = c.Request.Context()
-	params.SetIdempotencyKey("lazu-auto-reload-setup:" + pc.Project.PublicID + ":" + strconv.FormatInt(row.SetupStartedAt, 10))
+	params.SetIdempotencyKey("lazu-auto-reload-setup:" + pc.Project.PublicID + ":" + row.SetupSessionID)
 	session, err := api.CheckoutSessions.New(params)
 	if err != nil || session.URL == "" {
 		httperr.Code(c, types.ErrorCodePaymentProviderUnavailable)
 		return
 	}
-	if err := model.AttachProjectAutoReloadSetupSession(pc.Project.ID, session.ID); err != nil {
+	if err := model.AttachProjectAutoReloadSetupSession(pc.Project.ID, row.SetupSessionID, session.ID); err != nil {
 		projectFailure(c, err)
 		return
 	}
@@ -249,7 +252,7 @@ func ConfirmProjectAutoReloadSetup(c *gin.Context) {
 		httperr.Code(c, types.ErrorCodePaymentProviderUnavailable)
 		return
 	}
-	row, _, err := confirmProjectAutoReloadSession(c, pc.Project, req.SessionID)
+	row, _, err := confirmProjectAutoReloadSession(c, pc.Project, req.SessionID, "")
 	if errors.Is(err, errProjectStripeUnavailable) {
 		httperr.Code(c, types.ErrorCodePaymentProviderUnavailable)
 		return
@@ -264,7 +267,7 @@ func ConfirmProjectAutoReloadSetup(c *gin.Context) {
 // confirmProjectAutoReloadSession reads a setup session back from Stripe and
 // stores its card when it belongs to this project. A session that is not
 // complete yet changes nothing and returns the current row.
-func confirmProjectAutoReloadSession(c *gin.Context, project model.Project, sessionID string) (model.ProjectAutoReload, bool, error) {
+func confirmProjectAutoReloadSession(c *gin.Context, project model.Project, sessionID, expectedIntentID string) (model.ProjectAutoReload, bool, error) {
 	api := projectStripeClient()
 	params := &stripe.CheckoutSessionParams{}
 	params.Context = c.Request.Context()
@@ -277,11 +280,11 @@ func confirmProjectAutoReloadSession(c *gin.Context, project model.Project, sess
 		return model.ProjectAutoReload{}, false, model.ErrProjectStateConflict
 	}
 	if session.Status == stripe.CheckoutSessionStatusExpired {
-		if err := model.ClearProjectAutoReloadSetup(project.ID); err != nil {
+		if err := model.ClearProjectAutoReloadSetup(project.ID, session.ID); err != nil {
 			return model.ProjectAutoReload{}, false, err
 		}
 	}
-	row, applied, err := service.CompleteAutoReloadSetupSession(c.Request.Context(), api, session)
+	row, applied, err := service.CompleteAutoReloadSetupSession(c.Request.Context(), api, session, expectedIntentID)
 	if err != nil {
 		return model.ProjectAutoReload{}, false, err
 	}
@@ -303,7 +306,7 @@ func projectAutoReloadSetupWebhook(c *gin.Context, event stripe.Event) {
 	if session.Metadata[service.AutoReloadMetadataKey] == "" {
 		return
 	}
-	if _, _, err := service.CompleteAutoReloadSetupSession(c.Request.Context(), projectStripeClient(), &session); err != nil {
+	if _, _, err := service.CompleteAutoReloadSetupSession(c.Request.Context(), projectStripeClient(), &session, ""); err != nil {
 		c.AbortWithStatus(http.StatusServiceUnavailable)
 	}
 }
@@ -327,15 +330,17 @@ func projectAutoReloadSetupIntentWebhook(c *gin.Context, event stripe.Event) {
 	if project.StripeCustomerID != eventIntent.Customer.ID {
 		return
 	}
-	params := &stripe.SetupIntentParams{}
-	params.Context = c.Request.Context()
-	params.AddExpand("payment_method")
-	intent, err := projectStripeClient().SetupIntents.Get(eventIntent.ID, params)
+	row, _, err := model.GetProjectAutoReload(project.ID)
 	if err != nil {
 		c.AbortWithStatus(http.StatusServiceUnavailable)
 		return
 	}
-	if _, _, err := service.CompleteAutoReloadSetupIntent(project, eventIntent.Customer.ID, "", intent); err != nil {
+	if !row.HasSetupSession() {
+		return
+	}
+	// SetupIntent events carry no Checkout session ID. Confirm the event
+	// belongs to the currently authorized session before applying it.
+	if _, _, err := confirmProjectAutoReloadSession(c, project, row.SetupSessionID, eventIntent.ID); err != nil {
 		c.AbortWithStatus(http.StatusServiceUnavailable)
 	}
 }

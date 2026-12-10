@@ -31,12 +31,9 @@ func PayerSpendBetween(ctx context.Context, since, until time.Time) ([]PayerSpen
 	q := db.WithContext(ctx).Table("logs").
 		Select(payer+" AS payer_user_id, COALESCE(SUM(amount_microusd), 0) AS spend, MIN(created_at) AS first_at, MAX(created_at) AS last_at").
 		Where("type = ? AND created_at >= ? AND created_at < ?", LogTypeConsume, since.Unix(), until.Unix())
-	if db.Dialector.Name() == "postgres" {
-		// Bound by the request_ts partition key so PostgreSQL prunes to only the
-		// partitions overlapping [since, until).
-		q = q.Where("request_ts >= ? AND request_ts < ?", logRequestTSFloor(since.Unix()), (until.Unix()+86400)*1000)
-	}
-	err := q.Group(payer).
+	// Use the same disjoint admission-time and late-record branches as the log
+	// list. The outer created_at predicates still define the settlement window.
+	err := logDatePartitions(q, since.Unix(), until.Unix()).Group(payer).
 		Having("SUM(amount_microusd) > 0").
 		Scan(&rows).Error
 	return rows, err

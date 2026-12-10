@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"sort"
 	"testing"
 	"time"
 
@@ -48,6 +49,8 @@ func TestPostgresAccountTelemetryPreservesActivityAndPayerWindows(t *testing.T) 
 		{7, 2, second, LogTypeError, start + 50, (start + 50) * 1000, 50},
 		{8, second, second, LogTypeConsume, start + 60, (start + 60) * 1000, 50},
 		{9, 99999, second, LogTypeConsume, start + 70, (start + 70) * 1000, 50},
+		{10, second, second, LogTypeConsume, start + 20, (start - 2*86400) * 1000, 7},
+		{11, second, second, LogTypeConsume, start + 25, (start + 3*86400) * 1000, 9},
 	} {
 		if err := log(row.id, row.actor, row.payer, row.kind, row.at, row.requestTS, row.amount); err != nil {
 			t.Fatal(err)
@@ -67,7 +70,11 @@ func TestPostgresAccountTelemetryPreservesActivityAndPayerWindows(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []PayerSpendWindow{{PayerUserID: second, Spend: 13, FirstAt: start, LastAt: start + 20}}
+	sort.Slice(spend, func(i, j int) bool { return spend[i].PayerUserID < spend[j].PayerUserID })
+	want := []PayerSpendWindow{
+		{PayerUserID: second, Spend: 29, FirstAt: start, LastAt: start + 25},
+		{PayerUserID: deleted, Spend: 20, FirstAt: start + 40, LastAt: start + 40},
+	}
 	if !reflect.DeepEqual(spend, want) {
 		t.Fatalf("payer spend = %+v, want %+v", spend, want)
 	}

@@ -29,7 +29,7 @@ func parseAuditLogQuery(c *gin.Context) model.AuditLogListQuery {
 }
 
 func AdminListAuditLogs(c *gin.Context) {
-	result, err := model.ListAuditLogs(parseAuditLogQuery(c))
+	result, err := model.ListAuditLogs(c.Request.Context(), parseAuditLogQuery(c))
 	if err != nil {
 		logFailure(c, err)
 		return
@@ -38,7 +38,8 @@ func AdminListAuditLogs(c *gin.Context) {
 }
 
 func AdminExportAuditLogs(c *gin.Context) {
-	items, err := model.ExportAuditLogs(parseAuditLogQuery(c), 10000)
+	const limit = 10000
+	items, truncated, err := model.ExportAuditLogs(c.Request.Context(), parseAuditLogQuery(c), limit)
 	if err != nil {
 		logFailure(c, err)
 		return
@@ -50,6 +51,9 @@ func AdminExportAuditLogs(c *gin.Context) {
 	}
 	filename := fmt.Sprintf("lazu-audit-logs-%s.csv", time.Now().UTC().Format("20060102-150405"))
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	if truncated {
+		c.Header("X-Lazu-Export-Limit", strconv.Itoa(limit))
+	}
 	c.Header("Cache-Control", "no-store")
 	c.Data(http.StatusOK, "text/csv; charset=utf-8", payload)
 }

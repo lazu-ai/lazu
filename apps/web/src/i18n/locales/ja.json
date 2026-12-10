@@ -401,6 +401,7 @@
     "page.console.audit.empty.title": "過去 {{range}} の監査記録はありません",
     "page.console.audit.empty.widenRange": "過去 {{range}} に切り替え",
     "page.console.audit.exportFailed": "監査ログのエクスポートに失敗しました",
+    "page.console.audit.exportLimited": "条件に一致する最新 {{count}} 件の監査ログをエクスポートしました。残りを取得するには期間を絞り込んでください。",
     "page.console.audit.filter.actorAria": "実行者で絞り込み",
     "page.console.audit.filter.actorPrefix": "実行者: ",
     "page.console.audit.filter.all": "すべて",

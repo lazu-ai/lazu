@@ -87,10 +87,14 @@ func setupAutoReloadServiceDB(t *testing.T) autoReloadFixture {
 
 func (f autoReloadFixture) enable(t *testing.T, threshold, amount, cap int64) model.ProjectAutoReload {
 	t.Helper()
-	if _, err := model.BeginProjectAutoReloadSetup(f.project.ID, model.ProjectAutoReloadSettings{ThresholdUSD: threshold, AmountUSD: amount, MonthlyCapUSD: cap}, f.now); err != nil {
+	attempt, err := model.BeginProjectAutoReloadSetup(f.project.ID, model.ProjectAutoReloadSettings{ThresholdUSD: threshold, AmountUSD: amount, MonthlyCapUSD: cap}, f.now)
+	if err != nil {
 		t.Fatal(err)
 	}
-	row, applied, err := model.CompleteProjectAutoReloadSetup(model.ProjectAutoReloadCard{ProjectID: f.project.ID, CustomerID: "cus_reload", PaymentMethodID: "pm_card", Brand: "visa", Last4: "4242"})
+	if err := model.AttachProjectAutoReloadSetupSession(f.project.ID, attempt.SetupSessionID, "cs_setup"); err != nil {
+		t.Fatal(err)
+	}
+	row, applied, err := model.CompleteProjectAutoReloadSetup(model.ProjectAutoReloadCard{ProjectID: f.project.ID, CustomerID: "cus_reload", SessionID: "cs_setup", PaymentMethodID: "pm_card", Brand: "visa", Last4: "4242"})
 	if err != nil || !applied {
 		t.Fatalf("enable: %v %v", applied, err)
 	}
