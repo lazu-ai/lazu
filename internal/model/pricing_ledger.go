@@ -714,6 +714,32 @@ func ReplaceProviderCostPricesForChannel(channelID int, rows []ProviderCostPrice
 			if row.ContextTierThreshold < 0 {
 				return fmt.Errorf("provider cost price %s: context_tier_threshold must not be negative", row.ModelName)
 			}
+			for field, value := range map[string]*float64{
+				"input_per_mtok":                        row.InputPerMtok,
+				"output_per_mtok":                       row.OutputPerMtok,
+				"cache_read_per_mtok":                   row.CacheReadPerMtok,
+				"cache_write_5m_per_mtok":               row.CacheWrite5mPerMtok,
+				"cache_write_30m_per_mtok":              row.CacheWrite30mPerMtok,
+				"cache_write_12h_per_mtok":              row.CacheWrite12hPerMtok,
+				"cache_write_1h_per_mtok":               row.CacheWrite1hPerMtok,
+				"audio_input_per_mtok":                  row.AudioInputPerMtok,
+				"audio_output_per_mtok":                 row.AudioOutputPerMtok,
+				"image_input_per_mtok":                  row.ImageInputPerMtok,
+				"image_output_per_mtok":                 row.ImageOutputPerMtok,
+				"request_usd":                           row.RequestUSD,
+				"second_usd":                            row.SecondUSD,
+				"context_tier_input_per_mtok":           row.ContextTierInputPerMtok,
+				"context_tier_output_per_mtok":          row.ContextTierOutputPerMtok,
+				"context_tier_cache_read_per_mtok":      row.ContextTierCacheReadPerMtok,
+				"context_tier_cache_write_5m_per_mtok":  row.ContextTierCacheWrite5mPerMtok,
+				"context_tier_cache_write_30m_per_mtok": row.ContextTierCacheWrite30mPerMtok,
+				"context_tier_cache_write_12h_per_mtok": row.ContextTierCacheWrite12hPerMtok,
+				"context_tier_cache_write_1h_per_mtok":  row.ContextTierCacheWrite1hPerMtok,
+			} {
+				if value != nil && (math.IsNaN(*value) || math.IsInf(*value, 0) || *value < 0) {
+					return types.Err(types.ErrorCodeInvalidRequest, types.D{"field": field})
+				}
+			}
 			if strings.TrimSpace(row.Provider) == "" {
 				row.Provider = "manual"
 			}
