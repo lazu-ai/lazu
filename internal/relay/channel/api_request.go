@@ -2,6 +2,8 @@ package channel
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -46,6 +48,47 @@ func SetupApiRequestHeader(info *common.RelayInfo, c *gin.Context, req *http.Hea
 	if info.ChannelMeta != nil && info.ChannelOtherSettings.ClaudeCodeClientOnly && common2.IsClaudeCodeRequest(c.Request) {
 		common2.ForwardClaudeCodeHeaders(c.Request.Header, *req)
 	}
+	if info.ChannelMeta != nil && info.ChannelOtherSettings.ForwardSessionHeader && req.Get(upstreamSessionHeader) == "" {
+		if sessionHeader := tenantScopedSessionHeader(info, c); sessionHeader != "" {
+			req.Set(upstreamSessionHeader, sessionHeader)
+		}
+	}
+}
+
+const (
+	upstreamSessionHeader      = "X-Session-Id"
+	sessionSourceTokenFallback = "token"
+)
+
+// tenantScopedSessionHeader hashes the authenticated user ID and resolved
+// session ID into an opaque upstream X-Session-Id value. Per-Key daily
+// fallbacks (source "token") and requests without an explicit session source
+// are skipped so unrelated calls on one key are not pinned to a single
+// upstream credential and upstream prefix-matching remains effective.
+func tenantScopedSessionHeader(info *common.RelayInfo, c *gin.Context) string {
+	if info == nil || c == nil {
+		return ""
+	}
+	userID := info.UserId
+	if userID <= 0 {
+		userID = common2.GetContextKeyInt(c, appconstant.ContextKeyUserId)
+	}
+	if userID <= 0 {
+		return ""
+	}
+	source := strings.TrimSpace(common2.GetContextKeyString(c, appconstant.ContextKeySessionSource))
+	if source == "" || source == sessionSourceTokenFallback {
+		return ""
+	}
+	sessionID := strings.TrimSpace(info.SessionID)
+	if sessionID == "" {
+		sessionID = strings.TrimSpace(common2.GetContextKeyString(c, appconstant.ContextKeySessionID))
+	}
+	if sessionID == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("lazu:session:v1:%d\x00%s", userID, sessionID)))
+	return "lazu-" + hex.EncodeToString(sum[:16])
 }
 
 // clientRestrictionError refuses a request the source's client restriction

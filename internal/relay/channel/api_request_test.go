@@ -328,6 +328,149 @@ func TestSharedTransportRejectsNonClaudeCodeClientBeforeNetwork(t *testing.T) {
 	}
 }
 
+func TestForwardSessionHeaderIsOptInAndTenantScoped(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	makeContext := func(userID int, sessionID, source string) *gin.Context {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+		c.Request.Header.Set("X-Session-Id", sessionID)
+		if userID > 0 {
+			common2.SetContextKey(c, appconstant.ContextKeyUserId, userID)
+		}
+		if sessionID != "" {
+			common2.SetContextKey(c, appconstant.ContextKeySessionID, sessionID)
+		}
+		if source != "" {
+			common2.SetContextKey(c, appconstant.ContextKeySessionSource, source)
+		}
+		return c
+	}
+
+	makeInfo := func(enabled bool, userID int, sessionID string) *relaycommon.RelayInfo {
+		return &relaycommon.RelayInfo{
+			UserId:    userID,
+			SessionID: sessionID,
+			ChannelMeta: &relaycommon.ChannelMeta{
+				ChannelOtherSettings: dto.ChannelOtherSettings{ForwardSessionHeader: enabled},
+			},
+		}
+	}
+
+	// Disabled by default: never leaks or synthesizes X-Session-Id.
+	cOff := makeContext(42, "ses_shared", "x-session-id")
+	dstOff := http.Header{}
+	SetupApiRequestHeader(makeInfo(false, 42, "ses_shared"), cOff, &dstOff)
+	if got := dstOff.Get("X-Session-Id"); got != "" {
+		t.Fatalf("expected empty X-Session-Id when opt-in disabled, got %q", got)
+	}
+
+	// Enabled with a real session: deterministic, opaque, and never raw.
+	c1a := makeContext(42, "ses_shared", "x-session-id")
+	dst1a := http.Header{}
+	SetupApiRequestHeader(makeInfo(true, 42, "ses_shared"), c1a, &dst1a)
+	got1a := dst1a.Get("X-Session-Id")
+	if !strings.HasPrefix(got1a, "lazu-") || len(got1a) != len("lazu-")+32 {
+		t.Fatalf("unexpected scoped X-Session-Id format: %q", got1a)
+	}
+	if strings.Contains(got1a, "ses_shared") {
+		t.Fatalf("X-Session-Id must not expose raw session id: %q", got1a)
+	}
+
+	// Same user + same session across turns (even via different session sources
+	// such as prompt_cache_key) produces the exact same header.
+	c1b := makeContext(42, "ses_shared", "prompt_cache_key")
+	dst1b := http.Header{}
+	SetupApiRequestHeader(makeInfo(true, 0, ""), c1b, &dst1b) // also verifies gin context fallback
+	if got1b := dst1b.Get("X-Session-Id"); got1b != got1a {
+		t.Fatalf("expected stable X-Session-Id across turns, got %q want %q", got1b, got1a)
+	}
+
+	// Different tenant with identical raw session ID must not collide.
+	c2 := makeContext(99, "ses_shared", "x-session-id")
+	dst2 := http.Header{}
+	SetupApiRequestHeader(makeInfo(true, 99, "ses_shared"), c2, &dst2)
+	if got2 := dst2.Get("X-Session-Id"); got2 == "" || got2 == got1a {
+		t.Fatalf("expected distinct tenant-scoped X-Session-Id, got %q (same as %q)", got2, got1a)
+	}
+
+	// Per-Key daily fallback, empty source, missing user, or empty session must be skipped.
+	skipCases := []struct {
+		name      string
+		userID    int
+		sessionID string
+		source    string
+	}{
+		{"per-key fallback", 42, "token-7-20261210", "token"},
+		{"missing source", 42, "ses_shared", ""},
+		{"missing user", 0, "ses_shared", "x-session-id"},
+		{"empty session", 42, "", "x-session-id"},
+	}
+	for _, tc := range skipCases {
+		c := makeContext(tc.userID, tc.sessionID, tc.source)
+		dst := http.Header{}
+		SetupApiRequestHeader(makeInfo(true, tc.userID, tc.sessionID), c, &dst)
+		if got := dst.Get("X-Session-Id"); got != "" {
+			t.Fatalf("%s: expected X-Session-Id to be omitted, got %q", tc.name, got)
+		}
+	}
+
+	// Explicit header_override pre-populated on dst must not be overwritten.
+	cOverride := makeContext(42, "ses_shared", "x-session-id")
+	dstOverride := http.Header{"X-Session-Id": []string{"explicit-override"}}
+	SetupApiRequestHeader(makeInfo(true, 42, "ses_shared"), cOverride, &dstOverride)
+	if got := dstOverride.Get("X-Session-Id"); got != "explicit-override" {
+		t.Fatalf("expected explicit header override to win, got %q", got)
+	}
+}
+
+func TestDoApiRequestForwardsTenantScopedSessionHeader(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	var seen []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Header.Get("X-Session-Id"))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	adaptor := compatHTTPAdaptor{url: server.URL + "/v1/responses"}
+	send := func(userID int, sessionID string) {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{}`))
+		c.Request.Header.Set("Content-Type", "application/json")
+		common2.SetContextKey(c, appconstant.ContextKeyUserId, userID)
+		common2.SetContextKey(c, appconstant.ContextKeySessionID, sessionID)
+		common2.SetContextKey(c, appconstant.ContextKeySessionSource, "opencode")
+		info := &relaycommon.RelayInfo{
+			UserId:    userID,
+			SessionID: sessionID,
+			ChannelMeta: &relaycommon.ChannelMeta{
+				ChannelOtherSettings: dto.ChannelOtherSettings{ForwardSessionHeader: true},
+			},
+		}
+		resp, err := DoApiRequest(adaptor, c, info, strings.NewReader(`{}`))
+		if err != nil {
+			t.Fatalf("DoApiRequest failed: %v", err)
+		}
+		resp.Body.Close()
+	}
+
+	send(10, "ses_conv_1")
+	send(10, "ses_conv_1")
+	send(20, "ses_conv_1")
+
+	if len(seen) != 3 {
+		t.Fatalf("expected 3 upstream requests, got %d", len(seen))
+	}
+	if seen[0] == "" || seen[0] != seen[1] {
+		t.Fatalf("expected matching non-empty X-Session-Id for same tenant session: %v", seen)
+	}
+	if seen[2] == "" || seen[2] == seen[0] {
+		t.Fatalf("expected distinct X-Session-Id for second tenant: %v", seen)
+	}
+}
+
 // A provider that queues a streamed request and only answers minutes later
 // (often with a 429) is abandoned at the stream start deadline, and the
 // failure is the provider's timeout, not a client that went away.
