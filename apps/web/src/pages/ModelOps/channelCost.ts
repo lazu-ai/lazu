@@ -204,17 +204,19 @@ export const draftFromCostRow = (
     }
   }
 
+  const storedRate = (value: unknown): string =>
+    nonNegativeOrNull(value)?.toString() ?? '';
   return {
-    cacheRead: numText(row.cache_read_per_mtok),
-    cacheWrite1h: numText(row.cache_write_1h_per_mtok),
-    cacheWrite5m: numText(row.cache_write_5m_per_mtok),
-    input: numText(row.input_per_mtok),
-    longInput: numText(row.context_tier_input_per_mtok),
-    longOutput: numText(row.context_tier_output_per_mtok),
+    cacheRead: storedRate(row.cache_read_per_mtok),
+    cacheWrite1h: storedRate(row.cache_write_1h_per_mtok),
+    cacheWrite5m: storedRate(row.cache_write_5m_per_mtok),
+    input: storedRate(row.input_per_mtok),
+    longInput: storedRate(row.context_tier_input_per_mtok),
+    longOutput: storedRate(row.context_tier_output_per_mtok),
     mode: 'fixed',
-    output: numText(row.output_per_mtok),
-    perCall: numText(row.request_usd),
-    perSecond: numText(row.second_usd),
+    output: storedRate(row.output_per_mtok),
+    perCall: storedRate(row.request_usd),
+    perSecond: storedRate(row.second_usd),
     percent: ratioFromOfficial() != null ? String(ratioFromOfficial()) : '',
   };
 };
@@ -341,6 +343,7 @@ export const costRowFromDraft = (
   const preserved: ProviderCostRow = {};
   if (previous) {
     for (const key of [
+      'provider',
       'image_pricing',
       'video_pricing',
       'audio_input_per_mtok',
@@ -457,7 +460,22 @@ export const costRowFromDraft = (
   if (perCall != null) row.request_usd = perCall;
   if (perSecond != null) row.second_usd = perSecond;
 
-  if (longInput != null || longOutput != null) {
+  const longCacheFields = [
+    'context_tier_cache_read_per_mtok',
+    'context_tier_cache_write_5m_per_mtok',
+    'context_tier_cache_write_30m_per_mtok',
+    'context_tier_cache_write_1h_per_mtok',
+    'context_tier_cache_write_12h_per_mtok',
+  ] as const;
+  for (const field of longCacheFields) {
+    const value = previous?.[field];
+    if (typeof value === 'number') row[field] = value;
+  }
+  if (
+    longInput != null ||
+    longOutput != null ||
+    longCacheFields.some((field) => row[field] != null)
+  ) {
     const prevThreshold = Number(previous?.context_tier_threshold) || 0;
     row.context_tier_threshold =
       prevThreshold > 0

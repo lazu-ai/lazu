@@ -401,6 +401,7 @@
     "page.console.audit.empty.title": "過去 {{range}} 暫無稽核紀錄",
     "page.console.audit.empty.widenRange": "切換至過去 {{range}}",
     "page.console.audit.exportFailed": "匯出稽核日誌失敗",
+    "page.console.audit.exportLimited": "僅匯出符合條件的最新 {{count}} 筆稽核紀錄。請縮小日期範圍以匯出其餘紀錄。",
     "page.console.audit.filter.actorAria": "依操作者篩選",
     "page.console.audit.filter.actorPrefix": "操作者：",
     "page.console.audit.filter.all": "全部",

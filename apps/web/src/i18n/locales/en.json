@@ -401,6 +401,7 @@
     "page.console.audit.empty.title": "No audit records in the past {{range}}",
     "page.console.audit.empty.widenRange": "Switch to past {{range}}",
     "page.console.audit.exportFailed": "Failed to export audit logs",
+    "page.console.audit.exportLimited": "Only the newest {{count}} matching audit events were exported. Select a shorter date range to export the rest.",
     "page.console.audit.filter.actorAria": "Filter by actor",
     "page.console.audit.filter.actorPrefix": "Actor: ",
     "page.console.audit.filter.all": "All",

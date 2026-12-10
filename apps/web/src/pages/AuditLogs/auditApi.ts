@@ -115,7 +115,7 @@ export async function fetchAuditLogs(
 
 export async function exportAuditLogsCSV(
   params: AuditLogQueryParams,
-): Promise<void> {
+): Promise<number | null> {
   try {
     const query = buildAuditRequestParams(params);
     delete query.p;
@@ -136,6 +136,8 @@ export async function exportAuditLogsCSV(
     link.click();
     link.remove();
     URL.revokeObjectURL(href);
+    const limit = Number(response.headers['x-lazu-export-limit']);
+    return Number.isInteger(limit) && limit > 0 ? limit : null;
   } catch (error) {
     throw await readBlobDownloadError(error);
   }

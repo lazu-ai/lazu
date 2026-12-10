@@ -297,11 +297,15 @@ func reconcileAutoReloadOrder(ctx context.Context, api *client.API, order model.
 // CompleteAutoReloadSetupSession stores the card a setup-mode Checkout
 // Session saved. The webhook and the console's confirm call both end here;
 // the second arrival changes nothing.
-func CompleteAutoReloadSetupSession(ctx context.Context, api *client.API, session *stripe.CheckoutSession) (model.ProjectAutoReload, bool, error) {
+func CompleteAutoReloadSetupSession(ctx context.Context, api *client.API, session *stripe.CheckoutSession, expectedIntentID string) (model.ProjectAutoReload, bool, error) {
 	if session == nil || session.Mode != stripe.CheckoutSessionModeSetup || session.Metadata[AutoReloadMetadataKey] == "" {
 		return model.ProjectAutoReload{}, false, nil
 	}
-	if session.Status != stripe.CheckoutSessionStatusComplete || session.Customer == nil || session.SetupIntent == nil {
+	if session.Customer == nil || session.SetupIntent == nil {
+		return model.ProjectAutoReload{}, false, nil
+	}
+	if expectedIntentID == "" && session.Status != stripe.CheckoutSessionStatusComplete ||
+		expectedIntentID != "" && session.SetupIntent.ID != expectedIntentID {
 		return model.ProjectAutoReload{}, false, nil
 	}
 	var project model.Project
@@ -322,13 +326,11 @@ func CompleteAutoReloadSetupSession(ctx context.Context, api *client.API, sessio
 		}
 		setupIntent = refreshed
 	}
-	return CompleteAutoReloadSetupIntent(project, session.Customer.ID, session.ID, setupIntent)
+	return completeAutoReloadSetupIntent(project, session.Customer.ID, session.ID, setupIntent)
 }
 
-// CompleteAutoReloadSetupIntent is the last step of a card save, shared by
-// the session path and the setup_intent.succeeded event. Only a card the
-// project's own Customer holds is accepted.
-func CompleteAutoReloadSetupIntent(project model.Project, customerID, sessionID string, setupIntent *stripe.SetupIntent) (model.ProjectAutoReload, bool, error) {
+// completeAutoReloadSetupIntent accepts only a card the project's own Customer holds.
+func completeAutoReloadSetupIntent(project model.Project, customerID, sessionID string, setupIntent *stripe.SetupIntent) (model.ProjectAutoReload, bool, error) {
 	if setupIntent == nil || setupIntent.Status != stripe.SetupIntentStatusSucceeded || setupIntent.PaymentMethod == nil {
 		return model.ProjectAutoReload{}, false, nil
 	}

@@ -416,8 +416,12 @@ test('渠道 dialog edits single-model fixed rate, batch list discount, and chan
       {
         model_name: 'gpt-4o-mini',
         input_per_mtok: 0.105,
-        output_per_mtok: 0.42,
-        source: 'ratio',
+        output_per_mtok: 0.4200000007,
+        cache_write_1h_per_mtok: 0.75,
+        context_tier_threshold: 200000,
+        context_tier_output_per_mtok: 0.84,
+        context_tier_cache_write_12h_per_mtok: 1.5,
+        source: 'manual',
       },
     ],
   };
@@ -505,6 +509,16 @@ test('渠道 dialog edits single-model fixed rate, batch list discount, and chan
   await batchBar.getByRole('button', { name: '应用' }).click();
   await expect(batchBar).toHaveCount(0);
 
+  // Update only the input cost of a model with an existing price row.
+  const existingRow = dialog.locator('.cd-rowgroup', {
+    hasText: 'gpt-4o-mini',
+  });
+  await existingRow.getByRole('checkbox', { name: 'gpt-4o-mini' }).click();
+  await batchBar.getByRole('radio', { name: '固定单价' }).click();
+  await batchBar.getByRole('textbox', { name: /输入/ }).fill('0');
+  await batchBar.getByRole('button', { name: '应用' }).click();
+  await expect(batchBar).toHaveCount(0);
+
   // 3. Save and verify payload: no 1,000,000x inflation, exact cache & ratio rows + remark.
   await dialog.getByRole('button', { name: '保存' }).click();
   await expect.poll(() => puts.length).toBe(1);
@@ -525,6 +539,14 @@ test('渠道 dialog edits single-model fixed rate, batch list discount, and chan
     input_per_mtok: 1.16,
     output_per_mtok: 5.8,
     source: 'ratio',
+  });
+  expect(savedCosts.find((r) => r.model_name === 'gpt-4o-mini')).toMatchObject({
+    input_per_mtok: 0,
+    output_per_mtok: 0.4200000007,
+    cache_write_1h_per_mtok: 0.75,
+    context_tier_threshold: 200000,
+    context_tier_output_per_mtok: 0.84,
+    context_tier_cache_write_12h_per_mtok: 1.5,
   });
   await app.expectNoUnexpectedErrors();
 });

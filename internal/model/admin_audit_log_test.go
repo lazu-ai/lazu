@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -138,7 +139,7 @@ func TestListAuditLogsUnifiesAdminSystemAndSecurityEvents(t *testing.T) {
 		t.Fatalf("seed token audit: %v", err)
 	}
 
-	res, err := ListAuditLogs(AuditLogListQuery{Page: 1, PageSize: 20})
+	res, err := ListAuditLogs(context.Background(), AuditLogListQuery{Page: 1, PageSize: 20})
 	if err != nil {
 		t.Fatalf("ListAuditLogs: %v", err)
 	}
@@ -149,7 +150,7 @@ func TestListAuditLogsUnifiesAdminSystemAndSecurityEvents(t *testing.T) {
 		t.Fatalf("unexpected newest item: %+v", res.Items[0])
 	}
 
-	sysRes, err := ListAuditLogs(AuditLogListQuery{Category: AuditCategorySystem, Page: 1, PageSize: 20})
+	sysRes, err := ListAuditLogs(context.Background(), AuditLogListQuery{Category: AuditCategorySystem, Page: 1, PageSize: 20})
 	if err != nil {
 		t.Fatalf("ListAuditLogs system: %v", err)
 	}
@@ -161,7 +162,7 @@ func TestListAuditLogsUnifiesAdminSystemAndSecurityEvents(t *testing.T) {
 		t.Fatalf("category counts should reflect all categories in window: %+v", sysRes.Counts)
 	}
 
-	blockedRes, err := ListAuditLogs(AuditLogListQuery{Status: AuditStatusBlocked, Page: 1, PageSize: 20})
+	blockedRes, err := ListAuditLogs(context.Background(), AuditLogListQuery{Status: AuditStatusBlocked, Page: 1, PageSize: 20})
 	if err != nil || blockedRes.Total != 1 || blockedRes.Items[0].AuditID != "aud_sec_fail" {
 		t.Fatalf("unexpected blocked filter result: %+v err=%v", blockedRes, err)
 	}
@@ -199,6 +200,32 @@ func TestGetAllLogsExcludesNonRequestTypesByDefault(t *testing.T) {
 	for _, r := range rows {
 		if r.Type != LogTypeConsume && r.Type != LogTypeError && r.Type != LogTypeRefund {
 			t.Fatalf("unexpected non-request log type %d in default usage query", r.Type)
+		}
+	}
+}
+
+func TestAuditQueriesIncludeEarlierMatchesAndReportTruncation(t *testing.T) {
+	db := setupAuditTestDB(t)
+	older := time.Now().UTC().Add(-time.Hour)
+	rows := make([]AdminAuditLog, 5003)
+	rows[0] = AdminAuditLog{PublicID: "aud_old_match", Action: "pricing.sell_price.upsert", ActorUsername: "target_admin", CreatedAt: older}
+	rows[1] = AdminAuditLog{PublicID: "aud_next_match", Action: "pricing.sell_price.upsert", ActorUsername: "target_admin", CreatedAt: older.Add(time.Second)}
+	for i := 2; i < len(rows); i++ {
+		rows[i] = AdminAuditLog{Action: "channel.update", ActorUsername: "other_admin", CreatedAt: older.Add(time.Minute)}
+	}
+	if err := db.CreateInBatches(rows, 50).Error; err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	query := AuditLogListQuery{Actor: "target_admin", StartTimestamp: older.Unix() - 1, Page: 2, PageSize: 1}
+	result, err := ListAuditLogs(ctx, query)
+	if err != nil || result.Total != 2 || result.Counts.Admin != 2 || len(result.Items) != 1 || result.Items[0].AuditID != "aud_old_match" {
+		t.Fatalf("existing matches must be paginated: %+v, err=%v", result, err)
+	}
+	for _, limit := range []int{1, 2} {
+		items, truncated, err := ExportAuditLogs(ctx, query, limit)
+		if err != nil || len(items) != limit || truncated != (limit == 1) || items[0].AuditID != "aud_next_match" {
+			t.Fatalf("export limit=%d: %+v, truncated=%t, err=%v", limit, items, truncated, err)
 		}
 	}
 }

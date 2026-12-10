@@ -2,6 +2,7 @@ package model
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -563,125 +564,121 @@ func decodeJSONMap(raw string) any {
 	return out
 }
 
-const auditFetchRowCap = 5000
+type auditLogRow struct {
+	AuditID       string
+	TokenEvent    bool
+	CreatedAt     time.Time
+	ActorID       int
+	ActorUsername string
+	ActorRole     int
+	Action        string
+	TargetType    string
+	TargetID      string
+	TargetName    string
+	SourceIP      string
+	UserAgent     string
+	DiffSummary   string
+	BeforeState   string
+	AfterState    string
+}
 
-func loadUnifiedAuditItems(startTS int64, endTS int64) ([]AuditLogItem, error) {
+func (r auditLogRow) item() AuditLogItem {
+	action := r.Action
+	targetName := strings.TrimSpace(r.TargetName)
+	actorRole := r.ActorRole
+	actor := strings.TrimSpace(r.ActorUsername)
+	if r.TokenEvent {
+		action = normalizeTokenAuditAction(r.Action)
+		targetName = extractTokenAuditName(r.BeforeState, r.AfterState, r.TargetID)
+		actorRole = common.RoleCommonUser
+		if actor == "" {
+			actor = fmt.Sprintf("user#%d", r.ActorID)
+		}
+	}
+	if actor == "" {
+		actor = "unknown"
+		if r.ActorID == 0 && strings.HasPrefix(strings.ToLower(action), "system.") {
+			actor = "system"
+		}
+	}
+	if targetName == "" {
+		targetName = strings.TrimSpace(r.TargetID)
+	}
+	return AuditLogItem{
+		AuditID: r.AuditID, Category: classifyAuditCategory(action, r.TokenEvent), Status: classifyAuditStatus(action),
+		CreatedAt: r.CreatedAt.Unix(), ActorID: r.ActorID, ActorUsername: actor, ActorRole: actorRole, Action: action,
+		TargetType: normalizeAuditTargetType(r.TargetType), RawTargetType: r.TargetType, TargetID: r.TargetID,
+		TargetName: targetName, SourceIP: r.SourceIP, UserAgent: r.UserAgent, Route: inferAuditRoute(action, r.TargetID),
+	}
+}
+
+func (r auditLogRow) diffs(action string) []AuditDiffField {
+	if !r.TokenEvent {
+		return parseAuditDiffFields(r.DiffSummary)
+	}
+	diffs := parseAuditDiffFields(AdminAuditDiffJSON(decodeJSONMap(r.BeforeState), decodeJSONMap(r.AfterState)))
+	if len(diffs) > 0 {
+		return diffs
+	}
+	switch action {
+	case "token.reveal":
+		return []AuditDiffField{{Field: "token.secret", Before: "sk-••••", After: "***viewed***", Masked: true}}
+	case "token.rotate":
+		return []AuditDiffField{{Field: "token.secret", Before: "***previous***", After: "***rotated***", Masked: true}}
+	}
+	return diffs
+}
+
+// walkAuditRows pages by applying filters to a single ordered stream. A database
+// cursor bounds application memory even when an exact total or facet needs the
+// entire time window. Diff decoding is reserved for rows actually returned.
+func walkAuditRows(ctx context.Context, query AuditLogListQuery, visit func(auditLogRow) bool) error {
 	if CoreDB() == nil {
-		return []AuditLogItem{}, nil
+		return nil
 	}
-	items := make([]AuditLogItem, 0)
-
-	if CoreDB().Migrator().HasTable(&AdminAuditLog{}) {
-		q := CoreDB().Model(&AdminAuditLog{})
-		if startTS > 0 {
-			q = q.Where("created_at >= ?", time.Unix(startTS, 0).UTC())
+	db := CoreDB().WithContext(ctx)
+	var sources []string
+	if db.Migrator().HasTable(&AdminAuditLog{}) {
+		sources = append(sources, `SELECT
+			COALESCE(NULLIF(public_id, ''), 'aud_' || CAST(id AS TEXT)) AS audit_id,
+			FALSE AS token_event, created_at, actor_id, actor_username, actor_role, action,
+			target_type, target_id, target_name, source_ip, user_agent,
+			CAST(diff_summary AS TEXT) AS diff_summary, '' AS before_state, '' AS after_state
+			FROM admin_audit_logs`)
+	}
+	if db.Migrator().HasTable(&TokenAuditLog{}) {
+		sources = append(sources, `SELECT 'taud_' || CAST(id AS TEXT) AS audit_id,
+			TRUE AS token_event, created_at, user_id AS actor_id, username AS actor_username, 0 AS actor_role, action,
+			'token' AS target_type, COALESCE(NULLIF(TRIM(token_public_id), ''), CASE WHEN token_id > 0 THEN CAST(token_id AS TEXT) ELSE '' END) AS target_id,
+			'' AS target_name, '' AS source_ip, '' AS user_agent,
+			'' AS diff_summary, CAST(before_state AS TEXT) AS before_state, CAST(after_state AS TEXT) AS after_state
+			FROM token_audit_logs`)
+	}
+	if err := ctx.Err(); err != nil || len(sources) == 0 {
+		return err
+	}
+	read := db.Table("(?) AS audit_events", db.Raw(strings.Join(sources, " UNION ALL ")))
+	if query.StartTimestamp > 0 {
+		read = read.Where("created_at >= ?", time.Unix(query.StartTimestamp, 0).UTC())
+	}
+	if query.EndTimestamp > 0 {
+		read = read.Where("created_at <= ?", time.Unix(query.EndTimestamp, 0).UTC())
+	}
+	rows, err := read.Order("created_at DESC, audit_id DESC").Rows()
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var row auditLogRow
+		if err := db.ScanRows(rows, &row); err != nil {
+			return err
 		}
-		if endTS > 0 {
-			q = q.Where("created_at <= ?", time.Unix(endTS, 0).UTC())
-		}
-		var rows []AdminAuditLog
-		if err := q.Order("created_at DESC").Order("id DESC").Limit(auditFetchRowCap).Find(&rows).Error; err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
-			auditID := row.PublicID
-			if auditID == "" {
-				auditID = fmt.Sprintf("aud_%d", row.ID)
-			}
-			actor := strings.TrimSpace(row.ActorUsername)
-			if actor == "" {
-				if row.ActorID == 0 && strings.HasPrefix(strings.ToLower(row.Action), "system.") {
-					actor = "system"
-				} else {
-					actor = "unknown"
-				}
-			}
-			targetName := strings.TrimSpace(row.TargetName)
-			if targetName == "" {
-				targetName = strings.TrimSpace(row.TargetID)
-			}
-			items = append(items, AuditLogItem{
-				AuditID:       auditID,
-				Category:      classifyAuditCategory(row.Action, false),
-				Status:        classifyAuditStatus(row.Action),
-				CreatedAt:     row.CreatedAt.Unix(),
-				ActorID:       row.ActorID,
-				ActorUsername: actor,
-				ActorRole:     row.ActorRole,
-				Action:        row.Action,
-				TargetType:    normalizeAuditTargetType(row.TargetType),
-				RawTargetType: row.TargetType,
-				TargetID:      row.TargetID,
-				TargetName:    targetName,
-				SourceIP:      row.SourceIP,
-				UserAgent:     row.UserAgent,
-				Route:         inferAuditRoute(row.Action, row.TargetID),
-				Diffs:         parseAuditDiffFields(row.DiffSummary),
-			})
+		if !visit(row) {
+			return nil
 		}
 	}
-
-	if CoreDB().Migrator().HasTable(&TokenAuditLog{}) {
-		q := CoreDB().Model(&TokenAuditLog{})
-		if startTS > 0 {
-			q = q.Where("created_at >= ?", time.Unix(startTS, 0).UTC())
-		}
-		if endTS > 0 {
-			q = q.Where("created_at <= ?", time.Unix(endTS, 0).UTC())
-		}
-		var rows []TokenAuditLog
-		if err := q.Order("created_at DESC").Order("id DESC").Limit(auditFetchRowCap).Find(&rows).Error; err != nil {
-			return nil, err
-		}
-		for _, row := range rows {
-			action := normalizeTokenAuditAction(row.Action)
-			targetID := strings.TrimSpace(row.TokenPublicID)
-			if targetID == "" && row.TokenID > 0 {
-				targetID = strconv.Itoa(row.TokenID)
-			}
-			targetName := extractTokenAuditName(row.BeforeState, row.AfterState, targetID)
-			beforeObj := decodeJSONMap(row.BeforeState)
-			afterObj := decodeJSONMap(row.AfterState)
-			diffJSON := AdminAuditDiffJSON(beforeObj, afterObj)
-			diffs := parseAuditDiffFields(diffJSON)
-			if action == "token.reveal" && len(diffs) == 0 {
-				diffs = []AuditDiffField{{Field: "token.secret", Before: "sk-••••", After: "***viewed***", Masked: true}}
-			}
-			if action == "token.rotate" && len(diffs) == 0 {
-				diffs = []AuditDiffField{{Field: "token.secret", Before: "***previous***", After: "***rotated***", Masked: true}}
-			}
-			actor := strings.TrimSpace(row.Username)
-			if actor == "" {
-				actor = fmt.Sprintf("user#%d", row.UserID)
-			}
-			items = append(items, AuditLogItem{
-				AuditID:       fmt.Sprintf("taud_%d", row.ID),
-				Category:      AuditCategorySecurity,
-				Status:        classifyAuditStatus(action),
-				CreatedAt:     row.CreatedAt.Unix(),
-				ActorID:       row.UserID,
-				ActorUsername: actor,
-				ActorRole:     common.RoleCommonUser,
-				Action:        action,
-				TargetType:    "token",
-				RawTargetType: "token",
-				TargetID:      targetID,
-				TargetName:    targetName,
-				SourceIP:      "",
-				UserAgent:     "",
-				Route:         inferAuditRoute(action, targetID),
-				Diffs:         diffs,
-			})
-		}
-	}
-
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].CreatedAt != items[j].CreatedAt {
-			return items[i].CreatedAt > items[j].CreatedAt
-		}
-		return items[i].AuditID > items[j].AuditID
-	})
-	return items, nil
+	return rows.Err()
 }
 
 func matchesAuditStatusFilter(itemStatus string, filterStatus string) bool {
@@ -723,123 +720,109 @@ func matchesAuditKeyword(item AuditLogItem, keyword string) bool {
 	return false
 }
 
-func filterAuditItems(items []AuditLogItem, query AuditLogListQuery, includeCategory bool) []AuditLogItem {
-	targetFilter := strings.ToLower(strings.TrimSpace(query.TargetType))
-	actorFilter := strings.ToLower(strings.TrimSpace(query.Actor))
-	categoryFilter := strings.ToLower(strings.TrimSpace(query.Category))
-	keyword := strings.TrimSpace(query.Keyword)
-
-	out := make([]AuditLogItem, 0, len(items))
-	for _, item := range items {
-		if includeCategory && categoryFilter != "" && categoryFilter != "all" && item.Category != categoryFilter {
-			continue
-		}
-		if targetFilter != "" && targetFilter != "all" && item.TargetType != targetFilter {
-			continue
-		}
-		if actorFilter != "" && actorFilter != "all" && strings.ToLower(item.ActorUsername) != actorFilter {
-			continue
-		}
-		if !matchesAuditStatusFilter(item.Status, query.Status) {
-			continue
-		}
-		if !matchesAuditKeyword(item, keyword) {
-			continue
-		}
-		out = append(out, item)
-	}
-	return out
+type auditFilters struct {
+	target   string
+	actor    string
+	category string
+	status   string
+	keyword  string
 }
 
-func ListAuditLogs(query AuditLogListQuery) (AuditLogListResult, error) {
-	if query.Page <= 0 {
-		query.Page = 1
+func newAuditFilters(query AuditLogListQuery) auditFilters {
+	return auditFilters{
+		target: strings.ToLower(strings.TrimSpace(query.TargetType)), actor: strings.ToLower(strings.TrimSpace(query.Actor)),
+		category: strings.ToLower(strings.TrimSpace(query.Category)), status: query.Status, keyword: strings.TrimSpace(query.Keyword),
 	}
-	if query.PageSize <= 0 {
-		query.PageSize = 20
-	}
-	if query.PageSize > 100 {
-		query.PageSize = 100
-	}
+}
 
-	windowItems, err := loadUnifiedAuditItems(query.StartTimestamp, query.EndTimestamp)
-	if err != nil {
-		return AuditLogListResult{}, err
-	}
+func (f auditFilters) matches(item AuditLogItem) bool {
+	return (f.target == "" || f.target == "all" || item.TargetType == f.target) &&
+		(f.actor == "" || f.actor == "all" || strings.ToLower(item.ActorUsername) == f.actor) &&
+		matchesAuditStatusFilter(item.Status, f.status) && matchesAuditKeyword(item, f.keyword)
+}
 
-	// Facets reflect the active time window so dropdown choices stay stable while filtering.
-	actorSet := map[string]struct{}{}
-	targetSet := map[string]struct{}{}
-	for _, item := range windowItems {
+func (f auditFilters) matchesCategory(item AuditLogItem) bool {
+	return f.category == "" || f.category == "all" || item.Category == f.category
+}
+
+func ListAuditLogs(ctx context.Context, query AuditLogListQuery) (AuditLogListResult, error) {
+	page := max(1, query.Page)
+	pageSize := query.PageSize
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	pageSize = min(pageSize, 100)
+
+	result := AuditLogListResult{Items: make([]AuditLogItem, 0, pageSize), Page: page, PageSize: pageSize}
+	actorSet, targetSet := map[string]struct{}{}, map[string]struct{}{}
+	filters := newAuditFilters(query)
+	err := walkAuditRows(ctx, query, func(row auditLogRow) bool {
+		item := row.item()
+		// Facets reflect the entire time window and stay stable as filters change.
 		if item.ActorUsername != "" {
 			actorSet[item.ActorUsername] = struct{}{}
 		}
 		if item.TargetType != "" {
 			targetSet[item.TargetType] = struct{}{}
 		}
-	}
-	actors := make([]string, 0, len(actorSet))
-	for actor := range actorSet {
-		actors = append(actors, actor)
-	}
-	sort.Strings(actors)
-	targetTypes := make([]string, 0, len(targetSet))
-	for target := range targetSet {
-		targetTypes = append(targetTypes, target)
-	}
-	sort.Strings(targetTypes)
-
-	// Category counts honor every non-category filter so the category dropdown shows exact matches.
-	preCategory := filterAuditItems(windowItems, query, false)
-	counts := AuditLogCounts{All: int64(len(preCategory))}
-	for _, item := range preCategory {
+		if !filters.matches(item) {
+			return true
+		}
+		result.Counts.All++
 		switch item.Category {
 		case AuditCategoryAdmin:
-			counts.Admin++
+			result.Counts.Admin++
 		case AuditCategorySystem:
-			counts.System++
+			result.Counts.System++
 		case AuditCategorySecurity:
-			counts.Security++
+			result.Counts.Security++
 		}
+		if filters.matchesCategory(item) {
+			if result.Total/int64(pageSize) == int64(page-1) {
+				item.Diffs = row.diffs(item.Action)
+				result.Items = append(result.Items, item)
+			}
+			result.Total++
+		}
+		return true
+	})
+	if err != nil {
+		return AuditLogListResult{}, err
 	}
-
-	matched := filterAuditItems(preCategory, query, true)
-	total := int64(len(matched))
-	start := (query.Page - 1) * query.PageSize
-	if start > len(matched) {
-		start = len(matched)
+	result.Facets.Actors = make([]string, 0, len(actorSet))
+	for actor := range actorSet {
+		result.Facets.Actors = append(result.Facets.Actors, actor)
 	}
-	end := start + query.PageSize
-	if end > len(matched) {
-		end = len(matched)
+	sort.Strings(result.Facets.Actors)
+	result.Facets.TargetTypes = make([]string, 0, len(targetSet))
+	for target := range targetSet {
+		result.Facets.TargetTypes = append(result.Facets.TargetTypes, target)
 	}
-
-	return AuditLogListResult{
-		Items:    matched[start:end],
-		Total:    total,
-		Page:     query.Page,
-		PageSize: query.PageSize,
-		Counts:   counts,
-		Facets: AuditLogFacets{
-			Actors:      actors,
-			TargetTypes: targetTypes,
-		},
-	}, nil
+	sort.Strings(result.Facets.TargetTypes)
+	return result, nil
 }
 
-func ExportAuditLogs(query AuditLogListQuery, limit int) ([]AuditLogItem, error) {
+func ExportAuditLogs(ctx context.Context, query AuditLogListQuery, limit int) ([]AuditLogItem, bool, error) {
 	if limit <= 0 || limit > 10000 {
 		limit = 10000
 	}
-	windowItems, err := loadUnifiedAuditItems(query.StartTimestamp, query.EndTimestamp)
-	if err != nil {
-		return nil, err
-	}
-	matched := filterAuditItems(windowItems, query, true)
-	if len(matched) > limit {
-		matched = matched[:limit]
-	}
-	return matched, nil
+	var items []AuditLogItem
+	var truncated bool
+	filters := newAuditFilters(query)
+	err := walkAuditRows(ctx, query, func(row auditLogRow) bool {
+		item := row.item()
+		if !filters.matchesCategory(item) || !filters.matches(item) {
+			return true
+		}
+		if len(items) == limit {
+			truncated = true
+			return false
+		}
+		item.Diffs = row.diffs(item.Action)
+		items = append(items, item)
+		return true
+	})
+	return items, truncated, err
 }
 
 func sanitizeAuditCSVCell(value string) string {

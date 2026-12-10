@@ -563,15 +563,23 @@ export default function ChannelDialog({
     setRows((current) =>
       current.map((row) => {
         if (!row.on || !row.selected) return row;
+        const official = officialDetailOf(catalog.get(row.model));
+        const previous = row.touched
+          ? costRowFromDraft(row.model, row.draft, official, row.previousCost)
+          : row.previousCost;
+        const fixed = previous
+          ? draftFromCostRow({ ...previous, source: 'manual' }, official)
+          : convertDraftMode(row.draft, 'fixed', official, defaultDiscountPct);
         return {
           ...row,
           draft: {
-            ...emptyCostDraft('fixed'),
-            cacheRead: crNum != null ? String(crNum) : '',
-            cacheWrite5m: cwNum != null ? String(cwNum) : '',
-            input: inNum != null ? String(inNum) : '',
-            output: outNum != null ? String(outNum) : '',
+            ...fixed,
+            cacheRead: crNum != null ? String(crNum) : fixed.cacheRead,
+            cacheWrite5m: cwNum != null ? String(cwNum) : fixed.cacheWrite5m,
+            input: inNum != null ? String(inNum) : fixed.input,
+            output: outNum != null ? String(outNum) : fixed.output,
           },
+          previousCost: previous ?? undefined,
           selected: false,
           touched: true,
         };
