@@ -226,7 +226,6 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	relayInfo.StreamStartDeadline = relayStreamStartDeadline(relayInfo.IsStream, relayStartedAt)
 	pick := pickSameChannel
 	channelSwitchesUsed := 0
-	var localCapacityRejections map[int]int
 	attemptsMade := 0
 
 	maxRetries := relayMaxRetries
@@ -261,11 +260,6 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			c.Header("X-Lazu-Retries", strconv.Itoa(i))
 		}
 		channel, err := getChannel(c, group, originalModel, i, pick)
-		if err == nil && localCapacityRejections[channel.Id] >= 2 {
-			// The legacy retry picker can return the same sole channel
-			// even when asked for an alternative.
-			err = types.NewError(errors.New("channel exhausted this request's capacity recheck"), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
-		}
 		if err != nil {
 			logger.LogError(c, err.Error())
 			lazuErr = relayErrorAfterRetrySelectionFailure(lazuErr, err, i)
@@ -363,13 +357,6 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		// for a request that may still succeed; operators still get the log
 		// line, the auto-ban check and the health signal either way.
 		plan := planRelayRetry(c, lazuErr, i, time.Since(relayStartedAt), channelSwitchesUsed)
-		if lazuErr.GetErrorCode() == types.ErrorCodeUpstreamCapacity && !common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
-			if localCapacityRejections == nil {
-				localCapacityRejections = make(map[int]int)
-			}
-			localCapacityRejections[channel.Id]++
-			plan = limitLocalCapacityRecheck(plan, localCapacityRejections[channel.Id])
-		}
 		if plan.Reason != "" {
 			logger.LogWarn(c, "skip retry: "+plan.Reason)
 		}

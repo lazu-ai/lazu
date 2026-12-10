@@ -519,17 +519,3 @@ func TestDecisionRetrySwitchesOnChannelAccountFailures(t *testing.T) {
 		t.Fatalf("client error was retried: %+v", plan)
 	}
 }
-
-func TestLocalCapacityAllowsOneRecheckThenRequiresAnotherChannel(t *testing.T) {
-	normal := relayRetryPlan{Retry: true, Pick: pickDifferentChannel, Delay: time.Second}
-	if got := limitLocalCapacityRecheck(normal, 1); got != normal {
-		t.Fatalf("first denial changed the existing retry: %+v", got)
-	}
-	if got := limitLocalCapacityRecheck(normal, 2); !got.Retry || got.Pick != pickDifferentChannelOnly || got.Delay != time.Second {
-		t.Fatalf("repeated capacity denial may only switch: %+v", got)
-	}
-	normal.Pick = pickSameChannel
-	if got := limitLocalCapacityRecheck(normal, 2); got.Retry || got.Reason == "" {
-		t.Fatalf("the same channel received another capacity retry: %+v", got)
-	}
-}
