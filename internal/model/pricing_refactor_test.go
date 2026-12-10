@@ -476,7 +476,7 @@ func TestCheapOnlyModelDefaultsToPricedLaneWithoutOverridingExplicitDirect(t *te
 	if err := db.Create(&channel).Error; err != nil {
 		t.Fatalf("create agent-lane channel: %v", err)
 	}
-	ability := Ability{Group: ChannelLaneAgent, Model: meta.ModelName, ChannelId: channel.Id, Enabled: true, Role: AbilityRolePrimary}
+	ability := Ability{Group: ChannelLaneAgent, Model: meta.ModelName, ChannelId: channel.Id, Enabled: true, Role: AbilityRolePrimary, Weight: 10}
 	if err := db.Create(&ability).Error; err != nil {
 		t.Fatalf("create cheap ability: %v", err)
 	}

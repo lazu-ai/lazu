@@ -124,7 +124,7 @@ func TestFoldChannelHealthMixesSamplesButKeepsTrafficP95(t *testing.T) {
 			P95LatencyMs: 42000, ProbeP95LatencyMs: 1500,
 		}},
 	})
-	row := findLane(t, rows, "gpt-6-astra", "eco")
+	row := findLane(t, rows, "gpt-6-astra", "agent")
 	if row.SuccessRate == nil || *row.SuccessRate != 0.98 {
 		t.Fatalf("success rate = %v, want 98/100 over both kinds", row.SuccessRate)
 	}
@@ -283,7 +283,7 @@ func TestFoldChannelHealthIgnoresRemovedSourcesInMetrics(t *testing.T) {
 				Kind: model.ChannelHealthKindTraffic, RequestCount: 8, ErrorCount: 8},
 		},
 	})
-	row := findLane(t, rows, "gpt-6-astra", "eco")
+	row := findLane(t, rows, "gpt-6-astra", "agent")
 	if row.SuccessRate == nil || *row.SuccessRate != 1 || row.RequestCount != 100 {
 		t.Fatalf("lane = rate %v / %d requests, want 100%% over the live source only", row.SuccessRate, row.RequestCount)
 	}
@@ -471,7 +471,7 @@ func TestFinalizeChannelProbeResultKeepsStreamTimings(t *testing.T) {
 func TestSelectChannelProbeCandidatesUsesOneCadencePerKind(t *testing.T) {
 	db := setupModelOpsControllerTestDB(t)
 	channels := []model.Channel{
-		{Id: 1, Name: "cheap", Key: "k", Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect},
+		{Id: 1, Name: "agent", Key: "k", Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect},
 		{Id: 2, Name: "opus", Key: "k", Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect},
 		{Id: 3, Name: "images", Key: "k", Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect},
 	}
@@ -479,9 +479,9 @@ func TestSelectChannelProbeCandidatesUsesOneCadencePerKind(t *testing.T) {
 		t.Fatalf("seed channels: %v", err)
 	}
 	abilities := []model.Ability{
-		{Group: model.ChannelLaneDirect, Model: "cheap-model", ChannelId: 1, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "opus-model", ChannelId: 2, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "gpt-image-2", ChannelId: 3, Enabled: true},
+		{Group: model.ChannelLaneDirect, Model: "cheap-model", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneDirect, Model: "opus-model", ChannelId: 2, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneDirect, Model: "gpt-image-2", ChannelId: 3, Enabled: true, Weight: 10},
 	}
 	if err := db.Create(&abilities).Error; err != nil {
 		t.Fatalf("seed abilities: %v", err)
@@ -733,7 +733,7 @@ func TestUpdateChannelHealthRouteRoleCoversFoldedAliases(t *testing.T) {
 	for _, name := range []string{"gpt-4o-gizmo-abc", "gpt-4o-gizmo-xyz", "gpt-4o"} {
 		if err := db.Create(&model.Ability{
 			Group: model.ChannelLaneDirect, Model: name, ChannelId: 5, Enabled: true,
-			Role: model.AbilityRolePrimary,
+			Role: model.AbilityRolePrimary, Weight: 10,
 		}).Error; err != nil {
 			t.Fatalf("seed ability: %v", err)
 		}
@@ -742,7 +742,7 @@ func TestUpdateChannelHealthRouteRoleCoversFoldedAliases(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPut, "/api/channel_health/route_role", strings.NewReader(
-		`{"channel_id":"ch-alias","lane":"direct","model":"gpt-4o-gizmo-abc","role":"inventory"}`))
+		`{"channel_id":"ch-alias","lane":"stable","model":"gpt-4o-gizmo-abc","role":"inventory"}`))
 	c.Request.Header.Set("Content-Type", "application/json")
 	UpdateChannelHealthRouteRole(c)
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"success":true`) {

@@ -75,8 +75,8 @@ func TestGetMissingModelsSkipsRetiredNames(t *testing.T) {
 		t.Fatalf("failed to migrate tables: %v", err)
 	}
 	if err := db.Create(&[]Ability{
-		{Model: "gemini-3-pro-preview", Enabled: true},
-		{Model: "live-new-model", Enabled: true},
+		{Model: "gemini-3-pro-preview", Enabled: true, Weight: 10},
+		{Model: "live-new-model", Enabled: true, Weight: 10},
 	}).Error; err != nil {
 		t.Fatalf("failed to seed abilities: %v", err)
 	}

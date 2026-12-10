@@ -161,7 +161,7 @@ test('usage user ranking carries active group and channel filters', async ({
     .poll(() =>
       aggregateQueries.some(
         (query) =>
-          query.get('group') === 'direct' && query.get('channel') === '1',
+          query.get('group') === 'stable' && query.get('channel') === '1',
       ),
     )
     .toBe(true);

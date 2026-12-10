@@ -21,7 +21,7 @@ import type {
 import type { TFunction } from 'i18next';
 
 const ns = 'page.console.modelOps';
-const LANES = ['direct', 'cheap'] as const;
+const LANES = ['stable', 'agent'] as const;
 /** Rows a maker shows before 展开其余. */
 const GROUP_ROWS = 8;
 
@@ -140,7 +140,10 @@ export const modelNeedsWork = (
   const laneBad = LANES.some(
     (lane) =>
       laneRouteText(
-        laneHasAnyPrice(view.lanePrices[lane] ?? view[lane]),
+        laneHasAnyPrice(
+          view.lanePrices[lane] ??
+            (lane === 'stable' ? view.direct : view.cheap),
+        ),
         view.lanePools[lane] ?? [],
         t,
       ).bad,
@@ -204,7 +207,7 @@ export default function ModelLedger({
                 {t(`${ns}.supply.laneColumn`, {
                   defaultValue: '{{lane}} · 售价 / 路由',
                   lane: t(`${ns}.supply.lane.${lane}`, {
-                    defaultValue: lane === 'direct' ? '稳定' : 'Agent',
+                    defaultValue: lane === 'stable' ? '稳定' : 'Agent',
                   }),
                 })}
               </th>
@@ -308,7 +311,9 @@ export default function ModelLedger({
           </div>
         </td>
         {LANES.map((lane) => {
-          const price = view.lanePrices[lane] ?? view[lane];
+          const price =
+            view.lanePrices[lane] ??
+            (lane === 'stable' ? view.direct : view.cheap);
           const route = laneRouteText(
             laneHasAnyPrice(price),
             view.lanePools[lane] ?? [],

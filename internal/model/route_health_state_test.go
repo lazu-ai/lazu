@@ -160,8 +160,8 @@ func TestDropRetreatingAbilitiesFailsOpen(t *testing.T) {
 		}
 	}
 	both := []cachedAbility{
-		{ChannelID: 7, Model: "gpt-5.2", Lane: ChannelLaneDirect},
-		{ChannelID: 8, Model: "gpt-5.2", Lane: ChannelLaneDirect},
+		{ChannelID: 7, Model: "gpt-5.2", Lane: ChannelLaneDirect, Weight: 10},
+		{ChannelID: 8, Model: "gpt-5.2", Lane: ChannelLaneDirect, Weight: 10},
 	}
 	if got := dropRetreatingAbilities(both); len(got) != 2 {
 		t.Fatalf("kept %d candidates, want both back when every route is in retreat", len(got))

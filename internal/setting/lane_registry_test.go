@@ -173,15 +173,6 @@ func TestNormalizeLaneSlugAcceptsPublicNames(t *testing.T) {
 	}
 }
 
-func TestPublicLaneName(t *testing.T) {
-	cases := map[string]string{"direct": "stable", "": "stable", "cheap": "agent", "eco": "agent", "agent": "agent", "custom-lane": "custom-lane"}
-	for in, want := range cases {
-		if got := PublicLaneName(in); got != want {
-			t.Fatalf("PublicLaneName(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestCustomLaneCannotTakeAPublicName(t *testing.T) {
 	for _, slug := range []string{"stable", "agent", "eco"} {
 		if _, err := sanitizeChannelLanes([]ChannelLane{{Slug: LaneSlugDirect, Enabled: true}, {Slug: LaneSlugAgent, Enabled: true}, {Slug: slug, Name: "x", Enabled: true}}); err == nil {

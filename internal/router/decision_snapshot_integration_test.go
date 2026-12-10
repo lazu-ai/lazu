@@ -151,7 +151,7 @@ func TestNativeRedisDecisionIntegrationSnapshotsOnce(t *testing.T) {
 			input, imageInput, zero, cost := .12, .12, 0.0, .10
 			for _, row := range []interface{}{
 				&channel,
-				&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: dto.OpenAIDecisionModel, Enabled: true, Priority: &priority},
+				&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: dto.OpenAIDecisionModel, Enabled: true, Priority: &priority, Weight: 10},
 				&model.Model{ModelName: dto.OpenAIDecisionModel, Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact, Capabilities: model.ModelCapabilities{SupportsVision: true}},
 				&model.ModelSellPrice{ModelName: dto.OpenAIDecisionModel, ChannelGroup: model.ChannelLaneDirect, InputPerMtok: &input, ImageInputPerMtok: &imageInput, CacheReadPerMtok: &zero, OutputPerMtok: &zero, Active: true, PricingVersion: 73},
 				&model.ProviderCostPrice{ModelName: dto.OpenAIDecisionModel, Provider: "openai", ChannelID: channel.Id, InputPerMtok: &cost, ImageInputPerMtok: &cost, CacheReadPerMtok: &zero, OutputPerMtok: &zero, PricingVersion: 73},

@@ -512,9 +512,8 @@ type channelStatusRequest struct {
 // the whole channel object through the edit form, which would risk overwriting
 // unrelated fields with whatever the page happened to be holding.
 //
-// Weight cannot do this job: the picker gives every live route a base weight,
-// so even weight 0 keeps a share of the traffic. Disabling is the only lever
-// that actually stops it.
+// Setting a model route to zero leaves probes enabled. Disabling the channel
+// stops every route and its probes without discarding their weights.
 func UpdateChannelStatusById(c *gin.Context) {
 	id, err := resolveChannelID(c.Param("id"))
 	if err != nil {

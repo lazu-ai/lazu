@@ -21,13 +21,12 @@ import { Textarea } from '../../components/ui/textarea';
 import {
   useModelInfoMutations,
   useModelInfoReviewsQuery,
-  useModelMakersQuery,
 } from '../../hooks/models/useModelInfoQuery';
 import {
   getDefaultModelFormValues,
   useModelDetailQuery,
 } from '../../hooks/models/useModelsQuery';
-import { makerBrand, makerFullLabel } from '../../lib/model-makers';
+import { makerBrand, makerFullLabel, makerOf } from '../../lib/model-makers';
 import { endpointLabel } from '../Routes/code-samples';
 import { ModelFacts } from '../Routes/model-facts';
 import type { ApiRecord } from './apiRecord';
@@ -108,7 +107,6 @@ export default function ModelEditForm({
 }: Props) {
   const record = view.record as ApiRecord;
   const detailQuery = useModelDetailQuery(record.id as number, true);
-  const makers = useModelMakersQuery();
   const reviews = useModelInfoReviewsQuery();
   const { resolveMutation } = useModelInfoMutations(t);
   const schema = useMemo(
@@ -277,9 +275,6 @@ export default function ModelEditForm({
     text('model_name', t(`${ns}.field.model_name`));
     text('family', t(`${ns}.field.family`, { defaultValue: '模型家族' }));
     text('vendor_id', t(`${ns}.field.vendor_id`), vendorName);
-    text('maker', t(`${infoNs}.field.maker`, { defaultValue: '厂商' }), (v) =>
-      v ? makerFullLabel(String(v), t) : '',
-    );
     text(
       'release_date',
       t(`${infoNs}.field.release_date`, { defaultValue: '发布日期' }),
@@ -680,45 +675,6 @@ export default function ModelEditForm({
               </div>
               <div className='mdl-form__field'>
                 <span className='mdl-form__label'>
-                  <span>
-                    {t(`${infoNs}.field.maker`, { defaultValue: '厂商' })}
-                  </span>
-                  {source('maker') || (!detail?.maker && values.maker) ? (
-                    <em>
-                      {source('maker') ||
-                        t(`${infoNs}.source.inferred`, {
-                          defaultValue: '推断',
-                        })}
-                    </em>
-                  ) : null}
-                </span>
-                <Controller
-                  control={form.control}
-                  name={'maker' as never}
-                  render={({ field }) => (
-                    <Select
-                      aria-label={t(`${infoNs}.field.maker`, {
-                        defaultValue: '厂商',
-                      })}
-                      value={String(field.value || 'none')}
-                      onValueChange={(value) =>
-                        field.onChange(value === 'none' ? '' : value)
-                      }
-                    >
-                      <SelectItem value='none'>
-                        {t(`${infoNs}.makerNone`, { defaultValue: '未归类' })}
-                      </SelectItem>
-                      {(makers.data?.makers || []).map((maker) => (
-                        <SelectItem key={maker.key} value={maker.key}>
-                          {makerFullLabel(maker.key, t)}
-                        </SelectItem>
-                      ))}
-                    </Select>
-                  )}
-                />
-              </div>
-              <div className='mdl-form__field'>
-                <span className='mdl-form__label'>
                   <span>{t(`${ns}.field.vendor_id`)}</span>
                 </span>
                 <Controller
@@ -729,7 +685,22 @@ export default function ModelEditForm({
                       aria-label={t(`${ns}.field.vendor_id`)}
                       placeholder={t(`${ns}.placeholder.vendor_id`)}
                       value={String(field.value || '')}
-                      onValueChange={field.onChange}
+                      onValueChange={(value) => {
+                        field.onChange(value);
+                        const author = models.vendors.find(
+                          (vendor) =>
+                            String(vendor.internal_id ?? vendor.id) === value,
+                        );
+                        if (author) {
+                          form.setValue(
+                            'maker',
+                            makerOf(undefined, {
+                              owned_by: String(author.name ?? ''),
+                            }) as never,
+                            { shouldDirty: true },
+                          );
+                        }
+                      }}
                     >
                       {models.vendors.map((vendor) => (
                         <SelectItem

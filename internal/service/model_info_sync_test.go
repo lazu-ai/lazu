@@ -728,7 +728,7 @@ func TestKeptTierReviewOnlySuppressesUnchangedProposal(t *testing.T) {
 
 func TestKeptReleaseIsNotRecreatedByDuplicateChannelDiscovery(t *testing.T) {
 	db := setupModelInfoTestDB(t, "kept_lab_channel_release")
-	if err := db.Create(&model.Ability{Model: "glm-5.3-flashx", ChannelId: 1, Group: "direct", Enabled: true}).Error; err != nil {
+	if err := db.Create(&model.Ability{Model: "glm-5.3-flashx", ChannelId: 1, Group: "direct", Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 9, 28, 4, 0, 0, 0, time.UTC)

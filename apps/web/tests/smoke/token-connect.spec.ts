@@ -214,7 +214,7 @@ test('a lane the Key kept but this tool cannot use warns instead of hiding', asy
   // showing a lane that works — that silence is what made a whole afternoon of
   // 404s look like a gateway fault.
   await setupConnection(page, false, undefined, undefined, {
-    model_lanes: { 'gpt-6-astra': 'cheap' },
+    model_lanes: { 'gpt-6-astra': 'agent' },
   });
   const dialog = page.locator('.tok-connect');
   const opus = dialog.locator(
@@ -321,7 +321,7 @@ test('connection saves only changed fields with the opened version', async ({
     expected_version: 7,
     // Only the model that was moved is pinned; the rest keep reading their
     // vendor default rather than being frozen at today's value.
-    model_lanes: { 'claude-fable-5-1': 'cheap' },
+    model_lanes: { 'claude-fable-5-1': 'agent' },
   });
   await expect(page.locator('.tok-connect')).toHaveCount(0);
 });

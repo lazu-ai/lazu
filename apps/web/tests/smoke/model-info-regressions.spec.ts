@@ -236,7 +236,7 @@ test('one-hour cache write prices can be inspected, changed and cleared in the l
     model: 'gpt-4o-mini',
     tiers: expect.arrayContaining([
       expect.objectContaining({
-        lane: 'direct',
+        lane: 'stable',
         price: expect.objectContaining({
           cache_write_1h_per_mtok: 0.8,
           context_tier_cache_write_1h_per_mtok: 1.7,
@@ -380,7 +380,7 @@ for (const method of ['manual', 'official']) {
     expect(payload).toMatchObject({
       tiers: expect.arrayContaining([
         expect.objectContaining({
-          lane: 'cheap',
+          lane: 'agent',
           price: expect.objectContaining({
             context_tier_threshold: 272000,
             context_tier_output_per_mtok: method === 'official' ? 0.72 : 0.7,

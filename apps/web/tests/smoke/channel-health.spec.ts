@@ -451,7 +451,7 @@ test('pausing an upstream runs at once and its receipt re-enables it', async ({
   await app.expectNoUnexpectedErrors();
 });
 
-test('lowering the weight says it does not stop traffic and restores the old weight', async ({
+test('stopping route traffic sets zero and restores the previous weight on undo', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, {
@@ -470,24 +470,23 @@ test('lowering the weight says it does not stop traffic and restores the old wei
     );
 
   const floor = weightPut(0);
-  await page.getByRole('button', { name: '把它的分流降到最低' }).click();
+  await page.getByRole('button', { name: '停止所有路由的分流' }).click();
   expect((await floor).postDataJSON()).toMatchObject({
     channel_id: '3',
-    routes: [{ lane: 'cheap', model: 'claude-sonnet-5' }],
+    routes: [{ lane: 'agent', model: 'claude-sonnet-5' }],
   });
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  // The picker gives every live route a base weight, so weight 0 keeps a
-  // share. An operator reaching for this during an incident has to be told,
-  // or they will believe they stopped the traffic when they did not.
-  await expect(page.getByText(/仍会分到最低一份流量/)).toBeVisible();
+  await expect(
+    page.getByText(/已停止 relay-blossom 在 1 条线路上的分流/),
+  ).toBeVisible();
 
   // The way back puts each route on the weight it held before (w70 here).
   const restore = weightPut(70);
   await page.getByRole('button', { name: '恢复分流', exact: true }).click();
   expect((await restore).postDataJSON()).toMatchObject({
     channel_id: '3',
-    routes: [{ lane: 'cheap', model: 'claude-sonnet-5' }],
+    routes: [{ lane: 'agent', model: 'claude-sonnet-5' }],
   });
 
   await app.expectNoUnexpectedErrors();

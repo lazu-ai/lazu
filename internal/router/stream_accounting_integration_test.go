@@ -106,7 +106,7 @@ func TestFailedStreamsRefundOrFailOverWithoutDoubleCharging(t *testing.T) {
 				if err := model.CoreDB().Create(&channel).Error; err != nil {
 					t.Fatal(err)
 				}
-				if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: "stream-fixture", Enabled: true, Priority: &priority}).Error; err != nil {
+				if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: "stream-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}

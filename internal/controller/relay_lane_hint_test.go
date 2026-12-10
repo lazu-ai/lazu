@@ -42,7 +42,7 @@ func TestCheapLaneHintOnlyOnBusyFailures(t *testing.T) {
 			// The hint has to land on the message clients display, not on the
 			// raw_message detail an agent CLI never shows.
 			shown := lazuErr.ToOpenAIError().Message
-			if got := strings.Contains(shown, "pin the model to the direct lane"); got != tc.want {
+			if got := strings.Contains(shown, "pin the model to the stable lane"); got != tc.want {
 				t.Fatalf("hint present = %v, want %v: %q", got, tc.want, shown)
 			}
 		})
@@ -57,11 +57,11 @@ func TestCheapLaneHintIsNotDuplicated(t *testing.T) {
 	annotateLaneFailure(c, lazuErr)
 	annotateLaneFailure(c, lazuErr)
 	shown := lazuErr.ToOpenAIError().Message
-	if n := strings.Count(shown, "pin the model to the direct lane"); n != 1 {
+	if n := strings.Count(shown, "pin the model to the stable lane"); n != 1 {
 		t.Fatalf("hint repeated %d times: %q", n, shown)
 	}
 	// Claude-format clients must get the same guidance.
-	if !strings.Contains(lazuErr.ToClaudeError().Message, "pin the model to the direct lane") {
+	if !strings.Contains(lazuErr.ToClaudeError().Message, "pin the model to the stable lane") {
 		t.Fatalf("Claude-format error lost the hint: %q", lazuErr.ToClaudeError().Message)
 	}
 }

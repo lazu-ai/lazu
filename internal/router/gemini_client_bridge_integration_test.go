@@ -116,7 +116,7 @@ func TestGeminiClientIsPlannedOnEveryTextChannel(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, name := range source.models {
-			if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: name, Enabled: true}).Error; err != nil {
+			if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: name, Enabled: true, Weight: 10}).Error; err != nil {
 				t.Fatal(err)
 			}
 			if err := model.CoreDB().Create(&model.Model{ModelName: name, Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {

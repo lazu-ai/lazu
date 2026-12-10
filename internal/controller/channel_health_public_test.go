@@ -30,7 +30,7 @@ func TestChannelHealthPublicPercentilesSurviveSnapshotAndMemberProjection(t *tes
 			t.Fatal(err)
 		}
 		for _, name := range names {
-			if err := db.Create(&model.Ability{Group: lane, Model: name, ChannelId: channel.Id, Enabled: true}).Error; err != nil {
+			if err := db.Create(&model.Ability{Group: lane, Model: name, ChannelId: channel.Id, Enabled: true, Weight: 10}).Error; err != nil {
 				t.Fatal(err)
 			}
 			count, ttft := 9, 100
@@ -232,7 +232,7 @@ func TestProjectChannelHealthMergesMemberLanesWithoutMutatingAdminSnapshot(t *te
 	if err := model.CoreDB().Create(&model.Channel{Id: 1, Type: constant.ChannelTypeOpenAI, Key: "test", Status: common.ChannelStatusEnabled, Models: "gpt-member", Group: model.ChannelLaneDirect}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: "gpt-member", ChannelId: 1, Enabled: true}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: "gpt-member", ChannelId: 1, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := model.CoreDB().Create(&model.Model{ModelName: "gpt-member", Status: 1, NameRule: model.NameRuleExact}).Error; err != nil {
@@ -305,7 +305,7 @@ func TestChannelHealthLaneCountsTheAnswerAndUpstreamKeepsTheAttempt(t *testing.T
 		if err := db.Create(&channel).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Create(&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: id, Enabled: true}).Error; err != nil {
+		if err := db.Create(&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: id, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}

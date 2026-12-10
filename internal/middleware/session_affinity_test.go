@@ -125,7 +125,7 @@ func createAffinityTestChannel(t *testing.T, id int, priority int64, key string)
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: affinityTestModel, ChannelId: id, Enabled: true, Priority: common.GetPointer(priority)}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: affinityTestModel, ChannelId: id, Enabled: true, Priority: common.GetPointer(priority), Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	return channel

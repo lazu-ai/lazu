@@ -120,10 +120,10 @@ export function buildModelViews({
         (pools[name] as Record<string, ModelOpsPoolEntry[]>)?.[slug] || [];
     });
     const direct =
-      lanePrices.direct ?? laneOfRecord(record, 'direct', priceIndex);
-    const cheap = lanePrices.cheap ?? laneOfRecord(record, 'cheap', priceIndex);
-    const directPool = lanePools.direct ?? pools[name]?.direct ?? [];
-    const cheapPool = lanePools.cheap ?? pools[name]?.cheap ?? [];
+      lanePrices.stable ?? laneOfRecord(record, 'stable', priceIndex);
+    const cheap = lanePrices.agent ?? laneOfRecord(record, 'agent', priceIndex);
+    const directPool = lanePools.stable ?? pools[name]?.stable ?? [];
+    const cheapPool = lanePools.agent ?? pools[name]?.agent ?? [];
     const pool = Object.values(lanePools).flat();
 
     /* A model needs a priced, live source on its sale lane. Agent-lane-only
@@ -143,7 +143,7 @@ export function buildModelViews({
     ) {
       blockReason = t(`${ns}.models.blockedNoLanePool`, {
         defaultValue: '{{lane}}没有已启用的渠道，当前无法路由请求',
-        lane: laneTitle(hasDirectPrice ? 'direct' : 'cheap', laneNames, t),
+        lane: laneTitle(hasDirectPrice ? 'stable' : 'agent', laneNames, t),
       });
     }
 

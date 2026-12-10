@@ -167,7 +167,7 @@ type ModelCatalogPricing struct {
 // safe to return publicly; YourPrice is populated only for authenticated,
 // account-scoped catalog views.
 type ModelCatalogLane struct {
-	// Key is the older lane key ("stable" or "eco"); Lane is the lane's public
+	// Key and Lane both use the lane's public
 	// name ("stable" or "agent"). Both are sent until Key takes the public
 	// names; see the changelog.
 	Key       string `json:"key"`

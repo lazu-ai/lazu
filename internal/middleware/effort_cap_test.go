@@ -84,7 +84,7 @@ func TestAutoSelectionCannotBypassMemberModelLimit(t *testing.T) {
 	if err := model.CoreDB().Create(&channel).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: channel.Id, Enabled: true}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: channel.Id, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := (&model.Model{ModelName: name, Status: 1, LifecycleStatus: model.ModelLifecycleActive}).Insert(); err != nil {

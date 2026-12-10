@@ -17,7 +17,7 @@ func servedModel(name string, channelID int) []interface{} {
 	return []interface{}{
 		&model.Channel{Id: channelID, Type: constant.ChannelTypeOpenAI, Key: "test", Status: common.ChannelStatusEnabled,
 			Models: name, Group: model.ChannelLaneDirect},
-		&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: channelID, Enabled: true},
+		&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: channelID, Enabled: true, Weight: 10},
 	}
 }
 

@@ -184,7 +184,7 @@ func setupRouteObservationControllerTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("seed channel: %v", err)
 	}
 	if err := db.Create(&model.Ability{
-		Group: model.ChannelLaneAgent, Model: "gpt-6-sol", ChannelId: 40, Enabled: true, Role: model.AbilityRoleInventory,
+		Group: model.ChannelLaneAgent, Model: "gpt-6-sol", ChannelId: 40, Enabled: true, Role: model.AbilityRoleInventory, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("seed ability: %v", err)
 	}
@@ -288,7 +288,7 @@ func TestGoLiveSourceIsAllOrNothing(t *testing.T) {
 	seedPassedObservation(t, db, time.Now().Add(-8*24*time.Hour))
 	// A second model that joined yesterday holds the whole source back.
 	if err := db.Create(&model.Ability{
-		Group: model.ChannelLaneAgent, Model: "claude-fable-5-1", ChannelId: 40, Enabled: true, Role: model.AbilityRoleInventory,
+		Group: model.ChannelLaneAgent, Model: "claude-fable-5-1", ChannelId: 40, Enabled: true, Role: model.AbilityRoleInventory, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("seed second ability: %v", err)
 	}
@@ -443,7 +443,7 @@ func seedObservationUpstreamRoute(t *testing.T, db *gorm.DB, baseURL string) mod
 		t.Fatalf("seed channel: %v", err)
 	}
 	if err := db.Create(&model.Ability{
-		Group: model.ChannelLaneAgent, Model: "gpt-6-sol", ChannelId: 70, Enabled: true, Role: model.AbilityRoleInventory,
+		Group: model.ChannelLaneAgent, Model: "gpt-6-sol", ChannelId: 70, Enabled: true, Role: model.AbilityRoleInventory, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("seed ability: %v", err)
 	}

@@ -51,7 +51,7 @@ func TestChannelDeleteIsSoft(t *testing.T) {
 	if err := db.Create(&channel).Error; err != nil {
 		t.Fatalf("seed channel: %v", err)
 	}
-	if err := db.Create(&Ability{Group: "default", Model: "gpt-test", ChannelId: channel.Id, Enabled: true}).Error; err != nil {
+	if err := db.Create(&Ability{Group: "default", Model: "gpt-test", ChannelId: channel.Id, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatalf("seed ability: %v", err)
 	}
 	if err := channel.Delete(); err != nil {

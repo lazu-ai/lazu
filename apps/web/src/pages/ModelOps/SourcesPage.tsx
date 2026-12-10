@@ -333,9 +333,9 @@ export default function SourcesPage() {
   }, [sources]);
 
   const laneName = (slug: string) =>
-    slug === 'direct'
+    slug === 'stable'
       ? t(`${ns}.supply.lane.direct`, { defaultValue: '稳定' })
-      : slug === 'cheap'
+      : slug === 'agent'
         ? t(`${ns}.supply.lane.cheap`, { defaultValue: 'Agent' })
         : lanes.find((lane) => lane.slug === slug)?.name || slug;
 
@@ -512,7 +512,7 @@ export default function SourcesPage() {
                                 {sourceTypeLabel(source.source_type, t)}
                               </span>
                               <span
-                                className={`sp-chip${source.lane === 'direct' ? ' is-ink' : ''}`}
+                                className={`sp-chip${source.lane === 'stable' ? ' is-ink' : ''}`}
                               >
                                 {laneName(source.lane)}
                               </span>

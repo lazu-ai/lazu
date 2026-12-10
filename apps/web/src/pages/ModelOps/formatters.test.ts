@@ -34,7 +34,7 @@ const entry = (
     request_count: 0,
     success_rate: null,
   },
-  lane: 'direct',
+  lane: 'stable',
   name: `source-${weight}`,
   priority: 0,
   response_time_ms: 0,
@@ -45,18 +45,18 @@ const entry = (
 });
 
 describe('poolCostBasis', () => {
-  it('uses the router weight plus 10 smoothing factor', () => {
+  it('excludes a zero-weight route from the cost basis', () => {
     const result = poolCostBasis([
       entry(0, { cost_input_per_mtok: 1 }),
       entry(10, { cost_input_per_mtok: 3 }),
     ]);
-    expect(result.input).toBeCloseTo(7 / 3);
+    expect(result.input).toBeCloseTo(3);
   });
 
   it('reduces per-call and per-second provider costs', () => {
     const result = poolCostBasis([
-      entry(0, { cost_request_usd: 0.1, cost_second_usd: 0.01 }),
-      entry(10, { cost_request_usd: 0.4, cost_second_usd: 0.04 }),
+      entry(10, { cost_request_usd: 0.1, cost_second_usd: 0.01 }),
+      entry(20, { cost_request_usd: 0.4, cost_second_usd: 0.04 }),
     ]);
     expect(result.request).toBeCloseTo(0.3);
     expect(result.second).toBeCloseTo(0.03);
@@ -66,7 +66,7 @@ describe('poolCostBasis', () => {
     const disabled = entry(100, { cost_input_per_mtok: 99 });
     disabled.enabled = false;
     const result = poolCostBasis([
-      entry(0, { cost_input_per_mtok: 1 }),
+      entry(10, { cost_input_per_mtok: 1 }),
       disabled,
     ]);
     expect(result.input).toBe(1);
@@ -88,24 +88,24 @@ describe('lane names', () => {
   const t = ((_key: string, options: { defaultValue: string; name?: string }) =>
     options.defaultValue.replace('{{name}}', options.name ?? '')) as TFunction;
   const names = laneNamesOf([
-    { slug: 'direct', name: '稳定' },
-    { slug: 'cheap', name: 'Agent 专线' },
+    { slug: 'stable', name: '稳定' },
+    { slug: 'agent', name: 'Agent 专线' },
     { slug: 'blank', name: '  ' },
   ]);
 
   it('titles a lane from 线路设置 without doubling 线路', () => {
-    expect(laneTitle('direct', names, t)).toBe('稳定线路');
-    expect(laneTitle('cheap', names, t)).toBe('Agent 专线');
+    expect(laneTitle('stable', names, t)).toBe('稳定线路');
+    expect(laneTitle('agent', names, t)).toBe('Agent 专线');
   });
 
   it('falls back to the builtin copy before the registry loads', () => {
-    expect(laneTitle('direct', {}, t)).toBe('稳定线路');
-    expect(laneTitle('cheap', {}, t)).toBe('Agent 专线');
+    expect(laneTitle('stable', {}, t)).toBe('稳定线路');
+    expect(laneTitle('agent', {}, t)).toBe('Agent 专线');
     expect(laneTitle('blank', names, t)).toBe('blank线路');
-    expect(laneShortName('cheap', {}, t)).toBe('Agent');
+    expect(laneShortName('agent', {}, t)).toBe('Agent');
   });
 
   it('labels a lane row with the registry name alone', () => {
-    expect(laneShortName('cheap', names, t)).toBe('Agent 专线');
+    expect(laneShortName('agent', names, t)).toBe('Agent 专线');
   });
 });

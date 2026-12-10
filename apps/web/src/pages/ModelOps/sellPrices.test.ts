@@ -17,7 +17,7 @@ describe('findSellPriceRow', () => {
   it('uses the normalized price owner returned with a model lane', () => {
     const wildcard = {
       model_name: 'gpt-4o-gizmo-*',
-      channel_group: 'direct',
+      channel_group: 'stable',
       cache_read_per_mtok: 0.25,
     } as SellPriceRow;
 
@@ -25,7 +25,7 @@ describe('findSellPriceRow', () => {
       findSellPriceRow(
         [wildcard],
         'gpt-4o-gizmo-custom',
-        'direct',
+        'stable',
         'gpt-4o-gizmo-*',
       ),
     ).toBe(wildcard);
@@ -37,7 +37,7 @@ const publishedDirect = {
   active: true,
   audio_input_per_mtok: 40,
   cache_read_per_mtok: 0.075,
-  channel_group: 'direct',
+  channel_group: 'stable',
   created_at: '2026-08-01T00:00:00Z',
   id: 7,
   image_output_per_mtok: 30,
@@ -110,7 +110,7 @@ describe('lanePayload', () => {
       }),
       'agent',
     );
-    expect(payload.channel_group).toBe('cheap');
+    expect(payload.channel_group).toBe('agent');
     expect(payload.model_name).toBe('gpt-image-1');
   });
 });
@@ -153,7 +153,7 @@ describe('groupSellPrices', () => {
       { ...publishedDirect, pricing_version: 1, active: false },
       {
         active: true,
-        channel_group: 'cheap',
+        channel_group: 'agent',
         input_per_mtok: 0.1,
         model_name: 'gpt-image-1',
       },
@@ -171,7 +171,7 @@ describe('groupSellPrices', () => {
       { ...publishedDirect, request_usd: 0.04, input_per_mtok: null },
       {
         active: true,
-        channel_group: 'cheap',
+        channel_group: 'agent',
         model_name: 'gpt-image-1',
         second_usd: 0.01,
       },
@@ -279,7 +279,7 @@ describe('contextTierFields', () => {
 it('keeps explicit OpenAI cache lifetime prices across a lane edit', () => {
   const current: SellPriceRow = {
     model_name: 'cache-model',
-    channel_group: 'direct',
+    channel_group: 'stable',
     active: true,
     input_per_mtok: 2,
     output_per_mtok: 10,

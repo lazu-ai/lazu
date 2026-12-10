@@ -97,7 +97,7 @@ func TestClaudeClientIsBridgedOnOpenAIAndGeminiChannels(t *testing.T) {
 		if err := model.CoreDB().Create(&channel).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: source.model, Enabled: true}).Error; err != nil {
+		if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: source.model, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 		if err := model.CoreDB().Create(&model.Model{ModelName: source.model, Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {

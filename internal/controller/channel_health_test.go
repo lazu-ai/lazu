@@ -166,7 +166,7 @@ func TestSummarizeCatalogLaneHealthKeepsUnknownEvidenceUnknown(t *testing.T) {
 	lanes := map[string]map[string]dto.ModelCatalogHealth{
 		"mixed-model": {
 			"stable": {Status: "available", Availability: &available, ObservedWindow: "sample"},
-			"eco":    {Status: "unknown", ObservedWindow: "none"},
+			"agent":  {Status: "unknown", ObservedWindow: "none"},
 		},
 	}
 
@@ -188,7 +188,7 @@ func TestSummarizeCatalogLaneHealthKeepsSampledLatency(t *testing.T) {
 				Status: "available", Availability: &fullAvailability,
 				LatencyP95Ms: &stableLatency, ObservedWindow: "sample",
 			},
-			"eco": {
+			"agent": {
 				Status: "unavailable", Availability: &noAvailability,
 				LatencyP95Ms: &ecoLatency, ObservedWindow: "sample",
 			},
@@ -225,9 +225,9 @@ func TestSummarizeChannelHealthSplitsLanes(t *testing.T) {
 	rows := []channelHealthLaneView{
 		{ModelName: "a", Lane: "stable", Status: publicStatusOperational,
 			RequestCount: 1000, ErrorCount: 1, SuccessRate: rate(0.999)},
-		{ModelName: "a", Lane: "eco", Status: publicStatusDegraded,
+		{ModelName: "a", Lane: "agent", Status: publicStatusDegraded,
 			RequestCount: 1000, ErrorCount: 30, SuccessRate: rate(0.97)},
-		{ModelName: "b", Lane: "eco", Status: publicStatusUnknown},
+		{ModelName: "b", Lane: "agent", Status: publicStatusUnknown},
 	}
 
 	summary := summarizeChannelHealth(rows)
@@ -422,19 +422,6 @@ func TestGetChannelHealthWithholdsProviderLedgerFromMembers(t *testing.T) {
 // weight to every live route, so even weight 0 keeps a share. This test pins
 // that fact, because the provider ledger's copy depends on it — an action
 // labelled "stop sending traffic here" must not be wired to weight.
-func TestAbilityWeightZeroStillReceivesTraffic(t *testing.T) {
-	weights := []uint{0, 0, 90}
-	sum := uint(0)
-	for _, weight := range weights {
-		sum += weight + 10
-	}
-	// A zero-weight route's share is its floor over the total, never zero.
-	share := float64(weights[0]+10) / float64(sum)
-	if share <= 0 {
-		t.Fatalf("zero-weight share = %v, want a non-zero floor share", share)
-	}
-}
-
 // Admin writes must carry the lane's real slug. The customer-facing key shows
 // only two lanes by folding every other one into 稳定, so a write derived from
 // it would edit a different route than the one on screen.
@@ -480,7 +467,7 @@ func TestFoldChannelHealthClearsBlockedOnSourcesWithEvidence(t *testing.T) {
 
 	row := findLane(t, foldChannelHealth(channelHealthFoldInput{
 		grid: grid, evidence: evidence, blockedCells: blocked, since: since, bucketSeconds: 3600,
-	}), "gpt-5.6-terra", "eco")
+	}), "gpt-5.6-terra", "agent")
 	if row.BlockedCount != 0 {
 		t.Fatalf("blocked count = %d, want none — the source is measured by its traffic", row.BlockedCount)
 	}

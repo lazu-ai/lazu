@@ -386,7 +386,7 @@ export default function SourceForm({
 
   const defaultValues = useMemo(() => {
     const values = getDefaultChannelFormValues();
-    values.groups = [channels.groups[0] || values.groups[0] || 'direct'];
+    values.groups = [channels.groups[0] || values.groups[0] || 'stable'];
     return values;
   }, [channels.groups]);
   const schema = useMemo(() => buildChannelFormSchema(t, isEdit), [isEdit, t]);
@@ -982,7 +982,7 @@ export default function SourceForm({
                     defaultValue: '线路',
                   })}
                   disabled={loading}
-                  value={field.value?.[0] || 'direct'}
+                  value={field.value?.[0] || 'stable'}
                   onValueChange={(value) => field.onChange([value])}
                 >
                   {groupOptions.map((option) => (

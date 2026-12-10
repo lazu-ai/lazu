@@ -12,7 +12,7 @@ func TestClientRestrictedCandidates(t *testing.T) {
 	settings := `{"codex_client_only":true}`
 	restricted := &Channel{Id: 1, OtherSettings: settings}
 	normal := &Channel{Id: 2}
-	candidates := []RoutingCandidate{{Channel: restricted, Priority: 100}, {Channel: normal, Priority: 1}}
+	candidates := []RoutingCandidate{{Channel: restricted, Priority: 100, Weight: 10}, {Channel: normal, Priority: 1, Weight: 10}}
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
 	for _, ctx := range []*gin.Context{nil, c} {
@@ -43,16 +43,16 @@ func TestLegacySelectionSkipsRestrictedHigherPriority(t *testing.T) {
 	common.MemoryCacheEnabled = true
 	settings := `{"codex_client_only":true}`
 	channelsIDM = map[int]*Channel{1: {Id: 1, Status: common.ChannelStatusEnabled, OtherSettings: settings}, 2: {Id: 2, Status: common.ChannelStatusEnabled}}
-	group2model2channels = map[string]map[string][]cachedAbility{"cheap": {"example": {{ChannelID: 1, Priority: 100}, {ChannelID: 2, Priority: 0}}}}
+	group2model2channels = map[string]map[string][]cachedAbility{"agent": {"example": {{ChannelID: 1, Priority: 100, Weight: 10}, {ChannelID: 2, Priority: 0, Weight: 10}}}}
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
-	got, _, err := CacheGetRandomSatisfiedChannel(c, "cheap", "example", 0)
+	got, _, err := CacheGetRandomSatisfiedChannel(c, "agent", "example", 0)
 	if err != nil || got == nil || got.Id != 2 {
 		t.Fatalf("generic selection: %v %v", got, err)
 	}
 	c.Request.Header.Set("User-Agent", "Codex Desktop/0.147.0")
 	c.Request.Header.Set("originator", "Codex Desktop")
-	got, _, err = CacheGetRandomSatisfiedChannel(c, "cheap", "example", 0)
+	got, _, err = CacheGetRandomSatisfiedChannel(c, "agent", "example", 0)
 	if err != nil || got == nil || got.Id != 1 {
 		t.Fatalf("Codex selection: %v %v", got, err)
 	}
@@ -92,7 +92,7 @@ func TestGetLaneServiceabilityReportsClientRestrictedLanes(t *testing.T) {
 	}
 
 	// One unrestricted channel is enough to open the lane to every client.
-	group2model2channels[ChannelLaneAgent]["lane-probe"] = []cachedAbility{{ChannelID: 2}, {ChannelID: 1}}
+	group2model2channels[ChannelLaneAgent]["lane-probe"] = []cachedAbility{{ChannelID: 2, Weight: 10}, {ChannelID: 1, Weight: 10}}
 	if GetLaneServiceability()["lane-probe"][ChannelLaneAgent].ClientOnly != "" {
 		t.Fatal("a lane with an open channel must not be reported as client-only")
 	}
@@ -103,7 +103,7 @@ func TestGetLaneServiceabilityReportsClientRestrictedLanes(t *testing.T) {
 func TestClaudeCodeRestrictedCandidates(t *testing.T) {
 	restricted := &Channel{Id: 1, OtherSettings: `{"claude_code_client_only":true}`}
 	normal := &Channel{Id: 2}
-	candidates := []RoutingCandidate{{Channel: restricted, Priority: 100}, {Channel: normal, Priority: 1}}
+	candidates := []RoutingCandidate{{Channel: restricted, Priority: 100, Weight: 10}, {Channel: normal, Priority: 1, Weight: 10}}
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	for _, ua := range []string{"", "OpenAI/Python", "Codex Desktop/0.147.0", "claude-code-router/1.0"} {
 		c.Request = httptest.NewRequest("POST", "/v1/messages", nil)
@@ -142,7 +142,7 @@ func TestGetLaneServiceabilityReportsClaudeCodeLanes(t *testing.T) {
 	if got := GetLaneServiceability()["lane-probe"][ChannelLaneAgent].ClientOnly; got != ClientOnlyClaudeCode {
 		t.Fatalf("a Claude Code-only lane must be named, got %q", got)
 	}
-	group2model2channels[ChannelLaneAgent]["lane-probe"] = []cachedAbility{{ChannelID: 1}, {ChannelID: 2}}
+	group2model2channels[ChannelLaneAgent]["lane-probe"] = []cachedAbility{{ChannelID: 1, Weight: 10}, {ChannelID: 2, Weight: 10}}
 	if got := GetLaneServiceability()["lane-probe"][ChannelLaneAgent].ClientOnly; got != "" {
 		t.Fatalf("a lane split between two clients is not locked to one, got %q", got)
 	}

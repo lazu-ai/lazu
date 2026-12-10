@@ -113,7 +113,7 @@ func TestClaudeCodeOnlySourceGetsOnlyClaudeCode(t *testing.T) {
 		if err := model.CoreDB().Create(&channel).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneAgent, Model: "cc-fixture", Enabled: true, Priority: source.priority}).Error; err != nil {
+		if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneAgent, Model: "cc-fixture", Enabled: true, Priority: source.priority, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}

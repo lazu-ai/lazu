@@ -36,7 +36,7 @@ export type PickerLane = {
   outputPerMtok?: number;
 };
 
-export type Lane = 'cheap' | 'direct';
+export type Lane = 'agent' | 'stable';
 
 /** One catalog row, reduced to what the picker shows and sorts by. */
 export type PickerFact = {
@@ -616,10 +616,10 @@ const money = (value: number): string => {
 /** Input token threshold used by the K4 `>200K` preview toggle in the picker. */
 const LONG_CONTEXT_PREVIEW_TOKENS = 200_001;
 
-const resolveLaneRates = (model: PickerModel, lane: Lane = 'direct') => {
-  if (lane === 'direct') {
+const resolveLaneRates = (model: PickerModel, lane: Lane = 'stable') => {
+  if (lane === 'stable') {
     if (model.lanes?.length) {
-      const direct = model.lanes.find((entry) => entry.key === 'direct');
+      const direct = model.lanes.find((entry) => entry.key === 'stable');
       if (!direct) return null;
       return {
         contextTier: direct.contextTier ?? model.contextTier,
@@ -653,7 +653,7 @@ const formatPair = (input?: number, output?: number): string => {
  *  an absent direct lane must stay blank rather than borrowing that rate. */
 export const priceLabel = (
   model: PickerModel,
-  lane: Lane = 'direct',
+  lane: Lane = 'stable',
 ): string => {
   const rates = resolveLaneRates(model, lane);
   return rates ? formatPair(rates.input, rates.output) : '';
@@ -662,7 +662,7 @@ export const priceLabel = (
 /** Compact trigger badge such as `>100K 5×` or `>200K 2×`, or `""` when flat. */
 export const modelTierBadge = (
   model: PickerModel,
-  lane: Lane = 'direct',
+  lane: Lane = 'stable',
 ): string => {
   const rates = resolveLaneRates(model, lane);
   const tier = rates?.contextTier;
@@ -685,7 +685,7 @@ export type ModelPriceDisplay = {
 /** K4 price cell state for either `≤100K` (`base`) or `>200K` (`long`) preview. */
 export const modelPriceDisplay = (
   model: PickerModel,
-  lane: Lane = 'direct',
+  lane: Lane = 'stable',
   mode: PricePreviewMode = 'base',
 ): ModelPriceDisplay => {
   const rates = resolveLaneRates(model, lane);
@@ -780,9 +780,9 @@ export const laneOffer = (
   model: PickerModel | undefined,
   toolId: ConnectToolId,
 ): LaneOffer => {
-  const directPrice = model ? priceLabel(model, 'direct') : '';
-  const cheapPrice = model ? priceLabel(model, 'cheap') : '';
-  const cheap = (model?.lanes || []).find((entry) => entry.key === 'cheap');
+  const directPrice = model ? priceLabel(model, 'stable') : '';
+  const cheapPrice = model ? priceLabel(model, 'agent') : '';
+  const cheap = (model?.lanes || []).find((entry) => entry.key === 'agent');
   if (!model || !cheap || !cheap.available || !cheapPrice) {
     return { cheapPrice, directPrice, kind: 'direct-only' };
   }

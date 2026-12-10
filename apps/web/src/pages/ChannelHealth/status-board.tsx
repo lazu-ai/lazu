@@ -31,7 +31,7 @@ const displayLane = (
   row: ChannelHealthRow,
   laneLabel: (lane: string) => string,
 ) =>
-  row.lane_slug && !['direct', 'cheap'].includes(row.lane_slug)
+  row.lane_slug && !['stable', 'agent'].includes(row.lane_slug)
     ? row.lane_slug
     : laneLabel(row.lane);
 
@@ -107,7 +107,7 @@ export function StatusBanner({
     if (rowKind(row) !== 'llm') return row.model_name;
     // The agent lane's name already ends in its own noun (Agent 专线), so it
     // does not take the 「…线路」 suffix the other lanes use.
-    if (row.lane === 'agent' && (!row.lane_slug || row.lane_slug === 'cheap')) {
+    if (row.lane === 'agent' && (!row.lane_slug || row.lane_slug === 'agent')) {
       return t(`${ns}.banner.laneNameAgent`, {
         defaultValue: '{{model}} Agent 专线',
         model: row.model_name,
@@ -663,7 +663,7 @@ export const StatusBoard = memo(function StatusBoard({
               two ||
               (isAdmin &&
                 row.lane_slug &&
-                !['direct', 'cheap'].includes(row.lane_slug))
+                !['stable', 'agent'].includes(row.lane_slug))
                 ? displayLane(row, laneLabel)
                 : ''
             }

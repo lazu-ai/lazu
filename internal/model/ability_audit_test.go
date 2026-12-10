@@ -22,9 +22,9 @@ func TestLoadChannelHealthGridOnlyLiveRoutes(t *testing.T) {
 		}
 	}
 	rows := []Ability{
-		{Group: ChannelLaneDirect, Model: "gpt-5.2", ChannelId: 1, Enabled: true},
-		{Group: ChannelLaneDirect, Model: "deepseek-v3", ChannelId: 1, Enabled: false},
-		{Group: ChannelLaneDirect, Model: "gpt-5.2", ChannelId: 2, Enabled: false},
+		{Group: ChannelLaneDirect, Model: "gpt-5.2", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: ChannelLaneDirect, Model: "deepseek-v3", ChannelId: 1, Enabled: false, Weight: 10},
+		{Group: ChannelLaneDirect, Model: "gpt-5.2", ChannelId: 2, Enabled: false, Weight: 10},
 	}
 	for i := range rows {
 		if err := db.Create(&rows[i]).Error; err != nil {
@@ -79,7 +79,7 @@ func TestAuditAbilitiesRebuildsDriftedChannels(t *testing.T) {
 	rows := []Ability{
 		{Group: ChannelLaneDirect, Model: "gpt-5.2", ChannelId: 1, Enabled: true, Weight: 5},
 		{Group: ChannelLaneDirect, Model: "deepseek-v4-pro", ChannelId: 2, Enabled: true, Weight: 9},
-		{Group: ChannelLaneDirect, Model: "deepseek-v3", ChannelId: 2, Enabled: false},
+		{Group: ChannelLaneDirect, Model: "deepseek-v3", ChannelId: 2, Enabled: false, Weight: 10},
 	}
 	for i := range rows {
 		if err := db.Create(&rows[i]).Error; err != nil {
@@ -119,8 +119,8 @@ func TestInventoryLeavesTheCatalogueAndTheRouter(t *testing.T) {
 		t.Fatalf("seed channel: %v", err)
 	}
 	rows := []Ability{
-		{Group: ChannelLaneDirect, Model: "parked-model", ChannelId: 1, Enabled: true, Role: AbilityRoleInventory},
-		{Group: ChannelLaneDirect, Model: "live-model", ChannelId: 1, Enabled: true, Role: AbilityRolePrimary},
+		{Group: ChannelLaneDirect, Model: "parked-model", ChannelId: 1, Enabled: true, Role: AbilityRoleInventory, Weight: 10},
+		{Group: ChannelLaneDirect, Model: "live-model", ChannelId: 1, Enabled: true, Role: AbilityRolePrimary, Weight: 10},
 	}
 	for i := range rows {
 		if err := db.Create(&rows[i]).Error; err != nil {

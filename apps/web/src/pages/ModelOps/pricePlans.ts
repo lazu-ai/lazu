@@ -10,7 +10,7 @@
  * price instead. */
 import type { TFunction } from 'i18next';
 
-export type PlanLanes = 'all' | 'cheap' | 'direct';
+export type PlanLanes = 'all' | 'agent' | 'stable';
 
 export type PricePlanRule = {
   id?: number;
@@ -115,7 +115,7 @@ export const emptyDraft = (): PlanDraft => ({
   active: true,
   defaultPct: '',
   endsAt: '',
-  lanes: 'direct',
+  lanes: 'stable',
   models: [],
   name: '',
   note: '',
@@ -130,7 +130,7 @@ export const draftFromPlan = (plan: PricePlan): PlanDraft => ({
   active: plan.active,
   defaultPct: pctText(plan.default_pct),
   endsAt: plan.ends_at ?? '',
-  lanes: plan.lanes || 'direct',
+  lanes: plan.lanes || 'stable',
   models: plan.rules
     .filter((rule) => rule.kind === 'model')
     .map((rule) => ({
@@ -289,7 +289,7 @@ export const resolveRule = (
 /** The lane a preview prices against: 仅 Agent 专线 reads the agent lane, the other
  *  two read 稳定, the lane every request can fall back to. */
 export const previewLane = (lanes: PlanLanes) =>
-  lanes === 'cheap' ? 'cheap' : 'direct';
+  lanes === 'agent' ? 'agent' : 'stable';
 
 export const laneInputPrice = (
   row: PricingRow,
@@ -298,7 +298,7 @@ export const laneInputPrice = (
   const match = row.lanes?.find((item) => item.channel_group === lane);
   const value = match
     ? match.input_per_mtok
-    : lane === 'direct'
+    : lane === 'stable'
       ? row.input_per_mtok
       : null;
   return value != null && Number.isFinite(value) ? Number(value) : null;
@@ -428,10 +428,10 @@ export const formatDay = (iso: string | null | undefined) => {
 export const laneLabel = (t: TFunction, lanes: PlanLanes) =>
   lanes === 'all'
     ? t('page.console.modelOps.plans.lanes.all', { defaultValue: '全部线路' })
-    : lanes === 'cheap'
-      ? t('page.console.modelOps.plans.lanes.cheap', {
+    : lanes === 'agent'
+      ? t('page.console.modelOps.plans.lanes.agent', {
           defaultValue: '仅 Agent 专线',
         })
-      : t('page.console.modelOps.plans.lanes.direct', {
+      : t('page.console.modelOps.plans.lanes.stable', {
           defaultValue: '仅稳定',
         });

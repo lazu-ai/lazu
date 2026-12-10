@@ -60,10 +60,10 @@ func TestModelOpsModelsWithoutStablePoolRequiresEnabledAbilityAndChannel(t *test
 		t.Fatalf("create channels: %v", err)
 	}
 	abilities := []model.Ability{
-		{Group: model.ChannelLaneDirect, Model: "ready-model", ChannelId: 1, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "disabled-model", ChannelId: 2, Enabled: true},
-		{Group: model.ChannelLaneAgent, Model: "agent-lane-only-model", ChannelId: 1, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "ability-off-model", ChannelId: 1, Enabled: false},
+		{Group: model.ChannelLaneDirect, Model: "ready-model", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneDirect, Model: "disabled-model", ChannelId: 2, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneAgent, Model: "agent-lane-only-model", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneDirect, Model: "ability-off-model", ChannelId: 1, Enabled: false, Weight: 10},
 	}
 	if err := db.Create(&abilities).Error; err != nil {
 		t.Fatalf("create abilities: %v", err)

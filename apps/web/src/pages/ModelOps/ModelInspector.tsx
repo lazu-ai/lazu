@@ -17,6 +17,8 @@ import {
   draftFromRow,
   effectiveRatio,
   lanePayload,
+  CONTEXT_PRICE_FIELDS,
+  contextPriceKeys,
   lanePriceChanged,
   officialOf,
   validateDraft,
@@ -104,14 +106,14 @@ export default function ModelInspector({
   const laneSlugs = useMemo(() => {
     const enabled = lanes.filter((lane) => lane.enabled).map((l) => l.slug);
     // 稳定 leads and is always present: the router falls back to it.
-    return ['direct', ...enabled.filter((slug) => slug !== 'direct')];
+    return ['stable', ...enabled.filter((slug) => slug !== 'stable')];
   }, [lanes]);
   const laneNames = useMemo(() => laneNamesOf(lanes), [lanes]);
   const laneName = (slug: string) => laneTitle(slug, laneNames, t);
   const laneLabel = (slug: string) =>
-    slug === 'direct' || slug === 'cheap'
+    slug === 'stable' || slug === 'agent'
       ? t(`${ns}.supply.lane.${slug}`, {
-          defaultValue: slug === 'direct' ? '稳定' : 'Agent',
+          defaultValue: slug === 'stable' ? '稳定' : 'Agent',
         })
       : laneTitle(slug, laneNames, t);
   const laneRatio = (slug: string) =>
@@ -261,6 +263,37 @@ export default function ModelInspector({
             }
           },
         );
+        const tierSummary = (value: LaneDraft) =>
+          value.keepTierPin
+            ? value.contextThreshold ||
+              t('page.console.modelOps.supply.model.contextOff')
+            : value.mode === 'follow'
+              ? t('page.console.modelOps.supply.model.longFollows')
+              : t('page.console.modelOps.supply.model.contextOff');
+        const beforeTier = tierSummary(before);
+        const afterTier = tierSummary(draft);
+        if (beforeTier !== afterTier)
+          changes.push({
+            before: beforeTier,
+            after: afterTier,
+            label: `${name} · ${t('page.console.log.contextTier.tag')}`,
+          });
+        for (const key of contextPriceKeys) {
+          const a =
+            before.keepTierPin && before.contextThreshold
+              ? before.contextPrices[key]
+              : undefined;
+          const b =
+            draft.keepTierPin && draft.contextThreshold
+              ? draft.contextPrices[key]
+              : undefined;
+          if ((a || '') !== (b || ''))
+            changes.push({
+              before: a || '—',
+              after: b || '—',
+              label: `${name} · ${t('page.console.log.contextTier.tag')} · ${t(CONTEXT_PRICE_FIELDS[key])}`,
+            });
+        }
         if (draft.mode === 'fixed' && draft.billingMode !== 'per_token') {
           const unit =
             draft.billingMode === 'per_call'
@@ -287,8 +320,10 @@ export default function ModelInspector({
         weightOf: (item: ModelOpsPoolEntry) => number,
       ) => {
         if (!primaries.includes(entry)) return String(weightOf(entry));
-        const weighted = primaries.map((item) => ({ weight: weightOf(item) }));
-        return `${Math.round(primaryShare(weighted, weighted[primaries.indexOf(entry)]) * 100)}%`;
+        const weighted = primaries
+          .filter((item) => item.priority === entry.priority)
+          .map((item) => ({ weight: weightOf(item) }));
+        return `${Math.round(primaryShare(weighted, { weight: weightOf(entry) }) * 100)}%`;
       };
       const weights = (view.lanePools[lane] ?? [])
         .filter(

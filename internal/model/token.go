@@ -427,7 +427,7 @@ type Token struct {
 	IPBlacklist                *string                            `json:"ip_blacklist" gorm:"column:ip_blacklist;default:''"`
 	IPBlacklistEnabled         bool                               `json:"ip_blacklist_enabled" gorm:"column:ip_blacklist_enabled;default:false"`
 	UsedQuota                  billing.MicroUSD                   `json:"used_quota" gorm:"type:bigint;default:0"` // used quota
-	Group                      string                             `json:"group" gorm:"default:'direct'"`
+	Group                      string                             `json:"group" gorm:"default:'stable'"`
 	VendorLimitsEnabled        bool                               `json:"vendor_limits_enabled"`
 	VendorLimits               IntSlice                           `json:"vendor_limits" gorm:"type:json"`
 	VendorGroups               TokenVendorGroupMap                `json:"vendor_groups" gorm:"type:json"`

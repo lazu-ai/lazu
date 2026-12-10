@@ -202,7 +202,7 @@ export default function ChannelDialog({
   const [tag, setTag] = useState('');
   const [name, setName] = useState('');
   const [kind, setKind] = useState('official');
-  const [lane, setLane] = useState('direct');
+  const [lane, setLane] = useState('stable');
   const [type, setType] = useState(14);
   const [baseUrl, setBaseUrl] = useState('');
   const [key, setKey] = useState('');
@@ -260,7 +260,7 @@ export default function ChannelDialog({
         ? 'official'
         : loaded.source_type,
     );
-    setLane((loaded.groups || [])[0] || 'direct');
+    setLane((loaded.groups || [])[0] || 'stable');
     setType(Number(loaded.type) || 14);
     setBaseUrl(String(loaded.base_url || ''));
     setPercent(defaultPctText);
@@ -319,14 +319,14 @@ export default function ChannelDialog({
 
   const laneOptions = useMemo(
     () =>
-      (lanes.length ? lanes.map((item) => item.slug) : ['direct', 'cheap']).map(
+      (lanes.length ? lanes.map((item) => item.slug) : ['stable', 'agent']).map(
         (slug) => ({
           label:
-            slug === 'direct'
+            slug === 'stable'
               ? t('page.console.modelOps.supply.lane.direct', {
                   defaultValue: '稳定',
                 })
-              : slug === 'cheap'
+              : slug === 'agent'
                 ? t('page.console.modelOps.supply.lane.cheap', {
                     defaultValue: 'Agent',
                   })
@@ -341,9 +341,9 @@ export default function ChannelDialog({
     setKind(next);
     if (
       AGENT_KINDS.has(next) &&
-      laneOptions.some((option) => option.value === 'cheap')
+      laneOptions.some((option) => option.value === 'agent')
     ) {
-      setLane('cheap');
+      setLane('agent');
     }
   };
 
@@ -629,7 +629,7 @@ export default function ChannelDialog({
     t,
   ]);
 
-  const warn = AGENT_KINDS.has(kind) && lane === 'direct';
+  const warn = AGENT_KINDS.has(kind) && lane === 'stable';
   const keyRequired = !sourceId;
   const canSave =
     Boolean(base) &&
@@ -765,7 +765,7 @@ export default function ChannelDialog({
             />
             <Select
               aria-label={t(`${ns}.lane`, { defaultValue: '线路' })}
-              className={`cd-hchip${lane === 'direct' ? ' cd-hchip--ink' : ''}`}
+              className={`cd-hchip${lane === 'stable' ? ' cd-hchip--ink' : ''}`}
               options={laneOptions}
               size='sm'
               value={lane}

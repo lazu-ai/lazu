@@ -107,7 +107,7 @@ test('cache-only pricing on an unpriced lane survives preview and atomic save', 
     .click();
   expect((await request).postDataJSON()).toMatchObject({
     model: 'gemini-image-4',
-    tiers: [{ lane: 'direct', price: { cache_read_per_mtok: 0.25 } }],
+    tiers: [{ lane: 'stable', price: { cache_read_per_mtok: 0.25 } }],
   });
 });
 

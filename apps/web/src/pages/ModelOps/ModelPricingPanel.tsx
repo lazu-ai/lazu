@@ -15,6 +15,8 @@ import ModelOverview from './ModelOverview';
 import {
   derivedPrice,
   effectiveRatio,
+  CONTEXT_PRICE_FIELDS,
+  contextPriceKeys,
   PIN_KEYS,
   type LaneDraft,
   type OfficialPrice,
@@ -185,7 +187,7 @@ export default function ModelPricingPanel({
       return next;
     });
     const numbers = percents.map((value) => Number(value) || 0);
-    if (numbers.some((value) => value <= 0)) return;
+    if (numbers.some((value) => !Number.isFinite(value) || value < 0)) return;
     const weights = weightsForShares(numbers);
     const draft = drafts[lane];
     onPatch(lane, {
@@ -616,7 +618,10 @@ export default function ModelPricingPanel({
                     {t(`${ns}.supply.last48h`, { defaultValue: '近 48 小时' })}
                   </span>
                   <span className='sp-grow' />
-                  {primaries.length > 1 ? (
+                  {primaries.length > 1 &&
+                  primaries.every(
+                    (item) => item.priority === primaries[0]?.priority,
+                  ) ? (
                     <Button
                       size='sm'
                       variant='secondary'
@@ -660,6 +665,12 @@ export default function ModelPricingPanel({
                     entries.map((entry) => {
                       const observing = isObserving(entry);
                       const backupIndex = backups.indexOf(entry);
+                      const peers = primaries.filter(
+                        (item) => item.priority === entry.priority,
+                      );
+                      const weight = Number(
+                        drafts[lane]?.weights[entry.channel_id] ?? entry.weight,
+                      );
                       const role = observing
                         ? t(`${ns}.supply.role.observing`, {
                             defaultValue: '观察中',
@@ -706,7 +717,7 @@ export default function ModelPricingPanel({
                               : entry.name}
                           </span>
                           <span className='md-route__share'>
-                            {isPrimary(entry) && primaries.length > 1 ? (
+                            {isPrimary(entry) && peers.length > 1 ? (
                               <>
                                 <input
                                   aria-label={t(`${sx}.share`, {
@@ -715,21 +726,47 @@ export default function ModelPricingPanel({
                                   })}
                                   className='md-pin'
                                   inputMode='numeric'
-                                  value={shareOf(lane, primaries, entry)}
+                                  value={shareOf(lane, peers, entry)}
                                   onChange={(event) =>
                                     setShares(
                                       lane,
-                                      primaries,
-                                      primaries.map((item) =>
+                                      peers,
+                                      peers.map((item) =>
                                         item === entry
                                           ? event.target.value
-                                          : shareOf(lane, primaries, item),
+                                          : shareOf(lane, peers, item),
                                       ),
                                     )
                                   }
                                 />
                                 <span className='md-cap'>%</span>
                               </>
+                            ) : !observing &&
+                              entry.enabled &&
+                              entry.channel_status === 1 ? (
+                              <button
+                                className='md-link'
+                                type='button'
+                                onClick={() =>
+                                  onPatch(lane, {
+                                    weights: {
+                                      ...drafts[lane]?.weights,
+                                      [entry.channel_id]:
+                                        weight > 0
+                                          ? '0'
+                                          : String(entry.weight || 10),
+                                    },
+                                  })
+                                }
+                              >
+                                {weight > 0
+                                  ? t(
+                                      'page.console.modelOps.supply.model.stopTraffic',
+                                    )
+                                  : t(
+                                      'page.console.modelOps.supply.model.resumeTraffic',
+                                    )}
+                              </button>
                             ) : null}
                           </span>
                           <ModelOpsBars
@@ -881,6 +918,83 @@ function MorePrices({
   onPatch: (patch: Partial<LaneDraft>) => void;
   t: TFunction;
 }) {
+  const contextEditor =
+    draft.billingMode === 'per_token' || following ? (
+      <div className='md-more'>
+        <label className='md-more__field'>
+          <span className='md-cap'>
+            {t('page.console.log.contextTier.tag')}
+          </span>
+          <Select
+            aria-label={t('page.console.log.contextTier.tag')}
+            disabled={!canEditPrice}
+            options={[
+              {
+                label: following
+                  ? t('page.console.modelOps.supply.model.longFollows')
+                  : t('page.console.modelOps.supply.model.contextOff'),
+                value: 'inherit',
+              },
+              {
+                label: t('page.console.modelOps.supply.model.contextCustom'),
+                value: 'custom',
+              },
+            ]}
+            size='sm'
+            value={draft.keepTierPin ? 'custom' : 'inherit'}
+            onValueChange={(value) =>
+              onPatch({
+                keepTierPin: value === 'custom',
+                contextThreshold:
+                  value === 'custom'
+                    ? draft.contextThreshold ||
+                      String(official?.tierThreshold || '')
+                    : draft.contextThreshold,
+              })
+            }
+          />
+        </label>
+        {draft.keepTierPin ? (
+          <div className='md-more__grid'>
+            <label className='md-more__field'>
+              <span className='md-cap'>
+                {t('page.console.modelOps.supply.model.contextThreshold')}
+              </span>
+              <input
+                className='md-pin md-pin--wide'
+                disabled={!canEditPrice}
+                inputMode='numeric'
+                value={draft.contextThreshold}
+                onChange={(event) =>
+                  onPatch({ contextThreshold: event.target.value })
+                }
+              />
+            </label>
+            {contextPriceKeys.map((key) => (
+              <label className='md-more__field' key={key}>
+                <span className='md-cap'>
+                  {t(CONTEXT_PRICE_FIELDS[key])} $/M
+                </span>
+                <input
+                  className='md-pin md-pin--wide'
+                  disabled={!canEditPrice}
+                  inputMode='decimal'
+                  value={draft.contextPrices[key] ?? ''}
+                  onChange={(event) =>
+                    onPatch({
+                      contextPrices: {
+                        ...draft.contextPrices,
+                        [key]: event.target.value,
+                      },
+                    })
+                  }
+                />
+              </label>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    ) : null;
   if (following && official) {
     const followed = derivedPrice(
       { ...draft, pins: {} },
@@ -919,6 +1033,7 @@ function MorePrices({
             </label>
           ))}
         </div>
+        {contextEditor}
       </div>
     );
   }
@@ -1033,6 +1148,7 @@ function MorePrices({
           />
         </label>
       </div>
+      {contextEditor}
       {draft.billingMode === 'per_second' ? (
         <label className='md-more__field'>
           <span className='md-cap'>

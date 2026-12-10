@@ -92,7 +92,7 @@ func TestCheapLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 	if err := model.CoreDB().Create(&channel).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneAgent, Model: "cheap-stream-fixture", Enabled: true, Priority: &priority}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneAgent, Model: "cheap-stream-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := model.CoreDB().Create(&model.Model{ModelName: "cheap-stream-fixture", Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {
@@ -253,7 +253,7 @@ func TestExhaustedCheapLaneWritesOneCustomerErrorRow(t *testing.T) {
 	if err := model.CoreDB().Create(&channel).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneAgent, Model: "cheap-exhausted-fixture", Enabled: true, Priority: &priority}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneAgent, Model: "cheap-exhausted-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := model.CoreDB().Create(&model.Model{ModelName: "cheap-exhausted-fixture", Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {
@@ -292,7 +292,7 @@ func TestExhaustedCheapLaneWritesOneCustomerErrorRow(t *testing.T) {
 	}
 	// The customer's client prints this verbatim, so it must say what they can
 	// do, in words the console uses.
-	if !strings.Contains(string(raw), "pin the model to the direct lane") {
+	if !strings.Contains(string(raw), "pin the model to the stable lane") {
 		t.Fatalf("final error carried no actionable hint: %s", raw)
 	}
 

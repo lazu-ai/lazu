@@ -348,11 +348,7 @@ function ContextTierTable({
                     <b>{money(row.base(lane)) ?? '—'}</b>
                   </td>,
                   <td className='plaza-tier__long' key={`${lane.key}-long`}>
-                    {money(
-                      row.tier(tier) != null
-                        ? applyLanePeak(row.tier(tier), lane)
-                        : row.base(lane),
-                    ) ?? '—'}
+                    {money(row.tier(tier) ?? row.base(lane)) ?? '—'}
                   </td>,
                 ])}
               </tr>

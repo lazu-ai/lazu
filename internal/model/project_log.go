@@ -78,7 +78,7 @@ func ProjectLogsQuery(access ProjectLogAccess, filter ProjectLogFilter) *gorm.DB
 		query = query.Where("logs.token_name = ?", filter.TokenName)
 	}
 	if filter.Group != "" {
-		query = query.Where("logs."+logGroupCol+" = ?", filter.Group)
+		query = query.Where("logs."+logGroupCol+" IN ?", historicalLaneSlugs(filter.Group))
 	}
 	if filter.Reason != "" {
 		query = query.Where("COALESCE(NULLIF(logs.rejection_reason,''),'unknown') = ?", filter.Reason)

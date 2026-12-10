@@ -43,8 +43,8 @@ describe('Key edit round trip', () => {
     name: 'ci-review-bot',
     product: 'claude-code',
     remain_quota: 20_000_000,
-    model_lanes: { 'claude-sonnet-5-5': 'cheap' },
-    vendor_groups: { '3': 'cheap' },
+    model_lanes: { 'claude-sonnet-5-5': 'agent' },
+    vendor_groups: { '3': 'agent' },
     note: 'nightly',
   });
   const parsed = tokenFormSchema.parse({
@@ -60,7 +60,7 @@ describe('Key edit round trip', () => {
   });
 
   it('keeps the lanes the connect dialog saved', () => {
-    expect(payload.model_lanes).toEqual({ 'claude-sonnet-5-5': 'cheap' });
+    expect(payload.model_lanes).toEqual({ 'claude-sonnet-5-5': 'agent' });
     expect(payload.product).toBe('claude-code');
   });
 });

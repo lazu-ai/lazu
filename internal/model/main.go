@@ -432,6 +432,10 @@ func migrateDB() error {
 		return err
 	}
 
+	if err = migrateRoutingConfig(coreDB); err != nil {
+		return err
+	}
+
 	return coreDB.Exec("CREATE INDEX IF NOT EXISTS idx_wallet_ledgers_account_events ON wallet_ledgers (user_id, created_at DESC, id DESC) WHERE kind <> 'spend'").Error
 }
 

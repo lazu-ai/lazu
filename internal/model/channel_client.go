@@ -87,13 +87,16 @@ func getRandomSatisfiedChannelForClient(c *gin.Context, group, modelName string,
 	total := 0
 	for _, candidate := range candidates {
 		if candidate.Priority == priorities[retry] {
-			total += int(candidate.Weight) + 10
+			total += int(candidate.Weight)
 		}
+	}
+	if total <= 0 {
+		return nil, nil
 	}
 	pick := common.GetRandomInt(total)
 	for _, candidate := range candidates {
 		if candidate.Priority == priorities[retry] {
-			pick -= int(candidate.Weight) + 10
+			pick -= int(candidate.Weight)
 			if pick < 0 {
 				return candidate.Channel, nil
 			}

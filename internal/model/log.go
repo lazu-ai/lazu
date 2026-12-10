@@ -1046,9 +1046,21 @@ func allLogsQuery(logType int, startTimestamp int64, endTimestamp int64, modelNa
 		tx = tx.Where("logs.channel_id = ?", channel)
 	}
 	if group != "" {
-		tx = tx.Where("logs."+logGroupCol+" = ?", group)
+		tx = tx.Where("logs."+logGroupCol+" IN ?", historicalLaneSlugs(group))
 	}
 	return logDatePartitions(tx.Model(&Log{}), startTimestamp, endTimestamp)
+}
+
+// historicalLaneSlugs lets current filters include immutable pre-migration records.
+func historicalLaneSlugs(group string) []string {
+	switch NormalizeChannelLane(group) {
+	case ChannelLaneDirect:
+		return []string{ChannelLaneDirect, "direct"}
+	case ChannelLaneAgent:
+		return []string{ChannelLaneAgent, "cheap", "eco"}
+	default:
+		return []string{group}
+	}
 }
 
 // resolveLogChannelNames fills each admin log row's channel name.

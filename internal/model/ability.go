@@ -109,7 +109,7 @@ func GetAllEnableAbilityWithChannels() ([]AbilityWithChannel, error) {
 	err := CoreDB().Table("abilities").
 		Select("abilities.*, channels.type as channel_type").
 		Joins("left join channels on abilities.channel_id = channels.id").
-		Where("abilities.enabled = ? AND abilities.role <> ?", true, AbilityRoleInventory).
+		Where("abilities.enabled = ? AND abilities.weight > 0 AND abilities.role <> ?", true, AbilityRoleInventory).
 		Scan(&abilities).Error
 	return abilities, err
 }
@@ -118,7 +118,7 @@ func GetGroupEnabledModels(group string) []string {
 	var models []string
 	// Find distinct models
 	CoreDB().Table("abilities").
-		Where(abilityGroupCol()+" = ? and enabled = ? and role <> ?", group, true, AbilityRoleInventory).
+		Where(abilityGroupCol()+" = ? and enabled = ? and weight > 0 and role <> ?", group, true, AbilityRoleInventory).
 		Distinct("model").Pluck("model", &models)
 	return models
 }
@@ -127,7 +127,7 @@ func GetEnabledModels() []string {
 	var models []string
 	// Find distinct models
 	CoreDB().Table("abilities").
-		Where("enabled = ? and role <> ?", true, AbilityRoleInventory).
+		Where("enabled = ? and weight > 0 and role <> ?", true, AbilityRoleInventory).
 		Distinct("model").Pluck("model", &models)
 	return models
 }
@@ -145,7 +145,7 @@ func getPriority(group string, model string, retry int) (int, error) {
 	var priorities []int
 	err := CoreDB().Model(&Ability{}).
 		Select("DISTINCT "+abilityEffectivePriorityExpr()+" AS effective_priority").
-		Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ?", group, model, true, AbilityRoleInventory).
+		Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and weight > 0 and role <> ?", group, model, true, AbilityRoleInventory).
 		Order("effective_priority DESC").
 		Pluck("effective_priority", &priorities).Error
 
@@ -173,15 +173,15 @@ func getPriority(group string, model string, retry int) (int, error) {
 func getChannelQuery(group string, model string, retry int) (*gorm.DB, error) {
 	effective := abilityEffectivePriorityExpr()
 	maxPrioritySubQuery := CoreDB().Model(&Ability{}).Select("MAX"+effective).
-		Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ?", group, model, true, AbilityRoleInventory)
-	channelQuery := CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ? and "+effective+" = (?)",
+		Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and weight > 0 and role <> ?", group, model, true, AbilityRoleInventory)
+	channelQuery := CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and weight > 0 and role <> ? and "+effective+" = (?)",
 		group, model, true, AbilityRoleInventory, maxPrioritySubQuery)
 	if retry != 0 {
 		priority, err := getPriority(group, model, retry)
 		if err != nil {
 			return nil, err
 		} else {
-			channelQuery = CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ? and "+effective+" = ?",
+			channelQuery = CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and weight > 0 and role <> ? and "+effective+" = ?",
 				group, model, true, AbilityRoleInventory, priority)
 		}
 	}
@@ -195,7 +195,7 @@ func getChannelQuery(group string, model string, retry int) (*gorm.DB, error) {
 // in-memory channel cache is disabled.
 func getAllChannelsInGroupFromDB(group string) ([]*Channel, error) {
 	var abilities []Ability
-	if err := CoreDB().Where(abilityGroupCol()+" = ? and enabled = ? and role <> ?", group, true, AbilityRoleInventory).Find(&abilities).Error; err != nil {
+	if err := CoreDB().Where(abilityGroupCol()+" = ? and enabled = ? and weight > 0 and role <> ?", group, true, AbilityRoleInventory).Find(&abilities).Error; err != nil {
 		return nil, err
 	}
 	if len(abilities) == 0 {
@@ -227,7 +227,7 @@ func getAllChannelsInGroupFromDB(group string) ([]*Channel, error) {
 // channel id.
 func getAllSatisfiedChannelsFromDB(group string, model string) ([]*Channel, error) {
 	var abilities []Ability
-	if err := CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ?", group, model, true, AbilityRoleInventory).Find(&abilities).Error; err != nil {
+	if err := CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and weight > 0 and role <> ?", group, model, true, AbilityRoleInventory).Find(&abilities).Error; err != nil {
 		return nil, err
 	}
 	if len(abilities) == 0 {
@@ -256,14 +256,14 @@ func getAllSatisfiedChannelsFromDB(group string, model string) ([]*Channel, erro
 
 func getRoutingCandidatesFromDB(group string, modelName string) ([]RoutingCandidate, error) {
 	var abilities []Ability
-	query := CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ?", group, modelName, true, AbilityRoleInventory)
+	query := CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and weight > 0 and role <> ?", group, modelName, true, AbilityRoleInventory)
 	if err := query.Find(&abilities).Error; err != nil {
 		return nil, err
 	}
 	if len(abilities) == 0 {
 		normalized := NormalizePricingModelName(modelName)
 		if normalized != modelName {
-			if err := CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ?", group, normalized, true, AbilityRoleInventory).Find(&abilities).Error; err != nil {
+			if err := CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and weight > 0 and role <> ?", group, normalized, true, AbilityRoleInventory).Find(&abilities).Error; err != nil {
 				return nil, err
 			}
 		}
@@ -338,12 +338,12 @@ func GetRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 		// Randomly choose one
 		weightSum := uint(0)
 		for _, ability_ := range abilities {
-			weightSum += ability_.Weight + 10
+			weightSum += ability_.Weight
 		}
 		// Randomly choose one
 		weight := common.GetRandomInt(int(weightSum))
 		for _, ability_ := range abilities {
-			weight -= int(ability_.Weight) + 10
+			weight -= int(ability_.Weight)
 			//log.Printf("weight: %d, ability weight: %d", weight, *ability_.Weight)
 			if weight <= 0 {
 				channel.Id = ability_.ChannelId

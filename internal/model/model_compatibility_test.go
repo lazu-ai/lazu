@@ -29,7 +29,7 @@ func TestHiddenAliasesKeepRoutingAndPrice(t *testing.T) {
 		if err := db.Create(&Model{ModelName: name, Status: 1}).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Create(&Ability{Model: name, Group: ChannelLaneDirect, ChannelId: 54, Enabled: true}).Error; err != nil {
+		if err := db.Create(&Ability{Model: name, Group: ChannelLaneDirect, ChannelId: 54, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 		input, output := 0.1875, 0.75
@@ -144,7 +144,7 @@ func TestCatalogReplacementHidesAliasAndKeepsItRequestable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range names {
-		if err := db.Create(&Ability{Model: name, Group: ChannelLaneDirect, ChannelId: 61, Enabled: true}).Error; err != nil {
+		if err := db.Create(&Ability{Model: name, Group: ChannelLaneDirect, ChannelId: 61, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 		input, output := 0.5, 1.0

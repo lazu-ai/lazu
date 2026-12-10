@@ -179,7 +179,7 @@ func TestDistributePersistsPinnedChannelRoutingOutcome(t *testing.T) {
 		Group:     model.ChannelLaneDirect,
 		Model:     "gpt-pinned-health",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to insert ability: %v", err)
 	}
@@ -296,17 +296,17 @@ func TestDistribute_AllowsExactAndNormalizedTokenModelLimits(t *testing.T) {
 				Status: common.ChannelStatusEnabled,
 				Name:   "distributor-channel",
 				Models: tc.requestModel,
-				Group:  "direct",
+				Group:  "stable",
 			}
 			if err := model.CoreDB().Create(channel).Error; err != nil {
 				t.Fatalf("failed to insert channel: %v", err)
 			}
 
 			ability := &model.Ability{
-				Group:     "direct",
+				Group:     "stable",
 				Model:     tc.requestModel,
 				ChannelId: channel.Id,
-				Enabled:   true,
+				Enabled:   true, Weight: 10,
 			}
 			if err := model.CoreDB().Create(ability).Error; err != nil {
 				t.Fatalf("failed to insert ability: %v", err)
@@ -436,7 +436,7 @@ func TestDistributeRejectsTokenDeniedFallbackModel(t *testing.T) {
 		Group:     model.ChannelLaneDirect,
 		Model:     "gpt-fallback-denied-token",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to insert fallback ability: %v", err)
 	}
@@ -533,7 +533,7 @@ func TestDistributeAuthorizesEphemeralCredentialScope(t *testing.T) {
 			Group:     model.ChannelLaneDirect,
 			Model:     modelName,
 			ChannelId: channel.Id,
-			Enabled:   true,
+			Enabled:   true, Weight: 10,
 		}).Error; err != nil {
 			t.Fatalf("failed to insert ability %s: %v", modelName, err)
 		}
@@ -662,7 +662,7 @@ func TestDistributeAuthorizesEphemeralCredentialAfterFallbackRouting(t *testing.
 		Group:     model.ChannelLaneDirect,
 		Model:     "gpt-fallback-denied",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to insert fallback ability: %v", err)
 	}
@@ -774,7 +774,7 @@ func TestDistributeDoesNotRecordDecisionBeforeDeniedEphemeralCredential(t *testi
 		Group:     model.ChannelLaneDirect,
 		Model:     "gpt-shadow-denied",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to insert ability: %v", err)
 	}
@@ -885,7 +885,7 @@ func TestDistributeValidatesEphemeralProviderAgainstSelectedChannel(t *testing.T
 		Group:     model.ChannelLaneDirect,
 		Model:     "gpt-provider-scope",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to insert ability: %v", err)
 	}
@@ -975,17 +975,17 @@ func TestDistribute_PreservesBodyWhenModelComesFromGeminiPath(t *testing.T) {
 		Status: common.ChannelStatusEnabled,
 		Name:   "gemini-distributor-channel",
 		Models: "gemini-2.5-flash",
-		Group:  "direct",
+		Group:  "stable",
 	}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatalf("failed to insert channel: %v", err)
 	}
 
 	ability := &model.Ability{
-		Group:     "direct",
+		Group:     "stable",
 		Model:     "gemini-2.5-flash",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}
 	if err := model.CoreDB().Create(ability).Error; err != nil {
 		t.Fatalf("failed to insert ability: %v", err)
@@ -1109,7 +1109,7 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 				Group:     model.ChannelLaneDirect,
 				Model:     "gpt-cheap-fallback",
 				ChannelId: channel.Id,
-				Enabled:   true,
+				Enabled:   true, Weight: 10,
 			}).Error; err != nil {
 				t.Fatalf("failed to insert ability: %v", err)
 			}
@@ -1131,7 +1131,7 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 				if err := model.CoreDB().Create(&cheap).Error; err != nil {
 					t.Fatal(err)
 				}
-				if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneAgent, Model: modelMeta.ModelName, ChannelId: cheap.Id, Enabled: true}).Error; err != nil {
+				if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneAgent, Model: modelMeta.ModelName, ChannelId: cheap.Id, Enabled: true, Weight: 10}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -1166,7 +1166,7 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 			engine.ServeHTTP(w, req)
 
 			if tc.available {
-				if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"group":"cheap"`) {
+				if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"group":"agent"`) {
 					t.Fatalf("expected agent-lane route, got %d %s", w.Code, w.Body.String())
 				}
 				if got := w.Header().Get("X-Lazu-Lane"); got != model.ChannelLaneAgent {
@@ -1262,7 +1262,7 @@ func TestCheapUnavailableClassification(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.configured {
-				if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneAgent, Model: tc.name, ChannelId: 42, Enabled: tc.enabled}).Error; err != nil {
+				if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneAgent, Model: tc.name, ChannelId: 42, Enabled: tc.enabled, Weight: 10}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -1299,7 +1299,7 @@ func TestCheapUnavailableCachedClassificationDoesNotQueryCore(t *testing.T) {
 	cleanup := setupDistributorTestDB(t)
 	defer cleanup()
 	common.MemoryCacheEnabled = true
-	for _, ability := range []model.Ability{{Group: model.ChannelLaneAgent, Model: "cached-paused", ChannelId: 42}, {Group: model.ChannelLaneAgent, Model: "cached-unpriced", ChannelId: 42, Enabled: true}} {
+	for _, ability := range []model.Ability{{Group: model.ChannelLaneAgent, Model: "cached-paused", ChannelId: 42, Weight: 10}, {Group: model.ChannelLaneAgent, Model: "cached-unpriced", ChannelId: 42, Enabled: true, Weight: 10}} {
 		if err := model.CoreDB().Create(&ability).Error; err != nil {
 			t.Fatal(err)
 		}

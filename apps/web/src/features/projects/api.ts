@@ -221,7 +221,7 @@ export type ProjectsClient = {
     fields: {
       expected_version?: number;
       product?: string;
-      vendor_groups?: Record<string, 'direct' | 'cheap'>;
+      vendor_groups?: Record<string, 'stable' | 'agent'>;
     },
   ): Promise<ProjectToken>;
   revealToken(tokenId: string, projectId: string): Promise<RevealReceipt>;

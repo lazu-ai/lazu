@@ -340,7 +340,7 @@ func TestCreateMediaJobRejectsDeniedTokenVendor(t *testing.T) {
 		Group:     model.ChannelLaneDirect,
 		Model:     "blocked-vendor-model",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to create ability: %v", err)
 	}
