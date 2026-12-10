@@ -1350,8 +1350,13 @@
 
 .logv2-keyname {
   color: var(--lazu-text-muted);
+  display: inline-block;
   font-family: var(--font-mono, monospace);
   font-size: 12px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
 }
 
 /* Lane tags: Agent is a grey shell, 稳定 an ink one; no dot. */
@@ -1437,7 +1442,7 @@
 .logv2-d__cols {
   display: grid;
   gap: 32px;
-  grid-template-columns: 1fr 1fr 1.3fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
 }
 
 .logv2-d__col {

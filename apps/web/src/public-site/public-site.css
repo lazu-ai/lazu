@@ -497,8 +497,18 @@ body.lazu-site {
 }
 
 .lazu-card__meta {
+  align-items: center;
   color: var(--lazu-text-muted);
+  display: flex;
+  flex-wrap: wrap;
   font-size: 12px;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.lazu-card__meta > span:first-child:not(.lazu-tier-chip) {
+  margin-right: auto;
+  min-width: 0;
 }
 
 .lazu-lane {
@@ -581,14 +591,17 @@ body.lazu-site {
   gap: 6px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 2px 0;
+  min-width: 0;
 }
 
 .lazu-tierpair__cell {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
   border-radius: 7px;
+  container-type: inline-size;
   min-width: 0;
-  padding: 6px 8px;
+  overflow: hidden;
+  padding: 6px 7px;
 }
 
 .lazu-tierpair__cell.is-long {
@@ -597,6 +610,7 @@ body.lazu-site {
 }
 
 .lazu-tierpair__head {
+  align-items: baseline;
   color: var(--lazu-text-muted);
   display: flex;
   font-family: var(--lazu-font-mono);
@@ -605,19 +619,30 @@ body.lazu-site {
   gap: 4px;
   justify-content: space-between;
   margin-bottom: 2px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.lazu-tierpair__head > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lazu-tierpair__mult {
   color: var(--lazu-warning);
+  flex: none;
   font-weight: 600;
 }
 
 .lazu-tierpair__val {
   color: var(--lazu-ink);
   font-family: var(--lazu-font-mono);
-  font-size: 12.5px;
+  font-size: clamp(10.5px, 10.2cqi, 12.5px);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -853,15 +878,20 @@ body.lazu-site {
 
 .lazu-prices__row {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr 1fr 1fr 2.2fr;
+  grid-template-columns:
+    minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)
+    minmax(0, 1fr) minmax(0, 2.2fr);
 }
 
 .lazu-prices--nocache .lazu-prices__row {
-  grid-template-columns: 1.4fr 1fr 1fr 2.2fr;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(
+      0,
+      2.2fr
+    );
 }
 
 .lazu-prices--flat .lazu-prices__row {
-  grid-template-columns: 1.4fr 1fr 2.2fr;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 2.2fr);
 }
 
 .lazu-prices__row > span {
@@ -957,7 +987,7 @@ body.lazu-site {
 .lazu-model__traits {
   display: grid;
   font-size: 15px;
-  grid-template-columns: 200px 1fr;
+  grid-template-columns: 200px minmax(0, 1fr);
   margin: 8px 0 0;
   row-gap: 14px;
 }
@@ -1098,7 +1128,7 @@ body.lazu-site {
   color: var(--lazu-ink);
   display: grid;
   gap: 16px;
-  grid-template-columns: 1.4fr 1fr 1.6fr 24px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.6fr) 24px;
   padding: 16px 0;
 }
 

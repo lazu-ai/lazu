@@ -116,6 +116,8 @@
 .plaza-provider-section {
   display: grid;
   gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
 }
 
 .plaza-family {
@@ -165,6 +167,8 @@
   display: grid;
   font: inherit;
   gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   padding: 16px 18px 14px;
   position: relative;
   text-align: left;
@@ -209,6 +213,7 @@ body[theme-mode='dark'] .plaza-card:hover {
   display: flex;
   flex-wrap: nowrap;
   gap: 6px;
+  min-width: 0;
   pointer-events: none;
   position: relative;
   z-index: 2;
@@ -219,7 +224,6 @@ body[theme-mode='dark'] .plaza-card:hover {
   font-family: var(--lazu-font-mono);
   font-size: 13px;
   font-weight: 600;
-  margin-right: auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -262,6 +266,7 @@ body[theme-mode='dark'] .plaza-card:hover {
   flex-direction: column;
   gap: 14px;
   margin-top: 1px;
+  min-width: 0;
   padding-top: 10px;
 }
 
@@ -509,14 +514,17 @@ body[theme-mode='dark'] .plaza-card:hover {
   gap: 6px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 2px 0;
+  min-width: 0;
 }
 
 .plaza-tierpair__cell {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
   border-radius: 7px;
+  container-type: inline-size;
   min-width: 0;
-  padding: 6px 8px;
+  overflow: hidden;
+  padding: 6px 7px;
 }
 
 .plaza-tierpair__cell.is-long {
@@ -525,6 +533,7 @@ body[theme-mode='dark'] .plaza-card:hover {
 }
 
 .plaza-tierpair__head {
+  align-items: baseline;
   color: var(--lazu-text-muted);
   display: flex;
   font-family: var(--lazu-font-mono);
@@ -533,19 +542,30 @@ body[theme-mode='dark'] .plaza-card:hover {
   gap: 4px;
   justify-content: space-between;
   margin-bottom: 2px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.plaza-tierpair__head > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .plaza-tierpair__mult {
   color: var(--lazu-warning);
+  flex: none;
   font-weight: 600;
 }
 
 .plaza-tierpair__val {
   color: var(--lazu-ink);
   font-family: var(--lazu-font-mono);
-  font-size: 12.5px;
+  font-size: clamp(10.5px, 10.2cqi, 12.5px);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -1042,14 +1062,33 @@ body[theme-mode='dark'] .plaza-card:hover {
 
 /* ---- release date, long-context tier, thinking levels (2026-09 model info) ---- */
 
-/* Release day and window under the id: what orders the grid, stated plainly. */
+/* Release day, window and card-level badges under the id: wraps cleanly on
+   narrow cards without crushing the model name in the top row. */
 .plaza-card__meta {
+  align-items: center;
   color: var(--lazu-text-faint);
+  display: flex;
+  flex-wrap: wrap;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
+  gap: 4px 6px;
+  min-width: 0;
   pointer-events: none;
   position: relative;
   z-index: 2;
+}
+
+.plaza-card__meta-text {
+  margin-right: auto;
+  min-width: 0;
+}
+
+.plaza-card__badges {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
 }
 
 .plaza-detail__stat-note {
@@ -1086,7 +1125,9 @@ body[theme-mode='dark'] .plaza-card:hover {
 .plaza-tier {
   display: grid;
   gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
   margin-top: 14px;
+  min-width: 0;
 }
 
 .plaza-tier__head {

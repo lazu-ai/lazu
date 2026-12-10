@@ -5,6 +5,8 @@
 .gateway-page {
   display: grid;
   gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   padding: 10px 16px 48px 12px;
 }
 
