@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Copy, ListFilter, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Controller, useForm } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useDebouncedCallback } from 'use-debounce';
@@ -1693,6 +1693,10 @@ export function UsageLogFilters({
   onResetView?: () => void;
 }) {
   const { t } = logs;
+  const { availableScopes } = useConsoleScope();
+  const hasPlatformScope = availableScopes.some(
+    (item) => item.plane === 'platform',
+  );
   /* On phones the lane switch and every condition move into one bottom
      sheet behind 筛选, and each change there applies at once so its
      「显示 N 条」 is the real count. */
@@ -1771,16 +1775,19 @@ export function UsageLogFilters({
       },
     });
 
-  // Most-read first: 全部 消费 错误 充值 管理 系统.
-  const logTypeOptions: Array<[string, string]> = [
+  // API request outcomes only: 全部 / 成功 / 失败 / 退款.
+  // Top-ups live in Wallet; admin and system events live in Audit Logs.
+  const statusOptions: Array<[string, string]> = [
     ['0', t('legacy.i18n.all.778fc8f994')],
-    ['2', t('legacy.i18n.consume.71d6df4130')],
-    ['5', t('legacy.i18n.error.b859c7be75')],
-    ['1', t('legacy.i18n.top_up.fa03c46253')],
-    ['3', t('legacy.i18n.manage.4989b5cf94')],
-    ['4', t('legacy.i18n.system.1a1f6dff78')],
+    ['2', t('page.console.log.status.ok')],
+    ['5', t('page.console.log.status.failed')],
+    ['6', t('legacy.i18n.refund.b82ef83b7f')],
   ];
-  const logTypeLabels = Object.fromEntries(logTypeOptions);
+  const statusLabels = Object.fromEntries(statusOptions);
+  const pickStatus = (value: string) => {
+    form.setValue('logType', value);
+    void submit();
+  };
 
   const laneOptions: Array<{ label: string; value: string }> = [
     { label: t('page.console.log.lane.all'), value: '' },
@@ -1811,9 +1818,11 @@ export function UsageLogFilters({
   if (applied.logType && applied.logType !== '0') {
     chips.push({
       key: 'logType',
-      label: t('page.console.log.filter.chipLogType', {
-        defaultValue: '日志类型：{{value}}',
-        value: logTypeLabels[applied.logType] ?? applied.logType,
+      label: t('page.console.log.filter.chipStatus', {
+        defaultValue: '状态：{{value}}',
+        value:
+          statusLabels[applied.logType] ??
+          logTypeLabel(Number(applied.logType), t).label,
       }),
       clear: () => applyFilters({ logType: '0' }),
     });
@@ -1935,23 +1944,20 @@ export function UsageLogFilters({
     </div>
   );
 
-  const logTypeField = (
+  const statusField = (
     <div className='logv2-filter-pop__field'>
       <span className='logv2-filter-pop__label'>
-        {t('legacy.i18n.log_type.693090ce10')}
+        {t('page.console.log.column.status')}
       </span>
       {narrow ? (
         <div className='logv2-sheet__chips' role='radiogroup'>
-          {logTypeOptions.map(([value, label]) => (
+          {statusOptions.map(([value, label]) => (
             <button
-              aria-checked={values.logType === value}
+              aria-checked={(values.logType || '0') === value}
               data-owns-chrome
               className='logv2-sheet__chip'
               key={value}
-              onClick={() => {
-                form.setValue('logType', value);
-                void submit();
-              }}
+              onClick={() => pickStatus(value)}
               role='radio'
               type='button'
             >
@@ -1960,22 +1966,43 @@ export function UsageLogFilters({
           ))}
         </div>
       ) : (
-        <Controller
-          control={form.control}
-          name='logType'
-          render={({ field }) => (
-            <Select value={field.value} onValueChange={field.onChange}>
-              {logTypeOptions.map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </Select>
-          )}
-        />
+        <span
+          className='logv2-seg'
+          role='group'
+          aria-label={t('page.console.log.column.status')}
+        >
+          {statusOptions.map(([value, label]) => (
+            <button
+              data-owns-chrome
+              type='button'
+              key={value}
+              aria-pressed={(values.logType || '0') === value}
+              className='logv2-seg__button'
+              data-active={
+                (values.logType || '0') === value ? 'true' : undefined
+              }
+              onClick={() => pickStatus(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </span>
       )}
     </div>
   );
+
+  const auditSplitHint = hasPlatformScope ? (
+    <div className='logv2-filter-pop__hint'>
+      <span>{t('page.console.log.filter.auditSplitHint')}</span>
+      <Link
+        className='logv2-filter-pop__hint-link'
+        to='/console/audit'
+        onClick={() => setMoreOpen(false)}
+      >
+        {t('nav.auditLogs')} →
+      </Link>
+    </div>
+  ) : null;
 
   const adminFields = (
     <>
@@ -2101,7 +2128,7 @@ export function UsageLogFilters({
         {viewField}
         {viewRule}
         {laneField}
-        {logTypeField}
+        {statusField}
         {adminFields}
         {keyField}
         {channelField}
@@ -2123,6 +2150,7 @@ export function UsageLogFilters({
             {t('page.console.log.filter.apply', { defaultValue: '应用' })}
           </Button>
         </div>
+        {auditSplitHint}
       </PopoverContent>
     </Popover>
   );
@@ -2184,10 +2212,11 @@ export function UsageLogFilters({
               </section>
               {scopeField}
               {viewField}
-              {logTypeField}
+              {statusField}
               {adminFields}
               {keyField}
               {channelField}
+              {auditSplitHint}
             </div>
           }
           closeLabel={t('common.close')}

@@ -27,6 +27,7 @@ const SourceStarCallback = lazy(
   () => import('./components/auth/SourceStarCallback'),
 );
 const Forbidden = lazy(() => import('./pages/Forbidden'));
+const AuditLogsPage = lazy(() => import('./pages/AuditLogs'));
 const Setting = lazy(() => import('./pages/Setting'));
 const PasswordResetForm = lazy(
   () => import('./components/auth/PasswordResetForm'),
@@ -319,6 +320,25 @@ function App() {
             <Suspense fallback={<Loading></Loading>} key={location.pathname}>
               <PasswordResetForm />
             </Suspense>
+          }
+        />
+        <Route
+          path='/console/audit'
+          element={
+            <RootRoute>
+              <ModuleRoute
+                section='admin'
+                module='audit'
+                fallback='/console/setting'
+              >
+                <Suspense
+                  fallback={<Loading></Loading>}
+                  key={location.pathname}
+                >
+                  <AuditLogsPage />
+                </Suspense>
+              </ModuleRoute>
+            </RootRoute>
           }
         />
         <Route

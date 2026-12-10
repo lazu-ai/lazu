@@ -19,6 +19,7 @@ const ROUTER_MAP = {
   user: '/console/organizations',
   usage: '/console/usage',
   tasks: '/console/tasks',
+  audit: '/console/audit',
   setting: '/console/setting',
   announcements: '/console/ops',
   detail: '/console',
@@ -257,6 +258,11 @@ export function useConsoleNav() {
                   (entry.enabled ? entry.enabled(status) : true),
                 leavesConsole: entry.leavesConsole,
               })),
+            {
+              text: t('nav.auditLogs', { defaultValue: '审计日志' }),
+              itemKey: 'audit',
+              allowed: platformUser,
+            },
             {
               text: t('nav.sidebarSettings', { defaultValue: '设置' }),
               itemKey: 'setting',

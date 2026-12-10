@@ -54,6 +54,7 @@ const ADMIN_DESTINATIONS = [
   '/console/user',
   '/console/model-ops',
   '/console/channel',
+  '/console/audit',
   '/console/setting',
   '/console/announcements',
   '/console/ops',

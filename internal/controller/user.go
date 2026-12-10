@@ -60,6 +60,7 @@ func Login(c *gin.Context) {
 		return
 	}
 	if loginLocked(c, username) {
+		model.WriteSecurityAuditLog(c, "auth.login.locked", "account", "", username, 0, "unknown", 0, nil, gin.H{"result": "rate_limited"})
 		return
 	}
 	user := model.User{
@@ -83,12 +84,14 @@ func Login(c *gin.Context) {
 	if err != nil {
 		if types.IsErrCode(err, types.ErrorCodeInvalidCredentials) {
 			recordLoginFailure(username)
+			model.WriteSecurityAuditLog(c, "auth.login.failed", "account", "", username, 0, "unknown", 0, nil, gin.H{"result": "invalid_credentials"})
 		}
 		httperr.Write(c, err)
 		return
 	}
 	if !passwordLoginEnabled && user.Role != common.RoleRootUser {
 		recordLoginFailure(username)
+		model.WriteSecurityAuditLog(c, "auth.login.failed", "account", user.PublicID, username, 0, "unknown", 0, nil, gin.H{"result": "password_login_restricted"})
 		httperr.Code(c, types.ErrorCodeInvalidCredentials)
 		return
 	}

@@ -50,6 +50,7 @@ type ProjectLogFilter struct {
 	Model, TokenName, Group, Reason, Keyword string
 	Rejected                                 bool
 	EffortClamped                            bool
+	RequestOnly                              bool
 }
 
 func ProjectLogsQuery(access ProjectLogAccess, filter ProjectLogFilter) *gorm.DB {
@@ -58,6 +59,8 @@ func ProjectLogsQuery(access ProjectLogAccess, filter ProjectLogFilter) *gorm.DB
 		query = query.Where("logs.type = ?", LogTypeError)
 	} else if filter.Type != LogTypeUnknown {
 		query = query.Where("logs.type = ?", filter.Type)
+	} else if filter.RequestOnly {
+		query = query.Where("logs.type IN ?", usageRequestLogTypes)
 	}
 	if filter.EffortClamped {
 		query = query.Where("logs.type = ? AND "+effortClampedCondition(TelemetryDB()), LogTypeConsume)

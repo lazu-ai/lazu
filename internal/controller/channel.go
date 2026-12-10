@@ -334,7 +334,12 @@ func GetChannelKey(c *gin.Context) {
 		httperr.Write(c, err)
 		return
 	}
-	model.RecordLog(userId, model.LogTypeSystem, fmt.Sprintf("Viewed channel key (channel_id=%d)", channelId))
+	targetID := channel.PublicID
+	if targetID == "" {
+		targetID = fmt.Sprintf("%d", channelId)
+	}
+	model.WriteSecurityAuditLog(c, "channel.key.reveal", "channel", targetID, channel.Name, userId, c.GetString("username"), c.GetInt("role"),
+		gin.H{"api_key": "***masked***"}, gin.H{"api_key": "***viewed***"})
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

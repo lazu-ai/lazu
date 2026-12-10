@@ -57,11 +57,13 @@ func RestoreDeletedUser(userID int, source RestoreSource) (user *User, changed b
 		return restored, false, nil
 	}
 	InvalidateRestoredUserCaches(restored.Id)
-	by := "登录"
+	by := "sign_in"
 	if source == RestoreByAdmin {
-		by = "管理员"
+		by = "admin"
 	}
-	RecordLog(restored.Id, LogTypeSystem, "账号已恢复（"+by+"），API Key 已停用，需要时请重新启用")
+	WriteSecurityAuditLog(nil, "account.restore", "account", restored.PublicID, restored.Username, restored.Id, restored.Username, restored.Role,
+		map[string]any{"status": "deleted"},
+		map[string]any{"status": "active", "restored_by": by, "keys_disabled": true})
 	return restored, true, nil
 }
 

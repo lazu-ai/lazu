@@ -222,6 +222,8 @@ func SetApiRouter(router *gin.Engine) {
 			adminConfigRoute.POST("/announcements", controller.AdminCreateAnnouncement)
 			adminConfigRoute.PUT("/announcements/:id", controller.AdminUpdateAnnouncement)
 			adminConfigRoute.POST("/announcements/:id/unpublish", controller.AdminUnpublishAnnouncement)
+			adminConfigRoute.GET("/audit-logs", controller.AdminListAuditLogs)
+			adminConfigRoute.GET("/audit-logs/export", controller.AdminExportAuditLogs)
 		}
 		// 运营 (root only).
 		opsRoute := apiRouter.Group("/ops")
