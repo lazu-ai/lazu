@@ -776,7 +776,10 @@ export default function AuditLogsPage() {
                               </div>
                             </td>
                             <td>
-                              <span className='audit-ip'>
+                              <span
+                                className='audit-ip'
+                                title={item.source_ip || undefined}
+                              >
                                 {item.source_ip || '—'}
                               </span>
                             </td>

@@ -51,7 +51,7 @@ export function LaneControl({
         {t('page.console.token.connect.laneDirectOnly', {
           defaultValue: '仅标准线路',
         })}
-        {offer.directPrice ? (
+        {!compact && offer.directPrice ? (
           <span className='tok-lane__price'>{offer.directPrice}</span>
         ) : null}
       </span>
@@ -65,7 +65,7 @@ export function LaneControl({
         {t('page.console.token.connect.laneAgentOnly', {
           defaultValue: '仅 Agent 专线',
         })}
-        {offer.cheapPrice ? (
+        {!compact && offer.cheapPrice ? (
           <span className='tok-lane__price'>{offer.cheapPrice}</span>
         ) : null}
       </span>
