@@ -69,6 +69,7 @@
 | Admin · Users | **用户** | **使用者** | **Users** | **ユーザー** |
 | Admin · Supply | **模型与供应** | **模型與供應** | **Models & supply** | **モデル・供給** |
 | Admin · Operations | **运营** | **營運** | **Operations** | **運用** |
+| Admin · Audit logs | **审计日志** | **稽核日誌** | **Audit logs** | **監査ログ** |
 | Admin · Settings | **设置** | **設定** | **Settings** | **設定** |
 | Settings · Accounts | **注册与访问** | **註冊與存取** | **Access** | **アクセス** |
 | Settings · Billing | **充值与计费** | **儲值與計費** | **Billing** | **課金・請求** |

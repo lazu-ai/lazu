@@ -1652,15 +1652,15 @@ func DeleteUserWithExpectedRole(userID int, actorRole int, expectedRole int) (*U
 	return &deleted, nil
 }
 
-// recordAccountDeletedLog notes the deletion on the account's own log, where
-// it stays visible if the account is restored.
+// recordAccountDeletedLog records account deletion into the durable CoreDB
+// security audit log rather than ephemeral request telemetry.
 func recordAccountDeletedLog(user *User) {
-	// The row is already deleted, so the log carries the name it had.
-	log := accountLog(user.Id, LogTypeSystem, fmt.Sprintf("账号已注销，%d 天内重新登录可以恢复", int(AccountRestoreWindow/(24*time.Hour))))
-	log.Username = user.Username
-	if err := publishConsumeLogEvent(log); err != nil {
-		common.SysLog("failed to record log: " + err.Error())
+	if user == nil {
+		return
 	}
+	WriteSecurityAuditLog(nil, "account.delete", "account", user.PublicID, user.Username, user.Id, user.Username, user.Role,
+		map[string]any{"status": "active"},
+		map[string]any{"status": "deleted", "restore_window_days": int(AccountRestoreWindow / (24 * time.Hour))})
 }
 
 func (user *User) HardDelete() error { return HardDeleteUserById(user.Id) }

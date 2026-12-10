@@ -63,6 +63,12 @@ export const CONSOLE_ROUTE_META: readonly ConsoleRouteMeta[] = [
     label: 'nav.modelStatus',
     fallback: '模型状态',
   },
+  {
+    match: '/console/audit',
+    icon: 'audit',
+    label: 'nav.auditLogs',
+    fallback: '审计日志',
+  },
   { match: '/console/setting', icon: 'setting', label: 'nav.settings' },
   {
     match: '/console/ops',

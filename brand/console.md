@@ -19,7 +19,7 @@ Governs every `/console/*` surface, the console interaction contract, feedback s
   - **Icons** (`helpers/lucide.tsx`): line chart, 2×2 grid, activity, key, three lines, play square, file; card and locate for 钱包 and 个人设置.
   - **Project group** (managers of a shared project; a solo owner sees 成员与预算 only): 成员与预算, 项目设置 (owner).
   - **账户:** 钱包 (a project member sees 我的预算), 个人设置.
-  - **平台管理** (by role, never through a scope switch): 用户, 模型与供应, 运营 (extensions may add admin entries), 设置 (canonical 4-locale names in [glossary.md](glossary.md)).
+  - **平台管理** (by role, never through a scope switch): 用户, 模型与供应, 运营 (extensions may add admin entries), 审计日志 (`/console/audit`), 设置 (canonical 4-locale names in [glossary.md](glossary.md)).
   - Modules a deployment turns off disappear from all three places at once.
 - **Widths:** every console page fills the main area (right of the sidebar, below the top bar) with `28–32px` side padding and no `980px` / `1240px` cap; content caps at `1440px`, centred, only when the main area is wider than `1504px`. Single-column form pages (个人设置, payment and onboarding flows) keep a centred `980px` stage.
 - **Spatial rhythm** ([BRAND.md](BRAND.md) §2.3): display pages (总览, 钱包) keep `36px` top padding, `22–24px` section gaps and `20–28px` card padding, with at most six blocks (banner excluded), at most three rows per summary card and no wide multi-column tables on primary views except the wallet's payment records, laid out as multi-column cards across the full width; workspace pages keep `32px` top padding, `18px` section gaps, rows of at least `44px`, at most seven default columns and a one-line toolbar.
@@ -79,7 +79,7 @@ No full-text search over logs or docs. Signed out, the palette searches 页面, 
 Two peer views under 用量与日志; generation tasks have their own page and sidebar entry (the old `?tab=tasks` and `?tab=files` links redirect there).
 
 1. **`API 调用` (`?tab=logs`):**
-   - Head: refresh and `筛选` beside the range, which defaults to 24 hours. No search box and no status switch: model, member, Key and log type are conditions behind `筛选`, shown as removable chips. Columns and export sit in the table's gear menu.
+   - Head: refresh and `筛选` beside the range, which defaults to 24 hours. No search box: model, member, Key and API request status (`全部 / 成功 / 失败 / 退款`) are conditions behind `筛选`, shown as removable chips; the default list returns API request records only (top-ups live in Wallet, control-plane and system events live in 审计日志, linked from the popover footer for admins). Columns and export sit in the table's gear menu.
    - A collapsible traffic strip (requests per hour or day; red only for real failures and 402) tops the table: time, model and lane, Key, cost, input, output, speed. A failure shows its status code after the lane and a retried request its retry count.
    - **Rows:** lane and status as neutral shells ([BRAND.md](BRAND.md) §3.3); failed rows are not painted. Amounts to 4 decimals (`$0.0418`; 6 below `$0.001`). Clicking a row expands its detail inline (the time cell carries `aria-expanded`).
    - **Open request:** six figures (TTFT, output speed, charge with the list-price saving, tokens with cache reads, retries, duration) and three fact columns: model, request (searchable `X-Request-Id` with copy), and the upstream timing or the media task. No retry timing, no raw-data toggle.
@@ -169,6 +169,13 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 - **Member edit & reasoning-effort cap:** `编辑` opens a `520px` dialog with three fields (monthly budget, allowed models, reasoning-effort cap; no member detail page). Ladder `minimal < low < medium < high < xhigh < max` (`""` = uncapped); layers only narrow (project default → member cap → Key cap). The gateway clamps outbound effort and thinking budgets (`X-Lazu-Effort-Applied`, logged as `被降 N 次`) and rejects before calling upstream when a model has no supported level within the cap and cannot turn thinking off. The control (`components/ui/effort-cap.tsx`) is a clickable, draggable 6-stop slider (`role="slider"`).
 - **Invoices & budget notices:** Stripe top-ups issue English invoices from DUBRIO LLC (`billing_address_collection=auto`) and send one credit-added email linking to Stripe's hosted invoice (see [emails.md](emails.md)). Members receive warning and used-up notices; managers receive used-up only (once per budget, month and limit).
 - **Members empty state:** the real `.pj-table` with the owner row, an inline invite row and one greyed placeholder row; later invitations open a `440px` single-column dialog.
+
+### 7.5 Audit logs (`/console/audit`)
+
+- Read-only platform-admin ledger backed by CoreDB (`admin_audit_logs` + `token_audit_logs`), separated from TelemetryDB API request logs.
+- **Head:** page title left (no underline tabs); refresh icon, `导出 CSV` and the `24 小时 / 7 天 / 30 天 / 90 天` segmented range right.
+- **Toolbar:** single row with search input (`280px`) and four inline prefix dropdowns (`分类` with live counts and trailing `✓`, `目标`, `操作人`, `结果`), plus a right-aligned `CoreDB · 只读保留 365 天` caption.
+- **Table & inline diff well:** six flat columns (`时间 | 操作人 | 动作与摘要 | 目标对象 | 来源 IP | 结果`) using neutral `8M1` badges and `5.5px` status dots; clicking a row expands an inline `--lazu-surface-inset` two-column ledger well (neutral `Before → After` field diff table + 2×2 request/attribution facts with copyable Audit ID and target deep-link). Phones render stacked cards with inline expansion.
 
 ---
 

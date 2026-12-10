@@ -36,6 +36,7 @@ describe('postLoginDestination', () => {
     '/console/user/123',
     '/console/model-ops/sources',
     '/console/channel',
+    '/console/audit',
     '/console/setting',
     '/console/announcements',
   ])('sends ordinary accounts home from %s', (path) => {
@@ -55,6 +56,9 @@ describe('postLoginDestination', () => {
     );
     expect(postLoginDestination('/console/announcements', '100', ORIGIN)).toBe(
       '/console/announcements',
+    );
+    expect(postLoginDestination('/console/audit', 100, ORIGIN)).toBe(
+      '/console/audit',
     );
   });
   it('treats the retired role 10 as an ordinary account', () => {

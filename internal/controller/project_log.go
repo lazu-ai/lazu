@@ -63,5 +63,17 @@ func projectLogFilter(c *gin.Context) model.ProjectLogFilter {
 	kind, _ := strconv.Atoi(c.Query("type"))
 	start, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	end, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
-	return model.ProjectLogFilter{Type: kind, Start: start, End: end, Model: c.Query("model_name"), TokenName: c.Query("token_name"), Group: c.Query("group"), Reason: c.Query("reason"), Rejected: c.Query("result") == "rejected", Keyword: c.Query("keyword"), EffortClamped: c.Query("effort_clamped") == "true"}
+	return model.ProjectLogFilter{
+		Type:          kind,
+		Start:         start,
+		End:           end,
+		Model:         c.Query("model_name"),
+		TokenName:     c.Query("token_name"),
+		Group:         c.Query("group"),
+		Reason:        c.Query("reason"),
+		Rejected:      c.Query("result") == "rejected",
+		Keyword:       c.Query("keyword"),
+		EffortClamped: c.Query("effort_clamped") == "true",
+		RequestOnly:   kind == model.LogTypeUnknown && c.Query("include_legacy") != "true",
+	}
 }

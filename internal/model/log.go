@@ -933,11 +933,15 @@ func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName
 	return logs, total, atLeast, resolveLogChannelNames(logs)
 }
 
-// allLogsQuery is the administrator's log list before its order and page.
+var usageRequestLogTypes = []int{LogTypeConsume, LogTypeError, LogTypeRefund}
+
+// allLogsQuery is the administrator's request log list before its order and page.
+// Default listing (logType == LogTypeUnknown) returns only API request records
+// (consume, error, refund); control-plane and system events live in Audit Logs.
 func allLogsQuery(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, userID int, tokenName string, channel int, group string) *gorm.DB {
 	var tx *gorm.DB
 	if logType == LogTypeUnknown {
-		tx = TelemetryDB().Where("logs.type <> ?", LogTypeUnknown)
+		tx = TelemetryDB().Where("logs.type IN ?", usageRequestLogTypes)
 	} else {
 		tx = TelemetryDB().Where("logs.type = ?", logType)
 	}

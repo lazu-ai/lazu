@@ -170,7 +170,6 @@ projects.wallet.method
 setting.announcement.workbench.description
 sidebar.module.access.description
 sidebar.module.adminConfig.description
-sidebar.module.audit.description
 sidebar.module.channel.description
 sidebar.module.files.description
 sidebar.module.health.description

@@ -35,6 +35,7 @@ const SIDEBAR_LABELS: Record<string, Omit<RouteSuggestion, 'path'>> = {
   '/console/tasks': { label: 'nav.sidebarTasks', fallback: '生成任务' },
   '/console/wallet': { label: 'nav.wallet', fallback: '钱包' },
   '/console/personal': { label: 'nav.personalSettings', fallback: '个人设置' },
+  '/console/audit': { label: 'nav.auditLogs', fallback: '审计日志' },
   '/console/setting': { label: 'nav.sidebarSettings', fallback: '设置' },
 };
 
