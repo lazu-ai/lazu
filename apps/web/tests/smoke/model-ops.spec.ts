@@ -311,7 +311,7 @@ test('a watched channel names its observing routes in the 需要处理 column', 
   await app.expectNoUnexpectedErrors();
 });
 
-test('渠道 dialog: one key, the kind sets the lane, and 稳定 for 转售 only warns', async ({
+test('渠道 dialog: header kind sets the lane, and 稳定 for 转售 only warns', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, {
@@ -323,13 +323,15 @@ test('渠道 dialog: one key, the kind sets the lane, and 稳定 for 转售 only
   await expect(dialog).toContainText('编辑渠道');
   await expect(
     dialog.getByRole('checkbox', { name: 'gpt-4o-mini' }),
-  ).toBeChecked();
+  ).toBeVisible();
 
-  const kind = dialog.getByRole('radiogroup', { name: '类型' });
-  const lane = dialog.getByRole('radiogroup', { name: '线路' });
-  await kind.getByRole('radio', { name: '转售' }).click();
-  await expect(lane.getByRole('radio', { name: 'Agent' })).toBeChecked();
-  await lane.getByRole('radio', { name: '稳定' }).click();
+  await dialog.getByRole('combobox', { name: '类型' }).click();
+  await page.getByRole('option', { name: '转售' }).click();
+  await expect(dialog.getByRole('combobox', { name: '线路' })).toContainText(
+    'Agent',
+  );
+  await dialog.getByRole('combobox', { name: '线路' }).click();
+  await page.getByRole('option', { name: '稳定' }).click();
   await expect(dialog).toContainText('转售进稳定线路');
   await expect(dialog.getByRole('button', { name: '保存' })).toBeEnabled();
   // Removed from this dialog: they live behind 全部设置.
@@ -339,7 +341,7 @@ test('渠道 dialog: one key, the kind sets the lane, and 稳定 for 转售 only
   await app.expectNoUnexpectedErrors();
 });
 
-test('新建渠道 detects the upstream models and counts the chosen ones', async ({
+test('新建渠道 detects upstream models and lets the operator add them to the channel', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, {
@@ -360,11 +362,147 @@ test('新建渠道 detects the upstream models and counts the chosen ones', asyn
   await dialog.getByLabel('地址').fill('https://api.example.com');
   await dialog.getByLabel('API Key').fill('sk-smoke-new');
   await dialog.getByRole('button', { name: '检测模型' }).click();
-  await expect(dialog).toContainText('检测到 2');
+  await expect(dialog).toContainText('检测到 2 个新模型');
+  await dialog.getByRole('button', { name: '全部加入' }).click();
   await expect(
-    dialog.getByRole('checkbox', { name: 'gpt-5-preview' }),
+    dialog.getByRole('checkbox', { name: 'gpt-4o-mini' }),
   ).toBeVisible();
 
+  await app.expectNoUnexpectedErrors();
+});
+
+test('渠道 dialog edits single-model fixed rate, batch list discount, and channel note without 1e6 bug', async ({
+  page,
+}) => {
+  const puts: Array<Record<string, unknown>> = [];
+  const detail = {
+    id: 1,
+    name: 'Acme OpenAI 稳定',
+    tag: 'Acme',
+    type: 1,
+    status: 1,
+    group: 'direct',
+    source_type: 'aggregator',
+    models: 'gpt-6.1-sol,gpt-6-luna,gpt-6-sol,gpt-4o-mini',
+    priority: 1,
+    weight: 100,
+    base_url: 'https://api.example.com',
+    remark: 'USDT 预付，月满 $2,000 返 3%',
+    settings: '{"protocol_dialect":"openai"}',
+    provider_cost_prices: [
+      {
+        model_name: 'gpt-4o-mini',
+        input_per_mtok: 0.105,
+        output_per_mtok: 0.42,
+        source: 'ratio',
+      },
+    ],
+  };
+  const catalogItems = [
+    {
+      model_name: 'gpt-6.1-sol',
+      official_input_price: 2,
+      official_output_price: 10,
+      official_cache_read_per_mtok: 0.2,
+      official_cache_write_per_mtok: 2.5,
+      official_context_tier: {
+        threshold: 200000,
+        input_per_mtok: 4,
+        output_per_mtok: 20,
+      },
+    },
+    {
+      model_name: 'gpt-6-luna',
+      official_input_price: 0.1,
+      official_output_price: 0.5,
+    },
+    {
+      model_name: 'gpt-6-sol',
+      official_input_price: 2,
+      official_output_price: 10,
+    },
+    {
+      model_name: 'gpt-4o-mini',
+      official_input_price: 0.15,
+      official_output_price: 0.6,
+    },
+  ];
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url, request) => {
+      const { pathname } = new URL(url);
+      if (pathname === '/api/channel/1' && request.method() === 'GET') {
+        return { success: true, message: '', data: detail };
+      }
+      if (pathname === '/api/models/search' && request.method() === 'GET') {
+        return {
+          success: true,
+          message: '',
+          data: { items: catalogItems, total: catalogItems.length },
+        };
+      }
+      if (pathname.startsWith('/api/channel') && request.method() === 'PUT') {
+        puts.push(request.postDataJSON());
+        return { success: true, message: '', data: detail };
+      }
+      return undefined;
+    },
+  });
+  await expectRouteReady(page, '/console/model-ops/sources/1');
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('编辑渠道');
+  await expect(dialog.getByLabel('渠道备注')).toHaveValue(
+    'USDT 预付，月满 $2,000 返 3%',
+  );
+  // 1. Open inline editor for gpt-6.1-sol and switch to fixed rate.
+  const firstRow = dialog.locator('.cd-rowgroup', { hasText: 'gpt-6.1-sol' });
+  await firstRow.locator('.cd-cbtn').click();
+  await firstRow.getByRole('radio', { name: '固定单价' }).click();
+  await firstRow
+    .getByRole('textbox', { name: '输入', exact: true })
+    .fill('1.10');
+  await firstRow
+    .getByRole('textbox', { name: '输出', exact: true })
+    .fill('5.50');
+  await firstRow
+    .getByRole('textbox', { name: '缓存读取', exact: true })
+    .fill('0.10');
+  await firstRow
+    .getByRole('textbox', { name: '缓存写入 5 分钟', exact: true })
+    .fill('1.40');
+  await expect(firstRow).toContainText('+45.0%');
+  await firstRow.getByRole('button', { name: '确定' }).click();
+
+  // 2. Select remaining missing-cost models via quick chip and batch-apply 58%.
+  await dialog.getByRole('button', { name: /缺少成本 \(2\)/ }).click();
+  const batchBar = dialog.locator('.cd-batch');
+  await expect(batchBar).toContainText('已选 2 项');
+  await batchBar.getByRole('textbox', { name: '按官价折扣' }).fill('58');
+  await batchBar.getByRole('button', { name: '应用' }).click();
+  await expect(batchBar).toHaveCount(0);
+
+  // 3. Save and verify payload: no 1,000,000x inflation, exact cache & ratio rows + remark.
+  await dialog.getByRole('button', { name: '保存' }).click();
+  await expect.poll(() => puts.length).toBe(1);
+  expect(puts[0].remark).toBe('USDT 预付，月满 $2,000 返 3%');
+  const savedCosts = puts[0].provider_cost_prices as Array<
+    Record<string, unknown>
+  >;
+  const solFixed = savedCosts.find((r) => r.model_name === 'gpt-6.1-sol');
+  expect(solFixed).toMatchObject({
+    input_per_mtok: 1.1,
+    output_per_mtok: 5.5,
+    cache_read_per_mtok: 0.1,
+    cache_write_5m_per_mtok: 1.4,
+    source: 'manual',
+  });
+  const solRatio = savedCosts.find((r) => r.model_name === 'gpt-6-sol');
+  expect(solRatio).toMatchObject({
+    input_per_mtok: 1.16,
+    output_per_mtok: 5.8,
+    source: 'ratio',
+  });
   await app.expectNoUnexpectedErrors();
 });
 
