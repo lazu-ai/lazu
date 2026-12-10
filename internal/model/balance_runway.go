@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
@@ -20,14 +21,14 @@ type PayerSpendWindow struct {
 
 // PayerSpendBetween sums consume logs per paying account in [since, until).
 // Accounts with no positive spend are left out.
-func PayerSpendBetween(since, until time.Time) ([]PayerSpendWindow, error) {
+func PayerSpendBetween(ctx context.Context, since, until time.Time) ([]PayerSpendWindow, error) {
 	db := TelemetryDB()
 	if db == nil {
 		return nil, nil
 	}
 	var rows []PayerSpendWindow
 	payer := "CASE WHEN payer_user_id > 0 THEN payer_user_id ELSE user_id END"
-	q := db.Table("logs").
+	q := db.WithContext(ctx).Table("logs").
 		Select(payer+" AS payer_user_id, COALESCE(SUM(amount_microusd), 0) AS spend, MIN(created_at) AS first_at, MAX(created_at) AS last_at").
 		Where("type = ? AND created_at >= ? AND created_at < ?", LogTypeConsume, since.Unix(), until.Unix())
 	if db.Dialector.Name() == "postgres" {
