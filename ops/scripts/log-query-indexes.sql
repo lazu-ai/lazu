@@ -12,6 +12,7 @@ INSERT INTO performance_index_specs VALUES
     ('logs', 'username_time', '(username, created_at DESC, id DESC)'),
     ('logs', 'late_created', '(created_at DESC, id DESC) WHERE (request_ts IS NULL OR request_ts < (created_at - 86400) * 1000 OR request_ts > (created_at + 86400) * 1000)'),
     ('logs', 'model_time', '(model_name text_pattern_ops, created_at DESC, id DESC) INCLUDE (amount_microusd)'),
+    ('logs', 'consume_payer_spend', '(created_at, request_ts) INCLUDE (payer_user_id, user_id, amount_microusd) WHERE type = 2'),
     ('logs', 'late_outcome', '(ro_outcome_at) WHERE ro_outcome_at IS NOT NULL AND (request_ts IS NULL OR request_ts < (extract(epoch from ro_outcome_at AT TIME ZONE ''UTC'') * 1000) - 86400000 OR request_ts > (extract(epoch from ro_outcome_at AT TIME ZONE ''UTC'') * 1000) + 86400000)'),
     ('routing_attempt_outcome', 'late_outcome', '(outcome_at) WHERE (request_ts IS NULL OR request_ts < (extract(epoch from outcome_at AT TIME ZONE ''UTC'') * 1000) - 86400000 OR request_ts > (extract(epoch from outcome_at AT TIME ZONE ''UTC'') * 1000) + 86400000)');
 

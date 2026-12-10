@@ -216,33 +216,47 @@ const userActiveWindowDays = 30
 
 const activeConsumerBatchSize = 500
 
-// forEachActiveConsumerIDBatch streams distinct active account ids out of the
-// log database with keyset pagination. Keeping each primary-CoreDB() IN clause below
-// the database parameter limit matters on large deployments where the active
-// cohort can contain tens of thousands of accounts.
+// forEachActiveConsumerIDBatch checks existing accounts in bounded batches.
+// The PostgreSQL probe stops at the first qualifying consume log per account.
+// Unscoped candidates let callers apply their own soft-delete filters.
 func forEachActiveConsumerIDBatch(since int64, visit func([]int) error) error {
+	db := TelemetryDB()
 	lastID := -1
 	for {
+		var candidates []int
+		if err := CoreDB().Unscoped().Model(&User{}).Where("id > ?", lastID).
+			Order("id ASC").Limit(activeConsumerBatchSize).Pluck("id", &candidates).Error; err != nil {
+			return err
+		}
+		if len(candidates) == 0 {
+			return nil
+		}
 		var ids []int
-		if err := logDatePartitions(TelemetryDB().Model(&Log{}), since, 0).
-			Select("user_id").
-			Where("type = ? AND created_at >= ? AND user_id > ?", LogTypeConsume, since, lastID).
-			Group("user_id").
-			Order("user_id ASC").
-			Limit(activeConsumerBatchSize).
-			Pluck("user_id", &ids).Error; err != nil {
+		var err error
+		if db.Dialector.Name() == "postgres" {
+			err = db.Raw(`SELECT candidate.user_id FROM unnest(?::bigint[]) AS candidate(user_id)
+				JOIN LATERAL (
+					SELECT 1 FROM logs
+					WHERE logs.user_id = candidate.user_id AND logs.type = ? AND logs.created_at >= ?
+					ORDER BY logs.created_at DESC LIMIT 1
+				) AS activity ON TRUE ORDER BY candidate.user_id`,
+				postgresIntArray(candidates), LogTypeConsume, since).Scan(&ids).Error
+		} else {
+			err = db.Model(&Log{}).Where("type = ? AND created_at >= ? AND user_id IN ?", LogTypeConsume, since, candidates).
+				Group("user_id").Order("user_id ASC").Pluck("user_id", &ids).Error
+		}
+		if err != nil {
 			return err
 		}
-		if len(ids) == 0 {
+		if len(ids) > 0 {
+			if err := visit(ids); err != nil {
+				return err
+			}
+		}
+		if len(candidates) < activeConsumerBatchSize {
 			return nil
 		}
-		if err := visit(ids); err != nil {
-			return err
-		}
-		lastID = ids[len(ids)-1]
-		if len(ids) < activeConsumerBatchSize {
-			return nil
-		}
+		lastID = candidates[len(candidates)-1]
 	}
 }
 
