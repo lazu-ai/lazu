@@ -70,6 +70,13 @@ type ChannelOtherSettings struct {
 	// User-Agent instead.
 	ClaudeCodeUserAgent string `json:"claude_code_user_agent,omitempty"`
 
+	// ForwardSessionHeader sends an opaque, tenant-scoped X-Session-Id header
+	// derived from the caller's real session identifier so session-sticky
+	// upstream gateways can preserve prompt-cache locality across credentials
+	// without exposing raw caller IDs or colliding across tenants. Opt-in per
+	// channel; omitted when a request has no explicit session.
+	ForwardSessionHeader bool `json:"forward_session_header,omitempty"`
+
 	// ObserveNewRoutes parks every route this source newly serves in inventory
 	// and watches it for model.RouteObservationDays() (source_checks in
 	// config.yaml) before it may carry traffic. It is on for sources created from the console.
