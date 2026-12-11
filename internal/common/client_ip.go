@@ -27,13 +27,15 @@ func GetRealClientIP(c *gin.Context) string {
 
 	remoteIP := requestRemoteIP(c)
 	if isTrustedReverseProxy(remoteIP) {
-		if ip := validHeaderIP(c.GetHeader("CF-Connecting-IP")); ip != "" {
-			return ip
+		if TrustCloudflareHeaders {
+			if ip := validHeaderIP(c.GetHeader("CF-Connecting-IP")); ip != "" {
+				return ip
+			}
 		}
 		// A proxy in the chain (nginx in front of the API) writes its own peer
 		// into X-Real-IP, which is the previous hop, not the client. Taking
 		// that private address put every visitor behind it in one bucket.
-		if ip := validHeaderIP(c.GetHeader("X-Real-IP")); ip != "" && !isProxyHop(net.ParseIP(ip)) {
+		if ip := validHeaderIP(c.GetHeader("X-Real-IP")); ip != "" && !isProxyHop(net.ParseIP(ip)) && !isTrustedReverseProxy(net.ParseIP(ip)) {
 			return ip
 		}
 		if ip := forwardedForClientIP(c.GetHeader("X-Forwarded-For")); ip != "" {
@@ -76,13 +78,17 @@ func validHeaderIP(raw string) string {
 }
 
 func forwardedForClientIP(raw string) string {
-	for _, candidate := range strings.Split(raw, ",") {
-		candidate = strings.TrimSpace(candidate)
+	parts := strings.Split(raw, ",")
+	// Reverse proxies append the peer IP to the right. Scanning right-to-left
+	// skips trusted proxy hops and returns the rightmost untrusted client IP,
+	// preventing clients from spoofing the leftmost entry.
+	for i := len(parts) - 1; i >= 0; i-- {
+		candidate := strings.TrimSpace(parts[i])
 		ip := net.ParseIP(candidate)
 		if ip == nil {
 			continue
 		}
-		if isProxyHop(ip) {
+		if isProxyHop(ip) || isTrustedReverseProxy(ip) {
 			continue
 		}
 		return candidate

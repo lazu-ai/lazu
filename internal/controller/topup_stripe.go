@@ -69,16 +69,28 @@ func RequestStripePay(c *gin.Context) {
 	stripeAdaptor.RequestPay(c, &req)
 }
 
+const maxStripeWebhookBodyBytes = 1 << 20 // 1 MiB
+
 func StripeWebhook(c *gin.Context) {
-	payload, err := io.ReadAll(c.Request.Body)
+	endpointSecret := strings.TrimSpace(setting.StripeWebhookSecret)
+	if endpointSecret == "" {
+		log.Println("Stripe webhook rejected: webhook secret is not configured")
+		c.AbortWithStatus(http.StatusServiceUnavailable)
+		return
+	}
+
+	payload, err := io.ReadAll(io.LimitReader(c.Request.Body, maxStripeWebhookBodyBytes+1))
 	if err != nil {
 		log.Printf("Failed to read Stripe webhook payload: %v\n", err)
 		c.AbortWithStatus(http.StatusServiceUnavailable)
 		return
 	}
+	if len(payload) > maxStripeWebhookBodyBytes {
+		c.AbortWithStatus(http.StatusRequestEntityTooLarge)
+		return
+	}
 
 	signature := c.GetHeader("Stripe-Signature")
-	endpointSecret := setting.StripeWebhookSecret
 	event, err := webhook.ConstructEventWithOptions(payload, signature, endpointSecret, webhook.ConstructEventOptions{
 		IgnoreAPIVersionMismatch: true,
 	})

@@ -1,10 +1,14 @@
 package model
 
 import (
+	"fmt"
+	"math"
 	"time"
 
 	"github.com/lazu-ai/lazu/pkg/billing"
 )
+
+const maxTokenPeriodCapUSD = 9_000_000_000.0
 
 // A Key's periodic spend cap, as the console asks for it and reads it back.
 //
@@ -54,10 +58,24 @@ func ReadTokenPeriodCap(projectID int, tokenID int) *TokenPeriodCap {
 	return cap
 }
 
+// ValidateTokenPeriodCap rejects NaN, Inf, or limits that would overflow int64 micro-USD.
+func ValidateTokenPeriodCap(cap *TokenPeriodCap) error {
+	if cap == nil {
+		return nil
+	}
+	if math.IsNaN(cap.LimitUSD) || math.IsInf(cap.LimitUSD, 0) || cap.LimitUSD > maxTokenPeriodCapUSD {
+		return fmt.Errorf("invalid period cap limit_usd")
+	}
+	return nil
+}
+
 // SaveTokenPeriodCap writes the Key's cap. A nil cap, an empty period or a
 // non-positive limit all mean "no cap", and remove the row rather than leaving
 // a disabled one behind for the next reader to interpret.
 func SaveTokenPeriodCap(projectID int, tokenID int, userID int, cap *TokenPeriodCap) error {
+	if err := ValidateTokenPeriodCap(cap); err != nil {
+		return err
+	}
 	if CoreDB() == nil || tokenID <= 0 {
 		return nil
 	}

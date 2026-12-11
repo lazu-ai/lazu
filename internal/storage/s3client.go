@@ -179,7 +179,11 @@ func (s *s3Storage) PresignGet(ctx context.Context, key string, ttl time.Duratio
 		Key:    aws.String(key),
 	}
 	if filename != "" {
-		input.ResponseContentDisposition = aws.String(mime.FormatMediaType("inline", map[string]string{"filename": filename}))
+		disposition := "attachment"
+		if isSafeInlineContentType(contentType) {
+			disposition = "inline"
+		}
+		input.ResponseContentDisposition = aws.String(mime.FormatMediaType(disposition, map[string]string{"filename": filename}))
 	}
 	if contentType != "" {
 		input.ResponseContentType = aws.String(contentType)
@@ -189,6 +193,19 @@ func (s *s3Storage) PresignGet(ctx context.Context, key string, ttl time.Duratio
 		return "", err
 	}
 	return out.URL, nil
+}
+
+func isSafeInlineContentType(contentType string) bool {
+	mediaType := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
+	if strings.HasPrefix(mediaType, "video/") || strings.HasPrefix(mediaType, "audio/") {
+		return true
+	}
+	switch mediaType {
+	case "image/png", "image/jpeg", "image/webp", "image/gif":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *s3Storage) Head(ctx context.Context, key string) (ObjectMeta, error) {

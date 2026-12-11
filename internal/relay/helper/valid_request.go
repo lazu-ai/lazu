@@ -220,7 +220,13 @@ func GetAndValidOpenAIImageRequest(c *gin.Context, relayMode int) (*dto.ImageReq
 			formData := c.Request.PostForm
 			imageRequest.Prompt = formData.Get("prompt")
 			imageRequest.Model = formData.Get("model")
-			imageRequest.N = uint(common.String2Int(formData.Get("n")))
+			if rawN := strings.TrimSpace(formData.Get("n")); rawN != "" {
+				parsedN, err := strconv.Atoi(rawN)
+				if err != nil || parsedN < 1 || parsedN > 10 {
+					return nil, fmt.Errorf("invalid n value %q: must be between 1 and 10", rawN)
+				}
+				imageRequest.N = uint(parsedN)
+			}
 			imageRequest.Quality = formData.Get("quality")
 			imageRequest.Size = formData.Get("size")
 			if rawStream := formData.Get("stream"); rawStream != "" {

@@ -52,15 +52,13 @@ func clearLoginFailures(account string) {
 // allowMailTo spends one send to the recipient: at most one a minute and
 // mailRecipientHourLimit an hour, whoever asks and from wherever.
 func allowMailTo(c *gin.Context, email string) bool {
-	if count, remaining := AttemptCount(mailRecipientMinuteScope, email); count >= 1 {
+	if allowed, remaining := TryConsumeAttempt(mailRecipientMinuteScope, email, 1, time.Minute); !allowed {
 		abortTooManyAttempts(c, remaining)
 		return false
 	}
-	if count, remaining := AttemptCount(mailRecipientHourScope, email); count >= mailRecipientHourLimit {
+	if allowed, remaining := TryConsumeAttempt(mailRecipientHourScope, email, mailRecipientHourLimit, time.Hour); !allowed {
 		abortTooManyAttempts(c, remaining)
 		return false
 	}
-	RecordAttempt(mailRecipientMinuteScope, email, time.Minute)
-	RecordAttempt(mailRecipientHourScope, email, time.Hour)
 	return true
 }

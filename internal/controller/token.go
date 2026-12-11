@@ -619,6 +619,14 @@ func AddToken(c *gin.Context) {
 		}
 		caps = append(caps, model.ProjectTokenCapUpdate{Cap: cap})
 	}
+	if err := model.ValidateTokenPeriodCap(input.PeriodCap); err != nil {
+		httperr.Invalid(c, "period_cap")
+		return
+	}
+	if token.RemainQuota < 0 {
+		httperr.Invalid(c, "remain_quota")
+		return
+	}
 	if len(token.Name) > keyNameMaxLength {
 		keyNameTooLong(c)
 		return
