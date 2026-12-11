@@ -769,27 +769,6 @@ func UpdateChannelStatus(channelId int, usingKey string, status int, reason stri
 	return changed
 }
 
-// UpdateWholeChannelStatus changes the channel's routing state without
-// interpreting an empty usingKey as the first key in a multi-key channel.
-// This is intentionally distinct from UpdateChannelStatus, which is used by
-// per-key automatic recovery and must keep its selected-key semantics.
-func UpdateWholeChannelStatus(channelId int, status int, reason string) bool {
-	channel, err := GetChannelById(channelId, true)
-	if err != nil || channel.Status == status {
-		return false
-	}
-	if err := CoreDB().Transaction(func(tx *gorm.DB) error {
-		return UpdateWholeChannelStatusTx(tx, channel, status)
-	}); err != nil {
-		common.SysLog(fmt.Sprintf("failed to update whole channel status atomically: channel_id=%d, status=%d, error=%v", channel.Id, status, err))
-		return false
-	}
-	// Rebuild instead of applying the per-key cache mutation used above: an
-	// entire multi-key channel is now in or out of every pool it serves.
-	InitChannelCache()
-	return true
-}
-
 func UpdateWholeChannelStatusTx(tx *gorm.DB, channel *Channel, status int) error {
 	channel.Status = status
 	if err := tx.Model(&Channel{}).Where("id = ?", channel.Id).Update("status", status).Error; err != nil {

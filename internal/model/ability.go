@@ -557,10 +557,6 @@ func (channel *Channel) UpdateAbilities(tx *gorm.DB) error {
 	return nil
 }
 
-func UpdateAbilityStatus(channelId int, status bool) error {
-	return CoreDB().Model(&Ability{}).Where("channel_id = ?", channelId).Select("enabled").Update("enabled", status).Error
-}
-
 var fixLock = sync.Mutex{}
 
 func FixAbility() (int, int, error) {
