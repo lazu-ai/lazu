@@ -700,7 +700,7 @@ func SaveModelOpsTierConfig(c *gin.Context) {
 	}
 	refreshModelMarketplaceCaches()
 	InvalidateModelDiscoveryCache()
-	// Only a direct-lane tier closes the lab-price gap; other lanes are independent.
+	// Only a Stable tier closes the lab-price gap; other lanes are independent.
 	for _, lane := range model.GetActiveModelSellPriceLaneMap()[modelName] {
 		if model.NormalizeChannelLane(lane.ChannelGroup) == model.ChannelLaneStable && lane.HasContextTier() {
 			_ = model.ResolvePendingModelInfoReviews(model.ModelInfoReviewTierGap, modelName, "")
