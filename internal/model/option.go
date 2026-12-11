@@ -1,9 +1,11 @@
 package model
 
 import (
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
@@ -14,6 +16,7 @@ import (
 	_ "github.com/lazu-ai/lazu/internal/setting/performance_setting"
 	"github.com/lazu-ai/lazu/internal/setting/system_setting"
 	"github.com/lazu-ai/lazu/pkg/billing"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -254,7 +257,7 @@ func SyncOptions(frequency int) {
 	}
 }
 
-func UpdateOption(key string, value string) error {
+func UpdateOption(key string, value string, audits ...func(*gorm.DB, string) error) error {
 	if err := validateLedgerOption(key, value); err != nil {
 		return err
 	}
@@ -266,19 +269,30 @@ func UpdateOption(key string, value string) error {
 		return nil
 	}
 
-	// Save to database first
-	option := Option{
-		Key: key,
+	if key == "ChannelLanes" {
+		if _, err := setting.ParseChannelLaneRegistry(value); err != nil {
+			return err
+		}
 	}
-	// https://gorm.io/docs/update.html#Save-All-Fields
-	if err := CoreDB().FirstOrCreate(&option, Option{Key: key}).Error; err != nil {
-		return err
-	}
-	option.Value = value
-	// Save is a combination function.
-	// If save value does not contain primary key, it will execute Create,
-	// otherwise it will execute Update (with all fields).
-	if err := CoreDB().Save(&option).Error; err != nil {
+	if err := CoreDB().Transaction(func(tx *gorm.DB) error {
+		option := Option{Key: key}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&option).Error; err != nil {
+			return err
+		}
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&option, "key = ?", key).Error; err != nil {
+			return err
+		}
+		before := option.Value
+		if err := tx.Model(&option).Update("value", value).Error; err != nil {
+			return err
+		}
+		for _, audit := range audits {
+			if err := audit(tx, before); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	// Update OptionMap
@@ -286,6 +300,60 @@ func UpdateOption(key string, value string) error {
 		return err
 	}
 	return publishCommittedOptions()
+}
+
+var channelLaneEditMu sync.Mutex
+
+// EditChannelLanes persists the registry and any dependent writes in one
+// transaction. The row lock serializes edits across API replicas.
+func EditChannelLanes(edit func(*gorm.DB, *setting.ChannelLaneRegistry) error) error {
+	channelLaneEditMu.Lock()
+	defer channelLaneEditMu.Unlock()
+	const key = "ChannelLanes"
+	var value string
+	if err := CoreDB().Transaction(func(tx *gorm.DB) error {
+		option, lanes, err := lockChannelLaneOption(tx)
+		if err != nil {
+			return err
+		}
+		if err := edit(tx, &lanes); err != nil {
+			return err
+		}
+		encoded, err := json.Marshal(lanes)
+		if err != nil {
+			return err
+		}
+		value = string(encoded)
+		return tx.Model(&option).Update("value", value).Error
+	}); err != nil {
+		return err
+	}
+	if err := updateOptionMap(key, value); err != nil {
+		return err
+	}
+	return publishCommittedOptions()
+}
+
+func lockChannelLaneOption(tx *gorm.DB) (Option, setting.ChannelLaneRegistry, error) {
+	const key = "ChannelLanes"
+	var option Option
+	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&Option{Key: key}).Error; err != nil {
+		return option, nil, err
+	}
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&option, "key = ?", key).Error; err != nil {
+		return option, nil, err
+	}
+	lanes, err := setting.ParseChannelLaneRegistry(option.Value)
+	return option, lanes, err
+}
+
+func lockChannelLanesForPricing(tx *gorm.DB) (setting.ChannelLaneRegistry, error) {
+	// Standalone model fixtures may have no options table.
+	if tx.Dialector.Name() != "postgres" && !tx.Migrator().HasTable(&Option{}) {
+		return nil, nil
+	}
+	_, lanes, err := lockChannelLaneOption(tx)
+	return lanes, err
 }
 
 func GetOptionValue(key string) string {
@@ -302,6 +370,9 @@ func updateOptionMap(key string, value string) (err error) {
 
 	common.OptionMapRWMutex.Lock()
 	defer common.OptionMapRWMutex.Unlock()
+	if common.OptionMap == nil {
+		common.OptionMap = make(map[string]string)
+	}
 	common.OptionMap[key] = value
 
 	// 检查是否是模型配置 - 使用更规范的方式处理

@@ -28,7 +28,7 @@ func setupProjectTestDB(t *testing.T, withProjects bool) *gorm.DB {
 	common.RedisEnabled = false
 	coreDB = db
 	t.Cleanup(func() { coreDB = oldDB; common.RedisEnabled = oldRedis; sqlDB, _ := db.DB(); _ = sqlDB.Close() })
-	if err := db.AutoMigrate(&User{}, &Token{}, &TopUp{}, &SpendBudget{}, &SpendBudgetAlert{}, &SpendBudgetReservation{}, &SpendBudgetCharge{}, &ProjectSpend{}, &MediaJob{}, &File{}); err != nil {
+	if err := db.AutoMigrate(&User{}, &Token{}, &TopUp{}, &AdminAuditLog{}, &SpendBudget{}, &SpendBudgetAlert{}, &SpendBudgetReservation{}, &SpendBudgetCharge{}, &ProjectSpend{}, &MediaJob{}, &File{}); err != nil {
 		t.Fatal(err)
 	}
 	if withProjects {

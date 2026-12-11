@@ -663,7 +663,6 @@ func SaveModelOpsTierConfig(c *gin.Context) {
 		return
 	}
 	prepared := make([]model.ModelOpsTierConfig, 0, len(req.Tiers))
-	beforePrices := make(map[string]model.ModelSellPrice)
 	for _, tier := range req.Tiers {
 		lane := model.NormalizeChannelLane(tier.Lane)
 		if !model.IsKnownChannelLane(lane) {
@@ -673,11 +672,6 @@ func SaveModelOpsTierConfig(c *gin.Context) {
 		if tier.Price != nil && c.GetInt("role") < common.RoleRootUser {
 			httperr.Code(c, types.ErrorCodeAccessDenied)
 			return
-		}
-		if tier.Price != nil {
-			if current, ok := model.GetActiveModelSellPrice(modelName, lane); ok {
-				beforePrices[lane] = current
-			}
 		}
 		weights := make([]model.ModelOpsPoolWeight, 0, len(tier.Weights))
 		for _, weight := range tier.Weights {
@@ -694,7 +688,9 @@ func SaveModelOpsTierConfig(c *gin.Context) {
 		}
 		prepared = append(prepared, model.ModelOpsTierConfig{Lane: lane, Price: tier.Price, Weights: weights})
 	}
-	if err := model.SaveModelOpsTierConfigurations(modelName, prepared); err != nil {
+	if err := model.SaveModelOpsTierConfigurations(modelName, prepared, func(tx *gorm.DB, beforePrices map[string]model.ModelSellPrice) error {
+		return model.WriteAdminAuditLogTx(tx, c, "model_ops.tier_config.save", "model", modelName, modelName, beforePrices, req)
+	}); err != nil {
 		httperr.Write(c, err)
 		return
 	}
@@ -707,7 +703,6 @@ func SaveModelOpsTierConfig(c *gin.Context) {
 			break
 		}
 	}
-	model.WriteAdminAuditLog(c, "model_ops.tier_config.save", "model", modelName, modelName, beforePrices, req)
 	common.ApiSuccess(c, gin.H{"model": modelName, "tiers": len(prepared)})
 }
 

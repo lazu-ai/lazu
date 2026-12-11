@@ -114,9 +114,17 @@ type AuditLogListResult struct {
 	Facets   AuditLogFacets `json:"facets"`
 }
 
-func WriteAdminAuditLog(c *gin.Context, action string, targetType string, targetID string, targetName string, before any, after any) {
-	if CoreDB() == nil {
-		return
+func WriteAdminAuditLog(c *gin.Context, action string, targetType string, targetID string, targetName string, before any, after any) error {
+	err := WriteAdminAuditLogTx(CoreDB(), c, action, targetType, targetID, targetName, before, after)
+	if err != nil {
+		common.SysLog("failed to write admin audit log: " + err.Error())
+	}
+	return err
+}
+
+func WriteAdminAuditLogTx(tx *gorm.DB, c *gin.Context, action string, targetType string, targetID string, targetName string, before any, after any) error {
+	if tx == nil {
+		return fmt.Errorf("core database unavailable for admin audit log")
 	}
 	entry := &AdminAuditLog{
 		Action:      strings.TrimSpace(action),
@@ -134,17 +142,13 @@ func WriteAdminAuditLog(c *gin.Context, action string, targetType string, target
 			entry.UserAgent = c.Request.UserAgent()
 		}
 	}
-	if err := CoreDB().Create(entry).Error; err != nil {
-		common.SysLog("failed to write admin audit log: " + err.Error())
-	}
+	return tx.Create(entry).Error
 }
 
-// WriteSystemAuditLog records automated background / worker mutations (channel
-// auto-bypass, auto-recovery, retention, catalog sync) into CoreDB so they stay
-// permanently separated from high-volume API usage telemetry.
-func WriteSystemAuditLog(action string, targetType string, targetID string, targetName string, before any, after any) {
-	if CoreDB() == nil {
-		return
+// WriteSystemAuditLogTx records automated mutations in the transaction that applies them.
+func WriteSystemAuditLogTx(tx *gorm.DB, action string, targetType string, targetID string, targetName string, before any, after any) error {
+	if tx == nil {
+		return fmt.Errorf("core database unavailable for system audit log")
 	}
 	ua := "lazu-worker"
 	if common.Version != "" {
@@ -162,16 +166,22 @@ func WriteSystemAuditLog(action string, targetType string, targetID string, targ
 		SourceIP:      "127.0.0.1",
 		UserAgent:     ua,
 	}
-	if err := CoreDB().Create(entry).Error; err != nil {
-		common.SysLog("failed to write system audit log: " + err.Error())
-	}
+	return tx.Create(entry).Error
 }
 
 // WriteSecurityAuditLog records security-sensitive access and account lifecycle
 // events (channel secret reveals, failed logins, account deletion/restoration).
-func WriteSecurityAuditLog(c *gin.Context, action string, targetType string, targetID string, targetName string, actorID int, actorUsername string, actorRole int, before any, after any) {
-	if CoreDB() == nil {
-		return
+func WriteSecurityAuditLog(c *gin.Context, action string, targetType string, targetID string, targetName string, actorID int, actorUsername string, actorRole int, before any, after any) error {
+	err := WriteSecurityAuditLogTx(CoreDB(), c, action, targetType, targetID, targetName, actorID, actorUsername, actorRole, before, after)
+	if err != nil {
+		common.SysLog("failed to write security audit log: " + err.Error())
+	}
+	return err
+}
+
+func WriteSecurityAuditLogTx(tx *gorm.DB, c *gin.Context, action string, targetType string, targetID string, targetName string, actorID int, actorUsername string, actorRole int, before any, after any) error {
+	if tx == nil {
+		return fmt.Errorf("core database unavailable for security audit log")
 	}
 	entry := &AdminAuditLog{
 		ActorID:       actorID,
@@ -201,9 +211,7 @@ func WriteSecurityAuditLog(c *gin.Context, action string, targetType string, tar
 	if entry.ActorUsername == "" {
 		entry.ActorUsername = "unknown"
 	}
-	if err := CoreDB().Create(entry).Error; err != nil {
-		common.SysLog("failed to write security audit log: " + err.Error())
-	}
+	return tx.Create(entry).Error
 }
 
 func AdminAuditDiffJSON(before any, after any) string {

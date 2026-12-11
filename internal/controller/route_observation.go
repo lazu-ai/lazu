@@ -1110,15 +1110,14 @@ func GoLiveModelOpsSource(c *gin.Context) {
 				return err
 			}
 		}
-		return nil
+		return model.WriteAdminAuditLogTx(tx, c, "model_ops.source.go_live", "channel",
+			fmt.Sprintf("%d", channelID), c.Param("id"),
+			gin.H{"role": model.AbilityRoleInventory}, gin.H{"role": role, "routes": byLane})
 	})
 	if err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	model.WriteAdminAuditLog(c, "model_ops.source.go_live", "channel",
-		fmt.Sprintf("%d", channelID), c.Param("id"),
-		gin.H{"role": model.AbilityRoleInventory}, gin.H{"role": role, "routes": byLane})
 	model.InitChannelCache()
 	InvalidateChannelHealthCache()
 	common.ApiSuccess(c, gin.H{"role": role, "routes": len(watched)})

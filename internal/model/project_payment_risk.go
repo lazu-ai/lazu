@@ -249,6 +249,18 @@ func RecordStripeDispute(input StripeDisputeNotice) (PaymentRiskChange, error) {
 // ResolveStripeDispute is an explicit administrator decision after the Stripe
 // case is closed. The order lock makes repeated decisions idempotent.
 func ResolveStripeDispute(topUpID, disputeID, outcome string, adminEmail ...string) (PaymentRiskChange, error) {
+	email := ""
+	if len(adminEmail) > 0 {
+		email = adminEmail[0]
+	}
+	return resolveStripeDispute(topUpID, disputeID, outcome, email)
+}
+
+func ResolveStripeDisputeAudited(topUpID, disputeID, outcome, email string, audit func(*gorm.DB, PaymentRiskChange) error) (PaymentRiskChange, error) {
+	return resolveStripeDispute(topUpID, disputeID, outcome, email, audit)
+}
+
+func resolveStripeDispute(topUpID, disputeID, outcome, email string, audits ...func(*gorm.DB, PaymentRiskChange) error) (PaymentRiskChange, error) {
 	var result PaymentRiskChange
 	if topUpID == "" || disputeID == "" || (outcome != "won" && outcome != "lost") {
 		return result, ErrProjectInvalidInput
@@ -299,9 +311,10 @@ func ResolveStripeDispute(topUpID, disputeID, outcome string, adminEmail ...stri
 			return err
 		}
 		result.Balance, result.Changed = owner.Quota, true
-		email := ""
-		if len(adminEmail) > 0 {
-			email = adminEmail[0]
+		for _, audit := range audits {
+			if err := audit(tx, result); err != nil {
+				return err
+			}
 		}
 		return queuePaymentRiskNoticeTx(tx, order, email, "payment-risk:dispute-resolved:"+disputeID, "NOTICE", "Stripe 争议已结束", []common.MailFact{
 			{Label: "充值", Value: order.PublicID},

@@ -414,7 +414,16 @@ func RecordProjectAutoReloadIntent(orderID int, intentID string) error {
 	if intentID == "" {
 		return ErrProjectInvalidInput
 	}
-	return CoreDB().Model(&TopUp{}).Where("id = ? AND (stripe_payment_intent_id = '' OR stripe_payment_intent_id = ?)", orderID, intentID).Update("stripe_payment_intent_id", intentID).Error
+	result := CoreDB().Model(&TopUp{}).
+		Where("id = ? AND auto_reload = ? AND (stripe_payment_intent_id IS NULL OR stripe_payment_intent_id = '' OR stripe_payment_intent_id = ?)", orderID, true, intentID).
+		Update("stripe_payment_intent_id", intentID)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrProjectStateConflict
+	}
+	return nil
 }
 
 // FailProjectAutoReloadTopUp closes a declined reload: the order is failed,

@@ -10,6 +10,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 type pricePlanPayload struct {
@@ -82,12 +83,11 @@ func CreatePricePlan(c *gin.Context) {
 		httperr.Invalid(c, "body")
 		return
 	}
-	detail, err := model.SavePricePlan(payload.toModel(0), payload.Rules)
+	detail, err := model.SavePricePlan(payload.toModel(0), payload.Rules, auditPricePlan(c, "price_plan.create"))
 	if err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	model.WriteAdminAuditLog(c, "price_plan.create", "price_plan", strconv.Itoa(detail.ID), detail.Name, nil, detail)
 	common.ApiSuccess(c, detail)
 }
 
@@ -101,17 +101,11 @@ func UpdatePricePlan(c *gin.Context) {
 		httperr.Invalid(c, "body")
 		return
 	}
-	before, err := model.GetPricePlanDetail(id)
+	detail, err := model.SavePricePlan(payload.toModel(id), payload.Rules, auditPricePlan(c, "price_plan.update"))
 	if err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	detail, err := model.SavePricePlan(payload.toModel(id), payload.Rules)
-	if err != nil {
-		httperr.Write(c, err)
-		return
-	}
-	model.WriteAdminAuditLog(c, "price_plan.update", "price_plan", strconv.Itoa(id), detail.Name, before, detail)
 	common.ApiSuccess(c, detail)
 }
 
@@ -120,17 +114,21 @@ func DeletePricePlan(c *gin.Context) {
 	if !ok {
 		return
 	}
-	before, err := model.GetPricePlanDetail(id)
-	if err != nil {
+	if err := model.DeletePricePlan(id, auditPricePlan(c, "price_plan.delete")); err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	if err := model.DeletePricePlan(id); err != nil {
-		httperr.Write(c, err)
-		return
-	}
-	model.WriteAdminAuditLog(c, "price_plan.delete", "price_plan", strconv.Itoa(id), before.Name, before, nil)
 	common.ApiSuccess(c, nil)
+}
+
+func auditPricePlan(c *gin.Context, action string) func(*gorm.DB, *model.PricePlanDetail, *model.PricePlanDetail) error {
+	return func(tx *gorm.DB, before, after *model.PricePlanDetail) error {
+		plan := after
+		if plan == nil {
+			plan = before
+		}
+		return model.WriteAdminAuditLogTx(tx, c, action, "price_plan", strconv.Itoa(plan.ID), plan.Name, before, after)
+	}
 }
 
 type pricePlanMemberPayload struct {
@@ -182,23 +180,13 @@ func RemovePricePlanMember(c *gin.Context) {
 }
 
 func setUserPricePlanAudited(c *gin.Context, userID, planID, expectedPlanID int) {
-	var before model.User
-	if err := model.CoreDB().Select("id", "public_id", "username", "price_plan_id").First(&before, userID).Error; err != nil {
+	if err := model.SetUserPricePlanAudited(userID, planID, expectedPlanID, func(tx *gorm.DB, before, after *model.User) error {
+		return model.WriteAdminAuditLogTx(tx, c, "user.price_plan.update", "user", before.PublicID, before.Username,
+			gin.H{"price_plan_id": before.PricePlanID}, gin.H{"price_plan_id": after.PricePlanID})
+	}); err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	var err error
-	if expectedPlanID > 0 {
-		err = model.RemoveUserPricePlan(userID, expectedPlanID)
-	} else {
-		err = model.SetUserPricePlan(userID, planID)
-	}
-	if err != nil {
-		httperr.Write(c, err)
-		return
-	}
-	model.WriteAdminAuditLog(c, "user.price_plan.update", "user", before.PublicID, before.Username,
-		gin.H{"price_plan_id": before.PricePlanID}, gin.H{"price_plan_id": planID})
 	common.ApiSuccess(c, nil)
 }
 

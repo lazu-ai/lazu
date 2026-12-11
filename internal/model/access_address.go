@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // AccessAddressesOptionKey stores the extra API addresses a deployment
@@ -232,12 +233,26 @@ func IsAPIAccessAddress(origin string) bool {
 }
 
 // SaveAccessAddresses validates and stores the whole list.
-func SaveAccessAddresses(list []AccessAddress) ([]AccessAddress, error) {
+func SaveAccessAddresses(list []AccessAddress, audits ...func(*gorm.DB, []AccessAddress, []AccessAddress) error) ([]AccessAddress, error) {
 	clean, err := ValidateAccessAddresses(list)
 	if err != nil {
 		return nil, err
 	}
-	if err := UpdateOption(AccessAddressesOptionKey, EncodeAccessAddresses(clean)); err != nil {
+	if err := UpdateOption(AccessAddressesOptionKey, EncodeAccessAddresses(clean), func(tx *gorm.DB, stored string) error {
+		if len(audits) == 0 {
+			return nil
+		}
+		before, err := ParseAccessAddresses(stored)
+		if err != nil {
+			return err
+		}
+		for _, audit := range audits {
+			if err := audit(tx, before, clean); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
 		return nil, err
 	}
 	return clean, nil
@@ -246,7 +261,7 @@ func SaveAccessAddresses(list []AccessAddress) ([]AccessAddress, error) {
 // ReplaceAccessAddresses stores a new set of addresses from the settings
 // page, which edits addresses and kinds only: an address that stays keeps
 // the accounts it was opened to.
-func ReplaceAccessAddresses(next []AccessAddress) ([]AccessAddress, error) {
+func ReplaceAccessAddresses(next []AccessAddress, audits ...func(*gorm.DB, []AccessAddress, []AccessAddress) error) ([]AccessAddress, error) {
 	accessAddressWriteMu.Lock()
 	defer accessAddressWriteMu.Unlock()
 	current := map[string][]int{}
@@ -261,11 +276,11 @@ func ReplaceAccessAddresses(next []AccessAddress) ([]AccessAddress, error) {
 		}
 		merged = append(merged, AccessAddress{URL: origin, Kind: item.Kind, UserIDs: current[accessAddressHost(origin)]})
 	}
-	return SaveAccessAddresses(merged)
+	return SaveAccessAddresses(merged, audits...)
 }
 
 // SetAccessAddressGrant opens or closes one address for one account.
-func SetAccessAddressGrant(address string, userID int, enabled bool) ([]AccessAddress, error) {
+func SetAccessAddressGrant(address string, userID int, enabled bool, audits ...func(*gorm.DB, []AccessAddress, []AccessAddress) error) ([]AccessAddress, error) {
 	origin, err := NormalizeAccessAddressURL(address)
 	if err != nil {
 		return nil, err
@@ -294,7 +309,7 @@ func SetAccessAddressGrant(address string, userID int, enabled bool) ([]AccessAd
 	if !found {
 		return nil, ErrAccessAddressNotFound
 	}
-	return SaveAccessAddresses(list)
+	return SaveAccessAddresses(list, audits...)
 }
 
 // ApplyAccessAddressesForTest loads a stored value without touching the

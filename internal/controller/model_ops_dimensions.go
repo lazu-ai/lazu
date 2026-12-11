@@ -10,6 +10,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/types"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // 档位 (lanes) are managed from the 来源 page's 线路 dialog. They are stored
@@ -35,10 +36,6 @@ func laneView(lane setting.ChannelLane) gin.H {
 		"following":    following,
 		"fixed":        fixed,
 	}
-}
-
-func persistChannelLanes() error {
-	return model.UpdateOption("ChannelLanes", setting.ChannelLanes2JSONString())
 }
 
 func GetChannelLanes(c *gin.Context) {
@@ -70,43 +67,47 @@ func SaveChannelLane(c *gin.Context) {
 	if slug := strings.TrimSpace(c.Param("slug")); slug != "" {
 		payload.Slug = slug
 	}
-	before, _ := setting.LaneBySlug(payload.Slug)
 	lane := setting.ChannelLane{
-		Slug:       payload.Slug,
-		Name:       payload.Name,
-		Note:       payload.Note,
-		Color:      payload.Color,
-		Sort:       payload.Sort,
-		PriceRatio: payload.PriceRatio,
+		Slug: payload.Slug, Name: payload.Name, Note: payload.Note,
+		Color: payload.Color, Sort: payload.Sort, PriceRatio: payload.PriceRatio,
 	}
-	if payload.Enabled != nil {
-		lane.Enabled = *payload.Enabled
-	} else {
-		lane.Enabled = before.Enabled
-	}
-	saved, err := setting.UpsertChannelLane(lane)
+	var saved setting.ChannelLane
+	err := model.EditChannelLanes(func(tx *gorm.DB, lanes *setting.ChannelLaneRegistry) error {
+		before, _ := lanes.BySlug(lane.Slug)
+		var err error
+		saved, err = lanes.Upsert(lane)
+		if err != nil {
+			return err
+		}
+		ratio := saved.PriceRatio
+		if ratio <= 0 {
+			ratio = 100
+		}
+		// Also recheck an unchanged ratio: rows left behind by the old two-step
+		// save can be repaired by resubmitting the same lane settings.
+		changes, err := model.RecomputeFollowingSellPricesTx(tx, nil, []string{saved.Slug}, ratio)
+		if err != nil {
+			return err
+		}
+		if err := model.WriteAdminAuditLogTx(tx, c, "model_ops.lane.save", "channel_lane", saved.Slug, saved.Name, before, saved); err != nil {
+			return err
+		}
+		if len(changes) > 0 {
+			return model.WriteAdminAuditLogTx(tx, c, "model_ops.lane.reprice", "channel_lane", saved.Slug, saved.Name,
+				gin.H{"price_ratio": before.PriceRatio}, gin.H{"price_ratio": ratio, "changed": len(changes)})
+		}
+		return nil
+	})
 	if err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	if err := persistChannelLanes(); err != nil {
+	if err := model.RefreshPricingSnapshot(); err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	model.WriteAdminAuditLog(c, "model_ops.lane.save", "channel_lane", saved.Slug, saved.Name, before, saved)
-	// Every model on this lane that follows the lane's ratio is repriced now.
-	if setting.LanePriceRatio(saved.Slug) != before.PriceRatio {
-		changes, err := model.RecomputeFollowingSellPrices(nil, []string{saved.Slug}, "lane ratio "+saved.Slug)
-		if err != nil {
-			httperr.Write(c, err)
-			return
-		}
-		if len(changes) > 0 {
-			model.WriteAdminAuditLog(c, "model_ops.lane.reprice", "channel_lane", saved.Slug, saved.Name, before.PriceRatio, len(changes))
-			refreshModelMarketplaceCaches()
-			InvalidateModelDiscoveryCache()
-		}
-	}
+	refreshModelMarketplaceCaches()
+	InvalidateModelDiscoveryCache()
 	common.ApiSuccess(c, laneView(saved))
 }
 
@@ -121,66 +122,61 @@ func SetChannelLaneEnabled(c *gin.Context) {
 		return
 	}
 	slug := strings.TrimSpace(c.Param("slug"))
-	before, ok := setting.LaneBySlug(slug)
-	if !ok {
-		httperr.Code(c, types.ErrorCodeLaneNotFound, types.D{"lane": slug})
-		return
-	}
-	// Turning a lane on is what makes it routable, so refuse to do it while
-	// nothing supplies it: an enabled lane with no sources silently drops every
-	// request that asks for it.
-	if payload.Enabled {
-		sources, err := model.CountChannelsInLane(slug)
+	var lane setting.ChannelLane
+	err := model.EditChannelLanes(func(tx *gorm.DB, lanes *setting.ChannelLaneRegistry) error {
+		before, ok := lanes.BySlug(slug)
+		if !ok {
+			return types.Err(types.ErrorCodeLaneNotFound, types.D{"lane": slug})
+		}
+		if payload.Enabled {
+			sources, err := model.CountChannelsInLaneTx(tx, slug)
+			if err != nil {
+				return err
+			}
+			if sources == 0 {
+				return types.Err(types.ErrorCodeLaneHasNoSources, types.D{"lane": before.Slug})
+			}
+		}
+		var err error
+		lane, err = lanes.SetEnabled(slug, payload.Enabled)
 		if err != nil {
-			httperr.Write(c, err)
-			return
+			return err
 		}
-		if sources == 0 {
-			httperr.Code(c, types.ErrorCodeLaneHasNoSources, types.D{"lane": before.Slug})
-			return
+		action := "model_ops.lane.disable"
+		if payload.Enabled {
+			action = "model_ops.lane.enable"
 		}
-	}
-	lane, err := setting.SetChannelLaneEnabled(slug, payload.Enabled)
+		return model.WriteAdminAuditLogTx(tx, c, action, "channel_lane", lane.Slug, lane.Name, before, lane)
+	})
 	if err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	if err := persistChannelLanes(); err != nil {
-		httperr.Write(c, err)
-		return
-	}
-	action := "model_ops.lane.disable"
-	if payload.Enabled {
-		action = "model_ops.lane.enable"
-	}
-	model.WriteAdminAuditLog(c, action, "channel_lane", lane.Slug, lane.Name, before, lane)
 	common.ApiSuccess(c, laneView(lane))
 }
 
 func DeleteChannelLane(c *gin.Context) {
-	slug := strings.TrimSpace(c.Param("slug"))
-	before, ok := setting.LaneBySlug(slug)
-	if !ok {
-		httperr.Code(c, types.ErrorCodeLaneNotFound, types.D{"lane": slug})
-		return
-	}
-	referenced, err := model.ChannelLaneHasReferences(slug)
+	slug := setting.NormalizeLaneSlug(c.Param("slug"))
+	err := model.EditChannelLanes(func(tx *gorm.DB, lanes *setting.ChannelLaneRegistry) error {
+		before, ok := lanes.BySlug(slug)
+		if !ok {
+			return types.Err(types.ErrorCodeLaneNotFound, types.D{"lane": slug})
+		}
+		referenced, err := model.ChannelLaneHasReferencesTx(tx, slug)
+		if err != nil {
+			return err
+		}
+		if referenced {
+			return types.Err(types.ErrorCodeLaneInUse, types.D{"lane": slug})
+		}
+		if err := lanes.Delete(slug); err != nil {
+			return err
+		}
+		return model.WriteAdminAuditLogTx(tx, c, "model_ops.lane.delete", "channel_lane", slug, before.Name, before, nil)
+	})
 	if err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	if referenced {
-		httperr.Code(c, types.ErrorCodeLaneInUse, types.D{"lane": before.Slug})
-		return
-	}
-	if err := setting.DeleteChannelLane(slug); err != nil {
-		httperr.Write(c, err)
-		return
-	}
-	if err := persistChannelLanes(); err != nil {
-		httperr.Write(c, err)
-		return
-	}
-	model.WriteAdminAuditLog(c, "model_ops.lane.delete", "channel_lane", slug, before.Name, before, nil)
 	common.ApiSuccess(c, gin.H{"slug": slug})
 }

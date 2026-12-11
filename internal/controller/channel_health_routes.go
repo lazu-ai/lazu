@@ -9,6 +9,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/httperr"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/types"
+	"gorm.io/gorm"
 )
 
 type channelHealthRoleRequest struct {
@@ -90,29 +91,30 @@ func UpdateChannelHealthRouteRole(c *gin.Context) {
 			return
 		}
 	}
-	result := model.CoreDB().Model(&model.Ability{}).
-		Where("model IN ? AND channel_id = ?", routed, channelID).
-		Where(modelOpsAbilityGroupColumn()+" = ?", lane).
-		Update("role", role)
-	if result.Error != nil {
-		httperr.Write(c, result.Error)
-		return
-	}
-	if result.RowsAffected == 0 {
-		httperr.Code(c, types.ErrorCodeChannelRouteNotFound, routeNotFound)
-		return
-	}
-	if role != model.AbilityRoleInventory {
-		if err := model.EndRouteObservations(nil, channelID, lane, routed); err != nil {
-			common.SysLog("route observation: failed to end observation: " + err.Error())
+	err = model.CoreDB().Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&model.Ability{}).
+			Where("model IN ? AND channel_id = ?", routed, channelID).
+			Where(modelOpsAbilityGroupColumn()+" = ?", lane).
+			Update("role", role)
+		if result.Error != nil {
+			return result.Error
 		}
+		if result.RowsAffected == 0 {
+			return types.Err(types.ErrorCodeChannelRouteNotFound, routeNotFound)
+		}
+		if role != model.AbilityRoleInventory {
+			if err := model.EndRouteObservations(tx, channelID, lane, routed); err != nil {
+				return err
+			}
+		}
+		return model.WriteAdminAuditLogTx(tx, c, "channel_health.route_role.update", "ability",
+			fmt.Sprintf("%s|%s|%d", lane, modelName, channelID), modelName,
+			gin.H{"role": before}, gin.H{"role": role, "models": routed})
+	})
+	if err != nil {
+		httperr.Write(c, err)
+		return
 	}
-	// Moving a source between roles changes what we will serve and from where,
-	// which is exactly the kind of decision an incident review has to be able
-	// to reconstruct.
-	model.WriteAdminAuditLog(c, "channel_health.route_role.update", "ability",
-		fmt.Sprintf("%s|%s|%d", lane, modelName, channelID), modelName,
-		gin.H{"role": before}, gin.H{"role": role, "models": routed})
 	// Roles are baked into the cached routing priorities, so the change is not
 	// live until the cache is rebuilt.
 	model.InitChannelCache()
@@ -148,12 +150,13 @@ func ClearChannelHealthRouteRetreat(c *gin.Context) {
 		httperr.Write(c, err)
 		return
 	}
-	if err := model.ClearRouteHealthRetreat(modelName, lane, channelID); err != nil {
+	if err := model.ClearRouteHealthRetreat(modelName, lane, channelID, func(tx *gorm.DB) error {
+		return model.WriteAdminAuditLogTx(tx, c, "channel_health.route_retreat.clear", "ability",
+			fmt.Sprintf("%s|%s|%d", lane, modelName, channelID), modelName, nil, nil)
+	}); err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	model.WriteAdminAuditLog(c, "channel_health.route_retreat.clear", "ability",
-		fmt.Sprintf("%s|%s|%d", lane, modelName, channelID), modelName, nil, nil)
 	InvalidateChannelHealthCache()
 	common.ApiSuccess(c, gin.H{"model": modelName, "lane": lane, "channel_id": channelID})
 }

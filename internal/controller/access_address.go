@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/httperr"
 	"github.com/lazu-ai/lazu/internal/model"
+	"gorm.io/gorm"
 )
 
 type accessAddressView struct {
@@ -59,17 +60,17 @@ func UpdateAccessAddresses(c *gin.Context) {
 		httperr.Invalid(c, "body")
 		return
 	}
-	before := model.AccessAddresses()
 	next := make([]model.AccessAddress, 0, len(payload.Addresses))
 	for _, item := range payload.Addresses {
 		next = append(next, model.AccessAddress{URL: item.URL, Kind: item.Kind})
 	}
-	saved, err := model.ReplaceAccessAddresses(next)
+	saved, err := model.ReplaceAccessAddresses(next, func(tx *gorm.DB, before, after []model.AccessAddress) error {
+		return model.WriteAdminAuditLogTx(tx, c, "access_address.update", "option", model.AccessAddressesOptionKey, model.AccessAddressesOptionKey, before, after)
+	})
 	if err != nil {
 		writeAccessAddressError(c, err)
 		return
 	}
-	model.WriteAdminAuditLog(c, "access_address.update", "option", model.AccessAddressesOptionKey, model.AccessAddressesOptionKey, before, saved)
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": accessAddressViews(saved)})
 }
 
@@ -94,13 +95,13 @@ func SetAccessAddressGrant(c *gin.Context) {
 		httperr.Write(c, err)
 		return
 	}
-	before := model.AccessAddresses()
-	saved, err := model.SetAccessAddressGrant(payload.URL, userID, payload.Enabled)
+	saved, err := model.SetAccessAddressGrant(payload.URL, userID, payload.Enabled, func(tx *gorm.DB, before, after []model.AccessAddress) error {
+		return model.WriteAdminAuditLogTx(tx, c, "access_address.grant", "user", user.PublicID, user.Username, before, after)
+	})
 	if err != nil {
 		writeAccessAddressError(c, err)
 		return
 	}
-	model.WriteAdminAuditLog(c, "access_address.grant", "user", user.PublicID, user.Username, before, saved)
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": accessAddressViews(saved)})
 }
 
