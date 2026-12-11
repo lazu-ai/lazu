@@ -831,49 +831,12 @@
   gap: 12px;
 }
 
-.logv2-m3__eyebrow {
-  color: var(--lazu-text-faint);
-  font-size: 11.5px;
-  font-weight: 500;
-}
-
 .logv2-m3__content {
   color: var(--lazu-text-muted);
   font-size: 12.5px;
   line-height: 1.6;
   margin: 0;
   white-space: pre-wrap;
-}
-
-.logv2-m3__fail {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.logv2-m3__failtitle {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.logv2-m3__failbody {
-  color: var(--lazu-text-muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.logv2-m3__error {
-  background: var(--lazu-surface-solid);
-  border: 1px solid var(--lazu-border);
-  border-radius: 10px;
-  color: var(--lazu-text-muted);
-  font-family: var(--font-mono, monospace);
-  font-size: 11.5px;
-  line-height: 1.55;
-  margin: 6px 0 0;
-  padding: 10px 12px;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
 /* The summary strip reads before the filters, as on the approved canvas. */
@@ -1345,7 +1308,13 @@
 
 .logv2-modelcell__note {
   color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-sans);
   font-size: 12px;
+  font-weight: 400;
+}
+
+.logv2-modelcell__note--bad {
+  color: var(--lazu-danger);
 }
 
 .logv2-keyname {
@@ -1541,7 +1510,7 @@
   display: grid;
   font-size: 12.5px;
   gap: 12px;
-  grid-template-columns: 150px minmax(0, 1fr) 64px;
+  grid-template-columns: 96px minmax(0, 1fr) 64px;
 }
 
 .logv2-d__timing > span:first-child {
@@ -1575,51 +1544,6 @@
   background: var(--lazu-chart-series-3);
 }
 
-.logv2-d__tag {
-  background: var(--lazu-surface-muted);
-  border-radius: 6px;
-  color: var(--lazu-text-muted);
-  font-family: var(--font-mono, monospace);
-  font-size: 11.5px;
-  margin-left: 8px;
-  padding: 1px 7px;
-}
-
-.logv2-d__tl {
-  display: grid;
-  gap: 8px;
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
-}
-
-.logv2-d__tl li {
-  align-items: center;
-  display: grid;
-  font-size: 12.5px;
-  gap: 10px;
-  grid-template-columns: 8px 64px minmax(0, 1fr);
-}
-
-.logv2-d__tl li::before {
-  background: var(--lazu-ink);
-  border: 1.5px solid var(--lazu-ink);
-  border-radius: 50%;
-  box-sizing: border-box;
-  content: '';
-  height: 8px;
-  width: 8px;
-}
-
-.logv2-d__tl li[data-quiet]::before {
-  background: transparent;
-  border-color: var(--lazu-text-faint);
-}
-
-.logv2-d__tl .logv2-mono {
-  color: var(--lazu-text-muted);
-}
-
 .logv2-d__err {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
@@ -1636,6 +1560,86 @@
   font-family: var(--font-mono, monospace);
   font-size: 12px;
   text-align: right;
+}
+
+/* Words in a figure card (状态, 原因, 5 秒 · 768p) take the text face: the
+   mono face spaces CJK too wide. */
+.logv2-d__value[data-text] {
+  font-family: var(--lazu-font-sans);
+}
+
+.logv2-d__value[data-tone='bad'] {
+  color: var(--lazu-danger);
+}
+
+.logv2-d__value[data-tone='muted'] {
+  color: var(--lazu-text-muted);
+}
+
+/* Media and failures: one line of facts and the next step. */
+.logv2-d__foot {
+  align-items: center;
+  color: var(--lazu-ink-body);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 8px 24px;
+}
+
+.logv2-d__fact {
+  align-items: baseline;
+  display: inline-flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.logv2-d__go {
+  align-items: center;
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 8px;
+  color: var(--lazu-ink);
+  display: inline-flex;
+  font-size: 13px;
+  height: 36px;
+  margin-left: auto;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.logv2-d__go:hover {
+  background: var(--lazu-surface-selected);
+}
+
+.logv2-d__attempts {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.logv2-d__attemptlist {
+  display: grid;
+  gap: 9px;
+  list-style: none;
+  margin: 0 0 9px;
+  padding: 0;
+}
+
+.logv2-d__attempts .logv2-d__attemptlist {
+  margin: 0;
+}
+
+.logv2-d__attemptlist li {
+  align-items: baseline;
+  display: grid;
+  font-size: 13px;
+  gap: 10px;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+}
+
+.logv2-d__attemptlist [data-tone='bad'] {
+  color: var(--lazu-danger);
 }
 
 @media (max-width: 767px) {
@@ -1796,4 +1800,10 @@
 .logv2-psheet__foot > .lazu-button {
   justify-content: center;
   width: 100%;
+}
+
+/* Values with CJK words (5 秒, 已等 1 分 12 秒) in a mono column take the
+   text face; the mono face spaces CJK too wide. */
+.logv2-cjk {
+  font-family: var(--lazu-font-sans);
 }

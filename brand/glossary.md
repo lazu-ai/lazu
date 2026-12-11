@@ -84,6 +84,22 @@
 
 *(Deployments with extensions may register additional workspace or admin sidebar entries via the generic extension hook.)*
 
+
+### 1.6 Request log metrics（请求日志指标）
+
+英文跟主流模型榜单的写法；中文里读者看得懂的词照用（`Token`、`Key`），只有不好懂的缩写换成中文（`TTFT` → `首字`）。数值四语写法一致（`55 tok/s`、`10.3s`、`82ms`）。
+
+| Concept | zh-CN | zh-TW | en | ja | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Time to first token | **首字** | **首字** | **TTFT** | **初回トークン** | 只对流式请求有值。 |
+| Output speed | **输出速度** | **輸出速度** | **Output speed** | **出力速度** | 值写 `tok/s`。非流式按总用时算，并在卡片注明 `按总用时`；不足 1 秒不显示。 |
+| Duration | **用时** | **用時** | **Duration** | **所要時間** | 请求总用时；列表里在后面跟输出速度。 |
+| Usage | **用量** | **用量** | **Usage** | **使用量** | 列表列名，合并输入与输出（`104.8K → 412`）。 |
+| Charged | **实扣** | **實扣** | **Cost** | **請求額** | 这次请求实际扣的钱。 |
+| Hold | **预扣** | **預扣** | **Held** | **仮押さえ** | 生成任务提交时先扣、完成后结算或退回的金额。 |
+| Retries | **重试** | **重試** | **Retries** | **リトライ** | 网关换渠道重发的次数。 |
+| Attempts | **尝试** | **嘗試** | **Attempts** | **試行** | 每次发送一行；只对平台管理员显示渠道。 |
+
 ---
 
 ## 2. Forbidden terms & mistranslation traps（禁用旧词与误译防线）

@@ -24,7 +24,6 @@ import { useConsoleScope } from '../../context/ConsoleScope';
 import { ReasonChip } from '../../features/projects/components/atoms';
 import {
   isProjectRejection,
-  rejectionEffectKey,
   rejectionLabelKey,
 } from '../../features/projects/rejections';
 import { API } from '../../helpers/api';
@@ -44,11 +43,11 @@ import { canonicalLane } from '../../lib/lane';
 import { queryKeys } from '../../lib/query-keys';
 import { useOverviewQuery } from '../Dashboard/overview/overview-api';
 import { formatTierThreshold } from '../Routes/catalog';
-import { formatTaskCost, formatTaskSeconds } from '../Tasks/format';
-import { taskSpecText, type ConsoleTask } from '../Tasks/task-parts';
+import { formatTaskCost } from '../Tasks/format';
 import { UsageRangeCalendarRow, UsageRangeSeg } from '../Usage/UsageRangeSeg';
 import './log-table.css';
 import type { UsageLogFilters } from '../../hooks/usage-logs/useUsageLogsQuery';
+import type { ConsoleTask } from '../Tasks/task-parts';
 import type { TFunction } from 'i18next';
 import type { MouseEvent, ReactNode } from 'react';
 
@@ -206,11 +205,9 @@ const shortTimestamp = (value: unknown) => {
 export const EMPTY_CELL = '—';
 
 export const NUMERIC_LOG_COLUMNS = new Set<string>([
-  LOG_COLUMN_KEYS.PROMPT,
-  LOG_COLUMN_KEYS.COMPLETION,
-  LOG_COLUMN_KEYS.SPEED,
   LOG_COLUMN_KEYS.COST,
-  LOG_COLUMN_KEYS.USE_TIME,
+  LOG_COLUMN_KEYS.USAGE,
+  LOG_COLUMN_KEYS.DURATION,
   LOG_COLUMN_KEYS.RETRY,
 ]);
 
@@ -282,18 +279,22 @@ const firstTokenMsOf = (
   other: { frt?: unknown; ttft_ms?: unknown } | undefined,
 ) => Math.max(Number(other?.ttft_ms) || Number(other?.frt) || 0, 0);
 
-/** "6.8s", with the first token when the response streamed: "6.8s · 0.9s". */
-const latencyLabel = (record: LogRecord) => {
-  const duration = recordedSeconds(record);
-  if (duration === null) return EMPTY_CELL;
-  const total = formatSeconds(duration);
-  const firstToken = firstTokenMsOf(record.otherParsed);
-  if (!record.is_stream || firstToken <= 0) return total;
-  return `${total} · ${formatSeconds(firstToken / 1000)}`;
-};
-
 const formatSeconds = (seconds: number) =>
   `${seconds >= 100 ? Math.round(seconds) : seconds.toFixed(1)}s`;
+
+/** "45 秒", "1 分 12 秒": how long a job has been running. */
+const waitedText = (seconds: number, t: TFunction) => {
+  const s = Math.max(0, Math.round(seconds));
+  return s < 60
+    ? t('page.console.tasks.spec.seconds', { n: s })
+    : t('page.console.tasks.list.minSec', { m: Math.floor(s / 60), s: s % 60 });
+};
+
+/** "82ms" under a tenth of a second, "10.3s" from there on. */
+const formatDuration = (seconds: number) =>
+  seconds < 0.1
+    ? `${Math.max(0, Math.round(seconds * 1000))}ms`
+    : formatSeconds(seconds);
 
 const compactTokenFormat = new Intl.NumberFormat('en', {
   maximumFractionDigits: 1,
@@ -304,17 +305,24 @@ const compactTokenFormat = new Intl.NumberFormat('en', {
 const shortTokens = (value: unknown) =>
   compactTokenFormat.format(Number(value) || 0);
 
-/** Output tokens per second of generation, for a streamed answer only: a
- *  non-streamed duration includes reading the prompt. 0 when there is no
- *  measured generation time or output. */
+/** Output tokens per second. A streamed answer counts from the first token;
+ *  a non-streamed one has no first token, so it counts over the whole
+ *  duration, and only from one second up: below that the figure is noise.
+ *  0 when there is no measured time or output. */
 export const outputSpeed = (record: LogRecord) => {
-  if (Number(record.type) !== 2) return 0;
+  if (Number(record.type) !== 2 || isMediaLog(record)) return 0;
   const duration = recordedSeconds(record) ?? 0;
-  const firstMs = firstTokenMsOf(record.otherParsed);
   const output = Number(record.completion_tokens) || 0;
-  if (!record.is_stream || firstMs <= 0 || firstMs / 1000 >= duration) return 0;
-  const generation = duration - firstMs / 1000;
-  if (generation <= 0 || output <= 0) return 0;
+  if (output <= 0) return 0;
+  let generation = duration;
+  if (record.is_stream) {
+    const firstMs = firstTokenMsOf(record.otherParsed);
+    if (firstMs <= 0 || firstMs / 1000 >= duration) return 0;
+    generation = duration - firstMs / 1000;
+  } else if (duration < 1) {
+    return 0;
+  }
+  if (generation <= 0) return 0;
   const raw = output / generation;
   return raw >= 1 ? Math.round(raw) : Math.max(0.1, Math.round(raw * 10) / 10);
 };
@@ -324,6 +332,55 @@ const retryCount = (record: LogRecord) => {
   return Array.isArray(useChannel) ? Math.max(0, useChannel.length - 1) : 0;
 };
 
+/** The channels a request went through, in order. Operator data: customer
+ *  views do not carry it, so they cannot say how often it was retried. */
+const channelTrail = (record: LogRecord): string[] | null => {
+  const useChannel = record.otherParsed?.admin_info?.use_channel;
+  return Array.isArray(useChannel) ? useChannel.map(String) : null;
+};
+
+/** A video or image request: by its job, or by its endpoint. */
+const isMediaLog = (record: LogRecord | null) => {
+  const other = record?.otherParsed;
+  return (
+    Boolean(other?.media_job_id) ||
+    /\/(videos|images)(\/|$)/.test(String(other?.request_path || ''))
+  );
+};
+
+/** A failed request refused before it reached any upstream. */
+const failedBeforeUpstream = (record: LogRecord) => {
+  if (Number(record.type) !== 5) return false;
+  const other = record.otherParsed;
+  return !(
+    other?.any_provider_attempted === true ||
+    Number(other?.channel_id) > 0 ||
+    (Array.isArray(other?.admin_info?.use_channel) &&
+      other.admin_info.use_channel.length > 0)
+  );
+};
+
+const failureCode = (record: LogRecord) =>
+  String(
+    record.otherParsed?.error_code || record.otherParsed?.error_type || '',
+  );
+
+/** A failure in a few words: "Key 预算用完". */
+const failureLabel = (record: LogRecord, t: TFunction) => {
+  const code = failureCode(record);
+  const label = code
+    ? String(t(`page.console.log.fail.${code}`, { defaultValue: '' }))
+    : '';
+  return label || t('page.console.log.status.failed');
+};
+
+/** Input tokens the gateway counted itself because the upstream returned no
+ *  usage; shown as an estimate on a failed row. */
+const estimatedInput = (record: LogRecord) =>
+  Number(record.type) === 5 && errorUsageUnknown(record)
+    ? Number(record.prompt_tokens) || 0
+    : 0;
+
 type LogLane = 'stable' | 'agent' | 'fallback';
 
 /** The lane a request ran on. The log's `group` is the lane slug; anything
@@ -332,15 +389,7 @@ const logLane = (record: LogRecord | null): LogLane | null => {
   if (!record || ![2, 5].includes(Number(record.type))) return null;
   // A request refused before routing never reached a lane; its group is only
   // the default and would claim a lane it did not use.
-  if (Number(record.type) === 5) {
-    const other = record.otherParsed;
-    const tried =
-      other?.any_provider_attempted === true ||
-      Number(other?.channel_id) > 0 ||
-      (Array.isArray(other?.admin_info?.use_channel) &&
-        other.admin_info.use_channel.length > 0);
-    if (!tried) return null;
-  }
+  if (failedBeforeUpstream(record)) return null;
   const group = String(record.group || record.otherParsed?.group || '')
     .trim()
     .toLowerCase();
@@ -404,6 +453,66 @@ function LogStatus({ record, t }: { record: LogRecord; t: TFunction }) {
   return <span className={logChipClass(label.variant)}>{label.label}</span>;
 }
 
+/** 用量: "104.8K → 412"; input alone when nothing came back (embeddings);
+ *  "≈152K" when the gateway estimated it; the billed quantity for media. */
+function LogUsage({ record, t }: { record: LogRecord; t: TFunction }) {
+  const type = Number(record.type);
+  if (![0, 2, 5].includes(type) || isPendingMediaLog(record)) return null;
+  const estimate = estimatedInput(record);
+  if (estimate > 0) {
+    return <span className='logv2-soft'>≈{shortTokens(estimate)}</span>;
+  }
+  if (errorUsageUnknown(record)) return null;
+  if (isMediaLog(record) && record.otherParsed?.media_job_id) {
+    const quantity = buildLedgerRows(record, t)[0]?.quantity;
+    return quantity ? <span className='logv2-cjk'>{quantity}</span> : null;
+  }
+  const input = Number(record.prompt_tokens) || 0;
+  const output = Number(record.completion_tokens) || 0;
+  if (!input && !output) return null;
+  return output > 0 ? (
+    <>
+      {shortTokens(input)} → {shortTokens(output)}
+    </>
+  ) : (
+    <>{shortTokens(input)}</>
+  );
+}
+
+/** 用时: the total, then the output speed when there is one; a job still
+ *  running shows how long it has waited. */
+function LogDuration({ record, t }: { record: LogRecord; t: TFunction }) {
+  if (isPendingMediaLog(record)) {
+    const waited = Math.max(
+      0,
+      Math.floor(Date.now() / 1000) - Number(record.created_at || 0),
+    );
+    return (
+      <span className='logv2-soft logv2-cjk'>
+        {t('page.console.log.pendingFor', { time: waitedText(waited, t) })}
+      </span>
+    );
+  }
+  if (![2, 5].includes(Number(record.type))) return null;
+  const duration = recordedSeconds(record);
+  if (duration === null) return null;
+  if (isMediaLog(record) && duration >= 60) {
+    return <span className='logv2-cjk'>{waitedText(duration, t)}</span>;
+  }
+  const speed = outputSpeed(record);
+  return (
+    <>
+      {formatDuration(duration)}
+      {speed > 0 ? (
+        <span className='logv2-soft'>
+          {'\u00a0·\u00a0'}
+          {speed.toLocaleString()} tok/s
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 export type LogCellContext = {
   copyText: (value: unknown) => void | Promise<void>;
   isAdminUser: boolean;
@@ -422,7 +531,6 @@ export function renderLogCell(
   const { copyText, isAdminUser, isOpen, onOpen, showUserInfo, t } = ctx;
   const type = Number(record.type);
   const isTokenLog = [0, 2, 5].includes(type);
-  const isConsume = [2, 5].includes(type);
 
   if (columnId === LOG_COLUMN_KEYS.TIME) {
     // The whole row opens the detail by pointer; the time is its keyboard
@@ -484,10 +592,14 @@ export function renderLogCell(
             {t('page.console.log.status.pending')}
           </span>
         ) : type === 5 ? (
-          <span className='logv2-modelcell__note'>
+          <span className='logv2-modelcell__note logv2-modelcell__note--bad'>
             {' · '}
-            {Number(record.otherParsed?.status_code) ||
-              t('page.console.log.status.failed')}
+            {[
+              Number(record.otherParsed?.status_code) || '',
+              failureLabel(record, t),
+            ]
+              .filter(Boolean)
+              .join(' ')}
           </span>
         ) : retryCount(record) > 0 ? (
           <span className='logv2-modelcell__note'>
@@ -512,6 +624,14 @@ export function renderLogCell(
   }
   if (columnId === LOG_COLUMN_KEYS.CHANNEL) {
     if (!isAdminUser || !isTokenLog) return EMPTY_CELL;
+    if (isPendingMediaLog(record) && !record.channel_name) return null;
+    if (failedBeforeUpstream(record)) {
+      return (
+        <span className='logv2-soft'>
+          {t('page.console.log.notSent', { defaultValue: '未发出' })}
+        </span>
+      );
+    }
     // channel_id stays operator-internal (json:"-"); admin listings resolve
     // the readable channel_name server side.
     return (
@@ -523,26 +643,8 @@ export function renderLogCell(
       </span>
     );
   }
-  if (
-    columnId === LOG_COLUMN_KEYS.PROMPT ||
-    columnId === LOG_COLUMN_KEYS.COMPLETION
-  ) {
-    const value =
-      columnId === LOG_COLUMN_KEYS.PROMPT
-        ? record.prompt_tokens
-        : record.completion_tokens;
-    if (isPendingMediaLog(record) || !Number(value)) return EMPTY_CELL;
-    return isTokenLog && !errorUsageUnknown(record)
-      ? shortTokens(value)
-      : EMPTY_CELL;
-  }
-  if (columnId === LOG_COLUMN_KEYS.SPEED && !isPendingMediaLog(record)) {
-    const speed = outputSpeed(record);
-    return speed > 0 ? (
-      <span className='logv2-soft'>{speed.toLocaleString()} tok/s</span>
-    ) : (
-      EMPTY_CELL
-    );
+  if (columnId === LOG_COLUMN_KEYS.USAGE) {
+    return <LogUsage record={record} t={t} />;
   }
   if (columnId === LOG_COLUMN_KEYS.COST) {
     if (isPendingMediaLog(record)) {
@@ -570,7 +672,7 @@ export function renderLogCell(
       );
     }
     if (type === 5 && !(Number(record.amount_microusd) > 0)) {
-      return '$0.0000';
+      return <span className='logv2-soft'>$0</span>;
     }
     const tier = logContextTier(record);
     const onPlan = Boolean(parseQuoteBreakdown(record)?.discount?.plan);
@@ -597,29 +699,8 @@ export function renderLogCell(
       formatCost(record.amount_microusd)
     );
   }
-  if (
-    columnId === LOG_COLUMN_KEYS.USE_TIME ||
-    (columnId === LOG_COLUMN_KEYS.SPEED && isPendingMediaLog(record))
-  ) {
-    // A job still running has no speed; the time it has waited stands in.
-    if (isPendingMediaLog(record)) {
-      const waited = Math.max(
-        0,
-        Math.floor(Date.now() / 1000) - Number(record.created_at || 0),
-      );
-      return (
-        <span className='logv2-soft'>
-          {t('page.console.log.pendingFor', {
-            time: `${Math.floor(waited / 60)}:${String(waited % 60).padStart(2, '0')}`,
-          })}
-        </span>
-      );
-    }
-    return isConsume && !errorUsageUnknown(record) ? (
-      <span className='logv2-soft'>{latencyLabel(record)}</span>
-    ) : (
-      EMPTY_CELL
-    );
+  if (columnId === LOG_COLUMN_KEYS.DURATION) {
+    return <LogDuration record={record} t={t} />;
   }
   if (columnId === LOG_COLUMN_KEYS.RETRY) {
     if (!isAdminUser || !isTokenLog) return EMPTY_CELL;
@@ -635,7 +716,7 @@ export function renderLogCell(
               count,
               defaultValue: '{{count}} 次',
             })
-          : EMPTY_CELL}
+          : null}
       </span>
     );
   }
@@ -939,17 +1020,34 @@ function DetailFact({
 /** One figure in the detail's top row: a label, the value, a caption. */
 function DetailMini({
   label,
+  span,
   sub,
+  text = false,
+  tone,
   value,
 }: {
   label: ReactNode;
+  /** Columns the card takes; a sentence needs two. */
+  span?: number;
   sub?: ReactNode;
+  /** Words, not a figure: set in the text face. */
+  text?: boolean;
+  tone?: 'bad' | 'muted';
   value: ReactNode;
 }) {
   return (
-    <div className='logv2-d__mini'>
+    <div
+      className='logv2-d__mini'
+      style={span ? { gridColumn: `span ${span}` } : undefined}
+    >
       <span className='logv2-d__label'>{label}</span>
-      <b className='logv2-d__value'>{value}</b>
+      <b
+        className='logv2-d__value'
+        data-text={text || undefined}
+        data-tone={tone}
+      >
+        {value}
+      </b>
       {sub ? <span className='logv2-d__sub'>{sub}</span> : null}
     </div>
   );
@@ -1040,73 +1138,6 @@ function useLogMediaTask(jobId: string, admin: boolean) {
   return query.data ?? null;
 }
 
-const clock = (unix: number) => {
-  const d = new Date(unix * 1000);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-};
-
-/** 提交 → 开始生成 → 完成 (or 上游拒绝 → 退回), one line each. */
-function MediaTimeline({ task, t }: { task: ConsoleTask; t: TFunction }) {
-  const M = 'page.console.log.media';
-  const failed = task.status === 'failed';
-  const steps: { at: number; text: string; quiet?: boolean }[] = [
-    {
-      at: task.created_at,
-      text: task.hold_microusd
-        ? t(`${M}.tl.submit`, { amount: formatTaskCost(task.hold_microusd) })
-        : t(`${M}.tl.submitted`),
-    },
-  ];
-  if (task.started_at)
-    steps.push({ at: task.started_at, text: t(`${M}.tl.start`) });
-  if (task.completed_at) {
-    steps.push(
-      failed
-        ? {
-            at: task.completed_at,
-            quiet: true,
-            text:
-              task.error?.code === 'content_policy_violation'
-                ? t(`${M}.tl.rejected`)
-                : t(`${M}.tl.failed`),
-          }
-        : {
-            at: task.completed_at,
-            text: t(`${M}.tl.done`, {
-              amount: formatTaskCost(task.charge_microusd),
-            }),
-          },
-    );
-    if (task.refund_microusd)
-      steps.push({
-        at: task.completed_at,
-        quiet: true,
-        text: t(`${M}.tl.refund`, {
-          amount: formatTaskCost(task.refund_microusd),
-        }),
-      });
-  }
-  return (
-    <>
-      <ol className='logv2-d__tl'>
-        {steps.map((step, index) => (
-          <li data-quiet={step.quiet || undefined} key={index}>
-            <span className='logv2-mono'>{clock(step.at)}</span>
-            <span>{step.text}</span>
-          </li>
-        ))}
-      </ol>
-      {failed && task.error?.message ? (
-        <pre className='logv2-d__err'>
-          {task.error.code ? `${task.error.code}: ` : ''}
-          {task.error.message}
-        </pre>
-      ) : null}
-    </>
-  );
-}
-
 export function LogDetailPanel({
   record,
   t,
@@ -1170,17 +1201,13 @@ export function LogDetailPanel({
   // A video or image job settles minutes after its request; its own page has
   // the file, the timeline and the hold.
   const mediaJobId = String(other.media_job_id || '');
-  const isMedia = Boolean(mediaJobId) || /\/(videos|images)(\/|$)/.test(path);
+  const isMedia = isMediaLog(record);
   const pending = isPendingMediaLog(record);
   const decisionMeta = isUnknownRecord(other.decision) ? other.decision : null;
   const generationId = String(decisionMeta?.generation_request_id || '');
   const parentId = String(other.parent_request_id || '');
   const statusCode = Number(other.status_code) || 0;
-  const errorCode = String(other.error_code || other.error_type || '');
   const reason = typeof record.reason === 'string' ? record.reason : '';
-  const useChannel = Array.isArray(other?.admin_info?.use_channel)
-    ? (other.admin_info.use_channel as unknown[]).map(String)
-    : [];
   const upstream = String(other.upstream_model_name || '');
   const chargeLabel = record.isRefund
     ? record.refundCostDisplay ||
@@ -1229,223 +1256,388 @@ export function LogDetailPanel({
             .map((row) => `${row.label} ${formatCost(row.amountMicrousd)}`)
             .join(' · ')
         : undefined;
-  const retryMini = (
-    <DetailMini
-      label={t('page.console.log.column.retry')}
-      value={
-        retries > 0
-          ? t('page.console.log.d.times', {
-              count: retries,
-              defaultValue: '{{count}} 次',
-            })
-          : none
-      }
-    />
-  );
-  const durationMini = (
-    <DetailMini
-      label={t('page.console.log.d.duration', { defaultValue: '用时' })}
-      value={duration ? formatSeconds(duration) : none}
-    />
-  );
   const M = 'page.console.log.media';
+  const D = 'page.console.log.d';
   const taskFailed = task?.status === 'failed';
   const taskDone = task?.status === 'succeeded';
-  const minis = isMedia ? (
-    <>
+  const trail = channelTrail(record);
+  const notSent = failedBeforeUpstream(record);
+  const estimate = estimatedInput(record);
+  const inputTokens = Number(record.prompt_tokens) || 0;
+  const outputTokens = Number(record.completion_tokens) || 0;
+  const finishReason = String(other.finish_reason || '');
+  const taskLink = mediaJobId
+    ? `/console/tasks?${createSearchParams({
+        q: mediaJobId,
+        start_timestamp: String(
+          Math.max(0, Number(record.created_at || 0) - 3600),
+        ),
+        end_timestamp: String(Math.floor(Date.now() / 1000) + 60),
+        task: mediaJobId,
+      })}`
+    : '';
+
+  /* The top row: one card per figure the request has, spread over the
+     width. A card with nothing to say is left out, never shown as "—". */
+  const durationMini =
+    duration !== null && duration > 0 ? (
       <DetailMini
-        label={t('page.console.log.m3.statusCode')}
-        sub={taskFailed ? t(`${M}.failedLater`) : undefined}
-        value={statusCode || (isFailed ? none : pending ? none : 200)}
-      />
-      <DetailMini
-        label={t('page.console.log.column.cost')}
-        sub={
-          task?.refund_microusd && task.hold_microusd
-            ? t(`${M}.heldRefunded`, {
-                amount: formatTaskCost(task.hold_microusd),
-              })
-            : rows[0]?.quantity && rows[0]?.unit
-              ? `${rows[0].quantity} × ${rows[0].unit}`
-              : undefined
-        }
-        value={pending && !record.amount_microusd ? none : chargeLabel}
-      />
-      <DetailMini
-        label={t(`${M}.submitTime`)}
-        value={duration ? formatSeconds(duration) : none}
-      />
-      <DetailMini
-        label={taskFailed ? t(`${M}.failedAt`) : t(`${M}.genTime`)}
+        label={t(`${D}.duration`, { defaultValue: '用时' })}
+        text={isMedia && duration >= 60}
         value={
-          task?.completed_at
-            ? taskFailed
-              ? t(`${M}.after`, {
-                  time: formatTaskSeconds(
-                    task.completed_at - task.created_at,
-                    t,
-                  ),
-                })
-              : formatTaskSeconds(
-                  task.completed_at - (task.started_at || task.created_at),
-                  t,
-                )
-            : none
+          isMedia && duration >= 60
+            ? waitedText(duration, t)
+            : formatDuration(duration)
         }
       />
-      <DetailMini
-        label={t(`${M}.output`)}
-        sub={taskDone ? taskSpecText(task, t) : undefined}
-        value={
-          taskDone
-            ? task.kind === 'image'
-              ? t(`${M}.images`, { n: task.spec?.images || 1 })
-              : t(`${M}.videos`, { n: 1 })
-            : none
-        }
-      />
-      {retryMini}
-    </>
-  ) : (
-    <>
-      <DetailMini
-        label='TTFT'
-        value={hasFirstToken ? formatSeconds(firstTokenMs / 1000) : none}
-      />
-      <DetailMini
-        label={t('page.console.log.d.speed', { defaultValue: '输出速度' })}
-        value={speed > 0 ? `${speed.toLocaleString()} tok/s` : none}
-      />
-      <DetailMini
-        label={t('page.console.log.m3.charged')}
-        sub={chargeSub}
-        value={chargeLabel}
-      />
+    ) : null;
+  const chargeMini = (
+    <DetailMini
+      label={t('page.console.log.m3.charged')}
+      sub={chargeSub}
+      value={chargeLabel}
+    />
+  );
+  const tokensMini =
+    usageKnown && (inputTokens > 0 || outputTokens > 0) ? (
       <DetailMini
         label='Token'
         sub={
-          usageKnown && Number(record.prompt_tokens) > 0
+          outputTokens > 0
             ? cacheTokens > 0
-              ? t('page.console.log.d.cacheRead', {
+              ? t(`${D}.cacheRead`, {
                   defaultValue: '缓存读取 {{tokens}}',
                   tokens: shortTokens(cacheTokens),
                 })
-              : t('page.console.log.d.cacheMiss', {
-                  defaultValue: '未命中缓存',
-                })
-            : undefined
+              : undefined
+            : t('page.console.log.column.input', { defaultValue: '输入' })
         }
         value={
-          usageKnown &&
-          (Number(record.prompt_tokens) > 0 ||
-            Number(record.completion_tokens) > 0)
-            ? `${shortTokens(record.prompt_tokens)} → ${shortTokens(record.completion_tokens)}`
-            : none
+          outputTokens > 0
+            ? `${shortTokens(inputTokens)} → ${shortTokens(outputTokens)}`
+            : shortTokens(inputTokens)
         }
       />
-      {retryMini}
-      {durationMini}
-    </>
-  );
+    ) : null;
+  const retryMini = trail ? (
+    <DetailMini
+      label={t('page.console.log.column.retry')}
+      text={retries > 0}
+      sub={
+        retries > 0 && !isFailed
+          ? t(`${D}.succeededOn`, {
+              defaultValue: '第 {{n}} 次成功',
+              n: retries + 1,
+            })
+          : undefined
+      }
+      value={
+        retries > 0
+          ? t(`${D}.times`, { count: retries, defaultValue: '{{count}} 次' })
+          : '0'
+      }
+    />
+  ) : null;
+
+  let minis: ReactNode;
+  if (isFailed) {
+    minis = (
+      <>
+        <DetailMini
+          label={t(`${D}.taskStatus`, { defaultValue: '状态' })}
+          tone='bad'
+          value={statusCode || t('page.console.log.status.failed')}
+        />
+        <DetailMini
+          label={t('page.console.log.column.reason')}
+          span={2}
+          text
+          value={
+            <FailReason
+              notSent={notSent}
+              reason={reason}
+              record={record}
+              t={t}
+            />
+          }
+        />
+        {durationMini}
+        {chargeMini}
+        {estimate > 0 ? (
+          <DetailMini
+            label={t('page.console.log.column.input', { defaultValue: '输入' })}
+            sub={t(`${D}.estimated`, { defaultValue: '本地估算' })}
+            value={`≈${shortTokens(estimate)}`}
+          />
+        ) : null}
+        {retries > 0 ? retryMini : null}
+      </>
+    );
+  } else if (isMedia && (mediaJobId || pending)) {
+    const waited = Math.max(
+      0,
+      Math.floor(Date.now() / 1000) - Number(record.created_at || 0),
+    );
+    const isImage = task?.kind === 'image' || other.kind === 'image';
+    const taskSpec = task?.spec;
+    const spec = [
+      taskSpec?.seconds
+        ? t('page.console.tasks.spec.seconds', { n: taskSpec.seconds })
+        : '',
+      taskSpec?.resolution || '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const specSub = [
+      taskSpec?.aspect_ratio && /^\d+:\d+$/.test(taskSpec.aspect_ratio)
+        ? taskSpec.aspect_ratio
+        : '',
+      taskSpec?.audio ? t('page.console.tasks.spec.audio') : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    minis = (
+      <>
+        <DetailMini
+          label={t(`${D}.taskStatus`, { defaultValue: '状态' })}
+          sub={
+            taskFailed
+              ? task?.error?.code === 'content_policy_violation'
+                ? t(`${M}.policy`, { defaultValue: '上游审核拦截' })
+                : undefined
+              : pending
+                ? t('page.console.log.pendingFor', {
+                    time: waitedText(waited, t),
+                  })
+                : undefined
+          }
+          text
+          tone={taskFailed ? 'bad' : pending ? 'muted' : undefined}
+          value={
+            taskFailed
+              ? t('page.console.log.status.failed')
+              : pending || (task && !taskDone)
+                ? t('page.console.log.status.pending')
+                : t(`${M}.done`, { defaultValue: '完成' })
+          }
+        />
+        {pending ? (
+          <DetailMini
+            label={t(`${M}.held`, { defaultValue: '预扣' })}
+            sub={
+              rows[0]?.quantity && rows[0]?.unit
+                ? `${rows[0].quantity} × ${rows[0].unit}`
+                : undefined
+            }
+            value={formatCost(Number(other.hold_microusd) || 0)}
+          />
+        ) : (
+          <DetailMini
+            label={t('page.console.log.m3.charged')}
+            sub={
+              task?.refund_microusd && task.hold_microusd
+                ? t(`${M}.heldRefunded`, {
+                    amount: formatTaskCost(task.hold_microusd),
+                  })
+                : rows[0]?.quantity && rows[0]?.unit
+                  ? `${rows[0].quantity} × ${rows[0].unit}`
+                  : undefined
+            }
+            value={chargeLabel}
+          />
+        )}
+        {isImage && task?.spec?.images ? (
+          <DetailMini
+            label={t(`${M}.output`)}
+            text
+            value={t('page.console.tasks.spec.images', {
+              n: task.spec.images,
+            })}
+          />
+        ) : spec ? (
+          <DetailMini
+            label={t(`${M}.spec`)}
+            sub={specSub || undefined}
+            text
+            value={spec}
+          />
+        ) : null}
+        {task?.completed_at ? (
+          <DetailMini
+            label={
+              taskFailed
+                ? t(`${D}.duration`, { defaultValue: '用时' })
+                : t(`${M}.genTime`)
+            }
+            text
+            value={waitedText(
+              task.completed_at -
+                (taskFailed
+                  ? task.created_at
+                  : task.started_at || task.created_at),
+              t,
+            )}
+          />
+        ) : null}
+      </>
+    );
+  } else {
+    minis = (
+      <>
+        {isMedia ? (
+          <DetailMini
+            label={t(`${D}.taskStatus`, { defaultValue: '状态' })}
+            text
+            value={t(`${M}.done`, { defaultValue: '完成' })}
+          />
+        ) : null}
+        {durationMini}
+        {hasFirstToken && !isMedia ? (
+          <DetailMini
+            label={t(`${D}.ttft`, { defaultValue: '首字' })}
+            value={formatSeconds(firstTokenMs / 1000)}
+          />
+        ) : null}
+        {speed > 0 ? (
+          <DetailMini
+            label={t(`${D}.speed`, { defaultValue: '输出速度' })}
+            sub={
+              isStream
+                ? undefined
+                : t(`${D}.overTotal`, { defaultValue: '按总用时' })
+            }
+            value={`${speed.toLocaleString()} tok/s`}
+          />
+        ) : null}
+        {chargeMini}
+        {tokensMini}
+        {retryMini}
+      </>
+    );
+  }
 
   /* 上游响应: the first token and the generation on one track; a request
-     that did not stream is one span. */
+     that did not stream is one span. A retried request lists its attempts
+     instead: the timing of each attempt is not recorded. */
   const total = duration ?? 0;
   const firstSeconds = streamed ? firstTokenMs / 1000 : 0;
-  const timing =
-    isConsume && total > 0 && !isMedia ? (
+  const attempts =
+    isAdminUser && trail && trail.length > 1 ? (
       <section className='logv2-d__col'>
         <h4 className='logv2-d__h'>
-          {t('page.console.log.d.upstream', { defaultValue: '上游响应' })}
+          {t(`${D}.attempts`, { defaultValue: '尝试' })}
+        </h4>
+        <AttemptList failed={isFailed} trail={trail} t={t} />
+        {total > 0 ? (
+          <span className='logv2-d__total'>
+            {t(`${D}.total`, {
+              defaultValue: '合计 {{time}}',
+              time: formatDuration(total),
+            })}
+          </span>
+        ) : null}
+      </section>
+    ) : null;
+  const timing =
+    attempts ??
+    (isConsume && total > 0 && !isMedia ? (
+      <section className='logv2-d__col'>
+        <h4 className='logv2-d__h'>
+          {t(`${D}.upstream`, { defaultValue: '上游响应' })}
         </h4>
         <div className='logv2-d__timings'>
           {streamed ? (
             <TimingRow
-              label={
-                <>
-                  {t('page.console.log.d.upstreamTtft', {
-                    defaultValue: '上游 · TTFT',
-                  })}
-                  <span className='logv2-d__tag'>{statusCode || 200}</span>
-                </>
-              }
+              label={t(`${D}.ttft`, { defaultValue: '首字' })}
               left={0}
               tone='ink'
-              value={formatSeconds(firstSeconds)}
+              value={formatDuration(firstSeconds)}
               width={firstSeconds / total}
             />
           ) : null}
           <TimingRow
-            label={t('page.console.log.d.upstreamGenerate', {
-              defaultValue: '上游 · 生成',
-            })}
+            label={t(`${D}.generate`, { defaultValue: '生成' })}
             left={firstSeconds / total}
-            tone='soft'
-            value={formatSeconds(total - firstSeconds)}
+            tone={streamed ? 'soft' : 'ink'}
+            value={formatDuration(total - firstSeconds)}
             width={(total - firstSeconds) / total}
           />
-          <span className='logv2-d__total'>
-            {t('page.console.log.d.total', {
-              defaultValue: '合计 {{time}}',
-              time: formatSeconds(total),
-            })}
-          </span>
-        </div>
-      </section>
-    ) : isMedia && mediaJobId ? (
-      <section className='logv2-d__col'>
-        <h4 className='logv2-d__h'>
-          {t('page.console.log.d.task', { defaultValue: '任务' })}
-        </h4>
-        <div className='logv2-d__facts'>
-          <DetailFact label='Task ID'>
-            <Link
-              className='logv2-link logv2-mono'
-              to={`/console/tasks?${createSearchParams({
-                q: mediaJobId,
-                start_timestamp: String(
-                  Math.max(0, Number(record.created_at || 0) - 3600),
-                ),
-                end_timestamp: String(Math.floor(Date.now() / 1000) + 60),
-                task: mediaJobId,
-              })}`}
-              onClick={(event) => event.stopPropagation()}
-            >
-              {mediaJobId} ↗
-            </Link>
-          </DetailFact>
-          <DetailFact
-            label={t('page.console.log.d.taskStatus', { defaultValue: '状态' })}
-          >
-            {taskFailed
-              ? task?.error?.code === 'content_policy_violation'
-                ? t(`${M}.failedPolicy`)
-                : t('page.console.log.status.failed')
-              : task && task.status !== 'succeeded'
-                ? t('page.console.log.status.pending')
-                : pending
-                  ? t('page.console.log.status.pending')
-                  : isFailed
-                    ? t('page.console.log.status.failed')
-                    : t('page.console.log.status.ok')}
-          </DetailFact>
-        </div>
-        {task ? <MediaTimeline task={task} t={t} /> : null}
-      </section>
-    ) : isFailed && statusCode > 0 ? (
-      <section className='logv2-d__col'>
-        <h4 className='logv2-d__h'>
-          {t('page.console.log.d.upstream', { defaultValue: '上游响应' })}
-        </h4>
-        <div className='logv2-d__facts'>
-          <DetailFact label={t('page.console.log.m3.statusCode')}>
-            <span className='logv2-mono'>
-              {errorCode ? `${statusCode} · ${errorCode}` : statusCode}
+          {total >= 0.1 ? (
+            <span className='logv2-d__total'>
+              {t(`${D}.total`, {
+                defaultValue: '合计 {{time}}',
+                time: formatDuration(total),
+              })}
             </span>
-          </DetailFact>
+          ) : null}
         </div>
       </section>
+    ) : null);
+
+  const keyFact = (
+    <span className='logv2-d__fact'>
+      <span className='logv2-d__k'>Key</span>
+      <span className='logv2-mono'>{String(record.token_name || none)}</span>
+    </span>
+  );
+  const channelFact =
+    isAdminUser && record.channel_name && !notSent ? (
+      <span className='logv2-d__fact'>
+        <span className='logv2-d__k'>
+          {t('page.console.log.column.channel')}
+        </span>
+        {String(record.channel_name)}
+      </span>
     ) : null;
+  const endpointFact = path ? (
+    <span className='logv2-d__fact'>
+      <span className='logv2-d__k'>Endpoint</span>
+      <span className='logv2-mono'>POST {path}</span>
+    </span>
+  ) : null;
+  const requestIdFact = requestId ? (
+    <span className='logv2-d__fact'>
+      <span className='logv2-d__k'>Request ID</span>
+      <span className='logv2-d__rid'>
+        <span className='logv2-mono'>{requestId}</span>
+        <button
+          type='button'
+          aria-label={t('page.console.tables.copy')}
+          className='logv2-d__copy'
+          onClick={(event) => {
+            event.stopPropagation();
+            void copyText(requestId);
+          }}
+        >
+          <Copy aria-hidden='true' size={13} />
+        </button>
+      </span>
+    </span>
+  ) : null;
+
+  /* Media and failures: a summary line of facts and, where there is one,
+     the place to go next. Text requests keep the three columns. */
+  const compact = isFailed || (isMedia && Boolean(mediaJobId || pending));
+  const action =
+    isMedia && taskLink ? (
+      <Link
+        className='logv2-d__go'
+        onClick={(event) => event.stopPropagation()}
+        to={taskLink}
+      >
+        {t(`${M}.viewTask`, { defaultValue: '在生成任务里查看 ↗' })}
+      </Link>
+    ) : isFailed && failureCode(record) === 'key_budget_exceeded' ? (
+      <Link
+        className='logv2-d__go'
+        onClick={(event) => event.stopPropagation()}
+        to='/console/token'
+      >
+        {t(`${D}.adjustKeyBudget`, { defaultValue: '调整 Key 预算' })}
+      </Link>
+    ) : null;
+  const upstreamText =
+    isFailed && !notSent && record.content ? String(record.content) : '';
 
   return (
     <div className='logv2-d'>
@@ -1462,31 +1654,42 @@ export function LogDetailPanel({
         </div>
       ) : null}
 
-      {isFailed ? (
-        <FailureSummary
-          amountMicrousd={Number(record.amount_microusd) || 0}
-          content={String(record.content || '')}
-          reason={reason}
-          t={t}
-        />
-      ) : null}
-
       {!isTokenLog && record.content ? (
         <p className='logv2-m3__content'>{String(record.content)}</p>
       ) : null}
 
       {isTokenLog ? <div className='logv2-d__minis'>{minis}</div> : null}
 
-      {isTokenLog || requestId ? (
+      {upstreamText ? <pre className='logv2-d__err'>{upstreamText}</pre> : null}
+
+      {compact && isAdminUser && isFailed && trail && trail.length > 1 ? (
+        <div className='logv2-d__attempts'>
+          <AttemptList failed trail={trail} t={t} />
+        </div>
+      ) : null}
+
+      {compact ? (
+        <div className='logv2-d__foot'>
+          {keyFact}
+          {isFailed ? requestIdFact : null}
+          {isFailed || !mediaJobId ? endpointFact : null}
+          {channelFact}
+          {mediaJobId ? (
+            <span className='logv2-d__fact'>
+              <span className='logv2-d__k'>Task ID</span>
+              <span className='logv2-mono'>{mediaJobId}</span>
+            </span>
+          ) : null}
+          {action}
+        </div>
+      ) : isTokenLog || requestId ? (
         <div className='logv2-d__cols'>
           <section className='logv2-d__col'>
             <h4 className='logv2-d__h'>
-              {t('page.console.log.d.model', { defaultValue: '模型' })}
+              {t(`${D}.model`, { defaultValue: '模型' })}
             </h4>
             <div className='logv2-d__facts'>
-              <DetailFact
-                label={t('page.console.log.d.model', { defaultValue: '模型' })}
-              >
+              <DetailFact label={t(`${D}.model`, { defaultValue: '模型' })}>
                 <span className='logv2-mono'>
                   {String(record.model_name || none)}
                 </span>
@@ -1496,26 +1699,28 @@ export function LogDetailPanel({
                   <span className='logv2-mono'>{upstream}</span>
                 </DetailFact>
               ) : null}
-              <DetailFact label={t('page.console.log.lane.label')}>
-                {lane ? t(`page.console.log.lane.${lane}`) : none}
-              </DetailFact>
-              {isMedia && task ? (
-                <DetailFact label={t(`${M}.spec`)}>
-                  {taskSpecText(task, t) || none}
+              {lane ? (
+                <DetailFact label={t('page.console.log.lane.label')}>
+                  {t(`page.console.log.lane.${lane}`)}
                 </DetailFact>
               ) : null}
-              {isMedia ? null : (
-                <DetailFact label='Reasoning effort'>
-                  <span className='logv2-mono'>{reasoning || none}</span>
+              {finishReason ? (
+                <DetailFact
+                  label={t(`${D}.finishReason`, { defaultValue: '结束原因' })}
+                >
+                  <span className='logv2-mono'>{finishReason}</span>
                 </DetailFact>
-              )}
+              ) : null}
+              {reasoning ? (
+                <DetailFact label='Reasoning effort'>
+                  <span className='logv2-mono'>{reasoning}</span>
+                </DetailFact>
+              ) : null}
               {tier ? (
                 <>
                   <span className='logv2-d__tier-sep' aria-hidden='true' />
                   <DetailFact
-                    label={t('page.console.log.d.billingTier', {
-                      defaultValue: '计费分段',
-                    })}
+                    label={t(`${D}.billingTier`, { defaultValue: '计费分段' })}
                   >
                     <span className='logv2-d__tierval'>
                       <span className='logv2-d__tierdot' aria-hidden='true' />
@@ -1536,7 +1741,7 @@ export function LogDetailPanel({
                   </DetailFact>
                   {tierRates.length ? (
                     <DetailFact
-                      label={t('page.console.log.d.appliedRates', {
+                      label={t(`${D}.appliedRates`, {
                         defaultValue: '执行单价',
                       })}
                     >
@@ -1551,7 +1756,7 @@ export function LogDetailPanel({
           </section>
           <section className='logv2-d__col'>
             <h4 className='logv2-d__h'>
-              {t('page.console.log.d.request', { defaultValue: '请求' })}
+              {t(`${D}.request`, { defaultValue: '请求' })}
             </h4>
             <div className='logv2-d__facts'>
               <DetailFact label='Key'>
@@ -1583,14 +1788,10 @@ export function LogDetailPanel({
                 </DetailFact>
               ) : null}
               {isMedia ? null : (
-                <DetailFact
-                  label={t('page.console.log.d.stream', {
-                    defaultValue: '流式',
-                  })}
-                >
+                <DetailFact label={t(`${D}.stream`, { defaultValue: '流式' })}>
                   {isStream
-                    ? t('page.console.log.d.yes', { defaultValue: '是' })
-                    : t('page.console.log.d.no', { defaultValue: '否' })}
+                    ? t(`${D}.yes`, { defaultValue: '是' })
+                    : t(`${D}.no`, { defaultValue: '否' })}
                 </DetailFact>
               )}
               {record.ip ? (
@@ -1601,11 +1802,6 @@ export function LogDetailPanel({
               {isAdminUser && record.channel_name ? (
                 <DetailFact label={t('page.console.log.column.channel')}>
                   {String(record.channel_name)}
-                </DetailFact>
-              ) : null}
-              {isAdminUser && useChannel.length > 1 ? (
-                <DetailFact label={t('page.console.log.column.retry')}>
-                  <span className='logv2-mono'>{useChannel.join(' → ')}</span>
                 </DetailFact>
               ) : null}
               {parentId ? (
@@ -1641,41 +1837,79 @@ export function LogDetailPanel({
   );
 }
 
-/** A failed request leads with what went wrong and whether it cost anything,
- *  then the upstream's own words. */
-function FailureSummary({
-  amountMicrousd,
-  content,
-  reason,
+/** Each channel the request went through, in order, and how it ended. */
+function AttemptList({
+  failed,
+  trail,
   t,
 }: {
-  amountMicrousd: number;
-  content: string;
-  reason: string;
+  failed: boolean;
+  trail: string[];
   t: TFunction;
 }) {
+  const D = 'page.console.log.d';
+  return (
+    <ol className='logv2-d__attemptlist'>
+      {trail.map((channel, index) => {
+        const ok = !failed && index === trail.length - 1;
+        return (
+          <li key={`${channel}-${index}`}>
+            <span className='logv2-d__k'>
+              {t(`${D}.attemptN`, {
+                defaultValue: '第 {{n}} 次',
+                n: index + 1,
+              })}
+            </span>
+            <span>
+              {t(`${D}.channelN`, { defaultValue: '渠道 {{id}}', id: channel })}
+            </span>
+            <span data-tone={ok ? undefined : 'bad'}>
+              {ok
+                ? t('page.console.log.status.ok')
+                : t('page.console.log.status.failed')}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Why a request failed, in a sentence: the project rule that refused it,
+ *  or the gateway's reason, and whether it ever left the gateway. */
+function FailReason({
+  notSent,
+  reason,
+  record,
+  t,
+}: {
+  notSent: boolean;
+  reason: string;
+  record: LogRecord;
+  t: TFunction;
+}) {
+  return (
+    <>
+      {reason && isProjectRejection(reason) ? (
+        <ProjectRejectionLabel reason={reason} />
+      ) : (
+        failureLabel(record, t)
+      )}
+      {notSent
+        ? t('page.console.log.d.notSentSuffix', {
+            defaultValue: '，请求未发出',
+          })
+        : ''}
+    </>
+  );
+}
+
+function ProjectRejectionLabel({ reason }: { reason: string }) {
   // The rejection copy lives in the lazily loaded `projects` bundle.
   const { t: tProjects } = useTranslation(['projects', 'translation'], {
     nsMode: 'fallback',
   });
-  const known = Boolean(reason) && isProjectRejection(reason);
-  return (
-    <div className='logv2-m3__fail'>
-      <span className='logv2-m3__eyebrow'>
-        {t('page.console.log.m3.whatHappened')}
-      </span>
-      <b className='logv2-m3__failtitle'>
-        {known
-          ? tProjects(rejectionLabelKey(reason))
-          : t('page.console.log.m3.failed')}
-      </b>
-      <span className='logv2-m3__failbody'>
-        {known ? `${tProjects(rejectionEffectKey(reason))} ` : ''}
-        {amountMicrousd <= 0 ? t('page.console.log.m3.notCharged') : ''}
-      </span>
-      {content ? <pre className='logv2-m3__error'>{content}</pre> : null}
-    </div>
-  );
+  return <>{tProjects(rejectionLabelKey(reason))}</>;
 }
 
 export function UsageLogFilters({
@@ -2267,34 +2501,17 @@ export function PhoneLogCard({
 }) {
   const { onOpen, t } = ctx;
   const type = Number(record.type);
-  const prompt = renderLogCell(LOG_COLUMN_KEYS.PROMPT, record, ctx);
-  const completion = renderLogCell(LOG_COLUMN_KEYS.COMPLETION, record, ctx);
-  const tokens =
-    prompt === EMPTY_CELL && completion === EMPTY_CELL ? (
-      EMPTY_CELL
-    ) : (
-      <>
-        {prompt} → {completion}
-      </>
-    );
-  const firstMs = firstTokenMsOf(record.otherParsed);
-  const speed = outputSpeed(record);
+  const tokens = <LogUsage record={record} t={t} />;
   const reason = typeof record.reason === 'string' ? record.reason : '';
-  const foot = isPendingMediaLog(record)
-    ? renderLogCell(LOG_COLUMN_KEYS.SPEED, record, ctx)
-    : type === 5
-      ? [
-          t('page.console.log.phone.notCharged', { defaultValue: '未扣费' }),
-          reason ? <ReasonChip code={reason} compact key='r' /> : null,
-        ]
-      : [
-          record.is_stream && firstMs > 0
-            ? `TTFT ${formatSeconds(firstMs / 1000)}`
-            : latencyLabel(record),
-          speed > 0 ? `${speed.toLocaleString()} tok/s` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ');
+  const foot =
+    type === 5 ? (
+      [
+        t('page.console.log.phone.notCharged', { defaultValue: '未扣费' }),
+        reason ? <ReasonChip code={reason} compact key='r' /> : null,
+      ]
+    ) : (
+      <LogDuration record={record} t={t} />
+    );
   const time = String(record.timestamp2string ?? '').slice(11, 16);
   return (
     <button

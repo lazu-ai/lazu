@@ -405,21 +405,12 @@ const Token = () => {
       { id: LOG_COLUMN_KEYS.TOKEN, label: t('page.console.log.column.key') },
       { id: LOG_COLUMN_KEYS.COST, label: t('page.console.log.column.cost') },
       {
-        id: LOG_COLUMN_KEYS.PROMPT,
-        label: t('page.console.log.column.input', { defaultValue: '输入' }),
+        id: LOG_COLUMN_KEYS.USAGE,
+        label: t('page.console.log.column.usage', { defaultValue: '用量' }),
       },
       {
-        id: LOG_COLUMN_KEYS.COMPLETION,
-        label: t('page.console.log.column.output', { defaultValue: '输出' }),
-      },
-      {
-        id: LOG_COLUMN_KEYS.SPEED,
-        label: t('page.console.log.column.speed', { defaultValue: '速度' }),
-      },
-      {
-        id: LOG_COLUMN_KEYS.USE_TIME,
-        label: t('page.console.log.column.latencyFirst'),
-        defaultHidden: true,
+        id: LOG_COLUMN_KEYS.DURATION,
+        label: t('page.console.log.column.duration', { defaultValue: '用时' }),
       },
       ...adminOnly([
         {
@@ -429,6 +420,7 @@ const Token = () => {
         {
           id: LOG_COLUMN_KEYS.RETRY,
           label: t('page.console.log.column.retry'),
+          defaultHidden: true,
         },
       ]),
       {
@@ -440,8 +432,8 @@ const Token = () => {
   }, [logs.isAdminUser, logs.project?.project_id, t]);
   const columnVisibility = useColumnVisibility(
     logs.isAdminUser
-      ? 'page-console-log-columns-admin-v8'
-      : 'page-console-log-columns-user-v8',
+      ? 'page-console-log-columns-admin-v9'
+      : 'page-console-log-columns-user-v9',
     columnMeta,
   );
   const cellContext = useMemo<LogCellContext>(

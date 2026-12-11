@@ -68,7 +68,7 @@ describe('outputSpeed', () => {
     ).toBe(0.1);
   });
 
-  it('returns 0 when generation time is not positive, non-streamed, or not a consume log', () => {
+  it('returns 0 when generation time is not positive or not a consume log', () => {
     expect(
       outputSpeed(
         makeRecord({
@@ -77,9 +77,35 @@ describe('outputSpeed', () => {
         }),
       ),
     ).toBe(0);
-    expect(outputSpeed(makeRecord({ is_stream: false }))).toBe(0);
     expect(outputSpeed(makeRecord({ type: 5 }))).toBe(0);
     expect(outputSpeed(makeRecord({ completion_tokens: 0 }))).toBe(0);
+  });
+
+  it('counts a non-streamed answer over its whole duration, from one second up', () => {
+    expect(outputSpeed(makeRecord({ is_stream: false }))).toBe(29);
+    expect(
+      outputSpeed(
+        makeRecord({
+          is_stream: false,
+          completion_tokens: 20,
+          otherParsed: { duration_ms: 82 },
+        }),
+      ),
+    ).toBe(0);
+  });
+
+  it('gives no speed to a media request', () => {
+    expect(
+      outputSpeed(
+        makeRecord({
+          otherParsed: {
+            duration_ms: 19300,
+            ttft_ms: 1000,
+            request_path: '/v1/images/edits',
+          },
+        }),
+      ),
+    ).toBe(0);
   });
 });
 
@@ -112,10 +138,9 @@ describe('LogDetailPanel', () => {
       }),
     );
 
-    expect(html).toContain('TTFT');
+    expect(html).toContain('首字');
     expect(html).toContain('1.5s');
-    expect(html).toContain('上游 · TTFT');
-    expect(html).toContain('0.0s');
+    expect(html).toContain('0ms');
     expect(html).toContain('left:99.0%;width:1.0%');
   });
 
@@ -130,5 +155,51 @@ describe('LogDetailPanel', () => {
       }),
     );
     expect(tokensHtml).toContain('0 → 12');
+  });
+
+  it('shows an embedding as input tokens only, without empty cards', () => {
+    const html = renderPanel(
+      makeRecord({
+        is_stream: false,
+        prompt_tokens: 212,
+        completion_tokens: 0,
+        token_name: 'k1',
+        otherParsed: { duration_ms: 900, request_path: '/v1/embeddings' },
+      }),
+    );
+    expect(html).toContain('>212<');
+    expect(html).not.toContain('→');
+    expect(html).not.toContain('首字');
+    expect(html).not.toContain('输出速度');
+    expect(html).not.toContain('—');
+  });
+
+  it('labels a non-streamed speed as over the total time', () => {
+    const html = renderPanel(makeRecord({ is_stream: false }));
+    expect(html).toContain('29 tok/s');
+    expect(html).toContain('按总用时');
+    expect(html).not.toContain('首字');
+  });
+
+  it('leads a failure with its code and reason and offers the Key budget', () => {
+    const html = renderPanel(
+      makeRecord({
+        type: 5,
+        prompt_tokens: 0,
+        completion_tokens: 0,
+        amount_microusd: 0,
+        otherParsed: {
+          duration_ms: 4,
+          status_code: 429,
+          error_code: 'key_budget_exceeded',
+          usage_unavailable: true,
+          request_path: '/v1/chat/completions',
+        },
+      }),
+    );
+    expect(html).toContain('429');
+    expect(html).toContain('，请求未发出');
+    expect(html).toContain('4ms');
+    expect(html).toContain('href="/console/token"');
   });
 });
