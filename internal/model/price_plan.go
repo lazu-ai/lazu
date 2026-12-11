@@ -488,12 +488,6 @@ func ListPricePlanMembers(planID int) ([]PricePlanMember, error) {
 	return members, err
 }
 
-// SetUserPricePlan moves a user onto a plan (0 = standard prices). A user
-// sits on one plan at most, so joining a plan leaves the previous one.
-func SetUserPricePlan(userID, planID int) error {
-	return changeUserPricePlan(userID, planID, 0)
-}
-
 // RemoveUserPricePlan only removes membership from the plan the operator
 // opened. A stale editor must not clear a newer assignment to another plan.
 func RemoveUserPricePlan(userID, planID int) error {
