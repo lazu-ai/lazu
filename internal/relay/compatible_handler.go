@@ -170,46 +170,33 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.Laz
 			requestBody = bytes.NewBuffer(jsonData)
 		}
 	}
+	outboundBody, readErr := io.ReadAll(requestBody)
+	if readErr != nil {
+		return types.NewRequestBodyError(readErr)
+	}
 	if info.ChannelOtherSettings.ResponsesSingleUserText {
-		body, readErr := io.ReadAll(requestBody)
-		if readErr != nil {
-			return types.NewRequestBodyError(readErr)
-		}
-		body, err = normalizeSingleUserTextResponses(body, info)
+		outboundBody, err = normalizeSingleUserTextResponses(outboundBody, info)
 		if err != nil {
 			return types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 		}
-		requestBody = bytes.NewBuffer(body)
 	}
 	if info.ChannelOtherSettings.ExplicitStreamRequired {
-		body, readErr := io.ReadAll(requestBody)
-		if readErr != nil {
-			return types.NewRequestBodyError(readErr)
-		}
-		body, err = applyExplicitStreamRequirement(body, info)
+		outboundBody, err = applyExplicitStreamRequirement(outboundBody, info)
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 		}
-		requestBody = bytes.NewBuffer(body)
-	}
-
-	var httpResp *http.Response
-	resp, err := adaptor.DoRequest(c, info, requestBody)
-	if err != nil {
-		return types.NewOpenAIError(err, types.ErrorCodeAPIConnectionError, http.StatusInternalServerError)
 	}
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
-
-	if resp != nil {
-		httpResp = resp.(*http.Response)
+	isResponses := info.ProtocolPlan != nil && info.ProtocolPlan.UpstreamProtocol.Family == textgen.ProtocolOpenAIResponses
+	httpResp, lazuErr := doRequestWithCompatRetry(c, info, adaptor, outboundBody, isResponses)
+	if lazuErr != nil {
+		// reset status code 重置状态码
+		service.ResetStatusCode(lazuErr, statusCodeMappingStr)
+		return lazuErr
+	}
+	if httpResp != nil {
 		info.IsStream = info.IsStream || strings.HasPrefix(httpResp.Header.Get("Content-Type"), "text/event-stream")
-		if httpResp.StatusCode != http.StatusOK {
-			lazuErr := service.RelayErrorHandler(c, httpResp, false)
-			// reset status code 重置状态码
-			service.ResetStatusCode(lazuErr, statusCodeMappingStr)
-			return lazuErr
-		}
 	}
 
 	usage, lazuErr := adaptor.DoResponse(c, httpResp, info)
