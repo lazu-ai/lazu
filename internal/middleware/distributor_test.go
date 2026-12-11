@@ -158,7 +158,7 @@ func TestDistributePersistsPinnedChannelRoutingOutcome(t *testing.T) {
 		Status:      common.TokenStatusEnabled,
 		ExpiredTime: -1,
 		RemainQuota: 100,
-		Group:       model.ChannelLaneDirect,
+		Group:       model.ChannelLaneStable,
 	}
 	if err := token.Insert(); err != nil {
 		t.Fatalf("failed to insert token: %v", err)
@@ -170,13 +170,13 @@ func TestDistributePersistsPinnedChannelRoutingOutcome(t *testing.T) {
 		Status: common.ChannelStatusEnabled,
 		Name:   "pinned-channel",
 		Models: "gpt-pinned-health",
-		Group:  model.ChannelLaneDirect,
+		Group:  model.ChannelLaneStable,
 	}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatalf("failed to insert channel: %v", err)
 	}
 	if err := model.CoreDB().Create(&model.Ability{
-		Group:     model.ChannelLaneDirect,
+		Group:     model.ChannelLaneStable,
 		Model:     "gpt-pinned-health",
 		ChannelId: channel.Id,
 		Enabled:   true, Weight: 10,
@@ -218,7 +218,7 @@ func TestDistributePersistsPinnedChannelRoutingOutcome(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d body=%s", w.Code, w.Body.String())
 	}
-	if got := w.Header().Get("X-Lazu-Lane"); got != model.ChannelLaneDirect {
+	if got := w.Header().Get("X-Lazu-Lane"); got != model.ChannelLaneStable {
 		t.Fatalf("pinned route lane header = %q, want direct", got)
 	}
 	var decision model.RoutingDecision
@@ -427,13 +427,13 @@ func TestDistributeRejectsTokenDeniedFallbackModel(t *testing.T) {
 		Status: common.ChannelStatusEnabled,
 		Name:   "fallback-denied-channel",
 		Models: "gpt-fallback-denied-token",
-		Group:  model.ChannelLaneDirect,
+		Group:  model.ChannelLaneStable,
 	}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatalf("failed to insert channel: %v", err)
 	}
 	if err := model.CoreDB().Create(&model.Ability{
-		Group:     model.ChannelLaneDirect,
+		Group:     model.ChannelLaneStable,
 		Model:     "gpt-fallback-denied-token",
 		ChannelId: channel.Id,
 		Enabled:   true, Weight: 10,
@@ -511,7 +511,7 @@ func TestDistributeAuthorizesEphemeralCredentialScope(t *testing.T) {
 		Status:      common.TokenStatusEnabled,
 		ExpiredTime: -1,
 		RemainQuota: 100,
-		Group:       model.ChannelLaneDirect,
+		Group:       model.ChannelLaneStable,
 	}
 	if err := token.Insert(); err != nil {
 		t.Fatalf("failed to insert token: %v", err)
@@ -523,14 +523,14 @@ func TestDistributeAuthorizesEphemeralCredentialScope(t *testing.T) {
 		Status: common.ChannelStatusEnabled,
 		Name:   "ephemeral-channel",
 		Models: "gpt-ephemeral,gpt-denied",
-		Group:  model.ChannelLaneDirect,
+		Group:  model.ChannelLaneStable,
 	}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatalf("failed to insert channel: %v", err)
 	}
 	for _, modelName := range []string{"gpt-ephemeral", "gpt-denied"} {
 		if err := model.CoreDB().Create(&model.Ability{
-			Group:     model.ChannelLaneDirect,
+			Group:     model.ChannelLaneStable,
 			Model:     modelName,
 			ChannelId: channel.Id,
 			Enabled:   true, Weight: 10,
@@ -641,7 +641,7 @@ func TestDistributeAuthorizesEphemeralCredentialAfterFallbackRouting(t *testing.
 		Status:      common.TokenStatusEnabled,
 		ExpiredTime: -1,
 		RemainQuota: 100,
-		Group:       model.ChannelLaneDirect,
+		Group:       model.ChannelLaneStable,
 	}
 	if err := token.Insert(); err != nil {
 		t.Fatalf("failed to insert token: %v", err)
@@ -653,13 +653,13 @@ func TestDistributeAuthorizesEphemeralCredentialAfterFallbackRouting(t *testing.
 		Status: common.ChannelStatusEnabled,
 		Name:   "ephemeral-fallback-channel",
 		Models: "gpt-fallback-denied",
-		Group:  model.ChannelLaneDirect,
+		Group:  model.ChannelLaneStable,
 	}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatalf("failed to insert channel: %v", err)
 	}
 	if err := model.CoreDB().Create(&model.Ability{
-		Group:     model.ChannelLaneDirect,
+		Group:     model.ChannelLaneStable,
 		Model:     "gpt-fallback-denied",
 		ChannelId: channel.Id,
 		Enabled:   true, Weight: 10,
@@ -753,7 +753,7 @@ func TestDistributeDoesNotRecordDecisionBeforeDeniedEphemeralCredential(t *testi
 		Status:      common.TokenStatusEnabled,
 		ExpiredTime: -1,
 		RemainQuota: 100,
-		Group:       model.ChannelLaneDirect,
+		Group:       model.ChannelLaneStable,
 	}
 	if err := token.Insert(); err != nil {
 		t.Fatalf("failed to insert token: %v", err)
@@ -765,13 +765,13 @@ func TestDistributeDoesNotRecordDecisionBeforeDeniedEphemeralCredential(t *testi
 		Status: common.ChannelStatusEnabled,
 		Name:   "ephemeral-shadow-channel",
 		Models: "gpt-shadow-denied",
-		Group:  model.ChannelLaneDirect,
+		Group:  model.ChannelLaneStable,
 	}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatalf("failed to insert channel: %v", err)
 	}
 	if err := model.CoreDB().Create(&model.Ability{
-		Group:     model.ChannelLaneDirect,
+		Group:     model.ChannelLaneStable,
 		Model:     "gpt-shadow-denied",
 		ChannelId: channel.Id,
 		Enabled:   true, Weight: 10,
@@ -864,7 +864,7 @@ func TestDistributeValidatesEphemeralProviderAgainstSelectedChannel(t *testing.T
 		Status:      common.TokenStatusEnabled,
 		ExpiredTime: -1,
 		RemainQuota: 100,
-		Group:       model.ChannelLaneDirect,
+		Group:       model.ChannelLaneStable,
 	}
 	if err := token.Insert(); err != nil {
 		t.Fatalf("failed to insert token: %v", err)
@@ -876,13 +876,13 @@ func TestDistributeValidatesEphemeralProviderAgainstSelectedChannel(t *testing.T
 		Status: common.ChannelStatusEnabled,
 		Name:   "anthropic-provider-scope-channel",
 		Models: "gpt-provider-scope",
-		Group:  model.ChannelLaneDirect,
+		Group:  model.ChannelLaneStable,
 	}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatalf("failed to insert channel: %v", err)
 	}
 	if err := model.CoreDB().Create(&model.Ability{
-		Group:     model.ChannelLaneDirect,
+		Group:     model.ChannelLaneStable,
 		Model:     "gpt-provider-scope",
 		ChannelId: channel.Id,
 		Enabled:   true, Weight: 10,
@@ -1087,7 +1087,7 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 				ExpiredTime:  -1,
 				RemainQuota:  100,
 				VendorGroups: model.TokenVendorGroupMap{"vendor-openai": model.ChannelLaneAgent},
-				Group:        model.ChannelLaneDirect,
+				Group:        model.ChannelLaneStable,
 			}
 			if err := token.Insert(); err != nil {
 				t.Fatalf("failed to insert token: %v", err)
@@ -1100,13 +1100,13 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 				Status: common.ChannelStatusEnabled,
 				Name:   "direct-only-channel",
 				Models: "gpt-cheap-fallback",
-				Group:  model.ChannelLaneDirect,
+				Group:  model.ChannelLaneStable,
 			}
 			if err := model.CoreDB().Create(channel).Error; err != nil {
 				t.Fatalf("failed to insert channel: %v", err)
 			}
 			if err := model.CoreDB().Create(&model.Ability{
-				Group:     model.ChannelLaneDirect,
+				Group:     model.ChannelLaneStable,
 				Model:     "gpt-cheap-fallback",
 				ChannelId: channel.Id,
 				Enabled:   true, Weight: 10,
@@ -1283,7 +1283,7 @@ func TestCheapUnavailableClassification(t *testing.T) {
 func TestSetLaneFallbackHeaderRecordsRequestedLaneForTheLog(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	setLaneFallbackHeader(c, model.ChannelLaneAgent, model.ChannelLaneDirect)
+	setLaneFallbackHeader(c, model.ChannelLaneAgent, model.ChannelLaneStable)
 	if got := common.GetContextKeyString(c, constant.ContextKeyLaneRequested); got != model.ChannelLaneAgent {
 		t.Fatalf("lane_requested = %q, want %q", got, model.ChannelLaneAgent)
 	}

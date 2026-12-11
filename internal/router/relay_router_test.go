@@ -80,7 +80,7 @@ func TestSetRelayRouter_EphemeralCredentialCanReadVideoJobOnly(t *testing.T) {
 		Status:      common.TokenStatusEnabled,
 		ExpiredTime: -1,
 		RemainQuota: billing.USD(1),
-		Group:       model.ChannelLaneDirect,
+		Group:       model.ChannelLaneStable,
 	}
 	if err := token.Insert(); err != nil {
 		t.Fatalf("failed to insert token: %v", err)
@@ -768,14 +768,14 @@ func TestSetRelayRouter_ListModelsWithKeyAddsPersonalizedView(t *testing.T) {
 		Status: common.ChannelStatusEnabled,
 		Name:   "personalized-channel",
 		Models: "accessible-model,inaccessible-model",
-		Group:  model.ChannelLaneDirect,
+		Group:  model.ChannelLaneStable,
 	}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatalf("failed to insert channel: %v", err)
 	}
 	for _, name := range []string{"accessible-model", "inaccessible-model"} {
 		if err := model.CoreDB().Create(&model.Ability{
-			Group:     model.ChannelLaneDirect,
+			Group:     model.ChannelLaneStable,
 			Model:     name,
 			ChannelId: channel.Id,
 			Enabled:   true, Weight: 10,

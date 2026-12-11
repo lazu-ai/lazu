@@ -102,8 +102,72 @@ test('上架 stays off when the priced stable lane has no enabled channel', asyn
 
   const dialog = await openModel(page, 'priced-without-stable-pool');
   await expect(dialog.getByRole('switch')).toBeDisabled();
-  await expect(dialog).toContainText('没有已启用的渠道');
+  await expect(dialog).toContainText('没有可接流量的渠道');
 
+  await app.expectNoUnexpectedErrors();
+});
+
+test('listing and shares exclude stopped, observing and disabled routes', async ({
+  page,
+}) => {
+  const route = (id, name, weight, role = 'primary', status = 1) => ({
+    channel_id: id,
+    name,
+    lane: 'stable',
+    weight,
+    role,
+    priority: 1,
+    enabled: true,
+    channel_status: status,
+    health: { request_count: 0 },
+  });
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url) =>
+      new URL(url).pathname === '/api/model_ops/pools'
+        ? {
+            success: true,
+            data: {
+              items: {
+                'priced-without-stable-pool': {
+                  stable: [
+                    route('1', 'Stopped', 0),
+                    route('2', 'Observing', 40, 'inventory'),
+                  ],
+                },
+                'gpt-4o-mini': {
+                  stable: [
+                    route('1', 'Primary A', 60),
+                    route('2', 'Primary B', 40),
+                    route('3', 'Disabled', 100, 'primary', 2),
+                  ],
+                },
+              },
+            },
+          }
+        : undefined,
+  });
+  await expectRouteReady(page, '/console/model-ops');
+  const blocked = modelRow(page, 'priced-without-stable-pool');
+  await expect(blocked).toContainText('停止分流 1');
+  await expect(blocked).toContainText('观察中 1');
+  await expect(blocked).not.toContainText('主用');
+  const blockedDialog = await openModel(page, 'priced-without-stable-pool');
+  await expect(blockedDialog.getByRole('switch')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(blockedDialog).not.toBeVisible();
+
+  const dialog = await openModel(page, 'gpt-4o-mini');
+  await expect(dialog.getByLabel('Primary A 占比')).toHaveValue('60');
+  await expect(dialog.getByLabel('Primary B 占比')).toHaveValue('40');
+  await expect(dialog.getByLabel('Disabled 占比')).toHaveCount(0);
+  await expect(
+    dialog.locator('.md-route', { hasText: 'Disabled' }),
+  ).toContainText('已停用');
+  await test.info().attach('route-shares', {
+    body: await page.screenshot({ animations: 'disabled' }),
+    contentType: 'image/png',
+  });
   await app.expectNoUnexpectedErrors();
 });
 

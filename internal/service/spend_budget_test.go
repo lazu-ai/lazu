@@ -93,7 +93,7 @@ func TestPreConsumeQuotaBlocksWhenSpendBudgetWouldBeExceeded(t *testing.T) {
 		SessionID:       "sess-service-block",
 		AgentID:         "codex",
 		OriginModelName: "gpt-test",
-		UsingGroup:      model.ChannelLaneDirect,
+		UsingGroup:      model.ChannelLaneStable,
 		PriceData: types.PriceData{
 			PricingVersion: 1,
 		},
@@ -150,7 +150,7 @@ func TestReturnPreConsumedQuotaReleasesSpendBudgetReservation(t *testing.T) {
 		SessionID:       "sess-service-release",
 		AgentID:         "codex",
 		OriginModelName: "gpt-test",
-		UsingGroup:      model.ChannelLaneDirect,
+		UsingGroup:      model.ChannelLaneStable,
 	}
 	if err := model.CheckSpendBudgetBeforeCharge(spendBudgetChargeInputFromRelay(relayInfo, billing.MicroUSD(400))); err != nil {
 		t.Fatalf("failed to reserve spend budget: %v", err)
@@ -194,7 +194,7 @@ func TestReturnPreConsumedQuotaSurvivesCanceledRequestContext(t *testing.T) {
 	c.Request = req.WithContext(reqCtx)
 	relayInfo := &relaycommon.RelayInfo{
 		RequestID: "req-canceled-refund", UserId: 1, TokenId: 2, TokenKey: "canceled-token",
-		OriginModelName: "gpt-test", UsingGroup: model.ChannelLaneDirect,
+		OriginModelName: "gpt-test", UsingGroup: model.ChannelLaneStable,
 		FinalPreConsumedQuota: billing.MicroUSD(100),
 		PriceData:             types.PriceData{PricingVersion: 1},
 	}
@@ -251,7 +251,7 @@ func TestPostConsumeQuotaRecordsFullPreConsumedSpendBudgetCharge(t *testing.T) {
 		SessionID:       "sess-service-full-charge",
 		AgentID:         "codex",
 		OriginModelName: "gpt-test",
-		UsingGroup:      model.ChannelLaneDirect,
+		UsingGroup:      model.ChannelLaneStable,
 		PriceData: types.PriceData{
 			PricingVersion: 1,
 		},
@@ -318,7 +318,7 @@ func TestPostConsumeQuotaRecordsExactPreConsumedSpendBudgetCharge(t *testing.T) 
 		SessionID:       "sess-service-exact-charge",
 		AgentID:         "codex",
 		OriginModelName: "gpt-test",
-		UsingGroup:      model.ChannelLaneDirect,
+		UsingGroup:      model.ChannelLaneStable,
 		PriceData: types.PriceData{
 			PricingVersion: 1,
 		},

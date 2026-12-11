@@ -155,7 +155,7 @@ func seedWorkerMediaJobPricing(t *testing.T, db *gorm.DB, modelName string) {
 	requestUSD := 0.01
 	if err := db.Create(&model.ModelSellPrice{
 		ModelName:      modelName,
-		ChannelGroup:   model.ChannelLaneDirect,
+		ChannelGroup:   model.ChannelLaneStable,
 		RequestUSD:     &requestUSD,
 		Active:         true,
 		PricingVersion: 1,

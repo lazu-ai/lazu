@@ -181,7 +181,7 @@ func migrateLaneRegistryOption(tx *gorm.DB) error {
 func canonicalStoredLane(lane string) string {
 	switch strings.ToLower(strings.TrimSpace(lane)) {
 	case "direct":
-		return ChannelLaneDirect
+		return ChannelLaneStable
 	case "cheap", "eco":
 		return ChannelLaneAgent
 	default:

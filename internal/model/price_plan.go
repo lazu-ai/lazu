@@ -23,7 +23,7 @@ import (
 // One request is discounted by one rule, the most specific that applies:
 // a model exception, then the model's vendor, then the plan default.
 const (
-	PricePlanLanesDirect = ChannelLaneDirect
+	PricePlanLanesStable = ChannelLaneStable
 	PricePlanLanesAgent  = ChannelLaneAgent
 	PricePlanLanesAll    = "all"
 
@@ -79,7 +79,7 @@ func (plan PricePlan) coversLane(lane string) bool {
 	case PricePlanLanesAgent:
 		return NormalizeChannelLane(lane) == ChannelLaneAgent
 	default:
-		return NormalizeChannelLane(lane) == ChannelLaneDirect
+		return NormalizeChannelLane(lane) == ChannelLaneStable
 	}
 }
 
@@ -296,9 +296,9 @@ func normalizePricePlan(plan *PricePlan, rules []PricePlanRule) ([]PricePlanRule
 		plan.Lanes = NormalizeChannelLane(lanes)
 	}
 	switch plan.Lanes {
-	case PricePlanLanesDirect, PricePlanLanesAgent, PricePlanLanesAll:
+	case PricePlanLanesStable, PricePlanLanesAgent, PricePlanLanesAll:
 	case "":
-		plan.Lanes = PricePlanLanesDirect
+		plan.Lanes = PricePlanLanesStable
 	default:
 		return nil, fmt.Errorf("unknown lanes %q", plan.Lanes)
 	}

@@ -32,7 +32,7 @@ func TestCheapLaneHintOnlyOnBusyFailures(t *testing.T) {
 		// customer to pay for the direct lane would be wrong advice.
 		{name: "agent lane bad request", lane: model.ChannelLaneAgent, code: types.ErrorCodeBadRequestBody},
 		{name: "agent lane blocked prompt", lane: model.ChannelLaneAgent, code: types.ErrorCodePromptBlocked},
-		{name: "direct lane overload", lane: model.ChannelLaneDirect, code: types.ErrorCodeUpstreamOverloaded},
+		{name: "direct lane overload", lane: model.ChannelLaneStable, code: types.ErrorCodeUpstreamOverloaded},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())

@@ -321,7 +321,7 @@ export function ConnectModal({
     modelTierBadge(candidate, laneOf(candidate.id));
   const hasTieredModels = pickerHasTieredModel(picker, laneOf);
 
-  const cheapVendorNames = useMemo(
+  const agentAuthorNames = useMemo(
     () =>
       laneVendors
         .filter((vendor) => vendorGroups[String(vendor.id)] === 'agent')
@@ -370,7 +370,7 @@ export function ConnectModal({
     const rows: PickerModel[] = [];
     modelOptions.forEach((id) => {
       const candidate = findPickerModel(picker, id);
-      if (candidate && laneOffer(candidate, tool.id).kind !== 'direct-only') {
+      if (candidate && laneOffer(candidate, tool.id).kind !== 'stable-only') {
         rows.push(candidate);
       }
     });
@@ -388,19 +388,19 @@ export function ConnectModal({
                 .length,
               count: writtenModels.length,
               defaultValue:
-                '本次写入 {{count}} 个模型 · Agent {{agent}} · 标准 {{direct}}。',
-              direct: writtenModels.filter((id) => laneOf(id) === 'stable')
+                '本次写入 {{count}} 个模型 · Agent {{agent}} · 稳定 {{stable}}。',
+              stable: writtenModels.filter((id) => laneOf(id) === 'stable')
                 .length,
             })
           : null}{' '}
-        {cheapVendorNames.length
+        {agentAuthorNames.length
           ? t('page.console.token.connect.laneDefaults', {
               defaultValue:
-                '未列出的模型按厂商默认线路：{{vendors}} 走 Agent 专线、其余标准。',
-              vendors: cheapVendorNames.join('、'),
+                '未列出的模型按厂商默认线路：{{vendors}} 走 Agent 专线、其余走稳定线路。',
+              vendors: agentAuthorNames.join('、'),
             })
-          : t('page.console.token.connect.laneDefaultsAllDirect', {
-              defaultValue: '未列出的模型按厂商默认线路：全部标准。',
+          : t('page.console.token.connect.laneDefaultsAllStable', {
+              defaultValue: '未列出的模型按厂商默认线路：全部走稳定线路。',
             })}
       </span>
       {onEditKey && record ? (

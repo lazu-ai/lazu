@@ -230,10 +230,10 @@ func TestQuoteModelUsageAppliesPricePlanOnlyToPlanMembers(t *testing.T) {
 	rows := []interface{}{
 		// Official $5 in / $20 out; the direct lane already sells at 4 / 16.
 		&model.Model{ModelName: "plan-model", Status: 1, OfficialInputPrice: 5 / 1e6, OfficialOutputPrice: 20 / 1e6},
-		&model.ModelSellPrice{ModelName: "plan-model", ChannelGroup: model.ChannelLaneDirect, Active: true, PricingVersion: 1,
+		&model.ModelSellPrice{ModelName: "plan-model", ChannelGroup: model.ChannelLaneStable, Active: true, PricingVersion: 1,
 			InputPerMtok: float(4), OutputPerMtok: float(16)},
 		&model.Model{ModelName: "plan-shallow-model", Status: 1, OfficialInputPrice: 5 / 1e6, OfficialOutputPrice: 20 / 1e6},
-		&model.ModelSellPrice{ModelName: "plan-shallow-model", ChannelGroup: model.ChannelLaneDirect, Active: true, PricingVersion: 1,
+		&model.ModelSellPrice{ModelName: "plan-shallow-model", ChannelGroup: model.ChannelLaneStable, Active: true, PricingVersion: 1,
 			InputPerMtok: float(4), OutputPerMtok: float(16)},
 	}
 	rows = append(rows, servedModel("plan-model", 9201)...)
@@ -246,7 +246,7 @@ func TestQuoteModelUsageAppliesPricePlanOnlyToPlanMembers(t *testing.T) {
 	model.RefreshPricing()
 
 	defaultPct := 40.0
-	plan, err := model.SavePricePlan(model.PricePlan{Name: "OpenAI 6折", DefaultPct: &defaultPct, Lanes: model.PricePlanLanesDirect, Active: true},
+	plan, err := model.SavePricePlan(model.PricePlan{Name: "OpenAI 6折", DefaultPct: &defaultPct, Lanes: model.PricePlanLanesStable, Active: true},
 		[]model.PricePlanRule{{Kind: model.PricePlanRuleModel, ModelName: "plan-shallow-model", Pct: 10}})
 	if err != nil {
 		t.Fatalf("save price plan: %v", err)
@@ -254,13 +254,13 @@ func TestQuoteModelUsageAppliesPricePlanOnlyToPlanMembers(t *testing.T) {
 	usage := billing.Usage{InputTokens: 1_000_000, OutputTokens: 100_000}
 
 	// No plan: the lane price, 4 + 1.6.
-	standard := QuoteModelUsage(&relaycommon.RelayInfo{UserId: 1, UsingGroup: model.ChannelLaneDirect}, "plan-model", usage, nil)
+	standard := QuoteModelUsage(&relaycommon.RelayInfo{UserId: 1, UsingGroup: model.ChannelLaneStable}, "plan-model", usage, nil)
 	if standard.TotalMicrousd != 5_600_000 || standard.Discount.Plan != nil {
 		t.Fatalf("user without a plan should pay the lane price 5600000, got total=%d discount=%+v", standard.TotalMicrousd, standard.Discount)
 	}
 
 	// On the plan: 60% of official (3 + 1.2), below the lane's 4 + 1.6.
-	member := &relaycommon.RelayInfo{UserId: 2, UsingGroup: model.ChannelLaneDirect, PricePlanID: plan.ID}
+	member := &relaycommon.RelayInfo{UserId: 2, UsingGroup: model.ChannelLaneStable, PricePlanID: plan.ID}
 	discounted := QuoteModelUsage(member, "plan-model", usage, nil)
 	if discounted.SubtotalMicrousd != 5_600_000 {
 		t.Fatalf("plan must not change the lane subtotal, got %d", discounted.SubtotalMicrousd)
@@ -447,7 +447,7 @@ func TestDeepSeekQuoteUsesArrivalCalendarAcrossCompletionBoundary(t *testing.T) 
 		t.Fatal(err)
 	}
 	input, mult := 0.1875, 2.0
-	if err := db.Create(&model.ModelSellPrice{ModelName: "deepseek-flash", ChannelGroup: model.ChannelLaneDirect, InputPerMtok: &input, PeakHoursUTC: "1-4,6-10", PeakMultiplier: &mult, Active: true, PricingVersion: 1}).Error; err != nil {
+	if err := db.Create(&model.ModelSellPrice{ModelName: "deepseek-flash", ChannelGroup: model.ChannelLaneStable, InputPerMtok: &input, PeakHoursUTC: "1-4,6-10", PeakMultiplier: &mult, Active: true, PricingVersion: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct {
@@ -458,7 +458,7 @@ func TestDeepSeekQuoteUsesArrivalCalendarAcrossCompletionBoundary(t *testing.T) 
 		{"2026-10-17T02:00:00Z", 188}, {"2026-10-01T02:00:00Z", 188},
 	} {
 		at, _ := time.Parse(time.RFC3339, tt.at)
-		quote := QuoteModelUsage(&relaycommon.RelayInfo{StartTime: at, UsingGroup: model.ChannelLaneDirect}, "deepseek-flash", billing.Usage{InputTokens: 1000}, nil)
+		quote := QuoteModelUsage(&relaycommon.RelayInfo{StartTime: at, UsingGroup: model.ChannelLaneStable}, "deepseek-flash", billing.Usage{InputTokens: 1000}, nil)
 		if quote.TotalMicrousd != tt.want {
 			t.Fatalf("arrival %s: got %d want %d", tt.at, quote.TotalMicrousd, tt.want)
 		}

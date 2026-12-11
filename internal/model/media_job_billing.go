@@ -1139,7 +1139,7 @@ func promoteNestedMediaRequestFields(fields map[string]any) {
 
 func mediaJobChannelContext(job MediaJob) (int, string) {
 	if job.ChannelID == nil || *job.ChannelID <= 0 {
-		return 0, ChannelLaneDirect
+		return 0, ChannelLaneStable
 	}
 	selectedLane := mediaJobSelectedChannelLane(job)
 	channel, err := GetChannelById(*job.ChannelID, true)
@@ -1147,7 +1147,7 @@ func mediaJobChannelContext(job MediaJob) (int, string) {
 		if selectedLane != "" {
 			return *job.ChannelID, selectedLane
 		}
-		return *job.ChannelID, ChannelLaneDirect
+		return *job.ChannelID, ChannelLaneStable
 	}
 	if selectedLane != "" {
 		return channel.Id, selectedLane
@@ -1176,7 +1176,7 @@ func normalizeMediaJobSnapshotLane(raw string) string {
 
 func firstMediaJobChannelLane(channel *Channel) string {
 	if channel == nil {
-		return ChannelLaneDirect
+		return ChannelLaneStable
 	}
 	for _, group := range channel.GetGroups() {
 		lane := NormalizeChannelLane(group)
@@ -1184,7 +1184,7 @@ func firstMediaJobChannelLane(channel *Channel) string {
 			return lane
 		}
 	}
-	return ChannelLaneDirect
+	return ChannelLaneStable
 }
 
 func mediaJobTokenContext(job MediaJob) (int, string) {

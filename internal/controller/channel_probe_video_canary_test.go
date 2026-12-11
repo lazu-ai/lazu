@@ -71,7 +71,7 @@ func setupVideoCanaryTest(t *testing.T, ark *fakeArk) (*model.Channel, VideoCana
 	if err := db.Create(&channel).Error; err != nil {
 		t.Fatalf("seed channel: %v", err)
 	}
-	return &channel, VideoCanaryCandidate{Lane: model.ChannelLaneDirect, ModelName: "seedance-2.5", ChannelId: channel.Id}
+	return &channel, VideoCanaryCandidate{Lane: model.ChannelLaneStable, ModelName: "seedance-2.5", ChannelId: channel.Id}
 }
 
 // A canary asks for the cheapest clip the model makes, waits for the
@@ -189,10 +189,10 @@ func TestSelectVideoCanaryCandidates(t *testing.T) {
 		}
 	}
 	for _, ability := range []model.Ability{
-		{Group: model.ChannelLaneDirect, Model: "seedance-2.5", ChannelId: 61, Enabled: true, Weight: 10},
-		{Group: model.ChannelLaneDirect, Model: "seedance-2.5", ChannelId: 62, Enabled: true, Weight: 10},
-		{Group: model.ChannelLaneDirect, Model: "seedance-2.5", ChannelId: 63, Enabled: true, Weight: 10},
-		{Group: model.ChannelLaneDirect, Model: "veo-3", ChannelId: 61, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "seedance-2.5", ChannelId: 61, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "seedance-2.5", ChannelId: 62, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "seedance-2.5", ChannelId: 63, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "veo-3", ChannelId: 61, Enabled: true, Weight: 10},
 	} {
 		if err := db.Create(&ability).Error; err != nil {
 			t.Fatalf("seed ability: %v", err)
@@ -200,14 +200,14 @@ func TestSelectVideoCanaryCandidates(t *testing.T) {
 	}
 	for _, channelID := range []int{62, 63} {
 		if err := db.Create(&model.ChannelProbeResult{
-			Lane: model.ChannelLaneDirect, ModelName: "seedance-2.5", ChannelId: channelID,
+			Lane: model.ChannelLaneStable, ModelName: "seedance-2.5", ChannelId: channelID,
 			ProbedAt: now.Add(-2 * time.Hour), Success: false, Modality: model.ChannelProbeModalityVideo,
 		}).Error; err != nil {
 			t.Fatalf("seed canary: %v", err)
 		}
 	}
 	if err := db.Create(&model.RouteHealthState{
-		Lane: model.ChannelLaneDirect, ModelName: "seedance-2.5", ChannelId: 63,
+		Lane: model.ChannelLaneStable, ModelName: "seedance-2.5", ChannelId: 63,
 		State: model.RouteHealthStateHealthy, ConsecutiveFailures: 3, LastEvidenceAt: now.Add(-2 * time.Hour),
 		Reason: model.RouteHealthGenerationReason("InternalServiceError"),
 	}).Error; err != nil {

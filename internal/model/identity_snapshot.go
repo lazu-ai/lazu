@@ -228,7 +228,7 @@ func ResolvePlaygroundIdentitySnapshot(ctx context.Context, userID int) (*Identi
 	}
 	actor := user.ToBaseUser()
 	actor.Quota = 0
-	snapshot := &IdentitySnapshot{Token: &Token{UserId: userID, ProjectID: project.ID, Group: ChannelLaneDirect, Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true}, Actor: actor, Payer: actor, Principal: ProjectPrincipal{ProjectID: project.ID, ActorUserID: userID, PayerUserID: userID}, Budgets: budgets, Generations: generations[1:], ProjectUpgraded: project.UpgradedAt != nil, PaymentRiskHold: project.PaymentRiskHold, MemberStatus: ProjectMemberActive, trustedCredential: true, playgroundIdentity: true}
+	snapshot := &IdentitySnapshot{Token: &Token{UserId: userID, ProjectID: project.ID, Group: ChannelLaneStable, Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true}, Actor: actor, Payer: actor, Principal: ProjectPrincipal{ProjectID: project.ID, ActorUserID: userID, PayerUserID: userID}, Budgets: budgets, Generations: generations[1:], ProjectUpgraded: project.UpgradedAt != nil, PaymentRiskHold: project.PaymentRiskHold, MemberStatus: ProjectMemberActive, trustedCredential: true, playgroundIdentity: true}
 	return snapshot, snapshot.Validate(time.Now())
 }
 

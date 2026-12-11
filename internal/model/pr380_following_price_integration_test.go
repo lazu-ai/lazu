@@ -103,7 +103,7 @@ func followingPriceNativeFixture(t *testing.T) (*gorm.DB, *ledger.Engine) {
 
 func followingPriceQuote(t *testing.T, name string) billing.QuoteResult {
 	t.Helper()
-	price, ok := GetActiveModelSellPrice(name, ChannelLaneDirect)
+	price, ok := GetActiveModelSellPrice(name, ChannelLaneStable)
 	if !ok {
 		t.Fatalf("missing stored price for %s", name)
 	}
@@ -140,11 +140,11 @@ func TestPR380FollowingPricePresentZeroContextTierPreservesFreeCache(t *testing.
 	if err := db.Create(&catalog).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveModelOpsTierConfigurations(catalog.ModelName, []ModelOpsTierConfig{{Lane: ChannelLaneDirect,
+	if err := SaveModelOpsTierConfigurations(catalog.ModelName, []ModelOpsTierConfig{{Lane: ChannelLaneStable,
 		Price: &ModelSellPrice{FollowOfficial: true, CacheReadPerMtok: ratioFloat(0.5)}}}); err != nil {
 		t.Fatal(err)
 	}
-	price, ok := GetActiveModelSellPrice(catalog.ModelName, ChannelLaneDirect)
+	price, ok := GetActiveModelSellPrice(catalog.ModelName, ChannelLaneStable)
 	if !ok || price.ContextTierCacheReadPerMtok == nil || *price.ContextTierCacheReadPerMtok != 0 {
 		t.Fatalf("present official tier zero became unknown and would fall back to the positive base: %+v", price)
 	}
@@ -167,7 +167,7 @@ func TestPR380FollowingPriceAliasPublishesSnapshotAndPreservesHeldVersion(t *tes
 			if err := db.Create(&catalog).Error; err != nil {
 				t.Fatal(err)
 			}
-			if err := SaveModelOpsTierConfigurations(name, []ModelOpsTierConfig{{Lane: ChannelLaneDirect, Price: &ModelSellPrice{FollowOfficial: true}}}); err != nil {
+			if err := SaveModelOpsTierConfigurations(name, []ModelOpsTierConfig{{Lane: ChannelLaneStable, Price: &ModelSellPrice{FollowOfficial: true}}}); err != nil {
 				t.Fatal(err)
 			}
 			oldQuote := followingPriceQuote(t, name)
@@ -268,7 +268,7 @@ func TestPR380FollowingPriceExplicitZeroAndUnknownRemainDistinct(t *testing.T) {
 			if err := db.Create(&catalog).Error; err != nil {
 				t.Fatal(err)
 			}
-			price := ModelSellPrice{ModelName: name, ChannelGroup: ChannelLaneDirect, FollowOfficial: true, Active: true, PricingVersion: int64(index + 1), InputPerMtok: ratioFloat(2), OutputPerMtok: ratioFloat(8), CacheReadPerMtok: ratioFloat(0.5), CacheWrite5mPerMtok: ratioFloat(1.25), CacheWrite1hPerMtok: ratioFloat(2)}
+			price := ModelSellPrice{ModelName: name, ChannelGroup: ChannelLaneStable, FollowOfficial: true, Active: true, PricingVersion: int64(index + 1), InputPerMtok: ratioFloat(2), OutputPerMtok: ratioFloat(8), CacheReadPerMtok: ratioFloat(0.5), CacheWrite5mPerMtok: ratioFloat(1.25), CacheWrite1hPerMtok: ratioFloat(2)}
 			if err := db.Create(&price).Error; err != nil {
 				t.Fatal(err)
 			}
@@ -288,14 +288,14 @@ func TestPR380FollowingPriceExplicitZeroAndUnknownRemainDistinct(t *testing.T) {
 	if err := db.Create(&free).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveModelOpsTierConfigurations(free.ModelName, []ModelOpsTierConfig{{Lane: ChannelLaneDirect, Price: &ModelSellPrice{FollowOfficial: true}}}); err != nil {
+	if err := SaveModelOpsTierConfigurations(free.ModelName, []ModelOpsTierConfig{{Lane: ChannelLaneStable, Price: &ModelSellPrice{FollowOfficial: true}}}); err != nil {
 		t.Errorf("explicitly published free input/output should be derivable: %v", err)
 	}
 	unknown := Model{ModelName: "zero-proof-all-unknown"}
 	if err := db.Create(&unknown).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveModelOpsTierConfigurations(unknown.ModelName, []ModelOpsTierConfig{{Lane: ChannelLaneDirect, Price: &ModelSellPrice{FollowOfficial: true}}}); err == nil {
+	if err := SaveModelOpsTierConfigurations(unknown.ModelName, []ModelOpsTierConfig{{Lane: ChannelLaneStable, Price: &ModelSellPrice{FollowOfficial: true}}}); err == nil {
 		t.Error("missing official prices were accepted as free")
 	}
 }
@@ -318,7 +318,7 @@ func TestPR380FollowingPriceAliasEquivalentUnitsAndTinyPrices(t *testing.T) {
 		name string
 		want float64
 	}{{"claude-equivalent-fixture", 2}, {"claude-fractional-fixture", 0.4}, {"claude-fractional-small-fixture", 0.013}, {"claude-tiny-fixture", 0.0002}} {
-		price := ModelSellPrice{ModelName: item.name, ChannelGroup: ChannelLaneDirect, FollowOfficial: true, Active: true, PricingVersion: int64(index + 1), InputPerMtok: ratioFloat(item.want / 2), OutputPerMtok: ratioFloat(item.want * 2)}
+		price := ModelSellPrice{ModelName: item.name, ChannelGroup: ChannelLaneStable, FollowOfficial: true, Active: true, PricingVersion: int64(index + 1), InputPerMtok: ratioFloat(item.want / 2), OutputPerMtok: ratioFloat(item.want * 2)}
 		if err := db.Create(&price).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -335,7 +335,7 @@ func TestPR380FollowingPriceAmbiguousAliasesRejectWithoutPublishing(t *testing.T
 	if err := db.Create(&catalog).Error; err != nil {
 		t.Fatal(err)
 	}
-	price := ModelSellPrice{ModelName: "claude-alias-fixture", ChannelGroup: ChannelLaneDirect, FollowOfficial: true, Active: true, PricingVersion: 1, InputPerMtok: ratioFloat(1), OutputPerMtok: ratioFloat(4)}
+	price := ModelSellPrice{ModelName: "claude-alias-fixture", ChannelGroup: ChannelLaneStable, FollowOfficial: true, Active: true, PricingVersion: 1, InputPerMtok: ratioFloat(1), OutputPerMtok: ratioFloat(4)}
 	if err := db.Create(&price).Error; err != nil {
 		t.Fatal(err)
 	}

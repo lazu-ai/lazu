@@ -13,8 +13,8 @@ import (
 func TestLoadChannelHealthGridOnlyLiveRoutes(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	channels := []Channel{
-		{Id: 1, Name: "live", Type: 1, Status: common.ChannelStatusEnabled, Group: ChannelLaneDirect, Models: "gpt-5.2"},
-		{Id: 2, Name: "paused", Type: 1, Status: common.ChannelStatusManuallyDisabled, Group: ChannelLaneDirect, Models: "gpt-5.2"},
+		{Id: 1, Name: "live", Type: 1, Status: common.ChannelStatusEnabled, Group: ChannelLaneStable, Models: "gpt-5.2"},
+		{Id: 2, Name: "paused", Type: 1, Status: common.ChannelStatusManuallyDisabled, Group: ChannelLaneStable, Models: "gpt-5.2"},
 	}
 	for i := range channels {
 		if err := db.Create(&channels[i]).Error; err != nil {
@@ -22,9 +22,9 @@ func TestLoadChannelHealthGridOnlyLiveRoutes(t *testing.T) {
 		}
 	}
 	rows := []Ability{
-		{Group: ChannelLaneDirect, Model: "gpt-5.2", ChannelId: 1, Enabled: true, Weight: 10},
-		{Group: ChannelLaneDirect, Model: "deepseek-v3", ChannelId: 1, Enabled: false, Weight: 10},
-		{Group: ChannelLaneDirect, Model: "gpt-5.2", ChannelId: 2, Enabled: false, Weight: 10},
+		{Group: ChannelLaneStable, Model: "gpt-5.2", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: ChannelLaneStable, Model: "deepseek-v3", ChannelId: 1, Enabled: false, Weight: 10},
+		{Group: ChannelLaneStable, Model: "gpt-5.2", ChannelId: 2, Enabled: false, Weight: 10},
 	}
 	for i := range rows {
 		if err := db.Create(&rows[i]).Error; err != nil {
@@ -46,7 +46,7 @@ func TestLoadChannelHealthGridOnlyLiveRoutes(t *testing.T) {
 func TestUpdateAbilitiesTrimsModelNames(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	channel := Channel{Id: 7, Name: "jina", Type: 1, Status: common.ChannelStatusEnabled,
-		Group: ChannelLaneDirect + ",bogus-lane", Models: " jina-reranker , ,jina-embed,"}
+		Group: ChannelLaneStable + ",bogus-lane", Models: " jina-reranker , ,jina-embed,"}
 	if err := db.Create(&channel).Error; err != nil {
 		t.Fatalf("seed channel: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestUpdateAbilitiesTrimsModelNames(t *testing.T) {
 		t.Fatalf("load abilities: %v", err)
 	}
 	if len(rows) != 2 || rows[0].Model != "jina-embed" || rows[1].Model != "jina-reranker" ||
-		rows[0].Group != ChannelLaneDirect || rows[1].Group != ChannelLaneDirect {
+		rows[0].Group != ChannelLaneStable || rows[1].Group != ChannelLaneStable {
 		t.Fatalf("abilities = %+v, want two trimmed direct-lane rows", rows)
 	}
 }
@@ -68,8 +68,8 @@ func TestUpdateAbilitiesTrimsModelNames(t *testing.T) {
 func TestAuditAbilitiesRebuildsDriftedChannels(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	channels := []Channel{
-		{Id: 1, Name: "clean", Type: 1, Status: common.ChannelStatusEnabled, Group: ChannelLaneDirect, Models: "gpt-5.2"},
-		{Id: 2, Name: "drifted", Type: 1, Status: common.ChannelStatusEnabled, Group: ChannelLaneDirect, Models: "deepseek-v4-pro"},
+		{Id: 1, Name: "clean", Type: 1, Status: common.ChannelStatusEnabled, Group: ChannelLaneStable, Models: "gpt-5.2"},
+		{Id: 2, Name: "drifted", Type: 1, Status: common.ChannelStatusEnabled, Group: ChannelLaneStable, Models: "deepseek-v4-pro"},
 	}
 	for i := range channels {
 		if err := db.Create(&channels[i]).Error; err != nil {
@@ -77,9 +77,9 @@ func TestAuditAbilitiesRebuildsDriftedChannels(t *testing.T) {
 		}
 	}
 	rows := []Ability{
-		{Group: ChannelLaneDirect, Model: "gpt-5.2", ChannelId: 1, Enabled: true, Weight: 5},
-		{Group: ChannelLaneDirect, Model: "deepseek-v4-pro", ChannelId: 2, Enabled: true, Weight: 9},
-		{Group: ChannelLaneDirect, Model: "deepseek-v3", ChannelId: 2, Enabled: false, Weight: 10},
+		{Group: ChannelLaneStable, Model: "gpt-5.2", ChannelId: 1, Enabled: true, Weight: 5},
+		{Group: ChannelLaneStable, Model: "deepseek-v4-pro", ChannelId: 2, Enabled: true, Weight: 9},
+		{Group: ChannelLaneStable, Model: "deepseek-v3", ChannelId: 2, Enabled: false, Weight: 10},
 	}
 	for i := range rows {
 		if err := db.Create(&rows[i]).Error; err != nil {
@@ -114,13 +114,13 @@ func TestAuditAbilitiesRebuildsDriftedChannels(t *testing.T) {
 func TestInventoryLeavesTheCatalogueAndTheRouter(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	channel := Channel{Id: 1, Name: "spare", Type: 1, Status: common.ChannelStatusEnabled,
-		Group: ChannelLaneDirect, Models: "parked-model,live-model"}
+		Group: ChannelLaneStable, Models: "parked-model,live-model"}
 	if err := db.Create(&channel).Error; err != nil {
 		t.Fatalf("seed channel: %v", err)
 	}
 	rows := []Ability{
-		{Group: ChannelLaneDirect, Model: "parked-model", ChannelId: 1, Enabled: true, Role: AbilityRoleInventory, Weight: 10},
-		{Group: ChannelLaneDirect, Model: "live-model", ChannelId: 1, Enabled: true, Role: AbilityRolePrimary, Weight: 10},
+		{Group: ChannelLaneStable, Model: "parked-model", ChannelId: 1, Enabled: true, Role: AbilityRoleInventory, Weight: 10},
+		{Group: ChannelLaneStable, Model: "live-model", ChannelId: 1, Enabled: true, Role: AbilityRolePrimary, Weight: 10},
 	}
 	for i := range rows {
 		if err := db.Create(&rows[i]).Error; err != nil {
@@ -128,7 +128,7 @@ func TestInventoryLeavesTheCatalogueAndTheRouter(t *testing.T) {
 		}
 	}
 
-	listed := GetGroupEnabledModels(ChannelLaneDirect)
+	listed := GetGroupEnabledModels(ChannelLaneStable)
 	for _, name := range listed {
 		if name == "parked-model" {
 			t.Fatalf("inventory reached the catalogue: %v", listed)
@@ -151,7 +151,7 @@ func TestInventoryLeavesTheCatalogueAndTheRouter(t *testing.T) {
 
 func TestChannelUpdateRollsBackOnAbilityFailure(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
-	channel := Channel{Name: "original", Type: 1, Group: ChannelLaneDirect, Models: "before", Status: common.ChannelStatusEnabled}
+	channel := Channel{Name: "original", Type: 1, Group: ChannelLaneStable, Models: "before", Status: common.ChannelStatusEnabled}
 	if err := channel.Insert(); err != nil {
 		t.Fatal(err)
 	}

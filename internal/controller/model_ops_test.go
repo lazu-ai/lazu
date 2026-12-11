@@ -50,39 +50,73 @@ func setupModelOpsControllerTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func TestModelOpsModelsWithoutStablePoolRequiresEnabledAbilityAndChannel(t *testing.T) {
+func TestModelOpsModelsWithoutStablePoolRequiresAChannelThatCanReceiveTraffic(t *testing.T) {
 	db := setupModelOpsControllerTestDB(t)
 	channels := []model.Channel{
-		{Id: 1, PublicID: "ready-source", Key: "test", Name: "ready", Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect},
-		{Id: 2, PublicID: "disabled-source", Key: "test", Name: "disabled", Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusManuallyDisabled, Group: model.ChannelLaneDirect},
+		{Id: 1, PublicID: "ready-source", Key: "test", Name: "ready", Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Group: model.ChannelLaneStable},
+		{Id: 2, PublicID: "disabled-source", Key: "test", Name: "disabled", Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusManuallyDisabled, Group: model.ChannelLaneStable},
 	}
 	if err := db.Create(&channels).Error; err != nil {
 		t.Fatalf("create channels: %v", err)
 	}
 	abilities := []model.Ability{
-		{Group: model.ChannelLaneDirect, Model: "ready-model", ChannelId: 1, Enabled: true, Weight: 10},
-		{Group: model.ChannelLaneDirect, Model: "disabled-model", ChannelId: 2, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "ready-model", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "disabled-model", ChannelId: 2, Enabled: true, Weight: 10},
 		{Group: model.ChannelLaneAgent, Model: "agent-lane-only-model", ChannelId: 1, Enabled: true, Weight: 10},
-		{Group: model.ChannelLaneDirect, Model: "ability-off-model", ChannelId: 1, Enabled: false, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "ability-off-model", ChannelId: 1, Enabled: false, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "stopped-model", ChannelId: 1, Enabled: true},
+		{Group: model.ChannelLaneStable, Model: "observing-model", ChannelId: 1, Enabled: true, Weight: 10, Role: model.AbilityRoleInventory},
+		{Group: model.ChannelLaneStable, Model: "backup-model", ChannelId: 1, Enabled: true, Weight: 10, Role: model.AbilityRoleBackup},
 	}
 	if err := db.Create(&abilities).Error; err != nil {
 		t.Fatalf("create abilities: %v", err)
 	}
 
-	missing, err := modelOpsModelsWithoutStablePool([]string{"ready-model", "disabled-model", "agent-lane-only-model", "ability-off-model"})
+	missing, err := modelOpsModelsWithoutStablePool([]string{"ready-model", "disabled-model", "agent-lane-only-model", "ability-off-model", "stopped-model", "observing-model", "backup-model"})
 	if err != nil {
 		t.Fatalf("check stable pools: %v", err)
 	}
-	want := []string{"ability-off-model", "agent-lane-only-model", "disabled-model"}
+	want := []string{"ability-off-model", "agent-lane-only-model", "disabled-model", "observing-model", "stopped-model"}
 	if !reflect.DeepEqual(missing, want) {
 		t.Fatalf("expected missing stable pools %#v, got %#v", want, missing)
 	}
-	cheapMissing, err := modelOpsModelsWithoutLanePool([]string{"agent-lane-only-model", "ready-model"}, model.ChannelLaneAgent)
+	agentMissing, err := modelOpsModelsWithoutLanePool([]string{"agent-lane-only-model", "ready-model"}, model.ChannelLaneAgent)
 	if err != nil {
 		t.Fatalf("check agent-lane pools: %v", err)
 	}
-	if !reflect.DeepEqual(cheapMissing, []string{"ready-model"}) {
-		t.Fatalf("expected only the direct-only model to lack an agent-lane pool, got %#v", cheapMissing)
+	if !reflect.DeepEqual(agentMissing, []string{"ready-model"}) {
+		t.Fatalf("expected only the Stable-only model to lack an agent-lane pool, got %#v", agentMissing)
+	}
+}
+
+func TestAgentMissingSourceFilterUsesTheRoutingPool(t *testing.T) {
+	db := setupModelOpsControllerTestDB(t)
+	if err := db.AutoMigrate(&model.Model{}, &model.ModelSellPrice{}); err != nil {
+		t.Fatal(err)
+	}
+	channel := model.Channel{Id: 1, PublicID: "filter-source", Key: "test", Status: common.ChannelStatusEnabled}
+	if err := db.Create(&channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	routes := []model.Ability{
+		{Group: model.ChannelLaneAgent, Model: "listed-agent-backup", ChannelId: 1, Enabled: true, Weight: 10, Role: model.AbilityRoleBackup},
+		{Group: model.ChannelLaneAgent, Model: "listed-agent-stopped", ChannelId: 1, Enabled: true},
+	}
+	input := 1.0
+	for _, route := range routes {
+		if err := db.Create(&model.Model{ModelName: route.Model}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&model.ModelSellPrice{ModelName: route.Model, ChannelGroup: model.ChannelLaneAgent, Active: true, InputPerMtok: &input}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Create(&routes).Error; err != nil {
+		t.Fatal(err)
+	}
+	rows, total, err := model.SearchModelsWithFilters("", "", "", "agentMissingSource", 0, 10, "")
+	if err != nil || total != 1 || len(rows) != 1 || rows[0].ModelName != "listed-agent-stopped" {
+		t.Fatalf("expected only the stopped Agent model, got %d rows, %d total and %v", len(rows), total, err)
 	}
 }
 

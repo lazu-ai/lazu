@@ -262,7 +262,7 @@ func TestResolveAutoModelBeforePriorityRouting(t *testing.T) {
 			Status:   common.ChannelStatusEnabled,
 			Name:     "low-priority",
 			Models:   "model-low",
-			Group:    model.ChannelLaneDirect,
+			Group:    model.ChannelLaneStable,
 			Priority: &lowPriority,
 			Weight:   &lowWeight,
 		},
@@ -271,7 +271,7 @@ func TestResolveAutoModelBeforePriorityRouting(t *testing.T) {
 			Status:   common.ChannelStatusEnabled,
 			Name:     "high-priority",
 			Models:   "model-high,model-secondary",
-			Group:    model.ChannelLaneDirect,
+			Group:    model.ChannelLaneStable,
 			Priority: &highPriority,
 			Weight:   &highWeight,
 		},
@@ -282,7 +282,7 @@ func TestResolveAutoModelBeforePriorityRouting(t *testing.T) {
 		}
 		for _, modelName := range channel.GetModels() {
 			if err := model.CoreDB().Create(&model.Ability{
-				Group:     model.ChannelLaneDirect,
+				Group:     model.ChannelLaneStable,
 				Model:     modelName,
 				ChannelId: channel.Id,
 				Enabled:   true,
@@ -294,7 +294,7 @@ func TestResolveAutoModelBeforePriorityRouting(t *testing.T) {
 		}
 	}
 
-	resolved, err := resolveAutoModel(nil, []string{model.ChannelLaneDirect}, func(modelName string) bool {
+	resolved, err := resolveAutoModel(nil, []string{model.ChannelLaneStable}, func(modelName string) bool {
 		return modelName != "model-high"
 	})
 	if err != nil {
@@ -307,8 +307,8 @@ func TestResolveAutoModelBeforePriorityRouting(t *testing.T) {
 	router := &relayrouter.PriorityRouter{}
 	decision, err := router.Select(context.Background(), &relayrouter.RequestContext{
 		ResolvedModel:   resolved,
-		CandidateGroups: []string{model.ChannelLaneDirect},
-		DefaultGroup:    model.ChannelLaneDirect,
+		CandidateGroups: []string{model.ChannelLaneStable},
+		DefaultGroup:    model.ChannelLaneStable,
 	})
 	if err != nil {
 		t.Fatalf("priority Select returned error: %v", err)

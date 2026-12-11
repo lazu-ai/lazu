@@ -123,7 +123,7 @@ func TestChannelHealthIncludesRetriedUpstreamFailureOnce(t *testing.T) {
 	}
 	if err := db.Create(&RoutingAttemptOutcome{
 		RequestID: "retried-request", AttemptIndex: 0, OutcomeAt: now.Add(-2 * time.Second),
-		DecisionID: 81, ChannelID: 81, FinalGroup: ChannelLaneDirect,
+		DecisionID: 81, ChannelID: 81, FinalGroup: ChannelLaneStable,
 		StatusCode: 502, ErrorCode: "upstream_error", TotalDurationMs: 900,
 	}).Error; err != nil {
 		t.Fatalf("seed failed attempt: %v", err)
@@ -131,7 +131,7 @@ func TestChannelHealthIncludesRetriedUpstreamFailureOnce(t *testing.T) {
 	statusOK, finalChannel, duration := 200, 82, 1200
 	if err := db.Create(&RoutingOutcome{
 		RequestID: "retried-request", OutcomeAt: now.Add(-time.Second), DecisionID: 81,
-		ChannelID: &finalChannel, FinalGroup: ChannelLaneDirect, StatusCode: &statusOK,
+		ChannelID: &finalChannel, FinalGroup: ChannelLaneStable, StatusCode: &statusOK,
 		TotalDurationMs: &duration,
 	}).Error; err != nil {
 		t.Fatalf("seed final outcome: %v", err)
@@ -170,7 +170,7 @@ func TestChannelHealthPercentilesExcludeExplicitlyDisabledChannel(t *testing.T) 
 	}
 	for _, channelID := range []int{91, 92} {
 		if err := db.Create(&Ability{
-			Group: ChannelLaneDirect, Model: "percentile-model", ChannelId: channelID, Enabled: true, Weight: 10,
+			Group: ChannelLaneStable, Model: "percentile-model", ChannelId: channelID, Enabled: true, Weight: 10,
 		}).Error; err != nil {
 			t.Fatalf("seed ability: %v", err)
 		}
@@ -191,7 +191,7 @@ func TestChannelHealthPercentilesExcludeExplicitlyDisabledChannel(t *testing.T) 
 		}
 		if err := db.Create(&RoutingOutcome{
 			RequestID: requestID, OutcomeAt: now.Add(-time.Second), DecisionID: decisionID,
-			ChannelID: &channelID, FinalGroup: ChannelLaneDirect, StatusCode: &status,
+			ChannelID: &channelID, FinalGroup: ChannelLaneStable, StatusCode: &status,
 			TotalDurationMs: &duration, TTFTMs: &ttft, AnswerTTFTMs: &ttft,
 		}).Error; err != nil {
 			t.Fatalf("seed outcome: %v", err)
@@ -213,7 +213,7 @@ func TestChannelHealthLatencyExcludesFailedTraffic(t *testing.T) {
 	if err := db.Create(&Channel{Id: 93, Name: "latency-source", Status: common.ChannelStatusEnabled}).Error; err != nil {
 		t.Fatalf("seed channel: %v", err)
 	}
-	if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: "latency-model", ChannelId: 93, Enabled: true, Weight: 10}).Error; err != nil {
+	if err := db.Create(&Ability{Group: ChannelLaneStable, Model: "latency-model", ChannelId: 93, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatalf("seed ability: %v", err)
 	}
 	for index, duration := range []int{1000, 2000, 5, 9000} {
@@ -232,7 +232,7 @@ func TestChannelHealthLatencyExcludesFailedTraffic(t *testing.T) {
 		channelID, ttft := 93, duration/2
 		if err := db.Create(&RoutingOutcome{
 			RequestID: requestID, OutcomeAt: now.Add(-time.Second), DecisionID: decisionID,
-			ChannelID: &channelID, FinalGroup: ChannelLaneDirect, StatusCode: &status,
+			ChannelID: &channelID, FinalGroup: ChannelLaneStable, StatusCode: &status,
 			TotalDurationMs: &duration, TTFTMs: &ttft, AnswerTTFTMs: &ttft,
 		}).Error; err != nil {
 			t.Fatalf("seed outcome: %v", err)
@@ -258,7 +258,7 @@ func TestRecordChannelProbeTruncatesUTF8OnByteBoundary(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	message := strings.Repeat("错", 200)
 	if err := RecordChannelProbe(ChannelProbeResult{
-		Lane: ChannelLaneDirect, ModelName: "utf8-model", ChannelId: 9,
+		Lane: ChannelLaneStable, ModelName: "utf8-model", ChannelId: 9,
 		ProbedAt: time.Now().UTC(), ErrorMessage: message,
 	}); err != nil {
 		t.Fatalf("record probe: %v", err)
@@ -296,7 +296,7 @@ func TestReserveChannelProbeBudgetEnforcesCeilingAndRelease(t *testing.T) {
 func TestChannelProbeClaimExcludesConcurrentOwner(t *testing.T) {
 	setupChannelHealthTestDB(t)
 	now := time.Now().UTC()
-	cellKey := ChannelHealthCellKey("claim-model", ChannelLaneDirect, 41)
+	cellKey := ChannelHealthCellKey("claim-model", ChannelLaneStable, 41)
 	claimed, err := ClaimChannelProbe(cellKey, "owner-a", now, now.Add(time.Minute))
 	if err != nil || !claimed {
 		t.Fatalf("first claim: claimed=%t err=%v", claimed, err)
@@ -333,10 +333,10 @@ func TestChannelHealthUsesPersistedProviderVerdicts(t *testing.T) {
 	localAttempted, localEligible, localFailed := false, false, false
 	outcomes := []RoutingOutcome{
 		{RequestID: "stream-failure", OutcomeAt: now, DecisionID: 51, ChannelID: &channelID,
-			FinalGroup: ChannelLaneDirect, StatusCode: &statusOK, ErrorCode: "upstream_network_error",
+			FinalGroup: ChannelLaneStable, StatusCode: &statusOK, ErrorCode: "upstream_network_error",
 			ProviderAttempted: &providerAttempted, HealthEligible: &eligible, HealthFailed: &failed},
 		{RequestID: "local-rate-limit", OutcomeAt: now, DecisionID: 52, ChannelID: &channelID,
-			FinalGroup: ChannelLaneDirect, StatusCode: &statusLimited, ErrorCode: "token_rate_limit_exceeded",
+			FinalGroup: ChannelLaneStable, StatusCode: &statusLimited, ErrorCode: "token_rate_limit_exceeded",
 			ProviderAttempted: &localAttempted, HealthEligible: &localEligible, HealthFailed: &localFailed},
 	}
 	if err := db.Create(&outcomes).Error; err != nil {
@@ -357,7 +357,7 @@ func TestChannelHealthUsesStampedFinalGroup(t *testing.T) {
 	now := time.Now().UTC()
 	if err := db.Create(&Channel{
 		Id: 44, Name: "shared-channel", Type: 1,
-		Status: common.ChannelStatusEnabled, Group: ChannelLaneDirect,
+		Status: common.ChannelStatusEnabled, Group: ChannelLaneStable,
 	}).Error; err != nil {
 		t.Fatalf("seed channel: %v", err)
 	}
@@ -391,7 +391,7 @@ func TestChannelHealthExcludesLegacyOutcomesWithoutStampedLane(t *testing.T) {
 	now := time.Now().UTC()
 	if err := db.Create(&Channel{
 		Id: 45, Name: "legacy-channel", Type: 1,
-		Status: common.ChannelStatusEnabled, Group: ChannelLaneDirect,
+		Status: common.ChannelStatusEnabled, Group: ChannelLaneStable,
 	}).Error; err != nil {
 		t.Fatalf("seed channel: %v", err)
 	}
@@ -440,12 +440,12 @@ func TestChannelHealthExcludesLegacyOutcomesWithoutStampedLane(t *testing.T) {
 func seedChannelHealthFixture(t *testing.T, db *gorm.DB, now time.Time) {
 	t.Helper()
 	if err := db.Create(&Channel{
-		Id: 1, Name: "openai-main", Type: 1, Status: 1, Group: ChannelLaneDirect,
+		Id: 1, Name: "openai-main", Type: 1, Status: 1, Group: ChannelLaneStable,
 	}).Error; err != nil {
 		t.Fatalf("seed channel: %v", err)
 	}
 	if err := db.Create(&Ability{
-		Group: ChannelLaneDirect, Model: "gpt-5.2", ChannelId: 1, Enabled: true, Weight: 100,
+		Group: ChannelLaneStable, Model: "gpt-5.2", ChannelId: 1, Enabled: true, Weight: 100,
 	}).Error; err != nil {
 		t.Fatalf("seed ability: %v", err)
 	}
@@ -467,7 +467,7 @@ func seedChannelHealthFixture(t *testing.T, db *gorm.DB, now time.Time) {
 			OutcomeAt:          now.Add(-time.Duration(index+1) * time.Hour),
 			DecisionID:         1,
 			ChannelID:          &channelID,
-			FinalGroup:         ChannelLaneDirect,
+			FinalGroup:         ChannelLaneStable,
 			StatusCode:         &statusOK,
 			TotalDurationMs:    &duration,
 			TTFTMs:             &ttft,
@@ -478,7 +478,7 @@ func seedChannelHealthFixture(t *testing.T, db *gorm.DB, now time.Time) {
 		}
 	}
 	if err := db.Create(&ChannelProbeResult{
-		Lane: ChannelLaneDirect, ModelName: "gpt-5.2", ChannelId: 1,
+		Lane: ChannelLaneStable, ModelName: "gpt-5.2", ChannelId: 1,
 		ProbedAt: now.Add(-10 * time.Minute), Success: true, LatencyMs: 500,
 	}).Error; err != nil {
 		t.Fatalf("seed probe: %v", err)
@@ -499,7 +499,7 @@ func TestChannelHealthQueriesExecute(t *testing.T) {
 		t.Fatalf("expected 1 traffic row, got %d", len(traffic))
 	}
 	row := traffic[0]
-	if row.ModelName != "gpt-5.2" || row.Lane != ChannelLaneDirect {
+	if row.ModelName != "gpt-5.2" || row.Lane != ChannelLaneStable {
 		t.Errorf("row identity = %s/%s, want gpt-5.2/direct", row.ModelName, row.Lane)
 	}
 	if row.RequestCount != 3 || row.ErrorCount != 0 {
@@ -586,7 +586,7 @@ func TestChannelHealthExcludesNonStreamingFromThroughput(t *testing.T) {
 	output := 5000
 	if err := db.Create(&RoutingOutcome{
 		RequestID: "req-nonstream", OutcomeAt: now.Add(-30 * time.Minute),
-		DecisionID: 1, ChannelID: &channelID, FinalGroup: ChannelLaneDirect, StatusCode: &statusOK,
+		DecisionID: 1, ChannelID: &channelID, FinalGroup: ChannelLaneStable, StatusCode: &statusOK,
 		TotalDurationMs: &duration, ActualOutputTokens: &output,
 	}).Error; err != nil {
 		t.Fatalf("seed non-streaming outcome: %v", err)
@@ -628,7 +628,7 @@ func TestChannelHealthProbesExcludeSkipped(t *testing.T) {
 	seedChannelHealthFixture(t, db, now)
 
 	if err := db.Create(&ChannelProbeResult{
-		Lane: ChannelLaneDirect, ModelName: "gpt-5.2", ChannelId: 1,
+		Lane: ChannelLaneStable, ModelName: "gpt-5.2", ChannelId: 1,
 		ProbedAt: now.Add(-5 * time.Minute), Success: false, Skipped: true,
 		ErrorMessage: "relay context unavailable",
 	}).Error; err != nil {
@@ -660,7 +660,7 @@ func TestChannelHealthCountsOnlyChannelFaults(t *testing.T) {
 		code := status
 		if err := db.Create(&RoutingOutcome{
 			RequestID: requestID, OutcomeAt: now.Add(-20 * time.Minute),
-			DecisionID: 1, ChannelID: &channelID, FinalGroup: ChannelLaneDirect, StatusCode: &code,
+			DecisionID: 1, ChannelID: &channelID, FinalGroup: ChannelLaneStable, StatusCode: &code,
 			ErrorType: "upstream_error",
 		}).Error; err != nil {
 			t.Fatalf("seed outcome %s: %v", requestID, err)
@@ -677,7 +677,7 @@ func TestChannelHealthCountsOnlyChannelFaults(t *testing.T) {
 	statusOK := 200
 	if err := db.Create(&RoutingOutcome{
 		RequestID: "embedding-200", OutcomeAt: now.Add(-20 * time.Minute),
-		DecisionID: 1, ChannelID: &channelID, FinalGroup: ChannelLaneDirect,
+		DecisionID: 1, ChannelID: &channelID, FinalGroup: ChannelLaneStable,
 		StatusCode: &statusOK,
 	}).Error; err != nil {
 		t.Fatalf("seed embedding outcome: %v", err)
@@ -742,7 +742,7 @@ func TestChannelHealthCountsZeroOutputSuccessAsFailure(t *testing.T) {
 		outcome.OutcomeAt = now.Add(-20 * time.Minute)
 		outcome.DecisionID = 1
 		outcome.ChannelID = &channelID
-		outcome.FinalGroup = ChannelLaneDirect
+		outcome.FinalGroup = ChannelLaneStable
 		outcome.StatusCode = &statusOK
 		if err := db.Create(outcome).Error; err != nil {
 			t.Fatalf("seed outcome %s: %v", outcome.RequestID, err)
@@ -813,7 +813,7 @@ func TestChannelHealthAggregatesInterruptionAndStall(t *testing.T) {
 		prompt := 1000
 		if err := db.Create(&RoutingOutcome{
 			RequestID: requestID, OutcomeAt: now.Add(-20 * time.Minute),
-			DecisionID: 1, ChannelID: &channelID, FinalGroup: ChannelLaneDirect,
+			DecisionID: 1, ChannelID: &channelID, FinalGroup: ChannelLaneStable,
 			StatusCode: &statusOK, TotalDurationMs: &duration, TTFTMs: &ttft, AnswerTTFTMs: &ttft,
 			ActualInputTokens: &prompt, ActualOutputTokens: &outputTokens,
 			MaxStallMs: &stallMs, WasStreaming: &streamed, StreamAborted: &abortedFlag,
@@ -860,10 +860,10 @@ func TestChannelHealthDropsUnmeasurableDecodeSpans(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	now := time.Now().UTC()
 	probes := []ChannelProbeResult{
-		{Lane: ChannelLaneDirect, ModelName: "buffered", ChannelId: 1,
+		{Lane: ChannelLaneStable, ModelName: "buffered", ChannelId: 1,
 			ProbedAt: now.Add(-time.Minute), Success: true, LatencyMs: 1101,
 			TTFTMs: 1100, AnswerTTFTMs: 1100, OutputTokens: 60, Modality: "text"},
-		{Lane: ChannelLaneDirect, ModelName: "buffered", ChannelId: 1,
+		{Lane: ChannelLaneStable, ModelName: "buffered", ChannelId: 1,
 			ProbedAt: now.Add(-2 * time.Minute), Success: true, LatencyMs: 1600,
 			TTFTMs: 800, AnswerTTFTMs: 800, OutputTokens: 64, Modality: "text"},
 	}
@@ -891,7 +891,7 @@ func TestChannelHealthDecodeSpeedCountsOnlyStreamedTokens(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	now := time.Now().UTC()
 	probe := func(minutes, latency, ttft, answer, output, reasoning int) ChannelProbeResult {
-		return ChannelProbeResult{Lane: ChannelLaneDirect, ModelName: "reasoner", ChannelId: 1,
+		return ChannelProbeResult{Lane: ChannelLaneStable, ModelName: "reasoner", ChannelId: 1,
 			ProbedAt: now.Add(-time.Duration(minutes) * time.Minute), Success: true, LatencyMs: latency,
 			TTFTMs: ttft, AnswerTTFTMs: answer, OutputTokens: output, ReasoningTokens: reasoning, Modality: "text"}
 	}
@@ -927,9 +927,9 @@ func TestChannelHealthCountsNonTextProbeDurations(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	now := time.Now().UTC()
 	probes := []ChannelProbeResult{
-		{Lane: ChannelLaneDirect, ModelName: "text-embedding-3-small", ChannelId: 1,
+		{Lane: ChannelLaneStable, ModelName: "text-embedding-3-small", ChannelId: 1,
 			ProbedAt: now.Add(-time.Minute), Success: true, LatencyMs: 320, Modality: "embedding"},
-		{Lane: ChannelLaneDirect, ModelName: "legacy-text", ChannelId: 1,
+		{Lane: ChannelLaneStable, ModelName: "legacy-text", ChannelId: 1,
 			ProbedAt: now.Add(-time.Minute), Success: true, LatencyMs: 900},
 	}
 	if err := db.Create(&probes).Error; err != nil {
@@ -956,9 +956,9 @@ func TestChannelHealthCountsEveryProbeAsASample(t *testing.T) {
 	now := time.Now().UTC()
 	seedChannelHealthFixture(t, db, now)
 	probes := []ChannelProbeResult{
-		{Lane: ChannelLaneDirect, ModelName: "gpt-5.2", ChannelId: 1,
+		{Lane: ChannelLaneStable, ModelName: "gpt-5.2", ChannelId: 1,
 			ProbedAt: now.Add(-time.Minute), Success: false, LatencyMs: 900},
-		{Lane: ChannelLaneDirect, ModelName: "gpt-5.2", ChannelId: 1,
+		{Lane: ChannelLaneStable, ModelName: "gpt-5.2", ChannelId: 1,
 			ProbedAt: now.Add(-2 * time.Minute), Success: true, LatencyMs: 1400,
 			TTFTMs: 600, AnswerTTFTMs: 600, MaxStallMs: 250, OutputTokens: 64},
 	}
@@ -1022,17 +1022,17 @@ func TestChannelHealthPercentilesLeaveOutExcludedRoutes(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	now := time.Now().UTC()
 	seedChannelHealthFixture(t, db, now)
-	if err := db.Create(&Channel{Id: 2, Name: "standby", Type: 1, Status: 1, Group: ChannelLaneDirect}).Error; err != nil {
+	if err := db.Create(&Channel{Id: 2, Name: "standby", Type: 1, Status: 1, Group: ChannelLaneStable}).Error; err != nil {
 		t.Fatalf("seed channel: %v", err)
 	}
 	if err := db.Create(&Ability{
-		Group: ChannelLaneDirect, Model: "gpt-5.2", ChannelId: 2, Enabled: true, Role: AbilityRoleBackup, Weight: 10,
+		Group: ChannelLaneStable, Model: "gpt-5.2", ChannelId: 2, Enabled: true, Role: AbilityRoleBackup, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("seed ability: %v", err)
 	}
 	for i := 0; i < 5; i++ {
 		if err := db.Create(&ChannelProbeResult{
-			Lane: ChannelLaneDirect, ModelName: "gpt-5.2", ChannelId: 2,
+			Lane: ChannelLaneStable, ModelName: "gpt-5.2", ChannelId: 2,
 			ProbedAt: now.Add(-time.Duration(i+1) * time.Minute), Success: true,
 			LatencyMs: 9000, TTFTMs: 8000, AnswerTTFTMs: 8000, MaxStallMs: 3000, OutputTokens: 64,
 		}).Error; err != nil {
@@ -1046,7 +1046,7 @@ func TestChannelHealthPercentilesLeaveOutExcludedRoutes(t *testing.T) {
 		t.Fatalf("unfiltered percentiles = %+v err=%v, want the standby's 8000 to dominate", with, err)
 	}
 	without, err := QueryChannelHealthPercentiles(since, ChannelHealthRouteRef{
-		ModelName: "gpt-5.2", Lane: ChannelLaneDirect, ChannelId: 2,
+		ModelName: "gpt-5.2", Lane: ChannelLaneStable, ChannelId: 2,
 	})
 	if err != nil || len(without) != 1 || !healthFigureNear(without[0].TTFTP50Ms, 400) || !healthFigureNear(without[0].StallP50Ms, 0) {
 		t.Fatalf("filtered percentiles = %+v err=%v, want the primary's 400 and no stall", without, err)
@@ -1060,7 +1060,7 @@ func TestChannelHealthPercentilesRankFoldedAliasesTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"gpt-4o-gizmo-*", "gpt-4o-gizmo-a", "gpt-4o-gizmo-b"} {
-		if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: name, ChannelId: 7, Enabled: true, Weight: 10}).Error; err != nil {
+		if err := db.Create(&Ability{Group: ChannelLaneStable, Model: name, ChannelId: 7, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1073,7 +1073,7 @@ func TestChannelHealthPercentilesRankFoldedAliasesTogether(t *testing.T) {
 		{"gpt-4o-gizmo-b", 1100},
 	} {
 		if err := db.Create(&ChannelProbeResult{
-			Lane: ChannelLaneDirect, ModelName: sample.name, ChannelId: 7,
+			Lane: ChannelLaneStable, ModelName: sample.name, ChannelId: 7,
 			ProbedAt: now.Add(-time.Duration(i+1) * time.Minute), Success: true,
 			LatencyMs: sample.ms + 100, TTFTMs: sample.ms, AnswerTTFTMs: sample.ms, OutputTokens: 64,
 		}).Error; err != nil {
@@ -1105,12 +1105,12 @@ func TestChannelHealthPublicPercentilesPoolSamplesBeforeRanking(t *testing.T) {
 		}
 	}
 	for _, ability := range []Ability{
-		{Group: ChannelLaneDirect, Model: "pooled", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: ChannelLaneStable, Model: "pooled", ChannelId: 1, Enabled: true, Weight: 10},
 		{Group: "turbo", Model: "pooled-variant", ChannelId: 2, Enabled: true, Weight: 10},
 		{Group: ChannelLaneAgent, Model: "pooled", ChannelId: 1, Enabled: true, Weight: 10},
 		{Group: "standby", Model: "pooled", ChannelId: 1, Enabled: true, Role: AbilityRoleBackup, Weight: 10},
-		{Group: ChannelLaneDirect, Model: "pooled", ChannelId: 3, Enabled: true, Weight: 10},
-		{Group: ChannelLaneDirect, Model: "other", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: ChannelLaneStable, Model: "pooled", ChannelId: 3, Enabled: true, Weight: 10},
+		{Group: ChannelLaneStable, Model: "other", ChannelId: 1, Enabled: true, Weight: 10},
 	} {
 		if err := db.Create(&ability).Error; err != nil {
 			t.Fatal(err)
@@ -1125,13 +1125,13 @@ func TestChannelHealthPublicPercentilesPoolSamplesBeforeRanking(t *testing.T) {
 			})
 		}
 	}
-	add("pooled", ChannelLaneDirect, 1, 9, 100)
+	add("pooled", ChannelLaneStable, 1, 9, 100)
 	add("pooled-variant", "turbo", 2, 1, 1000)
 	add("pooled", ChannelLaneAgent, 1, 1, 50)
 	add("pooled", "standby", 1, 20, 9000)         // explicitly excluded
-	add("pooled", ChannelLaneDirect, 3, 20, 9000) // disabled channel
+	add("pooled", ChannelLaneStable, 3, 20, 9000) // disabled channel
 	add("pooled", "removed", 1, 20, 9000)         // no current ability
-	add("other", ChannelLaneDirect, 1, 1, 30)     // outside selected models
+	add("other", ChannelLaneStable, 1, 1, 30)     // outside selected models
 	if err := db.Create(&probes).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -1146,7 +1146,7 @@ func TestChannelHealthPublicPercentilesPoolSamplesBeforeRanking(t *testing.T) {
 			t.Fatalf("unexpected model: %+v", row)
 		}
 		switch row.Lane {
-		case ChannelLaneDirect:
+		case ChannelLaneStable:
 			if !healthFigureNear(row.TTFTP50Ms, 100) || !healthFigureNear(row.TTFTP95Ms, 1000) || !healthFigureNear(row.ProbeP50LatencyMs, 1000) || !healthFigureNear(row.ProbeP95LatencyMs, 10000) || !healthFigureNear(row.StallP50Ms, 10) {
 				t.Fatalf("pooled 9:1 population must retain median 100 and tail 1000: %+v", row)
 			}
@@ -1169,13 +1169,13 @@ func TestChannelHealthLegacyProbeDoesNotSetQuietLaneLatency(t *testing.T) {
 	if err := db.Create(&Channel{Id: 8, Name: "quiet", Type: 1, Status: common.ChannelStatusEnabled}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: "quiet-model", ChannelId: 8, Enabled: true, Weight: 10}).Error; err != nil {
+	if err := db.Create(&Ability{Group: ChannelLaneStable, Model: "quiet-model", ChannelId: 8, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, probe := range []ChannelProbeResult{
-		{Lane: ChannelLaneDirect, ModelName: "quiet-model", ChannelId: 8,
+		{Lane: ChannelLaneStable, ModelName: "quiet-model", ChannelId: 8,
 			ProbedAt: now.Add(-2 * time.Hour), Success: true, LatencyMs: 9000},
-		{Lane: ChannelLaneDirect, ModelName: "quiet-model", ChannelId: 8,
+		{Lane: ChannelLaneStable, ModelName: "quiet-model", ChannelId: 8,
 			ProbedAt: now.Add(-time.Hour), Success: true, LatencyMs: 1200, TTFTMs: 400, AnswerTTFTMs: 400, OutputTokens: 64},
 	} {
 		if err := db.Create(&probe).Error; err != nil {
@@ -1212,7 +1212,7 @@ func TestChannelHealthEvidenceExcludesVideoLivenessChecks(t *testing.T) {
 		{Success: false, Modality: ChannelProbeModalityVideoLiveness},
 		{Success: false, Modality: "video", LatencyMs: 90000},
 	} {
-		row.Lane, row.ModelName, row.ChannelId = ChannelLaneDirect, "seedance-health", 7
+		row.Lane, row.ModelName, row.ChannelId = ChannelLaneStable, "seedance-health", 7
 		row.ProbedAt = now.Add(-time.Duration(10+index) * time.Minute)
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatalf("seed probe: %v", err)

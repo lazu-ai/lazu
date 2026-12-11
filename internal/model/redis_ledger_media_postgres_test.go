@@ -94,7 +94,7 @@ func TestRedisMediaUsesTrustedReservationAndDurableFactsPostgres(t *testing.T) {
 	gatewayLedger.Store(engine)
 	user := User{Id: 811, Username: "redis-media-payer", Status: common.UserStatusEnabled, Quota: 10000}
 	project := Project{ID: 812, PublicID: "prj_media_ledger", OwnerUserID: user.Id, Name: "Media ledger", Settings: JSONValue(`{}`)}
-	token := Token{Id: 813, UserId: user.Id, ProjectID: project.ID, Key: "media-ledger-test", Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: 10000, Group: ChannelLaneDirect}
+	token := Token{Id: 813, UserId: user.Id, ProjectID: project.ID, Key: "media-ledger-test", Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: 10000, Group: ChannelLaneStable}
 	member := ProjectMember{ProjectID: project.ID, UserID: user.Id, Role: ProjectRoleOwner, Status: ProjectMemberActive}
 	for _, row := range []interface{}{&user, &project, &token, &member} {
 		if err := db.Session(&gorm.Session{SkipHooks: true}).Create(row).Error; err != nil {
@@ -102,13 +102,13 @@ func TestRedisMediaUsesTrustedReservationAndDurableFactsPostgres(t *testing.T) {
 		}
 	}
 	requestPrice := .0006
-	if err := db.Create(&ModelSellPrice{ModelName: "video-model", ChannelGroup: ChannelLaneDirect, RequestUSD: &requestPrice, Active: true, PricingVersion: 17}).Error; err != nil {
+	if err := db.Create(&ModelSellPrice{ModelName: "video-model", ChannelGroup: ChannelLaneStable, RequestUSD: &requestPrice, Active: true, PricingVersion: 17}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := RefreshPricingSnapshot(); err != nil {
 		t.Fatal(err)
 	}
-	quote := MediaJobBillingResult{CustomerPriceConfigured: true, CustomerCharge: 600, ChannelGroup: ChannelLaneDirect, CustomerQuote: billing.QuoteResult{TotalMicrousd: 600, PricingVersion: 17}}
+	quote := MediaJobBillingResult{CustomerPriceConfigured: true, CustomerCharge: 600, ChannelGroup: ChannelLaneStable, CustomerQuote: billing.QuoteResult{TotalMicrousd: 600, PricingVersion: 17}}
 	quote.CostSnapshot = buildMediaJobCostSnapshot(quote)
 	job := MediaJob{PublicID: "mjob_trusted_hold", UserID: user.Id, ProjectID: project.ID, PayerUserID: user.Id, ActorUserID: user.Id, TokenID: &token.Id, ModelName: "video-model", Kind: MediaJobKindVideo, Provider: "test", Status: MediaJobStatusRunning, RequestID: common.GenerateRequestID(), RequestSnapshot: JSONValue(`{"_billing_reservation_id":"client-chosen","_billing_reserved_quota_microusd":9999,"_billing_budget_occurred_at":"2000-01-01T00:00:00Z"}`)}
 	if err := db.Create(&job).Error; err != nil {

@@ -92,14 +92,14 @@ func TestPostgresPricingRegistryOwnsNegativeLookups(t *testing.T) {
 		}
 		common.PricingSnapshotEnabled = oldFlag
 	})
-	installPricingRegistry(pricingRegistry{SellPrices: []ModelSellPrice{{ModelName: "cached-model", ChannelGroup: ChannelLaneDirect, Active: true}}, LoadedAt: time.Now()})
+	installPricingRegistry(pricingRegistry{SellPrices: []ModelSellPrice{{ModelName: "cached-model", ChannelGroup: ChannelLaneStable, Active: true}}, LoadedAt: time.Now()})
 	var queries atomic.Int64
 	_ = db.Callback().Query().Before("gorm:query").Register("boundary:query", func(*gorm.DB) { queries.Add(1) })
 	_ = db.Callback().Row().Before("gorm:row").Register("boundary:row", func(*gorm.DB) { queries.Add(1) })
-	if _, ok := GetActiveModelSellPrice("cached-model", ChannelLaneDirect); !ok {
+	if _, ok := GetActiveModelSellPrice("cached-model", ChannelLaneStable); !ok {
 		t.Fatal("PG mandatory snapshot was disabled by compatibility flag")
 	}
-	if _, ok := GetActiveModelSellPrice("missing-model", ChannelLaneDirect); ok {
+	if _, ok := GetActiveModelSellPrice("missing-model", ChannelLaneStable); ok {
 		t.Fatal("absent model received a price")
 	}
 	if queries.Load() != 0 {
@@ -140,7 +140,7 @@ func TestPricingRegistryDelayedPublisherCannotOverwriteAdminIntegration(t *testi
 		t.Fatal(err)
 	}
 	registry := func(revision, version int64, at time.Time) pricingRegistry {
-		return pricingRegistry{Revision: revision, LoadedAt: at, SellPrices: []ModelSellPrice{{ModelName: "race-model", ChannelGroup: ChannelLaneDirect, PricingVersion: version}}}
+		return pricingRegistry{Revision: revision, LoadedAt: at, SellPrices: []ModelSellPrice{{ModelName: "race-model", ChannelGroup: ChannelLaneStable, PricingVersion: version}}}
 	}
 	if err := publishControlSnapshot(ctx, pricingRegistryRedisKey, registry(newRevision, 2, time.Now()), newRevision); err != nil {
 		t.Fatal(err)
@@ -153,7 +153,7 @@ func TestPricingRegistryDelayedPublisherCannotOverwriteAdminIntegration(t *testi
 	if err := refreshPricingSnapshotFromRedis(); err != nil {
 		t.Fatal(err)
 	}
-	price, ok := GetActiveModelSellPrice("race-model", ChannelLaneDirect)
+	price, ok := GetActiveModelSellPrice("race-model", ChannelLaneStable)
 	if !ok || price.PricingVersion != 2 {
 		t.Fatalf("stale jobs price replaced admin commit: %+v", price)
 	}

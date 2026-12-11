@@ -76,13 +76,13 @@ func TestGetLaneServiceabilityReportsClientRestrictedLanes(t *testing.T) {
 		2: {Id: 2, Status: common.ChannelStatusEnabled, OtherSettings: `{"codex_client_only":true}`},
 	}
 	group2model2channels = map[string]map[string][]cachedAbility{
-		ChannelLaneDirect: {"lane-probe": {{ChannelID: 1}}},
+		ChannelLaneStable: {"lane-probe": {{ChannelID: 1}}},
 		ChannelLaneAgent:  {"lane-probe": {{ChannelID: 2}}},
 	}
 
 	state := GetLaneServiceability()["lane-probe"]
-	if !state[ChannelLaneDirect].Available || state[ChannelLaneDirect].ClientOnly != "" {
-		t.Fatalf("an unrestricted lane must be plainly available: %+v", state[ChannelLaneDirect])
+	if !state[ChannelLaneStable].Available || state[ChannelLaneStable].ClientOnly != "" {
+		t.Fatalf("an unrestricted lane must be plainly available: %+v", state[ChannelLaneStable])
 	}
 	if !state[ChannelLaneAgent].Available || state[ChannelLaneAgent].ClientOnly != ClientOnlyCodex {
 		t.Fatalf("a Codex-only lane must be available and named: %+v", state[ChannelLaneAgent])

@@ -334,9 +334,9 @@ export default function SourcesPage() {
 
   const laneName = (slug: string) =>
     slug === 'stable'
-      ? t(`${ns}.supply.lane.direct`, { defaultValue: '稳定' })
+      ? t(`${ns}.supply.lane.stable`, { defaultValue: '稳定' })
       : slug === 'agent'
-        ? t(`${ns}.supply.lane.cheap`, { defaultValue: 'Agent' })
+        ? t(`${ns}.supply.lane.agent`, { defaultValue: 'Agent' })
         : lanes.find((lane) => lane.slug === slug)?.name || slug;
 
   const testModel = async (source: ModelOpsSource, model: string) => {

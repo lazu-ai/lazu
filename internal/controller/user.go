@@ -199,7 +199,7 @@ func initializeNewUserFeatures(user *model.User) error {
 		RemainQuota:        billing.USD(1),
 		UnlimitedQuota:     true,
 		ModelLimitsEnabled: false,
-		Group:              model.ChannelLaneDirect,
+		Group:              model.ChannelLaneStable,
 	}
 	if err := insertDefaultToken(user.Id, &token); err != nil {
 		common.SysLog(fmt.Sprintf("failed to create best-effort default token for user %d: %v", user.Id, err))

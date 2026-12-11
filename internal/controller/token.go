@@ -655,7 +655,7 @@ func AddToken(c *gin.Context) {
 		ModelScopeVendors:          token.ModelScopeVendors,
 		UsageAlertPercent:          clampUsageAlertPercent(token.UsageAlertPercent),
 		Note:                       trimTokenNote(token.Note),
-		Group:                      model.ChannelLaneDirect,
+		Group:                      model.ChannelLaneStable,
 		ReasoningEffortCap:         model.NormalizeEffortCap(token.ReasoningEffortCap),
 	}
 	if err := cleanToken.DecisionQuestionGeneration.Validate(); err != nil {
@@ -882,7 +882,7 @@ func UpdateToken(c *gin.Context) {
 		cleanToken.ModelScopeVendors = token.ModelScopeVendors
 		cleanToken.UsageAlertPercent = clampUsageAlertPercent(token.UsageAlertPercent)
 		cleanToken.Note = trimTokenNote(token.Note)
-		cleanToken.Group = model.ChannelLaneDirect
+		cleanToken.Group = model.ChannelLaneStable
 		cleanToken.ReasoningEffortCap = model.NormalizeEffortCap(token.ReasoningEffortCap)
 	}
 	if err := cleanToken.DecisionQuestionGeneration.Validate(); err != nil {

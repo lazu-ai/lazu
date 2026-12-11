@@ -6,11 +6,11 @@ import "testing"
 // router, price plans and the overlay read only "direct" and "cheap".
 func TestKeyLaneMapsStorePublicNamesAsSlugs(t *testing.T) {
 	vendors := TokenVendorGroupMap{"vendor_a": "agent", "vendor_b": "stable", "vendor_c": "eco"}.Normalize()
-	if vendors["vendor_a"] != ChannelLaneAgent || vendors["vendor_b"] != ChannelLaneDirect || vendors["vendor_c"] != ChannelLaneAgent {
+	if vendors["vendor_a"] != ChannelLaneAgent || vendors["vendor_b"] != ChannelLaneStable || vendors["vendor_c"] != ChannelLaneAgent {
 		t.Fatalf("vendor lanes = %v", vendors)
 	}
 	models := TokenModelLaneMap{"m1": "Agent", "m2": "stable"}.Normalize()
-	if models["m1"] != ChannelLaneAgent || models["m2"] != ChannelLaneDirect {
+	if models["m1"] != ChannelLaneAgent || models["m2"] != ChannelLaneStable {
 		t.Fatalf("model lanes = %v", models)
 	}
 	if got := PublicLaneName(ChannelLaneAgent); got != "agent" {
@@ -19,7 +19,7 @@ func TestKeyLaneMapsStorePublicNamesAsSlugs(t *testing.T) {
 }
 
 func TestPricePlanAcceptsPublicLaneNames(t *testing.T) {
-	for in, want := range map[string]string{"agent": PricePlanLanesAgent, "stable": PricePlanLanesDirect, "all": PricePlanLanesAll} {
+	for in, want := range map[string]string{"agent": PricePlanLanesAgent, "stable": PricePlanLanesStable, "all": PricePlanLanesAll} {
 		plan := PricePlan{Name: "p", Lanes: in}
 		if _, err := normalizePricePlan(&plan, nil); err != nil {
 			t.Fatalf("lanes %q: %v", in, err)

@@ -52,7 +52,7 @@ func seedRouteHealthOutcome(t *testing.T, requestID string, at time.Time, channe
 		t.Fatal(err)
 	}
 	outcome := RoutingOutcome{RequestID: requestID, OutcomeAt: at, DecisionID: decision.ID, ChannelID: &channel,
-		FinalGroup: ChannelLaneDirect, StatusCode: &status, TotalDurationMs: &duration}
+		FinalGroup: ChannelLaneStable, StatusCode: &status, TotalDurationMs: &duration}
 	if err := db.Create(&outcome).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestRouteHealthRollupFollowsRewrittenVerdicts(t *testing.T) {
 func TestRouteHealthRefreshSchedulesDeepPassesAndRetention(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	now := time.Now().UTC()
-	old := RouteHealthHourly{Hour: routeHealthHourOf(now.Add(-40 * 24 * time.Hour)), ModelName: "old", Lane: ChannelLaneDirect, ChannelID: 1, Kind: ChannelHealthKindTraffic, Samples: 1}
+	old := RouteHealthHourly{Hour: routeHealthHourOf(now.Add(-40 * 24 * time.Hour)), ModelName: "old", Lane: ChannelLaneStable, ChannelID: 1, Kind: ChannelHealthKindTraffic, Samples: 1}
 	if err := db.Create(&old).Error; err != nil {
 		t.Fatal(err)
 	}

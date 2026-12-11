@@ -84,7 +84,7 @@ func testChannelWithOptions(
 
 // testChannelForLane additionally pins the lane the request is priced and routed
 // under. A probe must run as its own lane: pricing normalises an unspecified
-// group to direct, so an eco-only model would fail locally as
+// group to Stable, so an Agent-only model would fail locally as
 // PricingNotConfigured and be recorded as an upstream outage it never reached.
 func testChannelForLane(
 	ctx context.Context,
@@ -182,7 +182,7 @@ func testChannelForLaneWithRequest(
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Set("channel", channel.Type)
 	c.Set("base_url", channel.GetBaseURL())
-	group := model.ChannelLaneDirect
+	group := model.ChannelLaneStable
 	if lane = model.NormalizeChannelLane(lane); lane != "" && model.IsValidChannelLane(lane) {
 		group = lane
 	}

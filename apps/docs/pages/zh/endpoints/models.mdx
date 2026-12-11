@@ -73,7 +73,7 @@ import {
     带 Key 时返回：这把 Key 的价格与标价不同时出现。
   </Field>
   <Field name="data[].lanes[]" type="object[]">
-    模型在售的线路。<code>lane</code> 为 <code>stable</code>（稳定线）或 <code>agent</code>（Agent 专线）；<code>key</code> 是旧名（<code>stable</code> 或 <code>eco</code>）。
+    模型在售的线路。内置线路的 <code>lane</code> 与 <code>key</code> 都返回 <code>stable</code>（稳定）或 <code>agent</code>（Agent 专线）。
   </Field>
   <Field name="data[].lanes[].client_only" type="string">
     这条线路只服务一种客户端时为 <code>codex</code> 或 <code>claude_code</code>。

@@ -564,7 +564,7 @@ func deleteLegacyReferralOptions(db *gorm.DB) error {
 }
 
 // legacyAutoGroupOptionKeys belong to the inherited "auto group" fallback chain,
-// which lanes (direct / cheap) replaced.
+// which lanes (stable / agent) replaced.
 var legacyAutoGroupOptionKeys = []string{
 	"AutoGroups",
 	"DefaultUseAutoGroup",

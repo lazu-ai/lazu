@@ -76,7 +76,7 @@ func TestChannelKeyInsertStoresEncryptedKeyAndReadsPlaintext(t *testing.T) {
 		Status:   common.ChannelStatusEnabled,
 		Name:     "secure-channel",
 		Models:   "gpt-test",
-		Group:    ChannelLaneDirect,
+		Group:    ChannelLaneStable,
 		Priority: common.GetPointer[int64](10),
 	}
 	if err := channel.Insert(); err != nil {
@@ -123,7 +123,7 @@ func TestChannelCacheUsesAbilityPriorityAndWeight(t *testing.T) {
 		Status:   common.ChannelStatusEnabled,
 		Name:     "cache-routing-channel",
 		Models:   "gpt-cache-routing",
-		Group:    ChannelLaneDirect,
+		Group:    ChannelLaneStable,
 		Priority: &priority,
 		Weight:   &channelWeight,
 	}
@@ -133,14 +133,14 @@ func TestChannelCacheUsesAbilityPriorityAndWeight(t *testing.T) {
 
 	abilityPriority := int64(42)
 	if err := db.Model(&Ability{}).
-		Where(abilityGroupCol()+" = ? AND model = ? AND channel_id = ?", ChannelLaneDirect, "gpt-cache-routing", channel.Id).
+		Where(abilityGroupCol()+" = ? AND model = ? AND channel_id = ?", ChannelLaneStable, "gpt-cache-routing", channel.Id).
 		Updates(map[string]any{"priority": abilityPriority, "weight": 7}).Error; err != nil {
 		t.Fatalf("update ability override: %v", err)
 	}
 
 	common.MemoryCacheEnabled = true
 	InitChannelCache()
-	abilities := group2model2channels[ChannelLaneDirect]["gpt-cache-routing"]
+	abilities := group2model2channels[ChannelLaneStable]["gpt-cache-routing"]
 	if len(abilities) != 1 {
 		t.Fatalf("expected one cached ability, got %#v", abilities)
 	}
@@ -159,7 +159,7 @@ func TestChannelUpdatePreservesExistingAbilityRoutingOverrides(t *testing.T) {
 		Status:   common.ChannelStatusEnabled,
 		Name:     "preserve-routing-channel",
 		Models:   "gpt-existing",
-		Group:    ChannelLaneDirect,
+		Group:    ChannelLaneStable,
 		Priority: &priority,
 		Weight:   &channelWeight,
 	}
@@ -169,7 +169,7 @@ func TestChannelUpdatePreservesExistingAbilityRoutingOverrides(t *testing.T) {
 
 	overridePriority := int64(42)
 	if err := db.Model(&Ability{}).
-		Where(abilityGroupCol()+" = ? AND model = ? AND channel_id = ?", ChannelLaneDirect, "gpt-existing", channel.Id).
+		Where(abilityGroupCol()+" = ? AND model = ? AND channel_id = ?", ChannelLaneStable, "gpt-existing", channel.Id).
 		Updates(map[string]any{"priority": overridePriority, "weight": 7}).Error; err != nil {
 		t.Fatalf("set ability override: %v", err)
 	}
@@ -206,7 +206,7 @@ func TestChannelKeyUpdateStoresEncryptedKeyAndSearchesByDigest(t *testing.T) {
 		Status:   common.ChannelStatusEnabled,
 		Name:     "update-channel",
 		Models:   "gpt-test",
-		Group:    ChannelLaneDirect,
+		Group:    ChannelLaneStable,
 		Priority: common.GetPointer[int64](10),
 	}
 	if err := channel.Insert(); err != nil {
@@ -243,7 +243,7 @@ func TestChannelKeyMultiKeyMemberDigestsStored(t *testing.T) {
 		Status:   common.ChannelStatusEnabled,
 		Name:     "multi-key-channel",
 		Models:   "gpt-test",
-		Group:    ChannelLaneDirect,
+		Group:    ChannelLaneStable,
 		Priority: common.GetPointer[int64](10),
 		ChannelInfo: ChannelInfo{
 			IsMultiKey:   true,
@@ -280,7 +280,7 @@ func TestMigrateChannelKeysEncryptsLegacyPlaintext(t *testing.T) {
 		commonKeyCol,
 		commonGroupCol,
 	)
-	if err := db.Exec(insertSQL, 77, "chan_legacy", constant.ChannelTypeOpenAI, clearKey, common.ChannelStatusEnabled, "legacy-channel", "gpt-test", ChannelLaneDirect).Error; err != nil {
+	if err := db.Exec(insertSQL, 77, "chan_legacy", constant.ChannelTypeOpenAI, clearKey, common.ChannelStatusEnabled, "legacy-channel", "gpt-test", ChannelLaneStable).Error; err != nil {
 		t.Fatalf("insert legacy channel: %v", err)
 	}
 
@@ -313,7 +313,7 @@ func TestMigrateChannelKeysSkipsWithoutStableSecret(t *testing.T) {
 		commonKeyCol,
 		commonGroupCol,
 	)
-	if err := db.Exec(insertSQL, 78, "chan_legacy_skip", constant.ChannelTypeOpenAI, clearKey, common.ChannelStatusEnabled, "legacy-channel-skip", "gpt-test", ChannelLaneDirect).Error; err != nil {
+	if err := db.Exec(insertSQL, 78, "chan_legacy_skip", constant.ChannelTypeOpenAI, clearKey, common.ChannelStatusEnabled, "legacy-channel-skip", "gpt-test", ChannelLaneStable).Error; err != nil {
 		t.Fatalf("insert legacy channel: %v", err)
 	}
 
@@ -339,7 +339,7 @@ func TestChannelKeyStorageFallsBackToPlaintextWithoutStableSecret(t *testing.T) 
 		Status: common.ChannelStatusEnabled,
 		Name:   "missing-stable-secret-channel",
 		Models: "gpt-test",
-		Group:  ChannelLaneDirect,
+		Group:  ChannelLaneStable,
 	}
 	if err := channel.Insert(); err != nil {
 		t.Fatalf("expected channel insert to fall back to plaintext without stable secret, got %v", err)

@@ -26,7 +26,7 @@ import (
 //
 //   - 模型 tab: for each model, which tiers are on sale at what price, and which
 //     sources back each tier. Tiers are `Channel.Group` lanes (direct = 稳定,
-//     cheap = 便宜) and the pool is the `Ability` rows for (lane, model).
+//     agent = Agent 专线) and the pool is the `Ability` rows for (lane, model).
 //   - 来源 tab: for each channel, what it costs, what it serves, and how stable it
 //     has been. Stability is aggregated live out of `routing_outcome`.
 //
@@ -702,7 +702,7 @@ func SaveModelOpsTierConfig(c *gin.Context) {
 	InvalidateModelDiscoveryCache()
 	// Only a direct-lane tier closes the lab-price gap; other lanes are independent.
 	for _, lane := range model.GetActiveModelSellPriceLaneMap()[modelName] {
-		if model.NormalizeChannelLane(lane.ChannelGroup) == model.ChannelLaneDirect && lane.HasContextTier() {
+		if model.NormalizeChannelLane(lane.ChannelGroup) == model.ChannelLaneStable && lane.HasContextTier() {
 			_ = model.ResolvePendingModelInfoReviews(model.ModelInfoReviewTierGap, modelName, "")
 			break
 		}
@@ -754,19 +754,19 @@ func BatchUpdateModelOpsStatus(c *gin.Context) {
 			httperr.Write(c, err)
 			return
 		}
-		// A model may be sold only on cheap when no direct source serves it.
-		// The shared lane policy routes unpinned Keys to cheap in that case;
+		// A model may be sold only on Agent when there is no Stable price.
+		// The shared lane policy routes unpinned Keys to Agent in that case;
 		// each model still needs a price and a live source on its sale lane.
 		unpriced := make([]string, 0)
-		directNames := make([]string, 0, len(models))
-		cheapOnlyNames := make([]string, 0)
+		stableNames := make([]string, 0, len(models))
+		agentOnlyNames := make([]string, 0)
 		for _, item := range models {
-			if _, ok := model.GetActiveModelSellPrice(item.ModelName, model.ChannelLaneDirect); ok {
-				directNames = append(directNames, item.ModelName)
+			if _, ok := model.GetActiveModelSellPrice(item.ModelName, model.ChannelLaneStable); ok {
+				stableNames = append(stableNames, item.ModelName)
 				continue
 			}
 			if _, ok := model.GetActiveModelSellPrice(item.ModelName, model.ChannelLaneAgent); ok {
-				cheapOnlyNames = append(cheapOnlyNames, item.ModelName)
+				agentOnlyNames = append(agentOnlyNames, item.ModelName)
 				continue
 			}
 			unpriced = append(unpriced, item.ModelName)
@@ -775,16 +775,16 @@ func BatchUpdateModelOpsStatus(c *gin.Context) {
 			httperr.Code(c, types.ErrorCodeModelListingUnpriced, types.D{"models": strings.Join(unpriced, ", ")})
 			return
 		}
-		unroutable, err := modelOpsModelsWithoutLanePool(directNames, model.ChannelLaneDirect)
+		unroutable, err := modelOpsModelsWithoutLanePool(stableNames, model.ChannelLaneStable)
 		if err != nil {
 			httperr.Write(c, err)
 			return
 		}
 		if len(unroutable) > 0 {
-			httperr.Code(c, types.ErrorCodeModelListingNoSource, types.D{"lane": model.ChannelLaneDirect, "models": strings.Join(unroutable, ", ")})
+			httperr.Code(c, types.ErrorCodeModelListingNoSource, types.D{"lane": model.ChannelLaneStable, "models": strings.Join(unroutable, ", ")})
 			return
 		}
-		unroutable, err = modelOpsModelsWithoutLanePool(cheapOnlyNames, model.ChannelLaneAgent)
+		unroutable, err = modelOpsModelsWithoutLanePool(agentOnlyNames, model.ChannelLaneAgent)
 		if err != nil {
 			httperr.Write(c, err)
 			return
@@ -872,7 +872,7 @@ type modelOpsCost struct {
 }
 
 func modelOpsModelsWithoutStablePool(names []string) ([]string, error) {
-	return modelOpsModelsWithoutLanePool(names, model.ChannelLaneDirect)
+	return modelOpsModelsWithoutLanePool(names, model.ChannelLaneStable)
 }
 
 func modelOpsModelsWithoutLanePool(names []string, lane string) ([]string, error) {
@@ -895,15 +895,8 @@ func modelOpsModelsWithoutLanePool(names []string, lane string) ([]string, error
 	for candidate := range candidateSet {
 		candidates = append(candidates, candidate)
 	}
-	var routable []string
-	query := model.CoreDB().Table("abilities").
-		Distinct("abilities.model").
-		Joins("JOIN channels ON channels.id = abilities.channel_id").
-		Where("abilities.model IN ?", candidates).
-		Where("abilities.enabled = ?", true).
-		Where("abilities."+modelOpsAbilityGroupColumn()+" = ?", lane).
-		Where("channels.status = ?", common.ChannelStatusEnabled)
-	if err := query.Pluck("abilities.model", &routable).Error; err != nil {
+	routable, err := model.GetRoutableModelsForListing(lane, candidates)
+	if err != nil {
 		return nil, err
 	}
 	available := make(map[string]struct{}, len(routable))

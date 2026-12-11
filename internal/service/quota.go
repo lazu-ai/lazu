@@ -47,7 +47,7 @@ func PreWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usag
 	}
 
 	if relayInfo.UsingGroup == "" {
-		relayInfo.UsingGroup = model.ChannelLaneDirect
+		relayInfo.UsingGroup = model.ChannelLaneStable
 	}
 	billingUsage := usagepkg.BillingUsageFromSummary(usagepkg.SummaryFromRealtime(usage))
 	quote := QuoteModelUsage(

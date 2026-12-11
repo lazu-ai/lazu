@@ -258,9 +258,35 @@ export function laneShortName(slug: string, names: LaneNames, t: TFunction) {
   if (names[slug]) return names[slug];
   if (slug === 'stable')
     return t(`${ns}.tier.stable`, { defaultValue: '稳定' });
-  if (slug === 'agent') return t(`${ns}.tier.cheap`, { defaultValue: 'Agent' });
+  if (slug === 'agent') return t(`${ns}.tier.agent`, { defaultValue: 'Agent' });
   return slug;
 }
+
+export const routeEnabled = (entry: ModelOpsPoolEntry) =>
+  entry.enabled && entry.channel_status === 1;
+
+// Channel status 3 is the automatic health bypass. An operator's switch
+// and an automatically bypassed channel are shown as separate states.
+export const routeManuallyDisabled = (entry: ModelOpsPoolEntry) =>
+  !routeEnabled(entry) && entry.channel_status !== 3;
+
+export const routeObserving = (entry: ModelOpsPoolEntry) =>
+  entry.role === 'inventory' ||
+  Boolean(entry.observation && !entry.observation.ready);
+
+export const routeServes = (entry: ModelOpsPoolEntry) =>
+  routeEnabled(entry) && !routeObserving(entry) && entry.weight > 0;
+
+export const routeHealthFailing = (entry: ModelOpsPoolEntry) =>
+  entry.channel_status === 3 ||
+  (routeServes(entry) &&
+    healthTone(entry.health, entry.channel_status) === 'bad');
+
+// Zero-weight peers remain editable so operators can resume them.
+export const editablePrimary = (entry: ModelOpsPoolEntry) =>
+  routeEnabled(entry) &&
+  !routeObserving(entry) &&
+  (entry.role || 'primary') === 'primary';
 
 type Weighted = { weight: number };
 

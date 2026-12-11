@@ -474,3 +474,17 @@ func TestRecordSessionActivityCountsAnthropicCacheInPromptTokens(t *testing.T) {
 		t.Fatalf("detail requests: %+v", detail.Requests)
 	}
 }
+
+func TestAgentSessionLaneCountWireTransition(t *testing.T) {
+	payload, err := json.Marshal(AgentSessionModel{AgentRequests: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if string(fields["agent_requests"]) != "4" || string(fields["eco_requests"]) != "4" {
+		t.Fatalf("agent request count must match in both response fields: %s", payload)
+	}
+}

@@ -31,7 +31,7 @@ func resolveUsingLane(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) {
 		relayInfo.UsingGroup = common.GetContextKeyString(ctx, common_constant.ContextKeyUsingGroup)
 	}
 	if relayInfo.UsingGroup == "" {
-		relayInfo.UsingGroup = model.ChannelLaneDirect
+		relayInfo.UsingGroup = model.ChannelLaneStable
 	}
 }
 

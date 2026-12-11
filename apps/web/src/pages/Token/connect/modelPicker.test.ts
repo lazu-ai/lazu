@@ -769,7 +769,7 @@ describe('lane offers', () => {
       'claude-code',
     );
     expect(open.kind).toBe('choice');
-    expect(open.cheapPrice).toBe('$0.36 / $2.16');
+    expect(open.agentPrice).toBe('$0.36 / $2.16');
 
     // Priced, live, but the source takes Codex alone: the saving is real and
     // still out of reach here, so the price shows and the switch does not.
@@ -793,7 +793,7 @@ describe('lane offers', () => {
     );
     expect(locked.kind).toBe('client-locked');
     expect(locked.lockedTo).toBe('codex');
-    expect(locked.cheapPrice).toBe('$0.36 / $2.16');
+    expect(locked.agentPrice).toBe('$0.36 / $2.16');
     expect(
       laneOffer(
         model([
@@ -834,7 +834,7 @@ describe('lane offers', () => {
   });
 
   it('shows no control when the agent lane has no price or nothing serving it', () => {
-    expect(laneOffer(model([]), 'codex').kind).toBe('direct-only');
+    expect(laneOffer(model([]), 'codex').kind).toBe('stable-only');
     expect(
       laneOffer(
         model([
@@ -847,11 +847,11 @@ describe('lane offers', () => {
         ]),
         'codex',
       ).kind,
-    ).toBe('direct-only');
+    ).toBe('stable-only');
     expect(
       laneOffer(model([{ available: true, key: 'agent' }]), 'codex').kind,
-    ).toBe('direct-only');
-    expect(laneOffer(undefined, 'codex').kind).toBe('direct-only');
+    ).toBe('stable-only');
+    expect(laneOffer(undefined, 'codex').kind).toBe('stable-only');
   });
 });
 

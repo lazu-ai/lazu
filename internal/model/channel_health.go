@@ -296,9 +296,9 @@ func channelHealthIntegerCast() string {
 // channelHealthLaneExpr resolves the immutable lane stamped when the request
 // was routed. Legacy rows without final_group are excluded from lane health:
 // deriving them from a channel's current group would rewrite history whenever
-// an operator moves that channel and can misclassify eco abilities as stable.
+// an operator moves that channel and can misclassify Agent abilities as Stable.
 func channelHealthLaneExpr() string {
-	return fmt.Sprintf("COALESCE(NULLIF(o.final_group, ''), '%s')", ChannelLaneDirect)
+	return fmt.Sprintf("COALESCE(NULLIF(o.final_group, ''), '%s')", ChannelLaneStable)
 }
 
 func channelHealthHasTable(db *gorm.DB, dst any) bool {

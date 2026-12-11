@@ -189,7 +189,7 @@ type ModelCatalogLane struct {
 	// official price (40 = 6折), when their plan prices it.
 	PlanDiscountPct float64 `json:"plan_discount_pct,omitempty"`
 	// Health is measured per lane, not per model: the whole point of splitting
-	// stable from eco is that the two can behave differently at the same
+	// Stable from Agent is that the two can behave differently at the same
 	// moment, so a single model-level number would hide the comparison the
 	// lanes exist to enable.
 	Health *ModelCatalogHealth `json:"health,omitempty"`

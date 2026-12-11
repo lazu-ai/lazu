@@ -69,7 +69,7 @@ func sellPriceDependencies(db *gorm.DB, lane string) (map[string]types.ErrorCode
 			return nil, err
 		}
 		for i := range models {
-			if models[i].IsPubliclyListable() && (lane == "" || lane == ChannelLaneDirect) {
+			if models[i].IsPubliclyListable() && (lane == "" || lane == ChannelLaneStable) {
 				add(models[i].ModelName, types.ErrorCodeSellPriceModelListed)
 			}
 		}

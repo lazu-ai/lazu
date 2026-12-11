@@ -412,19 +412,19 @@ func TestPreflightSwitchObeysLaneAndBudget(t *testing.T) {
 
 	// Direct lane: one switch, debited, and not a second.
 	used, pick = 0, pickSameChannel
-	if !planSwitchOnly(newCtx(model.ChannelLaneDirect), err, 0, 0, &used, &pick) {
+	if !planSwitchOnly(newCtx(model.ChannelLaneStable), err, 0, 0, &used, &pick) {
 		t.Fatal("direct lane refused its first switch")
 	}
 	if used != 1 || pick != pickDifferentChannelOnly {
 		t.Fatalf("switch not accounted: used=%d pick=%v", used, pick)
 	}
-	if planSwitchOnly(newCtx(model.ChannelLaneDirect), err, 1, 0, &used, &pick) {
+	if planSwitchOnly(newCtx(model.ChannelLaneStable), err, 1, 0, &used, &pick) {
 		t.Fatal("switch budget exceeded")
 	}
 
 	// And the first-byte budget still applies.
 	used, pick = 0, pickSameChannel
-	if planSwitchOnly(newCtx(model.ChannelLaneDirect), err, 0, relayFirstByteBudget, &used, &pick) {
+	if planSwitchOnly(newCtx(model.ChannelLaneStable), err, 0, relayFirstByteBudget, &used, &pick) {
 		t.Fatal("pre-flight switch ignored the first-byte budget")
 	}
 }

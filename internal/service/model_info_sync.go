@@ -669,7 +669,7 @@ func recordTierGap(db *gorm.DB, modelName, maker string, entry ModelsDevEntry, l
 	tier := modelsDevContextTier(entry.Model)
 	var direct *model.ModelSellPrice
 	for i := range lanes {
-		if model.NormalizeChannelLane(lanes[i].ChannelGroup) == model.ChannelLaneDirect {
+		if model.NormalizeChannelLane(lanes[i].ChannelGroup) == model.ChannelLaneStable {
 			direct = &lanes[i]
 			break
 		}
@@ -682,7 +682,7 @@ func recordTierGap(db *gorm.DB, modelName, maker string, entry ModelsDevEntry, l
 	}
 	current := ""
 	for _, lane := range lanes {
-		if model.NormalizeChannelLane(lane.ChannelGroup) == model.ChannelLaneDirect && lane.InputPerMtok != nil && lane.OutputPerMtok != nil {
+		if model.NormalizeChannelLane(lane.ChannelGroup) == model.ChannelLaneStable && lane.InputPerMtok != nil && lane.OutputPerMtok != nil {
 			current = priceDisplay(modelInfoPricePair{Input: *lane.InputPerMtok, Output: *lane.OutputPerMtok})
 		}
 	}

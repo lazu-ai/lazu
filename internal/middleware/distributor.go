@@ -153,7 +153,7 @@ func Distribute() func(c *gin.Context) {
 				}
 				userGroup := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
 				tokenGroup := common.GetContextKeyString(c, constant.ContextKeyTokenGroup)
-				groupCandidates := []string{model.ChannelLaneDirect}
+				groupCandidates := []string{model.ChannelLaneStable}
 
 				rawBody, _ := common.GetRequestBody(c)
 				if rawBody != nil {
@@ -170,7 +170,7 @@ func Distribute() func(c *gin.Context) {
 					RequestedModel:  modelRequest.Model,
 					ResolvedModel:   modelRequest.Model,
 					CandidateGroups: groupCandidates,
-					DefaultGroup:    model.ChannelLaneDirect,
+					DefaultGroup:    model.ChannelLaneStable,
 				}
 				reqCtx.Features = routingFeatures(c, reqCtx, rawBody)
 				populateRoutingAttribution(c, reqCtx)
@@ -275,7 +275,7 @@ func Distribute() func(c *gin.Context) {
 						reqCtx.DefaultGroup = candidates[0]
 					}
 					if priceFallback {
-						setLaneFallbackHeader(c, desiredLane, model.ChannelLaneDirect)
+						setLaneFallbackHeader(c, desiredLane, model.ChannelLaneStable)
 					}
 					setStructuredInputTokenEstimate(c, reqCtx, resolvedModel)
 					routeTimer := common.StartHotPathStage(common.HotPathStageRoutingSelect)
@@ -343,7 +343,7 @@ func Distribute() func(c *gin.Context) {
 				channel = decision.Channel
 				finalGroup := decision.Group
 				if finalGroup == "" {
-					finalGroup = model.ChannelLaneDirect
+					finalGroup = model.ChannelLaneStable
 				}
 				setLaneFallbackHeader(c, winningDesiredLane, finalGroup)
 				// Replace modelRequest.Model with the model the router actually
@@ -713,7 +713,7 @@ func isAutoModelRequest(modelName string) bool {
 // the policy small: candidate groups are checked in order, then enabled
 // channels by priority/weight, then models in the channel's declared order.
 func resolveAutoModel(c *gin.Context, groups []string, isRequestable func(string) bool) (string, error) {
-	lastGroup := model.ChannelLaneDirect
+	lastGroup := model.ChannelLaneStable
 	for _, group := range groups {
 		if group == "" {
 			continue
@@ -772,7 +772,7 @@ func getTokenModelLanes(c *gin.Context) model.TokenModelLaneMap {
 
 func laneForChannel(channel *model.Channel) string {
 	if channel == nil {
-		return model.ChannelLaneDirect
+		return model.ChannelLaneStable
 	}
 	for _, group := range channel.GetGroups() {
 		lane := model.NormalizeChannelLane(group)
@@ -780,7 +780,7 @@ func laneForChannel(channel *model.Channel) string {
 			return lane
 		}
 	}
-	return model.ChannelLaneDirect
+	return model.ChannelLaneStable
 }
 
 func laneCandidatesForModel(modelName string, tokenModelLanes model.TokenModelLaneMap, tokenVendorGroups model.TokenVendorGroupMap) ([]string, string, bool) {
@@ -796,10 +796,10 @@ func setLaneFallbackHeader(c *gin.Context, desiredLane, finalLane string) {
 	}
 	desired := model.NormalizeChannelLane(desiredLane)
 	final := model.NormalizeChannelLane(finalLane)
-	if desired == final || desired == model.ChannelLaneDirect {
+	if desired == final || desired == model.ChannelLaneStable {
 		return
 	}
-	if final != model.ChannelLaneDirect {
+	if final != model.ChannelLaneStable {
 		return
 	}
 	c.Header("X-Lazu-Lane-Fallback", desired+"->"+final)

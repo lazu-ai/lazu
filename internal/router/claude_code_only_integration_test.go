@@ -84,7 +84,7 @@ func TestClaudeCodeOnlySourceGetsOnlyClaudeCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := &model.Token{
-		Id: 994, UserId: 994, Key: "cc-only-key", Group: model.ChannelLaneDirect,
+		Id: 994, UserId: 994, Key: "cc-only-key", Group: model.ChannelLaneStable,
 		Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1),
 		ModelLanes: model.TokenModelLaneMap{"cc-fixture": model.ChannelLaneAgent},
 	}

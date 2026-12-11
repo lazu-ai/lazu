@@ -709,7 +709,7 @@ func modelSellPriceToPricingLane(row ModelSellPrice) PricingLane {
 
 func channelLaneSortRank(group string) int {
 	switch NormalizeChannelLane(group) {
-	case ChannelLaneDirect:
+	case ChannelLaneStable:
 		return 0
 	case ChannelLaneAgent:
 		return 1
