@@ -3943,7 +3943,8 @@
               "lane": "Lane",
               "trigger": "Trigger",
               "target": "Fallback channel",
-              "switchMs": "Latency"
+              "switchMs": "Latency",
+              "intervalRecover": "Interval / recovery"
             },
             "range": {
               "1h": "Last 1h",
@@ -3957,7 +3958,8 @@
               "rpmSub": "P95 {{p95}} · Peak {{peak}}",
               "tpm": "TPM (live / P95)",
               "fallback": "Rate-limited fallback",
-              "fallbackSub": "{{rate}}% of traffic"
+              "fallbackSub": "{{rate}}% of traffic",
+              "tpmSub": "P95 {{p95}} · Peak {{peak}}"
             },
             "reason": {
               "rpm": "RPM limit",

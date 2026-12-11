@@ -283,10 +283,10 @@ func TestModelOpsQuotaRuntimeAndMonitor(t *testing.T) {
 		}
 		got := result.Data
 		if got.ChannelID != channel.Id || got.Range != period || len(got.Buckets) != buckets || got.Runtime.InFlight != 1 ||
-			got.Runtime.EffectiveMaxInFlight != 2 || got.Runtime.EffectiveMaxRPM != 5 || got.Runtime.EffectiveMaxTPM != 50 ||
+			got.Runtime.EffectiveMaxInFlight != 2 || got.Runtime.EffectiveMaxRPM != 5 || got.Runtime.EffectiveMaxTPM != 0 ||
 			got.Runtime.PacingState != service.QuotaPaced || got.Runtime.UsedPercent == nil || *got.Runtime.UsedPercent != 70 ||
 			got.FallbackTotal != 1 || got.FallbackRatePct != 50 || got.P95InFlight != 1 || got.P95RPM != 1 ||
-			got.P95TPM != 12 || got.PeakTPM != 12 || len(got.Reasons) != 5 || len(got.RecentEvents) != 1 ||
+			got.P95TPM != 12 || got.PeakTPM != 12 || len(got.Reasons) != 4 || len(got.RecentEvents) != 1 ||
 			got.RecentEvents[0].Trigger != service.CapacityQuotaPacing || got.RecentEvents[0].SwitchMS != 0 {
 			t.Fatalf("unexpected monitor: %+v", got)
 		}

@@ -460,7 +460,6 @@ func (plan channelCapacityPlan) runtime(now time.Time, history quotaHistory) Quo
 	for _, scope := range plan.scopes {
 		result.EffectiveMaxInFlight = minPositive(result.EffectiveMaxInFlight, scope.inFlight)
 		result.EffectiveMaxRPM = minPositive(result.EffectiveMaxRPM, scope.rpm)
-		result.EffectiveMaxTPM = minPositive(result.EffectiveMaxTPM, scope.tpm)
 	}
 	return result
 }
@@ -538,6 +537,9 @@ func ChannelQuotaMonitor(ctx context.Context, channel *model.Channel, period str
 	monitor.P95TPM, monitor.PeakTPM = quotaPercentile(tpm)
 	monitor.FallbackRatePct = quotaPercentage(monitor.FallbackTotal, hits+monitor.FallbackTotal)
 	for i, key := range quotaFallbackReasons {
+		if key == CapacityTPM && reasons[i] == 0 {
+			continue
+		}
 		monitor.Reasons = append(monitor.Reasons, QuotaMonitorReason{
 			Key: key, Count: reasons[i], Pct: quotaPercentage(reasons[i], monitor.FallbackTotal),
 		})

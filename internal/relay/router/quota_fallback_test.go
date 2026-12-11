@@ -60,7 +60,6 @@ func TestQuotaFallbackSkipsFullPrimaryInBothLanes(t *testing.T) {
 		}{
 			{service.CapacityConcurrency, dto.ChannelSettings{MaxInFlight: 1}},
 			{service.CapacityRPM, dto.ChannelSettings{MaxRPM: 1}},
-			{service.CapacityTPM, dto.ChannelSettings{MaxTPM: 7}},
 			{service.CapacityUpstream429, dto.ChannelSettings{MaxRPM: 10}},
 		} {
 			t.Run(lane+"/"+test.reason, func(t *testing.T) {

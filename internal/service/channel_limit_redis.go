@@ -46,13 +46,11 @@ for i=1,#KEYS do
  local last=tonumber(raw[3])
  if rate>0 then tokens=math.min(rate,tokens+math.max(0,now-updated)*rate/1000) end
  local flight=redis.call('ZCOUNT',leaseKey,'('..now,'+inf')
- local counters=redis.call('HMGET',historyKey,minute..':h',minute..':t')
+ local counters=redis.call('HMGET',historyKey,minute..':h')
  local hits=tonumber(counters[1]) or 0
- local spent=tonumber(counters[2]) or 0
  if cap>0 and flight>=cap then return {1,1000} end
  if rpm>0 and hits>=rpm then return {2,60000-now%60000} end
  if rate>0 and tokens<1 then return {2,math.ceil((1-tokens)*1000/rate)} end
- if tpm>0 and estimate>tpm-spent then return {3,60000-now%60000} end
  if interval>0 and last and now-last<interval then return {4,interval-(now-last)} end
  values[i]={tokens,rate,flight,rateKey,leaseKey,historyKey,interval}
 end
@@ -81,7 +79,7 @@ func redisChannelAdmission(ctx context.Context, client *redis.Client, scopes []c
 	args := []interface{}{lease, ttl.Milliseconds(), estimate, scopes[0].cooldown, scopes[0].pacingRejected}
 	for _, scope := range scopes {
 		keys = append(keys, scope.key)
-		args = append(args, scope.rps, scope.inFlight, scope.rpm, scope.tpm, scope.intervalMS)
+		args = append(args, scope.rps, scope.inFlight, scope.rpm, 0, scope.intervalMS)
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, quotaRedisTimeout)
 	defer cancel()

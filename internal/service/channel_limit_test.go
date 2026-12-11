@@ -142,7 +142,7 @@ func requireChannelRejection(t *testing.T, err error, reason string) {
 func TestChannelCapacityThreeDimensionsAndReconciliation(t *testing.T) {
 	now := time.Date(2026, 1, 2, 12, 0, 5, 0, time.UTC)
 	store := channelLimitStore{scopes: make(map[string]*localChannelLimit)}
-	scopes := []channelLimitScope{{key: "channel-a", inFlight: 1, rpm: 2, tpm: 12}, {key: "group", rpm: 2, tpm: 12}}
+	scopes := []channelLimitScope{{key: "channel-a", inFlight: 1, rpm: 2}, {key: "group", rpm: 2}}
 	first, err := store.admission(scopes, "first", time.Minute, EstimateChannelInputTokens(13), now)
 	if err != nil {
 		t.Fatal(err)
@@ -154,8 +154,10 @@ func TestChannelCapacityThreeDimensionsAndReconciliation(t *testing.T) {
 	first.Release()
 
 	peer := []channelLimitScope{{key: "channel-b"}, scopes[1]}
-	_, err = store.admission(peer, "", 0, 3, now)
-	requireChannelRejection(t, err, CapacityTPM)
+	// TPM is tracked for telemetry only and never rejects admission.
+	if _, err := store.admission(peer, "", 0, 999999, now); err != nil {
+		t.Fatalf("unexpected TPM rejection: %v", err)
+	}
 	second, err := store.admission(peer, "second", time.Minute, 2, now)
 	if err != nil {
 		t.Fatal(err)
@@ -230,8 +232,9 @@ func TestChannelCapacityRedisTPMAndRuntime(t *testing.T) {
 	requireChannelRejection(t, err, CapacityConcurrency)
 	first.ReconcileTPM(10)
 	first.Release()
-	_, err = CheckChannelCapacity(ctx, channelID+1, setting, nil, 3)
-	requireChannelRejection(t, err, CapacityTPM)
+	if _, err := CheckChannelCapacity(ctx, channelID+1, setting, nil, 999999); err != nil {
+		t.Fatalf("unexpected TPM rejection in redis: %v", err)
+	}
 	second, err := ReserveChannelCapacity(ctx, channelID+1, setting, nil, 2)
 	if err != nil {
 		t.Fatal(err)

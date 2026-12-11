@@ -484,9 +484,9 @@ func TestQuotaPacingStaleStatusAndEffectiveLimits(t *testing.T) {
 	}
 	now := time.Now()
 	record := quotaRecordFor(quotaRecord{}, snapshot, cfg, now)
-	base := channelLimitScope{inFlight: 8, rpm: 0, tpm: 100000}
+	base := channelLimitScope{inFlight: 8, rpm: 0}
 	got := effectiveQuotaLimits(base, cfg, record)
-	if got.inFlight != 2 || got.rpm != 10 || got.tpm != 50000 {
+	if got.inFlight != 2 || got.rpm != 10 {
 		t.Fatalf("paced upstream/manual limits = %+v", got)
 	}
 	failing.Store(true)
@@ -502,12 +502,12 @@ func TestQuotaPacingStaleStatusAndEffectiveLimits(t *testing.T) {
 	}
 	record.State = QuotaTrickle
 	got = effectiveQuotaLimits(base, cfg, record)
-	if got.inFlight != 1 || got.rpm != 3 || got.tpm != 20000 || got.intervalMS != 20000 {
+	if got.inFlight != 1 || got.rpm != 3 || got.intervalMS != 20000 {
 		t.Fatalf("trickle limits = %+v", got)
 	}
 	record.State = QuotaNormal
 	got = effectiveQuotaLimits(base, cfg, record)
-	if got.inFlight != 4 || got.rpm != 20 || got.tpm != 100000 {
+	if got.inFlight != 4 || got.rpm != 20 {
 		t.Fatalf("normal upstream/manual limits = %+v", got)
 	}
 	cfg.SyncUpstreamLimits = false

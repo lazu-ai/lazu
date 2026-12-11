@@ -23,11 +23,9 @@ export function CapacityFields({ form, disabled }: FieldsProps) {
     name:
       | 'max_rps'
       | 'max_rpm'
-      | 'max_tpm'
       | 'max_in_flight'
       | 'shared_max_rps'
       | 'shared_max_rpm'
-      | 'shared_max_tpm'
       | 'shared_max_in_flight',
     label: string,
     shared = false,
@@ -61,7 +59,6 @@ export function CapacityFields({ form, disabled }: FieldsProps) {
     <div className='mo-form__grid'>
       {numberField('max_in_flight', '并发上限')}
       {numberField('max_rpm', 'RPM 上限')}
-      {numberField('max_tpm', 'TPM 上限')}
       {numberField('max_rps', '每秒请求数')}
       <Field className='mo-form__wide'>
         <FieldLabel
@@ -89,7 +86,6 @@ export function CapacityFields({ form, disabled }: FieldsProps) {
       </Field>
       {numberField('shared_max_in_flight', '共享并发上限', true)}
       {numberField('shared_max_rpm', '共享 RPM 上限', true)}
-      {numberField('shared_max_tpm', '共享 TPM 上限', true)}
       {numberField('shared_max_rps', '共享每秒请求数', true)}
     </div>
   );
