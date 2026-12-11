@@ -774,7 +774,7 @@ export function ChannelHealthPage() {
               {formatPercent(summary.agent_success_rate)}
             </span>
             <span className='chealth-tile__label'>
-              {t(`${ns}.tile.ecoShort`, { defaultValue: 'Agent 专线' })}
+              {t(`${ns}.tile.agentShort`, { defaultValue: 'Agent 专线' })}
             </span>
           </div>
           <div className='chealth-tile'>

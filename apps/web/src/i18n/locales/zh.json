@@ -679,7 +679,7 @@
     "page.console.channelHealth.statusWord.outage": "中断",
     "page.console.channelHealth.statusWord.unknown": "暂无数据",
     "page.console.channelHealth.test.done": "{{name}} 测试通过",
-    "page.console.channelHealth.tile.ecoShort": "Agent 专线",
+    "page.console.channelHealth.tile.agentShort": "Agent 专线",
     "page.console.channelHealth.tile.issues": "活跃异常",
     "page.console.channelHealth.tile.providers": "渠道",
     "page.console.channelHealth.tile.providersWithIssues": "渠道 · 故障 / 波动",

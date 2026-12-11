@@ -1,6 +1,6 @@
 ---
 title: "价格与线路：稳定线路和 Agent 专线的区别"
-description: "Lazu 每个模型怎么定价：稳定线路走官方 API，Agent 专线由第三方订阅池提供、只用于 Claude Code、Codex、Antigravity 等 Agent 工具；每把 Key 按模型选线路，以及怎么读实时价格。"
+description: "如何按 Key 和模型选择线路、查看 Agent 专线支持的客户端，以及查询当前价格。"
 ---
 
 # 价格与线路
@@ -9,7 +9,7 @@ description: "Lazu 每个模型怎么定价：稳定线路走官方 API，Agent 
 
 ## 稳定线路和 Agent 专线
 
-稳定线路走各家官方 API，按标价计费，可用率最高，适合所有场景。Agent 专线由第三方订阅池提供：通过官方客户端接入，不是官方 API。价格低很多，但可用率会有波动，失败时不会自动切到稳定线路，订阅池还会附带自己的预设上下文，所以只建议在对应的 Agent 工具里使用：Claude 模型配 Claude Code，GPT 模型配 Codex，Gemini 模型配 Antigravity。自己写的程序或需要精确控制输出的场景，请用稳定线路。两条线路用同一个 Key，可以在每把 Key 上按模型选线路。
+稳定线路适用于通用 API 接入，以及需要自行控制提示词和输出的场景。各模型的价格和可用状态以目录为准。 Agent 专线面向受支持的编码工具。兼容客户端及价格因模型而异，请在目录里查看是否支持 Claude Code、Codex 或 Antigravity。Agent 专线请求失败后不会自动切到稳定线路。
 
 ## 读取当前价格
 

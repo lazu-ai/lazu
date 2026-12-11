@@ -679,7 +679,7 @@
     "page.console.channelHealth.statusWord.outage": "中斷",
     "page.console.channelHealth.statusWord.unknown": "暫無資料",
     "page.console.channelHealth.test.done": "{{name}} 測試通過",
-    "page.console.channelHealth.tile.ecoShort": "Agent 專線",
+    "page.console.channelHealth.tile.agentShort": "Agent 專線",
     "page.console.channelHealth.tile.issues": "活躍異常",
     "page.console.channelHealth.tile.providers": "渠道",
     "page.console.channelHealth.tile.providersWithIssues": "渠道 · 異常 / 波動",

@@ -11,12 +11,8 @@ import (
 	"github.com/lazu-ai/lazu/internal/types"
 )
 
-// 档位 (channel lane) — the supply tier a request is routed through.
-//
-// This used to be a pair of constants (direct|cheap) checked by a switch, which
-// meant "add a lane" was a code change touching every call site that validated
-// one. Operations needs to add a lane with a name, a slug and a colour, so the
-// pair became this registry, persisted as the `ChannelLanes` option.
+// ChannelLane defines a lane's identity and display settings. The registry
+// is persisted in the `ChannelLanes` option.
 //
 // Two invariants the console depends on:
 //   - A lane's Slug is its identity in Channel.Group, ModelSellPrice.ChannelGroup,

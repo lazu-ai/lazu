@@ -162,11 +162,11 @@ func appendCatalogVendorRoutedModels(modelNames []string, modelLanes model.Token
 
 	// Do not advertise Stable-only models the Key routes to Agent: the request
 	// path will reject them rather than raise the price.
-	cheapModels := stringSet(model.GetGroupEnabledModels(model.ChannelLaneAgent))
+	agentModels := stringSet(model.GetGroupEnabledModels(model.ChannelLaneAgent))
 	filtered := make([]string, 0, len(modelNames))
 	for _, modelName := range modelNames {
 		if routesAgent(modelName) {
-			if _, priced := model.GetActiveModelSellPrice(modelName, model.ChannelLaneAgent); !priced || !cheapModels[modelName] || !model.IsValidChannelLane(model.ChannelLaneAgent) {
+			if _, priced := model.GetActiveModelSellPrice(modelName, model.ChannelLaneAgent); !priced || !agentModels[modelName] || !model.IsValidChannelLane(model.ChannelLaneAgent) {
 				continue
 			}
 		}
