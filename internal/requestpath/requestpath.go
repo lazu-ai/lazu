@@ -13,6 +13,8 @@
 //     cold/recovery admission may read a consistent financial snapshot, and an
 //     unknown settlement consults permanent financial identity;
 //   - channel capacity: Redis peek, reservation, release and token reconciliation;
+//     peek and reservation check cooldown in the same Redis script. Upstream 429
+//     responses publish a bounded, expiring cooldown write;
 //     use the channel routing snapshot for shared configuration. Cache-disabled
 //     installations refresh group configuration from Core. Quota status and
 //     rolling budget reads run in bounded background polls;

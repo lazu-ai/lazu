@@ -622,23 +622,62 @@ export default function SourcesPage() {
                             {hasConfiguredLimits(source.quota_runtime) ? (
                               <button
                                 className='qp-cell-quota__btn'
+                                title={
+                                  source.quota_runtime?.status_stale
+                                    ? source.quota_runtime.status_error ||
+                                      t(`${ns}.supply.quota.statusStale`, {
+                                        defaultValue: '状态源失联',
+                                      })
+                                    : undefined
+                                }
                                 type='button'
                                 onClick={() => setMonitorSource(source)}
                               >
                                 <div className='qp-cell-quota__top'>
                                   <span className='qp-inline-group'>
                                     <span
-                                      className={`qp-dot qp-dot--${pacingStateTone(source.quota_runtime?.pacing_state)}`}
+                                      className={`qp-dot qp-dot--${
+                                        source.quota_runtime?.status_stale
+                                          ? 'bad'
+                                          : source.quota_runtime
+                                                ?.cooldown_until &&
+                                              source.quota_runtime
+                                                .cooldown_until *
+                                                1000 >
+                                                Date.now()
+                                            ? 'warn'
+                                            : pacingStateTone(
+                                                source.quota_runtime
+                                                  ?.pacing_state,
+                                              )
+                                      }`}
                                     />
                                     <span>
-                                      {source.quota_runtime?.pacing_enabled
-                                        ? pacingStateLabel(
-                                            source.quota_runtime.pacing_state,
-                                            t,
-                                          )
-                                        : t(`${ns}.supply.quota.payg`, {
-                                            defaultValue: '按量',
-                                          })}
+                                      {source.quota_runtime?.status_stale
+                                        ? t(`${ns}.supply.quota.statusStale`, {
+                                            defaultValue: '状态源失联',
+                                          })
+                                        : source.quota_runtime
+                                              ?.cooldown_until &&
+                                            source.quota_runtime
+                                              .cooldown_until *
+                                              1000 >
+                                              Date.now()
+                                          ? t(
+                                              `${ns}.supply.quota.cooldownShort`,
+                                              {
+                                                defaultValue: '429 冷却',
+                                              },
+                                            )
+                                          : source.quota_runtime?.pacing_enabled
+                                            ? pacingStateLabel(
+                                                source.quota_runtime
+                                                  .pacing_state,
+                                                t,
+                                              )
+                                            : t(`${ns}.supply.quota.payg`, {
+                                                defaultValue: '按量',
+                                              })}
                                     </span>
                                   </span>
                                   <span className='qp-mono qp-muted'>

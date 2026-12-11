@@ -80,6 +80,10 @@ export function ChannelQuotaMonitorDialog({ source, onClose }: Props) {
         return t(`${ns}.reason.quotaPacing`, {
           defaultValue: '配额调速（降速/低速）',
         });
+      case 'upstream_429':
+        return t(`${ns}.reason.upstream429`, {
+          defaultValue: '上游 429 冷却',
+        });
       default:
         return key;
     }
@@ -123,6 +127,18 @@ export function ChannelQuotaMonitorDialog({ source, onClose }: Props) {
             <span className='qp-badge'>
               <span className={`qp-dot qp-dot--${tone}`} />
               {stateText} {pctText}
+            </span>
+          ) : null}
+          {rt?.status_stale ? (
+            <span className='qp-badge' title={rt.status_error || undefined}>
+              <span className='qp-dot qp-dot--bad' />
+              {t(`${ns}.statusStale`, { defaultValue: '状态源失联' })}
+            </span>
+          ) : null}
+          {rt?.cooldown_until && rt.cooldown_until * 1000 > Date.now() ? (
+            <span className='qp-badge'>
+              <span className='qp-dot qp-dot--warn' />
+              {t(`${ns}.cooldownActive`, { defaultValue: '429 冷却中' })}
             </span>
           ) : null}
         </div>
@@ -356,7 +372,10 @@ export function ChannelQuotaMonitorDialog({ source, onClose }: Props) {
                           </td>
                           <td>{reasonLabel(ev.trigger)}</td>
                           <td>{ev.target_channel_name || '—'}</td>
-                          <td className='qp-mono' style={{ textAlign: 'right' }}>
+                          <td
+                            className='qp-mono'
+                            style={{ textAlign: 'right' }}
+                          >
                             {ev.switch_ms}ms
                           </td>
                         </tr>

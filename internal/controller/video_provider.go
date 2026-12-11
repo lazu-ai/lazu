@@ -193,7 +193,7 @@ func sendVideoProviderSubmission(ctx context.Context, prepared *preparedVideoPro
 		}
 	}
 	defer response.Body.Close()
-	prepared.reservation.ObserveQuotaHeaders(response.Header)
+	prepared.reservation.ObserveUpstreamResponse(response.StatusCode, response.Header)
 	responseBody, err := io.ReadAll(io.LimitReader(response.Body, maxVideoProviderResponseBytes+1))
 	if err != nil {
 		return nil, &videoProviderSubmitError{

@@ -48,6 +48,21 @@ export type QuotaRuntimeSummary = {
   reset_at?: number | null;
   fallback_count_24h?: number;
   fallback_rate_24h?: number;
+  status_stale?: boolean;
+  status_error?: string;
+  cooldown_until?: number;
+};
+
+export type QuotaStatusTestResult = {
+  ok: boolean;
+  latency_ms: number;
+  used_percent?: number | null;
+  max_in_flight?: number;
+  max_rpm?: number;
+  max_tpm?: number;
+  reset_at?: number;
+  pacing_state?: QuotaPacingState | '';
+  error?: string;
 };
 
 export type QuotaMonitorRange = '1h' | '24h' | '7d';
@@ -59,7 +74,7 @@ export type QuotaMonitorBucket = {
 };
 
 export type QuotaMonitorReason = {
-  key: 'concurrency' | 'rpm' | 'tpm' | 'quota_pacing' | string;
+  key: 'concurrency' | 'rpm' | 'tpm' | 'quota_pacing' | 'upstream_429' | string;
   count: number;
   pct: number;
 };
@@ -363,9 +378,9 @@ export function hasConfiguredLimits(rt?: QuotaRuntimeSummary): boolean {
   if (!rt) return false;
   return Boolean(
     rt.pacing_enabled ||
-      rt.shared_limit_group ||
-      rt.effective_max_in_flight > 0 ||
-      rt.effective_max_rpm > 0 ||
-      rt.effective_max_tpm > 0,
+    rt.shared_limit_group ||
+    rt.effective_max_in_flight > 0 ||
+    rt.effective_max_rpm > 0 ||
+    rt.effective_max_tpm > 0,
   );
 }

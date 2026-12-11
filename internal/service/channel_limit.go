@@ -21,6 +21,7 @@ const (
 	CapacityRPM         = "rpm"
 	CapacityTPM         = "tpm"
 	CapacityQuotaPacing = "quota_pacing"
+	CapacityUpstream429 = "upstream_429"
 )
 
 type channelLimitScope struct {
@@ -28,20 +29,27 @@ type channelLimitScope struct {
 	rps, inFlight, rpm, tpm int
 	intervalMS              int64
 	track                   bool
+	cooldown                bool
+	pacingRejected          bool
 }
 
 func (s channelLimitScope) active() bool {
-	return s.track || s.rps > 0 || s.inFlight > 0 || s.rpm > 0 || s.tpm > 0 || s.intervalMS > 0
+	return s.track || s.limited()
+}
+
+func (s channelLimitScope) limited() bool {
+	return s.rps > 0 || s.inFlight > 0 || s.rpm > 0 || s.tpm > 0 || s.intervalMS > 0
 }
 
 type localChannelLimit struct {
-	tokens      float64
-	updated     time.Time
-	leases      map[string]time.Time
-	last        time.Time
-	minutes     map[int64]*quotaMinute
-	events      []QuotaFallbackEvent
-	rateEnabled bool
+	tokens        float64
+	updated       time.Time
+	leases        map[string]time.Time
+	last          time.Time
+	minutes       map[int64]*quotaMinute
+	events        []QuotaFallbackEvent
+	rateEnabled   bool
+	cooldownUntil int64
 }
 
 type channelLimitStore struct {
@@ -149,7 +157,7 @@ func minPositive(a, b int) int {
 type channelCapacityPlan struct {
 	scopes []channelLimitScope
 	target quotaTarget
-	quota  quotaRecord
+	quota  quotaView
 	group  string
 }
 
@@ -175,15 +183,21 @@ func channelCapacity(ctx context.Context, id int, setting dto.ChannelSettings, c
 	}
 	plan.target = newQuotaTarget(configScope, members, config)
 	plan.quota = resolveQuota(ctx, plan.target)
+	scope.cooldown = scope.limited() || shared.limited() || plan.target.key != ""
 	scope.track = scope.active() || plan.target.key != ""
+	if plan.quota.paused(plan.target.cfg) {
+		plan.quota.State = QuotaPaused
+	}
+	scope.pacingRejected = plan.quota.State == QuotaPaused || plan.target.cfg.SkipWhenThrottled &&
+		(plan.quota.State == QuotaPaced || plan.quota.State == QuotaTrickle)
 	// Shared upstream limits apply to the group. Per-channel manual limits
 	// still get paced, with the group enforcing the aggregate upstream cap.
 	cfg := plan.target.cfg
 	if shared.key != "" {
-		shared = effectiveQuotaLimits(shared, cfg, plan.quota)
+		shared = effectiveQuotaLimits(shared, cfg, plan.quota.quotaRecord)
 		cfg.SyncUpstreamLimits = false
 	}
-	scope = effectiveQuotaLimits(scope, cfg, plan.quota)
+	scope = effectiveQuotaLimits(scope, cfg, plan.quota.quotaRecord)
 	if scope.active() {
 		plan.scopes = append(plan.scopes, scope)
 	}
@@ -191,14 +205,6 @@ func channelCapacity(ctx context.Context, id int, setting dto.ChannelSettings, c
 		plan.scopes = append(plan.scopes, shared)
 	}
 	return plan, nil
-}
-
-func (plan channelCapacityPlan) pacingRejection() *ChannelCapacityError {
-	state := plan.quota.State
-	if state == QuotaPaused || plan.target.cfg.SkipWhenThrottled && (state == QuotaPaced || state == QuotaTrickle) {
-		return &ChannelCapacityError{Trigger: CapacityQuotaPacing, RetryAfter: time.Second}
-	}
-	return nil
 }
 
 // EstimateChannelInputTokens uses retained request bytes when a structured
@@ -214,9 +220,6 @@ func CheckChannelCapacity(ctx context.Context, id int, setting dto.ChannelSettin
 	plan, err := channelCapacity(ctx, id, setting, cfg)
 	if err != nil {
 		return 0, err
-	}
-	if rejection := plan.pacingRejection(); rejection != nil {
-		return 0, rejection
 	}
 	if len(plan.scopes) > 0 {
 		if _, err := channelAdmission(ctx, plan.scopes, "", 0, max(1, estimate)); err != nil {
@@ -235,9 +238,10 @@ func CheckChannelCapacity(ctx context.Context, id int, setting dto.ChannelSettin
 
 // ChannelReservation owns a dispatch lease and the minute charged at admission.
 type ChannelReservation struct {
-	release   func()
-	reconcile func(int)
-	quota     quotaTarget
+	release       func()
+	reconcile     func(int)
+	quota         quotaTarget
+	cooldownScope string
 }
 
 func (r *ChannelReservation) Release() {
@@ -257,9 +261,6 @@ func ReserveChannelCapacity(ctx context.Context, channelID int, setting dto.Chan
 	if err != nil {
 		return nil, err
 	}
-	if rejection := plan.pacingRejection(); rejection != nil {
-		return nil, rejection
-	}
 	if len(plan.scopes) == 0 {
 		if channelID <= 0 {
 			return &ChannelReservation{}, nil
@@ -277,6 +278,9 @@ func ReserveChannelCapacity(ctx context.Context, channelID int, setting dto.Chan
 		return nil, err
 	}
 	reservation.quota = plan.target
+	if plan.scopes[0].cooldown {
+		reservation.cooldownScope = plan.scopes[0].key
+	}
 	return reservation, nil
 }
 
@@ -285,6 +289,12 @@ func channelAdmission(ctx context.Context, scopes []channelLimitScope, lease str
 		return nil, err
 	}
 	if client := quotaRedis(); client != nil {
+		// A response may have been observed while Redis was unavailable.
+		if scopes[0].cooldown {
+			if rejection := channelLimits.cooldown(scopes[0].key, time.Now()); rejection != nil {
+				return nil, rejection
+			}
+		}
 		reservation, err := redisChannelAdmission(ctx, client, scopes, lease, ttl, estimate)
 		var capacity *ChannelCapacityError
 		if err == nil || errors.As(err, &capacity) {
@@ -317,6 +327,14 @@ func (store *channelLimitStore) admission(scopes []channelLimitScope, lease stri
 		now = time.Now()
 	}
 	store.clean(now)
+	if scopes[0].cooldown {
+		if rejection := store.cooldownLocked(scopes[0].key, now); rejection != nil {
+			return nil, rejection
+		}
+	}
+	if scopes[0].pacingRejected {
+		return nil, &ChannelCapacityError{Trigger: CapacityQuotaPacing, RetryAfter: time.Second}
+	}
 	minute := now.Unix() / 60
 	windowRetry := time.Unix((minute+1)*60, 0).Sub(now)
 	for _, scope := range scopes {

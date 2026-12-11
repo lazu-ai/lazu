@@ -24,8 +24,13 @@ if ARGV[1]~='' then
  local existing=tonumber(redis.call('ZSCORE',KEYS[1]..':leases',ARGV[1]))
  if existing and existing>now then return {0,math.floor((existing-ttl)/60000)} end
 end
+if ARGV[4]=='1' then
+ local untilSeconds=tonumber(redis.call('GET',KEYS[1]..':cooldown')) or 0
+ if untilSeconds*1000>now then return {5,untilSeconds*1000-now} end
+end
+if ARGV[5]=='1' then return {4,1000} end
 for i=1,#KEYS do
- local offset=4+(i-1)*5
+ local offset=6+(i-1)*5
  local rate=tonumber(ARGV[offset])
  local cap=tonumber(ARGV[offset+1])
  local rpm=tonumber(ARGV[offset+2])
@@ -73,7 +78,7 @@ return {0,minute}
 
 func redisChannelAdmission(ctx context.Context, client *redis.Client, scopes []channelLimitScope, lease string, ttl time.Duration, estimate int) (*ChannelReservation, error) {
 	keys := make([]string, 0, len(scopes))
-	args := []interface{}{lease, ttl.Milliseconds(), estimate}
+	args := []interface{}{lease, ttl.Milliseconds(), estimate, scopes[0].cooldown, scopes[0].pacingRejected}
 	for _, scope := range scopes {
 		keys = append(keys, scope.key)
 		args = append(args, scope.rps, scope.inFlight, scope.rpm, scope.tpm, scope.intervalMS)
@@ -84,11 +89,11 @@ func redisChannelAdmission(ctx context.Context, client *redis.Client, scopes []c
 	if err != nil {
 		return nil, err
 	}
-	if len(result) != 2 || result[0] < 0 || result[0] > 4 {
+	triggers := [...]string{"", CapacityConcurrency, CapacityRPM, CapacityTPM, CapacityQuotaPacing, CapacityUpstream429}
+	if len(result) != 2 || result[0] < 0 || result[0] >= int64(len(triggers)) {
 		return nil, fmt.Errorf("invalid channel admission result")
 	}
 	if result[0] > 0 {
-		triggers := [...]string{"", CapacityConcurrency, CapacityRPM, CapacityTPM, CapacityQuotaPacing}
 		return nil, &ChannelCapacityError{Trigger: triggers[result[0]], RetryAfter: time.Duration(result[1]) * time.Millisecond}
 	}
 	if lease == "" {

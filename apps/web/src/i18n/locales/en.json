@@ -3945,8 +3945,15 @@
               "rpm": "RPM limit",
               "concurrency": "Concurrency limit",
               "tpm": "TPM limit",
-              "quotaPacing": "Quota pacing"
-            }
+              "quotaPacing": "Quota pacing",
+              "upstream429": "Upstream 429 cooldown"
+            },
+            "testStatus": "Test connection",
+            "testingStatus": "Testing…",
+            "testFailed": "Connection failed",
+            "statusStale": "Status stale",
+            "cooldownActive": "429 cooldown",
+            "cooldownShort": "429 cooldown"
           }
         }
       },

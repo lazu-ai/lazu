@@ -3945,8 +3945,15 @@
               "rpm": "RPM 上限",
               "concurrency": "同時実行上限",
               "tpm": "TPM 上限",
-              "quotaPacing": "クォータ調整"
-            }
+              "quotaPacing": "クォータ調整",
+              "upstream429": "プロバイダー 429 クールダウン"
+            },
+            "testStatus": "接続テスト",
+            "testingStatus": "テスト中…",
+            "testFailed": "接続に失敗しました",
+            "statusStale": "ステータス取得失敗",
+            "cooldownActive": "429 クールダウン中",
+            "cooldownShort": "429 クールダウン"
           }
         }
       },

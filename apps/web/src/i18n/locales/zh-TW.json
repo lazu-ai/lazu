@@ -3945,8 +3945,15 @@
               "rpm": "RPM 達限",
               "concurrency": "並行達限",
               "tpm": "TPM 達限",
-              "quotaPacing": "配額調速（降速/低速）"
-            }
+              "quotaPacing": "配額調速（降速/低速）",
+              "upstream429": "上游 429 冷卻"
+            },
+            "testStatus": "測試連線",
+            "testingStatus": "測試中…",
+            "testFailed": "連線失敗",
+            "statusStale": "狀態源失聯",
+            "cooldownActive": "429 冷卻中",
+            "cooldownShort": "429 冷卻"
           }
         }
       },

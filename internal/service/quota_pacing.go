@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"golang.org/x/sync/singleflight"
 	"io"
 	"math"
 	"net"
@@ -20,6 +19,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
+	"golang.org/x/sync/singleflight"
 )
 
 type QuotaPacingState string
@@ -30,17 +30,20 @@ const (
 	QuotaTrickle QuotaPacingState = "trickle"
 	QuotaPaused  QuotaPacingState = "paused"
 
-	quotaStaleTolerance = 5 * time.Minute
-	quotaStoreTTL       = 7 * 24 * time.Hour
-	quotaRedisTimeout   = 500 * time.Millisecond
+	quotaStaleTolerance  = 5 * time.Minute
+	quotaStoreTTL        = 7 * 24 * time.Hour
+	quotaRedisTimeout    = 500 * time.Millisecond
+	quotaStatusTimeout   = 5 * time.Second
+	quotaRefreshDebounce = 5 * time.Second
 )
 
 type quotaSnapshot struct {
-	UsedPercent *float64 `json:"used_percent"`
-	MaxInFlight int      `json:"max_in_flight"`
-	MaxRPM      int      `json:"max_rpm"`
-	MaxTPM      int      `json:"max_tpm"`
-	ResetAt     int64    `json:"reset_at"`
+	UsedPercent         *float64 `json:"used_percent"`
+	MaxInFlight         int      `json:"max_in_flight"`
+	MaxRPM              int      `json:"max_rpm"`
+	MaxTPM              int      `json:"max_tpm"`
+	ResetAt             int64    `json:"reset_at"`
+	MaxInFlightReported bool     `json:"max_in_flight_reported,omitempty"`
 }
 
 func (s quotaSnapshot) valid() bool {
@@ -50,8 +53,14 @@ func (s quotaSnapshot) valid() bool {
 
 type quotaRecord struct {
 	quotaSnapshot
-	State      QuotaPacingState `json:"state"`
-	ObservedAt time.Time        `json:"observed_at"`
+	State            QuotaPacingState `json:"state"`
+	ObservedAt       time.Time        `json:"observed_at"`
+	PausedSince      *time.Time       `json:"paused_since,omitempty"`
+	AwaitingCapacity bool             `json:"awaiting_capacity,omitempty"`
+}
+
+func (r quotaRecord) paused(cfg dto.QuotaPacingConfig) bool {
+	return r.State == QuotaPaused || cfg.SyncUpstreamLimits && r.MaxInFlightReported && r.MaxInFlight == 0
 }
 
 func (r quotaRecord) effective(now time.Time, source string) quotaRecord {
@@ -92,22 +101,38 @@ func quotaRecordFor(previous quotaRecord, snapshot quotaSnapshot, cfg dto.QuotaP
 	if !previous.ObservedAt.Before(now) {
 		return previous
 	}
+	awaitingCapacity := cfg.SyncUpstreamLimits && snapshot.MaxInFlight == 0 &&
+		(snapshot.MaxInFlightReported || previous.AwaitingCapacity)
 	previous = previous.effective(now, cfg.Source)
+	state := QuotaNormal
 	if snapshot.ResetAt > 0 && now.After(time.Unix(snapshot.ResetAt, 0)) {
 		snapshot.UsedPercent = common.GetPointer(0.0)
 		snapshot.ResetAt = 0
-		return quotaRecord{quotaSnapshot: snapshot, State: QuotaNormal, ObservedAt: now}
+	} else {
+		state = nextQuotaState(previous.State, *snapshot.UsedPercent, cfg)
 	}
-	return quotaRecord{
+	record := quotaRecord{
 		quotaSnapshot: snapshot, ObservedAt: now,
-		State: nextQuotaState(previous.State, *snapshot.UsedPercent, cfg),
+		State: state, AwaitingCapacity: awaitingCapacity,
 	}
+	if record.paused(cfg) {
+		since := now
+		if previous.paused(cfg) {
+			since = previous.ObservedAt
+			if previous.PausedSince != nil {
+				since = *previous.PausedSince
+			}
+		}
+		record.PausedSince = &since
+	}
+	return record
 }
 
 type quotaTarget struct {
-	key      string
-	cfg      dto.QuotaPacingConfig
-	channels []int
+	key        string
+	cfg        dto.QuotaPacingConfig
+	channels   []int
+	scopeLabel string
 }
 
 func newQuotaTarget(scope string, channels []int, config *dto.QuotaPacingConfig) quotaTarget {
@@ -117,22 +142,32 @@ func newQuotaTarget(scope string, channels []int, config *dto.QuotaPacingConfig)
 	cfg := config.WithDefaults()
 	cfg.StatusTokenConfigured, cfg.ClearStatusToken = false, false
 	raw, _ := json.Marshal(cfg)
-	if cfg.Source == dto.QuotaSourceStatusURL && !strings.Contains(scope, ":group:") {
-		// Identical status configurations can share one cached state.
-		scope = "endpoint"
-	}
 	return quotaTarget{
 		key: fmt.Sprintf("quota:state:%s:%x", scope, sha256.Sum256(raw)),
-		cfg: cfg, channels: channels,
+		cfg: cfg, channels: channels, scopeLabel: strings.TrimPrefix(scope, "chlimit:{admission}:"),
 	}
 }
 
 type quotaCacheEntry struct {
-	record      quotaRecord
-	nextPoll    time.Time
-	warned      bool
-	failedSince time.Time
-	touched     time.Time
+	record         quotaRecord
+	nextPoll       time.Time
+	nextRefresh    time.Time
+	polling        bool
+	refreshPending bool
+	statusError    string
+	failedSince    time.Time
+	lastFailure    time.Time
+	budgetWarned   bool
+	touched        time.Time
+	staleAlert     quotaAlertState
+	pausedAlert    quotaAlertState
+	alerting       bool
+}
+
+type quotaView struct {
+	quotaRecord
+	statusStale bool
+	statusError string
 }
 
 var quotaCache = struct {
@@ -150,9 +185,9 @@ func quotaRedis() *redis.Client {
 	return nil
 }
 
-func resolveQuota(ctx context.Context, target quotaTarget) quotaRecord {
+func resolveQuota(ctx context.Context, target quotaTarget) quotaView {
 	if target.key == "" {
-		return quotaRecord{State: QuotaNormal}
+		return quotaView{quotaRecord: quotaRecord{State: QuotaNormal}}
 	}
 	now := time.Now()
 	var shared quotaRecord
@@ -175,31 +210,71 @@ func resolveQuota(ctx context.Context, target quotaTarget) quotaRecord {
 	entry := quotaCache.entries[target.key]
 	entry.touched = now
 	if shared.ObservedAt.After(entry.record.ObservedAt) {
-		entry.record = shared
-		entry.warned = false
-		entry.failedSince = time.Time{}
+		entry.acceptReading(shared)
 	}
-	if !entry.failedSince.IsZero() {
+	entry.schedulePoll(target, now)
+	quotaCache.entries[target.key] = entry
+	quotaCache.Unlock()
+	return entry.view(target.cfg, now)
+}
+
+func (entry *quotaCacheEntry) acceptReading(record quotaRecord) {
+	entry.record = record
+	if record.ObservedAt.After(entry.lastFailure) {
+		entry.failedSince, entry.lastFailure, entry.statusError = time.Time{}, time.Time{}, ""
+		entry.budgetWarned = false
+	}
+}
+
+func (entry quotaCacheEntry) view(cfg dto.QuotaPacingConfig, now time.Time) quotaView {
+	view := quotaView{quotaRecord: entry.record.effective(now, cfg.Source)}
+	if cfg.Source == dto.QuotaSourceStatusURL {
 		staleSince := entry.record.ObservedAt
 		if staleSince.IsZero() {
 			staleSince = entry.failedSince
 		}
-		if !entry.warned && now.Sub(staleSince) >= quotaStaleTolerance {
-			entry.warned = true
-			common.SysLog("quota pacing readings are stale; using manual channel limits")
+		view.statusStale = !staleSince.IsZero() && now.Sub(staleSince) >= quotaStaleTolerance
+		view.statusError = entry.statusError
+		if view.statusStale && view.statusError == "" {
+			view.statusError = "no fresh reading"
 		}
 	}
-	if target.cfg.Source != dto.QuotaSourceResponseHeader && !now.Before(entry.nextPoll) {
-		select {
-		case quotaPollSlots <- struct{}{}:
-			entry.nextPoll = now.Add(time.Duration(target.cfg.PollIntervalSeconds) * time.Second)
-			go pollQuota(target)
-		default:
-		}
+	return view
+}
+
+// schedulePoll is called with quotaCache held. A refresh that arrives while the
+// pool is full stays pending until the next admission check or background sweep.
+func (entry *quotaCacheEntry) schedulePoll(target quotaTarget, now time.Time) {
+	if entry.polling || target.cfg.Source == dto.QuotaSourceResponseHeader {
+		return
 	}
+	force := entry.refreshPending && !now.Before(entry.nextRefresh)
+	if !force && now.Before(entry.nextPoll) {
+		return
+	}
+	select {
+	case quotaPollSlots <- struct{}{}:
+		entry.polling = true
+		entry.nextPoll = now.Add(time.Duration(target.cfg.PollIntervalSeconds) * time.Second)
+		if force {
+			entry.refreshPending = false
+			entry.nextRefresh = now.Add(quotaRefreshDebounce)
+		}
+		go pollQuota(target, force)
+	default:
+	}
+}
+
+func refreshQuotaStatus(target quotaTarget, now time.Time) {
+	quotaCache.Lock()
+	defer quotaCache.Unlock()
+	entry := quotaCache.entries[target.key]
+	if now.Before(entry.nextRefresh) {
+		return
+	}
+	entry.refreshPending, entry.touched = true, now
+	entry.schedulePoll(target, now)
 	quotaCache.entries[target.key] = entry
-	quotaCache.Unlock()
-	return entry.record.effective(now, target.cfg.Source)
 }
 
 func publishQuota(ctx context.Context, target quotaTarget, snapshot quotaSnapshot, now time.Time) {
@@ -246,27 +321,36 @@ func publishQuota(ctx context.Context, target quotaTarget, snapshot quotaSnapsho
 	}
 	if sharedWritten {
 		if !entry.record.ObservedAt.After(shared.ObservedAt) {
-			entry.record = shared
+			entry.acceptReading(shared)
 		}
 	} else {
-		entry.record = quotaRecordFor(entry.record, snapshot, target.cfg, now)
+		entry.acceptReading(quotaRecordFor(entry.record, snapshot, target.cfg, now))
 	}
-	entry.touched, entry.warned = time.Now(), false
-	entry.failedSince = time.Time{}
+	entry.touched = time.Now()
 	quotaCache.entries[target.key] = entry
 	quotaCache.Unlock()
 }
 
-func pollQuota(target quotaTarget) {
-	defer func() { <-quotaPollSlots }()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+func pollQuota(target quotaTarget, force bool) {
+	defer func() {
+		quotaCache.Lock()
+		<-quotaPollSlots
+		entry := quotaCache.entries[target.key]
+		entry.polling = false
+		if entry.refreshPending {
+			entry.schedulePoll(target, time.Now())
+		}
+		quotaCache.entries[target.key] = entry
+		quotaCache.Unlock()
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), quotaStatusTimeout)
 	defer cancel()
 	now := time.Now()
 	var reading quotaStatusRead
 	var err error
 	switch target.cfg.Source {
 	case dto.QuotaSourceStatusURL:
-		reading, err = pollQuotaStatus(ctx, target.cfg)
+		reading, err = pollQuotaStatus(ctx, target.cfg, force)
 	case dto.QuotaSourceBudgetWindow:
 		if !claimQuotaPoll(ctx, target.key, target.cfg.PollIntervalSeconds) {
 			return
@@ -286,8 +370,23 @@ func pollQuota(target quotaTarget) {
 		quotaCache.entries[target.key] = entry
 		return
 	}
-	if entry.failedSince.IsZero() {
-		entry.failedSince = now
+	if target.cfg.Source == dto.QuotaSourceStatusURL && reading.observedAt.After(entry.record.ObservedAt) && reading.observedAt.After(entry.lastFailure) {
+		if entry.failedSince.IsZero() {
+			entry.failedSince = now
+		}
+		entry.lastFailure, entry.statusError = reading.observedAt, err.Error()
+	} else if target.cfg.Source == dto.QuotaSourceBudgetWindow {
+		if entry.failedSince.IsZero() {
+			entry.failedSince = now
+		}
+		staleSince := entry.record.ObservedAt
+		if staleSince.IsZero() {
+			staleSince = entry.failedSince
+		}
+		if !entry.budgetWarned && now.Sub(staleSince) >= quotaStaleTolerance {
+			entry.budgetWarned = true
+			common.SysLog("quota budget readings are stale; using manual channel limits")
+		}
 	}
 	quotaCache.entries[target.key] = entry
 }
@@ -303,10 +402,18 @@ func claimQuotaPoll(ctx context.Context, key string, interval int) bool {
 }
 
 var quotaStatusClient = &http.Client{
-	Transport:     relayTransport(&net.Dialer{Timeout: 5 * time.Second}, true, noProxy),
-	Timeout:       5 * time.Second,
+	Transport:     relayTransport(&net.Dialer{Timeout: quotaStatusTimeout}, true, noProxy),
+	Timeout:       quotaStatusTimeout,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
+
+// A connection test dials under the current fetch policy even if a configured
+// status poll already has a pooled connection to the same origin.
+var quotaStatusProbeClient = func() *http.Client {
+	transport := relayTransport(&net.Dialer{Timeout: quotaStatusTimeout}, true, noProxy)
+	transport.DisableKeepAlives = true
+	return &http.Client{Transport: transport, Timeout: quotaStatusTimeout, CheckRedirect: quotaStatusClient.CheckRedirect}
+}()
 
 type quotaStatusRead struct {
 	snapshot   quotaSnapshot
@@ -314,9 +421,10 @@ type quotaStatusRead struct {
 }
 
 type cachedQuotaStatus struct {
-	reading   quotaStatusRead
-	err       error
-	checkedAt time.Time
+	reading     quotaStatusRead
+	err         error
+	checkedAt   time.Time
+	refreshedAt time.Time
 }
 
 var quotaStatusCache = struct {
@@ -328,7 +436,7 @@ var quotaStatusCache = struct {
 
 var errQuotaPollInProgress = errors.New("quota status check in progress")
 
-func pollQuotaStatus(ctx context.Context, cfg dto.QuotaPacingConfig) (quotaStatusRead, error) {
+func pollQuotaStatus(ctx context.Context, cfg dto.QuotaPacingConfig, force bool) (quotaStatusRead, error) {
 	key := fmt.Sprintf("quota:status:%x", sha256.Sum256([]byte(cfg.StatusURL+"\x00"+cfg.StatusToken)))
 	interval := time.Duration(cfg.PollIntervalSeconds) * time.Second
 	value, err, _ := quotaStatusCache.polls.Do(key, func() (interface{}, error) {
@@ -344,10 +452,10 @@ func pollQuotaStatus(ctx context.Context, cfg dto.QuotaPacingConfig) (quotaStatu
 		}
 		cached := quotaStatusCache.reads[key]
 		quotaStatusCache.Unlock()
-		if now.Sub(cached.checkedAt) < interval {
+		if !force && now.Sub(cached.checkedAt) < interval || force && now.Sub(cached.refreshedAt) < quotaRefreshDebounce {
 			return cached.reading, cached.err
 		}
-		if client := quotaRedis(); client != nil {
+		if client := quotaRedis(); client != nil && !force {
 			readCtx, cancel := context.WithTimeout(ctx, quotaRedisTimeout)
 			raw, readErr := client.Get(readCtx, key).Bytes()
 			cancel()
@@ -355,12 +463,16 @@ func pollQuotaStatus(ctx context.Context, cfg dto.QuotaPacingConfig) (quotaStatu
 				var record quotaRecord
 				if json.Unmarshal(raw, &record) == nil && record.quotaSnapshot.valid() && now.Sub(record.ObservedAt) < interval {
 					reading := quotaStatusRead{snapshot: record.quotaSnapshot, observedAt: record.ObservedAt}
-					cacheQuotaStatus(key, cachedQuotaStatus{reading: reading, checkedAt: record.ObservedAt})
+					cacheQuotaStatus(key, cachedQuotaStatus{reading: reading, checkedAt: record.ObservedAt, refreshedAt: cached.refreshedAt})
 					return reading, nil
 				}
 			}
 		}
-		if !claimQuotaPoll(ctx, key, cfg.PollIntervalSeconds) {
+		claimKey, claimInterval := key, cfg.PollIntervalSeconds
+		if force {
+			claimKey, claimInterval = key+":refresh", int(quotaRefreshDebounce/time.Second)
+		}
+		if !claimQuotaPoll(ctx, claimKey, claimInterval) {
 			return quotaStatusRead{}, errQuotaPollInProgress
 		}
 		snapshot, err := fetchQuotaStatus(ctx, cfg, quotaStatusClient)
@@ -371,7 +483,10 @@ func pollQuotaStatus(ctx context.Context, cfg dto.QuotaPacingConfig) (quotaStatu
 			_ = client.Set(writeCtx, key, raw, interval).Err()
 			cancel()
 		}
-		cacheQuotaStatus(key, cachedQuotaStatus{reading: reading, err: err, checkedAt: now})
+		if force {
+			cached.refreshedAt = now
+		}
+		cacheQuotaStatus(key, cachedQuotaStatus{reading: reading, err: err, checkedAt: now, refreshedAt: cached.refreshedAt})
 		return reading, err
 	})
 	return value.(quotaStatusRead), err
@@ -386,25 +501,66 @@ func cacheQuotaStatus(key string, status cachedQuotaStatus) {
 func fetchQuotaStatus(ctx context.Context, cfg dto.QuotaPacingConfig, client *http.Client) (quotaSnapshot, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cfg.StatusURL, nil)
 	if err != nil {
-		return quotaSnapshot{}, err
+		return quotaSnapshot{}, errors.New("invalid status URL")
 	}
 	if cfg.StatusToken != "" {
 		req.Header.Set("Authorization", "Bearer "+cfg.StatusToken)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return quotaSnapshot{}, err
+		return quotaSnapshot{}, errors.New("request failed")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return quotaSnapshot{}, fmt.Errorf("quota status returned HTTP %d", resp.StatusCode)
+		return quotaSnapshot{}, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	var snapshot quotaSnapshot
+	wire := struct {
+		*quotaSnapshot
+		MaxInFlight *int `json:"max_in_flight"`
+	}{quotaSnapshot: &snapshot}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024+1))
-	if err != nil || len(raw) > 16*1024 || json.Unmarshal(raw, &snapshot) != nil || !snapshot.valid() {
+	if err != nil || len(raw) > 16*1024 || json.Unmarshal(raw, &wire) != nil {
+		return quotaSnapshot{}, errors.New("invalid quota status response")
+	}
+	snapshot.MaxInFlightReported = wire.MaxInFlight != nil
+	if wire.MaxInFlight != nil {
+		snapshot.MaxInFlight = *wire.MaxInFlight
+	}
+	if !snapshot.valid() {
 		return quotaSnapshot{}, errors.New("invalid quota status response")
 	}
 	return snapshot, nil
+}
+
+type QuotaStatusTestResult struct {
+	OK          bool             `json:"ok"`
+	LatencyMS   int64            `json:"latency_ms"`
+	UsedPercent *float64         `json:"used_percent"`
+	MaxInFlight int              `json:"max_in_flight"`
+	MaxRPM      int              `json:"max_rpm"`
+	MaxTPM      int              `json:"max_tpm"`
+	ResetAt     int64            `json:"reset_at"`
+	PacingState QuotaPacingState `json:"pacing_state"`
+	Error       string           `json:"error"`
+}
+
+func TestQuotaStatusConnection(ctx context.Context, cfg dto.QuotaPacingConfig) QuotaStatusTestResult {
+	ctx, cancel := context.WithTimeout(ctx, quotaStatusTimeout)
+	defer cancel()
+	started := time.Now()
+	snapshot, err := fetchQuotaStatus(ctx, cfg, quotaStatusProbeClient)
+	result := QuotaStatusTestResult{LatencyMS: time.Since(started).Milliseconds()}
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	result.OK = true
+	result.UsedPercent = snapshot.UsedPercent
+	result.MaxInFlight, result.MaxRPM, result.MaxTPM = snapshot.MaxInFlight, snapshot.MaxRPM, snapshot.MaxTPM
+	result.ResetAt = snapshot.ResetAt
+	result.PacingState = nextQuotaState(QuotaNormal, *snapshot.UsedPercent, cfg.WithDefaults())
+	return result
 }
 
 func fetchQuotaBudget(ctx context.Context, target quotaTarget, now time.Time) (quotaSnapshot, error) {

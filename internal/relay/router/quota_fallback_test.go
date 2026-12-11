@@ -61,6 +61,7 @@ func TestQuotaFallbackSkipsFullPrimaryInBothLanes(t *testing.T) {
 			{service.CapacityConcurrency, dto.ChannelSettings{MaxInFlight: 1}},
 			{service.CapacityRPM, dto.ChannelSettings{MaxRPM: 1}},
 			{service.CapacityTPM, dto.ChannelSettings{MaxTPM: 7}},
+			{service.CapacityUpstream429, dto.ChannelSettings{MaxRPM: 10}},
 		} {
 			t.Run(lane+"/"+test.reason, func(t *testing.T) {
 				id += 2
@@ -72,6 +73,9 @@ func TestQuotaFallbackSkipsFullPrimaryInBothLanes(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer reservation.Release()
+				if test.reason == service.CapacityUpstream429 {
+					reservation.ObserveUpstreamResponse(http.StatusTooManyRequests, nil)
+				}
 				if test.reason != service.CapacityConcurrency {
 					reservation.Release()
 				}
@@ -86,6 +90,16 @@ func TestQuotaFallbackSkipsFullPrimaryInBothLanes(t *testing.T) {
 				monitor, err := service.ChannelQuotaMonitor(ctx, primary, "1h")
 				if err != nil || monitor.FallbackTotal != 1 || len(monitor.RecentEvents) != 1 {
 					t.Fatalf("fallback event missing: %+v, %v", monitor, err)
+				}
+				if test.reason == service.CapacityUpstream429 && monitor.Runtime.CooldownUntil == 0 {
+					t.Fatal("cooldown missing from quota monitor")
+				}
+				matchingReason := false
+				for _, reason := range monitor.Reasons {
+					matchingReason = matchingReason || reason.Key == test.reason && reason.Count == 1 && reason.Pct == 100
+				}
+				if !matchingReason {
+					t.Fatalf("missing fallback reason %q in %+v", test.reason, monitor.Reasons)
 				}
 				event := monitor.RecentEvents[0]
 				if event.Trigger != test.reason || event.TargetChannelID != backup.Id || event.TargetChannelName != backup.Name ||

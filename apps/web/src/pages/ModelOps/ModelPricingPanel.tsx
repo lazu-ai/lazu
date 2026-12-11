@@ -754,6 +754,36 @@ export default function ModelPricingPanel({
                                       : ''}
                                   </span>
                                 ) : null}
+                                {(entry.quota_runtime ?? source?.quota_runtime)
+                                  ?.status_stale ? (
+                                  <span
+                                    className='qp-badge'
+                                    title={
+                                      (
+                                        entry.quota_runtime ??
+                                        source?.quota_runtime
+                                      )?.status_error || undefined
+                                    }
+                                  >
+                                    <span className='qp-dot qp-dot--bad' />
+                                    {t(`${ns}.supply.quota.statusStale`, {
+                                      defaultValue: '状态源失联',
+                                    })}
+                                  </span>
+                                ) : null}
+                                {(entry.quota_runtime ?? source?.quota_runtime)
+                                  ?.cooldown_until &&
+                                ((entry.quota_runtime ?? source?.quota_runtime)
+                                  ?.cooldown_until ?? 0) *
+                                  1000 >
+                                  Date.now() ? (
+                                  <span className='qp-badge'>
+                                    <span className='qp-dot qp-dot--warn' />
+                                    {t(`${ns}.supply.quota.cooldownShort`, {
+                                      defaultValue: '429 冷却',
+                                    })}
+                                  </span>
+                                ) : null}
                                 <span className='qp-mono qp-muted qp-route-rates'>
                                   {formatRuntimeRates(
                                     entry.quota_runtime ??

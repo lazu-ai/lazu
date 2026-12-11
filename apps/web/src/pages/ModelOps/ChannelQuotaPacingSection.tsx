@@ -7,10 +7,14 @@ import {
   pacingStateTone,
   type QuotaPacingConfig,
   type QuotaPacingSource,
+  type QuotaStatusTestResult,
 } from './quotaPacing';
+import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
 import { Input } from '../../components/ui/input';
 import { Switch } from '../../components/ui/switch';
+import { API } from '../../helpers/api';
+import { unwrap } from '../../lib/api-error';
 import './quota-pacing.css';
 
 const ns = 'page.console.modelOps.supply.quota';
@@ -23,6 +27,7 @@ export type ChannelLimitDraft = {
 };
 
 type Props = {
+  channelId?: string | null;
   disabled?: boolean;
   limits: ChannelLimitDraft;
   onLimitsChange: (next: ChannelLimitDraft) => void;
@@ -36,6 +41,7 @@ const toPositiveInt = (raw: string): number => {
 };
 
 export function ChannelQuotaPacingSection({
+  channelId = null,
   disabled = false,
   limits,
   onLimitsChange,
@@ -44,9 +50,55 @@ export function ChannelQuotaPacingSection({
 }: Props) {
   const { t } = useTranslation();
   const [simPct, setSimPct] = useState(19);
+  const [testingStatus, setTestingStatus] = useState(false);
+  const [testResult, setTestResult] = useState<QuotaStatusTestResult | null>(
+    null,
+  );
 
-  const patchPacing = (patch: Partial<QuotaPacingConfig>) =>
+  const patchPacing = (patch: Partial<QuotaPacingConfig>) => {
+    if ('status_url' in patch || 'status_token' in patch || 'source' in patch) {
+      setTestResult(null);
+    }
     onPacingChange({ ...pacing, ...patch });
+  };
+
+  const runStatusTest = async () => {
+    const url = pacing.status_url.trim();
+    if (!url || testingStatus) return;
+    setTestingStatus(true);
+    setTestResult(null);
+    try {
+      const response = await API.post(
+        '/api/model_ops/sources/test_quota_status',
+        {
+          channel_id: channelId || undefined,
+          paced_threshold_pct: pacing.paced_threshold_pct,
+          paused_threshold_pct: pacing.paused_threshold_pct,
+          recovery_buffer_pct: pacing.recovery_buffer_pct,
+          status_token: pacing.status_token.trim() || undefined,
+          status_url: url,
+          trickle_threshold_pct: pacing.trickle_threshold_pct,
+        },
+        { skipErrorHandler: true },
+      );
+      const data = unwrap<QuotaStatusTestResult>(response);
+      setTestResult(data);
+      if (data.ok && data.used_percent != null) {
+        setSimPct(Math.min(100, Math.max(0, Math.round(data.used_percent))));
+      }
+    } catch (error) {
+      setTestResult({
+        error:
+          error instanceof Error
+            ? error.message
+            : t(`${ns}.testFailed`, { defaultValue: '连接失败' }),
+        latency_ms: 0,
+        ok: false,
+      });
+    } finally {
+      setTestingStatus(false);
+    }
+  };
 
   const baseConc = toPositiveInt(limits.max_in_flight);
   const baseRpm = toPositiveInt(limits.max_rpm);
@@ -76,7 +128,9 @@ export function ChannelQuotaPacingSection({
   const fmtRate = (c: number, r: number, tk: number) => {
     const parts: string[] = [];
     if (c > 0)
-      parts.push(t(`${ns}.summaryConc`, { count: c, defaultValue: '{{count}} 并发' }));
+      parts.push(
+        t(`${ns}.summaryConc`, { count: c, defaultValue: '{{count}} 并发' }),
+      );
     if (r > 0) parts.push(`${r} RPM`);
     if (tk > 0) parts.push(`${formatShortTokens(tk * 1000)} TPM`);
     return parts.join(' · ');
@@ -255,7 +309,10 @@ export function ChannelQuotaPacingSection({
               </div>
 
               {pacing.source === 'status_url' ? (
-                <label className='qp-inline-group' style={{ cursor: 'pointer' }}>
+                <label
+                  className='qp-inline-group'
+                  style={{ cursor: 'pointer' }}
+                >
                   <Checkbox
                     checked={pacing.sync_upstream_limits}
                     disabled={disabled}
@@ -273,69 +330,128 @@ export function ChannelQuotaPacingSection({
             </div>
 
             {pacing.source === 'status_url' ? (
-              <div className='qp-source-grid'>
-                <label className='qp-field'>
-                  <span className='qp-field__label'>
-                    {t(`${ns}.statusUrl`, { defaultValue: '状态 URL' })}
-                  </span>
-                  <Input
-                    className='qp-mono'
-                    disabled={disabled}
-                    placeholder='https://api.example.com/quota'
-                    value={pacing.status_url}
-                    onChange={(e) =>
-                      patchPacing({ status_url: e.target.value })
+              <>
+                <div className='qp-source-grid'>
+                  <label className='qp-field'>
+                    <span className='qp-field__label'>
+                      {t(`${ns}.statusUrl`, { defaultValue: '状态 URL' })}
+                    </span>
+                    <Input
+                      className='qp-mono'
+                      disabled={disabled}
+                      placeholder='https://api.example.com/quota'
+                      value={pacing.status_url}
+                      onChange={(e) =>
+                        patchPacing({ status_url: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label className='qp-field'>
+                    <span className='qp-field__label'>
+                      {t(`${ns}.statusToken`, {
+                        defaultValue: 'Bearer Token（选填）',
+                      })}
+                    </span>
+                    <Input
+                      autoComplete='off'
+                      className='qp-mono'
+                      disabled={disabled}
+                      placeholder={
+                        pacing.status_token_configured &&
+                        !pacing.clear_status_token
+                          ? t(`${ns}.tokenSaved`, {
+                              defaultValue: '已配置（留空保持不变）',
+                            })
+                          : t(`${ns}.tokenOptional`, {
+                              defaultValue: '留空不鉴权',
+                            })
+                      }
+                      type='password'
+                      value={pacing.status_token}
+                      onChange={(e) =>
+                        patchPacing({
+                          clear_status_token: false,
+                          status_token: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <label className='qp-field'>
+                    <span className='qp-field__label'>
+                      {t(`${ns}.pollSeconds`, { defaultValue: '轮询（秒）' })}
+                    </span>
+                    <Input
+                      className='qp-mono'
+                      disabled={disabled}
+                      inputMode='numeric'
+                      max={300}
+                      min={10}
+                      type='number'
+                      value={pacing.poll_interval_seconds}
+                      onChange={(e) =>
+                        patchPacing({
+                          poll_interval_seconds: Number(e.target.value) || 30,
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+
+                <div className='qp-test-row'>
+                  <Button
+                    disabled={
+                      disabled || testingStatus || !pacing.status_url.trim()
                     }
-                  />
-                </label>
-                <label className='qp-field'>
-                  <span className='qp-field__label'>
-                    {t(`${ns}.statusToken`, {
-                      defaultValue: 'Bearer Token（选填）',
-                    })}
-                  </span>
-                  <Input
-                    autoComplete='off'
-                    className='qp-mono'
-                    disabled={disabled}
-                    placeholder={
-                      pacing.status_token_configured &&
-                      !pacing.clear_status_token
-                        ? t(`${ns}.tokenSaved`, {
-                            defaultValue: '已配置（留空保持不变）',
-                          })
-                        : t(`${ns}.tokenOptional`, { defaultValue: '留空不鉴权' })
-                    }
-                    type='password'
-                    value={pacing.status_token}
-                    onChange={(e) =>
-                      patchPacing({
-                        clear_status_token: false,
-                        status_token: e.target.value,
-                      })
-                    }
-                  />
-                </label>
-                <label className='qp-field'>
-                  <span className='qp-field__label'>
-                    {t(`${ns}.pollSeconds`, { defaultValue: '轮询（秒）' })}
-                  </span>
-                  <Input
-                    className='qp-mono'
-                    disabled={disabled}
-                    inputMode='numeric'
-                    max={300}
-                    min={10}
-                    type='number'
-                    value={pacing.poll_interval_seconds}
-                    onChange={(e) =>
-                      patchPacing({
-                        poll_interval_seconds: Number(e.target.value) || 30,
-                      })
-                    }
-                  />
-                </label>
-              </div>
+                    size='sm'
+                    variant='soft'
+                    onClick={() => void runStatusTest()}
+                  >
+                    {testingStatus
+                      ? t(`${ns}.testingStatus`, { defaultValue: '测试中…' })
+                      : t(`${ns}.testStatus`, { defaultValue: '测试连接' })}
+                  </Button>
+                  {testResult ? (
+                    testResult.ok ? (
+                      <span className='qp-test-result qp-mono'>
+                        <span
+                          className={`qp-dot qp-dot--${pacingStateTone(testResult.pacing_state)}`}
+                        />
+                        <span>
+                          {pacingStateLabel(testResult.pacing_state, t)}{' '}
+                          {testResult.used_percent != null
+                            ? `${Math.round(testResult.used_percent)}%`
+                            : '—'}
+                        </span>
+                        {testResult.max_in_flight ||
+                        testResult.max_rpm ||
+                        testResult.max_tpm ? (
+                          <span className='qp-muted'>
+                            ·{' '}
+                            {fmtRate(
+                              testResult.max_in_flight || 0,
+                              testResult.max_rpm || 0,
+                              testResult.max_tpm
+                                ? Math.round(testResult.max_tpm / 1000)
+                                : 0,
+                            )}
+                          </span>
+                        ) : null}
+                        <span className='qp-muted'>
+                          · {testResult.latency_ms}ms
+                        </span>
+                      </span>
+                    ) : (
+                      <span className='qp-test-result qp-test-result--err'>
+                        <span className='qp-dot qp-dot--bad' />
+                        <span>
+                          {testResult.error ||
+                            t(`${ns}.testFailed`, { defaultValue: '连接失败' })}
+                        </span>
+                      </span>
+                    )
+                  ) : null}
+                </div>
+              </>
             ) : null}
 
             {pacing.source === 'response_header' ? (
@@ -355,7 +471,9 @@ export function ChannelQuotaPacingSection({
                 </label>
                 <label className='qp-field'>
                   <span className='qp-field__label'>
-                    {t(`${ns}.headerReset`, { defaultValue: '重置时间 Header' })}
+                    {t(`${ns}.headerReset`, {
+                      defaultValue: '重置时间 Header',
+                    })}
                   </span>
                   <Input
                     className='qp-mono'
@@ -426,7 +544,9 @@ export function ChannelQuotaPacingSection({
               </div>
               <div className='qp-preview__bar'>
                 <input
-                  aria-label={t(`${ns}.simUsage`, { defaultValue: '模拟配额用量' })}
+                  aria-label={t(`${ns}.simUsage`, {
+                    defaultValue: '模拟配额用量',
+                  })}
                   className='qp-range'
                   max={100}
                   min={0}
@@ -454,11 +574,15 @@ export function ChannelQuotaPacingSection({
                 <thead>
                   <tr>
                     <th>{t(`${ns}.col.state`, { defaultValue: '状态' })}</th>
-                    <th>{t(`${ns}.col.usage`, { defaultValue: '配额用量' })}</th>
+                    <th>
+                      {t(`${ns}.col.usage`, { defaultValue: '配额用量' })}
+                    </th>
                     <th>{t(`${ns}.col.share`, { defaultValue: '占比' })}</th>
                     <th>{t(`${ns}.col.conc`, { defaultValue: '并发' })}</th>
                     <th>{t(`${ns}.col.rpm`, { defaultValue: 'RPM' })}</th>
-                    <th>{t(`${ns}.col.tpm`, { defaultValue: 'TPM / 恢复' })}</th>
+                    <th>
+                      {t(`${ns}.col.tpm`, { defaultValue: 'TPM / 恢复' })}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>

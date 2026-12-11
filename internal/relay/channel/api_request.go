@@ -324,7 +324,7 @@ func DoWssRequest(a BaseAdaptor, c *gin.Context, info *common.RelayInfo, request
 	common2.SetContextKey(c, appconstant.ContextKeyAnyProviderAttempted, true)
 	targetConn, response, err := websocket.DefaultDialer.DialContext(requestContext(c), fullRequestURL, targetHeader)
 	if response != nil {
-		reservation.ObserveQuotaHeaders(response.Header)
+		reservation.ObserveUpstreamResponse(response.StatusCode, response.Header)
 	}
 	if err != nil {
 		reservation.Release()
@@ -595,7 +595,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		endAttempt()
 		return nil, errors.New("resp is nil")
 	}
-	reservation.ObserveQuotaHeaders(resp.Header)
+	reservation.ObserveUpstreamResponse(resp.StatusCode, resp.Header)
 	resp.Body = &capacityReadCloser{ReadCloser: resp.Body, release: func() {
 		reservation.Release()
 		endAttempt()

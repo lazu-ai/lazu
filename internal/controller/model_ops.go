@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"strconv"
 	"strings"
@@ -186,6 +187,54 @@ func GetModelOpsSourceQuotaMonitor(c *gin.Context) {
 		return
 	}
 	common.ApiSuccess(c, monitor)
+}
+
+func TestModelOpsQuotaStatus(c *gin.Context) {
+	var req struct {
+		ChannelID           json.RawMessage `json:"channel_id"`
+		StatusURL           string          `json:"status_url"`
+		StatusToken         string          `json:"status_token"`
+		PacedThresholdPct   int             `json:"paced_threshold_pct"`
+		TrickleThresholdPct int             `json:"trickle_threshold_pct"`
+		PausedThresholdPct  int             `json:"paused_threshold_pct"`
+		RecoveryBufferPct   int             `json:"recovery_buffer_pct"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httperr.Invalid(c, "body")
+		return
+	}
+	cfg := dto.QuotaPacingConfig{
+		Enabled: true, Source: dto.QuotaSourceStatusURL, StatusURL: strings.TrimSpace(req.StatusURL), StatusToken: req.StatusToken,
+		PacedThresholdPct: req.PacedThresholdPct, TrickleThresholdPct: req.TrickleThresholdPct,
+		PausedThresholdPct: req.PausedThresholdPct, RecoveryBufferPct: req.RecoveryBufferPct,
+	}
+	if err := cfg.Validate(); err != nil {
+		httperr.Invalid(c, "quota_pacing", types.D{"reason": err.Error()})
+		return
+	}
+	if cfg.StatusToken == "" && len(req.ChannelID) > 0 {
+		identifier, err := rawIdentifier(req.ChannelID)
+		if err != nil {
+			httperr.Invalid(c, "channel_id")
+			return
+		}
+		if identifier != "" {
+			id, err := resolveChannelID(identifier)
+			if err != nil {
+				httperr.Write(c, err)
+				return
+			}
+			channel, err := model.GetChannelById(id, false)
+			if err != nil {
+				httperr.Write(c, err)
+				return
+			}
+			if stored := channel.GetOtherSettings().QuotaPacing; stored != nil {
+				cfg.StatusToken = stored.StatusToken
+			}
+		}
+	}
+	common.ApiSuccess(c, service.TestQuotaStatusConnection(c.Request.Context(), cfg))
 }
 
 func GetModelOpsSourceCount(c *gin.Context) {

@@ -28,6 +28,9 @@ type QuotaRuntime struct {
 	PacingState          QuotaPacingState `json:"pacing_state"`
 	UsedPercent          *float64         `json:"used_percent"`
 	ResetAt              int64            `json:"reset_at"`
+	CooldownUntil        int64            `json:"cooldown_until,omitempty"`
+	StatusStale          bool             `json:"status_stale,omitempty"`
+	StatusError          string           `json:"status_error,omitempty"`
 	FallbackCount24h     int64            `json:"fallback_count_24h"`
 	FallbackRate24h      float64          `json:"fallback_rate_24h"`
 }
@@ -73,7 +76,7 @@ type QuotaMonitor struct {
 	RecentEvents     []QuotaFallbackEvent `json:"recent_events"`
 }
 
-var quotaFallbackReasons = [...]string{CapacityRPM, CapacityConcurrency, CapacityTPM, CapacityQuotaPacing}
+var quotaFallbackReasons = [...]string{CapacityRPM, CapacityConcurrency, CapacityTPM, CapacityQuotaPacing, CapacityUpstream429}
 
 type quotaMinute struct {
 	hits, tokens, peakFlight int64
@@ -114,7 +117,7 @@ func (store *channelLimitStore) clean(now time.Time) {
 				delete(scope.minutes, minute)
 			}
 		}
-		if len(scope.minutes) == 0 && len(scope.leases) == 0 && scope.updated.Before(cutoff) {
+		if len(scope.minutes) == 0 && len(scope.leases) == 0 && scope.updated.Before(cutoff) && scope.cooldownUntil <= now.Unix() {
 			delete(store.scopes, key)
 		}
 	}
@@ -259,6 +262,7 @@ func RecordQuotaFallbacks(sources []QuotaFallbackSource, modelName, lane string,
 
 type quotaHistory struct {
 	flight               int64
+	cooldownUntil        int64
 	minutes              map[int64]quotaMinute
 	events               []QuotaFallbackEvent
 	hits24h, fallback24h int64
@@ -274,6 +278,7 @@ func quotaHistoryFor(ctx context.Context, key string, now time.Time, hours int, 
 	if client := quotaRedis(); client != nil {
 		readCtx, cancel := context.WithTimeout(ctx, quotaRedisTimeout)
 		var flight *redis.IntCmd
+		var cooldown *redis.StringCmd
 		var events *redis.StringSliceCmd
 		summaries := make(map[int64]*redis.SliceCmd)
 		details := make(map[int64]*redis.StringStringMapCmd)
@@ -292,11 +297,13 @@ func quotaHistoryFor(ctx context.Context, key string, now time.Time, hours int, 
 			if detailed {
 				events = pipe.LRange(readCtx, key+":events", 0, 99)
 			}
+			cooldown = pipe.Get(readCtx, key+":cooldown")
 			return nil
 		})
 		cancel()
-		if err == nil {
+		if err == nil || err == redis.Nil {
 			history.flight = flight.Val()
+			history.cooldownUntil, _ = cooldown.Int64()
 			for hour, summary := range summaries {
 				values := summary.Val()
 				if hour >= first24Hour {
@@ -325,10 +332,9 @@ func quotaHistoryFor(ctx context.Context, key string, now time.Time, hours int, 
 					}
 					count := redisCounter(value)
 					if partial && m >= first24Minute {
-						switch metric {
-						case "h":
+						if metric == "h" {
 							history.hits24h += count
-						case "f0", "f1", "f2", "f3":
+						} else if quotaFallbackMetricIndex(metric) >= 0 {
 							history.fallback24h += count
 						}
 					}
@@ -351,6 +357,7 @@ func quotaHistoryFor(ctx context.Context, key string, now time.Time, hours int, 
 	channelLimits.mu.Lock()
 	defer channelLimits.mu.Unlock()
 	if state := channelLimits.scopes[key]; state != nil {
+		history.cooldownUntil = max(history.cooldownUntil, state.cooldownUntil)
 		for _, deadline := range state.leases {
 			if deadline.After(now) {
 				history.flight++
@@ -381,6 +388,9 @@ func quotaHistoryFor(ctx context.Context, key string, now time.Time, hours int, 
 			}
 		}
 	}
+	if history.cooldownUntil <= now.Unix() {
+		history.cooldownUntil = 0
+	}
 	return history
 }
 
@@ -399,10 +409,21 @@ func (h *quotaHistory) addMetric(minute int64, metric string, count int64) {
 		sample.tokens = count
 	case "p":
 		sample.peakFlight = count
-	case "f0", "f1", "f2", "f3":
-		sample.fallbacks[metric[1]-'0'] = count
+	default:
+		if i := quotaFallbackMetricIndex(metric); i >= 0 {
+			sample.fallbacks[i] = count
+		}
 	}
 	h.minutes[minute] = sample
+}
+
+func quotaFallbackMetricIndex(metric string) int {
+	if index, ok := strings.CutPrefix(metric, "f"); ok {
+		if i, err := strconv.Atoi(index); err == nil && i >= 0 && i < len(quotaFallbackReasons) {
+			return i
+		}
+	}
+	return -1
 }
 
 func quotaPercentage(count, total int64) float64 {
@@ -421,6 +442,7 @@ func (plan channelCapacityPlan) runtimeHistory(ctx context.Context, now time.Tim
 	history := quotaHistoryFor(ctx, sharedScope(plan.group), now, 24, false)
 	history.hits24h = channelHistory.hits24h
 	history.fallback24h = channelHistory.fallback24h
+	history.cooldownUntil = channelHistory.cooldownUntil
 	return history
 }
 
@@ -431,6 +453,7 @@ func (plan channelCapacityPlan) runtime(now time.Time, history quotaHistory) Quo
 		CurrentRPM: sample.hits, CurrentTPM: sample.tokens,
 		PacingEnabled: plan.target.key != "", PacingState: plan.quota.State,
 		UsedPercent: plan.quota.UsedPercent, ResetAt: plan.quota.ResetAt,
+		CooldownUntil: history.cooldownUntil, StatusStale: plan.quota.statusStale, StatusError: plan.quota.statusError,
 		FallbackCount24h: history.fallback24h,
 		FallbackRate24h:  quotaPercentage(history.fallback24h, history.hits24h+history.fallback24h),
 	}

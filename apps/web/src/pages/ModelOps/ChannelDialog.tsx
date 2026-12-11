@@ -698,7 +698,10 @@ export default function ChannelDialog({
       else delete settings.quota_pacing;
 
       const trimmedGroup = limits.shared_limit_group.trim();
-      const limConc = Math.max(0, Math.round(Number(limits.max_in_flight) || 0));
+      const limConc = Math.max(
+        0,
+        Math.round(Number(limits.max_in_flight) || 0),
+      );
       const limRpm = Math.max(0, Math.round(Number(limits.max_rpm) || 0));
       const limTpm =
         Math.max(0, Math.round(Number(limits.max_tpm_k) || 0)) * 1000;
@@ -960,6 +963,7 @@ export default function ChannelDialog({
             </div>
 
             <ChannelQuotaPacingSection
+              channelId={sourceId}
               disabled={saving}
               limits={limits}
               pacing={quotaPacing}
