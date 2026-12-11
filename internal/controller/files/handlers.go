@@ -240,9 +240,15 @@ func Content(c *gin.Context) {
 	}
 	defer body.Close()
 	headers := map[string]string{
-		"Content-Disposition": mime.FormatMediaType("attachment", map[string]string{"filename": file.Filename}),
+		"Content-Disposition":    mime.FormatMediaType("attachment", map[string]string{"filename": file.Filename}),
+		"X-Content-Type-Options": "nosniff",
 	}
-	c.DataFromReader(http.StatusOK, file.Bytes, file.MimeType, body, headers)
+	contentType := file.MimeType
+	switch strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0])) {
+	case "text/html", "text/xml", "application/xhtml+xml", "image/svg+xml":
+		contentType = "application/octet-stream"
+	}
+	c.DataFromReader(http.StatusOK, file.Bytes, contentType, body, headers)
 }
 
 // consoleFile is a console row: the API's file object plus when it is
