@@ -1,0 +1,158 @@
+package router
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/protocol/textgen"
+	"github.com/lazu-ai/lazu/internal/service"
+)
+
+func quotaRouteFixture(t *testing.T, lane, name string, id int, settings dto.ChannelSettings, cfg *dto.QuotaPacingConfig) (*model.Channel, *model.Channel) {
+	t.Helper()
+	primary := &model.Channel{Id: id, Type: constant.ChannelTypeOpenAI, Name: "Primary", Key: "fixture", Status: common.ChannelStatusEnabled, Group: lane, Models: name}
+	primary.SetSetting(settings)
+	primary.SetOtherSettings(dto.ChannelOtherSettings{QuotaPacing: cfg})
+	backup := &model.Channel{Id: id + 1, Type: constant.ChannelTypeOpenAI, Name: "Fallback 1", Key: "fixture", Status: common.ChannelStatusEnabled, Group: lane, Models: name}
+	for i, ch := range []*model.Channel{primary, backup} {
+		if err := model.CoreDB().Create(ch).Error; err != nil {
+			t.Fatal(err)
+		}
+		role := []string{model.AbilityRolePrimary, model.AbilityRoleBackup}[i]
+		if err := model.CoreDB().Create(&model.Ability{
+			Group: lane, Model: name, ChannelId: ch.Id, Role: role, Enabled: true, Weight: 10,
+		}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	return primary, backup
+}
+
+func quotaRoutingRequest(name string) *gin.Context {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader("fixture prompt"))
+	common.SetContextKey(c, constant.ContextKeyTextgenParsed, &textgen.ParsedRequest{
+		Client:      textgen.Protocol{Family: textgen.ProtocolOpenAIChat, Dialect: "openai"},
+		Semantic:    &textgen.Request{Model: textgen.ModelRef{Canonical: name}},
+		InputTokens: 4,
+	})
+	return c
+}
+
+func TestQuotaFallbackSkipsFullPrimaryInBothLanes(t *testing.T) {
+	defer setupRouterTestDB(t)()
+	if err := model.CoreDB().AutoMigrate(&model.RouteHealthState{}); err != nil {
+		t.Fatal(err)
+	}
+	var id = 776000
+	for _, lane := range []string{model.ChannelLaneStable, model.ChannelLaneAgent} {
+		for _, test := range []struct {
+			reason   string
+			settings dto.ChannelSettings
+		}{
+			{service.CapacityConcurrency, dto.ChannelSettings{MaxInFlight: 1}},
+			{service.CapacityRPM, dto.ChannelSettings{MaxRPM: 1}},
+			{service.CapacityTPM, dto.ChannelSettings{MaxTPM: 7}},
+			{service.CapacityUpstream429, dto.ChannelSettings{MaxRPM: 10}},
+		} {
+			t.Run(lane+"/"+test.reason, func(t *testing.T) {
+				id += 2
+				name := "example-" + lane + "-" + test.reason
+				primary, backup := quotaRouteFixture(t, lane, name, id, test.settings, nil)
+				ctx := context.Background()
+				reservation, err := service.ReserveChannelCapacity(ctx, primary.Id, test.settings, nil, 4)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer reservation.Release()
+				if test.reason == service.CapacityUpstream429 {
+					reservation.ObserveUpstreamResponse(http.StatusTooManyRequests, nil)
+				}
+				if test.reason != service.CapacityConcurrency {
+					reservation.Release()
+				}
+				c := quotaRoutingRequest(name)
+				decision, err := (&PriorityRouter{}).Select(ctx, &RequestContext{GinContext: c, ResolvedModel: name, DefaultGroup: lane})
+				if err != nil || decision.ChannelID != backup.Id || decision.Group != lane {
+					t.Fatalf("fallback decision=%+v err=%v", decision, err)
+				}
+				if common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) || len(c.GetStringSlice("use_channel")) != 0 {
+					t.Fatal("pre-routing skip was recorded as a provider attempt")
+				}
+				monitor, err := service.ChannelQuotaMonitor(ctx, primary, "1h")
+				if err != nil || monitor.FallbackTotal != 1 || len(monitor.RecentEvents) != 1 {
+					t.Fatalf("fallback event missing: %+v, %v", monitor, err)
+				}
+				if test.reason == service.CapacityUpstream429 && monitor.Runtime.CooldownUntil == 0 {
+					t.Fatal("cooldown missing from quota monitor")
+				}
+				matchingReason := false
+				for _, reason := range monitor.Reasons {
+					matchingReason = matchingReason || reason.Key == test.reason && reason.Count == 1 && reason.Pct == 100
+				}
+				if !matchingReason {
+					t.Fatalf("missing fallback reason %q in %+v", test.reason, monitor.Reasons)
+				}
+				event := monitor.RecentEvents[0]
+				if event.Trigger != test.reason || event.TargetChannelID != backup.Id || event.TargetChannelName != backup.Name ||
+					event.SwitchMS != 0 || event.Lane != lane || event.Model != name {
+					t.Fatalf("fallback event: %+v", event)
+				}
+			})
+		}
+	}
+	var healthRows int64
+	if err := model.CoreDB().Model(&model.RouteHealthState{}).Count(&healthRows).Error; err != nil || healthRows != 0 {
+		t.Fatalf("capacity skips changed route health: count=%d err=%v", healthRows, err)
+	}
+}
+
+func TestQuotaFallbackSharesTrafficAndKeepsSolePacedChannel(t *testing.T) {
+	defer setupRouterTestDB(t)()
+	ctx := context.Background()
+	lane, name := model.ChannelLaneAgent, "example-share"
+	cfg := &dto.QuotaPacingConfig{Enabled: true, Source: dto.QuotaSourceResponseHeader, PacedSharePct: 1}
+	settings := dto.ChannelSettings{MaxRPM: 10}
+	primary, backup := quotaRouteFixture(t, lane, name, 776100, settings, cfg)
+	reservation, err := service.ReserveChannelCapacity(ctx, primary.Id, settings, cfg, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reservation.ObserveQuotaHeaders(http.Header{"X-Quota-Used-Percent": {"65"}})
+	reservation.Release()
+	var routesToBackup int
+	for range 40 {
+		channel, _, err := SelectProtocolCompatibleChannel(quotaRoutingRequest(name), lane, name, nil)
+		if err != nil || channel == nil {
+			t.Fatalf("pacing failed the request: %v", err)
+		}
+		if channel.Id == backup.Id {
+			routesToBackup++
+		}
+	}
+	if routesToBackup < 30 {
+		t.Fatalf("expected the great majority to use fallback, got %d/40", routesToBackup)
+	}
+	channel, _, err := SelectProtocolCompatibleChannel(quotaRoutingRequest(name), lane, name, map[int]struct{}{backup.Id: {}})
+	if err != nil || channel == nil || channel.Id != primary.Id {
+		t.Fatalf("sole paced channel should still serve: %v, %v", channel, err)
+	}
+	reservation, err = service.ReserveChannelCapacity(ctx, primary.Id, settings, cfg, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reservation.ObserveQuotaHeaders(http.Header{"X-Quota-Used-Percent": {"99"}})
+	reservation.Release()
+	channel, _, err = SelectProtocolCompatibleChannel(quotaRoutingRequest(name), lane, name, map[int]struct{}{backup.Id: {}})
+	if err != nil || channel != nil {
+		t.Fatalf("paused channel should never be picked: %v, %v", channel, err)
+	}
+}

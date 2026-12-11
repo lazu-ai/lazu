@@ -813,6 +813,11 @@ func (channel *Channel) ValidateSettings() error {
 			}
 			return types.WrapErr(err, types.ErrorCodeChannelSettingsInvalid, types.D{"field": field})
 		}
+		if other.QuotaPacing != nil {
+			if err := other.QuotaPacing.Validate(); err != nil {
+				return types.WrapErr(err, types.ErrorCodeChannelSettingsInvalid, types.D{"field": "quota_pacing"})
+			}
+		}
 		if err := other.ValidateStreamSettings(); err != nil {
 			return types.WrapErr(err, types.ErrorCodeChannelSettingsInvalid, types.D{"field": "first_event_timeout_seconds"})
 		}

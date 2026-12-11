@@ -257,6 +257,7 @@ func resolveChannelID(raw string) (int, error) {
 
 func clearChannelInfo(channel *model.Channel) {
 	channel.Key = ""
+	channel.OtherSettings = model.RedactChannelQuotaSettings(channel.OtherSettings)
 	if channel.ChannelInfo.IsMultiKey {
 		channel.ChannelInfo.MultiKeyDisabledReason = nil
 		channel.ChannelInfo.MultiKeyDisabledTime = nil
@@ -409,6 +410,7 @@ func AddChannel(c *gin.Context) {
 		httperr.Write(c, err)
 		return
 	}
+	addChannelRequest.Channel.OtherSettings = model.MergeChannelQuotaToken(addChannelRequest.Channel.OtherSettings, "")
 
 	addChannelRequest.Channel.CreatedTime = common.GetTimestamp()
 	keys := make([]string, 0)
@@ -474,6 +476,7 @@ func AddChannel(c *gin.Context) {
 	if addChannelRequest.Channel.ProviderCostPrices != nil {
 		refreshChannelCostSnapshot()
 	}
+	service.InvalidateSharedChannelLimits()
 	service.ResetProxyClientCache()
 	ids := make([]string, 0, len(channels))
 	for _, channel := range channels {
@@ -509,6 +512,7 @@ func DeleteChannel(c *gin.Context) {
 	}
 	model.ClearChannelRouteHealthCache(id)
 	model.InitChannelCache()
+	service.InvalidateSharedChannelLimits()
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -578,6 +582,7 @@ func UpdateChannelStatusById(c *gin.Context) {
 	}
 	if changed {
 		model.InitChannelCache()
+		service.InvalidateSharedChannelLimits()
 		refreshChannelHealthInBackground("status update")
 	}
 	common.ApiSuccess(c, gin.H{"id": channel.PublicID, "status": channel.Status, "changed": changed})
@@ -614,6 +619,8 @@ func UpdateChannel(c *gin.Context) {
 		if err != nil {
 			return err
 		}
+		channel.OtherSettings = model.MergeChannelQuotaToken(channel.OtherSettings, originChannel.OtherSettings)
+
 		// Always copy the original ChannelInfo so that fields like IsMultiKey and MultiKeySize are retained.
 		channel.ChannelInfo = originChannel.ChannelInfo
 
@@ -687,6 +694,7 @@ func UpdateChannel(c *gin.Context) {
 		refreshChannelCostSnapshot()
 	}
 	model.InitChannelCache()
+	service.InvalidateSharedChannelLimits()
 	service.ResetProxyClientCache()
 	channel.Key = ""
 	clearChannelInfo(&channel.Channel)

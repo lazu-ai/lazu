@@ -13,7 +13,43 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/relay/channel/video"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
+	"github.com/lazu-ai/lazu/internal/service"
 )
+
+func TestVideoProviderQuotaCooldownAfter429(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/videos", nil)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "10")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+	const id = 777030
+	settings := dto.ChannelSettings{MaxRPM: 10}
+	lease, err := service.ReserveChannelCapacity(c.Request.Context(), id, settings, nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+	channel := video.Channel{Type: constant.ChannelTypeOpenAI, BaseURL: server.URL, Key: "fixture"}
+	driver, err := video.Select(channel, "sora-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = submitVideoProvider(c, &preparedVideoProviderRequest{
+		Driver: driver, Channel: channel,
+		Submit: &video.SubmitRequest{Method: http.MethodPost, URL: server.URL},
+		Info:   &relaycommon.RelayInfo{}, reservation: lease,
+	})
+	if !videoProviderSubmissionRetrySafe(err) {
+		t.Fatalf("video rate limit lost fallback eligibility: %v", err)
+	}
+	_, err = service.CheckChannelCapacity(c.Request.Context(), id, settings, nil, 1)
+	var capacity *service.ChannelCapacityError
+	if !errors.As(err, &capacity) || capacity.Trigger != service.CapacityUpstream429 {
+		t.Fatalf("video rate limit did not set a cooldown: %v", err)
+	}
+}
 
 func TestVideoProviderSubmissionRetrySafety(t *testing.T) {
 	if !videoProviderSubmissionRetrySafe(&videoProviderSubmitError{

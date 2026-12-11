@@ -37,13 +37,14 @@ type videoProviderSubmission struct {
 // fields and the channel's parameter override applied) and the billing
 // estimate read off that body.
 type preparedVideoProviderRequest struct {
-	Driver  video.Driver
-	Channel video.Channel
-	Submit  *video.SubmitRequest
-	Body    []byte
-	Info    *relaycommon.RelayInfo
-	Facts   dto.VideoFacts
-	Proxy   string
+	Driver      video.Driver
+	Channel     video.Channel
+	Submit      *video.SubmitRequest
+	Body        []byte
+	Info        *relaycommon.RelayInfo
+	Facts       dto.VideoFacts
+	Proxy       string
+	reservation *service.ChannelReservation
 }
 
 type videoProviderSubmitError struct {
@@ -192,6 +193,7 @@ func sendVideoProviderSubmission(ctx context.Context, prepared *preparedVideoPro
 		}
 	}
 	defer response.Body.Close()
+	prepared.reservation.ObserveUpstreamResponse(response.StatusCode, response.Header)
 	responseBody, err := io.ReadAll(io.LimitReader(response.Body, maxVideoProviderResponseBytes+1))
 	if err != nil {
 		return nil, &videoProviderSubmitError{

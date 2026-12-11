@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -14,66 +16,130 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 )
 
+const (
+	CapacityConcurrency = "concurrency"
+	CapacityRPM         = "rpm"
+	CapacityTPM         = "tpm"
+	CapacityQuotaPacing = "quota_pacing"
+	CapacityUpstream429 = "upstream_429"
+)
+
 type channelLimitScope struct {
-	key           string
-	rps, inFlight int
+	key                     string
+	rps, inFlight, rpm, tpm int
+	intervalMS              int64
+	track                   bool
+	cooldown                bool
+	pacingRejected          bool
 }
+
+func (s channelLimitScope) active() bool {
+	return s.track || s.limited()
+}
+
+func (s channelLimitScope) limited() bool {
+	return s.rps > 0 || s.inFlight > 0 || s.rpm > 0 || s.tpm > 0 || s.intervalMS > 0
+}
+
 type localChannelLimit struct {
-	tokens  float64
-	updated time.Time
-	leases  map[string]time.Time
+	tokens        float64
+	updated       time.Time
+	leases        map[string]time.Time
+	last          time.Time
+	minutes       map[int64]*quotaMinute
+	events        []QuotaFallbackEvent
+	rateEnabled   bool
+	cooldownUntil int64
 }
+
 type channelLimitStore struct {
 	mu     sync.Mutex
 	scopes map[string]*localChannelLimit
+	sweep  time.Time
 }
 
 var channelRedisWarningAt atomic.Int64
-
 var channelLimits = channelLimitStore{scopes: make(map[string]*localChannelLimit)}
 
-type ChannelCapacityError struct{ RetryAfter time.Duration }
+type ChannelCapacityError struct {
+	RetryAfter time.Duration
+	Trigger    string
+}
 
 func (e *ChannelCapacityError) Error() string { return "upstream capacity is exhausted" }
+
+type sharedQuotaGroup struct {
+	limit   channelLimitScope
+	config  *dto.QuotaPacingConfig
+	owner   int
+	members []int
+}
 
 var sharedLimitsCache struct {
 	sync.Mutex
 	until  time.Time
-	groups map[string]channelLimitScope
+	groups map[string]sharedQuotaGroup
 }
 
-// Resolve group limits from configuration, not from whichever channel happens
-// to receive traffic first. Unset values do not erase another member's cap.
-func sharedChannelLimit(name string, setting dto.ChannelSettings) (channelLimitScope, error) {
-	key := fmt.Sprintf("chlimit:{admission}:group:%x", sha256.Sum256([]byte(name)))
-	result := channelLimitScope{key: key, rps: setting.SharedMaxRPS, inFlight: setting.SharedMaxInFlight}
+func InvalidateSharedChannelLimits() {
+	sharedLimitsCache.Lock()
+	defer sharedLimitsCache.Unlock()
+	sharedLimitsCache.until = time.Time{}
+}
+
+func channelScope(id int) string {
+	return fmt.Sprintf("chlimit:{admission}:channel:%d", id)
+}
+func sharedScope(group string) string {
+	return fmt.Sprintf("chlimit:{admission}:group:%x", sha256.Sum256([]byte(group)))
+}
+
+func sharedChannelLimit(ctx context.Context, name string, setting dto.ChannelSettings) (sharedQuotaGroup, error) {
+	result := sharedQuotaGroup{limit: channelLimitScope{
+		key: sharedScope(name), rps: setting.SharedMaxRPS, inFlight: setting.SharedMaxInFlight,
+		rpm: setting.SharedMaxRPM, tpm: setting.SharedMaxTPM, track: true,
+	}}
 	if model.CoreDB() == nil {
 		return result, nil
 	}
 	sharedLimitsCache.Lock()
 	defer sharedLimitsCache.Unlock()
 	if time.Now().After(sharedLimitsCache.until) {
-		var rows []model.Channel
-		if err := model.CoreDB().Select("id", "setting").Find(&rows).Error; err != nil {
-			return result, err
+		rows := model.CachedChannelSettings()
+		if rows == nil {
+			if err := model.CoreDB().WithContext(ctx).Select("id", "status", "setting", "settings").Find(&rows).Error; err != nil {
+				return result, err
+			}
 		}
-		groups := make(map[string]channelLimitScope)
+		groups := make(map[string]sharedQuotaGroup)
 		for _, row := range rows {
 			s := row.GetSetting()
-			if s.SharedLimitGroup == "" {
+			name := strings.TrimSpace(s.SharedLimitGroup)
+			if name == "" {
 				continue
 			}
-			g := groups[s.SharedLimitGroup]
-			g.rps = minPositive(g.rps, s.SharedMaxRPS)
-			g.inFlight = minPositive(g.inFlight, s.SharedMaxInFlight)
-			groups[s.SharedLimitGroup] = g
+			g := groups[name]
+			g.limit.rps = minPositive(g.limit.rps, s.SharedMaxRPS)
+			g.limit.inFlight = minPositive(g.limit.inFlight, s.SharedMaxInFlight)
+			g.limit.rpm = minPositive(g.limit.rpm, s.SharedMaxRPM)
+			g.limit.tpm = minPositive(g.limit.tpm, s.SharedMaxTPM)
+			g.members = append(g.members, row.Id)
+			if row.Status == common.ChannelStatusEnabled && (g.owner == 0 || row.Id < g.owner) {
+				if cfg := row.GetOtherSettings().QuotaPacing; cfg != nil && cfg.Enabled {
+					g.config, g.owner = cfg, row.Id
+				}
+			}
+			groups[name] = g
 		}
 		sharedLimitsCache.groups = groups
 		sharedLimitsCache.until = time.Now().Add(5 * time.Second)
 	}
 	if g, ok := sharedLimitsCache.groups[name]; ok {
-		result.rps = minPositive(result.rps, g.rps)
-		result.inFlight = minPositive(result.inFlight, g.inFlight)
+		result.config, result.members = g.config, g.members
+		result.limit.rps = minPositive(result.limit.rps, g.limit.rps)
+		result.limit.inFlight = minPositive(result.limit.inFlight, g.limit.inFlight)
+		result.limit.rpm = minPositive(result.limit.rpm, g.limit.rpm)
+		result.limit.tpm = minPositive(result.limit.tpm, g.limit.tpm)
 	}
 	return result, nil
 }
@@ -88,68 +154,207 @@ func minPositive(a, b int) int {
 	return b
 }
 
-// A request and its shared group are admitted together. Leases are identified
-// independently, so cancellation, retries and duplicate Close cannot free
-// another request's slot. The lease deadline exceeds the upstream deadline.
-func AcquireChannelCapacity(ctx context.Context, channelID int, setting dto.ChannelSettings) (func(), error) {
-	scopes := []channelLimitScope{{key: fmt.Sprintf("chlimit:{admission}:channel:%d", channelID), rps: setting.MaxRPS, inFlight: setting.MaxInFlight}}
-	if setting.SharedLimitGroup != "" {
-		g, err := sharedChannelLimit(setting.SharedLimitGroup, setting)
+type channelCapacityPlan struct {
+	scopes []channelLimitScope
+	target quotaTarget
+	quota  quotaView
+	group  string
+}
+
+func channelCapacity(ctx context.Context, id int, setting dto.ChannelSettings, config *dto.QuotaPacingConfig) (channelCapacityPlan, error) {
+	scope := channelLimitScope{key: channelScope(id), rps: setting.MaxRPS, inFlight: setting.MaxInFlight, rpm: setting.MaxRPM, tpm: setting.MaxTPM}
+	plan := channelCapacityPlan{group: strings.TrimSpace(setting.SharedLimitGroup)}
+	configScope := scope.key
+	members := []int{id}
+	var shared channelLimitScope
+	if plan.group != "" {
+		g, err := sharedChannelLimit(ctx, plan.group, setting)
 		if err != nil {
-			return nil, err
+			return plan, err
 		}
-		scopes = append(scopes, g)
+		shared, configScope = g.limit, g.limit.key
+		if len(g.members) > 0 {
+			members = g.members
+		}
+		if g.config != nil {
+			config = g.config
+		}
+		scope.track = true
 	}
-	active := scopes[:0]
-	for _, s := range scopes {
-		if s.rps > 0 || s.inFlight > 0 {
-			active = append(active, s)
+	plan.target = newQuotaTarget(configScope, members, config)
+	plan.quota = resolveQuota(ctx, plan.target)
+	scope.cooldown = scope.limited() || shared.limited() || plan.target.key != ""
+	scope.track = scope.active() || plan.target.key != ""
+	if plan.quota.paused(plan.target.cfg) {
+		plan.quota.State = QuotaPaused
+	}
+	scope.pacingRejected = plan.quota.State == QuotaPaused || plan.target.cfg.SkipWhenThrottled &&
+		(plan.quota.State == QuotaPaced || plan.quota.State == QuotaTrickle)
+	// Shared upstream limits apply to the group. Per-channel manual limits
+	// still get paced, with the group enforcing the aggregate upstream cap.
+	cfg := plan.target.cfg
+	if shared.key != "" {
+		shared = effectiveQuotaLimits(shared, cfg, plan.quota.quotaRecord)
+		cfg.SyncUpstreamLimits = false
+	}
+	scope = effectiveQuotaLimits(scope, cfg, plan.quota.quotaRecord)
+	if scope.active() {
+		plan.scopes = append(plan.scopes, scope)
+	}
+	if shared.key != "" {
+		plan.scopes = append(plan.scopes, shared)
+	}
+	return plan, nil
+}
+
+// EstimateChannelInputTokens uses retained request bytes when a structured
+// estimate is unavailable. It does not consume or decode the request body.
+func EstimateChannelInputTokens(bytes int64) int {
+	if bytes <= 0 {
+		return 1
+	}
+	return int(1 + (bytes-1)/4)
+}
+
+func CheckChannelCapacity(ctx context.Context, id int, setting dto.ChannelSettings, cfg *dto.QuotaPacingConfig, estimate int) (share int, err error) {
+	plan, err := channelCapacity(ctx, id, setting, cfg)
+	if err != nil {
+		return 0, err
+	}
+	if len(plan.scopes) > 0 {
+		if _, err := channelAdmission(ctx, plan.scopes, "", 0, max(1, estimate)); err != nil {
+			return 0, err
 		}
 	}
-	scopes = active
-	if len(scopes) == 0 {
-		return func() {}, nil
+	switch plan.quota.State {
+	case QuotaPaced:
+		return plan.target.cfg.PacedSharePct, nil
+	case QuotaTrickle:
+		return plan.target.cfg.TrickleSharePct, nil
+	default:
+		return 100, nil
 	}
-	lease := common.GenerateRequestID()
-	ttl := 15 * time.Minute
+}
+
+// ChannelReservation owns a dispatch lease and the minute charged at admission.
+type ChannelReservation struct {
+	release       func()
+	reconcile     func(int)
+	quota         quotaTarget
+	cooldownScope string
+}
+
+func (r *ChannelReservation) Release() {
+	if r != nil && r.release != nil {
+		r.release()
+	}
+}
+
+func (r *ChannelReservation) ReconcileTPM(actual int) {
+	if r != nil && r.reconcile != nil && actual >= 0 {
+		r.reconcile(actual)
+	}
+}
+
+func ReserveChannelCapacity(ctx context.Context, channelID int, setting dto.ChannelSettings, cfg *dto.QuotaPacingConfig, estimate int) (*ChannelReservation, error) {
+	plan, err := channelCapacity(ctx, channelID, setting, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if len(plan.scopes) == 0 {
+		if channelID <= 0 {
+			return &ChannelReservation{}, nil
+		}
+		// Unrestricted channels still contribute to the detailed monitor.
+		// They have no pre-routing Redis check.
+		plan.scopes = append(plan.scopes, channelLimitScope{key: channelScope(channelID)})
+	}
+	ttl := max(15*time.Minute, time.Duration(common.RelayTimeout)*time.Second+time.Minute)
 	if deadline, ok := ctx.Deadline(); ok {
-		ttl = time.Until(deadline) + time.Minute
-		if ttl < time.Minute {
-			ttl = time.Minute
-		}
+		ttl = max(time.Minute, time.Until(deadline)+time.Minute)
 	}
-	if common.RedisEnabled && common.RDB != nil {
-		release, err := acquireRedisChannelCapacity(ctx, scopes, lease, ttl)
-		if err == nil {
-			return release, nil
+	reservation, err := channelAdmission(ctx, plan.scopes, common.GenerateRequestID(), ttl, max(1, estimate))
+	if err != nil {
+		return nil, err
+	}
+	reservation.quota = plan.target
+	if plan.scopes[0].cooldown {
+		reservation.cooldownScope = plan.scopes[0].key
+	}
+	return reservation, nil
+}
+
+func channelAdmission(ctx context.Context, scopes []channelLimitScope, lease string, ttl time.Duration, estimate int) (*ChannelReservation, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if client := quotaRedis(); client != nil {
+		// A response may have been observed while Redis was unavailable.
+		if scopes[0].cooldown {
+			if rejection := channelLimits.cooldown(scopes[0].key, time.Now()); rejection != nil {
+				return nil, rejection
+			}
 		}
-		if _, capacity := err.(*ChannelCapacityError); capacity {
-			return nil, err
+		reservation, err := redisChannelAdmission(ctx, client, scopes, lease, ttl, estimate)
+		var capacity *ChannelCapacityError
+		if err == nil || errors.As(err, &capacity) {
+			return reservation, err
 		}
 		now := time.Now().Unix()
 		previous := channelRedisWarningAt.Load()
 		if now-previous >= 60 && channelRedisWarningAt.CompareAndSwap(previous, now) {
-			common.SysLog("channel capacity Redis unavailable; using local in-flight protection")
+			common.SysLog("channel capacity Redis unavailable; using process-local limits")
 		}
-		// Cross-replica RPS cannot be guaranteed during the outage. Retain the
-		// local concurrency ceiling to keep the process and connection pool bounded.
-		for i := range scopes {
-			scopes[i].rps = 0
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
 	}
-	return channelLimits.acquire(scopes, lease, ttl, time.Now())
+	return channelLimits.admission(scopes, lease, ttl, estimate, time.Time{})
 }
 
 func (store *channelLimitStore) acquire(scopes []channelLimitScope, lease string, ttl time.Duration, now time.Time) (func(), error) {
+	reservation, err := store.admission(scopes, lease, ttl, 1, now)
+	if err != nil {
+		return nil, err
+	}
+	return reservation.Release, nil
+}
+
+func (store *channelLimitStore) admission(scopes []channelLimitScope, lease string, ttl time.Duration, estimate int, now time.Time) (*ChannelReservation, error) {
 	store.mu.Lock()
+	defer store.mu.Unlock()
+	if now.IsZero() {
+		now = time.Now()
+	}
+	store.clean(now)
+	if scopes[0].cooldown {
+		if rejection := store.cooldownLocked(scopes[0].key, now); rejection != nil {
+			return nil, rejection
+		}
+	}
+	if scopes[0].pacingRejected {
+		return nil, &ChannelCapacityError{Trigger: CapacityQuotaPacing, RetryAfter: time.Second}
+	}
+	minute := now.Unix() / 60
+	windowRetry := time.Unix((minute+1)*60, 0).Sub(now)
 	for _, scope := range scopes {
 		s := store.scopes[scope.key]
 		if s == nil {
-			s = &localChannelLimit{tokens: float64(scope.rps), updated: now, leases: make(map[string]time.Time)}
-			store.scopes[scope.key] = s
+			if lease == "" && (scope.tpm == 0 || estimate <= scope.tpm) {
+				continue
+			}
+			s = &localChannelLimit{updated: now, leases: make(map[string]time.Time)}
+			if lease != "" {
+				store.scopes[scope.key] = s
+			}
 		}
 		if scope.rps > 0 {
-			s.tokens = math.Min(float64(scope.rps), s.tokens+now.Sub(s.updated).Seconds()*float64(scope.rps))
+			if s.rateEnabled {
+				s.tokens = math.Min(float64(scope.rps), s.tokens+max(0, now.Sub(s.updated).Seconds())*float64(scope.rps))
+			} else {
+				s.tokens = float64(scope.rps)
+				s.rateEnabled = true
+			}
 		}
 		s.updated = now
 		for id, end := range s.leases {
@@ -157,94 +362,65 @@ func (store *channelLimitStore) acquire(scopes []channelLimitScope, lease string
 				delete(s.leases, id)
 			}
 		}
-		if scope.rps > 0 && s.tokens < 1 {
-			store.mu.Unlock()
-			return nil, &ChannelCapacityError{RetryAfter: time.Duration(math.Ceil((1-s.tokens)/float64(scope.rps)*1000)) * time.Millisecond}
+		m := s.minutes[minute]
+		var hits, tokens int64
+		if m != nil {
+			hits, tokens = m.hits, m.tokens
 		}
 		if scope.inFlight > 0 && len(s.leases) >= scope.inFlight {
-			store.mu.Unlock()
-			return nil, &ChannelCapacityError{RetryAfter: time.Second}
+			return nil, &ChannelCapacityError{Trigger: CapacityConcurrency, RetryAfter: time.Second}
 		}
+		if scope.rpm > 0 && hits >= int64(scope.rpm) {
+			return nil, &ChannelCapacityError{Trigger: CapacityRPM, RetryAfter: windowRetry}
+		}
+		if scope.rps > 0 && s.tokens < 1 {
+			return nil, &ChannelCapacityError{Trigger: CapacityRPM, RetryAfter: time.Duration(math.Ceil((1-s.tokens)/float64(scope.rps)*1000)) * time.Millisecond}
+		}
+		if scope.tpm > 0 && int64(estimate) > int64(scope.tpm)-tokens {
+			return nil, &ChannelCapacityError{Trigger: CapacityTPM, RetryAfter: windowRetry}
+		}
+		if left := scope.intervalMS - now.Sub(s.last).Milliseconds(); scope.intervalMS > 0 && left > 0 && !s.last.IsZero() {
+			return nil, &ChannelCapacityError{Trigger: CapacityQuotaPacing, RetryAfter: time.Duration(left) * time.Millisecond}
+		}
+	}
+	if lease == "" {
+		return nil, nil
 	}
 	for _, scope := range scopes {
 		s := store.scopes[scope.key]
 		if scope.rps > 0 {
 			s.tokens--
 		}
-		if scope.inFlight > 0 {
-			s.leases[lease] = now.Add(ttl)
-		}
+		s.leases[lease] = now.Add(ttl)
+		s.last = now
+		sample := s.minute(minute)
+		sample.hits++
+		sample.tokens += int64(estimate)
+		sample.peakFlight = max(sample.peakFlight, int64(len(s.leases)))
 	}
-	store.mu.Unlock()
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			store.mu.Lock()
-			defer store.mu.Unlock()
-			for _, scope := range scopes {
-				delete(store.scopes[scope.key].leases, lease)
-			}
-		})
-	}, nil
-}
-
-// The hash tag keeps all admission keys in one Redis Cluster slot. Read all
-// scopes before mutating any of them; rejected admissions consume no tokens.
-const channelAdmissionLua = `
-local clock = redis.call('TIME')
-local now = tonumber(clock[1]) * 1000 + tonumber(clock[2]) / 1000
-local ttl = tonumber(ARGV[2])
-local values = {}
-local retry = 0
-for i=1,#KEYS,2 do
- local pos=(i+1)/2
- local rate=tonumber(ARGV[3+(pos-1)*2])
- local cap=tonumber(ARGV[4+(pos-1)*2])
- local raw=redis.call('HMGET',KEYS[i],'tokens','updated')
- local tokens=tonumber(raw[1]) or rate
- local updated=tonumber(raw[2]) or now
- if rate>0 then tokens=math.min(rate,tokens+math.max(0,now-updated)*rate/1000) end
- redis.call('ZREMRANGEBYSCORE',KEYS[i+1],'-inf',now)
- if rate>0 and tokens<1 then retry=math.max(retry,math.ceil((1-tokens)*1000/rate)) end
- if cap>0 and redis.call('ZCARD',KEYS[i+1])>=cap then retry=math.max(retry,1000) end
- values[pos]={tokens,rate,cap}
-end
-if retry>0 then return retry end
-for i=1,#KEYS,2 do
- local v=values[(i+1)/2]
- if v[2]>0 then redis.call('HSET',KEYS[i],'tokens',v[1]-1,'updated',now);redis.call('PEXPIRE',KEYS[i],math.max(ttl,60000)) end
- if v[3]>0 then redis.call('ZADD',KEYS[i+1],now+ttl,ARGV[1]);redis.call('PEXPIRE',KEYS[i+1],ttl+60000) end
-end
-return 0`
-
-func acquireRedisChannelCapacity(ctx context.Context, scopes []channelLimitScope, lease string, ttl time.Duration) (func(), error) {
-	keys := make([]string, 0, len(scopes)*2)
-	args := []interface{}{lease, ttl.Milliseconds()}
-	for _, s := range scopes {
-		keys = append(keys, s.key+":rate", s.key+":leases")
-		args = append(args, s.rps, s.inFlight)
-	}
-	checkCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
-	defer cancel()
-	retry, err := common.RDB.Eval(checkCtx, channelAdmissionLua, keys, args...).Int64()
-	if err != nil {
-		return nil, err
-	}
-	if retry > 0 {
-		return nil, &ChannelCapacityError{RetryAfter: time.Duration(retry) * time.Millisecond}
-	}
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			releaseCtx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
-			for _, s := range scopes {
-				if s.inFlight > 0 {
-					if err := common.RDB.ZRem(releaseCtx, s.key+":leases", lease).Err(); err != nil {
-						common.SysLog("channel lease release failed; expiry will reclaim it")
+	var released, reconciled sync.Once
+	return &ChannelReservation{
+		release: func() {
+			released.Do(func() {
+				store.mu.Lock()
+				defer store.mu.Unlock()
+				for _, scope := range scopes {
+					if s := store.scopes[scope.key]; s != nil {
+						delete(s.leases, lease)
 					}
 				}
-			}
-		})
+			})
+		},
+		reconcile: func(actual int) {
+			reconciled.Do(func() {
+				store.mu.Lock()
+				defer store.mu.Unlock()
+				for _, scope := range scopes {
+					if s := store.scopes[scope.key]; s != nil && s.minutes[minute] != nil {
+						s.minutes[minute].tokens += int64(actual) - int64(estimate)
+					}
+				}
+			})
+		},
 	}, nil
 }

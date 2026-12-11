@@ -3844,5 +3844,131 @@
     "uptime.text.maintenance": "维护中",
     "uptime.text.pending": "高延迟",
     "uptime.text.up": "可用率"
+  },
+  "page": {
+    "console": {
+      "modelOps": {
+        "supply": {
+          "quota": {
+            "title": "配额调速",
+            "rateLimits": "限流",
+            "rateLimitsHint": "达限时自动转备用 · 留空不限",
+            "sharedGroup": "共享限流组",
+            "sharedGroupPlaceholder": "同池渠道填同名",
+            "maxConcurrent": "并发上限",
+            "maxRpm": "RPM 上限",
+            "maxTpmK": "TPM 上限 (k)",
+            "unlimited": "不限",
+            "syncUpstream": "同步上游实时上限",
+            "statusUrl": "状态 URL",
+            "statusToken": "Bearer Token（选填）",
+            "tokenSaved": "已配置（留空保持不变）",
+            "tokenOptional": "留空不鉴权",
+            "pollSeconds": "轮询（秒）",
+            "headerUsed": "配额用量 Header",
+            "headerReset": "重置时间 Header",
+            "budgetDays": "统计窗口（天）",
+            "budgetUsd": "周期上限（USD）",
+            "simUsage": "模拟配额用量",
+            "fullPriority": "100% 优先",
+            "autoResume": "重置自动恢复",
+            "recoveryBuffer": "恢复缓冲",
+            "skipWhenThrottled": "降速 / 低速时跳过此渠道",
+            "summaryConc": "{{count}} 并发",
+            "summaryNormal": "优先 100%{{sep}}{{rates}}",
+            "summaryShare": "占比 {{share}}% · {{rates}}",
+            "summaryPaused": "0% · 等待重置",
+            "summarySkipped": "已跳过 · 0%",
+            "statFallbacks": "今日限流转备用",
+            "filterAll": "全部 ({{count}})",
+            "filterPacing": "已启配额调速 ({{count}})",
+            "colRates": "并发 · RPM · TPM",
+            "colUsage": "配额用量",
+            "payg": "按量",
+            "monitorTitle": "限流与转备用 · {{name}}",
+            "trendTitle": "主用命中 vs 转备用",
+            "legendHit": "主用命中",
+            "legendFallback": "限流转备用",
+            "reasonTitle": "转备用触发原因",
+            "recentTitle": "最近转备用记录",
+            "noHealthPenalty": "不计入故障率",
+            "emptyEvents": "当前时间窗内暂无限流转备用记录",
+            "pacedThreshold": "降速阈值",
+            "pacedShare": "降速占比",
+            "pacedRate": "降速倍率",
+            "trickleThreshold": "低速阈值",
+            "trickleShare": "低速占比",
+            "trickleConc": "低速并发",
+            "trickleRpm": "低速 RPM",
+            "trickleInterval": "低速最小间隔",
+            "pausedThreshold": "暂停阈值",
+            "source": {
+              "statusUrl": "状态接口",
+              "responseHeader": "响应头",
+              "budgetWindow": "周期预算"
+            },
+            "state": {
+              "normal": "正常",
+              "paced": "降速",
+              "trickle": "低速",
+              "paused": "暂停"
+            },
+            "col": {
+              "state": "状态",
+              "usage": "配额用量",
+              "share": "占比",
+              "conc": "并发",
+              "rpm": "RPM",
+              "tpm": "TPM / 恢复",
+              "time": "时间",
+              "model": "模型",
+              "lane": "线路",
+              "trigger": "触发条件",
+              "target": "接管渠道",
+              "switchMs": "耗时"
+            },
+            "range": {
+              "1h": "近 1 小时",
+              "24h": "今日",
+              "7d": "近 7 天"
+            },
+            "kpi": {
+              "conc": "并发（实时 / 峰值）",
+              "concSub": "峰值 {{peak}} · P95 {{p95}}",
+              "rpm": "RPM（实时 / P95）",
+              "rpmSub": "P95 {{p95}} · 峰值 {{peak}}",
+              "tpm": "TPM（实时 / P95）",
+              "fallback": "限流转备用",
+              "fallbackSub": "占比 {{rate}}%"
+            },
+            "reason": {
+              "rpm": "RPM 达限",
+              "concurrency": "并发达限",
+              "tpm": "TPM 达限",
+              "quotaPacing": "配额调速（降速/低速）",
+              "upstream429": "上游 429 冷却"
+            },
+            "testStatus": "测试连接",
+            "testingStatus": "测试中…",
+            "testFailed": "连接失败",
+            "statusStale": "状态源失联",
+            "cooldownActive": "429 冷却中",
+            "cooldownShort": "429 冷却"
+          }
+        }
+      },
+      "channel": {
+        "form": {
+          "field": {
+            "max_rpm": "RPM 上限",
+            "max_tpm": "TPM 上限",
+            "shared_limit_group": "共享限流组",
+            "shared_max_rpm": "共享 RPM 上限",
+            "shared_max_tpm": "共享 TPM 上限",
+            "shared_max_in_flight": "共享并发上限"
+          }
+        }
+      }
+    }
   }
 }

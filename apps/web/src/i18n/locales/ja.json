@@ -3844,5 +3844,131 @@
     "uptime.text.maintenance": "メンテナンス中",
     "uptime.text.pending": "高遅延",
     "uptime.text.up": "可用性"
+  },
+  "page": {
+    "console": {
+      "modelOps": {
+        "supply": {
+          "quota": {
+            "title": "クォータ調整",
+            "rateLimits": "レート制限",
+            "rateLimitsHint": "上限到達時は予備へ自動切替・空欄は無制限",
+            "sharedGroup": "共有制限グループ",
+            "sharedGroupPlaceholder": "同一枠のチャネルで共通名",
+            "maxConcurrent": "同時実行上限",
+            "maxRpm": "RPM 上限",
+            "maxTpmK": "TPM 上限 (k)",
+            "unlimited": "無制限",
+            "syncUpstream": "プロバイダーの実行上限を同期",
+            "statusUrl": "ステータス URL",
+            "statusToken": "Bearer トークン（任意）",
+            "tokenSaved": "設定済み（空欄で維持）",
+            "tokenOptional": "認証なしの場合は空欄",
+            "pollSeconds": "間隔（秒）",
+            "headerUsed": "クォータ使用率ヘッダー",
+            "headerReset": "リセット時刻ヘッダー",
+            "budgetDays": "集計期間（日）",
+            "budgetUsd": "期間上限（USD）",
+            "simUsage": "クォータ使用率シミュレーション",
+            "fullPriority": "100% 優先",
+            "autoResume": "リセット時に自動復帰",
+            "recoveryBuffer": "復帰マージン",
+            "skipWhenThrottled": "減速・低速時はこのチャネルをスキップ",
+            "summaryConc": "同時 {{count}}",
+            "summaryNormal": "優先 100%{{sep}}{{rates}}",
+            "summaryShare": "割合 {{share}}% · {{rates}}",
+            "summaryPaused": "0% · リセット待機",
+            "summarySkipped": "スキップ · 0%",
+            "statFallbacks": "本日の予備切替",
+            "filterAll": "すべて ({{count}})",
+            "filterPacing": "クォータ調整中 ({{count}})",
+            "colRates": "同時 · RPM · TPM",
+            "colUsage": "クォータ使用率",
+            "payg": "従量",
+            "monitorTitle": "レート制限と予備切替 · {{name}}",
+            "trendTitle": "メイン処理 vs 予備切替",
+            "legendHit": "メイン処理",
+            "legendFallback": "予備へ切替",
+            "reasonTitle": "切替トリガー内訳",
+            "recentTitle": "最近の予備切替履歴",
+            "noHealthPenalty": "障害率には非計上",
+            "emptyEvents": "この期間に予備切替の履歴はありません",
+            "pacedThreshold": "減速しきい値",
+            "pacedShare": "減速時の割合",
+            "pacedRate": "減速倍率",
+            "trickleThreshold": "低速しきい値",
+            "trickleShare": "低速時の割合",
+            "trickleConc": "低速時の同時実行",
+            "trickleRpm": "低速時の RPM",
+            "trickleInterval": "低速時の最小間隔",
+            "pausedThreshold": "一時停止しきい値",
+            "source": {
+              "statusUrl": "ステータス URL",
+              "responseHeader": "レスポンスヘッダー",
+              "budgetWindow": "期間予算"
+            },
+            "state": {
+              "normal": "通常",
+              "paced": "減速",
+              "trickle": "低速",
+              "paused": "一時停止"
+            },
+            "col": {
+              "state": "状態",
+              "usage": "クォータ使用率",
+              "share": "割合",
+              "conc": "同時",
+              "rpm": "RPM",
+              "tpm": "TPM / 復帰",
+              "time": "時刻",
+              "model": "モデル",
+              "lane": "レーン",
+              "trigger": "条件",
+              "target": "切替先チャネル",
+              "switchMs": "切替時間"
+            },
+            "range": {
+              "1h": "直近 1 時間",
+              "24h": "今日",
+              "7d": "直近 7 日"
+            },
+            "kpi": {
+              "conc": "同時実行（現在 / ピーク）",
+              "concSub": "ピーク {{peak}} · P95 {{p95}}",
+              "rpm": "RPM（現在 / P95）",
+              "rpmSub": "P95 {{p95}} · ピーク {{peak}}",
+              "tpm": "TPM（現在 / P95）",
+              "fallback": "予備へ切替",
+              "fallbackSub": "全体の {{rate}}%"
+            },
+            "reason": {
+              "rpm": "RPM 上限",
+              "concurrency": "同時実行上限",
+              "tpm": "TPM 上限",
+              "quotaPacing": "クォータ調整",
+              "upstream429": "プロバイダー 429 クールダウン"
+            },
+            "testStatus": "接続テスト",
+            "testingStatus": "テスト中…",
+            "testFailed": "接続に失敗しました",
+            "statusStale": "ステータス取得失敗",
+            "cooldownActive": "429 クールダウン中",
+            "cooldownShort": "429 クールダウン"
+          }
+        }
+      },
+      "channel": {
+        "form": {
+          "field": {
+            "max_rpm": "RPM 上限",
+            "max_tpm": "TPM 上限",
+            "shared_limit_group": "共有制限グループ",
+            "shared_max_rpm": "共有 RPM 上限",
+            "shared_max_tpm": "共有 TPM 上限",
+            "shared_max_in_flight": "共有同時実行上限"
+          }
+        }
+      }
+    }
   }
 }

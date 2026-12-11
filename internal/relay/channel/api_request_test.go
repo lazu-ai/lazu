@@ -15,9 +15,11 @@ import (
 	common2 "github.com/lazu-ai/lazu/internal/common"
 	appconstant "github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/model"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	relayconstant "github.com/lazu-ai/lazu/internal/relay/constant"
 	"github.com/lazu-ai/lazu/internal/relay/metrics"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
 )
 
@@ -614,5 +616,59 @@ func TestDoRequestRefusesARedirectToAnotherOrigin(t *testing.T) {
 	}
 	if got := secondHits.Load(); got != 0 {
 		t.Fatalf("redirect target received %d request(s)", got)
+	}
+}
+
+func TestChannelCapacityDispatchGuardAndUsageReconciliation(t *testing.T) {
+	const channelID = 9876560
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("X-Quota-Used-Percent", "65")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer server.Close()
+	cfg := &dto.QuotaPacingConfig{Enabled: true, Source: dto.QuotaSourceResponseHeader}
+	setting := dto.ChannelSettings{MaxInFlight: 1, MaxRPM: 10, MaxTPM: 50}
+	info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{
+		ChannelId: channelID, ChannelSetting: setting, ChannelOtherSettings: dto.ChannelOtherSettings{QuotaPacing: cfg},
+	}}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader("1234567890123456"))
+	ctx := c.Request.Context()
+	if share, err := service.CheckChannelCapacity(ctx, channelID, setting, cfg, service.ChannelInputTokenEstimate(c)); share != 100 || err != nil {
+		t.Fatalf("initial peek: share=%d, err=%v", share, err)
+	}
+	racer, err := service.ReserveChannelCapacity(ctx, channelID, setting, cfg, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer racer.Release()
+	request := func() *http.Request {
+		return httptest.NewRequest(http.MethodPost, server.URL, strings.NewReader("fixture"))
+	}
+	_, err = DoRequest(c, request(), info)
+	var relayErr *types.LazuError
+	var capacityErr *service.ChannelCapacityError
+	if !errors.As(err, &relayErr) || !errors.As(relayErr.Err, &capacityErr) || capacityErr.Trigger != service.CapacityConcurrency {
+		t.Fatalf("expected dispatch rejection, got %v", err)
+	}
+	if calls.Load() != 0 || common2.GetContextKeyBool(c, appconstant.ContextKeyProviderAttempted) {
+		t.Fatal("capacity rejection dispatched or charged provider health")
+	}
+	racer.Release()
+	outbound, _ := http.NewRequest(http.MethodPost, server.URL, strings.NewReader("fixture"))
+	resp, err := DoRequest(c, outbound, info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	service.ReconcileChannelUsage(c, &dto.Usage{InputTokens: 5, OutputTokens: 15})
+	ch := &model.Channel{Id: channelID}
+	ch.SetSetting(setting)
+	ch.SetOtherSettings(info.ChannelOtherSettings)
+	runtime := service.ChannelQuotaRuntime(ctx, ch)
+	if calls.Load() != 1 || runtime == nil || runtime.CurrentTPM != 21 || runtime.InFlight != 0 || runtime.PacingState != service.QuotaPaced {
+		t.Fatalf("dispatch telemetry %+v, calls=%d", runtime, calls.Load())
 	}
 }

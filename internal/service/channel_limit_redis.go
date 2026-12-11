@@ -1,0 +1,156 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/go-redis/redis/v8"
+	"github.com/lazu-ai/lazu/internal/common"
+)
+
+// The hash tag keeps every scope in one slot. The first loop only reads
+// capacity. Neither peeks nor rejected reservations charge any scope.
+var channelAdmissionScript = redis.NewScript(`
+local clock = redis.call('TIME')
+local now = tonumber(clock[1])*1000 + math.floor(tonumber(clock[2])/1000)
+local minute = math.floor(now/60000)
+local hour = math.floor(minute/60)
+local ttl = tonumber(ARGV[2])
+local estimate = tonumber(ARGV[3])
+local values = {}
+if ARGV[1]~='' then
+ local existing=tonumber(redis.call('ZSCORE',KEYS[1]..':leases',ARGV[1]))
+ if existing and existing>now then return {0,math.floor((existing-ttl)/60000)} end
+end
+if ARGV[4]=='1' then
+ local untilSeconds=tonumber(redis.call('GET',KEYS[1]..':cooldown')) or 0
+ if untilSeconds*1000>now then return {5,untilSeconds*1000-now} end
+end
+if ARGV[5]=='1' then return {4,1000} end
+for i=1,#KEYS do
+ local offset=6+(i-1)*5
+ local rate=tonumber(ARGV[offset])
+ local cap=tonumber(ARGV[offset+1])
+ local rpm=tonumber(ARGV[offset+2])
+ local tpm=tonumber(ARGV[offset+3])
+ local interval=tonumber(ARGV[offset+4])
+ local base=KEYS[i]
+ local rateKey=base..':rate'
+ local leaseKey=base..':leases'
+ local historyKey=base..':hour:'..hour
+ local raw=redis.call('HMGET',rateKey,'tokens','updated','last')
+ local tokens=tonumber(raw[1]) or rate
+ local updated=tonumber(raw[2]) or now
+ local last=tonumber(raw[3])
+ if rate>0 then tokens=math.min(rate,tokens+math.max(0,now-updated)*rate/1000) end
+ local flight=redis.call('ZCOUNT',leaseKey,'('..now,'+inf')
+ local counters=redis.call('HMGET',historyKey,minute..':h',minute..':t')
+ local hits=tonumber(counters[1]) or 0
+ local spent=tonumber(counters[2]) or 0
+ if cap>0 and flight>=cap then return {1,1000} end
+ if rpm>0 and hits>=rpm then return {2,60000-now%60000} end
+ if rate>0 and tokens<1 then return {2,math.ceil((1-tokens)*1000/rate)} end
+ if tpm>0 and estimate>tpm-spent then return {3,60000-now%60000} end
+ if interval>0 and last and now-last<interval then return {4,interval-(now-last)} end
+ values[i]={tokens,rate,flight,rateKey,leaseKey,historyKey,interval}
+end
+if ARGV[1]=='' then return {0,minute} end
+for i=1,#KEYS do
+ local v=values[i]
+ redis.call('HSET',v[4],'last',now)
+ if v[2]>0 then redis.call('HSET',v[4],'tokens',v[1]-1,'updated',now) end
+ redis.call('PEXPIRE',v[4],math.max(ttl,60000,v[7]))
+ redis.call('ZREMRANGEBYSCORE',v[5],'-inf',now)
+ redis.call('ZADD',v[5],now+ttl,ARGV[1])
+ local latest=redis.call('ZREVRANGE',v[5],0,0,'WITHSCORES')
+ redis.call('PEXPIREAT',v[5],tonumber(latest[2])+60000)
+ redis.call('HINCRBY',v[6],minute..':h',1)
+ redis.call('HINCRBY',v[6],minute..':t',estimate)
+ redis.call('HINCRBY',v[6],'hits',1)
+ local peak=tonumber(redis.call('HGET',v[6],minute..':p')) or 0
+ if v[3]+1>peak then redis.call('HSET',v[6],minute..':p',v[3]+1) end
+ redis.call('EXPIREAT',v[6],(hour+169)*3600)
+end
+return {0,minute}
+`)
+
+func redisChannelAdmission(ctx context.Context, client *redis.Client, scopes []channelLimitScope, lease string, ttl time.Duration, estimate int) (*ChannelReservation, error) {
+	keys := make([]string, 0, len(scopes))
+	args := []interface{}{lease, ttl.Milliseconds(), estimate, scopes[0].cooldown, scopes[0].pacingRejected}
+	for _, scope := range scopes {
+		keys = append(keys, scope.key)
+		args = append(args, scope.rps, scope.inFlight, scope.rpm, scope.tpm, scope.intervalMS)
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, quotaRedisTimeout)
+	defer cancel()
+	result, err := channelAdmissionScript.Run(checkCtx, client, keys, args...).Int64Slice()
+	if err != nil {
+		return nil, err
+	}
+	triggers := [...]string{"", CapacityConcurrency, CapacityRPM, CapacityTPM, CapacityQuotaPacing, CapacityUpstream429}
+	if len(result) != 2 || result[0] < 0 || result[0] >= int64(len(triggers)) {
+		return nil, fmt.Errorf("invalid channel admission result")
+	}
+	if result[0] > 0 {
+		return nil, &ChannelCapacityError{Trigger: triggers[result[0]], RetryAfter: time.Duration(result[1]) * time.Millisecond}
+	}
+	if lease == "" {
+		return nil, nil
+	}
+	minute := result[1]
+	var released, reconciled sync.Once
+	return &ChannelReservation{
+		release: func() {
+			released.Do(func() {
+				writeCtx, cancel := context.WithTimeout(context.Background(), quotaRedisTimeout)
+				defer cancel()
+				_, err := client.Pipelined(writeCtx, func(pipe redis.Pipeliner) error {
+					for _, key := range keys {
+						pipe.ZRem(writeCtx, key+":leases", lease)
+					}
+					return nil
+				})
+				if err != nil {
+					common.SysLog("channel lease release failed; expiry will reclaim it")
+				}
+			})
+		},
+		reconcile: func(actual int) {
+			reconciled.Do(func() {
+				delta := int64(actual) - int64(estimate)
+				if delta == 0 {
+					return
+				}
+				writeCtx, cancel := context.WithTimeout(context.Background(), quotaRedisTimeout)
+				defer cancel()
+				_, err := client.Pipelined(writeCtx, func(pipe redis.Pipeliner) error {
+					for _, key := range keys {
+						pipe.Eval(writeCtx, reconcileTPMLua, []string{quotaHourKey(key, minute/60)}, fmt.Sprintf("%d:t", minute), delta, lease)
+					}
+					return nil
+				})
+				if err != nil {
+					common.SysLog("channel token reconciliation unavailable")
+				}
+			})
+		},
+	}, nil
+}
+
+const reconcileTPMLua = `
+if redis.call('HEXISTS',KEYS[1],ARGV[1])==1 and
+ redis.call('SET',KEYS[1]..':reconciled:'..ARGV[3],1,'NX','EX',60) then
+ return redis.call('HINCRBY',KEYS[1],ARGV[1],ARGV[2])
+end
+return 0
+`
+
+func acquireRedisChannelCapacity(ctx context.Context, scopes []channelLimitScope, lease string, ttl time.Duration) (func(), error) {
+	reservation, err := redisChannelAdmission(ctx, common.RDB, scopes, lease, ttl, 1)
+	if err != nil {
+		return nil, err
+	}
+	return reservation.Release, nil
+}

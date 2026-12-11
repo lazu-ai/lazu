@@ -303,6 +303,7 @@ func getRoutingCandidatesFromDB(group string, modelName string) ([]RoutingCandid
 			Channel:  channel,
 			Priority: EffectiveRoutingPriority(priority, ability.Role),
 			Weight:   ability.Weight,
+			Role:     NormalizeAbilityRole(ability.Role),
 			Model:    ability.Model,
 		})
 	}
