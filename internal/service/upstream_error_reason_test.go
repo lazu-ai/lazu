@@ -21,6 +21,10 @@ func TestRelayErrorHandlerSafeReasons(t *testing.T) {
 		{"long", `{"message":"` + strings.Repeat("customer-message", 10000) + `"}`, "The request body is malformed"},
 		{"field", `{"message":"max_tokens is invalid: customer-message"}`, "max_tokens configuration"},
 		{"chat tools with reasoning", `{"error":{"message":"Function tools with reasoning_effort are not supported for gpt-6-sol in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'. customer-message"}}`, "use /v1/responses to call tools"},
+		{"thinking signature invalid code", `{"error":{"code":"thinking_signature_invalid","message":"The encrypted content customer-message could not be verified. Reason: Encrypted content could not be decrypted or parsed.","type":"invalid_request_error"}}`, "encrypted reasoning content"},
+		{"encrypted content message only", `{"error":{"message":"Encrypted content customer-message could not be decrypted.","type":"invalid_request_error"}}`, "encrypted reasoning content"},
+		{"minimal effort level unsupported", `{"error":{"message":"level \"minimal\" not supported, valid levels: low, medium, high, xhigh, max customer-message","type":"invalid_request_error"}}`, "does not support reasoning_effort"},
+		{"minimal reasoning_effort unsupported", `{"error":{"message":"Unsupported value: reasoning_effort 'minimal' is not supported for this model customer-message","type":"invalid_request_error"}}`, "does not support reasoning_effort"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := RelayErrorHandler(nil, &http.Response{StatusCode: 400, Body: io.NopCloser(strings.NewReader(tc.body))}, true)
@@ -108,6 +112,33 @@ func TestRelayErrorHandlerClaudeCodeActionableText(t *testing.T) {
 				if !strings.Contains(message, tc.want) {
 					t.Fatalf("want %q in %q", tc.want, message)
 				}
+			}
+		})
+	}
+}
+
+func TestRelayErrorHandlerCompatRejectedFeature(t *testing.T) {
+	cases := []struct {
+		name        string
+		body        string
+		wantFeature string
+	}{
+		{
+			name:        "thinking signature invalid",
+			body:        `{"error":{"code":"thinking_signature_invalid","message":"The encrypted content gAAA...ACk= could not be verified. Reason: Encrypted content could not be decrypted or parsed.","type":"invalid_request_error"}}`,
+			wantFeature: "reasoning.encrypted_content",
+		},
+		{
+			name:        "minimal effort unsupported",
+			body:        `{"error":{"message":"level \"minimal\" not supported, valid levels: low, medium, high, xhigh, max","type":"invalid_request_error"}}`,
+			wantFeature: "reasoning_effort.minimal",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := RelayErrorHandler(nil, &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader(tc.body))}, false)
+			if got := e.DetailString("rejected_feature"); got != tc.wantFeature {
+				t.Fatalf("rejected_feature = %q, want %q", got, tc.wantFeature)
 			}
 		})
 	}
