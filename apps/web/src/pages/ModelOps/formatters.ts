@@ -217,16 +217,20 @@ export const indexSellPrices = (rows: SellPriceRow[]) => {
   return map;
 };
 
-/** Lane slug → the name set in 线路设置. Empty until the registry loads. */
+/** Lane names configured by an operator, keyed by slug. */
 export type LaneNames = Record<string, string>;
 
 export const laneNamesOf = (
   lanes: readonly { name?: string; slug: string }[],
 ): LaneNames =>
   Object.fromEntries(
-    lanes
-      .filter((lane) => lane.name?.trim())
-      .map((lane) => [lane.slug, String(lane.name).trim()]),
+    lanes.flatMap(({ name, slug }) => {
+      const label = name?.trim();
+      const isDefault =
+        (slug === 'stable' && label === '稳定') ||
+        (slug === 'agent' && label === 'Agent 专线');
+      return label && !isDefault ? [[slug, label]] : [];
+    }),
   );
 
 /* A registry name that already says "lane" (Agent 专线) is used as it is;

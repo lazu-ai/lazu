@@ -91,6 +91,7 @@ describe('lane names', () => {
     { slug: 'stable', name: '稳定' },
     { slug: 'agent', name: 'Agent 专线' },
     { slug: 'blank', name: '  ' },
+    { slug: 'custom', name: '自定义线路' },
   ]);
 
   it('titles a lane from 线路设置 without doubling 线路', () => {
@@ -105,7 +106,12 @@ describe('lane names', () => {
     expect(laneShortName('agent', {}, t)).toBe('Agent');
   });
 
-  it('labels a lane row with the registry name alone', () => {
-    expect(laneShortName('agent', names, t)).toBe('Agent 专线');
+  it('translates the builtin defaults and keeps operator names', () => {
+    const translate = ((key: string) =>
+      key.slice(key.lastIndexOf('.') + 1)) as TFunction;
+    expect(laneTitle('stable', names, translate)).toBe('stableLane');
+    expect(laneTitle('agent', names, translate)).toBe('agentLane');
+    expect(laneShortName('agent', names, translate)).toBe('agent');
+    expect(laneShortName('custom', names, translate)).toBe('自定义线路');
   });
 });
