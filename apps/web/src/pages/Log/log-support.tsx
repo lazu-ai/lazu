@@ -305,16 +305,18 @@ const shortTokens = (value: unknown) =>
   compactTokenFormat.format(Number(value) || 0);
 
 /** Output tokens per second of generation, for a streamed answer only: a
- *  non-streamed duration includes reading the prompt, and a sub-second
- *  generation divides by noise. 0 when there is no honest figure. */
-const outputSpeed = (record: LogRecord) => {
+ *  non-streamed duration includes reading the prompt. 0 when there is no
+ *  measured generation time or output. */
+export const outputSpeed = (record: LogRecord) => {
   if (Number(record.type) !== 2) return 0;
   const duration = recordedSeconds(record) ?? 0;
   const firstMs = firstTokenMsOf(record.otherParsed);
   const output = Number(record.completion_tokens) || 0;
   if (!record.is_stream || firstMs <= 0 || firstMs / 1000 >= duration) return 0;
   const generation = duration - firstMs / 1000;
-  return generation >= 1 && output > 0 ? Math.round(output / generation) : 0;
+  if (generation <= 0 || output <= 0) return 0;
+  const raw = output / generation;
+  return raw >= 1 ? Math.round(raw) : Math.max(0.1, Math.round(raw * 10) / 10);
 };
 
 const retryCount = (record: LogRecord) => {
@@ -968,6 +970,8 @@ function TimingRow({
   value: string;
   width: number;
 }) {
+  const widthPct = Math.min(Math.max(width * 100, 1), 100);
+  const leftPct = Math.min(Math.max(left * 100, 0), 100 - widthPct);
   return (
     <div className='logv2-d__timing'>
       <span>{label}</span>
@@ -975,8 +979,8 @@ function TimingRow({
         <i
           data-tone={tone}
           style={{
-            left: `${(left * 100).toFixed(1)}%`,
-            width: `${Math.max(width * 100, 1).toFixed(1)}%`,
+            left: `${leftPct.toFixed(1)}%`,
+            width: `${widthPct.toFixed(1)}%`,
           }}
         />
       </span>
@@ -1144,8 +1148,8 @@ export function LogDetailPanel({
   const duration = recordedSeconds(record);
   const firstTokenMs = firstTokenMsOf(other);
   const isStream = Boolean(record.is_stream);
-  const streamed =
-    isStream && firstTokenMs > 0 && firstTokenMs / 1000 < (duration ?? 0);
+  const hasFirstToken = isStream && firstTokenMs > 0;
+  const streamed = hasFirstToken && firstTokenMs / 1000 <= (duration ?? 0);
   const speed = outputSpeed(record);
   const retries = retryCount(record);
 
@@ -1306,7 +1310,7 @@ export function LogDetailPanel({
     <>
       <DetailMini
         label='TTFT'
-        value={streamed ? formatSeconds(firstTokenMs / 1000) : none}
+        value={hasFirstToken ? formatSeconds(firstTokenMs / 1000) : none}
       />
       <DetailMini
         label={t('page.console.log.d.speed', { defaultValue: '输出速度' })}
@@ -1332,7 +1336,9 @@ export function LogDetailPanel({
             : undefined
         }
         value={
-          usageKnown && Number(record.prompt_tokens) > 0
+          usageKnown &&
+          (Number(record.prompt_tokens) > 0 ||
+            Number(record.completion_tokens) > 0)
             ? `${shortTokens(record.prompt_tokens)} → ${shortTokens(record.completion_tokens)}`
             : none
         }
