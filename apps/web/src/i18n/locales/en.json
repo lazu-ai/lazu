@@ -3844,5 +3844,124 @@
     "uptime.text.maintenance": "Maintenance",
     "uptime.text.pending": "High latency",
     "uptime.text.up": "Availability"
+  },
+  "page": {
+    "console": {
+      "modelOps": {
+        "supply": {
+          "quota": {
+            "title": "Quota pacing",
+            "rateLimits": "Rate limits",
+            "rateLimitsHint": "Auto-fallback on limit · Leave empty for unlimited",
+            "sharedGroup": "Shared limit group",
+            "sharedGroupPlaceholder": "Same name for pooled channels",
+            "maxConcurrent": "Concurrency limit",
+            "maxRpm": "RPM limit",
+            "maxTpmK": "TPM limit (k)",
+            "unlimited": "Unlimited",
+            "syncUpstream": "Sync live upstream limits",
+            "statusUrl": "Status URL",
+            "statusToken": "Bearer token (optional)",
+            "tokenSaved": "Configured (leave blank to keep)",
+            "tokenOptional": "Leave blank if public",
+            "pollSeconds": "Poll (sec)",
+            "headerUsed": "Quota usage header",
+            "headerReset": "Reset time header",
+            "budgetDays": "Window (days)",
+            "budgetUsd": "Budget cap (USD)",
+            "simUsage": "Simulate quota usage",
+            "fullPriority": "100% priority",
+            "autoResume": "Auto-resume on reset",
+            "recoveryBuffer": "Recovery buffer",
+            "skipWhenThrottled": "Skip channel when paced or trickle",
+            "summaryConc": "{{count}} concurrent",
+            "summaryNormal": "100% priority{{sep}}{{rates}}",
+            "summaryShare": "{{share}}% share · {{rates}}",
+            "summaryPaused": "0% · Waiting for reset",
+            "summarySkipped": "Skipped · 0%",
+            "statFallbacks": "Rate-limited fallbacks (24h)",
+            "filterAll": "All ({{count}})",
+            "filterPacing": "Quota pacing ({{count}})",
+            "colRates": "Conc · RPM · TPM",
+            "colUsage": "Quota usage",
+            "payg": "Pay-as-you-go",
+            "monitorTitle": "Rate limits & fallback · {{name}}",
+            "trendTitle": "Primary hits vs fallback",
+            "legendHit": "Primary hit",
+            "legendFallback": "Rate-limited fallback",
+            "reasonTitle": "Fallback triggers",
+            "recentTitle": "Recent fallback events",
+            "noHealthPenalty": "Excluded from health penalty",
+            "emptyEvents": "No rate-limited fallback events in this window",
+            "pacedThreshold": "Paced threshold",
+            "pacedShare": "Paced share",
+            "pacedRate": "Paced rate scale",
+            "trickleThreshold": "Trickle threshold",
+            "trickleShare": "Trickle share",
+            "trickleConc": "Trickle concurrency",
+            "trickleRpm": "Trickle RPM",
+            "trickleInterval": "Trickle min interval",
+            "pausedThreshold": "Paused threshold",
+            "source": {
+              "statusUrl": "Status URL",
+              "responseHeader": "Response header",
+              "budgetWindow": "Budget window"
+            },
+            "state": {
+              "normal": "Normal",
+              "paced": "Paced",
+              "trickle": "Trickle",
+              "paused": "Paused"
+            },
+            "col": {
+              "state": "State",
+              "usage": "Quota usage",
+              "share": "Share",
+              "conc": "Conc",
+              "rpm": "RPM",
+              "tpm": "TPM / Recovery",
+              "time": "Time",
+              "model": "Model",
+              "lane": "Lane",
+              "trigger": "Trigger",
+              "target": "Fallback channel",
+              "switchMs": "Latency"
+            },
+            "range": {
+              "1h": "Last 1h",
+              "24h": "Today",
+              "7d": "Last 7d"
+            },
+            "kpi": {
+              "conc": "Concurrency (live / peak)",
+              "concSub": "Peak {{peak}} · P95 {{p95}}",
+              "rpm": "RPM (live / P95)",
+              "rpmSub": "P95 {{p95}} · Peak {{peak}}",
+              "tpm": "TPM (live / P95)",
+              "fallback": "Rate-limited fallback",
+              "fallbackSub": "{{rate}}% of traffic"
+            },
+            "reason": {
+              "rpm": "RPM limit",
+              "concurrency": "Concurrency limit",
+              "tpm": "TPM limit",
+              "quotaPacing": "Quota pacing"
+            }
+          }
+        }
+      },
+      "channel": {
+        "form": {
+          "field": {
+            "max_rpm": "RPM limit",
+            "max_tpm": "TPM limit",
+            "shared_limit_group": "Shared limit group",
+            "shared_max_rpm": "Shared RPM limit",
+            "shared_max_tpm": "Shared TPM limit",
+            "shared_max_in_flight": "Shared concurrency limit"
+          }
+        }
+      }
+    }
   }
 }

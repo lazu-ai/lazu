@@ -614,3 +614,15 @@ func TestRemovedAccountRoutesHaveNoCompatibilityHandlers(t *testing.T) {
 		}
 	}
 }
+
+func TestModelOpsQuotaMonitorRequiresRootAuth(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	engine.Use(sessions.Sessions("quota_fixture_session", cookie.NewStore([]byte("quota-fixture-secret"))))
+	SetApiRouter(engine)
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/model_ops/sources/1/quota_monitor?range=1h", nil))
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated quota monitor returned %d: %s", response.Code, response.Body.String())
+	}
+}

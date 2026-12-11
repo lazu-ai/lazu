@@ -12,6 +12,10 @@
 //   - Redis Reserve/Settle/Release/Refund/Extend: no SQL on their warm path;
 //     cold/recovery admission may read a consistent financial snapshot, and an
 //     unknown settlement consults permanent financial identity;
+//   - channel capacity: Redis peek, reservation, release and token reconciliation;
+//     use the channel routing snapshot for shared configuration. Cache-disabled
+//     installations refresh group configuration from Core. Quota status and
+//     rolling budget reads run in bounded background polls;
 //   - SQLite development only: the existing synchronous token/user/credential/
 //     principal checks and transactional preconsume/settlement.
 package requestpath

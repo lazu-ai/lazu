@@ -76,8 +76,12 @@ const COST_PRICES_EXAMPLE = JSON.stringify(
    input back as 0. */
 const LIMIT_FIELDS = [
   'max_rps',
+  'max_rpm',
+  'max_tpm',
   'max_in_flight',
   'shared_max_rps',
+  'shared_max_rpm',
+  'shared_max_tpm',
   'shared_max_in_flight',
 ] as const;
 const blankUnsetLimits = <T extends Partial<ChannelFormValues>>(values: T) => {
@@ -230,9 +234,13 @@ const buildChannelFormSchema = (t: TFunction, isEdit: boolean) =>
     cf_account_id: z.string().trim(),
     decision_timeout_ms: z.coerce.number().int().min(0),
     max_rps: z.coerce.number().int().min(0),
+    max_rpm: z.coerce.number().int().min(0),
+    max_tpm: z.coerce.number().int().min(0),
     max_in_flight: z.coerce.number().int().min(0),
     shared_limit_group: z.string().trim(),
     shared_max_rps: z.coerce.number().int().min(0),
+    shared_max_rpm: z.coerce.number().int().min(0),
+    shared_max_tpm: z.coerce.number().int().min(0),
     shared_max_in_flight: z.coerce.number().int().min(0),
 
     provider_cost_prices: z.string().optional(),

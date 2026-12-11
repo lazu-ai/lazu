@@ -52,6 +52,11 @@
 | Manual switch | **启用 / 已停用** | **啟用 / 已停用** | **Enabled / Disabled** | **有効 / 無効** | 停用后不接流量也不消耗探活预算。 |
 | Runtime health | **正常 / 波动 / 故障** | **正常 / 波動 / 異常** | **Healthy / Degraded / Unhealthy** | **正常 / 不安定 / 障害** | 系统自动判定，与人工开关分离。 |
 | Auto-bypass hint | **已自动绕过 · Xm 后重试** | **已自動略過 · Xm 後重試** | **Auto-bypassed · Retry in Xm** | **自動回避中 · X分後に再試行** | 故障暂避提示，到期自动复测恢复。 |
+| Quota usage | **配额用量** | **配額用量** | **Quota usage** | **クォータ使用率** | 上游当前周期配额已用百分比；禁用 `容量水位`。 |
+| Quota pacing | **配额调速** | **配額調速** | **Quota pacing** | **クォータ調整** | 随配额用量自动分档调速；四档为 **正常 / 降速 / 低速 / 暂停**（`Normal / Paced / Trickle / Paused`），颜色仅体现在 5.5px 状态点，不使用 `绿区 / 黄区 / 红区`。 |
+| Rate-limited fallback | **限流转备用** *(窄列 `转备用`)* | **限流轉備用** *(窄列 `轉備用`)* | **Rate-limited fallback** *(short `Fallback`)* | **予備へ切替** | 并发、RPM 或 TPM 达限时在路由前直接切至备用渠道，不计入故障率。 |
+| Shared limit group | **共享限流组** | **共用限流群組** | **Shared limit group** | **共有制限グループ** | 同一上游额度池下共用并发、RPM 与 TPM 上限的渠道组名。 |
+| Recovery buffer | **恢复缓冲** | **恢復緩衝** | **Recovery buffer** | **復帰マージン** | 配额调速回落防抖余量；禁用 `回落滞回`。 |
 
 ### 1.5 Console navigation & settings tabs（控制台导航与设置分组）
 

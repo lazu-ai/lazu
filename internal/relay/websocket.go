@@ -35,10 +35,14 @@ func WssHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.Lazu
 	if resp != nil {
 		info.TargetWs = resp.(*websocket.Conn)
 		defer info.TargetWs.Close()
+		defer service.ReleaseChannelReservation(c)
 	}
 
 	usage, lazuErr := adaptor.DoResponse(c, nil, info)
 	realtimeUsage, _ := usage.(*dto.RealtimeUsage)
+	if realtimeUsage != nil {
+		service.ReconcileChannelTokens(c, max(realtimeUsage.TotalTokens, realtimeUsage.InputTokens+realtimeUsage.OutputTokens))
+	}
 	if lazuErr != nil {
 		// The final envelope is captured while settling, before the controller
 		// receives this error. Carry the actual terminal state into that snapshot.

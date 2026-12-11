@@ -3844,5 +3844,124 @@
     "uptime.text.maintenance": "維護中",
     "uptime.text.pending": "高延遲",
     "uptime.text.up": "可用率"
+  },
+  "page": {
+    "console": {
+      "modelOps": {
+        "supply": {
+          "quota": {
+            "title": "配額調速",
+            "rateLimits": "限流",
+            "rateLimitsHint": "達限時自動轉備用 · 留空不限",
+            "sharedGroup": "共用限流群組",
+            "sharedGroupPlaceholder": "同池渠道填同名",
+            "maxConcurrent": "並行上限",
+            "maxRpm": "RPM 上限",
+            "maxTpmK": "TPM 上限 (k)",
+            "unlimited": "不限",
+            "syncUpstream": "同步上游即時上限",
+            "statusUrl": "狀態 URL",
+            "statusToken": "Bearer Token（選填）",
+            "tokenSaved": "已設定（留空維持不變）",
+            "tokenOptional": "留空不驗證",
+            "pollSeconds": "輪詢（秒）",
+            "headerUsed": "配額用量 Header",
+            "headerReset": "重設時間 Header",
+            "budgetDays": "統計視窗（天）",
+            "budgetUsd": "週期上限（USD）",
+            "simUsage": "模擬配額用量",
+            "fullPriority": "100% 優先",
+            "autoResume": "重設自動恢復",
+            "recoveryBuffer": "恢復緩衝",
+            "skipWhenThrottled": "降速 / 低速時略過此渠道",
+            "summaryConc": "{{count}} 並行",
+            "summaryNormal": "優先 100%{{sep}}{{rates}}",
+            "summaryShare": "佔比 {{share}}% · {{rates}}",
+            "summaryPaused": "0% · 等待重設",
+            "summarySkipped": "已略過 · 0%",
+            "statFallbacks": "今日限流轉備用",
+            "filterAll": "全部 ({{count}})",
+            "filterPacing": "已啟配額調速 ({{count}})",
+            "colRates": "並行 · RPM · TPM",
+            "colUsage": "配額用量",
+            "payg": "按量",
+            "monitorTitle": "限流與轉備用 · {{name}}",
+            "trendTitle": "主用命中 vs 轉備用",
+            "legendHit": "主用命中",
+            "legendFallback": "限流轉備用",
+            "reasonTitle": "轉備用觸發原因",
+            "recentTitle": "最近轉備用紀錄",
+            "noHealthPenalty": "不計入故障率",
+            "emptyEvents": "目前時間視窗內尚無限流轉備用紀錄",
+            "pacedThreshold": "降速門檻",
+            "pacedShare": "降速佔比",
+            "pacedRate": "降速倍率",
+            "trickleThreshold": "低速門檻",
+            "trickleShare": "低速佔比",
+            "trickleConc": "低速並行",
+            "trickleRpm": "低速 RPM",
+            "trickleInterval": "低速最小間隔",
+            "pausedThreshold": "暫停門檻",
+            "source": {
+              "statusUrl": "狀態介面",
+              "responseHeader": "回應標頭",
+              "budgetWindow": "週期預算"
+            },
+            "state": {
+              "normal": "正常",
+              "paced": "降速",
+              "trickle": "低速",
+              "paused": "暫停"
+            },
+            "col": {
+              "state": "狀態",
+              "usage": "配額用量",
+              "share": "佔比",
+              "conc": "並行",
+              "rpm": "RPM",
+              "tpm": "TPM / 恢復",
+              "time": "時間",
+              "model": "模型",
+              "lane": "線路",
+              "trigger": "觸發條件",
+              "target": "接管渠道",
+              "switchMs": "耗時"
+            },
+            "range": {
+              "1h": "近 1 小時",
+              "24h": "今日",
+              "7d": "近 7 天"
+            },
+            "kpi": {
+              "conc": "並行（即時 / 峰值）",
+              "concSub": "峰值 {{peak}} · P95 {{p95}}",
+              "rpm": "RPM（即時 / P95）",
+              "rpmSub": "P95 {{p95}} · 峰值 {{peak}}",
+              "tpm": "TPM（即時 / P95）",
+              "fallback": "限流轉備用",
+              "fallbackSub": "佔比 {{rate}}%"
+            },
+            "reason": {
+              "rpm": "RPM 達限",
+              "concurrency": "並行達限",
+              "tpm": "TPM 達限",
+              "quotaPacing": "配額調速（降速/低速）"
+            }
+          }
+        }
+      },
+      "channel": {
+        "form": {
+          "field": {
+            "max_rpm": "RPM 上限",
+            "max_tpm": "TPM 上限",
+            "shared_limit_group": "共用限流群組",
+            "shared_max_rpm": "共用 RPM 上限",
+            "shared_max_tpm": "共用 TPM 上限",
+            "shared_max_in_flight": "共用並行上限"
+          }
+        }
+      }
+    }
   }
 }

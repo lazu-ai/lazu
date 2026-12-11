@@ -270,6 +270,7 @@ func stripLazuMetadataFromSemantic(request *textgen.Request) {
 }
 
 func postConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.Usage, extraContent string) {
+	service.ReconcileChannelUsage(ctx, usage)
 	billingTimer := common.StartRelayPhase(ctx, common.RelayPhaseBilling)
 	preparedQuote := service.BuildTextBillingQuote(ctx, relayInfo, usage, extraContent)
 	usage = preparedQuote.Usage
