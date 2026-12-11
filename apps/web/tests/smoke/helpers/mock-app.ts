@@ -920,6 +920,7 @@ function payloadFor(
     return ok({ amount_options: [10, 50], min_topup: 1, topup_link: '' });
   }
   if (pathname.startsWith('/api/user/topup')) return page([]);
+  if (pathname === '/api/user/wallet/events') return ok({ items: [] });
   if (pathname === '/api/user/wallet/ledger') {
     return ok({
       opening_balance_microusd: 5_250_000,

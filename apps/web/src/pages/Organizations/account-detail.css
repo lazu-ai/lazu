@@ -322,6 +322,32 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.acd-inline__preview {
+  background: var(--lazu-surface-muted);
+  border-radius: 8px;
+  color: var(--lazu-text-muted);
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.acd-inline__preview-line {
+  align-items: center;
+  color: var(--lazu-text);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.acd-inline__preview-line b {
+  color: var(--lazu-ink);
+  font-weight: 500;
+}
+
 .acd-inline__foot {
   display: flex;
   gap: 8px;

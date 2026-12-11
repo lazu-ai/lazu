@@ -5,7 +5,6 @@ import (
 	"math/rand"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"unsafe"
 )
@@ -41,14 +40,6 @@ func StrToMap(str string) (map[string]interface{}, error) {
 		return nil, err
 	}
 	return m, nil
-}
-
-func String2Int(str string) int {
-	num, err := strconv.Atoi(str)
-	if err != nil {
-		return 0
-	}
-	return num
 }
 
 func StringsContains(strs []string, str string) bool {

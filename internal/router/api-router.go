@@ -148,6 +148,7 @@ func SetApiRouter(router *gin.Engine) {
 				selfRoute.GET("/topup/self", controller.GetUserTopUps)
 				selfRoute.GET("/payments/:topup_id", controller.GetOwnPaymentRecord)
 				selfRoute.GET("/wallet/ledger", controller.GetUserWalletLedger)
+				selfRoute.GET("/wallet/events", controller.GetUserWalletEvents)
 				selfRoute.POST("/stripe/pay", middleware.AccountActionRateLimit(), controller.RequestStripePay)
 				selfRoute.PUT("/setting", controller.UpdateUserSetting)
 				selfRoute.GET("/telegram", controller.GetSelfTelegram)

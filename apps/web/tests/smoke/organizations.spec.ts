@@ -241,12 +241,24 @@ test('organization balance adjustments submit an atomic signed delta', async ({
   await detail.getByRole('button', { name: '调整余额', exact: true }).click();
   await detail.getByRole('button', { name: '扣款', exact: true }).click();
   await page.getByPlaceholder('100.00').fill('1.25');
-  await page.getByPlaceholder('例如：线下转账 #77').fill('并发安全扣减');
+  await page.getByPlaceholder('内部备注').fill('并发安全扣减');
+  await page.getByPlaceholder('给用户的说明').fill('撤回误加的测试额度');
+  const preview = detail.locator('.acd-inline__preview');
+  await expect(preview).toContainText('平台调整');
+  await expect(preview).toContainText('−$1.25');
+  await expect(preview).toContainText('撤回误加的测试额度');
+  await detail.screenshot({
+    path: '.local-results/wallet-records/admin-adjust.png',
+  });
   await page.getByRole('button', { name: '确认扣款 $1.25' }).click();
 
   await expect.poll(() => requests.length).toBe(1);
   expect(requests[0]).toEqual({
-    body: { delta_microusd: -1_250_000, reason: '并发安全扣减' },
+    body: {
+      customer_note: '撤回误加的测试额度',
+      delta_microusd: -1_250_000,
+      reason: '并发安全扣减',
+    },
     method: 'POST',
   });
   expect(detailReads).toHaveLength(0);
