@@ -11,12 +11,8 @@ import (
 	"github.com/lazu-ai/lazu/internal/types"
 )
 
-// 档位 (channel lane) — the supply tier a request is routed through.
-//
-// This used to be a pair of constants (direct|cheap) checked by a switch, which
-// meant "add a lane" was a code change touching every call site that validated
-// one. Operations needs to add a lane with a name, a slug and a colour, so the
-// pair became this registry, persisted as the `ChannelLanes` option.
+// ChannelLane defines a lane's identity and display settings. The registry
+// is persisted in the `ChannelLanes` option.
 //
 // Two invariants the console depends on:
 //   - A lane's Slug is its identity in Channel.Group, ModelSellPrice.ChannelGroup,
@@ -43,12 +39,12 @@ type ChannelLane struct {
 // The two builtin lanes. Schema 41 migrated their historical slugs so storage
 // and API responses use the same values.
 const (
-	LaneSlugDirect = "stable"
+	LaneSlugStable = "stable"
 	LaneSlugAgent  = "agent"
 )
 
 var defaultChannelLanes = []ChannelLane{
-	{Slug: LaneSlugDirect, Name: "稳定", Note: "官方与云平台直连，优先保稳定", Color: "evidence", Enabled: true, Builtin: true, EverEnabled: true, Sort: 0, PriceRatio: 100},
+	{Slug: LaneSlugStable, Name: "稳定", Note: "官方与云平台直连，优先保稳定", Color: "evidence", Enabled: true, Builtin: true, EverEnabled: true, Sort: 0, PriceRatio: 100},
 	{Slug: LaneSlugAgent, Name: "Agent 专线", Note: "第三方订阅池，只给 Claude Code、Codex 等编码 Agent 用", Color: "warning", Enabled: true, Builtin: true, EverEnabled: true, Sort: 1, PriceRatio: 50},
 }
 
@@ -71,7 +67,7 @@ func NormalizeLaneSlug(slug string) string {
 	s := strings.ToLower(strings.TrimSpace(slug))
 	switch s {
 	case "", "default", "auto", "direct":
-		return LaneSlugDirect
+		return LaneSlugStable
 	case "cheap", "eco":
 		return LaneSlugAgent
 	default:
@@ -138,7 +134,7 @@ func sanitizeChannelLanes(in []ChannelLane) ([]ChannelLane, error) {
 			// The agent lane was named 便宜 and then 优惠 before it was named
 			// for what it is; a registry still carrying an old default name or
 			// note takes the current one, while an operator's own name stays.
-			if lane.Name == lane.Slug || strings.EqualFold(lane.Name, "direct") && lane.Slug == LaneSlugDirect || strings.EqualFold(lane.Name, "cheap") && lane.Slug == LaneSlugAgent || (lane.Slug == LaneSlugAgent && (lane.Name == "便宜" || lane.Name == "优惠")) {
+			if lane.Name == lane.Slug || strings.EqualFold(lane.Name, "direct") && lane.Slug == LaneSlugStable || strings.EqualFold(lane.Name, "cheap") && lane.Slug == LaneSlugAgent || (lane.Slug == LaneSlugAgent && (lane.Name == "便宜" || lane.Name == "优惠")) {
 				lane.Name = builtin.Name
 			}
 			if lane.Slug == LaneSlugAgent && lane.Note == "价格更低的一批来源" {

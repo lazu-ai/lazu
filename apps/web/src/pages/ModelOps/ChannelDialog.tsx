@@ -323,11 +323,11 @@ export default function ChannelDialog({
         (slug) => ({
           label:
             slug === 'stable'
-              ? t('page.console.modelOps.supply.lane.direct', {
+              ? t('page.console.modelOps.supply.lane.stable', {
                   defaultValue: '稳定',
                 })
               : slug === 'agent'
-                ? t('page.console.modelOps.supply.lane.cheap', {
+                ? t('page.console.modelOps.supply.lane.agent', {
                     defaultValue: 'Agent',
                   })
                 : lanes.find((item) => item.slug === slug)?.name || slug,

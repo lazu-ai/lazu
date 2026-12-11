@@ -54,7 +54,7 @@ func TestDisabledLaneTokenPreferenceRemainsReadable(t *testing.T) {
 	if restored.Normalize()["vendor-fixture"] != "turbo" {
 		t.Fatal("stored preference lost")
 	}
-	if restored.LaneForVendor("vendor-fixture") != ChannelLaneDirect {
+	if restored.LaneForVendor("vendor-fixture") != ChannelLaneStable {
 		t.Fatal("disabled lane routed")
 	}
 }

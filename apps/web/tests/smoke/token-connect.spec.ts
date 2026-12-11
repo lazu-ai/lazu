@@ -197,7 +197,7 @@ test('each model slot carries its own lane, and only where there is one', async 
     .first()
     .click();
   await expect(light.getByRole('radio')).toHaveCount(0);
-  await expect(light).toContainText('仅标准线路');
+  await expect(light).toContainText('仅稳定线路');
 
   // Lanes belong to models, so one slot's choice never moves another's.
   await expect(main.getByRole('radio', { name: /Agent/ })).toHaveAttribute(
@@ -229,7 +229,7 @@ test('a lane the Key kept but this tool cannot use warns instead of hiding', asy
     'aria-checked',
     'true',
   );
-  await expect(opus).toContainText('这个工具的请求会被拒绝，请改为标准');
+  await expect(opus).toContainText('这个工具的请求会被拒绝，请改为稳定');
 
   // The same model in Codex is simply usable.
   await dialog.getByRole('button', { name: 'Codex CLI', exact: true }).click();

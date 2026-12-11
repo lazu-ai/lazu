@@ -125,7 +125,7 @@ func TestMissingUsageDoesNotSettleAdmissionOrPerCallReservation(t *testing.T) {
 func TestSeparatelyPricedAudioCountsTowardContextTier(t *testing.T) {
 	db := setupModelInfoTestDB(t, "audio_context_threshold")
 	if err := db.Create(&model.ModelSellPrice{
-		ModelName: "gemini-2.5-flash", ChannelGroup: model.ChannelLaneDirect, Active: true,
+		ModelName: "gemini-2.5-flash", ChannelGroup: model.ChannelLaneStable, Active: true,
 		InputPerMtok: float(2), OutputPerMtok: float(10), AudioInputPerMtok: float(99),
 		ContextTierThreshold: 100, ContextTierInputPerMtok: float(4), ContextTierOutputPerMtok: float(20),
 	}).Error; err != nil {
@@ -134,7 +134,7 @@ func TestSeparatelyPricedAudioCountsTowardContextTier(t *testing.T) {
 	for _, audio := range []int{40, 41} {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		usage := &dto.Usage{PromptTokens: 60 + audio, CompletionTokens: 10, PromptTokensDetails: dto.InputTokenDetails{AudioTokens: audio}}
-		result := BuildTextBillingQuote(c, &relaycommon.RelayInfo{OriginModelName: "gemini-2.5-flash", UsingGroup: model.ChannelLaneDirect}, usage, "")
+		result := BuildTextBillingQuote(c, &relaycommon.RelayInfo{OriginModelName: "gemini-2.5-flash", UsingGroup: model.ChannelLaneStable}, usage, "")
 		want := int64(60*2 + 10*10 + audio)
 		if audio == 41 {
 			want = 60*4 + 10*20 + int64(audio)

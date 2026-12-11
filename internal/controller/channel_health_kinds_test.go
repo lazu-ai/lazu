@@ -51,12 +51,12 @@ func TestFoldChannelHealthDrawsImageLanesInCoarseSlices(t *testing.T) {
 	rows := foldHealthForTest(channelHealthFoldInput{
 		now: now, since: since, bucketSeconds: 3600,
 		grid: []model.ChannelHealthLaneCell{
-			healthGridCell("gpt-image-2", model.ChannelLaneDirect, 34, "reseller", model.AbilityRolePrimary),
-			healthGridCell("gpt-5.5", model.ChannelLaneDirect, 34, "reseller", model.AbilityRolePrimary),
+			healthGridCell("gpt-image-2", model.ChannelLaneStable, 34, "reseller", model.AbilityRolePrimary),
+			healthGridCell("gpt-5.5", model.ChannelLaneStable, 34, "reseller", model.AbilityRolePrimary),
 		},
 		kinds: map[string]string{"gpt-image-2": channelHealthKindImage},
 		coarseBuckets: []model.ChannelHealthBucketRow{{
-			ModelName: "gpt-image-2", Lane: model.ChannelLaneDirect, ChannelId: 34,
+			ModelName: "gpt-image-2", Lane: model.ChannelLaneStable, ChannelId: 34,
 			BucketIndex: 7, Kind: model.ChannelHealthKindProbe, RequestCount: 1,
 		}},
 	})
@@ -180,13 +180,13 @@ func TestChannelProbeAlreadyFreshSeesAnotherReplicasProbe(t *testing.T) {
 	db := setupModelOpsControllerTestDB(t)
 	now := time.Now().UTC()
 	candidate := ChannelProbeCandidate{
-		Lane: model.ChannelLaneDirect, ModelName: "gpt-5.5", ChannelId: 34, Kind: channelHealthKindLLM,
+		Lane: model.ChannelLaneStable, ModelName: "gpt-5.5", ChannelId: 34, Kind: channelHealthKindLLM,
 	}
 	if channelProbeAlreadyFresh(candidate, now) {
 		t.Fatal("a never-probed route read as fresh")
 	}
 	if err := db.Create(&model.ChannelProbeResult{
-		Lane: model.ChannelLaneDirect, ModelName: "gpt-5.5", ChannelId: 34,
+		Lane: model.ChannelLaneStable, ModelName: "gpt-5.5", ChannelId: 34,
 		ProbedAt: now.Add(-20 * time.Second), Success: true,
 	}).Error; err != nil {
 		t.Fatalf("seed probe: %v", err)
@@ -211,18 +211,18 @@ func TestChannelHealthLatencyPairPrefersEnoughTraffic(t *testing.T) {
 }
 
 func TestFoldChannelHealthLatencyCutoffCountsMeasuredSuccesses(t *testing.T) {
-	traffic := healthEvidence("image-latency", model.ChannelLaneDirect, 35, model.ChannelHealthKindTraffic, 8, 6)
+	traffic := healthEvidence("image-latency", model.ChannelLaneStable, 35, model.ChannelHealthKindTraffic, 8, 6)
 	traffic.DurationCount = 2
-	probe := healthEvidence("image-latency", model.ChannelLaneDirect, 35, model.ChannelHealthKindProbe, 5, 0)
+	probe := healthEvidence("image-latency", model.ChannelLaneStable, 35, model.ChannelHealthKindProbe, 5, 0)
 	probe.DurationCount = 5
 	rows := foldHealthForTest(channelHealthFoldInput{
 		grid: []model.ChannelHealthLaneCell{
-			healthGridCell("image-latency", model.ChannelLaneDirect, 35, "source", model.AbilityRolePrimary),
+			healthGridCell("image-latency", model.ChannelLaneStable, 35, "source", model.AbilityRolePrimary),
 		},
 		kinds:    map[string]string{"image-latency": channelHealthKindImage},
 		evidence: []model.ChannelHealthEvidenceRow{traffic, probe},
 		percentiles: []model.ChannelHealthPercentileRow{{
-			ModelName: "image-latency", Lane: model.ChannelLaneDirect,
+			ModelName: "image-latency", Lane: model.ChannelLaneStable,
 			P50LatencyMs: 900, P95LatencyMs: 4000,
 			ProbeP50LatencyMs: 300, ProbeP95LatencyMs: 400,
 		}},

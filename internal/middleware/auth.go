@@ -645,7 +645,7 @@ func TokenAuth() func(c *gin.Context) {
 
 		routeGroup := model.NormalizeChannelLane(strings.TrimSpace(token.Group))
 		if !model.IsValidChannelLane(routeGroup) {
-			routeGroup = model.ChannelLaneDirect
+			routeGroup = model.ChannelLaneStable
 		}
 		common.SetContextKey(c, constant.ContextKeyUsingGroup, routeGroup)
 

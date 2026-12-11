@@ -1,6 +1,6 @@
 ---
 title: "Pricing and lanes: stable lane vs agent lane"
-description: "How Lazu prices each model: the stable lane on official APIs, the agent lane for agent tools such as Claude Code, Codex and Antigravity, per-key lane choice, and how to read live prices."
+description: "How to choose a lane per API key, use the agent lane with tools such as Claude Code or Codex, and look up current model prices."
 ---
 
 # Pricing and lanes
@@ -9,7 +9,7 @@ Available lanes and prices are shown in the model catalog. A model may expose on
 
 ## Stable lane and agent lane
 
-The stable lane runs on each author's official API, is billed at the list price, has the highest availability and suits every use. The agent lane runs on third-party subscription pools that serve the model through its official client, not the official API. It costs far less, but availability varies, a failed request does not fall back to the stable lane, and the pool adds its own preset context. So use it only inside the matching agent tool: Claude models in Claude Code, GPT models in Codex, Gemini models in Antigravity. For your own code, or anywhere the output must be controlled exactly, use the stable lane. Both lanes work with the same key, and each key picks the lane per model.
+Use the stable lane for general API integrations and when your application needs control over prompts and outputs. Its price and availability are published per model. The agent lane is designed for compatible coding-agent tools. The available clients and prices depend on the model. A failed agent-lane request does not fall back to the stable lane. For example, check the catalog for Claude Code, Codex or Antigravity compatibility before choosing this lane.
 
 ## Read current prices
 

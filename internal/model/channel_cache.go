@@ -480,7 +480,7 @@ type LaneServiceability struct {
 // length of a request, never longer.
 func GetLaneServiceability() map[string]map[string]LaneServiceability {
 	result := make(map[string]map[string]LaneServiceability)
-	for _, group := range []string{ChannelLaneDirect, ChannelLaneAgent} {
+	for _, group := range []string{ChannelLaneStable, ChannelLaneAgent} {
 		for _, modelName := range laneModelNames(group) {
 			channels := getAllSatisfiedChannels(group, modelName)
 			if len(channels) == 0 {

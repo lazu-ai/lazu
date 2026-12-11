@@ -1054,8 +1054,8 @@ func allLogsQuery(logType int, startTimestamp int64, endTimestamp int64, modelNa
 // historicalLaneSlugs lets current filters include immutable pre-migration records.
 func historicalLaneSlugs(group string) []string {
 	switch NormalizeChannelLane(group) {
-	case ChannelLaneDirect:
-		return []string{ChannelLaneDirect, "direct"}
+	case ChannelLaneStable:
+		return []string{ChannelLaneStable, "direct"}
 	case ChannelLaneAgent:
 		return []string{ChannelLaneAgent, "cheap", "eco"}
 	default:

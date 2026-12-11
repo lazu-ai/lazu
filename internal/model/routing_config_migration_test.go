@@ -103,14 +103,14 @@ func TestZeroWeightPrimaryNeverTakesBackupTraffic(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	channel, err := GetRandomSatisfiedChannel(ChannelLaneDirect, "m", 0)
+	channel, err := GetRandomSatisfiedChannel(ChannelLaneStable, "m", 0)
 	if err != nil || channel == nil || channel.Id != 2 {
 		t.Fatalf("backup did not take over: %+v (%v)", channel, err)
 	}
 	if err := db.Model(&Ability{}).Where("channel_id = ?", 2).Update("weight", 0).Error; err != nil {
 		t.Fatal(err)
 	}
-	if channel, err := GetRandomSatisfiedChannel(ChannelLaneDirect, "m", 0); err != nil || channel != nil {
+	if channel, err := GetRandomSatisfiedChannel(ChannelLaneStable, "m", 0); err != nil || channel != nil {
 		t.Fatalf("zero-only pool did not stay empty: %+v (%v)", channel, err)
 	}
 }

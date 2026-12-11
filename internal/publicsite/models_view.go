@@ -499,7 +499,7 @@ func code(value string) string {
 func buildLede(model Model, locale string) template.HTML {
 	makerName := MakerName(model.Maker, locale)
 	stable, hasStable := findLane(model, "stable")
-	eco, hasEco := findLane(model, "agent")
+	agent, hasAgent := findLane(model, "agent")
 	var sentence string
 	escape := template.HTMLEscapeString
 	if hasStable {
@@ -511,16 +511,16 @@ func buildLede(model Model, locale string) template.HTML {
 				(model.OfficialOutput <= 0 || sameMoney(*list.Output, model.OfficialOutput)) {
 				officialNote = escape(T(locale, "model.ledeOfficial", makerName))
 			}
-			if hasEco {
-				ecoList := LaneList(eco, model)
-				if ecoList.Input != nil && ecoList.Output != nil {
+			if hasAgent {
+				agentList := LaneList(agent, model)
+				if agentList.Input != nil && agentList.Output != nil {
 					cheaper := ""
-					if *list.Input > 0 && *ecoList.Input < *list.Input {
-						cheaper = escape(T(locale, "model.ledeCheaper", int(roundHalf((1 - *ecoList.Input / *list.Input)*100))))
+					if *list.Input > 0 && *agentList.Input < *list.Input {
+						cheaper = escape(T(locale, "model.ledeCheaper", int(roundHalf((1 - *agentList.Input / *list.Input)*100))))
 					}
 					sentence = fmt.Sprintf(escape(T(locale, "model.ledeTokens", "%s", "%s", "%s", "%s", "%s", "%s", "%s")),
 						code(model.ID), bold(MoneyShort(*list.Input)), bold(MoneyShort(*list.Output)), officialNote,
-						bold(MoneyShort(*ecoList.Input)), bold(MoneyShort(*ecoList.Output)), cheaper)
+						bold(MoneyShort(*agentList.Input)), bold(MoneyShort(*agentList.Output)), cheaper)
 					break
 				}
 			}
@@ -551,7 +551,7 @@ func buildLede(model Model, locale string) template.HTML {
 			}
 		}
 	}
-	if hasEco && sentence != "" {
+	if hasAgent && sentence != "" {
 		if harness := EcoHarness(model); harness != "" {
 			sentence += escape(T(locale, "model.ledeEco", harness))
 		}
@@ -569,7 +569,7 @@ func sameMoney(a, b float64) bool {
 
 func relatedPrices(model Model, locale string) string {
 	stable, hasStable := findLane(model, "stable")
-	eco, hasEco := findLane(model, "agent")
+	agent, hasAgent := findLane(model, "agent")
 	pair := func(lane Lane) string {
 		list := LaneList(lane, model)
 		switch {
@@ -583,14 +583,14 @@ func relatedPrices(model Model, locale string) string {
 		}
 		return "—"
 	}
-	if hasStable && hasEco {
-		return T(locale, "related.prices", pair(stable), pair(eco))
+	if hasStable && hasAgent {
+		return T(locale, "related.prices", pair(stable), pair(agent))
 	}
 	if hasStable {
 		return T(locale, "related.pricesStable", pair(stable))
 	}
-	if hasEco {
-		return pair(eco)
+	if hasAgent {
+		return pair(agent)
 	}
 	return ""
 }

@@ -16,8 +16,8 @@ import (
 func servedModel(name string, channelID int) []interface{} {
 	return []interface{}{
 		&model.Channel{Id: channelID, Type: constant.ChannelTypeOpenAI, Key: "test", Status: common.ChannelStatusEnabled,
-			Models: name, Group: model.ChannelLaneDirect},
-		&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: channelID, Enabled: true, Weight: 10},
+			Models: name, Group: model.ChannelLaneStable},
+		&model.Ability{Group: model.ChannelLaneStable, Model: name, ChannelId: channelID, Enabled: true, Weight: 10},
 	}
 }
 
@@ -30,7 +30,7 @@ func TestLongRequestIsComparedAgainstTheOfficialLongContextPrice(t *testing.T) {
 			OfficialCacheReadPerMtok: 0.5,
 			OfficialContextTier: model.ModelContextTier{Threshold: 272_000, InputPerMtok: float(10), OutputPerMtok: float(45),
 				CacheReadPerMtok: float(1)}},
-		&model.ModelSellPrice{ModelName: "gpt-5.5", ChannelGroup: model.ChannelLaneDirect, Active: true, PricingVersion: 1,
+		&model.ModelSellPrice{ModelName: "gpt-5.5", ChannelGroup: model.ChannelLaneStable, Active: true, PricingVersion: 1,
 			InputPerMtok: float(4), OutputPerMtok: float(24), CacheReadPerMtok: float(0.4),
 			ContextTierThreshold: 272_000, ContextTierInputPerMtok: float(8), ContextTierOutputPerMtok: float(36),
 			ContextTierCacheReadPerMtok: float(0.8)},
@@ -42,7 +42,7 @@ func TestLongRequestIsComparedAgainstTheOfficialLongContextPrice(t *testing.T) {
 		}
 	}
 	model.RefreshPricing()
-	info := &relaycommon.RelayInfo{UsingGroup: model.ChannelLaneDirect}
+	info := &relaycommon.RelayInfo{UsingGroup: model.ChannelLaneStable}
 
 	short := QuoteModelUsage(info, "gpt-5.5", billing.Usage{InputTokens: 100_000, OutputTokens: 1_000}, nil)
 	// 100000*5 + 1000*30 at list price.
@@ -70,7 +70,7 @@ func TestLongRequestWithoutOfficialTierHasNoComparison(t *testing.T) {
 	db := setupModelInfoTestDB(t, "official_tier_unknown")
 	rows := []interface{}{
 		&model.Model{ModelName: "gpt-5.4", Status: 1, OfficialInputPrice: 2.5 / 1e6, OfficialOutputPrice: 15 / 1e6},
-		&model.ModelSellPrice{ModelName: "gpt-5.4", ChannelGroup: model.ChannelLaneDirect, Active: true, PricingVersion: 1,
+		&model.ModelSellPrice{ModelName: "gpt-5.4", ChannelGroup: model.ChannelLaneStable, Active: true, PricingVersion: 1,
 			InputPerMtok: float(2.5), OutputPerMtok: float(15),
 			ContextTierThreshold: 272_000, ContextTierInputPerMtok: float(5), ContextTierOutputPerMtok: float(22.5)},
 	}
@@ -81,7 +81,7 @@ func TestLongRequestWithoutOfficialTierHasNoComparison(t *testing.T) {
 		}
 	}
 	model.RefreshPricing()
-	long := QuoteModelUsage(&relaycommon.RelayInfo{UsingGroup: model.ChannelLaneDirect}, "gpt-5.4",
+	long := QuoteModelUsage(&relaycommon.RelayInfo{UsingGroup: model.ChannelLaneStable}, "gpt-5.4",
 		billing.Usage{InputTokens: 300_000, OutputTokens: 1_000}, nil)
 	if long.ContextTier == nil || long.Official != nil {
 		t.Fatalf("tier=%+v official=%+v", long.ContextTier, long.Official)

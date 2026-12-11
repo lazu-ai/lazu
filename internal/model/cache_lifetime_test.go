@@ -38,7 +38,7 @@ func cachePrice(v float64) *float64 { return &v }
 
 func TestCacheLifetimePricePersistence(t *testing.T) {
 	db := withPricingTestDB(t, t.Name())
-	sell := ModelSellPrice{ModelName: "cache-lifetime-test", ChannelGroup: ChannelLaneDirect, InputPerMtok: cachePrice(2), CacheWrite30mPerMtok: cachePrice(2.5), CacheWrite12hPerMtok: cachePrice(5), ContextTierThreshold: 272000, ContextTierCacheWrite30mPerMtok: cachePrice(5), ContextTierCacheWrite12hPerMtok: cachePrice(10)}
+	sell := ModelSellPrice{ModelName: "cache-lifetime-test", ChannelGroup: ChannelLaneStable, InputPerMtok: cachePrice(2), CacheWrite30mPerMtok: cachePrice(2.5), CacheWrite12hPerMtok: cachePrice(5), ContextTierThreshold: 272000, ContextTierCacheWrite30mPerMtok: cachePrice(5), ContextTierCacheWrite12hPerMtok: cachePrice(10)}
 	if err := UpsertActiveModelSellPrice(sell); err != nil {
 		t.Fatal(err)
 	}

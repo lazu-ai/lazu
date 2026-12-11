@@ -46,7 +46,7 @@ func float(v float64) *float64 { return &v }
 func TestQuoteModelUsageBillsLongInputAtTheContextTier(t *testing.T) {
 	db := setupModelInfoTestDB(t, "quote_context_tier")
 	if err := db.Create(&model.ModelSellPrice{
-		ModelName: "gpt-6-sol", ChannelGroup: model.ChannelLaneDirect,
+		ModelName: "gpt-6-sol", ChannelGroup: model.ChannelLaneStable,
 		InputPerMtok: float(2), OutputPerMtok: float(10), CacheReadPerMtok: float(0.2),
 		ContextTierThreshold: 272_000, ContextTierInputPerMtok: float(4), ContextTierOutputPerMtok: float(15),
 		ContextTierCacheReadPerMtok: float(0.4),
@@ -54,7 +54,7 @@ func TestQuoteModelUsageBillsLongInputAtTheContextTier(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
-	info := &relaycommon.RelayInfo{UsingGroup: model.ChannelLaneDirect}
+	info := &relaycommon.RelayInfo{UsingGroup: model.ChannelLaneStable}
 
 	short := QuoteModelUsage(info, "gpt-6-sol", billing.Usage{InputTokens: 12_480, OutputTokens: 1_020}, nil)
 	if short.ContextTier != nil || QuoteToQuota(short) != 35_160 {
@@ -129,7 +129,7 @@ func TestReconcileModelInfoFillsProposesAndFlags(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := db.Create(&model.ModelSellPrice{ModelName: "gpt-6-sol", ChannelGroup: model.ChannelLaneDirect,
+	if err := db.Create(&model.ModelSellPrice{ModelName: "gpt-6-sol", ChannelGroup: model.ChannelLaneStable,
 		InputPerMtok: float(2), OutputPerMtok: float(10), Active: true, PricingVersion: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -952,7 +952,7 @@ func TestSyncWithdrawsProposalsWhenUpstreamFactsDisappear(t *testing.T) {
 func TestTierGapRequiresTheDirectLaneTier(t *testing.T) {
 	db := setupModelInfoTestDB(t, "direct_tier_gap")
 	entry, _ := testCatalog().Lookup("gpt-6-sol", "openai", "")
-	direct := model.ModelSellPrice{ChannelGroup: model.ChannelLaneDirect, InputPerMtok: float(2), OutputPerMtok: float(10)}
+	direct := model.ModelSellPrice{ChannelGroup: model.ChannelLaneStable, InputPerMtok: float(2), OutputPerMtok: float(10)}
 	cheap := model.ModelSellPrice{ChannelGroup: model.ChannelLaneAgent, ContextTierThreshold: 100, ContextTierInputPerMtok: float(1), ContextTierOutputPerMtok: float(2)}
 	if gap, err := recordTierGap(db, "gpt-6-sol", "openai", entry, []model.ModelSellPrice{cheap, direct}, 1); err != nil || !gap {
 		t.Fatalf("agent tier hid direct gap: %v %v", gap, err)

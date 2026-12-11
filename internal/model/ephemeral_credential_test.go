@@ -52,7 +52,7 @@ func TestIssueEphemeralCredentialStoresDigestAndValidatesTTL(t *testing.T) {
 		Status:      common.TokenStatusEnabled,
 		ExpiredTime: -1,
 		RemainQuota: billing.MicroUSD(1_000),
-		Group:       ChannelLaneDirect,
+		Group:       ChannelLaneStable,
 	}
 	if err := token.Insert(); err != nil {
 		t.Fatalf("failed to insert token: %v", err)

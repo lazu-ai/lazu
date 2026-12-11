@@ -452,19 +452,19 @@ func GetActiveModelSellPriceMap() map[string]ModelSellPrice {
 	laneMap := GetActiveModelSellPriceLaneMap()
 	result := make(map[string]ModelSellPrice)
 	for modelName, rows := range laneMap {
-		var cheap *ModelSellPrice
+		var agent *ModelSellPrice
 		for _, row := range rows {
-			if row.ChannelGroup == ChannelLaneDirect {
+			if row.ChannelGroup == ChannelLaneStable {
 				result[modelName] = row
 				break
 			}
 			if row.ChannelGroup == ChannelLaneAgent {
 				copy := row
-				cheap = &copy
+				agent = &copy
 			}
 		}
-		if _, hasDirect := result[modelName]; !hasDirect && cheap != nil {
-			result[modelName] = *cheap
+		if _, hasStable := result[modelName]; !hasStable && agent != nil {
+			result[modelName] = *agent
 		}
 	}
 	return result
@@ -500,12 +500,12 @@ func GetActiveModelSellPriceLaneMap() map[string][]ModelSellPrice {
 }
 
 func GetActiveModelSellPrice(modelName string, channelGroup ...string) (ModelSellPrice, bool) {
-	group := ChannelLaneDirect
+	group := ChannelLaneStable
 	if len(channelGroup) > 0 {
 		group = NormalizeChannelLane(channelGroup[0])
 	}
 	if !IsKnownChannelLane(group) {
-		group = ChannelLaneDirect
+		group = ChannelLaneStable
 	}
 	if row, ok := getSnapshotActiveModelSellPrice(modelName, group); ok {
 		return row, true

@@ -28,7 +28,7 @@ func TestPostgresRouteHealthBackfillSeesTrafficThroughViews(t *testing.T) {
 	decision := RoutingDecision{ID: stableRoutingDecisionID(requestID), RequestID: requestID, DecisionAt: at, IsPrimary: true,
 		RequestedModel: "backfill-model", ResolvedModel: "backfill-model", StrategyName: "baseline"}
 	outcome := RoutingOutcome{RequestID: requestID, OutcomeAt: at, DecisionID: decision.ID, ChannelID: &channel,
-		FinalGroup: ChannelLaneDirect, StatusCode: &status, TotalDurationMs: &duration}
+		FinalGroup: ChannelLaneStable, StatusCode: &status, TotalDurationMs: &duration}
 	if err := persistRoutingSnapshot(requestID, at, &decision, &outcome); err != nil {
 		t.Fatal(err)
 	}

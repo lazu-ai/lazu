@@ -92,7 +92,7 @@ func TestGeminiClientIsPlannedOnEveryTextChannel(t *testing.T) {
 	if err := model.CoreDB().Create(&model.User{Id: 995, Username: "gemini-client", Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Quota: billing.USD(1)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	key := &model.Token{Id: 995, UserId: 995, Key: "gemini-client-key", Group: model.ChannelLaneDirect, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1)}
+	key := &model.Token{Id: 995, UserId: 995, Key: "gemini-client-key", Group: model.ChannelLaneStable, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1)}
 	if err := key.Insert(); err != nil {
 		t.Fatal(err)
 	}
@@ -110,20 +110,20 @@ func TestGeminiClientIsPlannedOnEveryTextChannel(t *testing.T) {
 		url := source.url
 		channel := model.Channel{
 			Id: source.id, Type: source.channelType, Key: "local-upstream", Status: common.ChannelStatusEnabled,
-			Name: source.models[0], Models: strings.Join(source.models, ","), Group: model.ChannelLaneDirect, BaseURL: &url, AutoBan: &noBan,
+			Name: source.models[0], Models: strings.Join(source.models, ","), Group: model.ChannelLaneStable, BaseURL: &url, AutoBan: &noBan,
 		}
 		if err := model.CoreDB().Create(&channel).Error; err != nil {
 			t.Fatal(err)
 		}
 		for _, name := range source.models {
-			if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: name, Enabled: true, Weight: 10}).Error; err != nil {
+			if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneStable, Model: name, Enabled: true, Weight: 10}).Error; err != nil {
 				t.Fatal(err)
 			}
 			if err := model.CoreDB().Create(&model.Model{ModelName: name, Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {
 				t.Fatal(err)
 			}
 			inputPrice, outputPrice := 1.0, 5.0
-			if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: name, ChannelGroup: model.ChannelLaneDirect, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}).Error; err != nil {
+			if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: name, ChannelGroup: model.ChannelLaneStable, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}).Error; err != nil {
 				t.Fatal(err)
 			}
 		}

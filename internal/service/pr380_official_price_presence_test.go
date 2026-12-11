@@ -72,7 +72,7 @@ func TestPR380OfficialPriceSameExplicitZeroImmediatelyRepricesFollowingRow(t *te
 	if err := db.Create(&catalog).Error; err != nil {
 		t.Fatal(err)
 	}
-	previous := model.ModelSellPrice{ModelName: catalog.ModelName, ChannelGroup: model.ChannelLaneDirect,
+	previous := model.ModelSellPrice{ModelName: catalog.ModelName, ChannelGroup: model.ChannelLaneStable,
 		Active: true, FollowOfficial: true, PricingVersion: 47, InputPerMtok: float(2), OutputPerMtok: float(8)}
 	if err := db.Create(&previous).Error; err != nil {
 		t.Fatal(err)

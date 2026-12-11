@@ -66,7 +66,7 @@ func applyPricingLaneServiceability(rows []model.Pricing) []model.Pricing {
 // Only the frozen pricing feed uses the pre-schema-41 lane values.
 func legacyPricingLane(lane string) string {
 	switch lane {
-	case model.ChannelLaneDirect:
+	case model.ChannelLaneStable:
 		return "direct"
 	case model.ChannelLaneAgent:
 		return "cheap"

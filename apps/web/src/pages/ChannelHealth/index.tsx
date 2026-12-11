@@ -765,16 +765,16 @@ export function ChannelHealthPage() {
           <div className='chealth-tile'>
             <span
               className={
-                summary.eco_success_rate != null &&
-                summary.eco_success_rate < 0.99
+                summary.agent_success_rate != null &&
+                summary.agent_success_rate < 0.99
                   ? 'chealth-tile__value chealth-tile__value--warn'
                   : 'chealth-tile__value'
               }
             >
-              {formatPercent(summary.eco_success_rate)}
+              {formatPercent(summary.agent_success_rate)}
             </span>
             <span className='chealth-tile__label'>
-              {t(`${ns}.tile.ecoShort`, { defaultValue: 'Agent 专线' })}
+              {t(`${ns}.tile.agentShort`, { defaultValue: 'Agent 专线' })}
             </span>
           </div>
           <div className='chealth-tile'>

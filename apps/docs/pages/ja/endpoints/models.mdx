@@ -73,7 +73,7 @@ import {
     キー付きのとき：このキーの価格が定価と異なる場合に返ります。
   </Field>
   <Field name="data[].lanes[]" type="object[]">
-    モデルが販売されているレーン。<code>lane</code> は <code>stable</code> か <code>agent</code>、<code>key</code> は旧名（<code>stable</code> または <code>eco</code>）です。
+    モデルが販売されているレーン。組み込みレーンの <code>lane</code> と <code>key</code> は、どちらも <code>stable</code>（安定）または <code>agent</code>（Agent 専用）を返します。
   </Field>
   <Field name="data[].lanes[].client_only" type="string">
     そのレーンが 1 種類のクライアントだけに対応するとき <code>codex</code> または <code>claude_code</code>。

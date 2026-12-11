@@ -6,6 +6,11 @@ import {
   grossMargin,
   poolCostBasis,
   primaryShare,
+  editablePrimary,
+  routeEnabled,
+  routeHealthFailing,
+  routeManuallyDisabled,
+  routeObserving,
   weightsForShares,
   evenShares,
 } from './formatters';
@@ -58,17 +63,11 @@ const short = (value: number | null | undefined) =>
 const pct = (value: number | null) =>
   value == null ? '—' : `${(Math.round(value * 10) / 10).toFixed(1)}%`;
 
-const isObserving = (entry: ModelOpsPoolEntry) =>
-  entry.role === 'inventory' ||
-  Boolean(entry.observation && !entry.observation.ready);
-const isPrimary = (entry: ModelOpsPoolEntry) =>
-  !isObserving(entry) && (entry.role || 'primary') === 'primary';
-
 /* Routes in the order the router tries them: primaries, backups by
    priority, then routes still being watched. */
 const ordered = (entries: ModelOpsPoolEntry[]) => {
   const rank = (entry: ModelOpsPoolEntry) =>
-    isObserving(entry) ? 2 : entry.role === 'backup' ? 1 : 0;
+    routeObserving(entry) ? 2 : entry.role === 'backup' ? 1 : 0;
   return [...entries].sort(
     (a, b) => rank(a) - rank(b) || b.priority - a.priority,
   );
@@ -186,7 +185,9 @@ export default function ModelPricingPanel({
       });
       return next;
     });
-    const numbers = percents.map((value) => Number(value) || 0);
+    const numbers = percents.map((value) =>
+      value.trim() ? Number(value) : NaN,
+    );
     if (numbers.some((value) => !Number.isFinite(value) || value < 0)) return;
     const weights = weightsForShares(numbers);
     const draft = drafts[lane];
@@ -593,7 +594,7 @@ export default function ModelPricingPanel({
         <div className='md-routes-group'>
           {visibleRouteLanes.map((lane) => {
             const entries = ordered(view.lanePools[lane] ?? []);
-            const primaries = entries.filter(isPrimary);
+            const primaries = entries.filter(editablePrimary);
             const candidates = (sourcesQuery.data?.items || []).filter(
               (source) =>
                 source.lane === lane &&
@@ -603,7 +604,7 @@ export default function ModelPricingPanel({
                 ),
             );
             const backups = entries.filter(
-              (entry) => !isObserving(entry) && entry.role === 'backup',
+              (entry) => !routeObserving(entry) && entry.role === 'backup',
             );
             return (
               <section className='md-routes' key={lane}>
@@ -663,7 +664,7 @@ export default function ModelPricingPanel({
                 <div className='md-routes__list'>
                   {entries.length ? (
                     entries.map((entry) => {
-                      const observing = isObserving(entry);
+                      const observing = routeObserving(entry);
                       const backupIndex = backups.indexOf(entry);
                       const peers = primaries.filter(
                         (item) => item.priority === entry.priority,
@@ -671,28 +672,32 @@ export default function ModelPricingPanel({
                       const weight = Number(
                         drafts[lane]?.weights[entry.channel_id] ?? entry.weight,
                       );
-                      const role = observing
-                        ? t(`${ns}.supply.role.observing`, {
-                            defaultValue: '观察中',
+                      const manuallyDisabled = routeManuallyDisabled(entry);
+                      const role = manuallyDisabled
+                        ? t(`${ns}.supply.issue.off`, {
+                            defaultValue: '已停用',
                           })
-                        : entry.role === 'backup'
-                          ? t(`${ns}.supply.role.backup`, {
-                              defaultValue: '备用 {{n}}',
-                              n: backupIndex + 1,
+                        : observing
+                          ? t(`${ns}.supply.role.observing`, {
+                              defaultValue: '观察中',
                             })
-                          : t(`${ns}.supply.role.primary`, {
-                              defaultValue: '主用',
-                            });
-                      const bad =
-                        entry.channel_status !== 1 ||
-                        (entry.health?.request_count > 0 &&
-                          (entry.health.success_rate ?? 1) < 0.97);
+                          : entry.role === 'backup'
+                            ? t(`${ns}.supply.role.backup`, {
+                                defaultValue: '备用 {{n}}',
+                                n: backupIndex + 1,
+                              })
+                            : t(`${ns}.supply.role.primary`, {
+                                defaultValue: '主用',
+                              });
+                      const bad = routeHealthFailing(entry);
                       const source = (sourcesQuery.data?.items || []).find(
                         (item) => String(item.id) === String(entry.channel_id),
                       );
                       return (
                         <div className='md-route' key={entry.channel_id}>
-                          {observing && entry.observation ? (
+                          {manuallyDisabled ? (
+                            <span className='md-route__role'>{role}</span>
+                          ) : observing && entry.observation ? (
                             <button
                               className='md-link md-route__role'
                               type='button'
@@ -717,7 +722,7 @@ export default function ModelPricingPanel({
                               : entry.name}
                           </span>
                           <span className='md-route__share'>
-                            {isPrimary(entry) && peers.length > 1 ? (
+                            {editablePrimary(entry) && peers.length > 1 ? (
                               <>
                                 <input
                                   aria-label={t(`${sx}.share`, {
@@ -741,9 +746,7 @@ export default function ModelPricingPanel({
                                 />
                                 <span className='md-cap'>%</span>
                               </>
-                            ) : !observing &&
-                              entry.enabled &&
-                              entry.channel_status === 1 ? (
+                            ) : !observing && routeEnabled(entry) ? (
                               <button
                                 className='md-link'
                                 type='button'

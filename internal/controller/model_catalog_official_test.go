@@ -41,7 +41,7 @@ func TestBuildCatalogLanesNamesClientOnlyLane(t *testing.T) {
 	lanes := buildCatalogLanes(model.Pricing{
 		ModelName: "client-locked-model",
 		Lanes: []model.PricingLane{
-			{ChannelGroup: model.ChannelLaneDirect, InputPerMtok: &input},
+			{ChannelGroup: model.ChannelLaneStable, InputPerMtok: &input},
 			{ChannelGroup: model.ChannelLaneAgent, InputPerMtok: &input},
 		},
 	}, catalogBuildOptions{

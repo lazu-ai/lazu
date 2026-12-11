@@ -101,7 +101,7 @@ func TestUserOrTokenAuthNormalizesAlternateAPIKeyCarriers(t *testing.T) {
 	token := &model.Token{
 		Id: 765, UserId: user.Id, Key: "healthalternatekey",
 		Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: 100,
-		Group: model.ChannelLaneDirect,
+		Group: model.ChannelLaneStable,
 	}
 	if err := token.Insert(); err != nil {
 		t.Fatalf("seed token: %v", err)
@@ -446,7 +446,7 @@ func TestRejectEphemeralCredentialOutsideRelay(t *testing.T) {
 		Status:      common.TokenStatusEnabled,
 		ExpiredTime: -1,
 		RemainQuota: 100,
-		Group:       model.ChannelLaneDirect,
+		Group:       model.ChannelLaneStable,
 	}
 	if err := token.Insert(); err != nil {
 		t.Fatalf("failed to insert token: %v", err)

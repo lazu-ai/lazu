@@ -37,7 +37,7 @@ func TestDecisionProbeWithSyntheticEmptyBody(t *testing.T) {
 	defer server.Close()
 	base := server.URL
 	setting := `{"decision_dialect":"typesafe"}`
-	channel := &model.Channel{Id: 910, Type: 1, Key: "fixture", Status: common.ChannelStatusEnabled, Models: "jev-1.14", Group: model.ChannelLaneDirect, BaseURL: &base, Setting: &setting}
+	channel := &model.Channel{Id: 910, Type: 1, Key: "fixture", Status: common.ChannelStatusEnabled, Models: "jev-1.14", Group: model.ChannelLaneStable, BaseURL: &base, Setting: &setting}
 	if err := db.Create(channel).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestDecisionProbeWithSyntheticEmptyBody(t *testing.T) {
 		t.Run(tc.public+tc.mapping, func(t *testing.T) {
 			expectedModel = tc.upstream
 			channel.Models, channel.ModelMapping = tc.public, &tc.mapping
-			result := testChannelForLane(t.Context(), channel, tc.public, "decisions", model.ChannelLaneDirect, false)
+			result := testChannelForLane(t.Context(), channel, tc.public, "decisions", model.ChannelLaneStable, false)
 			if result.localErr != nil || result.lazuErr != nil || !result.providerAttempted {
 				t.Fatalf("probe failed: %v %v attempted=%v", result.localErr, result.lazuErr, result.providerAttempted)
 			}

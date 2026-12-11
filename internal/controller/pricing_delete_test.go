@@ -16,8 +16,8 @@ func TestDeleteModelSellPriceAuditsAllRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := []model.ModelSellPrice{
-		{ModelName: "audit-only", ChannelGroup: model.ChannelLaneDirect, PricingVersion: 1, Active: true},
-		{ModelName: "audit-only", ChannelGroup: model.ChannelLaneDirect, PricingVersion: 2, Active: true},
+		{ModelName: "audit-only", ChannelGroup: model.ChannelLaneStable, PricingVersion: 1, Active: true},
+		{ModelName: "audit-only", ChannelGroup: model.ChannelLaneStable, PricingVersion: 2, Active: true},
 		{ModelName: "audit-only", ChannelGroup: model.ChannelLaneAgent, PricingVersion: 1, Active: true},
 	}
 	if err := model.CoreDB().Create(&rows).Error; err != nil {

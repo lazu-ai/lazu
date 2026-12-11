@@ -1,5 +1,6 @@
 import { Plus, SlidersVertical } from 'lucide-react';
 import { useState } from 'react';
+import { laneNamesOf, laneShortName, laneTitle } from './formatters';
 import LaneForm from './LaneForm';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -53,6 +54,11 @@ export default function LanesDialog({
   const lanesQuery = useChannelLanesQuery();
   const mutations = useModelOpsDimensionMutations(t);
   const lanes = lanesQuery.data ?? [];
+  const laneNames = laneNamesOf(lanes);
+  const labelOf = (lane: ChannelLane) =>
+    lane.slug === 'agent'
+      ? laneTitle(lane.slug, laneNames, t)
+      : laneShortName(lane.slug, laneNames, t);
   const selected =
     view.kind === 'lane'
       ? (lanes.find((lane) => lane.slug === view.slug) ?? null)
@@ -171,7 +177,7 @@ export default function LanesDialog({
                     <span className='mo-lanedlg__lane'>
                       {pending ? (
                         <span>
-                          {lane.name}{' '}
+                          {labelOf(lane)}{' '}
                           <Badge variant='neutral'>
                             {t('undo.deleting', { defaultValue: '删除中' })}
                           </Badge>
@@ -184,7 +190,7 @@ export default function LanesDialog({
                             setView({ kind: 'lane', slug: lane.slug })
                           }
                         >
-                          {lane.name}
+                          {labelOf(lane)}
                         </Button>
                       )}
                       <span className='mo-sub'>
@@ -201,7 +207,7 @@ export default function LanesDialog({
                       <Input
                         aria-label={t(`${ns}.lanes.ratioFor`, {
                           defaultValue: '{{name}}默认比例',
-                          name: lane.name,
+                          name: labelOf(lane),
                         })}
                         disabled={!isRoot() || pending}
                         inputMode='decimal'
@@ -232,7 +238,7 @@ export default function LanesDialog({
                     defaultValue:
                       '{{name}} {{from}}% → {{to}}%，影响 {{count}} 个模型。',
                     from: ratioOf(lane.slug),
-                    name: lane.name,
+                    name: labelOf(lane),
                     to: ratios[lane.slug],
                   })}
                 </p>

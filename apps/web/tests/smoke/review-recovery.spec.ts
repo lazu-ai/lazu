@@ -85,17 +85,17 @@ test('cache-only pricing on an unpriced lane survives preview and atomic save', 
   await setupMockedApp(page, { consoleScope: 'platform:operations' });
   await expectRouteReady(page, '/console/model-ops');
   await page
-    .locator('tbody tr', { hasText: 'gemini-image-4' })
-    .first()
-    .getByRole('button', { name: '售价与来源' })
+    .locator('.mo-table tbody tr', { hasText: 'gemini-image-4' })
+    .getByRole('button', { name: '编辑', exact: true })
     .click();
-  const expanded = page.locator('.model-ops__row--expand');
-  await expanded
-    .locator('.model-ops__tier-card')
-    .first()
-    .getByLabel('缓存读取', { exact: true })
+  const dialog = page.getByRole('dialog');
+  const stable = dialog.getByRole('region', { name: '稳定' });
+  await stable.getByRole('button', { name: '开始卖' }).click();
+  await stable.getByRole('button', { name: '更多价格' }).click();
+  await stable
+    .getByRole('textbox', { name: '缓存读取 $/M', exact: true })
     .fill('0.25');
-  await expanded.getByRole('button', { name: '预览改动' }).click();
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
   const request = page.waitForRequest(
     (r) =>
       r.method() === 'PUT' &&

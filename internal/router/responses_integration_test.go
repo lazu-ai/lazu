@@ -109,17 +109,17 @@ func TestResponsesToolRoundtripThroughRelayAndFailover(t *testing.T) {
 	if err := model.CoreDB().Create(&model.User{Id: 991, Username: "roundtrip", Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Quota: billing.USD(1)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	key := &model.Token{Id: 991, UserId: 991, Key: "roundtrip-fixture-key", Group: model.ChannelLaneDirect, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1)}
+	key := &model.Token{Id: 991, UserId: 991, Key: "roundtrip-fixture-key", Group: model.ChannelLaneStable, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1)}
 	if err := key.Insert(); err != nil {
 		t.Fatal(err)
 	}
 	for i, url := range []string{primary.URL, fallback.URL} {
 		priority, noBan := int64(10-i*10), 0
-		channel := model.Channel{Id: 991 + i, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("fixture-%d", i), Models: "roundtrip-fixture", Group: model.ChannelLaneDirect, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`}
+		channel := model.Channel{Id: 991 + i, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("fixture-%d", i), Models: "roundtrip-fixture", Group: model.ChannelLaneStable, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`}
 		if err := model.CoreDB().Create(&channel).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: "roundtrip-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
+		if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneStable, Model: "roundtrip-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -127,7 +127,7 @@ func TestResponsesToolRoundtripThroughRelayAndFailover(t *testing.T) {
 	if err := model.CoreDB().Create(&model.Model{ModelName: "roundtrip-fixture", Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: "roundtrip-fixture", ChannelGroup: model.ChannelLaneDirect, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: "roundtrip-fixture", ChannelGroup: model.ChannelLaneStable, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	model.RefreshPricing()

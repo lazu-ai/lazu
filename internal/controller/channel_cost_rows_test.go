@@ -20,7 +20,7 @@ func TestUpdateChannelKeepsProviderCostRows(t *testing.T) {
 	if err := model.CoreDB().AutoMigrate(&model.ProviderCostPrice{}, &model.ModelSellPrice{}); err != nil {
 		t.Fatal(err)
 	}
-	channel := &model.Channel{Id: 9870, Type: constant.ChannelTypeAnthropic, Key: "synthetic", Status: common.ChannelStatusEnabled, Models: "m-a", Group: model.ChannelLaneDirect, Name: "c"}
+	channel := &model.Channel{Id: 9870, Type: constant.ChannelTypeAnthropic, Key: "synthetic", Status: common.ChannelStatusEnabled, Models: "m-a", Group: model.ChannelLaneStable, Name: "c"}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestUpdateChannelKeepsProviderCostRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(map[string]any{
-		"id": stored.PublicID, "type": stored.Type, "name": "c", "models": "m-a", "group": model.ChannelLaneDirect,
+		"id": stored.PublicID, "type": stored.Type, "name": "c", "models": "m-a", "group": model.ChannelLaneStable,
 		"provider_cost_prices": []map[string]any{{"model_name": "m-a", "input_per_mtok": 1.5, "output_per_mtok": 6}},
 	})
 	recorder := httptest.NewRecorder()
@@ -58,7 +58,7 @@ func TestAddChannelWritesProviderCostRows(t *testing.T) {
 	body, _ := json.Marshal(map[string]any{
 		"mode": "single",
 		"channel": map[string]any{
-			"type": constant.ChannelTypeAnthropic, "key": "synthetic", "name": "c", "models": "m-b", "group": model.ChannelLaneDirect,
+			"type": constant.ChannelTypeAnthropic, "key": "synthetic", "name": "c", "models": "m-b", "group": model.ChannelLaneStable,
 			"provider_cost_prices": []map[string]any{{"model_name": "m-b", "request_usd": 0.02}},
 		},
 	})
@@ -89,7 +89,7 @@ func TestUpdateChannelSavesFullCostFieldsRemarkAndClears(t *testing.T) {
 	if err := model.CoreDB().AutoMigrate(&model.ProviderCostPrice{}, &model.ModelSellPrice{}); err != nil {
 		t.Fatal(err)
 	}
-	channel := &model.Channel{Id: 9871, Type: constant.ChannelTypeOpenAI, Key: "synthetic", Status: common.ChannelStatusEnabled, Models: "m-a,m-b", Group: model.ChannelLaneDirect, Name: "c-full"}
+	channel := &model.Channel{Id: 9871, Type: constant.ChannelTypeOpenAI, Key: "synthetic", Status: common.ChannelStatusEnabled, Models: "m-a,m-b", Group: model.ChannelLaneStable, Name: "c-full"}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -100,20 +100,20 @@ func TestUpdateChannelSavesFullCostFieldsRemarkAndClears(t *testing.T) {
 
 	// 1. Save remark + both fixed-rate (manual) and list-discount (ratio) multi-field cost rows.
 	body, _ := json.Marshal(map[string]any{
-		"id": stored.PublicID, "type": stored.Type, "name": "c-full", "models": "m-a,m-b", "group": model.ChannelLaneDirect,
+		"id": stored.PublicID, "type": stored.Type, "name": "c-full", "models": "m-a,m-b", "group": model.ChannelLaneStable,
 		"remark": "USDT prepaid, 3% monthly rebate",
 		"provider_cost_prices": []map[string]any{
 			{
-				"model_name":                  "m-a",
-				"input_per_mtok":              1.1,
-				"output_per_mtok":             5.5,
-				"cache_read_per_mtok":         0.1,
-				"cache_write_5m_per_mtok":     1.4,
-				"cache_write_1h_per_mtok":     2.1,
-				"context_tier_threshold":      200000,
-				"context_tier_input_per_mtok": 2.2,
+				"model_name":                   "m-a",
+				"input_per_mtok":               1.1,
+				"output_per_mtok":              5.5,
+				"cache_read_per_mtok":          0.1,
+				"cache_write_5m_per_mtok":      1.4,
+				"cache_write_1h_per_mtok":      2.1,
+				"context_tier_threshold":       200000,
+				"context_tier_input_per_mtok":  2.2,
 				"context_tier_output_per_mtok": 11.0,
-				"source":                      "manual",
+				"source":                       "manual",
 			},
 			{
 				"model_name":          "m-b",
@@ -161,7 +161,7 @@ func TestUpdateChannelSavesFullCostFieldsRemarkAndClears(t *testing.T) {
 
 	// 2. Clearing provider_cost_prices with [] and clearing remark with "" removes overrides and clears remark.
 	clearBody, _ := json.Marshal(map[string]any{
-		"id": stored.PublicID, "type": stored.Type, "name": "c-full", "models": "m-a,m-b", "group": model.ChannelLaneDirect,
+		"id": stored.PublicID, "type": stored.Type, "name": "c-full", "models": "m-a,m-b", "group": model.ChannelLaneStable,
 		"remark":               "",
 		"provider_cost_prices": []map[string]any{},
 	})
@@ -189,7 +189,7 @@ func TestUpdateChannelSavesFullCostFieldsRemarkAndClears(t *testing.T) {
 
 	// 3. Negative cost prices are rejected cleanly.
 	negBody, _ := json.Marshal(map[string]any{
-		"id": stored.PublicID, "type": stored.Type, "name": "c-full", "models": "m-a", "group": model.ChannelLaneDirect,
+		"id": stored.PublicID, "type": stored.Type, "name": "c-full", "models": "m-a", "group": model.ChannelLaneStable,
 		"provider_cost_prices": []map[string]any{{"model_name": "m-a", "input_per_mtok": -1}},
 	})
 	negRec := httptest.NewRecorder()

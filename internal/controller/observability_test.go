@@ -198,7 +198,7 @@ func TestQueryAdminHealthRowsAggregatesByChannelAndModelChannel(t *testing.T) {
 	}
 	if err := db.Create(&model.RoutingAttemptOutcome{
 		RequestID: "request-a-3", AttemptIndex: 0, OutcomeAt: now.Add(3500 * time.Millisecond),
-		DecisionID: 1, ChannelID: channelDirect, FinalGroup: model.ChannelLaneDirect,
+		DecisionID: 1, ChannelID: channelDirect, FinalGroup: model.ChannelLaneStable,
 		StatusCode: statusFail, ErrorCode: "upstream_error", TotalDurationMs: 900,
 	}).Error; err != nil {
 		t.Fatalf("create retried routing attempt: %v", err)

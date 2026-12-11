@@ -5,12 +5,7 @@ import { apiErrorHandler, unwrap } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
 import type { TFunction } from 'i18next';
 
-/** 线路 — the lanes a model is sold on.
- *
- *  Lanes used to be a `direct | cheap` union in the client and a pair of
- *  constants in Go. They arrive from the server now, so nothing in the UI may
- *  assume a count or a name. See /api/model_ops/lanes. (Spend tiers, the
- *  other axis of the old 折扣 matrix, were replaced by 专属折扣 price plans.) */
+/** Model lanes from the /api/model_ops/lanes registry. */
 
 export type ChannelLane = {
   slug: string;

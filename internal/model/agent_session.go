@@ -109,8 +109,17 @@ type AgentSessionModel struct {
 	OfficialMicrousd int64  `json:"official_microusd" gorm:"not null;default:0"`
 	ComparedMicrousd int64  `json:"compared_microusd" gorm:"not null;default:0"`
 	StableRequests   int64  `json:"stable_requests" gorm:"not null;default:0"`
-	AgentRequests    int64  `json:"eco_requests" gorm:"column:eco_requests;not null;default:0"`
+	AgentRequests    int64  `json:"agent_requests" gorm:"column:eco_requests;not null;default:0"`
 	FallbackRequests int64  `json:"fallback_requests" gorm:"not null;default:0"`
+}
+
+// MarshalJSON keeps the old response field while existing clients upgrade.
+func (session AgentSessionModel) MarshalJSON() ([]byte, error) {
+	type fields AgentSessionModel
+	return json.Marshal(struct {
+		fields
+		LegacyAgentRequests int64 `json:"eco_requests"`
+	}{fields(session), session.AgentRequests})
 }
 
 func (AgentSessionModel) TableName() string { return "agent_session_models" }
@@ -153,14 +162,14 @@ func sessionLogLane(log *Log) string {
 	switch canonicalStoredLane(strings.ToLower(strings.TrimSpace(log.Group))) {
 	case ChannelLaneAgent:
 		return sessionLaneEco
-	case ChannelLaneDirect:
+	case ChannelLaneStable:
 		var other struct {
 			LaneRequested string `json:"lane_requested"`
 		}
 		if log.Other != "" {
 			_ = json.Unmarshal([]byte(log.Other), &other)
 		}
-		if requested := strings.TrimSpace(other.LaneRequested); requested != "" && NormalizeChannelLane(requested) != ChannelLaneDirect {
+		if requested := strings.TrimSpace(other.LaneRequested); requested != "" && NormalizeChannelLane(requested) != ChannelLaneStable {
 			return sessionLaneFallback
 		}
 		return sessionLaneStable
@@ -434,7 +443,7 @@ type AgentSessionRequest struct {
 	ThreadID  string `json:"thread_id"`
 	Kind      string `json:"kind"`
 	ModelName string `json:"model_name"`
-	// Lane is stable / eco / fallback, or empty when the request never
+	// Lane is stable / agent / fallback, or empty when the request never
 	// reached a lane. OfficialMicrousd is its fair list-price comparison, 0
 	// when there is none.
 	Lane             string `json:"lane,omitempty"`

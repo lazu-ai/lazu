@@ -230,11 +230,9 @@ export default function ModelOpsPage() {
   const newView = useMemo<ModelView>(
     () => ({
       blockReason: null,
-      cheap: undefined,
-      cheapPool: [],
+      agent: undefined,
       description: '',
-      direct: undefined,
-      directPool: [],
+      stable: undefined,
       id: 'new',
       lanePools: {},
       lanePrices: {},

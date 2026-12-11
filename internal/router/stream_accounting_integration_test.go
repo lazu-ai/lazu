@@ -96,17 +96,17 @@ func TestFailedStreamsRefundOrFailOverWithoutDoubleCharging(t *testing.T) {
 			if err := model.CoreDB().Create(&model.User{Id: 991, Username: "stream-accounting", Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Quota: billing.USD(1)}).Error; err != nil {
 				t.Fatal(err)
 			}
-			key := &model.Token{Id: 991, UserId: 991, Key: "stream-accounting-key", Group: model.ChannelLaneDirect, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1)}
+			key := &model.Token{Id: 991, UserId: 991, Key: "stream-accounting-key", Group: model.ChannelLaneStable, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1)}
 			if err := key.Insert(); err != nil {
 				t.Fatal(err)
 			}
 			for i, url := range []string{primary.URL, fallback.URL} {
 				priority, noBan := int64(10-i*10), 0
-				channel := model.Channel{Id: 991 + i, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("stream-%d", i), Models: "stream-fixture", Group: model.ChannelLaneDirect, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`}
+				channel := model.Channel{Id: 991 + i, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("stream-%d", i), Models: "stream-fixture", Group: model.ChannelLaneStable, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`}
 				if err := model.CoreDB().Create(&channel).Error; err != nil {
 					t.Fatal(err)
 				}
-				if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: "stream-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
+				if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneStable, Model: "stream-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -114,7 +114,7 @@ func TestFailedStreamsRefundOrFailOverWithoutDoubleCharging(t *testing.T) {
 				t.Fatal(err)
 			}
 			inputPrice, outputPrice, requestPrice := 1.0, 10.0, 0.01
-			price := model.ModelSellPrice{ModelName: "stream-fixture", ChannelGroup: model.ChannelLaneDirect, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}
+			price := model.ModelSellPrice{ModelName: "stream-fixture", ChannelGroup: model.ChannelLaneStable, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}
 			if tc.perCall {
 				price.InputPerMtok, price.OutputPerMtok, price.RequestUSD = nil, nil, &requestPrice
 			}

@@ -96,7 +96,7 @@ func getEnabledCatalogModelNames(c *gin.Context) ([]string, error) {
 
 func getUserCatalogModelNames() []string {
 	return filterPublishedCatalogModelNames(collectCatalogGroupModels([]string{
-		model.ChannelLaneDirect,
+		model.ChannelLaneStable,
 		model.ChannelLaneAgent,
 	}))
 }
@@ -147,7 +147,7 @@ func collectCatalogGroupModels(groups []string) []string {
 }
 
 // appendCatalogVendorRoutedModels reshapes the offer to the Key's own lane
-// policy. A model whose effective lane is cheap is offered only when the cheap
+// policy. A model whose effective lane is Agent is offered only when the Agent
 // lane actually carries it — the request path would reject it rather than
 // raise the price — and an agent-lane model the Key routes there is added even
 // when no other lane lists it.
@@ -160,13 +160,13 @@ func appendCatalogVendorRoutedModels(modelNames []string, modelLanes model.Token
 		return desired == model.ChannelLaneAgent
 	}
 
-	// Do not advertise direct-only models the Key routes to cheap: the request
+	// Do not advertise Stable-only models the Key routes to Agent: the request
 	// path will reject them rather than raise the price.
-	cheapModels := stringSet(model.GetGroupEnabledModels(model.ChannelLaneAgent))
+	agentModels := stringSet(model.GetGroupEnabledModels(model.ChannelLaneAgent))
 	filtered := make([]string, 0, len(modelNames))
 	for _, modelName := range modelNames {
 		if routesAgent(modelName) {
-			if _, priced := model.GetActiveModelSellPrice(modelName, model.ChannelLaneAgent); !priced || !cheapModels[modelName] || !model.IsValidChannelLane(model.ChannelLaneAgent) {
+			if _, priced := model.GetActiveModelSellPrice(modelName, model.ChannelLaneAgent); !priced || !agentModels[modelName] || !model.IsValidChannelLane(model.ChannelLaneAgent) {
 				continue
 			}
 		}
@@ -205,7 +205,7 @@ func getCatalogBaseGroups(c *gin.Context) ([]string, error) {
 	group := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
 	tokenGroup := common.GetContextKeyString(c, constant.ContextKeyTokenGroup)
 	if strings.TrimSpace(group) == "" {
-		group = model.ChannelLaneDirect
+		group = model.ChannelLaneStable
 		if tokenGroup != "" {
 			group = model.NormalizeChannelLane(tokenGroup)
 		}
@@ -476,7 +476,7 @@ func ListUserModelCatalog(c *gin.Context) {
 		accessibleByModel:     stringSet(modelNames),
 		availableLanesByModel: getCatalogLaneAvailability(),
 	})
-	projectProtocolEndpoints(c, items, []string{model.ChannelLaneDirect, model.ChannelLaneAgent})
+	projectProtocolEndpoints(c, items, []string{model.ChannelLaneStable, model.ChannelLaneAgent})
 	sortCatalogItems(items)
 	c.JSON(http.StatusOK, dto.ModelCatalogResponse{Object: "list", Data: items, Vendors: catalogVendors(items)})
 }
@@ -887,7 +887,7 @@ func buildModelDiscoveryResponseForNames(c *gin.Context, modelNames []string) (d
 	if authenticated {
 		group := options.pricingContext.usingGroup
 		if strings.TrimSpace(group) == "" {
-			group = model.ChannelLaneDirect
+			group = model.ChannelLaneStable
 		}
 		pricingContext := &dto.ModelCatalogPricingContext{Group: group, DiscountFactor: 1}
 		if plan, ok := model.GetPricePlan(options.pricingContext.pricePlanID); ok {
@@ -902,7 +902,7 @@ func buildPublicModelDiscoveryResponse() dto.ModelCatalogResponse {
 	items := buildModelCatalogItemsWithOptions(getPublicModelDiscoveryNames(), catalogBuildOptions{
 		pricingMode: catalogPricingModeList,
 		// The public plaza shows lane health too. Publishing it is the point:
-		// it is only worth splitting stable from eco if a visitor can see how
+		// it is only worth splitting Stable from Agent if a visitor can see how
 		// the two are actually behaving. Both the server body cache and shared
 		// response cache are limited to one minute so organic outages do not
 		// remain frozen behind a catalog cache tuned for static specifications.
@@ -1035,7 +1035,7 @@ func catalogVendors(items []dto.ModelCatalogItem) []dto.ModelCatalogVendor {
 
 func getCatalogLaneAvailability() map[string]map[string]bool {
 	available := make(map[string]map[string]bool)
-	for _, group := range []string{model.ChannelLaneDirect, model.ChannelLaneAgent} {
+	for _, group := range []string{model.ChannelLaneStable, model.ChannelLaneAgent} {
 		for _, modelName := range model.GetGroupEnabledModels(group) {
 			if available[modelName] == nil {
 				available[modelName] = make(map[string]bool)
@@ -1187,7 +1187,7 @@ func buildCatalogPricing(
 ) dto.ModelCatalogPricing {
 	group := selectCatalogPricingGroup(pricingContext, pricing)
 	if group == "" {
-		group = model.ChannelLaneDirect
+		group = model.ChannelLaneStable
 	}
 	return buildCatalogPlanPricing(hasPricing, pricing, pricingContext.pricePlanID, group)
 }
@@ -1413,7 +1413,7 @@ func catalogLaneKey(group string) string {
 	if model.NormalizeChannelLane(group) == model.ChannelLaneAgent {
 		return model.ChannelLaneAgent
 	}
-	return model.ChannelLaneDirect
+	return model.ChannelLaneStable
 }
 
 func buildCatalogUsageCapabilities(
@@ -1738,7 +1738,7 @@ func lowestCatalogPricingGroup(pricingContext catalogPricingContext, groups []st
 
 func catalogPlanFactorForLane(pricingContext catalogPricingContext, group, currentModel string) float64 {
 	if group == "" {
-		group = model.ChannelLaneDirect
+		group = model.ChannelLaneStable
 	}
 	if plan, ok := model.ResolvePlanDiscount(pricingContext.pricePlanID, group, currentModel); ok {
 		return 1 - plan.Pct.InexactFloat64()/100

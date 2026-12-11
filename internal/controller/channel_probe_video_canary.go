@@ -405,7 +405,7 @@ func prepareVideoCanaryRequest(ctx context.Context, channel *model.Channel, cand
 	cache.WriteContext(c)
 	lane := model.NormalizeChannelLane(candidate.Lane)
 	if !model.IsValidChannelLane(lane) {
-		lane = model.ChannelLaneDirect
+		lane = model.ChannelLaneStable
 	}
 	c.Set("group", lane)
 	if lazuErr := middleware.SetupContextForSelectedChannel(c, channel, candidate.ModelName); lazuErr != nil {

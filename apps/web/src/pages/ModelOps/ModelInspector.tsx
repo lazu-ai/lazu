@@ -5,6 +5,7 @@ import {
   laneNamesOf,
   laneTitle,
   primaryShare,
+  editablePrimary,
 } from './formatters';
 import ModelEditForm from './ModelEditForm';
 import ModelMetaForm from './ModelMetaForm';
@@ -310,11 +311,7 @@ export default function ModelInspector({
       }
       /* The dialog edits primaries' shares; the confirmation says them the
          same way, before and after. */
-      const primaries = (view.lanePools[lane] ?? []).filter(
-        (entry) =>
-          (entry.role || 'primary') === 'primary' &&
-          !(entry.observation && !entry.observation.ready),
-      );
+      const primaries = (view.lanePools[lane] ?? []).filter(editablePrimary);
       const shareText = (
         entry: ModelOpsPoolEntry,
         weightOf: (item: ModelOpsPoolEntry) => number,

@@ -38,7 +38,7 @@ func TestOfficialDecisionProbeBridgesKnownAnswer(t *testing.T) {
 	defer server.Close()
 	base := server.URL
 	setting := `{"decision_dialect":"openai"}`
-	channel := &model.Channel{Id: 911, Type: 1, Key: "fixture", Status: common.ChannelStatusEnabled, Models: dto.OpenAIDecisionModel, Group: model.ChannelLaneDirect, BaseURL: &base, Setting: &setting}
+	channel := &model.Channel{Id: 911, Type: 1, Key: "fixture", Status: common.ChannelStatusEnabled, Models: dto.OpenAIDecisionModel, Group: model.ChannelLaneStable, BaseURL: &base, Setting: &setting}
 	if err := db.Create(channel).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestOfficialDecisionProbeBridgesKnownAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result := testChannelForLane(t.Context(), channel, dto.OpenAIDecisionModel, "decisions", model.ChannelLaneDirect, false)
+	result := testChannelForLane(t.Context(), channel, dto.OpenAIDecisionModel, "decisions", model.ChannelLaneStable, false)
 	if result.localErr != nil || result.lazuErr != nil || !result.providerAttempted || calls != 1 {
 		t.Fatalf("official probe failed: %v %v attempted=%v calls=%d", result.localErr, result.lazuErr, result.providerAttempted, calls)
 	}

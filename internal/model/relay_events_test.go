@@ -111,7 +111,7 @@ func TestHandleRelayConsumeLogEventWritesLogAndModelCounter(t *testing.T) {
 		TokenId:   3,
 		UseTime:   1,
 		IsStream:  false,
-		Group:     ChannelLaneDirect,
+		Group:     ChannelLaneStable,
 		UsageFact: "{}",
 		LineItems: "{}",
 		Other:     "{}",

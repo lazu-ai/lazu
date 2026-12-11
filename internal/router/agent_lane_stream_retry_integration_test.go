@@ -75,7 +75,7 @@ func TestCheapLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 	// Pin the model to the agent lane the way the connect dialog does, so the
 	// request routes exactly like the customer's Codex key did.
 	key := &model.Token{
-		Id: 993, UserId: 993, Key: "cheap-stream-key", Group: model.ChannelLaneDirect,
+		Id: 993, UserId: 993, Key: "cheap-stream-key", Group: model.ChannelLaneStable,
 		Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1),
 		ModelLanes: model.TokenModelLaneMap{"cheap-stream-fixture": model.ChannelLaneAgent},
 	}
@@ -236,7 +236,7 @@ func TestExhaustedCheapLaneWritesOneCustomerErrorRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := &model.Token{
-		Id: 994, UserId: 994, Key: "cheap-exhausted-key", Group: model.ChannelLaneDirect,
+		Id: 994, UserId: 994, Key: "cheap-exhausted-key", Group: model.ChannelLaneStable,
 		Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1),
 		ModelLanes: model.TokenModelLaneMap{"cheap-exhausted-fixture": model.ChannelLaneAgent},
 	}

@@ -566,10 +566,12 @@ test('清除全部 takes away everything 筛选 counts, scope and view included'
     (await keyRow.locator('> span').boundingBox())!.y + 8,
   );
   await expect(pop).not.toContainText('只列出');
-  expect(await left(keyPicker)).toBeCloseTo(
-    await left(pop.locator('#log-model-name')),
-    0,
-  );
+  const modelInput = pop.locator('#log-model-name');
+  await expect
+    .poll(async () =>
+      Math.abs((await left(keyPicker)) - (await left(modelInput))),
+    )
+    .toBeLessThan(0.5);
   await pop.getByRole('button', { name: '清除全部', exact: true }).click();
   await expect(page).not.toHaveURL(/scope=self/);
   await expect(count).toHaveCount(0);

@@ -13,7 +13,7 @@ func seedPriceRow(name string) ModelSellPrice {
 	input := 1.0
 	return ModelSellPrice{
 		ModelName:      name,
-		ChannelGroup:   ChannelLaneDirect,
+		ChannelGroup:   ChannelLaneStable,
 		InputPerMtok:   &input,
 		OutputPerMtok:  &input,
 		Source:         "fixture",
@@ -45,7 +45,7 @@ func TestModelSellPriceRemovalBlocker(t *testing.T) {
 		t.Fatalf("failed to create model: %v", err)
 	}
 	if err := db.Create(&Ability{
-		Group: ChannelLaneDirect, Model: "served-model", ChannelId: 1, Enabled: true, Weight: 10,
+		Group: ChannelLaneStable, Model: "served-model", ChannelId: 1, Enabled: true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to create ability: %v", err)
 	}
@@ -66,16 +66,16 @@ func TestPriceRemovalScopesLaneDependencies(t *testing.T) {
 	if err := db.Create(&Model{ModelName: "listed-model", Status: 1, LifecycleStatus: ModelLifecycleActive}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: "listed-model", ChannelId: 1, Enabled: true, Weight: 10}).Error; err != nil {
+	if err := db.Create(&Ability{Group: ChannelLaneStable, Model: "listed-model", ChannelId: 1, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if reason := ModelSellPriceRemovalBlocker("listed-model", ChannelLaneAgent); reason != nil {
 		t.Fatalf("unserved agent lane blocked: %v", reason)
 	}
-	if reason := ModelSellPriceRemovalBlocker("listed-model", ChannelLaneDirect); reason == nil {
+	if reason := ModelSellPriceRemovalBlocker("listed-model", ChannelLaneStable); reason == nil {
 		t.Fatal("listed stable price must stay")
 	}
-	createPlanRuleForSeedTest(t, db, PricePlan{Name: "stable only", Lanes: PricePlanLanesDirect, Active: true}, "listed-model")
+	createPlanRuleForSeedTest(t, db, PricePlan{Name: "stable only", Lanes: PricePlanLanesStable, Active: true}, "listed-model")
 	if reason := ModelSellPriceRemovalBlocker("listed-model", ChannelLaneAgent); reason != nil {
 		t.Fatalf("other-lane discount blocked: %v", reason)
 	}
@@ -95,7 +95,7 @@ func TestDeletePricesReturnsEveryDeletedVersionAndLane(t *testing.T) {
 	if err := db.Create(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
-	removed, err := DeleteModelSellPricesForModel("audit-model", ChannelLaneDirect)
+	removed, err := DeleteModelSellPricesForModel("audit-model", ChannelLaneStable)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestDeletePricesReportsRefreshFailureAndRetries(t *testing.T) {
 	if !ok {
 		t.Fatal("snapshot unavailable")
 	}
-	if _, exists := snapshot.findModelSellPrice("refresh-model", ChannelLaneDirect); exists {
+	if _, exists := snapshot.findModelSellPrice("refresh-model", ChannelLaneStable); exists {
 		t.Fatal("deleted price survived retry")
 	}
 }

@@ -22,18 +22,18 @@ func TestHiddenAliasesKeepRoutingAndPrice(t *testing.T) {
 	if err := db.AutoMigrate(&Model{}, &Channel{}, &Ability{}, &Vendor{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&Channel{Id: 54, Name: "test", Type: 1, Status: 1, Models: "deepseek-flash,deepseek-v4-flash,deepseek-v4-flash-vision-exp", Group: ChannelLaneDirect}).Error; err != nil {
+	if err := db.Create(&Channel{Id: 54, Name: "test", Type: 1, Status: 1, Models: "deepseek-flash,deepseek-v4-flash,deepseek-v4-flash-vision-exp", Group: ChannelLaneStable}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"} {
 		if err := db.Create(&Model{ModelName: name, Status: 1}).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Create(&Ability{Model: name, Group: ChannelLaneDirect, ChannelId: 54, Enabled: true, Weight: 10}).Error; err != nil {
+		if err := db.Create(&Ability{Model: name, Group: ChannelLaneStable, ChannelId: 54, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 		input, output := 0.1875, 0.75
-		if err := db.Create(&ModelSellPrice{ModelName: name, ChannelGroup: ChannelLaneDirect, Active: true, InputPerMtok: &input, OutputPerMtok: &output, PricingVersion: 1}).Error; err != nil {
+		if err := db.Create(&ModelSellPrice{ModelName: name, ChannelGroup: ChannelLaneStable, Active: true, InputPerMtok: &input, OutputPerMtok: &output, PricingVersion: 1}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -43,7 +43,7 @@ func TestHiddenAliasesKeepRoutingAndPrice(t *testing.T) {
 		if !IsModelRequestable(name) {
 			t.Fatalf("hidden alias %s is no longer requestable", name)
 		}
-		if _, ok := GetActiveModelSellPrice(name, ChannelLaneDirect); !ok {
+		if _, ok := GetActiveModelSellPrice(name, ChannelLaneStable); !ok {
 			t.Fatalf("hidden alias %s lost pricing", name)
 		}
 	}
@@ -125,7 +125,7 @@ func TestCatalogReplacementHidesAliasAndKeepsItRequestable(t *testing.T) {
 	}
 	t.Cleanup(func() { setCatalogReplacements(nil) })
 	names := []string{"new-model", "old-model", "paused-model", "trial-model"}
-	if err := db.Create(&Channel{Id: 61, Name: "test", Type: 1, Status: 1, Models: "new-model,old-model,paused-model,trial-model", Group: ChannelLaneDirect}).Error; err != nil {
+	if err := db.Create(&Channel{Id: 61, Name: "test", Type: 1, Status: 1, Models: "new-model,old-model,paused-model,trial-model", Group: ChannelLaneStable}).Error; err != nil {
 		t.Fatal(err)
 	}
 	rows := []Model{
@@ -144,11 +144,11 @@ func TestCatalogReplacementHidesAliasAndKeepsItRequestable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range names {
-		if err := db.Create(&Ability{Model: name, Group: ChannelLaneDirect, ChannelId: 61, Enabled: true, Weight: 10}).Error; err != nil {
+		if err := db.Create(&Ability{Model: name, Group: ChannelLaneStable, ChannelId: 61, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 		input, output := 0.5, 1.0
-		if err := db.Create(&ModelSellPrice{ModelName: name, ChannelGroup: ChannelLaneDirect, Active: true, InputPerMtok: &input, OutputPerMtok: &output, PricingVersion: 1}).Error; err != nil {
+		if err := db.Create(&ModelSellPrice{ModelName: name, ChannelGroup: ChannelLaneStable, Active: true, InputPerMtok: &input, OutputPerMtok: &output, PricingVersion: 1}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -165,7 +165,7 @@ func TestCatalogReplacementHidesAliasAndKeepsItRequestable(t *testing.T) {
 	if !IsModelRequestable("old-model") {
 		t.Fatal("alias is no longer requestable")
 	}
-	if _, ok := GetActiveModelSellPrice("old-model", ChannelLaneDirect); !ok {
+	if _, ok := GetActiveModelSellPrice("old-model", ChannelLaneStable); !ok {
 		t.Fatal("alias lost pricing")
 	}
 	var listed []string

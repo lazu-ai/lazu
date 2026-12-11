@@ -131,12 +131,12 @@ func runSingleUserTextChannelIntegration(t *testing.T, liveKey string) {
 	if err := model.CoreDB().Create(&model.User{Id: 981, Username: "sol-fixture", Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Quota: billing.USD(1)}).Error; err != nil {
 		t.Fatal(err)
 	}
-	key := &model.Token{Id: 981, UserId: 981, Key: "single-text-fixture-key", Group: model.ChannelLaneDirect, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1)}
+	key := &model.Token{Id: 981, UserId: 981, Key: "single-text-fixture-key", Group: model.ChannelLaneStable, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1)}
 	if err := key.Insert(); err != nil {
 		t.Fatal(err)
 	}
 	noBan := 0
-	channel := model.Channel{Id: 981, Type: constant.ChannelTypeOpenAI, Key: "fixture-upstream", Name: "single-text", Status: common.ChannelStatusEnabled, Models: "sol-fixture", Group: model.ChannelLaneDirect, BaseURL: &upstream.URL, AutoBan: &noBan,
+	channel := model.Channel{Id: 981, Type: constant.ChannelTypeOpenAI, Key: "fixture-upstream", Name: "single-text", Status: common.ChannelStatusEnabled, Models: "sol-fixture", Group: model.ChannelLaneStable, BaseURL: &upstream.URL, AutoBan: &noBan,
 		OtherSettings: `{"protocol_dialect":"openai","responses_single_user_text":true,"capabilities":{"supports_chat_completions":false,"supports_responses":true,"supports_tools":false,"supports_vision":false,"supports_audio":false}}`}
 	if liveKey != "" {
 		mapping := `{"sol-fixture":"gpt-5.6-sol"}`
@@ -152,7 +152,7 @@ func runSingleUserTextChannelIntegration(t *testing.T, liveKey string) {
 		t.Fatal(err)
 	}
 	inputPrice, outputPrice := 1.0, 10.0
-	if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: "sol-fixture", ChannelGroup: model.ChannelLaneDirect, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: "sol-fixture", ChannelGroup: model.ChannelLaneStable, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	model.RefreshPricing()

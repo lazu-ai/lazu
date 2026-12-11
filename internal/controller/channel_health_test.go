@@ -44,7 +44,7 @@ func TestEstimateProbeCostUsesSelectedProviderContract(t *testing.T) {
 		t.Fatalf("seed provider price: %v", err)
 	}
 
-	cost := estimateProbeCostUSD("priced-model", model.ChannelLaneDirect, 17)
+	cost := estimateProbeCostUSD("priced-model", model.ChannelLaneStable, 17)
 	want := 0.001576 // request + 32 input tokens + 64 capped output tokens
 	if cost < want-0.000000001 || cost > want+0.000000001 {
 		t.Errorf("probe cost = %.9f, want %.9f", cost, want)
@@ -57,7 +57,7 @@ func TestEstimateProbeCostUsesSelectedProviderContract(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatalf("seed reasoning price: %v", err)
 	}
-	reasoning := estimateProbeCostUSD("gpt-5", model.ChannelLaneDirect, 17)
+	reasoning := estimateProbeCostUSD("gpt-5", model.ChannelLaneStable, 17)
 	wantReasoning := 0.001 + 32*2.0/1e6 + float64(probeReasoningCap)*8.0/1e6
 	if reasoning < wantReasoning-0.000000001 || reasoning > wantReasoning+0.000000001 {
 		t.Errorf("reasoning probe cost = %.9f, want %.9f", reasoning, wantReasoning)
@@ -67,7 +67,7 @@ func TestEstimateProbeCostUsesSelectedProviderContract(t *testing.T) {
 	// look at is a permanent hole in the health page — so the unknown is
 	// charged at a deliberately pessimistic flat rate instead, and the daily
 	// budget stays the thing that bounds spend.
-	fallback := estimateProbeCostUSD("priced-model", model.ChannelLaneDirect, 999)
+	fallback := estimateProbeCostUSD("priced-model", model.ChannelLaneStable, 999)
 	if fallback != channelProbeFallbackCostUSD {
 		t.Errorf("fallback cost = %.9f, want the flat pessimistic rate %.9f",
 			fallback, channelProbeFallbackCostUSD)
@@ -88,7 +88,7 @@ func TestRunChannelProbeSweepZeroBudgetDisablesAllProbes(t *testing.T) {
 func TestProbeUnavailableChannelReleasesReservation(t *testing.T) {
 	setupModelOpsControllerTestDB(t)
 	outcome := probeChannelCell(context.Background(), ChannelProbeCandidate{
-		Lane: model.ChannelLaneDirect, ModelName: "missing-channel-model", ChannelId: 999999,
+		Lane: model.ChannelLaneStable, ModelName: "missing-channel-model", ChannelId: 999999,
 	}, 0.25)
 	if !outcome.Skipped || outcome.Success || outcome.CostUSD != 0 {
 		t.Fatalf("unavailable-channel probe = %+v, want a zero-cost skipped result", outcome)
@@ -522,7 +522,7 @@ func TestProbeVideoRouteReadsTaskStatusWithoutGenerating(t *testing.T) {
 		t.Fatalf("seed Ark channel: %v", err)
 	}
 	candidate := ChannelProbeCandidate{
-		Lane: model.ChannelLaneDirect, ModelName: "seedance-2.5", ChannelId: channel.Id,
+		Lane: model.ChannelLaneStable, ModelName: "seedance-2.5", ChannelId: channel.Id,
 	}
 
 	outcome := probeChannelCell(context.Background(), candidate, 0)
@@ -554,5 +554,20 @@ func TestProbeVideoRouteReadsTaskStatusWithoutGenerating(t *testing.T) {
 	outcome = probeChannelCell(context.Background(), candidate, 0)
 	if outcome.Skipped || outcome.Success || outcome.ErrorMessage == "" {
 		t.Fatalf("revoked-key check = %+v, want an unreachable verdict with its reason", outcome)
+	}
+}
+
+func TestChannelHealthStableWireTransition(t *testing.T) {
+	rate := 0.97
+	payload, err := json.Marshal(channelHealthSummaryView{AgentSuccessRate: &rate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]float64
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if fields["agent_success_rate"] != rate || fields["eco_success_rate"] != rate {
+		t.Fatalf("agent success rate must match in both response fields: %s", payload)
 	}
 }

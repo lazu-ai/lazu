@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"strings"
 	"sync"
@@ -313,7 +314,7 @@ type channelHealthProviderView struct {
 
 type channelHealthSummaryView struct {
 	StableSuccessRate *float64 `json:"stable_success_rate,omitempty"`
-	AgentSuccessRate  *float64 `json:"eco_success_rate,omitempty"`
+	AgentSuccessRate  *float64 `json:"agent_success_rate,omitempty"`
 	OutputTPS         *float64 `json:"output_tps,omitempty"`
 	ActiveIssues      int      `json:"active_issues"`
 	DegradedCount     int      `json:"degraded_count"`
@@ -332,6 +333,15 @@ type channelHealthSummaryView struct {
 	// Both are work queues for the operator rather than service status.
 	FallbackCount int `json:"fallback_count,omitempty"`
 	BlockedCount  int `json:"blocked_count,omitempty"`
+}
+
+// Keep the older response name available during upgrades of external readers.
+func (summary channelHealthSummaryView) MarshalJSON() ([]byte, error) {
+	type fields channelHealthSummaryView
+	return json.Marshal(struct {
+		fields
+		LegacyAgentSuccessRate *float64 `json:"eco_success_rate,omitempty"`
+	}{fields(summary), summary.AgentSuccessRate})
 }
 
 type channelHealthResponse struct {
@@ -568,7 +578,7 @@ func overlayChannelHealthBreaker(
 			}
 			lane := row.LaneSlug
 			if lane == "" {
-				lane = model.ChannelLaneDirect
+				lane = model.ChannelLaneStable
 				if row.Lane == catalogLaneKey(model.ChannelLaneAgent) {
 					lane = model.ChannelLaneAgent
 				}
@@ -935,7 +945,7 @@ func channelHealthCountsTowardLane(source *channelHealthSourceView, serving map[
 
 // channelHealthLanePrices flattens the active sell-price table into one
 // (model, lane) lookup, loaded once per fold. Price is per lane, so a model's
-// eco row and its stable row are different entries and must not substitute for
+// Agent row and its Stable row are different entries and must not substitute for
 // each other.
 func channelHealthLanePrices() map[string]model.ModelSellPrice {
 	lanes := model.GetActiveModelSellPriceLaneMap()
@@ -1352,7 +1362,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 		if result[i].ModelName != result[j].ModelName {
 			return result[i].ModelName < result[j].ModelName
 		}
-		// Stable before eco so a model's two lanes always read in the same
+		// Stable before Agent so a model's two lanes always read in the same
 		// order down the page.
 		return result[i].Lane > result[j].Lane
 	})

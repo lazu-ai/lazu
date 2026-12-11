@@ -51,13 +51,13 @@ func TestRoutingRetention(t *testing.T) {
 	}
 	if err := model.CoreDB().Create(&model.RoutingAttemptOutcome{
 		RequestID: "old-attempt", AttemptIndex: 0, OutcomeAt: oldAttemptAt,
-		DecisionID: 1, ChannelID: 10, FinalGroup: model.ChannelLaneDirect, StatusCode: 502,
+		DecisionID: 1, ChannelID: 10, FinalGroup: model.ChannelLaneStable, StatusCode: 502,
 	}).Error; err != nil {
 		t.Fatalf("failed to seed old attempt: %v", err)
 	}
 	if err := model.CoreDB().Create(&model.RoutingAttemptOutcome{
 		RequestID: "fresh-attempt", AttemptIndex: 0, OutcomeAt: freshAttemptAt,
-		DecisionID: 2, ChannelID: 11, FinalGroup: model.ChannelLaneDirect, StatusCode: 503,
+		DecisionID: 2, ChannelID: 11, FinalGroup: model.ChannelLaneStable, StatusCode: 503,
 	}).Error; err != nil {
 		t.Fatalf("failed to seed fresh attempt: %v", err)
 	}

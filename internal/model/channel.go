@@ -21,8 +21,11 @@ import (
 )
 
 const (
-	ChannelLaneDirect = setting.LaneSlugDirect
+	ChannelLaneStable = setting.LaneSlugStable
 	ChannelLaneAgent  = setting.LaneSlugAgent
+	// ChannelLaneDirect is kept for extensions built against the older name.
+	// Deprecated: use ChannelLaneStable.
+	ChannelLaneDirect = ChannelLaneStable
 )
 
 func NormalizeChannelLane(group string) string {
@@ -366,7 +369,7 @@ func (channel *Channel) GetModels() []string {
 
 func (channel *Channel) GetGroups() []string {
 	if channel.Group == "" {
-		return []string{ChannelLaneDirect}
+		return []string{ChannelLaneStable}
 	}
 	rawGroups := strings.Split(strings.Trim(channel.Group, ","), ",")
 	groups := make([]string, 0, len(rawGroups))
@@ -386,7 +389,7 @@ func (channel *Channel) GetGroups() []string {
 		groups = append(groups, group)
 	}
 	if len(groups) == 0 {
-		return []string{ChannelLaneDirect}
+		return []string{ChannelLaneStable}
 	}
 	return groups
 }

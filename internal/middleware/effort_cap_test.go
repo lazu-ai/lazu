@@ -80,11 +80,11 @@ func TestAutoSelectionCannotBypassMemberModelLimit(t *testing.T) {
 	cleanup := setupDistributorTestDB(t)
 	defer cleanup()
 	name := "gpt-auto-denied"
-	channel := model.Channel{Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Name: "auto-scope", Models: name, Group: model.ChannelLaneDirect, Key: "test"}
+	channel := model.Channel{Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Name: "auto-scope", Models: name, Group: model.ChannelLaneStable, Key: "test"}
 	if err := model.CoreDB().Create(&channel).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: channel.Id, Enabled: true, Weight: 10}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneStable, Model: name, ChannelId: channel.Id, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := (&model.Model{ModelName: name, Status: 1, LifecycleStatus: model.ModelLifecycleActive}).Insert(); err != nil {
@@ -95,7 +95,7 @@ func TestAutoSelectionCannotBypassMemberModelLimit(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"auto","messages":[{"role":"user","content":"hi"}]}`))
 	c.Request.Header.Set("Content-Type", "application/json")
-	common.SetContextKey(c, constant.ContextKeyTokenGroup, model.ChannelLaneDirect)
+	common.SetContextKey(c, constant.ContextKeyTokenGroup, model.ChannelLaneStable)
 	common.SetContextKey(c, constant.ContextKeyUsingGroup, "Tier0")
 	common.SetContextKey(c, constant.ContextKeySuppressRelayTelemetry, true)
 	common.SetContextKey(c, constant.ContextKeyMemberModelLimit, map[string]bool{"auto": true})

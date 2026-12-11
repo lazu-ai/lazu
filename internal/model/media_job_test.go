@@ -149,7 +149,7 @@ func TestMarkMediaJobProviderFailedReplacesAcceptedRoutingOutcome(t *testing.T) 
 	accepted := 202
 	if err := db.Create(&RoutingOutcome{
 		RequestID: "req-video-terminal", DecisionID: 1, ChannelID: &channelID,
-		FinalGroup: ChannelLaneDirect, StatusCode: &accepted, OutcomeAt: now.Add(-time.Minute),
+		FinalGroup: ChannelLaneStable, StatusCode: &accepted, OutcomeAt: now.Add(-time.Minute),
 	}).Error; err != nil {
 		t.Fatalf("seed accepted routing outcome: %v", err)
 	}
@@ -190,7 +190,7 @@ func TestMarkMediaJobProviderContentRejectionRemovesAcceptedHealthSuccess(t *tes
 	accepted := 202
 	if err := db.Create(&RoutingOutcome{
 		RequestID: "req-video-moderated", DecisionID: 2,
-		FinalGroup: ChannelLaneDirect, StatusCode: &accepted, OutcomeAt: now.Add(-time.Minute),
+		FinalGroup: ChannelLaneStable, StatusCode: &accepted, OutcomeAt: now.Add(-time.Minute),
 	}).Error; err != nil {
 		t.Fatalf("seed accepted routing outcome: %v", err)
 	}
@@ -424,7 +424,7 @@ func seedVideoJob(t *testing.T, db *gorm.DB, requestID string, channelID int, cr
 	submitMs := 900
 	if err := db.Create(&RoutingOutcome{
 		RequestID: requestID, DecisionID: int64(channelID), ChannelID: &channelID,
-		FinalGroup: ChannelLaneDirect, StatusCode: &accepted, OutcomeAt: createdAt,
+		FinalGroup: ChannelLaneStable, StatusCode: &accepted, OutcomeAt: createdAt,
 		TotalDurationMs: &submitMs,
 	}).Error; err != nil {
 		t.Fatalf("seed accepted routing outcome: %v", err)
@@ -435,7 +435,7 @@ func seedVideoJob(t *testing.T, db *gorm.DB, requestID string, channelID int, cr
 func routeFailuresForTest(t *testing.T, db *gorm.DB, channelID int) int {
 	t.Helper()
 	var row RouteHealthState
-	err := db.Where("model_name = ? AND lane = ? AND channel_id = ?", "seedance-test", ChannelLaneDirect, channelID).First(&row).Error
+	err := db.Where("model_name = ? AND lane = ? AND channel_id = ?", "seedance-test", ChannelLaneStable, channelID).First(&row).Error
 	if err == gorm.ErrRecordNotFound {
 		return 0
 	}
@@ -453,7 +453,7 @@ func TestRecordMediaJobProviderSuccessRewritesOutcomeAndResetsBreaker(t *testing
 	created := time.Date(2026, 10, 20, 8, 0, 0, 0, time.UTC)
 	channelID := 41
 	for i := 0; i < 2; i++ {
-		if err := RecordRouteHealthEvidence("seedance-test", ChannelLaneDirect, channelID, false, "upstream_error", created.Add(-time.Hour+time.Duration(i)*time.Minute)); err != nil {
+		if err := RecordRouteHealthEvidence("seedance-test", ChannelLaneStable, channelID, false, "upstream_error", created.Add(-time.Hour+time.Duration(i)*time.Minute)); err != nil {
 			t.Fatalf("seed breaker failure: %v", err)
 		}
 	}
@@ -532,7 +532,7 @@ func TestImportedVideoJobNeverMovesTheBreaker(t *testing.T) {
 	db := setupMediaJobVerdictTestDB(t)
 	created := time.Date(2026, 10, 20, 8, 0, 0, 0, time.UTC)
 	channelID := 43
-	if err := RecordRouteHealthEvidence("seedance-test", ChannelLaneDirect, channelID, false, "upstream_error", created.Add(-time.Hour)); err != nil {
+	if err := RecordRouteHealthEvidence("seedance-test", ChannelLaneStable, channelID, false, "upstream_error", created.Add(-time.Hour)); err != nil {
 		t.Fatalf("seed breaker failure: %v", err)
 	}
 	imported := `{"final_group":"direct"}`

@@ -1678,7 +1678,7 @@ export function TokenFormDrawer({
 
   const laneText = (lane: 'stable' | 'agent', short: boolean) =>
     lane === 'stable'
-      ? t('page.console.token.form.laneDirect', { defaultValue: '稳定' })
+      ? t('page.console.token.form.laneStable', { defaultValue: '稳定' })
       : short
         ? 'Agent'
         : t('page.console.token.form.laneAgent', {

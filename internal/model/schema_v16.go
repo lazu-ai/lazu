@@ -12,8 +12,8 @@ import (
 // once, then marks them current.
 
 type sessionStatsModel struct {
-	official, compared    int64
-	stable, eco, fallback int64
+	official, compared      int64
+	stable, agent, fallback int64
 }
 
 const sessionStatsBatch = 200
@@ -80,7 +80,7 @@ func refoldAgentSessionStats(db *gorm.DB, logDB *gorm.DB, session AgentSession) 
 			case sessionLaneStable:
 				stats.stable++
 			case sessionLaneEco:
-				stats.eco++
+				stats.agent++
 			case sessionLaneFallback:
 				stats.fallback++
 			}
@@ -94,7 +94,7 @@ func refoldAgentSessionStats(db *gorm.DB, logDB *gorm.DB, session AgentSession) 
 					"official_microusd": stats.official,
 					"compared_microusd": stats.compared,
 					"stable_requests":   stats.stable,
-					"eco_requests":      stats.eco,
+					"eco_requests":      stats.agent,
 					"fallback_requests": stats.fallback,
 				}).Error; err != nil {
 				return err

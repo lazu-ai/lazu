@@ -82,23 +82,23 @@ func TestChatToolsReachGPT6WithReasoningOff(t *testing.T) {
 			if err := model.CoreDB().Create(&model.User{Id: id, Username: fmt.Sprintf("tools%d", id), Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Quota: billing.USD(1)}).Error; err != nil {
 				t.Fatal(err)
 			}
-			key := &model.Token{Id: id, UserId: id, Key: fmt.Sprintf("chat-tools-fixture-key-%d", id), Group: model.ChannelLaneDirect, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1)}
+			key := &model.Token{Id: id, UserId: id, Key: fmt.Sprintf("chat-tools-fixture-key-%d", id), Group: model.ChannelLaneStable, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1)}
 			if err := key.Insert(); err != nil {
 				t.Fatal(err)
 			}
 			url, priority, noBan := upstream.URL, int64(10), 0
-			channel := model.Channel{Id: id, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: "fixture", Models: "gpt-6-sol", Group: model.ChannelLaneDirect, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: tc.settings}
+			channel := model.Channel{Id: id, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: "fixture", Models: "gpt-6-sol", Group: model.ChannelLaneStable, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: tc.settings}
 			if err := model.CoreDB().Create(&channel).Error; err != nil {
 				t.Fatal(err)
 			}
-			if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: "gpt-6-sol", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
+			if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneStable, Model: "gpt-6-sol", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 				t.Fatal(err)
 			}
 			input, output := 1.0, 10.0
 			if err := model.CoreDB().Create(&model.Model{ModelName: "gpt-6-sol", Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {
 				t.Fatal(err)
 			}
-			if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: "gpt-6-sol", ChannelGroup: model.ChannelLaneDirect, InputPerMtok: &input, OutputPerMtok: &output, Active: true, PricingVersion: 1}).Error; err != nil {
+			if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: "gpt-6-sol", ChannelGroup: model.ChannelLaneStable, InputPerMtok: &input, OutputPerMtok: &output, Active: true, PricingVersion: 1}).Error; err != nil {
 				t.Fatal(err)
 			}
 			model.RefreshPricing()

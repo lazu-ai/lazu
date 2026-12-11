@@ -136,7 +136,7 @@ func TestChannelHealthRoutesAnswerWithCatalogCodes(t *testing.T) {
 	db := setupModelOpsControllerTestDB(t)
 	if err := db.Create(&model.Channel{
 		Id: 71, PublicID: "route-source", Key: "sk", Name: "route", Type: constant.ChannelTypeOpenAI,
-		Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect,
+		Status: common.ChannelStatusEnabled, Group: model.ChannelLaneStable,
 	}).Error; err != nil {
 		t.Fatalf("create channel: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestProbeChannelForHealthRejectsUnservedRoute(t *testing.T) {
 	db := setupModelOpsControllerTestDB(t)
 	if err := db.Create(&model.Channel{
 		Id: 81, PublicID: "probe-source", Key: "sk", Name: "probe", Type: constant.ChannelTypeOpenAI,
-		Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect,
+		Status: common.ChannelStatusEnabled, Group: model.ChannelLaneStable,
 	}).Error; err != nil {
 		t.Fatalf("create channel: %v", err)
 	}
