@@ -212,15 +212,17 @@ func AdminResolvePaymentDispute(c *gin.Context) {
 		httperr.Code(c, types.ErrorCodeDisputeStillOpen, types.D{"dispute_id": request.DisputeID, "status": string(dispute.Status)})
 		return
 	}
-	change, err := model.ResolveStripeDispute(c.Param("topup_id"), request.DisputeID, request.Outcome, email_setting.GetEmailSetting().AdminEmail)
+	change, err := model.ResolveStripeDisputeAudited(c.Param("topup_id"), request.DisputeID, request.Outcome, email_setting.GetEmailSetting().AdminEmail,
+		func(tx *gorm.DB, change model.PaymentRiskChange) error {
+			return model.WriteAdminAuditLogTx(tx, c, "payment.dispute.resolve", "top_up", change.TopUpID, change.TopUpID,
+				gin.H{"dispute_id": request.DisputeID, "status": "open"},
+				gin.H{"dispute_id": request.DisputeID, "status": request.Outcome, "credit_reversed_microusd": change.ReversedCredit, "balance_microusd": change.Balance})
+		})
 	if err != nil {
 		httperr.Write(c, disputeResolutionError(err))
 		return
 	}
 	if change.Changed {
-		model.WriteAdminAuditLog(c, "payment.dispute.resolve", "top_up", change.TopUpID, change.TopUpID,
-			gin.H{"dispute_id": request.DisputeID, "status": "open"},
-			gin.H{"dispute_id": request.DisputeID, "status": request.Outcome, "credit_reversed_microusd": change.ReversedCredit, "balance_microusd": change.Balance})
 		wakeProjectNotifications()
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"top_up_id": change.TopUpID, "outcome": request.Outcome}})

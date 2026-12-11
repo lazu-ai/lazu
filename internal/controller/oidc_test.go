@@ -78,7 +78,7 @@ func setupOIDCTestDB(t *testing.T) {
 			t.Fatalf("close sqlite: %v", err)
 		}
 	})
-	if err := db.AutoMigrate(&model.User{}, &model.UserIdentity{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.UserIdentity{}, &model.AdminAuditLog{}); err != nil {
 		t.Fatalf("migrate users: %v", err)
 	}
 }

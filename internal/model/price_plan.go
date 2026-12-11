@@ -11,6 +11,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/types"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // A price plan (专属折扣) is a negotiated discount a set of customers share.
@@ -261,17 +262,24 @@ func ListPricePlans() ([]PricePlanDetail, error) {
 }
 
 func GetPricePlanDetail(planID int) (PricePlanDetail, error) {
+	detail, err := getPricePlanDetail(CoreDB(), planID)
+	if err == nil {
+		fillPricePlanRuleVendors(detail.Rules)
+	}
+	return detail, err
+}
+
+func getPricePlanDetail(db *gorm.DB, planID int) (PricePlanDetail, error) {
 	var plan PricePlan
-	if err := CoreDB().First(&plan, planID).Error; err != nil {
+	if err := db.First(&plan, planID).Error; err != nil {
 		return PricePlanDetail{}, err
 	}
 	var rules []PricePlanRule
-	if err := CoreDB().Where("plan_id = ?", planID).Order("id ASC").Find(&rules).Error; err != nil {
+	if err := db.Where("plan_id = ?", planID).Order("id ASC").Find(&rules).Error; err != nil {
 		return PricePlanDetail{}, err
 	}
-	fillPricePlanRuleVendors(rules)
 	var members int64
-	if err := CoreDB().Model(&User{}).Where("price_plan_id = ?", planID).Count(&members).Error; err != nil {
+	if err := db.Model(&User{}).Where("price_plan_id = ?", planID).Count(&members).Error; err != nil {
 		return PricePlanDetail{}, err
 	}
 	return PricePlanDetail{PricePlan: plan, Rules: rules, MemberCount: members}, nil
@@ -357,12 +365,13 @@ func normalizePricePlan(plan *PricePlan, rules []PricePlanRule) ([]PricePlanRule
 }
 
 // SavePricePlan creates (ID 0) or replaces a plan and its whole rule set.
-func SavePricePlan(plan PricePlan, rules []PricePlanRule) (PricePlanDetail, error) {
+func SavePricePlan(plan PricePlan, rules []PricePlanRule, audits ...func(*gorm.DB, *PricePlanDetail, *PricePlanDetail) error) (PricePlanDetail, error) {
 	rules, err := normalizePricePlan(&plan, rules)
 	if err != nil {
 		return PricePlanDetail{}, err
 	}
 	err = CoreDB().Transaction(func(tx *gorm.DB) error {
+		var before *PricePlanDetail
 		if plan.ID == 0 {
 			active := plan.Active
 			if err := tx.Create(&plan).Error; err != nil {
@@ -378,8 +387,15 @@ func SavePricePlan(plan PricePlan, rules []PricePlanRule) (PricePlanDetail, erro
 			}
 		} else {
 			var existing PricePlan
-			if err := tx.First(&existing, plan.ID).Error; err != nil {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&existing, plan.ID).Error; err != nil {
 				return err
+			}
+			if len(audits) > 0 {
+				detail, err := getPricePlanDetail(tx, plan.ID)
+				if err != nil {
+					return err
+				}
+				before = &detail
 			}
 			plan.CreatedAt = existing.CreatedAt
 			if err := tx.Select("*").Omit("created_at").Save(&plan).Error; err != nil {
@@ -393,7 +409,20 @@ func SavePricePlan(plan PricePlan, rules []PricePlanRule) (PricePlanDetail, erro
 			rules[i].PlanID = plan.ID
 		}
 		if len(rules) > 0 {
-			return tx.Create(&rules).Error
+			if err := tx.Create(&rules).Error; err != nil {
+				return err
+			}
+		}
+		if len(audits) > 0 {
+			after, err := getPricePlanDetail(tx, plan.ID)
+			if err != nil {
+				return err
+			}
+			for _, audit := range audits {
+				if err := audit(tx, before, &after); err != nil {
+					return err
+				}
+			}
 		}
 		return nil
 	})
@@ -405,9 +434,24 @@ func SavePricePlan(plan PricePlan, rules []PricePlanRule) (PricePlanDetail, erro
 }
 
 // DeletePricePlan removes a plan; its members fall back to standard prices.
-func DeletePricePlan(planID int) error {
+func DeletePricePlan(planID int, audits ...func(*gorm.DB, *PricePlanDetail, *PricePlanDetail) error) error {
 	var memberIDs []int
 	err := CoreDB().Transaction(func(tx *gorm.DB) error {
+		if len(audits) > 0 {
+			var plan PricePlan
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&plan, planID).Error; err != nil {
+				return err
+			}
+			before, err := getPricePlanDetail(tx, planID)
+			if err != nil {
+				return err
+			}
+			for _, audit := range audits {
+				if err := audit(tx, &before, nil); err != nil {
+					return err
+				}
+			}
+		}
 		if err := tx.Model(&User{}).Where("price_plan_id = ?", planID).Pluck("id", &memberIDs).Error; err != nil {
 			return err
 		}
@@ -447,16 +491,7 @@ func ListPricePlanMembers(planID int) ([]PricePlanMember, error) {
 // SetUserPricePlan moves a user onto a plan (0 = standard prices). A user
 // sits on one plan at most, so joining a plan leaves the previous one.
 func SetUserPricePlan(userID, planID int) error {
-	if planID > 0 {
-		var plan PricePlan
-		if err := CoreDB().Select("id").First(&plan, planID).Error; err != nil {
-			return err
-		}
-	}
-	if err := CoreDB().Model(&User{}).Where("id = ?", userID).Update("price_plan_id", planID).Error; err != nil {
-		return err
-	}
-	return invalidateUserCache(userID)
+	return changeUserPricePlan(userID, planID, 0)
 }
 
 // RemoveUserPricePlan only removes membership from the plan the operator
@@ -465,13 +500,36 @@ func RemoveUserPricePlan(userID, planID int) error {
 	if planID <= 0 {
 		return types.Err(types.ErrorCodeVersionConflict)
 	}
-	result := CoreDB().Model(&User{}).Where("id = ? AND price_plan_id = ?", userID, planID).
-		Update("price_plan_id", 0)
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected != 1 {
-		return types.Err(types.ErrorCodeVersionConflict)
+	return changeUserPricePlan(userID, 0, planID)
+}
+
+func SetUserPricePlanAudited(userID, planID, expectedPlanID int, hook UserMutationHook) error {
+	return changeUserPricePlan(userID, planID, expectedPlanID, hook)
+}
+
+func changeUserPricePlan(userID, planID, expectedPlanID int, hooks ...UserMutationHook) error {
+	if err := CoreDB().Transaction(func(tx *gorm.DB) error {
+		if planID > 0 {
+			var plan PricePlan
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").First(&plan, planID).Error; err != nil {
+				return err
+			}
+		}
+		var before User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "public_id", "username", "price_plan_id").First(&before, userID).Error; err != nil {
+			return err
+		}
+		if expectedPlanID > 0 && before.PricePlanID != expectedPlanID {
+			return types.Err(types.ErrorCodeVersionConflict)
+		}
+		if err := tx.Model(&User{}).Where("id = ?", userID).Update("price_plan_id", planID).Error; err != nil {
+			return err
+		}
+		after := before
+		after.PricePlanID = planID
+		return runUserMutationHooks(tx, hooks, &before, &after)
+	}); err != nil {
+		return err
 	}
 	return invalidateUserCache(userID)
 }

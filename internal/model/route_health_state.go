@@ -432,21 +432,31 @@ func truncateRouteHealthReason(reason string) string {
 // is fixed" is telling us the evidence that tripped the breaker no longer
 // describes the route, and leaving the count at its threshold would make the
 // very next hiccup trip it again instantly.
-func ClearRouteHealthRetreat(modelName string, lane string, channelID int) error {
+func ClearRouteHealthRetreat(modelName string, lane string, channelID int, audits ...func(*gorm.DB) error) error {
 	if CoreDB() == nil || !routeHealthTableExists() {
 		return nil
 	}
 	lane = NormalizeChannelLane(lane)
 	modelName = NormalizePricingModelName(strings.TrimSpace(modelName))
-	if err := CoreDB().Model(&RouteHealthState{}).
-		Where("lane = ? AND model_name = ? AND channel_id = ?", lane, modelName, channelID).
-		Updates(map[string]any{
-			"state":                RouteHealthStateHealthy,
-			"consecutive_failures": 0,
-			"retreat_until":        nil,
-			"reason":               "",
-			"updated_at":           time.Now().UTC(),
-		}).Error; err != nil {
+	if err := CoreDB().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&RouteHealthState{}).
+			Where("lane = ? AND model_name = ? AND channel_id = ?", lane, modelName, channelID).
+			Updates(map[string]any{
+				"state":                RouteHealthStateHealthy,
+				"consecutive_failures": 0,
+				"retreat_until":        nil,
+				"reason":               "",
+				"updated_at":           time.Now().UTC(),
+			}).Error; err != nil {
+			return err
+		}
+		for _, audit := range audits {
+			if err := audit(tx); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	setRouteHealthCacheEntry(RouteHealthCacheKey(modelName, lane, channelID), 0, nil)
@@ -489,9 +499,21 @@ func DeleteRouteHealthStatesForChannels(channelIDs []int) error {
 	if CoreDB() == nil || len(channelIDs) == 0 || !routeHealthTableExists() {
 		return nil
 	}
-	if err := CoreDB().Where("channel_id IN ?", channelIDs).Delete(&RouteHealthState{}).Error; err != nil {
+	if err := deleteRouteHealthStatesTx(CoreDB(), channelIDs); err != nil {
 		return err
 	}
+	ClearChannelRouteHealthCache(channelIDs...)
+	return nil
+}
+
+func deleteRouteHealthStatesTx(tx *gorm.DB, channelIDs []int) error {
+	if !tx.Migrator().HasTable(&RouteHealthState{}) {
+		return nil
+	}
+	return tx.Where("channel_id IN ?", channelIDs).Delete(&RouteHealthState{}).Error
+}
+
+func ClearChannelRouteHealthCache(channelIDs ...int) {
 	deleted := make(map[int]bool, len(channelIDs))
 	for _, id := range channelIDs {
 		deleted[id] = true
@@ -503,7 +525,6 @@ func DeleteRouteHealthStatesForChannels(channelIDs []int) error {
 		}
 	}
 	routeHealthCache.Unlock()
-	return nil
 }
 
 // PurgeOrphanRouteHealthStates drops breaker records whose channel no longer

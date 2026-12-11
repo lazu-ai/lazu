@@ -3,6 +3,7 @@ package controller
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,7 +18,7 @@ import (
 func TestUpdateChannelKeepsProviderCostRows(t *testing.T) {
 	cleanup := setupModelCatalogTestDB(t)
 	defer cleanup()
-	if err := model.CoreDB().AutoMigrate(&model.ProviderCostPrice{}, &model.ModelSellPrice{}); err != nil {
+	if err := model.CoreDB().AutoMigrate(&model.ProviderCostPrice{}, &model.ModelSellPrice{}, &model.AdminAuditLog{}); err != nil {
 		t.Fatal(err)
 	}
 	channel := &model.Channel{Id: 9870, Type: constant.ChannelTypeAnthropic, Key: "synthetic", Status: common.ChannelStatusEnabled, Models: "m-a", Group: model.ChannelLaneStable, Name: "c"}
@@ -52,7 +53,7 @@ func TestUpdateChannelKeepsProviderCostRows(t *testing.T) {
 func TestAddChannelWritesProviderCostRows(t *testing.T) {
 	cleanup := setupModelCatalogTestDB(t)
 	defer cleanup()
-	if err := model.CoreDB().AutoMigrate(&model.ProviderCostPrice{}, &model.ModelSellPrice{}); err != nil {
+	if err := model.CoreDB().AutoMigrate(&model.ProviderCostPrice{}, &model.ModelSellPrice{}, &model.AdminAuditLog{}); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(map[string]any{
@@ -86,7 +87,7 @@ func TestAddChannelWritesProviderCostRows(t *testing.T) {
 func TestUpdateChannelSavesFullCostFieldsRemarkAndClears(t *testing.T) {
 	cleanup := setupModelCatalogTestDB(t)
 	defer cleanup()
-	if err := model.CoreDB().AutoMigrate(&model.ProviderCostPrice{}, &model.ModelSellPrice{}); err != nil {
+	if err := model.CoreDB().AutoMigrate(&model.ProviderCostPrice{}, &model.ModelSellPrice{}, &model.AdminAuditLog{}); err != nil {
 		t.Fatal(err)
 	}
 	channel := &model.Channel{Id: 9871, Type: constant.ChannelTypeOpenAI, Key: "synthetic", Status: common.ChannelStatusEnabled, Models: "m-a,m-b", Group: model.ChannelLaneStable, Name: "c-full"}
@@ -199,5 +200,73 @@ func TestUpdateChannelSavesFullCostFieldsRemarkAndClears(t *testing.T) {
 	UpdateChannel(c3)
 	if negRec.Code == http.StatusOK {
 		t.Fatalf("expected negative price error, got 200: %s", negRec.Body.String())
+	}
+}
+
+func TestChannelMutationRollsBackOnCostOrAuditFailure(t *testing.T) {
+	for _, failure := range []string{"provider_cost_prices", "admin_audit_logs"} {
+		t.Run(failure, func(t *testing.T) {
+			defer setupModelCatalogTestDB(t)()
+			db := model.CoreDB()
+			if err := db.AutoMigrate(&model.ProviderCostPrice{}, &model.AdminAuditLog{}); err != nil {
+				t.Fatal(err)
+			}
+			channel := model.Channel{Type: constant.ChannelTypeOpenAI, Key: "synthetic", Status: common.ChannelStatusEnabled, Models: "original-model", Group: model.ChannelLaneStable, Name: "original"}
+			if err := model.BatchInsertChannels([]model.Channel{channel}); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Where("name = ?", "original").First(&channel).Error; err != nil {
+				t.Fatal(err)
+			}
+			cost := 1.0
+			if err := db.Create(&model.ProviderCostPrice{ChannelID: channel.Id, ModelName: "original-model", RequestUSD: &cost}).Error; err != nil {
+				t.Fatal(err)
+			}
+
+			// A trigger fails the write after the channel and routing rows have
+			// been changed inside the transaction.
+			if err := db.Exec("CREATE TRIGGER reject_insert BEFORE INSERT ON " + failure + " BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END").Error; err != nil {
+				t.Fatal(err)
+			}
+			patch := fmt.Sprintf(`{"id":%q,"type":%d,"name":"changed","models":"changed-model","group":"stable","provider_cost_prices":[{"model_name":"changed-model","request_usd":2}]}`, channel.PublicID, channel.Type)
+			updated := callModelsHandler(UpdateChannel, handlerCall{method: http.MethodPut, target: "/api/channel/", body: patch})
+			if updated.Code != http.StatusInternalServerError {
+				t.Fatalf("update status = %d: %s", updated.Code, updated.Body)
+			}
+			saved, err := model.GetChannelById(channel.Id, false)
+			if err != nil || saved.Name != "original" || saved.Models != "original-model" {
+				t.Fatalf("channel = %+v, err = %v", saved, err)
+			}
+			rows, err := model.ListProviderCostPricesForChannel(channel.Id)
+			if err != nil || len(rows) != 1 || rows[0].ModelName != "original-model" {
+				t.Fatalf("costs = %+v, err = %v", rows, err)
+			}
+			var abilities []model.Ability
+			if err := db.Where("channel_id = ?", channel.Id).Find(&abilities).Error; err != nil || len(abilities) != 1 || abilities[0].Model != "original-model" {
+				t.Fatalf("abilities = %+v, err = %v", abilities, err)
+			}
+
+			insert := fmt.Sprintf(`{"mode":"single","channel":{"type":%d,"name":"new","key":"synthetic","models":"new-model","group":"stable","provider_cost_prices":[{"model_name":"new-model","request_usd":2}]}}`, channel.Type)
+			created := callModelsHandler(AddChannel, handlerCall{method: http.MethodPost, target: "/api/channel/", body: insert})
+			var count int64
+			if err := db.Model(&model.Channel{}).Count(&count).Error; err != nil || created.Code != http.StatusInternalServerError || count != 1 {
+				t.Fatalf("create = %d: %s, count = %d, err = %v", created.Code, created.Body, count, err)
+			}
+		})
+	}
+}
+
+func TestGetChannelReportsCostReadFailure(t *testing.T) {
+	defer setupModelCatalogTestDB(t)()
+	channel := model.Channel{Type: constant.ChannelTypeOpenAI, Name: "broken-cost-read"}
+	if err := model.CoreDB().Create(&channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	response := callModelsHandler(GetChannel, handlerCall{
+		method: http.MethodGet, target: "/api/channel/" + channel.PublicID,
+		params: gin.Params{{Key: "id", Value: channel.PublicID}},
+	})
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d: %s", response.Code, response.Body)
 	}
 }

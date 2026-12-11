@@ -14,6 +14,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/setting"
 	"gorm.io/gorm"
 )
 
@@ -30,7 +31,7 @@ func setupModelOpsControllerTestDB(t *testing.T) *gorm.DB {
 	common.UsingSQLite = true
 	common.UsingPostgreSQL = false
 	if err := db.AutoMigrate(
-		&model.Channel{}, &model.Ability{}, &model.ProviderCostPrice{},
+		&model.Channel{}, &model.Ability{}, &model.ProviderCostPrice{}, &model.Option{}, &model.AdminAuditLog{},
 		&model.ChannelProbeResult{}, &model.ChannelProbeBudget{}, &model.ChannelProbeClaim{},
 		&model.RouteHealthHourly{}, &model.RouteHealthRollupState{},
 	); err != nil {
@@ -321,5 +322,52 @@ func TestUpdateChannelStatusByIdStopsWholeMultiKeyChannel(t *testing.T) {
 	}
 	if len(channel.ChannelInfo.MultiKeyStatusList) != 0 {
 		t.Fatalf("whole-channel pause must not masquerade as a per-key update: %+v", channel.ChannelInfo.MultiKeyStatusList)
+	}
+}
+
+func TestLaneRepriceFailureLeavesOldRatioAndSameRatioRetryRepairs(t *testing.T) {
+	db := setupModelsErrorTestDB(t)
+	initial := setting.ChannelLanes2JSONString()
+	t.Cleanup(func() { _ = setting.UpdateChannelLanesByJSONString(initial) })
+	if err := model.UpdateOption("ChannelLanes", initial); err != nil {
+		t.Fatal(err)
+	}
+	const name = "lane-reprice-fixture"
+	if err := db.Create(&model.Model{ModelName: name, OfficialInputPrice: 2 / 1e6, OfficialOutputPrice: 4 / 1e6}).Error; err != nil {
+		t.Fatal(err)
+	}
+	price := 1.0
+	if err := db.Create(&model.ModelSellPrice{ModelName: name, ChannelGroup: model.ChannelLaneStable, PricingVersion: 1, Active: true,
+		FollowOfficial: true, InputPerMtok: &price}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("CREATE TRIGGER reject_reprice BEFORE INSERT ON model_sell_prices BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END").Error; err != nil {
+		t.Fatal(err)
+	}
+	save := func(ratio float64) *httptest.ResponseRecorder {
+		return callModelsHandler(SaveChannelLane, handlerCall{method: http.MethodPut, target: "/api/model_ops/lanes/stable",
+			params: gin.Params{{Key: "slug", Value: "stable"}}, body: fmt.Sprintf(`{"name":"Stable","price_ratio":%g}`, ratio)})
+	}
+	before := setting.LanePriceRatio(model.ChannelLaneStable)
+	failure := save(75)
+	if failure.Code != http.StatusInternalServerError || setting.LanePriceRatio(model.ChannelLaneStable) != before {
+		t.Fatalf("failure changed ratio: status=%d, ratio=%g", failure.Code, setting.LanePriceRatio(model.ChannelLaneStable))
+	}
+	var option model.Option
+	if err := db.Where("key = ?", "ChannelLanes").First(&option).Error; err != nil || option.Value != initial {
+		t.Fatalf("failed price write changed stored lane option: %v, %q", err, option.Value)
+	}
+	if err := db.Exec("DROP TRIGGER reject_reprice").Error; err != nil {
+		t.Fatal(err)
+	}
+	// A row already out of sync from an older save also gets repaired.
+	same := save(before)
+	if same.Code != http.StatusOK {
+		t.Fatalf("same-ratio save = %d: %s", same.Code, same.Body)
+	}
+	var stored model.ModelSellPrice
+	if err := db.Where("model_name = ? AND active = ?", name, true).First(&stored).Error; err != nil ||
+		stored.InputPerMtok == nil || math.Abs(*stored.InputPerMtok-2*before/100) > 1e-9 || stored.PricingVersion == 1 {
+		t.Fatalf("same-ratio retry left stale price: %+v, err = %v", stored, err)
 	}
 }

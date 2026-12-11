@@ -558,8 +558,12 @@ func ListProviderCostPricesForChannel(channelID int) ([]ProviderCostPrice, error
 	if CoreDB() == nil || channelID <= 0 {
 		return nil, nil
 	}
+	return ListProviderCostPricesForChannelTx(CoreDB(), channelID)
+}
+
+func ListProviderCostPricesForChannelTx(tx *gorm.DB, channelID int) ([]ProviderCostPrice, error) {
 	var rows []ProviderCostPrice
-	err := CoreDB().Where("channel_id = ?", channelID).
+	err := tx.Where("channel_id = ?", channelID).
 		Order("model_name ASC, pricing_version DESC").
 		Find(&rows).Error
 	return rows, err
@@ -696,73 +700,88 @@ func ReplaceProviderCostPricesForChannel(channelID int, rows []ProviderCostPrice
 		return nil
 	}
 	err := CoreDB().Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("channel_id = ?", channelID).Delete(&ProviderCostPrice{}).Error; err != nil {
-			return err
-		}
-		nowVersion := time.Now().UnixNano()
-		for _, row := range rows {
-			if err := row.ImagePricing.Validate(); err != nil {
-				return err
-			}
-			if err := row.VideoPricing.Validate(); err != nil {
-				return fmt.Errorf("provider cost price %s: %w", row.ModelName, err)
-			}
-			row.ID = 0
-			row.ChannelID = channelID
-			row.ModelName = strings.TrimSpace(row.ModelName)
-			if row.ModelName == "" {
-				continue
-			}
-			if row.ContextTierThreshold < 0 {
-				return fmt.Errorf("provider cost price %s: context_tier_threshold must not be negative", row.ModelName)
-			}
-			for field, value := range map[string]*float64{
-				"input_per_mtok":                        row.InputPerMtok,
-				"output_per_mtok":                       row.OutputPerMtok,
-				"cache_read_per_mtok":                   row.CacheReadPerMtok,
-				"cache_write_5m_per_mtok":               row.CacheWrite5mPerMtok,
-				"cache_write_30m_per_mtok":              row.CacheWrite30mPerMtok,
-				"cache_write_12h_per_mtok":              row.CacheWrite12hPerMtok,
-				"cache_write_1h_per_mtok":               row.CacheWrite1hPerMtok,
-				"audio_input_per_mtok":                  row.AudioInputPerMtok,
-				"audio_output_per_mtok":                 row.AudioOutputPerMtok,
-				"image_input_per_mtok":                  row.ImageInputPerMtok,
-				"image_output_per_mtok":                 row.ImageOutputPerMtok,
-				"request_usd":                           row.RequestUSD,
-				"second_usd":                            row.SecondUSD,
-				"context_tier_input_per_mtok":           row.ContextTierInputPerMtok,
-				"context_tier_output_per_mtok":          row.ContextTierOutputPerMtok,
-				"context_tier_cache_read_per_mtok":      row.ContextTierCacheReadPerMtok,
-				"context_tier_cache_write_5m_per_mtok":  row.ContextTierCacheWrite5mPerMtok,
-				"context_tier_cache_write_30m_per_mtok": row.ContextTierCacheWrite30mPerMtok,
-				"context_tier_cache_write_12h_per_mtok": row.ContextTierCacheWrite12hPerMtok,
-				"context_tier_cache_write_1h_per_mtok":  row.ContextTierCacheWrite1hPerMtok,
-			} {
-				if value != nil && (math.IsNaN(*value) || math.IsInf(*value, 0) || *value < 0) {
-					return types.Err(types.ErrorCodeInvalidRequest, types.D{"field": field})
-				}
-			}
-			if strings.TrimSpace(row.Provider) == "" {
-				row.Provider = "manual"
-			}
-			if row.PricingVersion == 0 {
-				row.PricingVersion = nowVersion
-			}
-			if err := tx.Create(&row).Error; err != nil {
-				return err
-			}
-		}
-		return nil
+		return ReplaceProviderCostPricesForChannelTx(tx, channelID, rows)
 	})
-	if err == nil {
-		if refreshErr := RefreshPricingSnapshot(); refreshErr != nil {
-			return refreshErr
-		}
+	if err != nil {
+		return err
 	}
-	return err
+	return RefreshPricingSnapshot()
 }
 
-func UpsertActiveModelSellPrice(row ModelSellPrice) error {
+func ReplaceProviderCostPricesForChannelTx(tx *gorm.DB, channelID int, rows []ProviderCostPrice) error {
+	if rows == nil {
+		return nil
+	}
+	if err := tx.Where("channel_id = ?", channelID).Delete(&ProviderCostPrice{}).Error; err != nil {
+		return err
+	}
+	nowVersion := time.Now().UnixNano()
+	for _, row := range rows {
+		if err := row.ImagePricing.Validate(); err != nil {
+			return err
+		}
+		if err := row.VideoPricing.Validate(); err != nil {
+			return fmt.Errorf("provider cost price %s: %w", row.ModelName, err)
+		}
+		row.ID = 0
+		row.ChannelID = channelID
+		row.ModelName = strings.TrimSpace(row.ModelName)
+		if row.ModelName == "" {
+			continue
+		}
+		if row.ContextTierThreshold < 0 {
+			return fmt.Errorf("provider cost price %s: context_tier_threshold must not be negative", row.ModelName)
+		}
+		for field, value := range map[string]*float64{
+			"input_per_mtok":                        row.InputPerMtok,
+			"output_per_mtok":                       row.OutputPerMtok,
+			"cache_read_per_mtok":                   row.CacheReadPerMtok,
+			"cache_write_5m_per_mtok":               row.CacheWrite5mPerMtok,
+			"cache_write_30m_per_mtok":              row.CacheWrite30mPerMtok,
+			"cache_write_12h_per_mtok":              row.CacheWrite12hPerMtok,
+			"cache_write_1h_per_mtok":               row.CacheWrite1hPerMtok,
+			"audio_input_per_mtok":                  row.AudioInputPerMtok,
+			"audio_output_per_mtok":                 row.AudioOutputPerMtok,
+			"image_input_per_mtok":                  row.ImageInputPerMtok,
+			"image_output_per_mtok":                 row.ImageOutputPerMtok,
+			"request_usd":                           row.RequestUSD,
+			"second_usd":                            row.SecondUSD,
+			"context_tier_input_per_mtok":           row.ContextTierInputPerMtok,
+			"context_tier_output_per_mtok":          row.ContextTierOutputPerMtok,
+			"context_tier_cache_read_per_mtok":      row.ContextTierCacheReadPerMtok,
+			"context_tier_cache_write_5m_per_mtok":  row.ContextTierCacheWrite5mPerMtok,
+			"context_tier_cache_write_30m_per_mtok": row.ContextTierCacheWrite30mPerMtok,
+			"context_tier_cache_write_12h_per_mtok": row.ContextTierCacheWrite12hPerMtok,
+			"context_tier_cache_write_1h_per_mtok":  row.ContextTierCacheWrite1hPerMtok,
+		} {
+			if value != nil && (math.IsNaN(*value) || math.IsInf(*value, 0) || *value < 0) {
+				return types.Err(types.ErrorCodeInvalidRequest, types.D{"field": field})
+			}
+		}
+		if strings.TrimSpace(row.Provider) == "" {
+			row.Provider = "manual"
+		}
+		if row.PricingVersion == 0 {
+			row.PricingVersion = nowVersion
+		}
+		if err := tx.Create(&row).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func activeSellPriceForAudit(tx *gorm.DB, modelName, lane string) (*ModelSellPrice, error) {
+	var row ModelSellPrice
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("model_name = ? AND channel_group = ? AND active = ?", modelName, lane, true).
+		Order("pricing_version DESC").First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &row, err
+}
+
+func UpsertActiveModelSellPrice(row ModelSellPrice, audits ...func(*gorm.DB, *ModelSellPrice, ModelSellPrice) error) error {
 	if CoreDB() == nil {
 		return nil
 	}
@@ -782,12 +801,41 @@ func UpsertActiveModelSellPrice(row ModelSellPrice) error {
 		row.PricingVersion = time.Now().UnixNano()
 	}
 	err := CoreDB().Transaction(func(tx *gorm.DB) error {
+		var before *ModelSellPrice
+		if len(audits) > 0 {
+			if row.FollowOfficial {
+				registry, err := lockChannelLanesForPricing(tx)
+				if err != nil {
+					return err
+				}
+				row, err = prepareFollowingSellPrice(tx, row, row.ModelName, storedLaneSellPriceRatio(row, registry))
+				if err != nil {
+					return err
+				}
+				if err := validateModelSellPrice(row); err != nil {
+					return err
+				}
+			}
+			var err error
+			before, err = activeSellPriceForAudit(tx, row.ModelName, row.ChannelGroup)
+			if err != nil {
+				return err
+			}
+		}
 		if err := tx.Model(&ModelSellPrice{}).
 			Where("model_name = ? AND channel_group = ? AND active = ?", row.ModelName, row.ChannelGroup, true).
 			Update("active", false).Error; err != nil {
 			return err
 		}
-		return tx.Create(&row).Error
+		if err := tx.Create(&row).Error; err != nil {
+			return err
+		}
+		for _, audit := range audits {
+			if err := audit(tx, before, row); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err == nil {
 		if refreshErr := RefreshPricingSnapshot(); refreshErr != nil {
@@ -961,13 +1009,21 @@ func adjustUserQuotaWithLedgerTx(tx *gorm.DB, input AdjustUserQuotaWithLedgerInp
 	return nil
 }
 
-func AdjustUserQuotaWithLedger(input AdjustUserQuotaWithLedgerInput) error {
+func AdjustUserQuotaWithLedger(input AdjustUserQuotaWithLedgerInput, audits ...func(*gorm.DB) error) error {
 	if input.DeltaQuota == 0 || CoreDB() == nil {
 		return nil
 	}
 	userCacheSnapshot := captureUserQuotaCacheSnapshot(input.UserID)
 	err := CoreDB().Transaction(func(tx *gorm.DB) error {
-		return adjustUserQuotaWithLedgerTx(tx, input)
+		if err := adjustUserQuotaWithLedgerTx(tx, input); err != nil {
+			return err
+		}
+		for _, audit := range audits {
+			if err := audit(tx); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return err
@@ -1749,7 +1805,7 @@ func normalizeThinkingModelSuffix(name string) string {
 // no price is refused at the relay, so this is the operator saying "we do not
 // sell this", and the caller is expected to have checked that nothing still
 // serves it.
-func DeleteModelSellPricesForModel(modelName string, channelGroup string) ([]ModelSellPrice, error) {
+func DeleteModelSellPricesForModel(modelName string, channelGroup string, audits ...func(*gorm.DB, []ModelSellPrice) error) ([]ModelSellPrice, error) {
 	if CoreDB() == nil {
 		return nil, fmt.Errorf("database is not initialized")
 	}
@@ -1780,7 +1836,15 @@ func DeleteModelSellPricesForModel(modelName string, channelGroup string) ([]Mod
 		if len(ids) == 0 {
 			return nil
 		}
-		return tx.Where("id IN ?", ids).Delete(&ModelSellPrice{}).Error
+		if err := tx.Where("id IN ?", ids).Delete(&ModelSellPrice{}).Error; err != nil {
+			return err
+		}
+		for _, audit := range audits {
+			if err := audit(tx, removed); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

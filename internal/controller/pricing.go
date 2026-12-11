@@ -12,6 +12,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/types"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 func GetPricing(c *gin.Context) {
@@ -121,13 +122,14 @@ func UpsertModelSellPrice(c *gin.Context) {
 		httperr.Invalid(c, "body")
 		return
 	}
-	before, _ := model.GetActiveModelSellPrice(payload.ModelName, payload.ChannelGroup)
-	if err := model.UpsertActiveModelSellPrice(payload); err != nil {
+	if err := model.UpsertActiveModelSellPrice(payload, func(tx *gorm.DB, before *model.ModelSellPrice, after model.ModelSellPrice) error {
+		return model.WriteAdminAuditLogTx(tx, c, "pricing.sell_price.upsert", "pricing_sell_price",
+			fmt.Sprintf("%s:%s", after.ModelName, after.ChannelGroup), after.ModelName, before, after)
+	}); err != nil {
 		httperr.Write(c, err)
 		return
 	}
 	model.RefreshPricing()
-	model.WriteAdminAuditLog(c, "pricing.sell_price.upsert", "pricing_sell_price", fmt.Sprintf("%s:%s", payload.ModelName, payload.ChannelGroup), payload.ModelName, before, payload)
 	common.ApiSuccess(c, nil)
 }
 
@@ -148,11 +150,11 @@ func DeleteModelSellPrice(c *gin.Context) {
 		httperr.Write(c, blocker)
 		return
 	}
-	before, err := model.DeleteModelSellPricesForModel(modelName, lane)
-	removed := len(before)
-	if removed > 0 {
-		model.WriteAdminAuditLog(c, "pricing.sell_price.delete", "pricing_sell_price", fmt.Sprintf("%s:%s", modelName, lane), modelName, gin.H{"prices": before}, gin.H{"removed": removed})
-	}
+	deleted, err := model.DeleteModelSellPricesForModel(modelName, lane, func(tx *gorm.DB, before []model.ModelSellPrice) error {
+		return model.WriteAdminAuditLogTx(tx, c, "pricing.sell_price.delete", "pricing_sell_price",
+			fmt.Sprintf("%s:%s", modelName, lane), modelName, gin.H{"prices": before}, gin.H{"removed": len(before)})
+	})
+	removed := len(deleted)
 	if err != nil {
 		httperr.Write(c, err)
 		return

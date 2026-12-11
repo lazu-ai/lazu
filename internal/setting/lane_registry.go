@@ -49,7 +49,7 @@ var defaultChannelLanes = []ChannelLane{
 }
 
 var (
-	channelLanes      = cloneChannelLanes(defaultChannelLanes)
+	channelLanes      = ChannelLaneRegistry(cloneChannelLanes(defaultChannelLanes))
 	channelLanesMutex sync.RWMutex
 )
 
@@ -89,22 +89,38 @@ func ChannelLanes2JSONString() string {
 // builtin lanes are re-seeded when a payload omits them: losing `stable` would
 // leave every unrouted request without a lane to fall back to.
 func UpdateChannelLanesByJSONString(jsonStr string) error {
-	next := cloneChannelLanes(defaultChannelLanes)
-	if strings.TrimSpace(jsonStr) != "" {
-		var parsed []ChannelLane
-		if err := json.Unmarshal([]byte(jsonStr), &parsed); err != nil {
-			return err
-		}
-		next = parsed
-	}
-	merged, err := sanitizeChannelLanes(next)
+	next, err := ParseChannelLaneRegistry(jsonStr)
 	if err != nil {
 		return err
 	}
 	channelLanesMutex.Lock()
 	defer channelLanesMutex.Unlock()
-	channelLanes = merged
+	channelLanes = next
 	return nil
+}
+
+// ChannelLaneRegistry is an independent copy of the stored lane definitions.
+type ChannelLaneRegistry []ChannelLane
+
+func ParseChannelLaneRegistry(jsonStr string) (ChannelLaneRegistry, error) {
+	next := cloneChannelLanes(defaultChannelLanes)
+	if strings.TrimSpace(jsonStr) != "" {
+		next = nil
+		if err := json.Unmarshal([]byte(jsonStr), &next); err != nil {
+			return nil, err
+		}
+	}
+	return sanitizeChannelLanes(next)
+}
+
+func (lanes ChannelLaneRegistry) BySlug(slug string) (ChannelLane, bool) {
+	slug = NormalizeLaneSlug(slug)
+	for _, lane := range lanes {
+		if lane.Slug == slug {
+			return lane, true
+		}
+	}
+	return ChannelLane{}, false
 }
 
 func sanitizeChannelLanes(in []ChannelLane) ([]ChannelLane, error) {
@@ -235,6 +251,12 @@ func KnownLaneSlugs() []string {
 // UpsertChannelLane creates or edits one lane. Slug is identity: it is taken
 // from the payload on create and ignored on edit.
 func UpsertChannelLane(lane ChannelLane) (ChannelLane, error) {
+	channelLanesMutex.Lock()
+	defer channelLanesMutex.Unlock()
+	return channelLanes.Upsert(lane)
+}
+
+func (lanes *ChannelLaneRegistry) Upsert(lane ChannelLane) (ChannelLane, error) {
 	lane.Slug = NormalizeLaneSlug(lane.Slug)
 	if !laneSlugPattern.MatchString(lane.Slug) {
 		return ChannelLane{}, types.Err(types.ErrorCodeInvalidRequest, types.D{"field": "slug"})
@@ -246,9 +268,7 @@ func UpsertChannelLane(lane ChannelLane) (ChannelLane, error) {
 	if lane.PriceRatio < 0 || lane.PriceRatio > 1000 {
 		return ChannelLane{}, types.Err(types.ErrorCodeInvalidRequest, types.D{"field": "price_ratio"})
 	}
-	channelLanesMutex.Lock()
-	defer channelLanesMutex.Unlock()
-	for i, existing := range channelLanes {
+	for i, existing := range *lanes {
 		if existing.Slug != lane.Slug {
 			continue
 		}
@@ -260,11 +280,11 @@ func UpsertChannelLane(lane ChannelLane) (ChannelLane, error) {
 			existing.PriceRatio = lane.PriceRatio
 		}
 		// Enabling requires the dedicated endpoint and its source guard.
-		channelLanes[i] = existing
+		(*lanes)[i] = existing
 		return existing, nil
 	}
 	if lane.Sort == 0 {
-		lane.Sort = len(channelLanes)
+		lane.Sort = len(*lanes)
 	}
 	if lane.PriceRatio <= 0 {
 		lane.PriceRatio = 100
@@ -274,17 +294,21 @@ func UpsertChannelLane(lane ChannelLane) (ChannelLane, error) {
 	lane.Enabled = false
 	lane.EverEnabled = false
 	lane.Builtin = false
-	channelLanes = append(channelLanes, lane)
+	*lanes = append(*lanes, lane)
 	return lane, nil
 }
 
 // SetChannelLaneEnabled turns a lane on or off. Turning one on is what makes it
 // routable; turning it off leaves its prices and discounts in place.
 func SetChannelLaneEnabled(slug string, enabled bool) (ChannelLane, error) {
-	slug = NormalizeLaneSlug(slug)
 	channelLanesMutex.Lock()
 	defer channelLanesMutex.Unlock()
-	for i, lane := range channelLanes {
+	return channelLanes.SetEnabled(slug, enabled)
+}
+
+func (lanes *ChannelLaneRegistry) SetEnabled(slug string, enabled bool) (ChannelLane, error) {
+	slug = NormalizeLaneSlug(slug)
+	for i, lane := range *lanes {
 		if lane.Slug != slug {
 			continue
 		}
@@ -295,7 +319,7 @@ func SetChannelLaneEnabled(slug string, enabled bool) (ChannelLane, error) {
 		if enabled {
 			lane.EverEnabled = true
 		}
-		channelLanes[i] = lane
+		(*lanes)[i] = lane
 		return lane, nil
 	}
 	return ChannelLane{}, types.Err(types.ErrorCodeLaneNotFound, types.D{"lane": slug})
@@ -304,10 +328,14 @@ func SetChannelLaneEnabled(slug string, enabled bool) (ChannelLane, error) {
 // DeleteChannelLane removes a lane that was never turned on. Anything that has
 // carried traffic is refused — the caller shows "停用" instead.
 func DeleteChannelLane(slug string) error {
-	slug = NormalizeLaneSlug(slug)
 	channelLanesMutex.Lock()
 	defer channelLanesMutex.Unlock()
-	for i, lane := range channelLanes {
+	return channelLanes.Delete(slug)
+}
+
+func (lanes *ChannelLaneRegistry) Delete(slug string) error {
+	slug = NormalizeLaneSlug(slug)
+	for i, lane := range *lanes {
 		if lane.Slug != slug {
 			continue
 		}
@@ -317,7 +345,7 @@ func DeleteChannelLane(slug string) error {
 		if lane.EverEnabled {
 			return types.Err(types.ErrorCodeLaneEverEnabled, types.D{"lane": slug})
 		}
-		channelLanes = append(channelLanes[:i], channelLanes[i+1:]...)
+		*lanes = append((*lanes)[:i], (*lanes)[i+1:]...)
 		return nil
 	}
 	return types.Err(types.ErrorCodeLaneNotFound, types.D{"lane": slug})

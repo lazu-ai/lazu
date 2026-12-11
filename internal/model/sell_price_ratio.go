@@ -92,6 +92,17 @@ func SellPriceRatio(row ModelSellPrice) float64 {
 	return setting.LanePriceRatio(NormalizeChannelLane(row.ChannelGroup))
 }
 
+func storedLaneSellPriceRatio(row ModelSellPrice, registry setting.ChannelLaneRegistry) float64 {
+	if registry == nil || row.PriceRatio != nil && *row.PriceRatio > 0 {
+		return SellPriceRatio(row)
+	}
+	lane, _ := registry.BySlug(row.ChannelGroup)
+	if lane.PriceRatio > 0 {
+		return lane.PriceRatio
+	}
+	return 100
+}
+
 func roundSellPrice(value float64) float64 {
 	return math.Round(value*1e6) / 1e6
 }
@@ -101,10 +112,14 @@ func roundSellPrice(value float64) float64 {
 // keeps the row's own value. The row is returned unchanged when it does not
 // follow the official price.
 func DeriveFollowingSellPrice(row ModelSellPrice, official ModelOfficialPrice) ModelSellPrice {
+	return deriveFollowingSellPrice(row, official, SellPriceRatio(row))
+}
+
+func deriveFollowingSellPrice(row ModelSellPrice, official ModelOfficialPrice, ratio float64) ModelSellPrice {
 	if !row.FollowOfficial {
 		return row
 	}
-	factor := SellPriceRatio(row) / 100
+	factor := ratio / 100
 	pinned := pinnedFieldSet(row.PinnedFields)
 	derive := func(field string, current *float64, list float64) *float64 {
 		if pinned[field] || list < 0 || list == 0 && !official.explicitZeroFields[field] {
@@ -237,6 +252,10 @@ func officialPriceFromModel(m Model) ModelOfficialPrice {
 // name when empty). A model without an official list price has nothing to
 // follow.
 func PrepareFollowingSellPrice(db *gorm.DB, row ModelSellPrice, catalogName string) (ModelSellPrice, error) {
+	return prepareFollowingSellPrice(db, row, catalogName, SellPriceRatio(row))
+}
+
+func prepareFollowingSellPrice(db *gorm.DB, row ModelSellPrice, catalogName string, ratio float64) (ModelSellPrice, error) {
 	if !row.FollowOfficial {
 		row.PriceRatio = nil
 		row.PinnedFields = ""
@@ -261,7 +280,7 @@ func PrepareFollowingSellPrice(db *gorm.DB, row ModelSellPrice, catalogName stri
 	if !ok {
 		return row, types.Err(types.ErrorCodeInvalidRequest, types.D{"field": "follow_official"})
 	}
-	return DeriveFollowingSellPrice(row, official), nil
+	return deriveFollowingSellPrice(row, official, ratio), nil
 }
 
 // SellPriceFollowChange is one row a recompute republished.
@@ -302,7 +321,37 @@ func RecomputeFollowingSellPrices(models []string, lanes []string, reason string
 	if CoreDB() == nil || !CoreDB().Migrator().HasTable(&ModelSellPrice{}) {
 		return nil, nil
 	}
-	query := CoreDB().Where("active = ? AND follow_official = ?", true, true)
+	var changes []SellPriceFollowChange
+	err := CoreDB().Transaction(func(tx *gorm.DB) error {
+		var err error
+		changes, err = RecomputeFollowingSellPricesTx(tx, models, lanes, 0)
+		return err
+	})
+	if err != nil || len(changes) == 0 {
+		return changes, err
+	}
+	for _, change := range changes {
+		common.SysLog(fmt.Sprintf("sell price followed official (%s): %s/%s input %s→%s output %s→%s",
+			reason, change.ModelName, change.Lane,
+			formatOptionalPrice(change.Before.InputPerMtok), formatOptionalPrice(change.After.InputPerMtok),
+			formatOptionalPrice(change.Before.OutputPerMtok), formatOptionalPrice(change.After.OutputPerMtok)))
+	}
+	if refreshErr := RefreshPricingSnapshot(); refreshErr != nil {
+		common.SysLog("failed to refresh pricing snapshot after sell price follow: " + refreshErr.Error())
+	}
+	return changes, nil
+}
+
+func RecomputeFollowingSellPricesTx(tx *gorm.DB, models []string, lanes []string, laneRatio float64) ([]SellPriceFollowChange, error) {
+	var registry setting.ChannelLaneRegistry
+	if laneRatio == 0 {
+		var err error
+		registry, err = lockChannelLanesForPricing(tx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	query := tx.Where("active = ? AND follow_official = ?", true, true)
 	if len(models) > 0 {
 		names := make([]string, 0, len(models))
 		for _, name := range models {
@@ -328,7 +377,7 @@ func RecomputeFollowingSellPrices(models []string, lanes []string, reason string
 	// A stored price owns normalized variants. Read the catalogue on this
 	// explicit administration path and apply the exact same normalization;
 	// SQL equality with only the stored name would omit variant-only rows.
-	if err := CoreDB().Select("model_name", "official_input_price", "official_output_price", "official_cache_read_per_mtok", "official_cache_write_per_mtok", "official_context_tier", "info_sources").Order("id ASC").Find(&catalog).Error; err != nil {
+	if err := tx.Select("model_name", "official_input_price", "official_output_price", "official_cache_read_per_mtok", "official_cache_write_per_mtok", "official_context_tier", "info_sources").Order("id ASC").Find(&catalog).Error; err != nil {
 		return nil, err
 	}
 	officials := make(map[string]ModelOfficialPrice, len(catalog))
@@ -364,11 +413,21 @@ func RecomputeFollowingSellPrices(models []string, lanes []string, reason string
 		if !ok || !official.HasOfficialListPrice() {
 			continue
 		}
-		next := DeriveFollowingSellPrice(row, official)
+		ratio := storedLaneSellPriceRatio(row, registry)
+		if laneRatio > 0 {
+			if row.PriceRatio != nil && *row.PriceRatio > 0 {
+				continue
+			}
+			ratio = laneRatio
+		}
+		next := deriveFollowingSellPrice(row, official, ratio)
 		if SellPriceDerivedFieldsEqual(row, next) {
 			continue
 		}
 		if err := validateModelSellPrice(next); err != nil {
+			if laneRatio > 0 {
+				return nil, err
+			}
 			common.SysLog(fmt.Sprintf("sell price follow skipped %s/%s: %v", row.ModelName, row.ChannelGroup, err))
 			continue
 		}
@@ -380,43 +439,28 @@ func RecomputeFollowingSellPrices(models []string, lanes []string, reason string
 	sort.SliceStable(changes, func(i, j int) bool { return changes[i].ModelName < changes[j].ModelName })
 
 	version := time.Now().UnixNano()
-	err := CoreDB().Transaction(func(tx *gorm.DB) error {
-		for i := range changes {
-			next := changes[i].After
-			next.ID = 0
-			next.Active = true
-			next.Source = SellPriceSourceOfficialFollow
-			next.PricingVersion = version + int64(i)
-			next.CreatedAt = time.Time{}
-			next.UpdatedAt = time.Time{}
-			result := tx.Model(&ModelSellPrice{}).
-				Where("id = ? AND active = ?", changes[i].Before.ID, true).
-				Update("active", false)
-			if result.Error != nil {
-				return result.Error
-			}
-			if result.RowsAffected == 0 {
-				// Someone published this lane meanwhile; their row stands.
-				return types.Err(types.ErrorCodeVersionConflict)
-			}
-			if err := tx.Create(&next).Error; err != nil {
-				return err
-			}
-			changes[i].After = next
+	for i := range changes {
+		next := changes[i].After
+		next.ID = 0
+		next.Active = true
+		next.Source = SellPriceSourceOfficialFollow
+		next.PricingVersion = version + int64(i)
+		next.CreatedAt = time.Time{}
+		next.UpdatedAt = time.Time{}
+		result := tx.Model(&ModelSellPrice{}).
+			Where("id = ? AND active = ?", changes[i].Before.ID, true).
+			Update("active", false)
+		if result.Error != nil {
+			return nil, result.Error
 		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	for _, change := range changes {
-		common.SysLog(fmt.Sprintf("sell price followed official (%s): %s/%s input %s→%s output %s→%s",
-			reason, change.ModelName, change.Lane,
-			formatOptionalPrice(change.Before.InputPerMtok), formatOptionalPrice(change.After.InputPerMtok),
-			formatOptionalPrice(change.Before.OutputPerMtok), formatOptionalPrice(change.After.OutputPerMtok)))
-	}
-	if refreshErr := RefreshPricingSnapshot(); refreshErr != nil {
-		common.SysLog("failed to refresh pricing snapshot after sell price follow: " + refreshErr.Error())
+		if result.RowsAffected == 0 {
+			// Someone published this lane meanwhile; their row stands.
+			return nil, types.Err(types.ErrorCodeVersionConflict)
+		}
+		if err := tx.Create(&next).Error; err != nil {
+			return nil, err
+		}
+		changes[i].After = next
 	}
 	return changes, nil
 }

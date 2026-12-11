@@ -43,11 +43,11 @@ const (
 // RestoreDeletedUser undoes a soft delete inside its own transaction. changed
 // is false when the account was already live, for instance because another
 // sign-in restored it a moment earlier; nothing is logged or invalidated then.
-func RestoreDeletedUser(userID int, source RestoreSource) (user *User, changed bool, err error) {
+func RestoreDeletedUser(userID int, source RestoreSource, hooks ...UserMutationHook) (user *User, changed bool, err error) {
 	var restored *User
 	err = CoreDB().Transaction(func(tx *gorm.DB) error {
 		var err error
-		restored, changed, err = RestoreDeletedUserTx(tx, userID, source)
+		restored, changed, err = RestoreDeletedUserTx(tx, userID, source, hooks...)
 		return err
 	})
 	if err != nil {
@@ -57,13 +57,6 @@ func RestoreDeletedUser(userID int, source RestoreSource) (user *User, changed b
 		return restored, false, nil
 	}
 	InvalidateRestoredUserCaches(restored.Id)
-	by := "sign_in"
-	if source == RestoreByAdmin {
-		by = "admin"
-	}
-	WriteSecurityAuditLog(nil, "account.restore", "account", restored.PublicID, restored.Username, restored.Id, restored.Username, restored.Role,
-		map[string]any{"status": "deleted"},
-		map[string]any{"status": "active", "restored_by": by, "keys_disabled": true})
 	return restored, true, nil
 }
 
@@ -83,7 +76,7 @@ func RestoreDeletedUser(userID int, source RestoreSource) (user *User, changed b
 //
 // Balance, ledger, identities and history were never removed by the soft
 // delete, so there is nothing else to put back.
-func RestoreDeletedUserTx(tx *gorm.DB, userID int, source RestoreSource) (*User, bool, error) {
+func RestoreDeletedUserTx(tx *gorm.DB, userID int, source RestoreSource, hooks ...UserMutationHook) (*User, bool, error) {
 	if userID <= 0 {
 		return nil, false, ErrUserNotFound
 	}
@@ -140,6 +133,17 @@ func RestoreDeletedUserTx(tx *gorm.DB, userID int, source RestoreSource) (*User,
 	var restored User
 	if err := tx.First(&restored, userID).Error; err != nil {
 		return nil, false, userLookupErr(err)
+	}
+	by := "sign_in"
+	if source == RestoreByAdmin {
+		by = "admin"
+	}
+	if err := WriteSecurityAuditLogTx(tx, nil, "account.restore", "account", restored.PublicID, restored.Username, restored.Id, restored.Username, restored.Role,
+		map[string]any{"status": "deleted"}, map[string]any{"status": "active", "restored_by": by, "keys_disabled": true}); err != nil {
+		return nil, false, err
+	}
+	if err := runUserMutationHooks(tx, hooks, &user, &restored); err != nil {
+		return nil, false, err
 	}
 	return &restored, true, nil
 }
