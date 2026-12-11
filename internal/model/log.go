@@ -957,6 +957,30 @@ type logDatePartitionWindow struct {
 	end      int64
 }
 
+// hasLateLogsInWindow reports whether any log row with created_at in [start, end]
+// falls outside the +/-24h admission-time envelope covered by the ordinary
+// partition range. With logs_late_created installed, PostgreSQL satisfies this
+// probe via an Index-Only Scan without touching the heap. Skipping the UNION ALL
+// exception branch when no late rows exist avoids PostgreSQL misestimating the
+// cross-column inequality on the active month partition and scanning it twice.
+func hasLateLogsInWindow(query *gorm.DB, start, end int64) bool {
+	if query == nil || query.DryRun {
+		return true
+	}
+	probe := query.Session(&gorm.Session{NewDB: true}).Table("logs").Select("1").Where(logDateExceptionSQL)
+	if start > 0 {
+		probe = probe.Where("created_at >= ?", start)
+	}
+	if end > 0 {
+		probe = probe.Where("created_at <= ?", end)
+	}
+	var marker int
+	if err := probe.Limit(1).Scan(&marker).Error; err != nil {
+		return true
+	}
+	return marker == 1
+}
+
 func logDatePartitions(query *gorm.DB, start, end int64) *gorm.DB {
 	if !routingFactsAreViews(TelemetryDB()) || !logPartitionPruningEnabled() || (start <= 0 && end <= 0) {
 		return query
@@ -965,14 +989,22 @@ func logDatePartitions(query *gorm.DB, start, end int64) *gorm.DB {
 		return query
 	}
 	bounds := make([]string, 0, 2)
+	qualifiedBounds := make([]string, 0, 2)
 	args := make([]any, 0, 2)
 	if start > 0 {
+		floor := logRequestTSFloor(start)
 		bounds = append(bounds, "request_ts >= ?")
-		args = append(args, logRequestTSFloor(start))
+		qualifiedBounds = append(qualifiedBounds, "logs.request_ts >= ?")
+		args = append(args, floor)
 	}
 	if end > 0 {
+		ceiling := logRequestTSCeiling(end)
 		bounds = append(bounds, "request_ts <= ?")
-		args = append(args, logRequestTSCeiling(end))
+		qualifiedBounds = append(qualifiedBounds, "logs.request_ts <= ?")
+		args = append(args, ceiling)
+	}
+	if !hasLateLogsInWindow(query, start, end) {
+		return query.Where(strings.Join(qualifiedBounds, " AND "), args...)
 	}
 	window := logDatePartitionWindow{ordinary: strings.Join(bounds, " AND "), args: args, start: start, end: end}
 	source := query.Session(&gorm.Session{NewDB: true}).Raw(

@@ -181,6 +181,55 @@ SELECT i,'log_plan_'||i, (?::bigint + i %% 86400) * 1000, ?::bigint + i %% 86400
 				t.Fatalf("pruned page %d read %.0f rows", i, read)
 			}
 		}
+
+		// When no late rows fall inside the window, logDatePartitions skips the
+		// UNION ALL exception branch so aggregations do not scan the active
+		// partition twice. A late row outside the window must not re-enable it.
+		if err := db.Exec(`INSERT INTO logs(id,public_id,request_ts,created_at,project_id,user_id,token_id,channel_id,type,amount_microusd,content)
+			VALUES (99001,'log_plan_old_late',0,?,43,9,9,3,2,500,'old-late')`, history).Error; err != nil {
+			t.Fatal(err)
+		}
+		payerQuery := logDatePartitions(
+			db.Table("logs").
+				Select("CASE WHEN payer_user_id > 0 THEN payer_user_id ELSE user_id END AS payer_user_id, COALESCE(SUM(amount_microusd), 0) AS spend, MIN(created_at) AS first_at, MAX(created_at) AS last_at").
+				Where("type = ? AND created_at >= ? AND created_at < ?", LogTypeConsume, days.Start, days.End),
+			days.Start, days.End,
+		).Group("CASE WHEN payer_user_id > 0 THEN payer_user_id ELSE user_id END").Having("SUM(amount_microusd) > 0")
+		for _, node := range explainLogPage(t, db, payerQuery) {
+			if nodeType, _ := node["Node Type"].(string); nodeType == "Subquery Scan" {
+				t.Fatalf("empty exception branch still produced a UNION ALL subquery scan: %+v", node)
+			}
+		}
+
+		// Once a late row enters the window, both page queries and aggregations
+		// switch back to the exception branch and return it.
+		if err := db.Exec(`INSERT INTO logs(id,public_id,request_ts,created_at,project_id,user_id,token_id,channel_id,type,amount_microusd,content)
+			VALUES (99002,'log_plan_in_window_late',0,?,42,77,77,1,2,1234,'late-in-window')`, start+10).Error; err != nil {
+			t.Fatal(err)
+		}
+		spend, err := PayerSpendBetween(context.Background(), time.Unix(days.Start, 0), time.Unix(days.End, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		foundLatePayer := false
+		for _, row := range spend {
+			if row.PayerUserID == 77 && row.Spend == 1234 {
+				foundLatePayer = true
+			}
+		}
+		if !foundLatePayer {
+			t.Fatalf("PayerSpendBetween missed late row in window: %+v", spend)
+		}
+		// Keep page queries bounded even when the exception branch is active.
+		for i, query := range []*gorm.DB{
+			projectLogPageQuery(ProjectLogsQuery(dense, month), 0, 5),
+			projectLogPageQuery(ProjectLogsQuery(medium, month), 0, 5),
+			newestLogPage(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, ""), 0, 5),
+		} {
+			if read := logRowsRead(explainLogPage(t, db, query)); read > 64 {
+				t.Fatalf("pruned page %d with active late row read %.0f rows", i, read)
+			}
+		}
 	})
 
 }
