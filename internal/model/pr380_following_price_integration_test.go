@@ -85,7 +85,7 @@ func followingPriceNativeFixture(t *testing.T) (*gorm.DB, *ledger.Engine) {
 			_ = raw.Close()
 		}
 	})
-	models := []interface{}{&Model{}, &ModelSellPrice{}, &ProviderCostPrice{}, &ModelInfoReview{}, &User{}, &Token{}, &Project{}, &WalletLedger{}, &SpendBudget{}, &SpendBudgetCharge{}, &SpendBudgetAlert{}, &ProjectSpend{}, &MediaJob{}}
+	models := []interface{}{&Option{}, &Model{}, &ModelSellPrice{}, &ProviderCostPrice{}, &ModelInfoReview{}, &User{}, &Token{}, &Project{}, &WalletLedger{}, &SpendBudget{}, &SpendBudgetCharge{}, &SpendBudgetAlert{}, &ProjectSpend{}, &MediaJob{}}
 	models = append(models, RedisLedgerModels()...)
 	if err := db.AutoMigrate(models...); err != nil {
 		t.Fatal(err)
