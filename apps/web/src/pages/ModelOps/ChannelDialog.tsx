@@ -222,7 +222,6 @@ export default function ChannelDialog({
   const [limits, setLimits] = useState<ChannelLimitDraft>({
     max_in_flight: '',
     max_rpm: '',
-    max_tpm_k: '',
     shared_limit_group: '',
   });
   const [quotaPacing, setQuotaPacing] =
@@ -291,13 +290,9 @@ export default function ChannelDialog({
     const effRpm = group
       ? Number(loaded.shared_max_rpm) || Number(loaded.max_rpm) || 0
       : Number(loaded.max_rpm) || 0;
-    const effTpm = group
-      ? Number(loaded.shared_max_tpm) || Number(loaded.max_tpm) || 0
-      : Number(loaded.max_tpm) || 0;
     setLimits({
       max_in_flight: effConc > 0 ? String(effConc) : '',
       max_rpm: effRpm > 0 ? String(effRpm) : '',
-      max_tpm_k: effTpm > 0 ? String(Math.round(effTpm / 1000)) : '',
       shared_limit_group: group,
     });
     setQuotaPacing(normalizeQuotaPacing(settings.quota_pacing));
@@ -703,8 +698,6 @@ export default function ChannelDialog({
         Math.round(Number(limits.max_in_flight) || 0),
       );
       const limRpm = Math.max(0, Math.round(Number(limits.max_rpm) || 0));
-      const limTpm =
-        Math.max(0, Math.round(Number(limits.max_tpm_k) || 0)) * 1000;
 
       const enabled = finalRows.filter((row) => row.on);
       const costRows: ProviderCostRow[] = [];
@@ -737,7 +730,7 @@ export default function ChannelDialog({
         key: key.trim(),
         max_in_flight: trimmedGroup ? 0 : limConc,
         max_rpm: trimmedGroup ? 0 : limRpm,
-        max_tpm: trimmedGroup ? 0 : limTpm,
+        max_tpm: 0,
         model_mapping: JSON.stringify(mapping),
         models: enabled.map((row) => row.model),
         name: name.trim(),
@@ -747,7 +740,7 @@ export default function ChannelDialog({
         shared_limit_group: trimmedGroup,
         shared_max_in_flight: trimmedGroup ? limConc : 0,
         shared_max_rpm: trimmedGroup ? limRpm : 0,
-        shared_max_tpm: trimmedGroup ? limTpm : 0,
+        shared_max_tpm: 0,
         source_type: kind,
         tag: tag.trim(),
         type,

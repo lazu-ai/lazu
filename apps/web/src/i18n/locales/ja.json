@@ -3943,7 +3943,8 @@
               "lane": "レーン",
               "trigger": "条件",
               "target": "切替先チャネル",
-              "switchMs": "切替時間"
+              "switchMs": "切替時間",
+              "intervalRecover": "間隔 / 復帰"
             },
             "range": {
               "1h": "直近 1 時間",
@@ -3957,7 +3958,8 @@
               "rpmSub": "P95 {{p95}} · ピーク {{peak}}",
               "tpm": "TPM（現在 / P95）",
               "fallback": "予備へ切替",
-              "fallbackSub": "全体の {{rate}}%"
+              "fallbackSub": "全体の {{rate}}%",
+              "tpmSub": "P95 {{p95}} · ピーク {{peak}}"
             },
             "reason": {
               "rpm": "RPM 上限",

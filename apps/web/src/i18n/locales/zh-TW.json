@@ -3943,7 +3943,8 @@
               "lane": "線路",
               "trigger": "觸發條件",
               "target": "接管渠道",
-              "switchMs": "耗時"
+              "switchMs": "耗時",
+              "intervalRecover": "間隔 / 恢復"
             },
             "range": {
               "1h": "近 1 小時",
@@ -3957,7 +3958,8 @@
               "rpmSub": "P95 {{p95}} · 峰值 {{peak}}",
               "tpm": "TPM（即時 / P95）",
               "fallback": "限流轉備用",
-              "fallbackSub": "佔比 {{rate}}%"
+              "fallbackSub": "佔比 {{rate}}%",
+              "tpmSub": "P95 {{p95}} · 峰值 {{peak}}"
             },
             "reason": {
               "rpm": "RPM 達限",

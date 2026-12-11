@@ -600,7 +600,6 @@ func effectiveQuotaLimits(scope channelLimitScope, cfg dto.QuotaPacingConfig, re
 	if cfg.SyncUpstreamLimits {
 		scope.inFlight = minPositive(scope.inFlight, record.MaxInFlight)
 		scope.rpm = minPositive(scope.rpm, record.MaxRPM)
-		scope.tpm = minPositive(scope.tpm, record.MaxTPM)
 	}
 	scale := func(value, pct int) int {
 		if value <= 0 || pct == 100 {
@@ -613,14 +612,12 @@ func effectiveQuotaLimits(scope channelLimitScope, cfg dto.QuotaPacingConfig, re
 	case QuotaPaced:
 		scope.inFlight = scale(scope.inFlight, cfg.PacedRatePct)
 		scope.rpm = scale(scope.rpm, cfg.PacedRatePct)
-		scope.tpm = scale(scope.tpm, cfg.PacedRatePct)
 	case QuotaTrickle:
 		scope.inFlight = minPositive(scope.inFlight, cfg.TrickleMaxInFlight)
 		scope.rpm = minPositive(scope.rpm, cfg.TrickleMaxRPM)
-		scope.tpm = scale(scope.tpm, cfg.TrickleTPMScalePct)
 		scope.intervalMS = int64(cfg.TrickleMinIntervalSec) * 1000
 	case QuotaPaused:
-		scope.inFlight, scope.rpm, scope.tpm = 0, 0, 0
+		scope.inFlight, scope.rpm = 0, 0
 	}
 	return scope
 }

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  formatShortTokens,
   pacingStateForPercent,
   pacingStateLabel,
   pacingStateTone,
@@ -23,7 +22,6 @@ export type ChannelLimitDraft = {
   shared_limit_group: string;
   max_in_flight: string;
   max_rpm: string;
-  max_tpm_k: string;
 };
 
 type Props = {
@@ -102,7 +100,6 @@ export function ChannelQuotaPacingSection({
 
   const baseConc = toPositiveInt(limits.max_in_flight);
   const baseRpm = toPositiveInt(limits.max_rpm);
-  const baseTpmK = toPositiveInt(limits.max_tpm_k);
 
   const pacedConc =
     baseConc > 0
@@ -112,27 +109,18 @@ export function ChannelQuotaPacingSection({
     baseRpm > 0
       ? Math.max(1, Math.round((baseRpm * pacing.paced_rate_pct) / 100))
       : 0;
-  const pacedTpmK =
-    baseTpmK > 0
-      ? Math.max(1, Math.round((baseTpmK * pacing.paced_rate_pct) / 100))
-      : 0;
-  const trickleTpmK =
-    baseTpmK > 0
-      ? Math.max(1, Math.round((baseTpmK * pacing.trickle_tpm_scale_pct) / 100))
-      : 0;
 
   const activeState = pacingStateForPercent(simPct, pacing);
   const activeTone = pacingStateTone(activeState);
   const activeLabel = pacingStateLabel(activeState, t);
 
-  const fmtRate = (c: number, r: number, tk: number) => {
+  const fmtRate = (c: number, r: number) => {
     const parts: string[] = [];
     if (c > 0)
       parts.push(
         t(`${ns}.summaryConc`, { count: c, defaultValue: '{{count}} 并发' }),
       );
     if (r > 0) parts.push(`${r} RPM`);
-    if (tk > 0) parts.push(`${formatShortTokens(tk * 1000)} TPM`);
     return parts.join(' · ');
   };
 
@@ -147,7 +135,6 @@ export function ChannelQuotaPacingSection({
       const rates = fmtRate(
         pacing.trickle_max_in_flight,
         pacing.trickle_max_rpm,
-        trickleTpmK,
       );
       return t(`${ns}.summaryShare`, {
         defaultValue: '占比 {{share}}% · {{rates}}',
@@ -159,14 +146,14 @@ export function ChannelQuotaPacingSection({
       if (pacing.skip_when_throttled) {
         return t(`${ns}.summarySkipped`, { defaultValue: '已跳过 · 0%' });
       }
-      const rates = fmtRate(pacedConc, pacedRpm, pacedTpmK);
+      const rates = fmtRate(pacedConc, pacedRpm);
       return t(`${ns}.summaryShare`, {
         defaultValue: '占比 {{share}}% · {{rates}}',
         rates: rates || t(`${ns}.unlimited`, { defaultValue: '不限' }),
         share: pacing.paced_share_pct,
       });
     }
-    const rates = fmtRate(baseConc, baseRpm, baseTpmK);
+    const rates = fmtRate(baseConc, baseRpm);
     return t(`${ns}.summaryNormal`, {
       defaultValue: '优先 100%{{sep}}{{rates}}',
       rates,
@@ -253,23 +240,6 @@ export function ChannelQuotaPacingSection({
               value={limits.max_rpm}
               onChange={(e) =>
                 onLimitsChange({ ...limits, max_rpm: e.target.value })
-              }
-            />
-          </label>
-          <label className='qp-field'>
-            <span className='qp-field__label'>
-              {t(`${ns}.maxTpmK`, { defaultValue: 'TPM 上限 (k)' })}
-            </span>
-            <Input
-              className='qp-mono'
-              disabled={disabled}
-              inputMode='numeric'
-              min={0}
-              placeholder={unlimited}
-              type='number'
-              value={limits.max_tpm_k}
-              onChange={(e) =>
-                onLimitsChange({ ...limits, max_tpm_k: e.target.value })
               }
             />
           </label>
@@ -422,17 +392,12 @@ export function ChannelQuotaPacingSection({
                             ? `${Math.round(testResult.used_percent)}%`
                             : '—'}
                         </span>
-                        {testResult.max_in_flight ||
-                        testResult.max_rpm ||
-                        testResult.max_tpm ? (
+                        {testResult.max_in_flight || testResult.max_rpm ? (
                           <span className='qp-muted'>
                             ·{' '}
                             {fmtRate(
                               testResult.max_in_flight || 0,
                               testResult.max_rpm || 0,
-                              testResult.max_tpm
-                                ? Math.round(testResult.max_tpm / 1000)
-                                : 0,
                             )}
                           </span>
                         ) : null}
@@ -581,7 +546,9 @@ export function ChannelQuotaPacingSection({
                     <th>{t(`${ns}.col.conc`, { defaultValue: '并发' })}</th>
                     <th>{t(`${ns}.col.rpm`, { defaultValue: 'RPM' })}</th>
                     <th>
-                      {t(`${ns}.col.tpm`, { defaultValue: 'TPM / 恢复' })}
+                      {t(`${ns}.col.intervalRecover`, {
+                        defaultValue: '间隔 / 恢复',
+                      })}
                     </th>
                   </tr>
                 </thead>
@@ -605,11 +572,7 @@ export function ChannelQuotaPacingSection({
                     <td className='qp-mono'>
                       {baseRpm > 0 ? `${baseRpm}/m` : unlimited}
                     </td>
-                    <td className='qp-mono qp-muted'>
-                      {baseTpmK > 0
-                        ? `${formatShortTokens(baseTpmK * 1000)}/m`
-                        : unlimited}
-                    </td>
+                    <td className='qp-mono qp-muted'>—</td>
                   </tr>
 
                   <tr className={activeState === 'paced' ? 'is-active' : ''}>
@@ -685,11 +648,7 @@ export function ChannelQuotaPacingSection({
                     <td className='qp-mono'>
                       {pacedRpm > 0 ? `${pacedRpm}/m` : unlimited}
                     </td>
-                    <td className='qp-mono qp-muted'>
-                      {pacedTpmK > 0
-                        ? `${formatShortTokens(pacedTpmK * 1000)}/m`
-                        : unlimited}
-                    </td>
+                    <td className='qp-mono qp-muted'>—</td>
                   </tr>
 
                   <tr className={activeState === 'trickle' ? 'is-active' : ''}>
@@ -783,9 +742,7 @@ export function ChannelQuotaPacingSection({
                     </td>
                     <td>
                       <span className='qp-inline-group qp-mono qp-muted'>
-                        {trickleTpmK > 0
-                          ? `${formatShortTokens(trickleTpmK * 1000)}/m · ≥`
-                          : '≥'}
+                        ≥
                         <input
                           aria-label={t(`${ns}.trickleInterval`, {
                             defaultValue: '低速最小间隔',

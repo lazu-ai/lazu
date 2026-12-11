@@ -53,13 +53,13 @@ describe('quotaPacing helpers', () => {
         current_tpm: 58_000,
         effective_max_in_flight: 4,
         effective_max_rpm: 20,
-        effective_max_tpm: 300_000,
+        effective_max_tpm: 0,
         in_flight: 2,
         pacing_enabled: true,
         pacing_state: 'normal',
         used_percent: 19,
       }),
-    ).toBe('2/4 · 6/20 · 58k/300k');
+    ).toBe('2/4 · 6/20 · 58k TPM');
     expect(hasConfiguredLimits(undefined)).toBe(false);
   });
 });

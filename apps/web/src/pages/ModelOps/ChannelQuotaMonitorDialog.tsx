@@ -215,13 +215,14 @@ export function ChannelQuotaMonitorDialog({ source, onClose }: Props) {
                   {t(`${ns}.kpi.tpm`, { defaultValue: 'TPM（实时 / P95）' })}
                 </span>
                 <span className='qp-kpi-card__val qp-mono'>
-                  {formatShortTokens(rt?.current_tpm ?? 0)} /{' '}
-                  {rt?.effective_max_tpm
-                    ? formatShortTokens(rt.effective_max_tpm)
-                    : unlimited}
+                  {formatShortTokens(rt?.current_tpm ?? 0)}
                 </span>
                 <span className='qp-kpi-card__sub qp-mono'>
-                  P95 {formatShortTokens(data?.p95_tpm ?? 0)}
+                  {t(`${ns}.kpi.tpmSub`, {
+                    defaultValue: 'P95 {{p95}} · 峰值 {{peak}}',
+                    p95: formatShortTokens(data?.p95_tpm ?? 0),
+                    peak: formatShortTokens(data?.peak_tpm ?? 0),
+                  })}
                 </span>
               </div>
 

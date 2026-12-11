@@ -100,6 +100,7 @@ export type QuotaMonitorReport = {
   p95_rpm: number;
   peak_rpm: number;
   p95_tpm: number;
+  peak_tpm?: number;
   fallback_total: number;
   fallback_rate_pct: number;
   buckets: QuotaMonitorBucket[];
@@ -366,10 +367,8 @@ export function formatRuntimeRates(
   if (rt.effective_max_rpm > 0) {
     parts.push(`${rt.current_rpm}/${rt.effective_max_rpm}`);
   }
-  if (rt.effective_max_tpm > 0) {
-    parts.push(
-      `${formatShortTokens(rt.current_tpm)}/${formatShortTokens(rt.effective_max_tpm)}`,
-    );
+  if (rt.current_tpm > 0) {
+    parts.push(`${formatShortTokens(rt.current_tpm)} TPM`);
   }
   return parts.length ? parts.join(' · ') : '—';
 }
@@ -380,7 +379,6 @@ export function hasConfiguredLimits(rt?: QuotaRuntimeSummary): boolean {
     rt.pacing_enabled ||
     rt.shared_limit_group ||
     rt.effective_max_in_flight > 0 ||
-    rt.effective_max_rpm > 0 ||
-    rt.effective_max_tpm > 0,
+    rt.effective_max_rpm > 0,
   );
 }

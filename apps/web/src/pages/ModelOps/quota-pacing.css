@@ -30,7 +30,7 @@
 
 .qp-limits-grid {
   display: grid;
-  grid-template-columns: minmax(150px, 1.4fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(180px, 1.5fr) repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 

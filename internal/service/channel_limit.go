@@ -25,12 +25,12 @@ const (
 )
 
 type channelLimitScope struct {
-	key                     string
-	rps, inFlight, rpm, tpm int
-	intervalMS              int64
-	track                   bool
-	cooldown                bool
-	pacingRejected          bool
+	key                string
+	rps, inFlight, rpm int
+	intervalMS         int64
+	track              bool
+	cooldown           bool
+	pacingRejected     bool
 }
 
 func (s channelLimitScope) active() bool {
@@ -38,7 +38,7 @@ func (s channelLimitScope) active() bool {
 }
 
 func (s channelLimitScope) limited() bool {
-	return s.rps > 0 || s.inFlight > 0 || s.rpm > 0 || s.tpm > 0 || s.intervalMS > 0
+	return s.rps > 0 || s.inFlight > 0 || s.rpm > 0 || s.intervalMS > 0
 }
 
 type localChannelLimit struct {
@@ -97,7 +97,7 @@ func sharedScope(group string) string {
 func sharedChannelLimit(ctx context.Context, name string, setting dto.ChannelSettings) (sharedQuotaGroup, error) {
 	result := sharedQuotaGroup{limit: channelLimitScope{
 		key: sharedScope(name), rps: setting.SharedMaxRPS, inFlight: setting.SharedMaxInFlight,
-		rpm: setting.SharedMaxRPM, tpm: setting.SharedMaxTPM, track: true,
+		rpm: setting.SharedMaxRPM, track: true,
 	}}
 	if model.CoreDB() == nil {
 		return result, nil
@@ -122,7 +122,6 @@ func sharedChannelLimit(ctx context.Context, name string, setting dto.ChannelSet
 			g.limit.rps = minPositive(g.limit.rps, s.SharedMaxRPS)
 			g.limit.inFlight = minPositive(g.limit.inFlight, s.SharedMaxInFlight)
 			g.limit.rpm = minPositive(g.limit.rpm, s.SharedMaxRPM)
-			g.limit.tpm = minPositive(g.limit.tpm, s.SharedMaxTPM)
 			g.members = append(g.members, row.Id)
 			if row.Status == common.ChannelStatusEnabled && (g.owner == 0 || row.Id < g.owner) {
 				if cfg := row.GetOtherSettings().QuotaPacing; cfg != nil && cfg.Enabled {
@@ -139,7 +138,6 @@ func sharedChannelLimit(ctx context.Context, name string, setting dto.ChannelSet
 		result.limit.rps = minPositive(result.limit.rps, g.limit.rps)
 		result.limit.inFlight = minPositive(result.limit.inFlight, g.limit.inFlight)
 		result.limit.rpm = minPositive(result.limit.rpm, g.limit.rpm)
-		result.limit.tpm = minPositive(result.limit.tpm, g.limit.tpm)
 	}
 	return result, nil
 }
@@ -162,7 +160,7 @@ type channelCapacityPlan struct {
 }
 
 func channelCapacity(ctx context.Context, id int, setting dto.ChannelSettings, config *dto.QuotaPacingConfig) (channelCapacityPlan, error) {
-	scope := channelLimitScope{key: channelScope(id), rps: setting.MaxRPS, inFlight: setting.MaxInFlight, rpm: setting.MaxRPM, tpm: setting.MaxTPM}
+	scope := channelLimitScope{key: channelScope(id), rps: setting.MaxRPS, inFlight: setting.MaxInFlight, rpm: setting.MaxRPM}
 	plan := channelCapacityPlan{group: strings.TrimSpace(setting.SharedLimitGroup)}
 	configScope := scope.key
 	members := []int{id}
@@ -340,13 +338,11 @@ func (store *channelLimitStore) admission(scopes []channelLimitScope, lease stri
 	for _, scope := range scopes {
 		s := store.scopes[scope.key]
 		if s == nil {
-			if lease == "" && (scope.tpm == 0 || estimate <= scope.tpm) {
+			if lease == "" {
 				continue
 			}
 			s = &localChannelLimit{updated: now, leases: make(map[string]time.Time)}
-			if lease != "" {
-				store.scopes[scope.key] = s
-			}
+			store.scopes[scope.key] = s
 		}
 		if scope.rps > 0 {
 			if s.rateEnabled {
@@ -363,9 +359,9 @@ func (store *channelLimitStore) admission(scopes []channelLimitScope, lease stri
 			}
 		}
 		m := s.minutes[minute]
-		var hits, tokens int64
+		var hits int64
 		if m != nil {
-			hits, tokens = m.hits, m.tokens
+			hits = m.hits
 		}
 		if scope.inFlight > 0 && len(s.leases) >= scope.inFlight {
 			return nil, &ChannelCapacityError{Trigger: CapacityConcurrency, RetryAfter: time.Second}
@@ -375,9 +371,6 @@ func (store *channelLimitStore) admission(scopes []channelLimitScope, lease stri
 		}
 		if scope.rps > 0 && s.tokens < 1 {
 			return nil, &ChannelCapacityError{Trigger: CapacityRPM, RetryAfter: time.Duration(math.Ceil((1-s.tokens)/float64(scope.rps)*1000)) * time.Millisecond}
-		}
-		if scope.tpm > 0 && int64(estimate) > int64(scope.tpm)-tokens {
-			return nil, &ChannelCapacityError{Trigger: CapacityTPM, RetryAfter: windowRetry}
 		}
 		if left := scope.intervalMS - now.Sub(s.last).Milliseconds(); scope.intervalMS > 0 && left > 0 && !s.last.IsZero() {
 			return nil, &ChannelCapacityError{Trigger: CapacityQuotaPacing, RetryAfter: time.Duration(left) * time.Millisecond}
