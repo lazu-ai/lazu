@@ -95,6 +95,8 @@ export function UsageRangePanel() {
   });
   const [edit, setEdit] = useState<{ from?: string; to?: string }>({});
   const [note, setNote] = useState<Note>(null);
+  /* Once a day is clicked or a time typed, no preset is ticked. */
+  const [custom, setCustom] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [anchor, setAnchor] = useState(() => {
     const d = new Date();
@@ -112,6 +114,7 @@ export function UsageRangePanel() {
     setDraft({ from: range.start, to });
     setEdit({});
     setNote(null);
+    setCustom(false);
     setHover(null);
     const last = new Date(Math.min(to, nowSeconds) * 1000);
     setAnchor({ m: last.getMonth(), y: last.getFullYear() });
@@ -126,6 +129,7 @@ export function UsageRangePanel() {
     : dayKey(draft.to as number);
 
   const pickDay = (day: number) => {
+    setCustom(true);
     setEdit({});
     setHover(null);
     if (!picking) {
@@ -190,6 +194,7 @@ export function UsageRangePanel() {
 
   const typeIn = (field: 'from' | 'to', value: string) => {
     const next = { ...edit, [field]: value };
+    setCustom(true);
     setEdit(next);
     setNote(null);
     const parsed = parseRangeInput(
@@ -259,6 +264,7 @@ export function UsageRangePanel() {
 
   const trigger = (
     <button
+      data-owns-chrome
       className='logv2-tbtn'
       data-open={open || undefined}
       onClick={narrow ? () => openPanel(true) : undefined}
@@ -281,9 +287,10 @@ export function UsageRangePanel() {
         >
           {LOG_RANGE_PRESETS.map((id) => (
             <button
-              aria-selected={preset === id}
+              data-owns-chrome
+              aria-selected={!custom && preset === id}
               className='logv2-range__preset'
-              data-active={preset === id || undefined}
+              data-active={(!custom && preset === id) || undefined}
               key={id}
               onClick={() => {
                 setPreset(id);
@@ -293,7 +300,9 @@ export function UsageRangePanel() {
               type='button'
             >
               <span>{t(`page.console.usage.range.preset.${id}`)}</span>
-              {preset === id ? <span aria-hidden='true'>✓</span> : null}
+              <span aria-hidden='true'>
+                {!custom && preset === id ? '✓' : ''}
+              </span>
             </button>
           ))}
         </div>
@@ -304,6 +313,7 @@ export function UsageRangePanel() {
               <div className='logv2-range__month' key={`${month.y}-${month.m}`}>
                 <div className='logv2-range__mhead'>
                   <button
+                    data-owns-chrome
                     aria-label={t(
                       'page.console.dashboard.timePicker.prevMonth',
                     )}
@@ -327,6 +337,7 @@ export function UsageRangePanel() {
                     })}
                   </span>
                   <button
+                    data-owns-chrome
                     aria-label={t(
                       'page.console.dashboard.timePicker.nextMonth',
                     )}
@@ -374,6 +385,7 @@ export function UsageRangePanel() {
                           key={i}
                         >
                           <button
+                            data-owns-chrome
                             className='logv2-range__cell'
                             data-endpoint={endpoint || undefined}
                             data-hover={hovered || undefined}
@@ -432,6 +444,7 @@ export function UsageRangePanel() {
         <span className='logv2-range__tz'>{utcOffsetLabel(now)}</span>
         <span className='logv2-range__spacer' />
         <button
+          data-owns-chrome
           className='logv2-range__cancel'
           onClick={() => setOpen(false)}
           type='button'
@@ -439,6 +452,7 @@ export function UsageRangePanel() {
           {t('page.console.dashboard.timePicker.cancel')}
         </button>
         <button
+          data-owns-chrome
           className='logv2-range__apply'
           disabled={!canApply}
           onClick={apply}

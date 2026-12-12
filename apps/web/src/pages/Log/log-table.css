@@ -1595,7 +1595,7 @@
 }
 
 .logv2-toolbar__spacer {
-  flex: 1 1 0;
+  flex: 0 1 0;
 }
 
 .logv2-toolbar .logv2-seg__button {
@@ -1719,6 +1719,10 @@
   flex: 1 1 320px;
   min-width: 200px;
   position: relative;
+}
+
+.logv2-search__cancel {
+  display: none;
 }
 
 .logv2-search__box {
@@ -2143,9 +2147,22 @@
 /* Phones: the search takes the whole screen while typing, the rest of the
    toolbar scrolls sideways, and the time panel is a bottom sheet. */
 @media (max-width: 767px) {
+  /* Phone rows are cards of their own, so the data card drops its frame. */
+  .logv2-datacard {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .logv2-datacard .logv2-card {
+    border: 1px solid var(--lazu-border-card);
+    border-radius: var(--lazu-radius-surface);
+  }
+
   .logv2-toolbar {
+    border-bottom: 0;
     flex-wrap: wrap;
-    padding: 12px;
+    padding: 0 0 12px;
   }
 
   .logv2-search {
@@ -2155,24 +2172,48 @@
   .logv2-toolbar__rest {
     display: flex;
     gap: 8px;
-    margin: 0 -12px;
     overflow-x: auto;
-    padding: 0 12px;
     scrollbar-width: none;
-    width: calc(100% + 24px);
+    width: 100%;
   }
 
   .logv2-toolbar__spacer {
     display: none;
   }
 
+  /* Below the phone top bar, which stays in front of the page. */
   .logv2-search[data-focused] {
     background: var(--lazu-surface);
-    inset: 0;
+    inset: calc(var(--shell-topbar-height) + env(safe-area-inset-top)) 0 0;
     overflow-y: auto;
-    padding: max(12px, env(safe-area-inset-top)) 12px 12px;
+    padding: 12px;
     position: fixed;
     z-index: 60;
+  }
+
+  .logv2-search[data-focused] .logv2-search__box {
+    flex-wrap: nowrap;
+  }
+
+  .logv2-search[data-focused] .logv2-search__cancel {
+    background: transparent;
+    border: 0;
+    color: var(--lazu-ink);
+    display: inline-flex;
+    flex: none;
+    font: inherit;
+    font-size: 15px;
+    padding: 0 0 0 8px;
+  }
+
+  .logv2-search[data-focused] .logv2-search__head {
+    align-items: center;
+    display: flex;
+  }
+
+  .logv2-search[data-focused] .logv2-search__head > .logv2-search__box {
+    flex: 1;
+    min-width: 0;
   }
 
   .logv2-search[data-focused] .logv2-search__pop {
@@ -2201,7 +2242,13 @@
   }
 
   .logv2-range--sheet .logv2-range__preset {
+    flex: none;
+    white-space: nowrap;
     width: auto;
+  }
+
+  .logv2-range--sheet .logv2-range__preset > span {
+    flex: none;
   }
 
   .logv2-range--sheet .logv2-range__months {
@@ -2215,14 +2262,20 @@
   }
 
   .logv2-range--sheet .logv2-range__foot {
-    flex-wrap: wrap;
+    display: grid;
+    gap: 10px 8px;
+    grid-template-columns: auto 1fr auto auto;
     padding: 12px 0 0;
   }
 
   .logv2-range--sheet .logv2-range__input {
-    flex: 1 1 40%;
     font-size: 16px;
-    width: auto;
+    grid-column: 2 / -1;
+    width: 100%;
+  }
+
+  .logv2-range--sheet .logv2-range__tz {
+    grid-column: 1 / 3;
   }
 
   .logv2-range--sheet .logv2-range__arrow,

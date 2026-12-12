@@ -36,6 +36,7 @@ function ToolbarSelect({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger>
         <button
+          data-owns-chrome
           className='logv2-tbtn'
           data-open={open || undefined}
           aria-label={`${name} ${current?.label ?? ''}`}
@@ -56,6 +57,7 @@ function ToolbarSelect({
         <div role='listbox' aria-label={name}>
           {options.map((option) => (
             <button
+              data-owns-chrome
               aria-selected={option.value === value}
               className='logv2-menu__opt'
               data-active={option.value === value || undefined}
@@ -177,6 +179,7 @@ export function LogToolbar({
             aria-label={t('page.console.log.view.label')}
           >
             <button
+              data-owns-chrome
               aria-pressed={!showingUsers}
               className='logv2-seg__button'
               data-active={showingUsers ? undefined : 'true'}
@@ -186,6 +189,7 @@ export function LogToolbar({
               {t('page.console.log.view.detail')}
             </button>
             <button
+              data-owns-chrome
               aria-pressed={showingUsers}
               className='logv2-seg__button'
               data-active={showingUsers ? 'true' : undefined}
@@ -198,6 +202,7 @@ export function LogToolbar({
         ) : null}
         <UsageRangePanel />
         <button
+          data-owns-chrome
           aria-label={t('page.console.log.action.refresh')}
           className='logv2-toolbar__refresh'
           data-busy={isFetching || undefined}

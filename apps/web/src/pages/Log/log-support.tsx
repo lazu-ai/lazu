@@ -635,11 +635,9 @@ export function renderLogCell(
       const given = Math.abs(Number(record.amount_microusd) || 0);
       const shown = refundedHold
         ? formatCost(refundedHold)
-        : record.refundCostDisplay
-          ? record.refundCostDisplay.replace(/^-/, '')
-          : given
-            ? formatCost(given)
-            : '';
+        : given
+          ? formatCost(given)
+          : record.refundCostDisplay.replace('-', '');
       return (
         <span className='logv2-refund'>
           <span className='logv2-refund__tag'>

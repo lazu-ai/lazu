@@ -282,9 +282,9 @@ type logMatchCandidates struct {
 	users, models, keys, channels []LogFacet
 }
 
-// ResolveAdminLogMatchContext resolves patterns for the platform view: users
-// and channels against their tables, models and Keys against the names with
-// traffic in the window.
+// ResolveAdminLogMatchContext resolves patterns for the platform view against
+// the names with traffic in the window and the users, channels, models and
+// Keys tables.
 func ResolveAdminLogMatchContext(ctx context.Context, m LogMatch, start, end int64) (ResolvedLogMatch, error) {
 	if m.Empty() {
 		return ResolvedLogMatch{}, nil
@@ -319,6 +319,29 @@ func ResolveAdminLogMatchContext(ctx context.Context, m LogMatch, start, end int
 			candidates.channels = append(candidates.channels, LogFacet{ID: strconv.Itoa(ch.Id), Name: ch.Name})
 		}
 	}
+	// Media jobs and decision refunds write their rows outside the batch that
+	// feeds the rollup, so models and Keys also come from their own tables.
+	if m.Model != "" || m.Any != "" {
+		var models []string
+		if err := CoreDB().WithContext(ctx).Model(&Ability{}).Distinct("model").Pluck("model", &models).Error; err != nil {
+			return ResolvedLogMatch{}, err
+		}
+		for _, name := range models {
+			candidates.models = append(candidates.models, LogFacet{ID: name, Name: name})
+		}
+	}
+	if m.Key != "" || m.Any != "" {
+		var keys []struct {
+			Id   int
+			Name string
+		}
+		if err := CoreDB().WithContext(ctx).Unscoped().Model(&Token{}).Select("id, name").Scan(&keys).Error; err != nil {
+			return ResolvedLogMatch{}, err
+		}
+		for _, k := range keys {
+			candidates.keys = append(candidates.keys, LogFacet{ID: strconv.Itoa(k.Id), Name: k.Name})
+		}
+	}
 	return resolveLogMatch(m, candidates), nil
 }
 
@@ -346,7 +369,7 @@ func matchLogFacets(query string, facets []LogFacet) []string {
 		if _, ok := seen[f.ID]; ok {
 			continue
 		}
-		if LogMatchScore(query, f.Name) > 0 || LogMatchScore(query, f.ID) > 0 && f.ID != f.Name && isDigits(f.ID) {
+		if LogMatchScore(query, f.Name) > 0 {
 			seen[f.ID] = struct{}{}
 			out = append(out, f.ID)
 		}

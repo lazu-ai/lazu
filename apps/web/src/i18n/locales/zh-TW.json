@@ -1145,7 +1145,7 @@
     "page.console.log.users.share": "佔比",
     "page.console.log.users.spend": "消費",
     "page.console.log.users.tokens": "Token 數",
-    "page.console.log.users.windowNote": "依時間範圍彙總消費前 50 名，不含模型 / Key / 類型篩選",
+    "page.console.log.users.windowNote": "依時間範圍彙總消費前 50 名，不含狀態篩選",
     "page.console.log.view.detail": "請求記錄",
     "page.console.log.view.label": "檢視",
     "page.console.log.view.users": "用戶消費",

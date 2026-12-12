@@ -1145,7 +1145,7 @@
     "page.console.log.users.share": "占比",
     "page.console.log.users.spend": "消费",
     "page.console.log.users.tokens": "Token 数",
-    "page.console.log.users.windowNote": "按时间窗口聚合消费前 50 名，不含模型 / Key / 类型筛选",
+    "page.console.log.users.windowNote": "按时间窗口聚合消费前 50 名，不含状态筛选",
     "page.console.log.view.detail": "请求记录",
     "page.console.log.view.label": "视图",
     "page.console.log.view.users": "用户消费",

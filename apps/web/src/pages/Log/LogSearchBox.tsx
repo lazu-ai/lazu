@@ -320,69 +320,85 @@ export function LogSearchBox({
 
   return (
     <div className='logv2-search' data-focused={focused || undefined}>
-      {/* A click anywhere in the box lands in the input. */}
-      <label
-        className='logv2-search__box'
-        data-focused={focused || undefined}
-        htmlFor={`${listId}-input`}
-      >
-        <Search aria-hidden='true' className='logv2-search__icon' size={15} />
-        {chips.map((chip, index) => (
-          <span
-            className='logv2-search__chip'
-            data-armed={armed === index || undefined}
-            key={chip.key}
-          >
-            <span className='logv2-search__chip-dim'>{chip.dim}</span>
-            {chip.label}
-            <button
-              aria-label={t('page.console.log.filter.removeChip', {
-                label: `${chip.dim} ${chip.label}`,
-              })}
-              onClick={() => apply(chip.clear)}
-              type='button'
+      <div className='logv2-search__head'>
+        {/* A click anywhere in the box lands in the input. */}
+        <label
+          className='logv2-search__box'
+          data-focused={focused || undefined}
+          htmlFor={`${listId}-input`}
+        >
+          <Search aria-hidden='true' className='logv2-search__icon' size={15} />
+          {chips.map((chip, index) => (
+            <span
+              className='logv2-search__chip'
+              data-armed={armed === index || undefined}
+              key={chip.key}
             >
-              <X aria-hidden='true' size={12} />
-            </button>
-          </span>
-        ))}
-        <input
-          aria-activedescendant={
-            open && actions.length ? `${listId}-${activeIndex}` : undefined
-          }
-          aria-autocomplete='list'
-          aria-controls={listId}
-          aria-expanded={open}
-          aria-label={t('page.console.log.search.label')}
-          autoComplete='off'
-          className='logv2-search__input'
-          id={`${listId}-input`}
-          onBlur={() => {
-            setFocused(false);
-            setArmed(null);
+              <span className='logv2-search__chip-dim'>{chip.dim}</span>
+              {chip.label}
+              <button
+                data-owns-chrome
+                aria-label={t('page.console.log.filter.removeChip', {
+                  label: `${chip.dim} ${chip.label}`,
+                })}
+                onClick={() => apply(chip.clear)}
+                type='button'
+              >
+                <X aria-hidden='true' size={12} />
+              </button>
+            </span>
+          ))}
+          <input
+            aria-activedescendant={
+              open && actions.length ? `${listId}-${activeIndex}` : undefined
+            }
+            aria-autocomplete='list'
+            aria-controls={listId}
+            aria-expanded={open}
+            aria-label={t('page.console.log.search.label')}
+            autoComplete='off'
+            className='logv2-search__input'
+            id={`${listId}-input`}
+            onBlur={() => {
+              setFocused(false);
+              setArmed(null);
+            }}
+            onChange={(event) => {
+              setText(event.target.value);
+              setHighlight(0);
+              setArmed(null);
+              setUsed(true);
+            }}
+            onFocus={() => {
+              setFocused(true);
+              setUsed(true);
+            }}
+            onKeyDown={onKeyDown}
+            placeholder={placeholder}
+            ref={inputRef}
+            role='combobox'
+            spellCheck={false}
+            type='text'
+            value={text}
+          />
+          <kbd className='logv2-search__kbd' aria-hidden='true'>
+            /
+          </kbd>
+        </label>
+        {/* Phones only: leaves the full-screen search. */}
+        <button
+          data-owns-chrome
+          className='logv2-search__cancel'
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            setText('');
+            inputRef.current?.blur();
           }}
-          onChange={(event) => {
-            setText(event.target.value);
-            setHighlight(0);
-            setArmed(null);
-            setUsed(true);
-          }}
-          onFocus={() => {
-            setFocused(true);
-            setUsed(true);
-          }}
-          onKeyDown={onKeyDown}
-          placeholder={placeholder}
-          ref={inputRef}
-          role='combobox'
-          spellCheck={false}
-          type='text'
-          value={text}
-        />
-        <kbd className='logv2-search__kbd' aria-hidden='true'>
-          /
-        </kbd>
-      </label>
+          type='button'
+        >
+          {t('common.cancel')}
+        </button>
+      </div>
       {open ? (
         <div className='logv2-search__pop' id={listId} role='listbox'>
           {rows.map((row, index) => {

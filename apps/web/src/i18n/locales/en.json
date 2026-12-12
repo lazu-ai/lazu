@@ -1145,7 +1145,7 @@
     "page.console.log.users.share": "Share",
     "page.console.log.users.spend": "Spend",
     "page.console.log.users.tokens": "Tokens",
-    "page.console.log.users.windowNote": "Top 50 users by spend in the time window; model, key, and type filters are excluded",
+    "page.console.log.users.windowNote": "Top 50 users by spend in the time window; the status filter is not applied",
     "page.console.log.view.detail": "Requests",
     "page.console.log.view.label": "View",
     "page.console.log.view.users": "User spend",

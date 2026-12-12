@@ -1145,7 +1145,7 @@
     "page.console.log.users.share": "割合",
     "page.console.log.users.spend": "利用額",
     "page.console.log.users.tokens": "トークン数",
-    "page.console.log.users.windowNote": "期間内の利用額上位 50 人を集計。モデル / Key / 種別フィルターは適用されません",
+    "page.console.log.users.windowNote": "期間内の利用額上位 50 人を集計。ステータスの絞り込みは適用されません",
     "page.console.log.view.detail": "リクエスト",
     "page.console.log.view.label": "表示",
     "page.console.log.view.users": "ユーザー別利用額",
