@@ -39,6 +39,18 @@ func GetAllLogs(c *gin.Context) {
 		logFailure(c, err)
 		return
 	}
+	// Only the administrator endpoint may expose internal identifiers.
+	for _, row := range logs {
+		if row.Type != model.LogTypeError {
+			continue
+		}
+		if row.Username == "" && row.UserId > 0 {
+			row.Username = "#" + strconv.Itoa(row.UserId)
+		}
+		if row.TokenName == "" && row.TokenId > 0 {
+			row.TokenName = "#" + strconv.Itoa(row.TokenId)
+		}
+	}
 	pageInfo.SetTotal(int(total))
 	pageInfo.TotalAtLeast = atLeast
 	pageInfo.SetItems(logs)
