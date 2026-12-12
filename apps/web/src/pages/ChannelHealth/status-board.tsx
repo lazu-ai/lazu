@@ -194,7 +194,7 @@ export function StatusBanner({
   );
 }
 
-export function HealthRejections({
+function HealthRejections({
   count,
   top,
 }: {
