@@ -79,3 +79,14 @@ func TestChatToolsNeedReasoningOffHonoursCatalogAndFallback(t *testing.T) {
 		t.Fatal("catalog entry with none must disable reasoning for Chat tools")
 	}
 }
+
+func TestGeminiXHighHonoursCatalogOverFamilyFallback(t *testing.T) {
+	defer setCatalogReasoningOptions(nil)
+	setCatalogReasoningOptions(map[string]ModelReasoningOptions{
+		"gemini-4-restricted": {Efforts: []string{"low", "high"}},
+		"gemini-custom":       {Efforts: []string{"low", "xhigh"}},
+	})
+	if SnapEffort("gemini-4-restricted", "xhigh") != "high" || SnapEffort("gemini-custom", "xhigh") != "xhigh" {
+		t.Fatal("catalog must override the Gemini family fallback")
+	}
+}
