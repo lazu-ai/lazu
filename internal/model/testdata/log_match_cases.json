@@ -1,0 +1,22 @@
+{
+  "comment": "Shared by internal/model/log_match_test.go and apps/web logMatch.test.ts: the server decides matches and the console highlights them, so both must rank alike.",
+  "cases": [
+    { "query": "claude-sonnet-5-5", "candidate": "claude-sonnet-5-5", "score": 100 },
+    { "query": "claude", "candidate": "claude-sonnet-5-5", "score": 90 },
+    { "query": "son", "candidate": "claude-sonnet-5-5", "score": 80 },
+    { "query": "sonnet55", "candidate": "claude-sonnet-5-5", "score": 70 },
+    { "query": "cs", "candidate": "claude-sonnet-5-5", "score": 60 },
+    { "query": "cs55", "candidate": "claude-sonnet-5-5", "score": 60 },
+    { "query": "cs", "candidate": "claude-opus-5-5", "score": 0 },
+    { "query": "c", "candidate": "gpt-6-cobalt", "score": 80 },
+    { "query": "x", "candidate": "deepseek-v4", "score": 0 },
+    { "query": "bge", "candidate": "BAAI/bge-m3", "score": 80 },
+    { "query": "opus 5", "candidate": "claude-opus-5-5", "score": 80 },
+    { "query": "opus 4", "candidate": "claude-opus-5-5", "score": 0 },
+    { "query": "uni", "candidate": "#47 Example Uni", "score": 80 },
+    { "query": "47", "candidate": "#47 Example Uni", "score": 90 },
+    { "query": "ali", "candidate": "alice-dev", "score": 90 },
+    { "query": "ad", "candidate": "alice-dev", "score": 60 },
+    { "query": "", "candidate": "alice-dev", "score": 0 }
+  ]
+}

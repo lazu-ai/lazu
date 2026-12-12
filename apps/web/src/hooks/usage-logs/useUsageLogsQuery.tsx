@@ -37,13 +37,29 @@ import { queryKeys } from '../../lib/query-keys';
 
 export type UsageLogFilters = {
   channel: string;
+  /* Typed patterns from the search box; the server resolves each to the
+     names it matches. q matches any of user, model, Key and channel. */
+  channel_match: string;
   dateRange: UsageLogDateRange;
   group: string;
   logType: string;
+  model_match: string;
   model_name: string;
+  q: string;
+  token_match: string;
   token_name: string;
   user_id: string;
+  user_match: string;
   username: string;
+};
+
+/** What the search box suggests: names with traffic in the range. */
+export type UsageLogFacet = { count: number; id: string; name: string };
+type UsageLogFacets = {
+  channels: UsageLogFacet[] | null;
+  keys: UsageLogFacet[] | null;
+  models: UsageLogFacet[] | null;
+  users: UsageLogFacet[] | null;
 };
 
 type UsageLogRecord = {
@@ -334,12 +350,17 @@ export const LOG_COLUMN_KEYS = {
 function getDefaultUsageLogFilters(): UsageLogFilters {
   return {
     channel: '',
+    channel_match: '',
     dateRange: getDefaultUsageLogDateRange(),
     group: '',
     logType: '0',
+    model_match: '',
     model_name: '',
+    q: '',
+    token_match: '',
     token_name: '',
     user_id: '',
+    user_match: '',
     username: '',
   };
 }
@@ -471,12 +492,17 @@ export function usageLogQueryParams({
   return {
     ...(!admin && project),
     channel: admin ? filters.channel : undefined,
+    channel_match: admin ? filters.channel_match : undefined,
     end_timestamp: range.end,
     group: filters.group,
+    model_match: filters.model_match,
     model_name: filters.model_name,
+    q: filters.q,
     start_timestamp: range.start,
+    token_match: filters.token_match,
     token_name: filters.token_name,
     type: filters.logType || '0',
+    user_match: admin ? filters.user_match : undefined,
     // A project deep link carries the actor in the URL; the filter form is
     // empty then, so the link's user_id must not be overwritten by it.
     user_id:
@@ -557,11 +583,18 @@ async function fetchUsageUserAggregate({
   const response = await API.get('/api/data/dashboard', {
     params: {
       channel: admin ? filters.channel : undefined,
+      channel_match: admin ? filters.channel_match || undefined : undefined,
       end_timestamp: end,
       group: filters.group,
+      model_match: filters.model_match || undefined,
+      model_name: filters.model_name || undefined,
+      q: filters.q || undefined,
       scope: usageDashboardScopeParam(admin),
       start_timestamp: range.start,
+      token_match: filters.token_match || undefined,
+      token_name: filters.token_name || undefined,
       user_id: admin ? filters.user_id : undefined,
+      user_match: admin ? filters.user_match || undefined : undefined,
       username: admin ? filters.username : undefined,
       // Only the user rows: the platform dashboard's other parts read every
       // routing outcome of the range.
@@ -581,6 +614,42 @@ export function useUsageUserAggregateQuery(
     queryKey: queryKeys.console.table('usageLogUsers', queryParams),
     queryFn: () => fetchUsageUserAggregate(queryParams),
     placeholderData: keepPreviousData,
+  });
+}
+
+async function fetchUsageLogFacets(
+  admin: boolean,
+  start: number,
+  end: number,
+): Promise<UsageLogFacets> {
+  const base = admin ? '/api/log/facets' : '/api/log/self/facets';
+  const query = createSearchParams({
+    end_timestamp: end,
+    start_timestamp: start,
+  });
+  return (
+    unwrap<UsageLogFacets | null>(await API.get(`${base}?${query}`)) || {
+      channels: null,
+      keys: null,
+      models: null,
+      users: null,
+    }
+  );
+}
+
+/** The search box's suggestions for the shared range; fetched once the box
+ *  is used, kept for a minute. */
+export function useUsageLogFacetsQuery(
+  admin: boolean,
+  start: number,
+  end: number,
+  enabled: boolean,
+) {
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.console.detail('usageLogFacets', [admin, start, end]),
+    queryFn: () => fetchUsageLogFacets(admin, start, end),
+    staleTime: 60_000,
   });
 }
 

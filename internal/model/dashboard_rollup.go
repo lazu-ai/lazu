@@ -948,7 +948,8 @@ func dashboardRollupWindowWholeHours(window DashboardUsageWindow) bool {
 // 2026-10-16. Filters, or hours the rollup does not cover, read raw logs.
 func BuildAdminDashboardUsersContext(ctx context.Context, filters DashboardUsageLogFilters, startTimestamp int64, endTimestamp int64) ([]DashboardUsageDimensionRow, error) {
 	window := normalizeDashboardUsageWindow(startTimestamp, endTimestamp)
-	unfiltered := filters.UserID <= 0 && filters.ChannelID <= 0 && strings.TrimSpace(filters.Username) == "" && strings.TrimSpace(filters.Group) == ""
+	unfiltered := filters.UserID <= 0 && filters.ChannelID <= 0 && strings.TrimSpace(filters.Username) == "" && strings.TrimSpace(filters.Group) == "" &&
+		strings.TrimSpace(filters.ModelName) == "" && strings.TrimSpace(filters.TokenName) == "" && !filters.Match.Active()
 	if unfiltered && dashboardRollupEnabled() && TelemetryDB() != nil && dashboardRollupWindowWholeHours(window) {
 		ready, err := dashboardRollupCoverageReadyContext(ctx, window)
 		if err != nil {

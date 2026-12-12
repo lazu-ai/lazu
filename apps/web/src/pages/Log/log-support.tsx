@@ -1,24 +1,9 @@
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { Copy, ListFilter, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { useForm } from 'react-hook-form';
+import { Copy } from 'lucide-react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useDebouncedCallback } from 'use-debounce';
-import { z } from 'zod';
 import { SessionLogCell, SessionReceiptBlock } from './sessions/SessionReceipt';
-import { Button } from '../../components/ui/button';
-import { submitFilterFormFromSelect } from '../../components/ui/filter-bar';
-import { Input } from '../../components/ui/input';
-import { Modal } from '../../components/ui/modal';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '../../components/ui/popover';
-import { Select, SelectItem } from '../../components/ui/select';
 import { createSearchParams } from '../../components/ui/table-tools';
 import { useConsoleScope } from '../../context/ConsoleScope';
 import { ReasonChip } from '../../features/projects/components/atoms';
@@ -29,9 +14,7 @@ import {
 import { API } from '../../helpers/api';
 import { formatMoney } from '../../helpers/money';
 import { asMicroUSD } from '../../helpers/money';
-import { useIsMobile } from '../../hooks/common/useIsMobile';
 import { getUsageProjectScope } from '../../hooks/usage-logs/usageProjectScope';
-import { useUsageRange } from '../../hooks/usage-logs/usageRange';
 import {
   LOG_COLUMN_KEYS,
   usageDashboardScopeParam,
@@ -41,26 +24,12 @@ import {
 import { LazuApiError, readApiError, unwrap } from '../../lib/api-error';
 import { canonicalLane } from '../../lib/lane';
 import { queryKeys } from '../../lib/query-keys';
-import { useOverviewQuery } from '../Dashboard/overview/overview-api';
 import { formatTierThreshold } from '../Routes/catalog';
 import { formatTaskCost } from '../Tasks/format';
-import { UsageRangeCalendarRow, UsageRangeSeg } from '../Usage/UsageRangeSeg';
 import './log-table.css';
-import type { UsageLogFilters } from '../../hooks/usage-logs/useUsageLogsQuery';
 import type { ConsoleTask } from '../Tasks/task-parts';
 import type { TFunction } from 'i18next';
 import type { MouseEvent, ReactNode } from 'react';
-
-const filterSchema = z.object({
-  channel: z.string(),
-  dateRange: z.custom<UsageLogFilters['dateRange']>(),
-  group: z.string(),
-  logType: z.string(),
-  model_name: z.string(),
-  token_name: z.string(),
-  user_id: z.string(),
-  username: z.string(),
-});
 
 export type UsageRequestRecord = Record<string, unknown>;
 type UsageLogsState = ReturnType<typeof useUsageLogsQuery>;
@@ -656,11 +625,25 @@ export function renderLogCell(
         </span>
       );
     }
-    if (record.isRefund) {
+    /* A failed request was not charged; a failed generation, or a refunded
+       one, shows what was given back, struck through. */
+    const refundedHold =
+      type === 5 && record.otherParsed?.refunded === true
+        ? Number(record.otherParsed?.hold_microusd) || 0
+        : null;
+    if (record.isRefund || refundedHold !== null) {
+      const given = Math.abs(Number(record.amount_microusd) || 0);
+      const shown = refundedHold
+        ? formatCost(refundedHold)
+        : given
+          ? formatCost(given)
+          : record.refundCostDisplay.replace('-', '');
       return (
-        <span className='logv2-chip logv2-chip--bad'>
-          {record.refundCostDisplay ||
-            formatCost(-Math.abs(record.amount_microusd || 0))}
+        <span className='logv2-refund'>
+          <span className='logv2-refund__tag'>
+            {t('page.console.log.cost.refunded')}
+          </span>
+          {shown ? <s className='logv2-refund__amount'>{shown}</s> : null}
         </span>
       );
     }
@@ -672,7 +655,11 @@ export function renderLogCell(
       );
     }
     if (type === 5 && !(Number(record.amount_microusd) > 0)) {
-      return <span className='logv2-soft'>$0</span>;
+      return (
+        <span className='logv2-uncharged'>
+          {t('page.console.log.cost.uncharged')}
+        </span>
+      );
     }
     const tier = logContextTier(record);
     const onPlan = Boolean(parseQuoteBreakdown(record)?.discount?.plan);
@@ -1910,583 +1897,6 @@ function ProjectRejectionLabel({ reason }: { reason: string }) {
     nsMode: 'fallback',
   });
   return <>{tProjects(rejectionLabelKey(reason))}</>;
-}
-
-export function UsageLogFilters({
-  headSlot,
-  logs,
-  viewSwitcher,
-  scope,
-  scopeChip,
-  viewNarrowed = 0,
-  onResetView,
-}: {
-  /* The page head, where 筛选 sits beside the range; inline without one. */
-  headSlot?: HTMLElement | null;
-  logs: UsageLogsState;
-  viewSwitcher?: ReactNode;
-  /* The operator's 平台全局 / 仅我自己 switch; it lives in the 筛选 popover. */
-  scope?: ReactNode;
-  /* A removable chip naming the current scope when it is not the default. */
-  scopeChip?: ReactNode;
-  /* How many of those chips are on (仅我自己, 用户消费): they count on the
-     筛选 button like any condition. */
-  viewNarrowed?: number;
-  /* Puts 范围 and 视图 back to 平台全局 and 请求记录 for 清除全部. */
-  onResetView?: () => void;
-}) {
-  const { t } = logs;
-  const { availableScopes } = useConsoleScope();
-  const hasPlatformScope = availableScopes.some(
-    (item) => item.plane === 'platform',
-  );
-  /* On phones the lane switch and every condition move into one bottom
-     sheet behind 筛选, and each change there applies at once so its
-     「显示 N 条」 is the real count. */
-  const narrow = useIsMobile();
-  const [moreOpen, setMoreOpen] = useState(false);
-  const form = useForm({
-    defaultValues: logs.filters,
-    resolver: zodResolver(filterSchema),
-  });
-  const values = form.watch();
-  const { reset: resetForm } = form;
-
-  // The 用户 view drills back into 明细 by pushing a username into the shared
-  // filter state, so the form has to follow filters it did not submit itself.
-  useEffect(() => {
-    resetForm(logs.filters);
-  }, [logs.filters, resetForm]);
-
-  /* A customer's search box takes a model name or a request ID; an ID opens
-     that request rather than filtering the list. */
-  const [, setSearchParams] = useSearchParams();
-  const submit = form.handleSubmit((values) => {
-    const requestId = logs.isAdminUser ? '' : values.model_name.trim();
-    if (requestId.startsWith('req_')) {
-      setSearchParams(
-        (current) => {
-          const next = new URLSearchParams(current);
-          next.set('request', requestId);
-          return next;
-        },
-        { replace: true },
-      );
-      return;
-    }
-    logs.submitFilters({
-      ...values,
-      // An operator typing a different username intentionally leaves the
-      // immutable deep-link scope and starts a fresh username search.
-      user_id:
-        values.username === logs.filters.username ? logs.filters.user_id : '',
-    });
-  });
-
-  const applyFilters = (patch: Partial<UsageLogFilters>) => {
-    logs.submitFilters({ ...logs.filters, ...patch });
-  };
-
-  /* 清除全部 (chip row and popover) and the phone sheet's 全部重置 take away
-     everything 筛选 counts: the conditions, the lane, 仅我自己 and 用户消费.
-     They apply at once; only the time range stays. */
-  const clearAll = () => {
-    const next = {
-      ...logs.filters,
-      channel: '',
-      group: '',
-      logType: '0',
-      model_name: '',
-      token_name: '',
-      user_id: '',
-      username: '',
-    };
-    form.reset(next);
-    logs.submitFilters(next);
-    onResetView?.();
-  };
-
-  /* The page has no search box: model, member and Key are conditions behind
-     筛选. In the phone sheet text fields apply a beat after the last key. */
-  const searchDebounced = useDebouncedCallback(() => void submit(), 400);
-  const sheetText = (
-    name: 'channel' | 'model_name' | 'token_name' | 'username',
-  ) =>
-    form.register(name, {
-      onChange: () => {
-        if (narrow) searchDebounced();
-      },
-    });
-
-  // API request outcomes only: 全部 / 成功 / 失败 / 退款.
-  // Top-ups live in Wallet; admin and system events live in Audit Logs.
-  const statusOptions: Array<[string, string]> = [
-    ['0', t('legacy.i18n.all.778fc8f994')],
-    ['2', t('page.console.log.status.ok')],
-    ['5', t('page.console.log.status.failed')],
-    ['6', t('legacy.i18n.refund.b82ef83b7f')],
-  ];
-  const statusLabels = Object.fromEntries(statusOptions);
-  const pickStatus = (value: string) => {
-    form.setValue('logType', value);
-    void submit();
-  };
-
-  const laneOptions: Array<{ label: string; value: string }> = [
-    { label: t('page.console.log.lane.all'), value: '' },
-    { label: t('page.console.log.lane.stable'), value: 'stable' },
-    { label: t('page.console.log.lane.agent'), value: 'agent' },
-  ];
-  const pickLane = (value: string) => {
-    form.setValue('group', value);
-    void submit();
-  };
-
-  /* What the 筛选 button counts and the chip row names: the filters that live
-     behind the popover and are set to something other than their default.
-     On phones the lane is one of them. */
-  const applied = logs.filters;
-  const chips: Array<{ key: string; label: string; clear: () => void }> = [];
-  if (applied.group) {
-    chips.push({
-      key: 'lane',
-      label: t('page.console.log.filter.chipLane', {
-        value:
-          laneOptions.find((option) => option.value === applied.group)?.label ??
-          applied.group,
-      }),
-      clear: () => applyFilters({ group: '' }),
-    });
-  }
-  if (applied.logType && applied.logType !== '0') {
-    chips.push({
-      key: 'logType',
-      label: t('page.console.log.filter.chipStatus', {
-        defaultValue: '状态：{{value}}',
-        value:
-          statusLabels[applied.logType] ??
-          logTypeLabel(Number(applied.logType), t).label,
-      }),
-      clear: () => applyFilters({ logType: '0' }),
-    });
-  }
-  if (applied.model_name) {
-    chips.push({
-      key: 'model',
-      label: t('page.console.log.filter.chipModel', {
-        defaultValue: '模型：{{value}}',
-        value: applied.model_name,
-      }),
-      clear: () => applyFilters({ model_name: '' }),
-    });
-  }
-  if (applied.token_name) {
-    chips.push({
-      key: 'token',
-      label: t('page.console.log.filter.chipKey', {
-        defaultValue: 'Key：{{value}}',
-        value: applied.token_name,
-      }),
-      clear: () => applyFilters({ token_name: '' }),
-    });
-  }
-  if (logs.isAdminUser && applied.channel) {
-    chips.push({
-      key: 'channel',
-      label: t('page.console.log.filter.chipChannel', {
-        defaultValue: '渠道 ID：{{value}}',
-        value: applied.channel,
-      }),
-      clear: () => applyFilters({ channel: '' }),
-    });
-  }
-  if (logs.isAdminUser && applied.username) {
-    chips.push({
-      key: 'user',
-      label: t('page.console.log.filter.userChip', {
-        defaultValue: '用户：{{name}}',
-        name: applied.username,
-      }),
-      clear: () => applyFilters({ user_id: '', username: '' }),
-    });
-  }
-  const moreCount = chips.length + viewNarrowed;
-  const popoverDirty = () =>
-    (
-      ['logType', 'model_name', 'token_name', 'channel', 'username'] as const
-    ).some((key) => (values[key] ?? '') !== (logs.filters[key] ?? ''));
-
-  /* A customer picks a Key from the ones that sent requests in this range;
-     the overview already counts them per Key. */
-  const { range } = useUsageRange();
-  const keysInRange = useOverviewQuery(
-    'self',
-    { preset: 'custom', start: range.start, end: range.end },
-    moreOpen && !logs.isAdminUser,
-  );
-  const keyOptions = useMemo(() => {
-    const names = (keysInRange.data?.keys ?? [])
-      .filter((key) => key.request_count > 0)
-      .map((key) => key.name);
-    if (applied.token_name && !names.includes(applied.token_name)) {
-      names.unshift(applied.token_name);
-    }
-    return names;
-  }, [applied.token_name, keysInRange.data?.keys]);
-  const allKeys = '__all';
-  const pickKey = (value: string) => {
-    form.setValue('token_name', value === allKeys ? '' : value);
-    if (narrow) void submit();
-  };
-
-  const keyField = logs.isAdminUser ? (
-    <div className='logv2-filter-pop__field'>
-      <label className='logv2-filter-pop__label' htmlFor='log-token-name'>
-        {t('page.console.log.column.key')}
-      </label>
-      <Input
-        id='log-token-name'
-        placeholder={t('legacy.i18n.all.778fc8f994')}
-        {...sheetText('token_name')}
-      />
-    </div>
-  ) : (
-    <div className='logv2-filter-pop__field'>
-      <span className='logv2-filter-pop__label'>Key</span>
-      {narrow ? (
-        <div className='logv2-sheet__options' role='radiogroup'>
-          {['', ...keyOptions].map((name) => (
-            <button
-              aria-checked={(values.token_name ?? '') === name}
-              data-owns-chrome
-              className='logv2-sheet__option'
-              key={name || allKeys}
-              onClick={() => pickKey(name || allKeys)}
-              role='radio'
-              type='button'
-            >
-              {name || t('page.console.log.filter.allKeys')}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <Select
-          value={values.token_name || allKeys}
-          onValueChange={(value) => pickKey(String(value))}
-        >
-          <SelectItem value={allKeys}>
-            {t('page.console.log.filter.allKeys')}
-          </SelectItem>
-          {keyOptions.map((name) => (
-            <SelectItem key={name} value={name}>
-              {name}
-            </SelectItem>
-          ))}
-        </Select>
-      )}
-    </div>
-  );
-
-  const statusField = (
-    <div className='logv2-filter-pop__field'>
-      <span className='logv2-filter-pop__label'>
-        {t('page.console.log.column.status')}
-      </span>
-      {narrow ? (
-        <div className='logv2-sheet__chips' role='radiogroup'>
-          {statusOptions.map(([value, label]) => (
-            <button
-              aria-checked={(values.logType || '0') === value}
-              data-owns-chrome
-              className='logv2-sheet__chip'
-              key={value}
-              onClick={() => pickStatus(value)}
-              role='radio'
-              type='button'
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <span
-          className='logv2-seg'
-          role='group'
-          aria-label={t('page.console.log.column.status')}
-        >
-          {statusOptions.map(([value, label]) => (
-            <button
-              data-owns-chrome
-              type='button'
-              key={value}
-              aria-pressed={(values.logType || '0') === value}
-              className='logv2-seg__button'
-              data-active={
-                (values.logType || '0') === value ? 'true' : undefined
-              }
-              onClick={() => pickStatus(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </span>
-      )}
-    </div>
-  );
-
-  const auditSplitHint = hasPlatformScope ? (
-    <div className='logv2-filter-pop__hint'>
-      <span>{t('page.console.log.filter.auditSplitHint')}</span>
-      <Link
-        className='logv2-filter-pop__hint-link'
-        to='/console/audit'
-        onClick={() => setMoreOpen(false)}
-      >
-        {t('nav.auditLogs')} →
-      </Link>
-    </div>
-  ) : null;
-
-  const adminFields = (
-    <>
-      {logs.isAdminUser ? (
-        <div className='logv2-filter-pop__field'>
-          <label className='logv2-filter-pop__label' htmlFor='log-username'>
-            {t('page.console.log.column.user')}
-          </label>
-          <Input
-            id='log-username'
-            placeholder={t('legacy.i18n.all.778fc8f994')}
-            {...sheetText('username')}
-          />
-        </div>
-      ) : null}
-      <div className='logv2-filter-pop__field'>
-        <label className='logv2-filter-pop__label' htmlFor='log-model-name'>
-          {t('page.console.log.filter.model')}
-        </label>
-        <Input
-          id='log-model-name'
-          placeholder={t('legacy.i18n.all.778fc8f994')}
-          {...sheetText('model_name')}
-        />
-      </div>
-    </>
-  );
-  const channelField = logs.isAdminUser ? (
-    <div className='logv2-filter-pop__field'>
-      <label className='logv2-filter-pop__label' htmlFor='log-channel'>
-        {t('page.console.log.filter.sourceId')}
-      </label>
-      <Input
-        id='log-channel'
-        placeholder={t('legacy.i18n.all.778fc8f994')}
-        {...sheetText('channel')}
-      />
-    </div>
-  ) : null;
-  const scopeField = scope ? (
-    <div className='logv2-filter-pop__field'>
-      <span className='logv2-filter-pop__label'>
-        {t('page.console.log.scope.label', { defaultValue: '范围' })}
-      </span>
-      {scope}
-    </div>
-  ) : null;
-
-  /* 请求记录 / 用户消费 sits under 范围: both say what the table is about
-     before any condition narrows it. */
-  const viewField = viewSwitcher ? (
-    <div className='logv2-filter-pop__field'>
-      <span className='logv2-filter-pop__label'>
-        {t('page.console.log.view.label', { defaultValue: '视图' })}
-      </span>
-      {viewSwitcher}
-    </div>
-  ) : null;
-  const viewRule =
-    scopeField || viewField ? <hr className='logv2-filter-pop__rule' /> : null;
-
-  const laneSwitch = (
-    <span
-      className='logv2-seg'
-      role='group'
-      aria-label={t('page.console.log.lane.label')}
-    >
-      {laneOptions.map((option) => (
-        <button
-          data-owns-chrome
-          type='button'
-          key={option.value || 'all'}
-          aria-pressed={values.group === option.value}
-          className='logv2-seg__button'
-          data-active={values.group === option.value ? 'true' : undefined}
-          onClick={() => pickLane(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </span>
-  );
-
-  const laneField = (
-    <div className='logv2-filter-pop__field'>
-      <span className='logv2-filter-pop__label'>
-        {t('page.console.log.lane.label')}
-      </span>
-      {laneSwitch}
-    </div>
-  );
-
-  const moreButton = (
-    <Button
-      className='usage-filter-button'
-      type='button'
-      size='sm'
-      variant='secondary'
-      onClick={narrow ? () => setMoreOpen(true) : undefined}
-    >
-      <ListFilter aria-hidden='true' size={14} />
-      {t('page.console.log.filter.more', { defaultValue: '筛选' })}
-      {moreCount > 0 ? (
-        <span className='logv2-filter-count'>{moreCount}</span>
-      ) : null}
-    </Button>
-  );
-
-  const filterControl = narrow ? (
-    moreButton
-  ) : (
-    <Popover
-      open={moreOpen}
-      onOpenChange={(open) => {
-        setMoreOpen(open);
-        // Changes made in the popover apply when it closes.
-        if (!open && popoverDirty()) void submit();
-      }}
-    >
-      <PopoverTrigger>{moreButton}</PopoverTrigger>
-      <PopoverContent align='end' className='logv2-filter-pop'>
-        {scopeField}
-        {viewField}
-        {viewRule}
-        {laneField}
-        {statusField}
-        {adminFields}
-        {keyField}
-        {channelField}
-        <div className='logv2-filter-pop__foot'>
-          <Button type='button' size='sm' variant='ghost' onClick={clearAll}>
-            {t('page.console.log.filter.clearAll', {
-              defaultValue: '清除全部',
-            })}
-          </Button>
-          <Button
-            type='button'
-            size='sm'
-            variant='primary'
-            onClick={() => {
-              setMoreOpen(false);
-              if (popoverDirty()) void submit();
-            }}
-          >
-            {t('page.console.log.filter.apply', { defaultValue: '应用' })}
-          </Button>
-        </div>
-        {auditSplitHint}
-      </PopoverContent>
-    </Popover>
-  );
-
-  return (
-    <form
-      className='logv2-filters'
-      onKeyDownCapture={submitFilterFormFromSelect}
-      onSubmit={submit}
-    >
-      {headSlot ? createPortal(filterControl, headSlot) : filterControl}
-      {chips.length || scopeChip ? (
-        <div className='logv2-filter-chips'>
-          {scopeChip}
-          {chips.map((chip) => (
-            <span className='logv2-filter-chip' key={chip.key}>
-              {chip.label}
-              <button
-                type='button'
-                aria-label={t('page.console.log.filter.removeChip', {
-                  defaultValue: '移除 {{label}}',
-                  label: chip.label,
-                })}
-                onClick={chip.clear}
-              >
-                <X aria-hidden='true' size={12} />
-              </button>
-            </span>
-          ))}
-          {moreCount > 0 ? (
-            <button
-              type='button'
-              className='logv2-filter-clear'
-              onClick={clearAll}
-            >
-              {t('page.console.log.filter.clearAll', {
-                defaultValue: '清除全部',
-              })}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-      {narrow ? (
-        <Modal
-          body={
-            <div className='logv2-sheet'>
-              <section className='logv2-sheet__section'>
-                <h3 className='logv2-filter-pop__label'>
-                  {t('page.console.usage.range.title')}
-                </h3>
-                <UsageRangeSeg calendar={false} />
-                <UsageRangeCalendarRow />
-              </section>
-              <section className='logv2-sheet__section'>
-                <h3 className='logv2-filter-pop__label'>
-                  {t('page.console.log.lane.label')}
-                </h3>
-                {laneSwitch}
-              </section>
-              {scopeField}
-              {viewField}
-              {statusField}
-              {adminFields}
-              {keyField}
-              {channelField}
-              {auditSplitHint}
-            </div>
-          }
-          closeLabel={t('common.close')}
-          footer={
-            <>
-              <Button type='button' variant='ghost' onClick={clearAll}>
-                {t('page.console.log.filter.resetAll')}
-              </Button>
-              <Button
-                type='button'
-                variant='primary'
-                onClick={() => setMoreOpen(false)}
-              >
-                {t('page.console.log.filter.showCount', {
-                  count: logs.total,
-                })}
-              </Button>
-            </>
-          }
-          onOpenChange={setMoreOpen}
-          open={moreOpen}
-          sheet
-          title={t('page.console.log.filter.more', { defaultValue: '筛选' })}
-        />
-      ) : null}
-    </form>
-  );
 }
 
 /** A request on a phone: model and cost, Key and time with the tokens, then

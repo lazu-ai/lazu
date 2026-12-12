@@ -38,7 +38,6 @@
   color: var(--lazu-evidence);
 }
 
-.usage-page--log-first .logv2-filters__row,
 .usage-page--log-first .ses-filters,
 .usage-page--log-first .tasks-filters {
   align-items: center;
@@ -73,7 +72,6 @@
 }
 
 @media (max-width: 767px) {
-  .usage-page--log-first .logv2-filters__row,
   .usage-page--log-first .ses-filters,
   .usage-page--log-first .tasks-filters {
     flex-wrap: wrap;

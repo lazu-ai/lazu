@@ -48,11 +48,11 @@ func TestLogListCountStopsAtTheLimit(t *testing.T) {
 	}
 	// A filter is counted, not the whole table.
 	insert(2, 9)
-	_, total, atLeast, err = GetAllLogs(LogTypeConsume, 0, 0, "", "", 9, "", 0, 10, 0, "")
+	_, total, atLeast, err = GetAllLogs(LogTypeConsume, 0, 0, "", "", 9, "", 0, 10, 0, "", ResolvedLogMatch{})
 	if err != nil || total != 2 || atLeast {
 		t.Fatalf("filtered admin count: total=%d atLeast=%t err=%v", total, atLeast, err)
 	}
-	_, total, atLeast, err = GetAllLogs(LogTypeConsume, 0, 0, "", "", 0, "", 0, 10, 0, "")
+	_, total, atLeast, err = GetAllLogs(LogTypeConsume, 0, 0, "", "", 0, "", 0, 10, 0, "", ResolvedLogMatch{})
 	if err != nil || total != 5 || !atLeast {
 		t.Fatalf("admin count: total=%d atLeast=%t err=%v", total, atLeast, err)
 	}
