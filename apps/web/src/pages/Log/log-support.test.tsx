@@ -38,7 +38,7 @@ describe('outputSpeed', () => {
         }),
       ),
     ).toBe(116);
-    // Reasoning happens before the first token: 4862 - 506 over 84.4 s.
+    // Only answer time belongs in the visible-token denominator.
     expect(
       outputSpeed(
         makeRecord({
@@ -46,11 +46,40 @@ describe('outputSpeed', () => {
           otherParsed: {
             duration_ms: 100000,
             reasoning_tokens: 506,
-            ttft_ms: 15600,
+            ttft_ms: 1000,
+            answer_ttft_ms: 15600,
           },
         }),
       ),
     ).toBe(52);
+  });
+
+  it('uses total time for reasoning records without an answer timestamp', () => {
+    expect(
+      outputSpeed(
+        makeRecord({
+          completion_tokens: 4862,
+          otherParsed: {
+            duration_ms: 100000,
+            reasoning_tokens: 506,
+            ttft_ms: 1000,
+          },
+        }),
+      ),
+    ).toBe(49);
+    expect(
+      outputSpeed(
+        makeRecord({
+          completion_tokens: 506,
+          otherParsed: {
+            duration_ms: 10000,
+            reasoning_tokens: 506,
+            ttft_ms: 1000,
+            answer_ttft_ms: 9000,
+          },
+        }),
+      ),
+    ).toBe(51);
   });
 
   it('falls back to the whole duration when the window after the first token is under a second', () => {
