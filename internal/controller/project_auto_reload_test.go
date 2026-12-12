@@ -25,8 +25,9 @@ const promotionConfigOptionKey = "PromotionConfig"
 func setupAutoReloadWebhookTest(t *testing.T, stripeHandler http.HandlerFunc) (*gorm.DB, model.User, model.Project) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	originalSchedule := scheduleProjectNotificationWake
+	originalSchedule, originalWake := scheduleProjectNotificationWake, wakeProjectNotifications
 	scheduleProjectNotificationWake = func(int64) {}
+	wakeProjectNotifications = func() {}
 	name := strings.NewReplacer("/", "_", " ", "_").Replace(t.Name())
 	db, err := gorm.Open(gormsqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", name)), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
@@ -52,13 +53,14 @@ func setupAutoReloadWebhookTest(t *testing.T, stripeHandler http.HandlerFunc) (*
 	oldBackend := stripe.GetBackend(stripe.APIBackend)
 	stripe.SetBackend(stripe.APIBackend, stripe.GetBackendWithConfig(stripe.APIBackend, &stripe.BackendConfig{URL: stripe.String(server.URL), HTTPClient: server.Client(), MaxNetworkRetries: stripe.Int64(0)}))
 	t.Cleanup(func() {
+		waitForAuthEmailDeliveries()
 		stripe.SetBackend(stripe.APIBackend, oldBackend)
 		server.Close()
 		sqlDB, _ := db.DB()
 		_ = sqlDB.Close()
 		model.SetCoreDB(previousDB)
 		common.RedisEnabled, common.CryptoSecret, setting.StripeApiSecret, setting.StripeWebhookSecret = previousRedis, previousSecret, previousKey, previousHook
-		scheduleProjectNotificationWake = originalSchedule
+		scheduleProjectNotificationWake, wakeProjectNotifications = originalSchedule, originalWake
 		common.OptionMapRWMutex.Lock()
 		if hadPromotion {
 			common.OptionMap[promotionConfigOptionKey] = previousPromotion

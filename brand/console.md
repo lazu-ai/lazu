@@ -130,7 +130,7 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 ### 6.2 Model health (`/console/health`)
 
 - One card per model with each lane's status, a 7-day 24-tick probe history and metrics (3 columns, 2 below `1100px`, 1 on phone; families stay expanded in maker order).
-- **Probes:** probes count together with customer traffic; each tick shows only what was measured in its own `bucket_seconds` slice (normally 2h; 6h for image and video), never carried forward. Status follows the router's live breaker verdict, in the status colors of [BRAND.md](BRAND.md) §3.3. Broken outputs count against availability; `暂无数据` is not healthy. Upstream pools, vendor shares and uncheckable hatched ticks are admin-only.
+- **Probes:** customer outcomes decide each slice; without traffic, any successful probe from a currently serving channel makes the slice available; each tick shows only what was measured in its own `bucket_seconds` slice (normally 2h; 6h for image and video), never carried forward. Status follows the router's live breaker verdict, in the status colors of [BRAND.md](BRAND.md) §3.3. Broken outputs count against availability; `暂无数据` is not healthy. Upstream pools, vendor shares and uncheckable hatched ticks are admin-only.
 - **Metrics:** LLM `可用率 · 首字 p50/p95 · 输出 tok/s` (`截断` only at ≥ 2%); embedding, rerank, audio `可用率 · 延迟 p50/p95`; image and video `可用率 · 生成耗时 p50/p95 · 失败自动退差`; search `可用率 · 响应 p50/p95` per provider.
 - Single-lane models omit lane labels; discount-only models say `仅 Agent 专线` once in the card head; healthy families omit summaries; healthy lanes may use shape + an sr-only label, degraded or down lanes keep visible words (`自动回切稳定`). Each timeline is one Tab stop (`Left/Right`, `Home/End`, `Escape`).
 
