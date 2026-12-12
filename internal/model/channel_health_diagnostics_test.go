@@ -45,7 +45,7 @@ func TestHistoricalCallerFaultIsExcludedDespiteStoredEligibility(t *testing.T) {
 }
 
 func TestProbeCallerFaultsExcludedFromSamplesAndStreaks(t *testing.T) {
-	db := setupChannelHealthTestDB(t)
+	setupChannelHealthTestDB(t)
 	now := time.Now().UTC()
 	messages := []string{types.CatalogMessage(types.ErrorCodeBadRequestBody, nil) + " (upstream status 400)", "blocked by the model's safety filter", types.CatalogMessage(types.ErrorCodeContextLengthExceeded, nil), types.CatalogMessage(types.ErrorCodeProtocolBridgeUnsupported, nil)}
 	for n, message := range messages {
@@ -70,9 +70,6 @@ func TestProbeCallerFaultsExcludedFromSamplesAndStreaks(t *testing.T) {
 		t.Fatalf("streaks: %+v", streaks)
 	}
 	if err := RecordChannelProbe(ChannelProbeResult{Lane: ChannelLaneStable, ModelName: "test-model", ChannelId: 11, ProbedAt: now.Add(time.Minute), Success: true}); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Model(&ChannelProbeResult{}).Where("success = ?", false).Update("lane", "direct").Error; err != nil {
 		t.Fatal(err)
 	}
 	streaks, err = QueryChannelHealthProbeStreaksContext(context.Background(), now.Add(-time.Hour))

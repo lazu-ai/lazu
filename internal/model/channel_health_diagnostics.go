@@ -92,17 +92,8 @@ func QueryChannelHealthProbeStreaksContext(ctx context.Context, since time.Time)
 	if !channelHealthHasTable(db, &ChannelProbeResult{}) {
 		return nil, ctx.Err()
 	}
-	// Old builtin lane names and their current names share one probe sequence.
-	lane := "LOWER(TRIM(COALESCE(p.lane, '')))"
-	normalized := "CASE"
-	for _, current := range []string{ChannelLaneStable, ChannelLaneAgent} {
-		aliases := historicalLaneSlugs(current)
-		for i := range aliases {
-			aliases[i] = "'" + strings.ReplaceAll(aliases[i], "'", "''") + "'"
-		}
-		normalized += " WHEN " + lane + " IN (" + strings.Join(aliases, ",") + ") THEN '" + current + "'"
-	}
-	normalized += " ELSE COALESCE(NULLIF(" + lane + ", ''), '" + ChannelLaneStable + "') END"
+	// Schema 42 stores only current lane names, so the column is the lane.
+	normalized := "COALESCE(NULLIF(LOWER(TRIM(COALESCE(p.lane, ''))), ''), '" + ChannelLaneStable + "')"
 	query := `WITH probes AS (
  SELECT p.*, ` + normalized + ` AS health_lane
  FROM channel_probe_result p WHERE p.probed_at >= ? AND NOT p.skipped AND COALESCE(p.modality, '') <> ? AND ` + channelHealthProbeEvidenceExpr("p") + `
