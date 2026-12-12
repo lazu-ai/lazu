@@ -120,9 +120,9 @@ SELECT i,'log_plan_'||i, (?::bigint + i %% 86400) * 1000, ?::bigint + i %% 86400
 		// too few to find quickly in id order.
 		{"project-thousand-rows-month", projectLogPageQuery(ProjectLogsQuery(medium, month), 0, 5), 5},
 		{"project-request-id", orderLogsNewestFirst(ProjectLogsQuery(sparse, ProjectLogFilter{}).Where("logs.request_id = ?", "req-plan-sparse")).Limit(100), 1},
-		{"admin-unfiltered-month", orderLogsNewestFirst(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, "")).Limit(5), 5},
-		{"admin-sparse-user-month", orderLogsNewestFirst(allLogsQuery(0, month.Start, month.End, "", "", 1, "", 0, "")).Limit(5), 5},
-		{"admin-sparse-channel-month", orderLogsNewestFirst(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 1, "")).Limit(5), 5},
+		{"admin-unfiltered-month", orderLogsNewestFirst(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, "", ResolvedLogMatch{})).Limit(5), 5},
+		{"admin-sparse-user-month", orderLogsNewestFirst(allLogsQuery(0, month.Start, month.End, "", "", 1, "", 0, "", ResolvedLogMatch{})).Limit(5), 5},
+		{"admin-sparse-channel-month", orderLogsNewestFirst(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 1, "", ResolvedLogMatch{})).Limit(5), 5},
 		{"token-sparse-month", orderLogsNewestFirst(tokenConsumeLogsQuery(1, month.Start, month.End, TokenConsumeLogFilter{})).Limit(5), 5},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -143,7 +143,7 @@ SELECT i,'log_plan_'||i, (?::bigint + i %% 86400) * 1000, ?::bigint + i %% 86400
 	if err != nil || len(found) != 1 || found[0].Id != 20005 {
 		t.Fatalf("request id search: %d rows, %v", len(found), err)
 	}
-	admin, total, _, err := GetAllLogs(0, month.Start, month.End, "", "", 1, "", 0, 5, 0, "")
+	admin, total, _, err := GetAllLogs(0, month.Start, month.End, "", "", 1, "", 0, 5, 0, "", ResolvedLogMatch{})
 	if err != nil || total != 15 || len(admin) != 5 || admin[0].UserId != 1 {
 		t.Fatalf("admin user page: rows=%d total=%d err=%v", len(admin), total, err)
 	}
@@ -159,7 +159,7 @@ SELECT i,'log_plan_'||i, (?::bigint + i %% 86400) * 1000, ?::bigint + i %% 86400
 	if _, total, atLeast, err := ListProjectLogsCappedContext(context.Background(), sparse, days, 0, 5); err != nil || total != 30 || atLeast {
 		t.Fatalf("sparse project count: total=%d atLeast=%t err=%v", total, atLeast, err)
 	}
-	if _, total, atLeast, err := GetAllLogs(0, month.Start, month.End, "", "", 0, "", 0, 5, 0, ""); err != nil || total != int64(LogCountExactLimit) || !atLeast {
+	if _, total, atLeast, err := GetAllLogs(0, month.Start, month.End, "", "", 0, "", 0, 5, 0, "", ResolvedLogMatch{}); err != nil || total != int64(LogCountExactLimit) || !atLeast {
 		t.Fatalf("admin month count: total=%d atLeast=%t err=%v", total, atLeast, err)
 	}
 	t.Run("indexed-partition-window-keeps-page-sized-scans", func(t *testing.T) {
@@ -171,7 +171,7 @@ SELECT i,'log_plan_'||i, (?::bigint + i %% 86400) * 1000, ?::bigint + i %% 86400
 		for i, query := range []*gorm.DB{
 			projectLogPageQuery(ProjectLogsQuery(dense, month), 0, 5),
 			projectLogPageQuery(ProjectLogsQuery(medium, month), 0, 5),
-			newestLogPage(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, ""), 0, 5),
+			newestLogPage(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, "", ResolvedLogMatch{}), 0, 5),
 		} {
 			nodes := explainLogPage(t, db, query)
 			if read := logRowsRead(nodes); read > 64 {

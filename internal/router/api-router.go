@@ -323,6 +323,8 @@ func SetApiRouter(router *gin.Engine) {
 		logRoute.GET("/tasks", middleware.RootAuth(), controller.GetAllTasks)
 		logRoute.DELETE("/", middleware.RootAuth(), controller.DeleteHistoryLogs)
 		logRoute.GET("/stat", middleware.RootAuth(), controller.GetLogsStat)
+		logRoute.GET("/facets", middleware.RootAuth(), controller.GetLogFacets)
+		logRoute.GET("/self/facets", middleware.UserAuth(), controller.GetSelfLogFacets)
 		logRoute.GET("/self/stat", middleware.UserAuth(), controller.GetLogsSelfStat)
 		logRoute.GET("/sessions", middleware.RootAuth(), controller.GetAllLogSessions)
 		logRoute.GET("/sessions/:session_id", middleware.RootAuth(), controller.GetAllLogSessionDetail)

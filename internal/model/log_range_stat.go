@@ -144,6 +144,7 @@ type AdminLogFilter struct {
 	ModelName, Username, TokenName string
 	Group                          string
 	UserID, Channel                int
+	Match                          ResolvedLogMatch
 }
 
 // AdminLogsRangeStat answers the strip for the operator's log.
@@ -180,6 +181,7 @@ func AdminLogsRangeStatContext(ctx context.Context, filter AdminLogFilter) (LogR
 		if filter.Group != "" {
 			tx = tx.Where("logs."+logGroupCol+" IN ?", historicalLaneSlugs(filter.Group))
 		}
+		tx = ApplyLogMatch(tx, filter.Match)
 		return logDatePartitions(tx, start, end)
 	}, filter.Start, filter.End)
 }

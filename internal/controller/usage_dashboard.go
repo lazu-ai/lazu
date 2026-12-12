@@ -17,17 +17,26 @@ func GetUserDashboardUsage(c *gin.Context) {
 	startTimestamp, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	endTimestamp, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
 	role := resolveDashboardScopeRole(c.GetInt("role"), c.Query("scope"))
-	channelID, _ := strconv.Atoi(c.Query("channel"))
+	pattern := logMatchFromQuery(c)
+	channelID := logChannelParam(c, &pattern)
 	userID, _ := strconv.Atoi(c.Query("user_id"))
 	userFilters := model.DashboardUsageLogFilters{
 		ChannelID: channelID,
 		Group:     c.Query("group"),
+		ModelName: c.Query("model_name"),
+		TokenName: c.Query("token_name"),
 		UserID:    userID,
 		Username:  c.Query("username"),
 	}
 	// The usage log's 用户 tab needs only the platform user rows; building
 	// the whole dashboard for it read every routing outcome of the range.
 	if c.Query("view") == "users" && c.Query("project_id") == "" && role >= common.RoleRootUser {
+		match, err := model.ResolveAdminLogMatchContext(c.Request.Context(), pattern, startTimestamp, endTimestamp)
+		if err != nil {
+			logFailure(c, err)
+			return
+		}
+		userFilters.Match = match
 		rows, err := model.BuildAdminDashboardUsersContext(c.Request.Context(), userFilters, startTimestamp, endTimestamp)
 		if err != nil {
 			logFailure(c, err)
@@ -92,7 +101,8 @@ func ExportUserUsage(c *gin.Context) {
 	dataset := strings.ToLower(strings.TrimSpace(c.Query("dataset")))
 	role := resolveDashboardScopeRole(c.GetInt("role"), c.Query("scope"))
 	logType, _ := strconv.Atoi(c.Query("type"))
-	channelID, _ := strconv.Atoi(c.Query("channel"))
+	pattern := logMatchFromQuery(c)
+	channelID := logChannelParam(c, &pattern)
 	userID, _ := strconv.Atoi(c.Query("user_id"))
 	logFilters := model.DashboardUsageLogFilters{
 		ChannelID: channelID,
@@ -195,11 +205,25 @@ const usageLogExportSlowQueryThreshold = 15 * time.Second
 func listExportUsageLogs(c *gin.Context, access *model.ProjectLogAccess, role int, window model.DashboardUsageWindow, filters model.DashboardUsageLogFilters) ([]model.Log, error) {
 	ctx := model.WithSlowQueryThreshold(c.Request.Context(), usageLogExportSlowQueryThreshold)
 	if access == nil {
+		if role >= common.RoleRootUser {
+			pattern := logMatchFromQuery(c)
+			logChannelParam(c, &pattern)
+			match, err := model.ResolveAdminLogMatchContext(ctx, pattern, window.StartTimestamp, window.EndTimestamp)
+			if err != nil {
+				return nil, err
+			}
+			filters.Match = match
+		}
 		return model.ListDashboardUsageLogsContext(ctx, c.GetInt("id"), role, window, filters, 50000)
 	}
 	filter := projectLogFilter(c)
 	filter.Start = window.StartTimestamp
 	filter.End = window.EndTimestamp
+	match, err := model.ResolveProjectLogMatchContext(ctx, *access, filter, logMatchFromQuery(c))
+	if err != nil {
+		return nil, err
+	}
+	filter.Match = match
 	rows, err := model.ReadProjectUsageLogExport(ctx, *access, filter, 50000)
 	if err != nil {
 		return nil, err

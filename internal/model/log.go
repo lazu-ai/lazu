@@ -920,8 +920,8 @@ func dimensionQuantity(fact usagepkg.Fact, name string) int {
 
 // GetAllLogs is one page of the administrator's log list. Its total is
 // exact up to LogCountExactLimit; atLeast says it stopped counting there.
-func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, userID int, tokenName string, startIdx int, num int, channel int, group string) (logs []*Log, total int64, atLeast bool, err error) {
-	tx := allLogsQuery(logType, startTimestamp, endTimestamp, modelName, username, userID, tokenName, channel, group)
+func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, userID int, tokenName string, startIdx int, num int, channel int, group string, match ResolvedLogMatch) (logs []*Log, total int64, atLeast bool, err error) {
+	tx := allLogsQuery(logType, startTimestamp, endTimestamp, modelName, username, userID, tokenName, channel, group, match)
 	total, atLeast, err = countLogsCapped(tx)
 	if err != nil {
 		return nil, 0, false, err
@@ -1049,13 +1049,8 @@ func newestLogPage(query *gorm.DB, offset, limit int) *gorm.DB {
 	return orderLogsNewestFirst(page).Offset(offset).Limit(limit)
 }
 
-func allLogsQuery(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, userID int, tokenName string, channel int, group string) *gorm.DB {
-	var tx *gorm.DB
-	if logType == LogTypeUnknown {
-		tx = TelemetryDB().Where("logs.type IN ?", usageRequestLogTypes)
-	} else {
-		tx = TelemetryDB().Where("logs.type = ?", logType)
-	}
+func allLogsQuery(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, userID int, tokenName string, channel int, group string, match ResolvedLogMatch) *gorm.DB {
+	tx := ApplyLogMatch(logTypeCondition(TelemetryDB(), logType), match)
 
 	if modelName != "" {
 		tx = tx.Where("logs.model_name like ?", modelName)
