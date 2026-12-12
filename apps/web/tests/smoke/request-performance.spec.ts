@@ -101,7 +101,7 @@ test('prefetched model rows still save both lanes atomically', async ({
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].data).toMatchObject({
     model: 'gpt-4o-mini',
-    tiers: [{ lane: 'direct' }, { lane: 'cheap' }],
+    tiers: [{ lane: 'stable' }, { lane: 'agent' }],
   });
 });
 

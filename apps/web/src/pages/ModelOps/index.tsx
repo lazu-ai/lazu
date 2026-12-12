@@ -79,7 +79,7 @@ export default function ModelOpsPage() {
   const [needsWork, setNeedsWork] = useState(false);
   const upstreamCheck = useUpstreamCheck();
   const upstreamPending = pendingRows(upstreamCheck);
-  const sourcesQuery = useModelOpsSourcesQuery('', WINDOW_HOURS);
+  const sourcesQuery = useModelOpsSourcesQuery('', WINDOW_HOURS, syncOpen);
   const reviewsQuery = useModelInfoReviewsQuery();
   const pendingView = searchParams.get('view') === 'pending';
   const pendingCount = reviewsQuery.data?.pending_count;
@@ -230,11 +230,9 @@ export default function ModelOpsPage() {
   const newView = useMemo<ModelView>(
     () => ({
       blockReason: null,
-      cheap: undefined,
-      cheapPool: [],
+      agent: undefined,
       description: '',
-      direct: undefined,
-      directPool: [],
+      stable: undefined,
       id: 'new',
       lanePools: {},
       lanePrices: {},

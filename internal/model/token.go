@@ -232,12 +232,12 @@ func (m TokenVendorGroupMap) Normalize() TokenVendorGroupMap {
 func (m TokenVendorGroupMap) LaneForVendor(vendorPublicID string) string {
 	vendorPublicID = strings.TrimSpace(vendorPublicID)
 	if vendorPublicID == "" {
-		return ChannelLaneDirect
+		return ChannelLaneStable
 	}
 	if lane, ok := m[vendorPublicID]; ok && (NormalizeChannelLane(lane) == ChannelLaneAgent || IsValidChannelLane(lane)) {
 		return NormalizeChannelLane(lane)
 	}
-	return ChannelLaneDirect
+	return ChannelLaneStable
 }
 
 // TokenModelLaneMap pins single models to a lane, by model name. It is the
@@ -328,7 +328,7 @@ func (m TokenModelLaneMap) Normalize() TokenModelLaneMap {
 func (m TokenModelLaneMap) LaneForModel(modelName string) (string, bool) {
 	modelName = strings.TrimSpace(modelName)
 	if modelName == "" || len(m) == 0 {
-		return ChannelLaneDirect, false
+		return ChannelLaneStable, false
 	}
 	if lane, ok := m[modelName]; ok {
 		lane = NormalizeChannelLane(lane)
@@ -344,12 +344,12 @@ func (m TokenModelLaneMap) LaneForModel(modelName string) (string, bool) {
 			}
 		}
 	}
-	return ChannelLaneDirect, false
+	return ChannelLaneStable, false
 }
 
-// LaneCandidatesForModel is the shared request/catalog lane policy. Cheap is
+// LaneCandidatesForModel is the shared request/catalog lane policy. Agent is
 // a strict cost preference: it never falls back to another lane, including
-// when its price is missing. Other custom lanes retain their direct fallback.
+// when its price is missing. Other custom lanes retain their Stable fallback.
 //
 // A model pinned in modelLanes wins over its vendor default: the two are one
 // policy read at every call site, so the gateway, the catalog and the connect
@@ -371,23 +371,23 @@ func LaneCandidatesForModel(modelName string, modelLanes TokenModelLaneMap, vend
 		}
 		return []string{desiredLane}, desiredLane, false
 	}
-	if desiredLane == ChannelLaneDirect || !IsValidChannelLane(desiredLane) {
-		// A model offered only on cheap has no stable price to bill against.
-		// Use its priced lane for an unpinned Key; an explicit direct choice
+	if desiredLane == ChannelLaneStable || !IsValidChannelLane(desiredLane) {
+		// A model offered only on Agent has no stable price to bill against.
+		// Use its priced lane for an unpinned Key; an explicit Stable choice
 		// remains strict and will report that the chosen lane is unavailable.
 		if !modelPinned && !vendorPinned {
-			if _, hasDirect := GetActiveModelSellPrice(modelName, ChannelLaneDirect); !hasDirect {
-				if _, hasCheap := GetActiveModelSellPrice(modelName, ChannelLaneAgent); hasCheap {
+			if _, hasStable := GetActiveModelSellPrice(modelName, ChannelLaneStable); !hasStable {
+				if _, hasAgent := GetActiveModelSellPrice(modelName, ChannelLaneAgent); hasAgent {
 					return []string{ChannelLaneAgent}, ChannelLaneAgent, false
 				}
 			}
 		}
-		return []string{ChannelLaneDirect}, ChannelLaneDirect, false
+		return []string{ChannelLaneStable}, ChannelLaneStable, false
 	}
 	if _, hasPrice := GetActiveModelSellPrice(modelName, desiredLane); !hasPrice {
-		return []string{ChannelLaneDirect}, desiredLane, true
+		return []string{ChannelLaneStable}, desiredLane, true
 	}
-	return []string{desiredLane, ChannelLaneDirect}, desiredLane, false
+	return []string{desiredLane, ChannelLaneStable}, desiredLane, false
 }
 
 type Token struct {
@@ -427,7 +427,7 @@ type Token struct {
 	IPBlacklist                *string                            `json:"ip_blacklist" gorm:"column:ip_blacklist;default:''"`
 	IPBlacklistEnabled         bool                               `json:"ip_blacklist_enabled" gorm:"column:ip_blacklist_enabled;default:false"`
 	UsedQuota                  billing.MicroUSD                   `json:"used_quota" gorm:"type:bigint;default:0"` // used quota
-	Group                      string                             `json:"group" gorm:"default:'direct'"`
+	Group                      string                             `json:"group" gorm:"default:'stable'"`
 	VendorLimitsEnabled        bool                               `json:"vendor_limits_enabled"`
 	VendorLimits               IntSlice                           `json:"vendor_limits" gorm:"type:json"`
 	VendorGroups               TokenVendorGroupMap                `json:"vendor_groups" gorm:"type:json"`

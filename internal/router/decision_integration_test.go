@@ -116,7 +116,7 @@ func TestDecisionIntegration(t *testing.T) {
 			if err := model.CoreDB().Create(&user).Error; err != nil {
 				t.Fatal(err)
 			}
-			key := &model.Token{Id: fixtureID, UserId: fixtureID, Key: "decision-integration-key", Group: model.ChannelLaneDirect, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1)}
+			key := &model.Token{Id: fixtureID, UserId: fixtureID, Key: "decision-integration-key", Group: model.ChannelLaneStable, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1)}
 			if scenario == "explicit-precedence" {
 				key.DecisionQuestionGeneration.Enabled = true
 			}
@@ -141,11 +141,11 @@ func TestDecisionIntegration(t *testing.T) {
 					setting = `{}`
 				}
 				base := upstream.URL
-				ch := model.Channel{Id: fixtureID + i, Type: constant.ChannelTypeOpenAI, Key: "fixture-only", Status: common.ChannelStatusEnabled, Name: name, Models: name, Group: model.ChannelLaneDirect, BaseURL: &base, Priority: &priority, AutoBan: &noBan, Setting: &setting, OtherSettings: other}
+				ch := model.Channel{Id: fixtureID + i, Type: constant.ChannelTypeOpenAI, Key: "fixture-only", Status: common.ChannelStatusEnabled, Name: name, Models: name, Group: model.ChannelLaneStable, BaseURL: &base, Priority: &priority, AutoBan: &noBan, Setting: &setting, OtherSettings: other}
 				if err := model.CoreDB().Create(&ch).Error; err != nil {
 					t.Fatal(err)
 				}
-				if err := model.CoreDB().Create(&model.Ability{ChannelId: ch.Id, Group: model.ChannelLaneDirect, Model: name, Enabled: true, Priority: &priority}).Error; err != nil {
+				if err := model.CoreDB().Create(&model.Ability{ChannelId: ch.Id, Group: model.ChannelLaneStable, Model: name, Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 					t.Fatal(err)
 				}
 				if err := model.CoreDB().Create(&model.Model{ModelName: name, Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact, Capabilities: model.ModelCapabilities{SupportsResponseSchema: i == 1 && scenario != "generator-capability", SupportsVision: i == 1}}).Error; err != nil {
@@ -155,18 +155,18 @@ func TestDecisionIntegration(t *testing.T) {
 				if i == 1 {
 					in, out = 1, 10
 				}
-				if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: name, ChannelGroup: model.ChannelLaneDirect, InputPerMtok: &in, OutputPerMtok: &out, Active: true, PricingVersion: 1}).Error; err != nil {
+				if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: name, ChannelGroup: model.ChannelLaneStable, InputPerMtok: &in, OutputPerMtok: &out, Active: true, PricingVersion: 1}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
 			if scenario == "native-fallback" || scenario == "image-fallback" {
 				priority, noBan := int64(5), 0
 				setting, base := `{"decision_dialect":"typesafe","max_in_flight":4}`, upstream.URL
-				ch := model.Channel{Id: fixtureID + 2, Type: constant.ChannelTypeOpenAI, Key: "fixture-backup", Status: common.ChannelStatusEnabled, Name: "backup", Models: "jev-1.14", Group: model.ChannelLaneDirect, BaseURL: &base, Priority: &priority, AutoBan: &noBan, Setting: &setting}
+				ch := model.Channel{Id: fixtureID + 2, Type: constant.ChannelTypeOpenAI, Key: "fixture-backup", Status: common.ChannelStatusEnabled, Name: "backup", Models: "jev-1.14", Group: model.ChannelLaneStable, BaseURL: &base, Priority: &priority, AutoBan: &noBan, Setting: &setting}
 				if err := model.CoreDB().Create(&ch).Error; err != nil {
 					t.Fatal(err)
 				}
-				if err := model.CoreDB().Create(&model.Ability{ChannelId: ch.Id, Group: model.ChannelLaneDirect, Model: "jev-1.14", Enabled: true, Priority: &priority}).Error; err != nil {
+				if err := model.CoreDB().Create(&model.Ability{ChannelId: ch.Id, Group: model.ChannelLaneStable, Model: "jev-1.14", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}

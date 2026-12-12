@@ -21,6 +21,7 @@ type cachedAbility struct {
 	ChannelID int
 	Priority  int64
 	Weight    uint
+	Role      string
 	// Model and Lane are carried so a cached candidate can be checked against
 	// the breaker, which records verdicts per route rather than per channel.
 	Model string
@@ -35,6 +36,7 @@ type RoutingCandidate struct {
 	Priority int64
 	Weight   uint
 	Group    string
+	Role     string
 	// Model is the ability's own model name, which is not always the name the
 	// caller asked for: a request can be resolved through a normalized alias.
 	// The breaker is keyed per route, so it needs the route's name, not the
@@ -90,7 +92,7 @@ func installChannelRoutingCache(channels []*Channel, abilities []*Ability) {
 	}
 	for _, ability := range abilities {
 		channel, ok := newChannelId2channel[ability.ChannelId]
-		if !ok || !ability.Enabled || channel.Status != common.ChannelStatusEnabled {
+		if !ok || !ability.Enabled || ability.Weight == 0 || channel.Status != common.ChannelStatusEnabled {
 			continue
 		}
 		if NormalizeAbilityRole(ability.Role) == AbilityRoleInventory {
@@ -120,6 +122,7 @@ func installChannelRoutingCache(channels []*Channel, abilities []*Ability) {
 				ChannelID: channel.Id,
 				Priority:  priority,
 				Weight:    ability.Weight,
+				Role:      NormalizeAbilityRole(ability.Role),
 				Model:     modelName,
 				Lane:      group,
 			},
@@ -252,19 +255,17 @@ func getRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 		}
 	}
 
-	// 平滑系数
-	smoothingFactor := 10
 	// Calculate the total weight of all channels up to endIdx
 	totalWeight := 0
 	for _, ability := range targetAbilities {
-		totalWeight += int(ability.Weight) + smoothingFactor
+		totalWeight += int(ability.Weight)
 	}
 	// Generate a random value in the range [0, totalWeight)
 	randomWeight := rand.Intn(totalWeight)
 
 	// Find a channel based on its weight
 	for _, ability := range targetAbilities {
-		randomWeight -= int(ability.Weight) + smoothingFactor
+		randomWeight -= int(ability.Weight)
 		if randomWeight < 0 {
 			return channelsIDM[ability.ChannelID], nil
 		}
@@ -324,12 +325,12 @@ func getRoutingCandidates(group string, modelName string) ([]RoutingCandidate, e
 	result := make([]RoutingCandidate, 0, len(abilities))
 	for _, ability := range abilities {
 		channel, ok := channelsIDM[ability.ChannelID]
-		if !ok || channel.Status != common.ChannelStatusEnabled {
+		if !ok || channel.Status != common.ChannelStatusEnabled || ability.Weight == 0 {
 			continue
 		}
-		result = append(result, RoutingCandidate{Channel: channel, Priority: ability.Priority, Weight: ability.Weight})
+		result = append(result, RoutingCandidate{Channel: channel, Priority: ability.Priority, Weight: ability.Weight, Role: ability.Role, Model: ability.Model})
 	}
-	return result, nil
+	return dropRetreatingCandidates(result, modelName, group), nil
 }
 
 // CacheGetAllChannelsInGroup returns every enabled channel in the given
@@ -482,7 +483,7 @@ type LaneServiceability struct {
 // length of a request, never longer.
 func GetLaneServiceability() map[string]map[string]LaneServiceability {
 	result := make(map[string]map[string]LaneServiceability)
-	for _, group := range []string{ChannelLaneDirect, ChannelLaneAgent} {
+	for _, group := range []string{ChannelLaneStable, ChannelLaneAgent} {
 		for _, modelName := range laneModelNames(group) {
 			channels := getAllSatisfiedChannels(group, modelName)
 			if len(channels) == 0 {
@@ -565,4 +566,19 @@ func CachedLaneOffering(modelName, lane string) (configured, enabled int64, read
 	defer channelSyncLock.RUnlock()
 	entry := channelOfferings[lane][modelName]
 	return entry.Configured, entry.Enabled, channelOfferingsReady
+}
+
+// CachedChannelSettings returns the settings carried by the routing snapshot.
+// A nil result means there is no in-memory snapshot to read.
+func CachedChannelSettings() []Channel {
+	channelSyncLock.RLock()
+	defer channelSyncLock.RUnlock()
+	if !common.MemoryCacheEnabled || channelsIDM == nil {
+		return nil
+	}
+	rows := make([]Channel, 0, len(channelsIDM))
+	for _, row := range channelsIDM {
+		rows = append(rows, Channel{Id: row.Id, Status: row.Status, Setting: row.Setting, OtherSettings: row.OtherSettings})
+	}
+	return rows
 }

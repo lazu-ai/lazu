@@ -664,25 +664,25 @@ func modelInfoDiffNote(field, local, upstream string) string {
 // Tier gaps and new releases.
 
 // recordTierGap flags a listed model whose lab prices long inputs higher
-// while the direct lane has no context tier. Agent lanes have independent pricing.
+// while the stable lane has no context tier. Agent lanes have independent pricing.
 func recordTierGap(db *gorm.DB, modelName, maker string, entry ModelsDevEntry, lanes []model.ModelSellPrice, syncRun int64) (bool, error) {
 	tier := modelsDevContextTier(entry.Model)
-	var direct *model.ModelSellPrice
+	var stable *model.ModelSellPrice
 	for i := range lanes {
-		if model.NormalizeChannelLane(lanes[i].ChannelGroup) == model.ChannelLaneDirect {
-			direct = &lanes[i]
+		if model.NormalizeChannelLane(lanes[i].ChannelGroup) == model.ChannelLaneStable {
+			stable = &lanes[i]
 			break
 		}
 	}
-	// A direct price that follows the official price takes the lab's tier on
+	// A stable-lane price that follows the official price takes the lab's tier on
 	// its own, unless the operator pinned the tier.
-	followsTier := direct != nil && direct.FollowOfficial && !strings.Contains(direct.PinnedFields, model.SellPriceFieldContextTier)
-	if tier == nil || direct == nil || direct.HasContextTier() || followsTier {
+	followsTier := stable != nil && stable.FollowOfficial && !strings.Contains(stable.PinnedFields, model.SellPriceFieldContextTier)
+	if tier == nil || stable == nil || stable.HasContextTier() || followsTier {
 		return false, model.ResolvePendingModelInfoReviewsDB(db, model.ModelInfoReviewTierGap, modelName, "")
 	}
 	current := ""
 	for _, lane := range lanes {
-		if model.NormalizeChannelLane(lane.ChannelGroup) == model.ChannelLaneDirect && lane.InputPerMtok != nil && lane.OutputPerMtok != nil {
+		if model.NormalizeChannelLane(lane.ChannelGroup) == model.ChannelLaneStable && lane.InputPerMtok != nil && lane.OutputPerMtok != nil {
 			current = priceDisplay(modelInfoPricePair{Input: *lane.InputPerMtok, Output: *lane.OutputPerMtok})
 		}
 	}

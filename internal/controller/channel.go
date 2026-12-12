@@ -257,6 +257,7 @@ func resolveChannelID(raw string) (int, error) {
 
 func clearChannelInfo(channel *model.Channel) {
 	channel.Key = ""
+	channel.OtherSettings = model.RedactChannelQuotaSettings(channel.OtherSettings)
 	if channel.ChannelInfo.IsMultiKey {
 		channel.ChannelInfo.MultiKeyDisabledReason = nil
 		channel.ChannelInfo.MultiKeyDisabledTime = nil
@@ -307,9 +308,12 @@ func GetChannel(c *gin.Context) {
 	}
 	if channel != nil {
 		clearChannelInfo(channel)
-		if costs, err := model.ListProviderCostPricesForChannel(channel.Id); err == nil {
-			channel.ProviderCostPrices = costs
+		costs, err := model.ListProviderCostPricesForChannel(channel.Id)
+		if err != nil {
+			httperr.Write(c, err)
+			return
 		}
+		channel.ProviderCostPrices = costs
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -334,7 +338,15 @@ func GetChannelKey(c *gin.Context) {
 		httperr.Write(c, err)
 		return
 	}
-	model.RecordLog(userId, model.LogTypeSystem, fmt.Sprintf("Viewed channel key (channel_id=%d)", channelId))
+	targetID := channel.PublicID
+	if targetID == "" {
+		targetID = fmt.Sprintf("%d", channelId)
+	}
+	if err := model.WriteSecurityAuditLog(c, "channel.key.reveal", "channel", targetID, channel.Name, userId, c.GetString("username"), c.GetInt("role"),
+		gin.H{"api_key": "***masked***"}, gin.H{"api_key": "***viewed***"}); err != nil {
+		httperr.Write(c, err)
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -398,6 +410,7 @@ func AddChannel(c *gin.Context) {
 		httperr.Write(c, err)
 		return
 	}
+	addChannelRequest.Channel.OtherSettings = model.MergeChannelQuotaToken(addChannelRequest.Channel.OtherSettings, "")
 
 	addChannelRequest.Channel.CreatedTime = common.GetTimestamp()
 	keys := make([]string, 0)
@@ -430,7 +443,7 @@ func AddChannel(c *gin.Context) {
 		if key == "" {
 			continue
 		}
-		localChannel := addChannelRequest.Channel
+		localChannel := *addChannelRequest.Channel
 		localChannel.Key = key
 		if addChannelRequest.BatchAddSetKeyPrefix2Name && len(keys) > 1 {
 			keyPrefix := localChannel.Key
@@ -439,24 +452,31 @@ func AddChannel(c *gin.Context) {
 			}
 			localChannel.Name = fmt.Sprintf("%s %s", localChannel.Name, keyPrefix)
 		}
-		channels = append(channels, *localChannel)
+		channels = append(channels, localChannel)
 	}
-	err = model.BatchInsertChannels(channels)
+	err = model.CoreDB().Transaction(func(tx *gorm.DB) error {
+		if err := model.BatchInsertChannelsTx(tx, channels); err != nil {
+			return err
+		}
+		for _, created := range channels {
+			if err := model.ReplaceProviderCostPricesForChannelTx(tx, created.Id, created.ProviderCostPrices); err != nil {
+				return err
+			}
+		}
+		return model.WriteAdminAuditLogTx(tx, c, "channel.create", "channel", "batch", addChannelRequest.Channel.Name, nil, gin.H{
+			"mode":     addChannelRequest.Mode,
+			"count":    len(channels),
+			"channels": channels,
+		})
+	})
 	if err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	for _, created := range channels {
-		if err := model.ReplaceProviderCostPricesForChannel(created.Id, created.ProviderCostPrices); err != nil {
-			httperr.Write(c, err)
-			return
-		}
+	if addChannelRequest.Channel.ProviderCostPrices != nil {
+		refreshChannelCostSnapshot()
 	}
-	model.WriteAdminAuditLog(c, "channel.create", "channel", "batch", addChannelRequest.Channel.Name, nil, gin.H{
-		"mode":     addChannelRequest.Mode,
-		"count":    len(channels),
-		"channels": channels,
-	})
+	service.InvalidateSharedChannelLimits()
 	service.ResetProxyClientCache()
 	ids := make([]string, 0, len(channels))
 	for _, channel := range channels {
@@ -476,18 +496,23 @@ func DeleteChannel(c *gin.Context) {
 		httperr.Write(c, err)
 		return
 	}
-	channel, err := model.GetChannelById(id, true)
+	err = model.CoreDB().Transaction(func(tx *gorm.DB) error {
+		channel, err := model.LockChannelTx(tx, id)
+		if err != nil {
+			return err
+		}
+		if err := channel.DeleteTx(tx); err != nil {
+			return err
+		}
+		return model.WriteAdminAuditLogTx(tx, c, "channel.delete", "channel", channel.PublicID, channel.Name, channel, nil)
+	})
 	if err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	err = channel.Delete()
-	if err != nil {
-		httperr.Write(c, err)
-		return
-	}
-	model.WriteAdminAuditLog(c, "channel.delete", "channel", channel.PublicID, channel.Name, channel, nil)
+	model.ClearChannelRouteHealthCache(id)
 	model.InitChannelCache()
+	service.InvalidateSharedChannelLimits()
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -507,9 +532,8 @@ type channelStatusRequest struct {
 // the whole channel object through the edit form, which would risk overwriting
 // unrelated fields with whatever the page happened to be holding.
 //
-// Weight cannot do this job: the picker gives every live route a base weight,
-// so even weight 0 keeps a share of the traffic. Disabling is the only lever
-// that actually stops it.
+// Setting a model route to zero leaves probes enabled. Disabling the channel
+// stops every route and its probes without discarding their weights.
 func UpdateChannelStatusById(c *gin.Context) {
 	id, err := resolveChannelID(c.Param("id"))
 	if err != nil {
@@ -529,30 +553,39 @@ func UpdateChannelStatusById(c *gin.Context) {
 		return
 	}
 
-	channel, err := model.GetChannelById(id, true)
-	if err != nil {
-		httperr.Write(c, err)
-		return
-	}
-	if channel.Status == *req.Status {
-		common.ApiSuccess(c, gin.H{"id": channel.PublicID, "status": channel.Status, "changed": false})
-		return
-	}
-	previousStatus := channel.Status
-
 	reason := strings.TrimSpace(req.Reason)
 	if reason == "" {
 		reason = "manually updated from the console"
 	}
-	if !model.UpdateWholeChannelStatus(id, *req.Status, reason) {
-		// The model logs the cause; the status did not change.
-		httperr.Write(c, fmt.Errorf("update whole channel status: channel %d to %d failed", id, *req.Status))
+	changed := false
+	var channel *model.Channel
+	err = model.CoreDB().Transaction(func(tx *gorm.DB) error {
+		var err error
+		channel, err = model.LockChannelTx(tx, id)
+		if err != nil {
+			return err
+		}
+		previousStatus := channel.Status
+		if previousStatus == *req.Status {
+			return nil
+		}
+		changed = true
+		if err := model.UpdateWholeChannelStatusTx(tx, channel, *req.Status); err != nil {
+			return err
+		}
+		return model.WriteAdminAuditLogTx(tx, c, "channel.status.update", "channel", channel.PublicID, channel.Name,
+			gin.H{"status": previousStatus}, gin.H{"status": *req.Status, "reason": reason})
+	})
+	if err != nil {
+		httperr.Write(c, err)
 		return
 	}
-	model.WriteAdminAuditLog(c, "channel.status.update", "channel", channel.PublicID, channel.Name,
-		gin.H{"status": previousStatus}, gin.H{"status": *req.Status, "reason": reason})
-	refreshChannelHealthInBackground("status update")
-	common.ApiSuccess(c, gin.H{"id": channel.PublicID, "status": *req.Status, "changed": true})
+	if changed {
+		model.InitChannelCache()
+		service.InvalidateSharedChannelLimits()
+		refreshChannelHealthInBackground("status update")
+	}
+	common.ApiSuccess(c, gin.H{"id": channel.PublicID, "status": channel.Status, "changed": changed})
 }
 
 type PatchChannel struct {
@@ -580,72 +613,88 @@ func UpdateChannel(c *gin.Context) {
 			return
 		}
 	}
-	// Preserve existing ChannelInfo to ensure multi-key channels keep correct state even if the client does not send ChannelInfo in the request.
-	originChannel, err := model.GetChannelById(channel.Id, true)
-	if err != nil {
-		httperr.Write(c, err)
-		return
-	}
-	// Always copy the original ChannelInfo so that fields like IsMultiKey and MultiKeySize are retained.
-	channel.ChannelInfo = originChannel.ChannelInfo
+	costRows := channel.ProviderCostPrices
+	err = model.CoreDB().Transaction(func(tx *gorm.DB) error {
+		originChannel, err := model.LockChannelTx(tx, channel.Id)
+		if err != nil {
+			return err
+		}
+		channel.OtherSettings = model.MergeChannelQuotaToken(channel.OtherSettings, originChannel.OtherSettings)
 
-	// If the request explicitly specifies a new MultiKeyMode, apply it on top of the original info.
-	if channel.MultiKeyMode != nil && *channel.MultiKeyMode != "" {
-		channel.ChannelInfo.MultiKeyMode = constant.MultiKeyMode(*channel.MultiKeyMode)
-	}
+		// Always copy the original ChannelInfo so that fields like IsMultiKey and MultiKeySize are retained.
+		channel.ChannelInfo = originChannel.ChannelInfo
 
-	// 处理多key模式下的密钥追加/覆盖逻辑
-	if channel.KeyMode != nil && channel.ChannelInfo.IsMultiKey {
-		switch *channel.KeyMode {
-		case "append":
-			// 追加模式：将新密钥添加到现有密钥列表
-			if originChannel.Key != "" {
-				var newKeys []string
-				var existingKeys []string
+		// If the request explicitly specifies a new MultiKeyMode, apply it on top of the original info.
+		if channel.MultiKeyMode != nil && *channel.MultiKeyMode != "" {
+			channel.ChannelInfo.MultiKeyMode = constant.MultiKeyMode(*channel.MultiKeyMode)
+		}
 
-				// 解析现有密钥
-				if strings.HasPrefix(strings.TrimSpace(originChannel.Key), "[") {
-					// JSON数组格式
-					var arr []json.RawMessage
-					if err := json.Unmarshal([]byte(strings.TrimSpace(originChannel.Key)), &arr); err == nil {
-						existingKeys = make([]string, len(arr))
-						for i, v := range arr {
-							existingKeys[i] = string(v)
+		// 处理多key模式下的密钥追加/覆盖逻辑
+		if channel.KeyMode != nil && channel.ChannelInfo.IsMultiKey {
+			switch *channel.KeyMode {
+			case "append":
+				// 追加模式：将新密钥添加到现有密钥列表
+				if originChannel.Key != "" {
+					var newKeys []string
+					var existingKeys []string
+
+					// 解析现有密钥
+					if strings.HasPrefix(strings.TrimSpace(originChannel.Key), "[") {
+						// JSON数组格式
+						var arr []json.RawMessage
+						if err := json.Unmarshal([]byte(strings.TrimSpace(originChannel.Key)), &arr); err == nil {
+							existingKeys = make([]string, len(arr))
+							for i, v := range arr {
+								existingKeys[i] = string(v)
+							}
+						}
+					} else {
+						// 换行分隔格式
+						existingKeys = strings.Split(strings.Trim(originChannel.Key, "\n"), "\n")
+					}
+
+					inputKeys := strings.Split(channel.Key, "\n")
+					for _, key := range inputKeys {
+						key = strings.TrimSpace(key)
+						if key != "" {
+							newKeys = append(newKeys, key)
 						}
 					}
-				} else {
-					// 换行分隔格式
-					existingKeys = strings.Split(strings.Trim(originChannel.Key, "\n"), "\n")
+					allKeys := append(existingKeys, newKeys...)
+					channel.Key = strings.Join(allKeys, "\n")
 				}
-
-				inputKeys := strings.Split(channel.Key, "\n")
-				for _, key := range inputKeys {
-					key = strings.TrimSpace(key)
-					if key != "" {
-						newKeys = append(newKeys, key)
-					}
-				}
-				allKeys := append(existingKeys, newKeys...)
-				channel.Key = strings.Join(allKeys, "\n")
+			case "replace":
+				// 覆盖模式：直接使用新密钥（默认行为，不需要特殊处理）
 			}
-		case "replace":
-			// 覆盖模式：直接使用新密钥（默认行为，不需要特殊处理）
 		}
-	}
-	// Update reloads the stored row into channel, which drops the cost rows
-	// the request carried; keep them to write after it.
-	costRows := channel.ProviderCostPrices
-	err = channel.Update()
+		if err := channel.UpdateTx(tx); err != nil {
+			return err
+		}
+		if costRows != nil {
+			before, err := model.ListProviderCostPricesForChannelTx(tx, channel.Id)
+			if err != nil {
+				return err
+			}
+			originChannel.ProviderCostPrices = before
+			if err := model.ReplaceProviderCostPricesForChannelTx(tx, channel.Id, costRows); err != nil {
+				return err
+			}
+			channel.ProviderCostPrices, err = model.ListProviderCostPricesForChannelTx(tx, channel.Id)
+			if err != nil {
+				return err
+			}
+		}
+		return model.WriteAdminAuditLogTx(tx, c, "channel.update", "channel", originChannel.PublicID, originChannel.Name, originChannel, channel.Channel)
+	})
 	if err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	if err := model.ReplaceProviderCostPricesForChannel(channel.Id, costRows); err != nil {
-		httperr.Write(c, err)
-		return
+	if costRows != nil {
+		refreshChannelCostSnapshot()
 	}
-	model.WriteAdminAuditLog(c, "channel.update", "channel", originChannel.PublicID, originChannel.Name, originChannel, channel.Channel)
 	model.InitChannelCache()
+	service.InvalidateSharedChannelLimits()
 	service.ResetProxyClientCache()
 	channel.Key = ""
 	clearChannelInfo(&channel.Channel)
@@ -655,6 +704,12 @@ func UpdateChannel(c *gin.Context) {
 		"data":    channel,
 	})
 	return
+}
+
+func refreshChannelCostSnapshot() {
+	if err := model.RefreshPricingSnapshot(); err != nil {
+		common.SysLog("failed to refresh pricing after channel cost change: " + err.Error())
+	}
 }
 
 func FetchModels(c *gin.Context) {

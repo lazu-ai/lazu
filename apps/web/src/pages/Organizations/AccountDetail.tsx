@@ -164,6 +164,7 @@ export default function AccountDetail({
   const [draftNote, setDraftNote] = useState('');
   const [adjustAmount, setAdjustAmount] = useState('');
   const [adjustReason, setAdjustReason] = useState('');
+  const [adjustNote, setAdjustNote] = useState('');
   const [adjustDirection, setAdjustDirection] = useState<'credit' | 'debit'>(
     'credit',
   );
@@ -279,6 +280,7 @@ export default function AccountDetail({
     setDraftNote(detail?.remark ?? account?.note ?? '');
     setAdjustAmount('');
     setAdjustReason('');
+    setAdjustNote('');
     setAdjustDirection('credit');
   };
 
@@ -372,6 +374,7 @@ export default function AccountDetail({
           delta_microusd:
             adjustDirection === 'debit' ? -amountMicrousd : amountMicrousd,
           reason: adjustReason.trim(),
+          customer_note: adjustNote.trim(),
         }),
       );
     },
@@ -763,11 +766,32 @@ export default function AccountDetail({
             onChange={(event) => setAdjustAmount(event.target.value)}
           />
           <Input
-            aria-label={d('actions.reasonShort', '原因')}
-            placeholder={d('actions.reasonPlaceholder', '例如：线下转账 #77')}
+            aria-label={d('balance.internalNote', '内部备注')}
+            placeholder={d('balance.internalNote', '内部备注')}
             value={adjustReason}
             onChange={(event) => setAdjustReason(event.target.value)}
           />
+        </div>
+        <Input
+          aria-label={d('balance.customerNote', '给用户的说明')}
+          maxLength={120}
+          placeholder={d('balance.customerNote', '给用户的说明')}
+          value={adjustNote}
+          onChange={(event) => setAdjustNote(event.target.value)}
+        />
+        <div className='acd-inline__preview'>
+          <span>{d('balance.customerSees', '用户钱包里会看到')}</span>
+          <span className='acd-inline__preview-line'>
+            <Badge variant='neutral'>
+              {t('page.console.wallet.view.kind.adjustment')}
+            </Badge>
+            <b className='acd-mono'>
+              {adjustShown
+                ? `${adjustDirection === 'debit' ? '−' : '+'}${adjustShown.trim()}`
+                : '—'}
+            </b>
+            <span>{adjustNote.trim()}</span>
+          </span>
         </div>
       </>,
       () => adjustBalance.mutate(),

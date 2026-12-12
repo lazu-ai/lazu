@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/common"
@@ -13,6 +15,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	textgenruntime "github.com/lazu-ai/lazu/internal/protocol/textgen/runtime"
 	"github.com/lazu-ai/lazu/internal/relay/channel/decision"
+	"github.com/lazu-ai/lazu/internal/service"
 )
 
 type PriorityRouter struct{}
@@ -107,14 +110,12 @@ func preferredChannelIntentsFromContext(c *gin.Context) []string {
 }
 
 func selectProtocolCompatibleChannel(c *gin.Context, group, modelName string, excluded map[int]struct{}, preferredIntents []string) (*model.Channel, string, error) {
-	if c == nil {
-		return model.CacheGetRandomSatisfiedChannel(nil, group, modelName, 0)
+	var parsed *textgen.ParsedRequest
+	if c != nil {
+		parsed, _ = common.GetContextKeyType[*textgen.ParsedRequest](c, constant.ContextKeyTextgenParsed)
 	}
-	parsed, hasTextgen := common.GetContextKeyType[*textgen.ParsedRequest](c, constant.ContextKeyTextgenParsed)
-	isDecision := c.Request != nil && c.Request.URL.Path == "/v1/decisions"
-	if (!hasTextgen || parsed == nil) && !isDecision {
-		return model.CacheGetRandomSatisfiedChannel(c, group, modelName, 0)
-	}
+	isDecision := c != nil && c.Request != nil && c.Request.URL.Path == "/v1/decisions"
+
 	candidates, selectedGroup, err := model.CacheGetRoutingCandidates(c, group, modelName)
 	if err != nil {
 		return nil, selectedGroup, err
@@ -146,6 +147,10 @@ func selectProtocolCompatibleChannel(c *gin.Context, group, modelName string, ex
 			}
 			continue
 		}
+		if parsed == nil {
+			nativeCompatible = append(nativeCompatible, candidate)
+			continue
+		}
 		plan, planErr := textgenruntime.PlanForChannel(parsed, channel, modelName)
 		if planErr != nil {
 			lastPlanError = planErr
@@ -160,52 +165,85 @@ func selectProtocolCompatibleChannel(c *gin.Context, group, modelName string, ex
 			bridgedCompatible = append(bridgedCompatible, candidate)
 		}
 	}
-	compatible := nativeCompatible
-	if len(compatible) == 0 {
-		compatible = bridgedCompatible
+	ctx := context.Background()
+	if c != nil && c.Request != nil {
+		ctx = c.Request.Context()
 	}
-	if len(compatible) == 0 {
-		compatible = degradedCompatible
-	}
-	if len(compatible) == 0 {
-		if lastPlanError != nil {
-			return nil, selectedGroup, fmt.Errorf("no protocol-compatible channel: %w", lastPlanError)
+	estimate := service.ChannelInputTokenEstimate(c)
+	var skipped []service.QuotaFallbackSource
+	var deferred *model.Channel
+	alternatives := len(nativeCompatible) + len(bridgedCompatible) + len(degradedCompatible)
+	for _, tier := range [][]model.RoutingCandidate{nativeCompatible, bridgedCompatible, degradedCompatible} {
+		for len(tier) > 0 {
+			index := weightedCapacityCandidate(tier, preferredIntents)
+			if index < 0 {
+				break
+			}
+			candidate := tier[index]
+			tier = slices.Delete(tier, index, index+1)
+			ch := candidate.Channel
+			setting := ch.GetSetting()
+			share, err := service.CheckChannelCapacity(ctx, ch.Id, setting, ch.GetOtherSettings().QuotaPacing, estimate)
+			var exhausted *service.ChannelCapacityError
+			if errors.As(err, &exhausted) {
+				skipped = append(skipped, service.QuotaFallbackSource{ChannelID: ch.Id, SharedLimitGroup: setting.SharedLimitGroup, Trigger: exhausted.Trigger})
+				continue
+			}
+			if err != nil {
+				return nil, selectedGroup, err
+			}
+			if alternatives > 1 && candidate.Role != model.AbilityRoleBackup && share < 100 &&
+				common.GetRandomInt(100) >= share && !model.RouteIsRetreating(candidate.Model, selectedGroup, ch.Id, time.Now()) {
+				if deferred == nil {
+					deferred = ch
+				}
+				skipped = append(skipped, service.QuotaFallbackSource{ChannelID: ch.Id, SharedLimitGroup: setting.SharedLimitGroup, Trigger: service.CapacityQuotaPacing})
+				continue
+			}
+			// The breaker can return an entirely retreating pool. Such a
+			// route is not a healthy alternative to a deferred primary.
+			if deferred != nil && model.RouteIsRetreating(candidate.Model, selectedGroup, ch.Id, time.Now()) {
+				continue
+			}
+			service.RecordQuotaFallbacks(skipped, modelName, selectedGroup, ch)
+			return ch, selectedGroup, nil
 		}
-		return nil, selectedGroup, nil
 	}
-	preferred := make([]model.RoutingCandidate, 0, len(compatible))
-	for _, candidate := range compatible {
-		if matchingPreferredIntent(candidate.Channel, preferredIntents) != "" {
-			preferred = append(preferred, candidate)
+	if deferred != nil {
+		service.RecordQuotaFallbacks(skipped, modelName, selectedGroup, deferred)
+		return deferred, selectedGroup, nil
+	}
+	if len(skipped) == 0 && lastPlanError != nil {
+		return nil, selectedGroup, fmt.Errorf("no protocol-compatible channel: %w", lastPlanError)
+	}
+	return nil, selectedGroup, nil
+}
+
+func weightedCapacityCandidate(candidates []model.RoutingCandidate, intents []string) int {
+	bestIntent, bestPriority := false, candidates[0].Priority
+	total := 0
+	for _, candidate := range candidates {
+		preferred := matchingPreferredIntent(candidate.Channel, intents) != ""
+		if preferred && !bestIntent || preferred == bestIntent && candidate.Priority > bestPriority {
+			bestIntent, bestPriority, total = preferred, candidate.Priority, 0
+		}
+		if preferred == bestIntent && candidate.Priority == bestPriority {
+			total += int(candidate.Weight)
 		}
 	}
-	if len(preferred) > 0 {
-		compatible = preferred
+	if total <= 0 {
+		return -1
 	}
-	maxPriority := compatible[0].Priority
-	for _, candidate := range compatible[1:] {
-		if candidate.Priority > maxPriority {
-			maxPriority = candidate.Priority
+	pick := common.GetRandomInt(total)
+	for i, candidate := range candidates {
+		if (matchingPreferredIntent(candidate.Channel, intents) != "") == bestIntent && candidate.Priority == bestPriority {
+			pick -= int(candidate.Weight)
+			if pick < 0 {
+				return i
+			}
 		}
 	}
-	tier := compatible[:0]
-	for _, candidate := range compatible {
-		if candidate.Priority == maxPriority {
-			tier = append(tier, candidate)
-		}
-	}
-	totalWeight := 0
-	for _, candidate := range tier {
-		totalWeight += int(candidate.Weight) + 10
-	}
-	pick := common.GetRandomInt(totalWeight)
-	for _, candidate := range tier {
-		pick -= int(candidate.Weight) + 10
-		if pick < 0 {
-			return candidate.Channel, selectedGroup, nil
-		}
-	}
-	return tier[len(tier)-1].Channel, selectedGroup, nil
+	return -1
 }
 
 func preferredChannelIntents(features *Features) []string {

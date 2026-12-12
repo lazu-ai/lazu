@@ -2,6 +2,8 @@ package channel
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -46,6 +48,47 @@ func SetupApiRequestHeader(info *common.RelayInfo, c *gin.Context, req *http.Hea
 	if info.ChannelMeta != nil && info.ChannelOtherSettings.ClaudeCodeClientOnly && common2.IsClaudeCodeRequest(c.Request) {
 		common2.ForwardClaudeCodeHeaders(c.Request.Header, *req)
 	}
+	if info.ChannelMeta != nil && info.ChannelOtherSettings.ForwardSessionHeader && req.Get(upstreamSessionHeader) == "" {
+		if sessionHeader := tenantScopedSessionHeader(info, c); sessionHeader != "" {
+			req.Set(upstreamSessionHeader, sessionHeader)
+		}
+	}
+}
+
+const (
+	upstreamSessionHeader      = "X-Session-Id"
+	sessionSourceTokenFallback = "token"
+)
+
+// tenantScopedSessionHeader hashes the authenticated user ID and resolved
+// session ID into an opaque upstream X-Session-Id value. Per-Key daily
+// fallbacks (source "token") and requests without an explicit session source
+// are skipped so unrelated calls on one key are not pinned to a single
+// upstream credential and upstream prefix-matching remains effective.
+func tenantScopedSessionHeader(info *common.RelayInfo, c *gin.Context) string {
+	if info == nil || c == nil {
+		return ""
+	}
+	userID := info.UserId
+	if userID <= 0 {
+		userID = common2.GetContextKeyInt(c, appconstant.ContextKeyUserId)
+	}
+	if userID <= 0 {
+		return ""
+	}
+	source := strings.TrimSpace(common2.GetContextKeyString(c, appconstant.ContextKeySessionSource))
+	if source == "" || source == sessionSourceTokenFallback {
+		return ""
+	}
+	sessionID := strings.TrimSpace(info.SessionID)
+	if sessionID == "" {
+		sessionID = strings.TrimSpace(common2.GetContextKeyString(c, appconstant.ContextKeySessionID))
+	}
+	if sessionID == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("lazu:session:v1:%d\x00%s", userID, sessionID)))
+	return "lazu-" + hex.EncodeToString(sum[:16])
 }
 
 // clientRestrictionError refuses a request the source's client restriction
@@ -273,12 +316,21 @@ func DoWssRequest(a BaseAdaptor, c *gin.Context, info *common.RelayInfo, request
 		return nil, fmt.Errorf("setup request header failed: %w", err)
 	}
 	targetHeader.Set("Content-Type", c.Request.Header.Get("Content-Type"))
+	reservation, err := reserveRelayChannel(c, requestContext(c), info)
+	if err != nil {
+		return nil, err
+	}
 	common2.SetContextKey(c, appconstant.ContextKeyProviderAttempted, true)
 	common2.SetContextKey(c, appconstant.ContextKeyAnyProviderAttempted, true)
-	targetConn, _, err := websocket.DefaultDialer.DialContext(requestContext(c), fullRequestURL, targetHeader)
+	targetConn, response, err := websocket.DefaultDialer.DialContext(requestContext(c), fullRequestURL, targetHeader)
+	if response != nil {
+		reservation.ObserveUpstreamResponse(response.StatusCode, response.Header)
+	}
 	if err != nil {
+		reservation.Release()
 		return nil, fmt.Errorf("dial failed to %s: %w", fullRequestURL, err)
 	}
+
 	// send request body
 	//all, err := io.ReadAll(requestBody)
 	//err = service.WssString(c, targetConn, string(all))
@@ -406,6 +458,25 @@ func requestContext(c *gin.Context) context.Context {
 	return context.Background()
 }
 
+func reserveRelayChannel(c *gin.Context, ctx context.Context, info *common.RelayInfo) (*service.ChannelReservation, error) {
+	reservation, err := service.ReserveChannelCapacity(ctx, info.ChannelId, info.ChannelSetting,
+		info.ChannelOtherSettings.QuotaPacing, service.ChannelInputTokenEstimate(c))
+	if err != nil {
+		var exhausted *service.ChannelCapacityError
+		if errors.As(err, &exhausted) {
+			seconds := int((exhausted.RetryAfter + time.Second - 1) / time.Second)
+			common2.SetContextKey(c, appconstant.ContextKeyUpstreamRetryAfter, seconds)
+			if !c.Writer.Written() {
+				c.Header("Retry-After", fmt.Sprint(seconds))
+			}
+			return nil, types.NewError(err, types.ErrorCodeUpstreamCapacity, types.ErrOptionWithSkipRetry())
+		}
+		return nil, types.NewError(err, types.ErrorCodeInternalError)
+	}
+	service.SetChannelReservation(c, reservation)
+	return reservation, nil
+}
+
 func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http.Response, error) {
 	if err := clientRestrictionError(c, info); err != nil {
 		return nil, err
@@ -431,6 +502,19 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		client = service.GetRelayHttpClient()
 	}
 
+	// This is the exact boundary between gateway-local request preparation and
+	// an upstream provider attempt. Health telemetry must not charge failures
+	// before this line to the selected channel.
+	reservation, capacityErr := reserveRelayChannel(c, req.Context(), info)
+	if capacityErr != nil {
+		endAttempt()
+		if errors.Is(context.Cause(attemptCtx), common.ErrStreamStartDeadline) {
+			// A retry may start with little of the budget left and spend it
+			// waiting on capacity admission; that is still a timeout.
+			return nil, streamStartDeadlineError(c)
+		}
+		return nil, capacityErr
+	}
 	var stopPinger context.CancelFunc
 	if info.IsStream {
 		helper.SetEventStreamHeaders(c)
@@ -451,26 +535,6 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		}
 	}
 
-	// This is the exact boundary between gateway-local request preparation and
-	// an upstream provider attempt. Health telemetry must not charge failures
-	// before this line to the selected channel.
-	releaseCapacity, capacityErr := service.AcquireChannelCapacity(req.Context(), info.ChannelId, info.ChannelSetting)
-	if capacityErr != nil {
-		endAttempt()
-		if errors.Is(context.Cause(attemptCtx), common.ErrStreamStartDeadline) {
-			// A retry may start with little of the budget left and spend it
-			// waiting on capacity admission; that is still a timeout.
-			return nil, streamStartDeadlineError(c)
-		}
-		var exhausted *service.ChannelCapacityError
-		if errors.As(capacityErr, &exhausted) {
-			seconds := int((exhausted.RetryAfter + time.Second - 1) / time.Second)
-			common2.SetContextKey(c, appconstant.ContextKeyUpstreamRetryAfter, seconds)
-			c.Header("Retry-After", fmt.Sprint(seconds))
-			return nil, types.NewError(capacityErr, types.ErrorCodeUpstreamCapacity)
-		}
-		return nil, types.NewError(capacityErr, types.ErrorCodeInternalError)
-	}
 	common2.SetContextKey(c, appconstant.ContextKeyProviderAttempted, true)
 	common2.SetContextKey(c, appconstant.ContextKeyAnyProviderAttempted, true)
 	if info.RelayFormat == types.RelayFormatDecisions {
@@ -489,7 +553,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		resp, err = nil, common.ErrStreamStartDeadline
 	}
 	if err != nil {
-		releaseCapacity()
+		reservation.Release()
 		endAttempt()
 		if errors.Is(err, common.ErrStreamStartDeadline) || errors.Is(context.Cause(attemptCtx), common.ErrStreamStartDeadline) {
 			// Checked before the client-cancel branch below: the attempt
@@ -527,12 +591,13 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		)
 	}
 	if resp == nil {
-		releaseCapacity()
+		reservation.Release()
 		endAttempt()
 		return nil, errors.New("resp is nil")
 	}
+	reservation.ObserveUpstreamResponse(resp.StatusCode, resp.Header)
 	resp.Body = &capacityReadCloser{ReadCloser: resp.Body, release: func() {
-		releaseCapacity()
+		reservation.Release()
 		endAttempt()
 	}}
 

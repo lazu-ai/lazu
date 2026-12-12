@@ -298,7 +298,7 @@ func TestCapabilitiesValidate(t *testing.T) {
 	if err == nil || err.Field != "foo" {
 		t.Fatalf("passthrough outside the allowlist: %v", err)
 	}
-	if err := caps.Validate(&dto.VideoRequest{Seconds: 5, Extra: map[string]json.RawMessage{"_lazu_media_job_id": json.RawMessage(`"mjob"`), "final_group": json.RawMessage(`"cheap"`), "watermark": json.RawMessage(`false`)}}); err != nil {
+	if err := caps.Validate(&dto.VideoRequest{Seconds: 5, Extra: map[string]json.RawMessage{"_lazu_media_job_id": json.RawMessage(`"mjob"`), "final_group": json.RawMessage(`"agent"`), "watermark": json.RawMessage(`false`)}}); err != nil {
 		t.Fatalf("the gateway's own fields never fail the passthrough allowlist: %v", err)
 	}
 	if err := (&dto.VideoCapabilities{}).Validate(&dto.VideoRequest{Seconds: 99, Extra: map[string]json.RawMessage{"seed": json.RawMessage(`42`)}}); err != nil {

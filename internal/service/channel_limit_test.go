@@ -2,8 +2,11 @@ package service
 
 import (
 	"context"
+	"errors"
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/model"
 	"os"
 	"sync"
 	"testing"
@@ -126,4 +129,141 @@ func TestChannelCapacityRedisSharedAtomicAndExpiry(t *testing.T) {
 	}
 	second()
 	second()
+}
+
+func requireChannelRejection(t *testing.T, err error, reason string) {
+	t.Helper()
+	var capacity *ChannelCapacityError
+	if !errors.As(err, &capacity) || capacity.Trigger != reason || capacity.RetryAfter <= 0 {
+		t.Fatalf("expected %s capacity rejection, got %#v", reason, err)
+	}
+}
+
+func TestChannelCapacityThreeDimensionsAndReconciliation(t *testing.T) {
+	now := time.Date(2026, 1, 2, 12, 0, 5, 0, time.UTC)
+	store := channelLimitStore{scopes: make(map[string]*localChannelLimit)}
+	scopes := []channelLimitScope{{key: "channel-a", inFlight: 1, rpm: 2}, {key: "group", rpm: 2}}
+	first, err := store.admission(scopes, "first", time.Minute, EstimateChannelInputTokens(13), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.admission(scopes, "", 0, 1, now)
+	requireChannelRejection(t, err, CapacityConcurrency)
+	first.ReconcileTPM(10)
+	first.ReconcileTPM(3)
+	first.Release()
+
+	peer := []channelLimitScope{{key: "channel-b"}, scopes[1]}
+	// TPM is tracked for telemetry only and never rejects admission.
+	if _, err := store.admission(peer, "", 0, 999999, now); err != nil {
+		t.Fatalf("unexpected TPM rejection: %v", err)
+	}
+	second, err := store.admission(peer, "second", time.Minute, 2, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second.ReconcileTPM(1)
+	second.Release()
+	_, err = store.admission(peer, "", 0, 1, now)
+	requireChannelRejection(t, err, CapacityRPM)
+	third, err := store.admission(peer, "third", time.Minute, 11, now.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("minute failed to reset: %v", err)
+	}
+	defer third.Release()
+	if got := store.scopes["group"].minutes[now.Unix()/60].tokens; got != 11 {
+		t.Fatalf("reconciled tokens=%d, want 11", got)
+	}
+}
+
+func TestChannelCapacityTrickleSpacingAcrossSharedGroup(t *testing.T) {
+	now := time.Now()
+	store := channelLimitStore{scopes: make(map[string]*localChannelLimit)}
+	group := channelLimitScope{key: "group", intervalMS: 20000}
+	one := []channelLimitScope{{key: "channel-a"}, group}
+	two := []channelLimitScope{{key: "channel-b"}, group}
+	first, err := store.admission(one, "first", time.Minute, 2, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.Release()
+	_, err = store.admission(two, "", 0, 2, now.Add(19*time.Second))
+	requireChannelRejection(t, err, CapacityQuotaPacing)
+	_, err = store.admission(two, "", 0, 2, now.Add(20*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := store.admission(two, "second", time.Minute, 2, now.Add(20*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Release()
+}
+
+func TestChannelCapacityRedisTPMAndRuntime(t *testing.T) {
+	raw := os.Getenv("TEST_REDIS_URL")
+	if raw == "" {
+		t.Skip("TEST_REDIS_URL not configured")
+	}
+	opts, err := redis.ParseURL(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := redis.NewClient(opts)
+	defer client.Close()
+	old, enabled := common.RDB, common.RedisEnabled
+	common.RDB, common.RedisEnabled = client, true
+	defer func() { common.RDB, common.RedisEnabled = old, enabled }()
+	ctx := context.Background()
+	fixtureID, err := client.IncrBy(ctx, "fixture:channel-quota:id", 3).Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	channelID := 775007 + int(fixtureID)
+	group := "fixture-" + common.GenerateRequestID()
+	setting := dto.ChannelSettings{SharedLimitGroup: group, SharedMaxRPM: 2, SharedMaxTPM: 12, SharedMaxInFlight: 1}
+	ch := &model.Channel{Id: channelID, Name: "Example channel"}
+	ch.SetSetting(setting)
+	first, err := ReserveChannelCapacity(ctx, channelID, setting, nil, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = CheckChannelCapacity(ctx, channelID+1, setting, nil, 3)
+	requireChannelRejection(t, err, CapacityConcurrency)
+	first.ReconcileTPM(10)
+	first.Release()
+	if _, err := CheckChannelCapacity(ctx, channelID+1, setting, nil, 999999); err != nil {
+		t.Fatalf("unexpected TPM rejection in redis: %v", err)
+	}
+	second, err := ReserveChannelCapacity(ctx, channelID+1, setting, nil, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Release()
+	_, err = CheckChannelCapacity(ctx, channelID, setting, nil, 1)
+	requireChannelRejection(t, err, CapacityConcurrency)
+	second.Release()
+	_, err = CheckChannelCapacity(ctx, channelID, setting, nil, 1)
+	requireChannelRejection(t, err, CapacityRPM)
+
+	RecordQuotaFallbacks([]QuotaFallbackSource{{ChannelID: channelID, SharedLimitGroup: group, Trigger: CapacityRPM}}, "example-model", "agent", &model.Channel{Id: channelID + 2, Name: "Fallback"})
+	deadline := time.Now().Add(time.Second)
+	for {
+		monitor, err := ChannelQuotaMonitor(ctx, ch, "1h")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if monitor.FallbackTotal == 1 {
+			if monitor.Runtime.CurrentTPM != 12 || monitor.Runtime.CurrentRPM != 2 || monitor.Runtime.InFlight != 0 ||
+				monitor.Runtime.FallbackCount24h != 1 || monitor.PeakInFlight != 1 || monitor.P95TPM != 10 ||
+				len(monitor.RecentEvents) != 1 || monitor.RecentEvents[0].Trigger != CapacityRPM || monitor.RecentEvents[0].SwitchMS != 0 {
+				t.Fatalf("unexpected monitor: %+v", monitor)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("fallback telemetry did not reach Redis")
+		}
+		time.Sleep(time.Millisecond)
+	}
 }

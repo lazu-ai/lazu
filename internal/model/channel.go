@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	ChannelLaneDirect = setting.LaneSlugDirect
+	ChannelLaneStable = setting.LaneSlugStable
 	ChannelLaneAgent  = setting.LaneSlugAgent
 )
 
@@ -32,7 +32,7 @@ func NormalizeChannelLane(group string) string {
 // PublicLaneName is the lane's public name: "stable" or "agent" for the
 // builtin lanes, the slug for a custom lane.
 func PublicLaneName(group string) string {
-	return setting.PublicLaneName(group)
+	return setting.NormalizeLaneSlug(group)
 }
 
 // IsValidChannelLane reports whether new traffic may use the lane. A lane that
@@ -121,7 +121,7 @@ type Channel struct {
 	TestModel          *string `json:"test_model"`
 	Status             int     `json:"status" gorm:"default:1"`
 	Name               string  `json:"name" gorm:"index"`
-	Weight             *uint   `json:"weight" gorm:"default:0"`
+	Weight             *uint   `json:"weight" gorm:"default:10"`
 	CreatedTime        int64   `json:"created_time" gorm:"bigint"`
 	LastBusinessUsedAt int64   `json:"last_business_used_at" gorm:"bigint;default:0"`
 	TestTime           int64   `json:"test_time" gorm:"bigint"`
@@ -130,7 +130,7 @@ type Channel struct {
 	// Other carries the Gemini API version for Gemini channels.
 	Other  string `json:"other"`
 	Models string `json:"models"`
-	Group  string `json:"group" gorm:"type:varchar(64);default:'direct'"`
+	Group  string `json:"group" gorm:"type:varchar(64);default:'stable'"`
 	// SourceType is 官方/云厂商/聚合/非官方/号池/自建算力. Column default is empty on purpose so the
 	// one-time backfill (backfillChannelSourceTypes) can tell "never classified"
 	// apart from "deliberately set to official"; reads go through GetSourceType.
@@ -366,7 +366,7 @@ func (channel *Channel) GetModels() []string {
 
 func (channel *Channel) GetGroups() []string {
 	if channel.Group == "" {
-		return []string{ChannelLaneDirect}
+		return []string{ChannelLaneStable}
 	}
 	rawGroups := strings.Split(strings.Trim(channel.Group, ","), ",")
 	groups := make([]string, 0, len(rawGroups))
@@ -386,7 +386,7 @@ func (channel *Channel) GetGroups() []string {
 		groups = append(groups, group)
 	}
 	if len(groups) == 0 {
-		return []string{ChannelLaneDirect}
+		return []string{ChannelLaneStable}
 	}
 	return groups
 }
@@ -447,13 +447,20 @@ func GetAllChannels(startIdx int, num int, selectAll bool, idSort bool) ([]*Chan
 }
 
 func GetChannelById(id int, selectAll bool) (*Channel, error) {
+	return getChannelByID(CoreDB(), id, selectAll)
+}
+
+func LockChannelTx(tx *gorm.DB, id int) (*Channel, error) {
+	return getChannelByID(tx.Clauses(clause.Locking{Strength: "UPDATE"}), id, true)
+}
+
+func getChannelByID(db *gorm.DB, id int, selectAll bool) (*Channel, error) {
 	channel := &Channel{Id: id}
-	var err error = nil
-	if selectAll {
-		err = CoreDB().First(channel, "id = ?", id).Error
-	} else {
-		err = CoreDB().Omit("key").First(channel, "id = ?", id).Error
+	query := db
+	if !selectAll {
+		query = query.Omit("key")
 	}
+	err := query.First(channel, "id = ?", id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, types.Err(types.ErrorCodeChannelNotFound, types.D{"channel_id": id})
 	}
@@ -472,33 +479,26 @@ func BatchInsertChannels(channels []Channel) error {
 	if len(channels) == 0 {
 		return nil
 	}
-	tx := CoreDB().Begin()
-	if tx.Error != nil {
-		return tx.Error
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			tx.Rollback()
-		}
-	}()
+	return CoreDB().Transaction(func(tx *gorm.DB) error {
+		return BatchInsertChannelsTx(tx, channels)
+	})
+}
 
+func BatchInsertChannelsTx(tx *gorm.DB, channels []Channel) error {
 	offset := 0
 	for _, chunk := range lo.Chunk(channels, 50) {
 		storageChunk := make([]Channel, 0, len(chunk))
 		for i := range chunk {
 			if err := initializeMissingProtocolDialect(&chunk[i], nil); err != nil {
-				tx.Rollback()
 				return err
 			}
 			storageChannel, err := (&chunk[i]).storageCopyWithEncryptedKey()
 			if err != nil {
-				tx.Rollback()
 				return err
 			}
 			storageChunk = append(storageChunk, *storageChannel)
 		}
 		if err := tx.Create(&storageChunk).Error; err != nil {
-			tx.Rollback()
 			return err
 		}
 		// Hand the new IDs back so the caller can name what it created.
@@ -509,12 +509,11 @@ func BatchInsertChannels(channels []Channel) error {
 		offset += len(storageChunk)
 		for _, channel_ := range storageChunk {
 			if err := channel_.AddAbilities(tx); err != nil {
-				tx.Rollback()
 				return err
 			}
 		}
 	}
-	return tx.Commit().Error
+	return nil
 }
 
 func (channel *Channel) GetPriority() int64 {
@@ -526,7 +525,7 @@ func (channel *Channel) GetPriority() int64 {
 
 func (channel *Channel) GetWeight() int {
 	if channel.Weight == nil {
-		return 0
+		return 10
 	}
 	return int(*channel.Weight)
 }
@@ -569,56 +568,65 @@ func (channel *Channel) Insert() error {
 }
 
 func (channel *Channel) Update() error {
-	var saved Channel
+	updated := *channel
 	err := CoreDB().Transaction(func(tx *gorm.DB) error {
-		if strings.TrimSpace(channel.SourceType) != "" {
-			channel.SourceType = NormalizeChannelSourceType(channel.SourceType)
-		}
-		var existingIdentity Channel
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("type", "base_url", "settings", "key").First(&existingIdentity, "id = ?", channel.Id).Error; err != nil {
-			return err
-		}
-		if err := initializeMissingProtocolDialect(channel, &existingIdentity); err != nil {
-			return err
-		}
-		// If this is a multi-key channel, recalculate MultiKeySize based on the current key list to avoid inconsistency after editing keys
-		if channel.ChannelInfo.IsMultiKey {
-			keySource := Channel{Key: channel.Key}
-			if keySource.Key == "" {
-				if err := existingIdentity.decryptKeyForUse(); err != nil {
-					return err
-				}
-				keySource.Key = existingIdentity.Key
-			}
-			channel.ChannelInfo.MultiKeySize = len(keySource.GetKeys())
-			// Clean up status data that exceeds the new key count to prevent index out of range
-			if channel.ChannelInfo.MultiKeyStatusList != nil {
-				for idx := range channel.ChannelInfo.MultiKeyStatusList {
-					if idx >= channel.ChannelInfo.MultiKeySize {
-						delete(channel.ChannelInfo.MultiKeyStatusList, idx)
-					}
-				}
-			}
-		}
-		storageChannel, err := channel.storageCopyWithEncryptedKey()
-		if err != nil {
-			return err
-		}
-		if err := tx.Model(channel).Updates(storageChannel).Error; err != nil {
-			return err
-		}
-		if err := tx.First(&saved, channel.Id).Error; err != nil {
-			return err
-		}
-		if err := saved.decryptKeyForUse(); err != nil {
-			return err
-		}
-		return saved.UpdateAbilities(tx)
+		return updated.UpdateTx(tx)
 	})
 	if err == nil {
-		*channel = saved
+		*channel = updated
 	}
 	return err
+}
+
+func (channel *Channel) UpdateTx(tx *gorm.DB) error {
+	var saved Channel
+	if strings.TrimSpace(channel.SourceType) != "" {
+		channel.SourceType = NormalizeChannelSourceType(channel.SourceType)
+	}
+	var existingIdentity Channel
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("type", "base_url", "settings", "key").First(&existingIdentity, "id = ?", channel.Id).Error; err != nil {
+		return err
+	}
+	if err := initializeMissingProtocolDialect(channel, &existingIdentity); err != nil {
+		return err
+	}
+	// If this is a multi-key channel, recalculate MultiKeySize based on the current key list to avoid inconsistency after editing keys
+	if channel.ChannelInfo.IsMultiKey {
+		keySource := Channel{Key: channel.Key}
+		if keySource.Key == "" {
+			if err := existingIdentity.decryptKeyForUse(); err != nil {
+				return err
+			}
+			keySource.Key = existingIdentity.Key
+		}
+		channel.ChannelInfo.MultiKeySize = len(keySource.GetKeys())
+		// Clean up status data that exceeds the new key count to prevent index out of range
+		if channel.ChannelInfo.MultiKeyStatusList != nil {
+			for idx := range channel.ChannelInfo.MultiKeyStatusList {
+				if idx >= channel.ChannelInfo.MultiKeySize {
+					delete(channel.ChannelInfo.MultiKeyStatusList, idx)
+				}
+			}
+		}
+	}
+	storageChannel, err := channel.storageCopyWithEncryptedKey()
+	if err != nil {
+		return err
+	}
+	if err := tx.Model(channel).Updates(storageChannel).Error; err != nil {
+		return err
+	}
+	if err := tx.First(&saved, channel.Id).Error; err != nil {
+		return err
+	}
+	if err := saved.decryptKeyForUse(); err != nil {
+		return err
+	}
+	if err := saved.UpdateAbilities(tx); err != nil {
+		return err
+	}
+	*channel = saved
+	return nil
 }
 
 func (channel *Channel) UpdateResponseTime(responseTime int64) {
@@ -632,18 +640,24 @@ func (channel *Channel) UpdateResponseTime(responseTime int64) {
 }
 
 func (channel *Channel) Delete() error {
-	var err error
-	if err = CoreDB().Model(&Channel{}).Where("id = ?", channel.Id).Update("status", common.ChannelStatusManuallyDisabled).Error; err != nil {
+	if err := CoreDB().Transaction(channel.DeleteTx); err != nil {
 		return err
 	}
-	err = CoreDB().Delete(channel).Error
-	if err != nil {
+	ClearChannelRouteHealthCache(channel.Id)
+	return nil
+}
+
+func (channel *Channel) DeleteTx(tx *gorm.DB) error {
+	if err := tx.Model(&Channel{}).Where("id = ?", channel.Id).Update("status", common.ChannelStatusManuallyDisabled).Error; err != nil {
 		return err
 	}
-	if err = channel.DeleteAbilities(); err != nil {
+	if err := tx.Delete(channel).Error; err != nil {
 		return err
 	}
-	return DeleteRouteHealthStatesForChannels([]int{channel.Id})
+	if err := tx.Where("channel_id = ?", channel.Id).Delete(&Ability{}).Error; err != nil {
+		return err
+	}
+	return deleteRouteHealthStatesTx(tx, []int{channel.Id})
 }
 
 var channelStatusLock sync.Mutex
@@ -696,97 +710,69 @@ func handlerMultiKeyUpdate(channel *Channel, usingKey string, status int, reason
 	}
 }
 
-func UpdateChannelStatus(channelId int, usingKey string, status int, reason string) bool {
+func UpdateChannelStatus(channelId int, usingKey string, status int, reason string, audits ...func(*gorm.DB) error) bool {
 	if common.MemoryCacheEnabled {
 		channelStatusLock.Lock()
 		defer channelStatusLock.Unlock()
-
-		channelCache, _ := CacheGetChannel(channelId)
-		if channelCache == nil {
-			return false
-		}
-		if channelCache.ChannelInfo.IsMultiKey {
-			// Use per-channel lock to prevent concurrent map read/write with GetNextEnabledKey
-			pollingLock := GetChannelPollingLock(channelId)
-			pollingLock.Lock()
-			// 如果是多Key模式，更新缓存中的状态
-			handlerMultiKeyUpdate(channelCache, usingKey, status, reason)
-			pollingLock.Unlock()
-			//CacheUpdateChannel(channelCache)
-			//return true
-		} else {
-			// 如果缓存渠道存在，且状态已是目标状态，直接返回
-			if channelCache.Status == status {
-				return false
-			}
-			CacheUpdateChannelStatus(channelId, status)
-		}
 	}
-
-	shouldUpdateAbilities := false
-	defer func() {
-		if shouldUpdateAbilities {
-			err := UpdateAbilityStatus(channelId, status == common.ChannelStatusEnabled)
-			if err != nil {
-				common.SysLog(fmt.Sprintf("failed to update ability status: channel_id=%d, error=%v", channelId, err))
-			}
-		}
-	}()
-	channel, err := GetChannelById(channelId, true)
-	if err != nil {
-		return false
-	} else {
-		if channel.Status == status {
-			return false
-		}
-
-		if channel.ChannelInfo.IsMultiKey {
-			beforeStatus := channel.Status
-			// Protect map writes with the same per-channel lock used by readers
-			pollingLock := GetChannelPollingLock(channelId)
-			pollingLock.Lock()
-			handlerMultiKeyUpdate(channel, usingKey, status, reason)
-			pollingLock.Unlock()
-			if beforeStatus != channel.Status {
-				shouldUpdateAbilities = true
-			}
-		} else {
-			channel.Status = status
-			shouldUpdateAbilities = true
-		}
-		err = channel.SaveWithoutKey()
+	var channel *Channel
+	changed := false
+	err := CoreDB().Transaction(func(tx *gorm.DB) error {
+		var err error
+		channel, err = LockChannelTx(tx, channelId)
 		if err != nil {
-			common.SysLog(fmt.Sprintf("failed to update channel status: channel_id=%d, status=%d, error=%v", channel.Id, status, err))
-			return false
-		}
-	}
-	return true
-}
-
-// UpdateWholeChannelStatus changes the channel's routing state without
-// interpreting an empty usingKey as the first key in a multi-key channel.
-// This is intentionally distinct from UpdateChannelStatus, which is used by
-// per-key automatic recovery and must keep its selected-key semantics.
-func UpdateWholeChannelStatus(channelId int, status int, reason string) bool {
-	channel, err := GetChannelById(channelId, true)
-	if err != nil || channel.Status == status {
-		return false
-	}
-	channel.Status = status
-	if err := CoreDB().Transaction(func(tx *gorm.DB) error {
-		if err := tx.Omit("key").Save(channel).Error; err != nil {
 			return err
 		}
-		return tx.Model(&Ability{}).Where("channel_id = ?", channelId).
-			Select("enabled").Update("enabled", status == common.ChannelStatusEnabled).Error
-	}); err != nil {
-		common.SysLog(fmt.Sprintf("failed to update whole channel status atomically: channel_id=%d, status=%d, error=%v", channel.Id, status, err))
+		if channel.Status == status {
+			return nil
+		}
+		previousStatus := channel.Status
+		if channel.ChannelInfo.IsMultiKey {
+			handlerMultiKeyUpdate(channel, usingKey, status, reason)
+		} else {
+			channel.Status = status
+		}
+		if err := tx.Model(channel).Select("status", "channel_info").Updates(channel).Error; err != nil {
+			return err
+		}
+		if previousStatus != channel.Status {
+			if err := tx.Model(&Ability{}).Where("channel_id = ?", channelId).
+				Update("enabled", channel.Status == common.ChannelStatusEnabled).Error; err != nil {
+				return err
+			}
+		}
+		for _, audit := range audits {
+			if err := audit(tx); err != nil {
+				return err
+			}
+		}
+		changed = true
+		return nil
+	})
+	if err != nil {
+		common.SysLog(fmt.Sprintf("failed to update channel status: channel_id=%d, status=%d, error=%v", channelId, status, err))
 		return false
 	}
-	// Rebuild instead of applying the per-key cache mutation used above: an
-	// entire multi-key channel is now in or out of every pool it serves.
-	InitChannelCache()
-	return true
+	if changed && common.MemoryCacheEnabled {
+		if cached, _ := CacheGetChannel(channelId); cached != nil && channel.ChannelInfo.IsMultiKey {
+			lock := GetChannelPollingLock(channelId)
+			lock.Lock()
+			handlerMultiKeyUpdate(cached, usingKey, status, reason)
+			lock.Unlock()
+		} else {
+			CacheUpdateChannelStatus(channelId, channel.Status)
+		}
+	}
+	return changed
+}
+
+func UpdateWholeChannelStatusTx(tx *gorm.DB, channel *Channel, status int) error {
+	channel.Status = status
+	if err := tx.Model(&Channel{}).Where("id = ?", channel.Id).Update("status", status).Error; err != nil {
+		return err
+	}
+	return tx.Model(&Ability{}).Where("channel_id = ?", channel.Id).
+		Select("enabled").Update("enabled", status == common.ChannelStatusEnabled).Error
 }
 
 func (channel *Channel) ValidateSettings() error {
@@ -802,6 +788,11 @@ func (channel *Channel) ValidateSettings() error {
 				field = configErr.Field
 			}
 			return types.WrapErr(err, types.ErrorCodeChannelSettingsInvalid, types.D{"field": field})
+		}
+		if other.QuotaPacing != nil {
+			if err := other.QuotaPacing.Validate(); err != nil {
+				return types.WrapErr(err, types.ErrorCodeChannelSettingsInvalid, types.D{"field": "quota_pacing"})
+			}
 		}
 		if err := other.ValidateStreamSettings(); err != nil {
 			return types.WrapErr(err, types.ErrorCodeChannelSettingsInvalid, types.D{"field": "first_event_timeout_seconds"})

@@ -61,9 +61,22 @@ export type ChannelHealthBucket = {
   tone: ChannelHealthTone;
 };
 
+export type ChannelHealthRejection = { error_code: string; count: number };
+export type ChannelHealthDegradedSource = {
+  channel_id: number;
+  channel_name: string;
+  role: ChannelHealthRole;
+  last_error?: string;
+  consecutive_failures: number;
+};
+
 /** One upstream channel serving a lane. Admin-only: users see lanes, not the
  *  vendors behind them. */
 export type ChannelHealthChannel = {
+  rejected_count?: number;
+  rejected_top?: ChannelHealthRejection[];
+  probe_consecutive_failures?: number;
+  last_error?: string;
   channel_id: number;
   channel_name: string;
   status: ChannelHealthStatus;
@@ -90,6 +103,10 @@ export type ChannelHealthChannel = {
 };
 
 export type ChannelHealthRow = {
+  rejected_count?: number;
+  rejected_top?: ChannelHealthRejection[];
+  redundancy_degraded?: boolean;
+  degraded_sources?: ChannelHealthDegradedSource[];
   model_name: string;
   /** The lab behind the model; rows arrive ordered by maker, newest first. */
   maker?: string;
@@ -207,7 +224,7 @@ export type ChannelHealthProvider = {
 
 export type ChannelHealthSummary = {
   stable_success_rate?: number;
-  eco_success_rate?: number;
+  agent_success_rate?: number;
   output_tps?: number;
   active_issues: number;
   degraded_count: number;
@@ -254,9 +271,8 @@ const readChannelHealth = (
 ): ChannelHealthPayload => {
   const payload = unwrap<ChannelHealthPayload | null>(response);
   // A 200 without data is not an empty board; the page shows its own copy.
-  if (!payload) throw new Error('channel health response carried no data');
-  // Lanes arrive under their older wire names ("eco"); the console uses the
-  // public names only.
+  if (!payload?.summary)
+    throw new Error('channel health response carried no data');
   return {
     ...payload,
     rows: (payload.rows || []).map((row) => ({

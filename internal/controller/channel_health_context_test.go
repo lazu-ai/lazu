@@ -55,11 +55,11 @@ func setupChannelHealthContextDB(t *testing.T) *gorm.DB {
 	); err != nil {
 		t.Fatal(err)
 	}
-	channel := model.Channel{Id: 811, PublicID: "ch_health_context_fixture", Key: "synthetic-fixture", Name: "health context fixture", Models: "context-health-model", Group: model.ChannelLaneDirect, Status: common.ChannelStatusEnabled}
+	channel := model.Channel{Id: 811, PublicID: "ch_health_context_fixture", Key: "synthetic-fixture", Name: "health context fixture", Models: "context-health-model", Group: model.ChannelLaneStable, Status: common.ChannelStatusEnabled}
 	if err := db.Create(&channel).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Create(&model.Ability{Group: model.ChannelLaneDirect, Model: "context-health-model", ChannelId: channel.Id, Enabled: true}).Error; err != nil {
+	if err := db.Create(&model.Ability{Group: model.ChannelLaneStable, Model: "context-health-model", ChannelId: channel.Id, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	return db

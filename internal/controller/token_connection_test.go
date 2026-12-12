@@ -27,7 +27,7 @@ func TestConnectOnlyKeepsTokenPolicyAndRejectsStaleVersions(t *testing.T) {
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
-	token := model.Token{UserId: user.Id, Name: "keep", Key: strings.Repeat("c", 48), Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: 900, UsedQuota: 100, VendorGroups: model.TokenVendorGroupMap{"1": "cheap"}}
+	token := model.Token{UserId: user.Id, Name: "keep", Key: strings.Repeat("c", 48), Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: 900, UsedQuota: 100, VendorGroups: model.TokenVendorGroupMap{"1": "agent"}}
 	if err := db.Create(&token).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestConnectOnlyKeepsTokenPolicyAndRejectsStaleVersions(t *testing.T) {
 	if err := db.First(&saved, token.Id).Error; err != nil {
 		t.Fatal(err)
 	}
-	if saved.Name != "keep" || saved.RemainQuota != 900 || saved.UsedQuota != 100 || saved.ExpiredTime != -1 || saved.VendorGroups["1"] != "cheap" || saved.Product != "codex" {
+	if saved.Name != "keep" || saved.RemainQuota != 900 || saved.UsedQuota != 100 || saved.ExpiredTime != -1 || saved.VendorGroups["1"] != "agent" || saved.Product != "codex" {
 		t.Fatalf("unrelated fields changed: %+v", saved)
 	}
 	response = call(fmt.Sprintf(`{"id":"%d","expected_version":%d,"vendor_groups":{}}`, token.Id, token.ProjectVersion))

@@ -1,6 +1,9 @@
 import { memo, useMemo, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
 import { StatusDot } from '../../components/ui/status-dot';
+import { Tooltip } from '../../components/ui/tooltip';
 import { groupByMaker, makerLabel, makerOf } from '../../lib/model-makers';
 import type {
   ChannelHealthBucket,
@@ -31,7 +34,7 @@ const displayLane = (
   row: ChannelHealthRow,
   laneLabel: (lane: string) => string,
 ) =>
-  row.lane_slug && !['direct', 'cheap'].includes(row.lane_slug)
+  row.lane_slug && !['stable', 'agent'].includes(row.lane_slug)
     ? row.lane_slug
     : laneLabel(row.lane);
 
@@ -107,7 +110,7 @@ export function StatusBanner({
     if (rowKind(row) !== 'llm') return row.model_name;
     // The agent lane's name already ends in its own noun (Agent 专线), so it
     // does not take the 「…线路」 suffix the other lanes use.
-    if (row.lane === 'agent' && (!row.lane_slug || row.lane_slug === 'cheap')) {
+    if (row.lane === 'agent' && (!row.lane_slug || row.lane_slug === 'agent')) {
       return t(`${ns}.banner.laneNameAgent`, {
         defaultValue: '{{model}} Agent 专线',
         model: row.model_name,
@@ -188,6 +191,46 @@ export function StatusBanner({
         ))}
       </span>
     </div>
+  );
+}
+
+function HealthRejections({
+  count,
+  top,
+}: {
+  count?: number;
+  top?: { error_code: string; count: number }[];
+}) {
+  const { t } = useTranslation();
+  if (!count) return null;
+  const details = top
+    ?.map((item) => `${item.error_code} · ${item.count}`)
+    .join('; ');
+  return (
+    <Tooltip content={details}>
+      <Button variant='ghost' size='sm' title={details}>
+        <Badge variant='neutral'>{t(`${ns}.row.rejected`, { count })}</Badge>
+      </Button>
+    </Tooltip>
+  );
+}
+
+export function HealthAdminSignals({
+  row,
+  isAdmin,
+}: {
+  row: ChannelHealthRow;
+  isAdmin: boolean;
+}) {
+  const { t } = useTranslation();
+  if (!isAdmin) return null;
+  return (
+    <>
+      {row.redundancy_degraded ? (
+        <Badge variant='neutral'>{t(`${ns}.row.redundancyDegraded`)}</Badge>
+      ) : null}
+      <HealthRejections count={row.rejected_count} top={row.rejected_top} />
+    </>
   );
 }
 
@@ -350,6 +393,7 @@ const StatusLane = memo(function StatusLane({
             {t(`${ns}.row.fallback`, { defaultValue: '备用承接中' })}
           </span>
         ) : null}
+        <HealthAdminSignals row={row} isAdmin={isAdmin} />
         <span className='chealth-lane__spacer' />
         <StatusDot
           className={`chealth-lane__status chealth-lane__status--${status}`}
@@ -499,6 +543,35 @@ const StatusLane = memo(function StatusLane({
           })}
         </span>
       )}
+      {isAdmin && row.sources?.length ? (
+        <details className='chealth-panel__probe'>
+          <summary>{t(`${ns}.row.channels`)}</summary>
+          {row.sources.map((source) => (
+            <div key={source.channel_id}>
+              <Badge
+                variant={
+                  source.status === 'outage'
+                    ? 'danger'
+                    : source.status === 'degraded'
+                      ? 'warning'
+                      : 'neutral'
+                }
+              >
+                #{source.channel_id} {source.channel_name} ·{' '}
+                {statusWord(source.status)}
+              </Badge>{' '}
+              {source.success_rate != null ? (
+                <span>{formatRate(source.success_rate)} · </span>
+              ) : null}
+              <HealthRejections
+                count={source.rejected_count}
+                top={source.rejected_top}
+              />
+              {source.last_error ? <span> · {source.last_error}</span> : null}
+            </div>
+          ))}
+        </details>
+      ) : null}
     </div>
   );
 });
@@ -663,7 +736,7 @@ export const StatusBoard = memo(function StatusBoard({
               two ||
               (isAdmin &&
                 row.lane_slug &&
-                !['direct', 'cheap'].includes(row.lane_slug))
+                !['stable', 'agent'].includes(row.lane_slug))
                 ? displayLane(row, laneLabel)
                 : ''
             }

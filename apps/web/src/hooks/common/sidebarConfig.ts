@@ -89,14 +89,19 @@ export const SIDEBAR_SECTION_DEFINITIONS: SidebarSectionDefinition[] = [
         description: 'sidebar.module.user.description',
       },
       {
-        key: 'setting',
-        title: 'sidebar.module.setting.title',
-        description: 'sidebar.module.setting.description',
-      },
-      {
         key: 'announcements',
         title: 'sidebar.module.announcements.title',
         description: 'sidebar.module.announcements.description',
+      },
+      {
+        key: 'audit',
+        title: 'sidebar.module.audit.title',
+        description: 'sidebar.module.audit.description',
+      },
+      {
+        key: 'setting',
+        title: 'sidebar.module.setting.title',
+        description: 'sidebar.module.setting.description',
       },
     ],
   },
@@ -125,8 +130,9 @@ const SAAS_SIDEBAR_ADMIN_CONFIG: SidebarModulesConfig = {
     enabled: true,
     model_ops: true,
     user: true,
-    setting: true,
     announcements: true,
+    audit: true,
+    setting: true,
   },
 };
 

@@ -65,7 +65,7 @@ const trimPrice = (value: number) => `$${Number(value.toFixed(4)).toString()}`;
 const priceOf = (fact: TokenModelFact | undefined, useAgent: boolean) => {
   if (!fact) return '';
   const lane = useAgent
-    ? fact.lanes?.find((item) => item.key === 'cheap' && item.available)
+    ? fact.lanes?.find((item) => item.key === 'agent' && item.available)
     : undefined;
   const inp = lane?.inputPerMtok ?? fact.inputPerMtok;
   const out = lane?.outputPerMtok ?? fact.outputPerMtok;

@@ -36,7 +36,7 @@ export type PickerLane = {
   outputPerMtok?: number;
 };
 
-export type Lane = 'cheap' | 'direct';
+export type Lane = 'agent' | 'stable';
 
 /** One catalog row, reduced to what the picker shows and sorts by. */
 export type PickerFact = {
@@ -616,15 +616,15 @@ const money = (value: number): string => {
 /** Input token threshold used by the K4 `>200K` preview toggle in the picker. */
 const LONG_CONTEXT_PREVIEW_TOKENS = 200_001;
 
-const resolveLaneRates = (model: PickerModel, lane: Lane = 'direct') => {
-  if (lane === 'direct') {
+const resolveLaneRates = (model: PickerModel, lane: Lane = 'stable') => {
+  if (lane === 'stable') {
     if (model.lanes?.length) {
-      const direct = model.lanes.find((entry) => entry.key === 'direct');
-      if (!direct) return null;
+      const stable = model.lanes.find((entry) => entry.key === 'stable');
+      if (!stable) return null;
       return {
-        contextTier: direct.contextTier ?? model.contextTier,
-        input: direct.inputPerMtok ?? model.inputPerMtok,
-        output: direct.outputPerMtok ?? model.outputPerMtok,
+        contextTier: stable.contextTier ?? model.contextTier,
+        input: stable.inputPerMtok ?? model.inputPerMtok,
+        output: stable.outputPerMtok ?? model.outputPerMtok,
       };
     }
     return {
@@ -649,11 +649,11 @@ const formatPair = (input?: number, output?: number): string => {
 };
 
 /** Price as the rows print it: input and output per million tokens. A
- *  agent-lane-only model may carry its default cheap rate at the top level, so
- *  an absent direct lane must stay blank rather than borrowing that rate. */
+ *  agent-lane-only model may carry its default Agent rate at the top level, so
+ *  an absent Stable lane must stay blank rather than borrowing that rate. */
 export const priceLabel = (
   model: PickerModel,
-  lane: Lane = 'direct',
+  lane: Lane = 'stable',
 ): string => {
   const rates = resolveLaneRates(model, lane);
   return rates ? formatPair(rates.input, rates.output) : '';
@@ -662,7 +662,7 @@ export const priceLabel = (
 /** Compact trigger badge such as `>100K 5×` or `>200K 2×`, or `""` when flat. */
 export const modelTierBadge = (
   model: PickerModel,
-  lane: Lane = 'direct',
+  lane: Lane = 'stable',
 ): string => {
   const rates = resolveLaneRates(model, lane);
   const tier = rates?.contextTier;
@@ -685,7 +685,7 @@ export type ModelPriceDisplay = {
 /** K4 price cell state for either `≤100K` (`base`) or `>200K` (`long`) preview. */
 export const modelPriceDisplay = (
   model: PickerModel,
-  lane: Lane = 'direct',
+  lane: Lane = 'stable',
   mode: PricePreviewMode = 'base',
 ): ModelPriceDisplay => {
   const rates = resolveLaneRates(model, lane);
@@ -766,12 +766,12 @@ const TOOL_CLIENT: Partial<Record<ConnectToolId, string>> = {
  *  - `client-locked`: the agent lane routes, but only for another client. Its
  *    price still shows — the saving is real, just not from this tool.
  *  - `agent-lane-only`: only the agent lane has a price and a usable source.
- *  - `direct-only`: the agent lane was never priced, or has nothing serving
+ *  - `stable-only`: the agent lane was never priced, or has nothing serving
  *    it. No control at all, one line of prose instead. */
 export type LaneOffer = {
-  cheapPrice: string;
-  directPrice: string;
-  kind: 'choice' | 'client-locked' | 'direct-only' | 'agent-lane-only';
+  agentPrice: string;
+  stablePrice: string;
+  kind: 'choice' | 'client-locked' | 'stable-only' | 'agent-lane-only';
   /** The client the agent lane insists on, for `client-locked`. */
   lockedTo?: string;
 };
@@ -780,24 +780,24 @@ export const laneOffer = (
   model: PickerModel | undefined,
   toolId: ConnectToolId,
 ): LaneOffer => {
-  const directPrice = model ? priceLabel(model, 'direct') : '';
-  const cheapPrice = model ? priceLabel(model, 'cheap') : '';
-  const cheap = (model?.lanes || []).find((entry) => entry.key === 'cheap');
-  if (!model || !cheap || !cheap.available || !cheapPrice) {
-    return { cheapPrice, directPrice, kind: 'direct-only' };
+  const stablePrice = model ? priceLabel(model, 'stable') : '';
+  const agentPrice = model ? priceLabel(model, 'agent') : '';
+  const agent = (model?.lanes || []).find((entry) => entry.key === 'agent');
+  if (!model || !agent || !agent.available || !agentPrice) {
+    return { agentPrice, stablePrice, kind: 'stable-only' };
   }
-  if (cheap.clientOnly && cheap.clientOnly !== TOOL_CLIENT[toolId]) {
+  if (agent.clientOnly && agent.clientOnly !== TOOL_CLIENT[toolId]) {
     return {
-      cheapPrice,
-      directPrice,
+      agentPrice,
+      stablePrice,
       kind: 'client-locked',
-      lockedTo: cheap.clientOnly,
+      lockedTo: agent.clientOnly,
     };
   }
-  if (!directPrice) {
-    return { cheapPrice, directPrice, kind: 'agent-lane-only' };
+  if (!stablePrice) {
+    return { agentPrice, stablePrice, kind: 'agent-lane-only' };
   }
-  return { cheapPrice, directPrice, kind: 'choice' };
+  return { agentPrice, stablePrice, kind: 'choice' };
 };
 
 /** Release date as the rows print it, or an empty string when the catalog

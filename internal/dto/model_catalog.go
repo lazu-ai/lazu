@@ -167,7 +167,7 @@ type ModelCatalogPricing struct {
 // safe to return publicly; YourPrice is populated only for authenticated,
 // account-scoped catalog views.
 type ModelCatalogLane struct {
-	// Key is the older lane key ("stable" or "eco"); Lane is the lane's public
+	// Key and Lane both use the lane's public
 	// name ("stable" or "agent"). Both are sent until Key takes the public
 	// names; see the changelog.
 	Key       string `json:"key"`
@@ -189,7 +189,7 @@ type ModelCatalogLane struct {
 	// official price (40 = 6折), when their plan prices it.
 	PlanDiscountPct float64 `json:"plan_discount_pct,omitempty"`
 	// Health is measured per lane, not per model: the whole point of splitting
-	// stable from eco is that the two can behave differently at the same
+	// Stable from Agent is that the two can behave differently at the same
 	// moment, so a single model-level number would hide the comparison the
 	// lanes exist to enable.
 	Health *ModelCatalogHealth `json:"health,omitempty"`

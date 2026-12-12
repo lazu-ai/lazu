@@ -52,6 +52,12 @@
 | Manual switch | **启用 / 已停用** | **啟用 / 已停用** | **Enabled / Disabled** | **有効 / 無効** | 停用后不接流量也不消耗探活预算。 |
 | Runtime health | **正常 / 波动 / 故障** | **正常 / 波動 / 異常** | **Healthy / Degraded / Unhealthy** | **正常 / 不安定 / 障害** | 系统自动判定，与人工开关分离。 |
 | Auto-bypass hint | **已自动绕过 · Xm 后重试** | **已自動略過 · Xm 後重試** | **Auto-bypassed · Retry in Xm** | **自動回避中 · X分後に再試行** | 故障暂避提示，到期自动复测恢复。 |
+| Quota usage | **配额用量** | **配額用量** | **Quota usage** | **クォータ使用率** | 上游当前周期配额已用百分比；禁用 `容量水位`。 |
+| Quota pacing | **配额调速** | **配額調速** | **Quota pacing** | **クォータ調整** | 随配额用量自动分档调速；四档为 **正常 / 降速 / 低速 / 暂停**（`Normal / Paced / Trickle / Paused`），颜色仅体现在 5.5px 状态点，不使用 `绿区 / 黄区 / 红区`。 |
+| Rate-limited fallback | **限流转备用** *(窄列 `转备用`)* | **限流轉備用** *(窄列 `轉備用`)* | **Rate-limited fallback** *(short `Fallback`)* | **予備へ切替** | 并发、RPM 或 TPM 达限时在路由前直接切至备用渠道，不计入故障率。 |
+| Shared limit group | **共享限流组** | **共用限流群組** | **Shared limit group** | **共有制限グループ** | 同一上游额度池下共用并发、RPM 与 TPM 上限的渠道组名。 |
+| Recovery buffer | **恢复缓冲** | **恢復緩衝** | **Recovery buffer** | **復帰マージン** | 配额调速回落防抖余量；禁用 `回落滞回`。 |
+| Redundancy degraded | **冗余受损** | **備援能力下降** | **Redundancy degraded** | **冗長性低下** | 管理员可见；备用渠道连续探测失败，或主渠道故障而由备用承接。不会改变客户线路状态。 |
 
 ### 1.5 Console navigation & settings tabs（控制台导航与设置分组）
 
@@ -69,6 +75,7 @@
 | Admin · Users | **用户** | **使用者** | **Users** | **ユーザー** |
 | Admin · Supply | **模型与供应** | **模型與供應** | **Models & supply** | **モデル・供給** |
 | Admin · Operations | **运营** | **營運** | **Operations** | **運用** |
+| Admin · Audit logs | **审计日志** | **稽核日誌** | **Audit logs** | **監査ログ** |
 | Admin · Settings | **设置** | **設定** | **Settings** | **設定** |
 | Settings · Accounts | **注册与访问** | **註冊與存取** | **Access** | **アクセス** |
 | Settings · Billing | **充值与计费** | **儲值與計費** | **Billing** | **課金・請求** |
@@ -77,6 +84,22 @@
 | Settings · Observability | **日志与监控** | **日誌與監控** | **Observability** | **オブザーバビリティ** |
 
 *(Deployments with extensions may register additional workspace or admin sidebar entries via the generic extension hook.)*
+
+
+### 1.6 Request log metrics（请求日志指标）
+
+英文跟主流模型榜单的写法；中文里读者看得懂的词照用（`Token`、`Key`），只有不好懂的缩写换成中文（`TTFT` → `首字`）。数值四语写法一致（`55 tok/s`、`10.3s`、`82ms`）。
+
+| Concept | zh-CN | zh-TW | en | ja | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Time to first token | **首字** | **首字** | **TTFT** | **初回トークン** | 只对流式请求有值。 |
+| Output speed | **输出速度** | **輸出速度** | **Output speed** | **出力速度** | 值写 `tok/s`。非流式按总用时算，并在卡片注明 `按总用时`；不足 1 秒不显示。 |
+| Duration | **用时** | **用時** | **Duration** | **所要時間** | 请求总用时；列表里在后面跟输出速度。 |
+| Usage | **用量** | **用量** | **Usage** | **使用量** | 列表列名，合并输入与输出（`104.8K → 412`）。 |
+| Charged | **实扣** | **實扣** | **Cost** | **請求額** | 这次请求实际扣的钱。 |
+| Hold | **预扣** | **預扣** | **Held** | **仮押さえ** | 生成任务提交时先扣、完成后结算或退回的金额。 |
+| Retries | **重试** | **重試** | **Retries** | **リトライ** | 网关换渠道重发的次数。 |
+| Attempts | **尝试** | **嘗試** | **Attempts** | **試行** | 每次发送一行；只对平台管理员显示渠道。 |
 
 ---
 

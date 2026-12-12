@@ -185,7 +185,7 @@ func TestBuildUserDashboardUsageFiltersByUser(t *testing.T) {
 	start := int64(1_700_000_000)
 	end := start + secondsInDay
 	insertDashboardChannel(t, 11, "deepseek-official")
-	insertDashboardChannel(t, 12, "reseller-direct")
+	insertDashboardChannel(t, 12, "reseller-stable")
 	insertDashboardUsageLog(t, Log{
 		PublicID:       "usage-user-a",
 		RequestID:      "req-user-a",
@@ -248,7 +248,7 @@ func TestBuildAdminDashboardUsageAggregatesGlobalRankings(t *testing.T) {
 	start := int64(1_700_000_000)
 	end := start + secondsInDay
 	insertDashboardChannel(t, 11, "deepseek-official")
-	insertDashboardChannel(t, 12, "reseller-direct")
+	insertDashboardChannel(t, 12, "reseller-stable")
 	insertDashboardUsageLog(t, Log{
 		PublicID:       "usage-admin-a",
 		RequestID:      "req-admin-a",
@@ -364,9 +364,9 @@ func TestBuildAdminDashboardUsageAggregatesGlobalRankings(t *testing.T) {
 	if usage.TimeSeries[0].UpstreamMicrousd != 160 || usage.TimeSeries[0].GrossMicrousd != 240 || usage.TimeSeries[0].CostSampleCount != 2 {
 		t.Fatalf("unexpected time series cost data: %#v", usage.TimeSeries)
 	}
-	channelRow, ok := findDashboardRow(usage.ByChannel, "reseller-direct")
+	channelRow, ok := findDashboardRow(usage.ByChannel, "reseller-stable")
 	if !ok || channelRow.ErrorCount != 1 || channelRow.RequestCount != 2 || channelRow.UpstreamMicrousd != 120 {
-		t.Fatalf("expected reseller-direct channel telemetry, got %#v", usage.ByChannel)
+		t.Fatalf("expected reseller-stable channel telemetry, got %#v", usage.ByChannel)
 	}
 	channelRow, ok = findDashboardRow(usage.ByChannel, "deepseek-official")
 	if !ok || channelRow.ErrorCount != 1 {
@@ -445,20 +445,20 @@ func TestBuildAdminDashboardUserRowsAppliesGroupAndChannelFilters(t *testing.T) 
 	start := int64(1_700_000_000)
 	end := start + secondsInDay
 	fixtures := []Log{
-		{PublicID: "usage-filter-a", RequestID: "req-filter-a", UserId: 1, Username: "alice", ModelName: "model-a", Group: "direct", ChannelId: 7, Type: LogTypeConsume, CreatedAt: start + 1, AmountMicrousd: 100},
-		{PublicID: "usage-filter-b", RequestID: "req-filter-b", UserId: 2, Username: "bob", ModelName: "model-a", Group: "direct", ChannelId: 8, Type: LogTypeConsume, CreatedAt: start + 2, AmountMicrousd: 200},
-		{PublicID: "usage-filter-c", RequestID: "req-filter-c", UserId: 3, Username: "carol", ModelName: "model-a", Group: "cheap", ChannelId: 7, Type: LogTypeConsume, CreatedAt: start + 3, AmountMicrousd: 300},
+		{PublicID: "usage-filter-a", RequestID: "req-filter-a", UserId: 1, Username: "alice", ModelName: "model-a", Group: "stable", ChannelId: 7, Type: LogTypeConsume, CreatedAt: start + 1, AmountMicrousd: 100},
+		{PublicID: "usage-filter-b", RequestID: "req-filter-b", UserId: 2, Username: "bob", ModelName: "model-a", Group: "stable", ChannelId: 8, Type: LogTypeConsume, CreatedAt: start + 2, AmountMicrousd: 200},
+		{PublicID: "usage-filter-c", RequestID: "req-filter-c", UserId: 3, Username: "carol", ModelName: "model-a", Group: "agent", ChannelId: 7, Type: LogTypeConsume, CreatedAt: start + 3, AmountMicrousd: 300},
 	}
 	for _, fixture := range fixtures {
 		insertDashboardUsageLog(t, fixture)
 	}
 
-	rows, err := BuildAdminDashboardUserRowsContext(context.Background(), DashboardUsageLogFilters{Group: "direct", ChannelID: 7}, start, end)
+	rows, err := BuildAdminDashboardUserRowsContext(context.Background(), DashboardUsageLogFilters{Group: "stable", ChannelID: 7}, start, end)
 	if err != nil {
 		t.Fatalf("BuildAdminDashboardUserRows returned error: %v", err)
 	}
 	if len(rows) != 1 || rows[0].Name != "alice" || rows[0].AmountMicrousd != 100 {
-		t.Fatalf("expected only direct channel-7 usage, got %#v", rows)
+		t.Fatalf("expected only stable channel-7 usage, got %#v", rows)
 	}
 }
 
@@ -716,7 +716,7 @@ func TestDashboardRollupBuildAdminUsageUsesHourlyTables(t *testing.T) {
 
 	start := dashboardRollupHour(1_700_000_000)
 	insertDashboardChannel(t, 11, "deepseek-official")
-	insertDashboardChannel(t, 12, "reseller-direct")
+	insertDashboardChannel(t, 12, "reseller-stable")
 	insertDashboardUsageLog(t, Log{
 		PublicID:       "rollup-admin-a",
 		RequestID:      "rollup-req-a",
@@ -778,7 +778,7 @@ func TestDashboardRollupBuildAdminUsageUsesHourlyTables(t *testing.T) {
 	if !ok || userRow.RequestCount != 2 || userRow.ErrorCount != 1 {
 		t.Fatalf("expected alice rollup row, got %#v", usage.ByUser)
 	}
-	channelRow, ok := findDashboardRow(usage.ByChannel, "reseller-direct")
+	channelRow, ok := findDashboardRow(usage.ByChannel, "reseller-stable")
 	if !ok || channelRow.RequestCount != 1 || channelRow.ErrorCount != 1 || channelRow.UpstreamMicrousd != 200 {
 		t.Fatalf("expected reseller rollup channel row, got %#v", usage.ByChannel)
 	}

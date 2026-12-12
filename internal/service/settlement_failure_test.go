@@ -44,7 +44,7 @@ func TestPostConsumeQuotaPersistsSettlementFailure(t *testing.T) {
 		TokenUnlimited:  true,
 		IsPlayground:    true,
 		OriginModelName: "gpt-test",
-		UsingGroup:      model.ChannelLaneDirect,
+		UsingGroup:      model.ChannelLaneStable,
 		PriceData: types.PriceData{
 			PricingVersion: 12,
 		},
@@ -95,7 +95,7 @@ func TestPreCallReservationFailureDoesNotPersistSettlementFailure(t *testing.T) 
 		UserId:          1,
 		IsPlayground:    true,
 		OriginModelName: "gpt-test",
-		UsingGroup:      model.ChannelLaneDirect,
+		UsingGroup:      model.ChannelLaneStable,
 		PriceData: types.PriceData{
 			PricingVersion: 12,
 		},

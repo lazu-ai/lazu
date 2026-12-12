@@ -9,6 +9,7 @@ import {
   unwrap,
 } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
+import type { QuotaRuntimeSummary } from '../../pages/ModelOps/quotaPacing';
 import type { SellPriceRow } from '../../pages/ModelOps/sellPrices';
 import type { AxiosResponse } from 'axios';
 import type { TFunction } from 'i18next';
@@ -16,7 +17,7 @@ import type { TFunction } from 'i18next';
 /** Supply-side layers the 模型运营 page reads. Everything in here maps 1:1 onto a
  *  real backend field — see /api/model_ops in internal/controller/model_ops.go. */
 
-export type ModelOpsLane = 'cheap' | 'direct';
+export type ModelOpsLane = 'agent' | 'stable';
 
 export type ModelOpsSourceType =
   | 'aggregator'
@@ -180,6 +181,7 @@ export type ModelOpsSource = {
   needs_classification: boolean;
   observation?: ModelOpsObservation;
   priority: number;
+  quota_runtime?: QuotaRuntimeSummary;
   response_time_ms: number;
   source_type: ModelOpsSourceType;
   status: number;
@@ -213,6 +215,7 @@ export type ModelOpsPoolEntry = {
   name: string;
   observation?: ModelOpsObservation;
   priority: number;
+  quota_runtime?: QuotaRuntimeSummary;
   response_time_ms: number;
   role?: ModelOpsRouteRole;
   source_type: ModelOpsSourceType;
@@ -321,9 +324,25 @@ export function useModelOpsSpendQuery(modelNames: string[], days = 7) {
   });
 }
 
-export function useModelOpsSourcesQuery(modelName = '', windowHours = 48) {
+export function useModelOpsSourceCountQuery() {
+  return useQuery({
+    queryKey: queryKeys.console.table('model-ops-source-count', {}),
+    queryFn: async () => {
+      const response = await API.get('/api/model_ops/sources/count');
+      return unwrap<{ count: number }>(response).count;
+    },
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useModelOpsSourcesQuery(
+  modelName = '',
+  windowHours = 48,
+  enabled = true,
+) {
   const model = modelName.trim();
   return useQuery({
+    enabled,
     queryKey: queryKeys.console.table('model-ops-sources', {
       model,
       windowHours,

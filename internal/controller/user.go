@@ -60,6 +60,7 @@ func Login(c *gin.Context) {
 		return
 	}
 	if loginLocked(c, username) {
+		model.WriteSecurityAuditLog(c, "auth.login.locked", "account", "", username, 0, "unknown", 0, nil, gin.H{"result": "rate_limited"})
 		return
 	}
 	user := model.User{
@@ -83,12 +84,14 @@ func Login(c *gin.Context) {
 	if err != nil {
 		if types.IsErrCode(err, types.ErrorCodeInvalidCredentials) {
 			recordLoginFailure(username)
+			model.WriteSecurityAuditLog(c, "auth.login.failed", "account", "", username, 0, "unknown", 0, nil, gin.H{"result": "invalid_credentials"})
 		}
 		httperr.Write(c, err)
 		return
 	}
 	if !passwordLoginEnabled && user.Role != common.RoleRootUser {
 		recordLoginFailure(username)
+		model.WriteSecurityAuditLog(c, "auth.login.failed", "account", user.PublicID, username, 0, "unknown", 0, nil, gin.H{"result": "password_login_restricted"})
 		httperr.Code(c, types.ErrorCodeInvalidCredentials)
 		return
 	}
@@ -196,7 +199,7 @@ func initializeNewUserFeatures(user *model.User) error {
 		RemainQuota:        billing.USD(1),
 		UnlimitedQuota:     true,
 		ModelLimitsEnabled: false,
-		Group:              model.ChannelLaneDirect,
+		Group:              model.ChannelLaneStable,
 	}
 	if err := insertDefaultToken(user.Id, &token); err != nil {
 		common.SysLog(fmt.Sprintf("failed to create best-effort default token for user %d: %v", user.Id, err))
@@ -1055,6 +1058,10 @@ func adjustmentReason(requestData map[string]json.RawMessage) string {
 	return reason
 }
 
+// maxCustomerNoteRunes bounds the sentence an operator writes for the account
+// owner on a balance adjustment; the wallet shows it on one line.
+const maxCustomerNoteRunes = 120
+
 // AdjustUserQuota applies an operator-entered signed wallet movement. Unlike
 // the general user update endpoint, this accepts no absolute balance snapshot:
 // the model layer updates quota with a SQL delta and appends the matching
@@ -1068,6 +1075,7 @@ func AdjustUserQuota(c *gin.Context) {
 	var payload struct {
 		DeltaMicrousd billing.MicroUSD `json:"delta_microusd"`
 		Reason        string           `json:"reason"`
+		CustomerNote  string           `json:"customer_note"`
 	}
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		httperr.Invalid(c, "body")
@@ -1085,6 +1093,10 @@ func AdjustUserQuota(c *gin.Context) {
 	if runes := []rune(reason); len(runes) > 255 {
 		reason = string(runes[:255])
 	}
+	customerNote := strings.TrimSpace(payload.CustomerNote)
+	if runes := []rune(customerNote); len(runes) > maxCustomerNoteRunes {
+		customerNote = string(runes[:maxCustomerNoteRunes])
+	}
 
 	user, err := model.GetUserById(id, false)
 	if err != nil {
@@ -1097,6 +1109,14 @@ func AdjustUserQuota(c *gin.Context) {
 	}
 
 	refID := fmt.Sprintf("admin:%d:user:%d:adjust:%d", c.GetInt("id"), id, time.Now().UnixNano())
+	metadata := map[string]any{
+		"admin_id":       c.GetInt("id"),
+		"admin_username": c.GetString("username"),
+		"reason":         reason,
+	}
+	if customerNote != "" {
+		metadata[model.WalletEventCustomerNoteKey] = customerNote
+	}
 	err = model.AdjustUserQuotaWithLedger(model.AdjustUserQuotaWithLedgerInput{
 		UserID:         id,
 		DeltaQuota:     payload.DeltaMicrousd,
@@ -1104,11 +1124,16 @@ func AdjustUserQuota(c *gin.Context) {
 		RefType:        "admin_user_adjustment",
 		RefID:          refID,
 		PricingVersion: 1,
-		Metadata: map[string]any{
-			"admin_id":       c.GetInt("id"),
-			"admin_username": c.GetString("username"),
+		Metadata:       metadata,
+	}, func(tx *gorm.DB) error {
+		after := gin.H{
+			"delta_microusd": payload.DeltaMicrousd,
 			"reason":         reason,
-		},
+		}
+		if customerNote != "" {
+			after[model.WalletEventCustomerNoteKey] = customerNote
+		}
+		return model.WriteAdminAuditLogTx(tx, c, "user.quota.adjust", "user", user.PublicID, user.Username, nil, after)
 	})
 	if err != nil {
 		httperr.Write(c, err)
@@ -1120,11 +1145,7 @@ func AdjustUserQuota(c *gin.Context) {
 		"admin_username": c.GetString("username"),
 	}
 	model.RecordLogWithAdminInfo(id, model.LogTypeManage, fmt.Sprintf("管理员调整用户余额 %s（原因：%s）", logger.LogQuota(payload.DeltaMicrousd), reason), adminInfo)
-	service.NotifyBalanceChange(id, payload.DeltaMicrousd, service.BalanceReasonAdminAdjust)
-	model.WriteAdminAuditLog(c, "user.quota.adjust", "user", user.PublicID, user.Username, nil, gin.H{
-		"delta_microusd": payload.DeltaMicrousd,
-		"reason":         reason,
-	})
+	service.NotifyBalanceChange(id, payload.DeltaMicrousd, service.BalanceReasonAdminAdjust, customerNote)
 	common.ApiSuccess(c, gin.H{
 		"delta_microusd": payload.DeltaMicrousd,
 	})
@@ -1243,7 +1264,12 @@ func UpdateUser(c *gin.Context) {
 		updatedUser.Password = "" // rollback to what it should be
 	}
 	updatePassword := updatedUser.Password != ""
-	if err := updatedUser.EditAuthorized(updatePassword, myRole, originUser.Role); err != nil {
+	if err := updatedUser.EditAuthorized(updatePassword, myRole, originUser.Role, func(tx *gorm.DB, before, after *model.User) error {
+		if quotaChanged && !userUpdateHasNonQuotaChanges(before, after, requestData) {
+			return nil
+		}
+		return model.WriteAdminAuditLogTx(tx, c, "user.update", "user", before.PublicID, before.Username, before, after)
+	}); err != nil {
 		httperr.Write(c, err)
 		return
 	}
@@ -1260,7 +1286,10 @@ func UpdateUser(c *gin.Context) {
 		if reason := strings.TrimSpace(adjustmentReason(requestData)); reason != "" {
 			ledgerMetadata["reason"] = reason
 		}
-		delta, err := model.SetUserQuotaWithLedger(updatedUser.Id, desiredQuota, model.WalletLedgerKindAdjustment, "admin_user_update", fmt.Sprintf("admin:%d:user:%d:update:%d", c.GetInt("id"), updatedUser.Id, time.Now().UnixNano()), ledgerMetadata)
+		delta, err := model.SetUserQuotaWithLedger(updatedUser.Id, desiredQuota, model.WalletLedgerKindAdjustment, "admin_user_update", fmt.Sprintf("admin:%d:user:%d:update:%d", c.GetInt("id"), updatedUser.Id, time.Now().UnixNano()), ledgerMetadata, func(tx *gorm.DB, previous, current billing.MicroUSD) error {
+			return model.WriteAdminAuditLogTx(tx, c, "user.quota.adjust", "user", originUser.PublicID, originUser.Username,
+				gin.H{"quota": previous}, gin.H{"quota": current, "reason": ledgerMetadata["reason"]})
+		})
 		if err != nil {
 			httperr.Write(c, err)
 			return
@@ -1274,21 +1303,13 @@ func UpdateUser(c *gin.Context) {
 			logMessage = fmt.Sprintf("%s（原因：%s）", logMessage, reason)
 		}
 		model.RecordLogWithAdminInfo(originUser.Id, model.LogTypeManage, logMessage, adminInfo)
-		service.NotifyBalanceChange(updatedUser.Id, delta, service.BalanceReasonAdminAdjust)
+		service.NotifyBalanceChange(updatedUser.Id, delta, service.BalanceReasonAdminAdjust, "")
 	}
 	if originUser.Role != updatedUser.Role {
 		if err := model.InvalidateUserTokensCache(updatedUser.Id); err != nil {
 			common.SysLog(fmt.Sprintf("failed to invalidate tokens cache for user %d: %s", updatedUser.Id, err.Error()))
 		}
 	}
-	auditAction := "user.update"
-	if quotaChanged && !userUpdateHasNonQuotaChanges(originUser, &updatedUser, requestData) {
-		auditAction = "user.quota.adjust"
-	}
-	model.WriteAdminAuditLog(c, auditAction, "user", originUser.PublicID, originUser.Username, originUser, gin.H{
-		"user":  updatedUser,
-		"quota": desiredQuota,
-	})
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -1414,7 +1435,9 @@ func DeleteUser(c *gin.Context) {
 		httperr.Code(c, types.ErrorCodeUserManageForbidden, types.D{"action": "delete"})
 		return
 	}
-	deletedUser, err := model.HardDeleteUserAuthorized(id, myRole, originUser.Role)
+	_, err = model.HardDeleteUserAuthorized(id, myRole, originUser.Role, func(tx *gorm.DB, before, _ *model.User) error {
+		return model.WriteAdminAuditLogTx(tx, c, "user.delete", "user", before.PublicID, before.Username, before, nil)
+	})
 	if err != nil {
 		// Reporting a failed delete as a success left the console showing a
 		// row it believed was gone. Now that delete is reachable from the UI,
@@ -1422,7 +1445,6 @@ func DeleteUser(c *gin.Context) {
 		httperr.Write(c, err)
 		return
 	}
-	model.WriteAdminAuditLog(c, "user.delete", "user", deletedUser.PublicID, deletedUser.Username, deletedUser, nil)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -1509,7 +1531,9 @@ func CreateUser(c *gin.Context) {
 		PricePlanID: user.PricePlanID,
 		Remark:      user.Remark,
 	}
-	if err := cleanUser.Insert(0); err != nil {
+	if err := cleanUser.InsertAudited(func(tx *gorm.DB, _, after *model.User) error {
+		return model.WriteAdminAuditLogTx(tx, c, "user.create", "user", after.PublicID, after.Username, nil, after)
+	}); err != nil {
 		httperr.Write(c, err)
 		return
 	}
@@ -1519,14 +1543,15 @@ func CreateUser(c *gin.Context) {
 			"admin_username": c.GetString("username"),
 			"previous_quota": common.QuotaForNewUser,
 			"new_quota":      user.Quota,
+		}, func(tx *gorm.DB, previous, current billing.MicroUSD) error {
+			return model.WriteAdminAuditLogTx(tx, c, "user.quota.adjust", "user", cleanUser.PublicID, cleanUser.Username,
+				gin.H{"quota": previous}, gin.H{"quota": current})
 		})
 		if err != nil {
 			httperr.Write(c, err)
 			return
 		}
 	}
-	cleanUser.Quota = user.Quota
-	model.WriteAdminAuditLog(c, "user.create", "user", cleanUser.PublicID, cleanUser.Username, nil, cleanUser)
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -1570,6 +1595,9 @@ func ManageUser(c *gin.Context) {
 		return
 	}
 	beforeUser := user
+	audit := func(tx *gorm.DB, before, after *model.User) error {
+		return model.WriteAdminAuditLogTx(tx, c, "user.manage."+req.Action, "user", before.PublicID, before.Username, before, after)
+	}
 	if user.DeletedAt.Valid && req.Action != "restore" {
 		// Every other action edits a live row; a deleted account is restored
 		// first or removed for good.
@@ -1586,7 +1614,7 @@ func ManageUser(c *gin.Context) {
 			httperr.Code(c, types.ErrorCodeUserManageForbidden, types.D{"action": "restore"})
 			return
 		}
-		restored, _, err := model.RestoreDeletedUser(user.Id, model.RestoreByAdmin)
+		restored, _, err := model.RestoreDeletedUser(user.Id, model.RestoreByAdmin, audit)
 		if err != nil {
 			httperr.Write(c, err)
 			return
@@ -1605,7 +1633,7 @@ func ManageUser(c *gin.Context) {
 			httperr.Write(c, model.ErrCannotDeleteRootUser)
 			return
 		}
-		deleted, err := model.DeleteUserWithExpectedRole(user.Id, myRole, user.Role)
+		deleted, err := model.DeleteUserWithExpectedRole(user.Id, myRole, user.Role, audit)
 		if err != nil {
 			httperr.Write(c, err)
 			return
@@ -1642,18 +1670,13 @@ func ManageUser(c *gin.Context) {
 		} else {
 			status = &user.Status
 		}
-		updated, err := model.UpdateUserRoleStatus(user.Id, myRole, beforeUser.Role, role, status)
+		updated, err := model.UpdateUserRoleStatus(user.Id, myRole, beforeUser.Role, role, status, audit)
 		if err != nil {
 			httperr.Write(c, err)
 			return
 		}
 		user = *updated
 	}
-	var afterAudit any = user
-	if req.Action == "delete" {
-		afterAudit = nil
-	}
-	model.WriteAdminAuditLog(c, "user.manage."+req.Action, "user", beforeUser.PublicID, beforeUser.Username, beforeUser, afterAudit)
 	clearUser := model.User{
 		Role:   user.Role,
 		Status: user.Status,

@@ -216,33 +216,47 @@ const userActiveWindowDays = 30
 
 const activeConsumerBatchSize = 500
 
-// forEachActiveConsumerIDBatch streams distinct active account ids out of the
-// log database with keyset pagination. Keeping each primary-CoreDB() IN clause below
-// the database parameter limit matters on large deployments where the active
-// cohort can contain tens of thousands of accounts.
+// forEachActiveConsumerIDBatch checks existing accounts in bounded batches.
+// The PostgreSQL probe stops at the first qualifying consume log per account.
+// Unscoped candidates let callers apply their own soft-delete filters.
 func forEachActiveConsumerIDBatch(since int64, visit func([]int) error) error {
+	db := TelemetryDB()
 	lastID := -1
 	for {
+		var candidates []int
+		if err := CoreDB().Unscoped().Model(&User{}).Where("id > ?", lastID).
+			Order("id ASC").Limit(activeConsumerBatchSize).Pluck("id", &candidates).Error; err != nil {
+			return err
+		}
+		if len(candidates) == 0 {
+			return nil
+		}
 		var ids []int
-		if err := TelemetryDB().Model(&Log{}).
-			Select("user_id").
-			Where("type = ? AND created_at >= ? AND user_id > ?", LogTypeConsume, since, lastID).
-			Group("user_id").
-			Order("user_id ASC").
-			Limit(activeConsumerBatchSize).
-			Pluck("user_id", &ids).Error; err != nil {
+		var err error
+		if db.Dialector.Name() == "postgres" {
+			err = db.Raw(`SELECT candidate.user_id FROM unnest(?::bigint[]) AS candidate(user_id)
+				JOIN LATERAL (
+					SELECT 1 FROM logs
+					WHERE logs.user_id = candidate.user_id AND logs.type = ? AND logs.created_at >= ?
+					ORDER BY logs.created_at DESC LIMIT 1
+				) AS activity ON TRUE ORDER BY candidate.user_id`,
+				postgresIntArray(candidates), LogTypeConsume, since).Scan(&ids).Error
+		} else {
+			err = db.Model(&Log{}).Where("type = ? AND created_at >= ? AND user_id IN ?", LogTypeConsume, since, candidates).
+				Group("user_id").Order("user_id ASC").Pluck("user_id", &ids).Error
+		}
+		if err != nil {
 			return err
 		}
-		if len(ids) == 0 {
+		if len(ids) > 0 {
+			if err := visit(ids); err != nil {
+				return err
+			}
+		}
+		if len(candidates) < activeConsumerBatchSize {
 			return nil
 		}
-		if err := visit(ids); err != nil {
-			return err
-		}
-		lastID = ids[len(ids)-1]
-		if len(ids) < activeConsumerBatchSize {
-			return nil
-		}
+		lastID = candidates[len(candidates)-1]
 	}
 }
 
@@ -1014,6 +1028,19 @@ func GetUserByIdIncludingDeleted(id int) (*User, error) {
 	return &user, userLookupErr(err)
 }
 
+// UserMutationHook records an administrative change in the transaction that
+// holds the affected user row. A missing before or after denotes create/delete.
+type UserMutationHook func(tx *gorm.DB, before, after *User) error
+
+func runUserMutationHooks(tx *gorm.DB, hooks []UserMutationHook, before, after *User) error {
+	for _, hook := range hooks {
+		if err := hook(tx, before, after); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func HardDeleteUserById(id int) error {
 	_, err := hardDeleteUser(id, 0, 0, false)
 	return err
@@ -1024,11 +1051,11 @@ func HardDeleteUserById(id int) error {
 // external-identity rows are deleted in the same transaction, and every token
 // projection is fenced after commit so a concurrent cache fill cannot revive a
 // credential whose database row has disappeared.
-func HardDeleteUserAuthorized(userID int, actorRole int, expectedRole int) (*User, error) {
-	return hardDeleteUser(userID, actorRole, expectedRole, true)
+func HardDeleteUserAuthorized(userID int, actorRole int, expectedRole int, hooks ...UserMutationHook) (*User, error) {
+	return hardDeleteUser(userID, actorRole, expectedRole, true, hooks...)
 }
 
-func hardDeleteUser(userID int, actorRole int, expectedRole int, enforceAuthorization bool) (*User, error) {
+func hardDeleteUser(userID int, actorRole int, expectedRole int, enforceAuthorization bool, hooks ...UserMutationHook) (*User, error) {
 	if userID <= 0 {
 		return nil, ErrUserNotFound
 	}
@@ -1082,7 +1109,10 @@ func hardDeleteUser(userID int, actorRole int, expectedRole int, enforceAuthoriz
 		if result.RowsAffected != 1 {
 			return errUserRowNotChanged("delete")
 		}
-		return finishUserProjectDeletionTx(tx, userID, true)
+		if err := finishUserProjectDeletionTx(tx, userID, true); err != nil {
+			return err
+		}
+		return runUserMutationHooks(tx, hooks, &deleted, nil)
 	})
 	if err != nil {
 		return nil, err
@@ -1110,7 +1140,11 @@ func (user *User) InsertWithIdentity(identity *UserIdentity) error {
 	return user.insertWithIdentity(identity)
 }
 
-func (user *User) insertWithIdentity(identity *UserIdentity) error {
+func (user *User) InsertAudited(hook UserMutationHook) error {
+	return user.insertWithIdentity(nil, hook)
+}
+
+func (user *User) insertWithIdentity(identity *UserIdentity, hooks ...UserMutationHook) error {
 	var err error
 	if user.Password != "" {
 		user.Password, err = common.Password2Hash(user.Password)
@@ -1140,20 +1174,24 @@ func (user *User) insertWithIdentity(identity *UserIdentity) error {
 				return err
 			}
 		}
-		if signupQuota <= 0 {
-			return nil
+		if signupQuota > 0 {
+			if err := adjustUserQuotaWithLedgerTx(tx, AdjustUserQuotaWithLedgerInput{
+				UserID:         user.Id,
+				DeltaQuota:     signupQuota,
+				Kind:           WalletLedgerKindBonus,
+				RefType:        "user_signup",
+				RefID:          fmt.Sprintf("user:%d:signup", user.Id),
+				PricingVersion: defaultPricingSeedVersion,
+				Metadata: map[string]any{
+					"quota": signupQuota,
+				},
+			}); err != nil {
+				return err
+			}
 		}
-		return adjustUserQuotaWithLedgerTx(tx, AdjustUserQuotaWithLedgerInput{
-			UserID:         user.Id,
-			DeltaQuota:     signupQuota,
-			Kind:           WalletLedgerKindBonus,
-			RefType:        "user_signup",
-			RefID:          fmt.Sprintf("user:%d:signup", user.Id),
-			PricingVersion: defaultPricingSeedVersion,
-			Metadata: map[string]any{
-				"quota": signupQuota,
-			},
-		})
+		saved := *user
+		saved.Quota = signupQuota
+		return runUserMutationHooks(tx, hooks, nil, &saved)
 	}); err != nil {
 		return err
 	}
@@ -1299,11 +1337,11 @@ func (user *User) Edit(updatePassword bool) error {
 	return user.edit(updatePassword, false, 0, 0)
 }
 
-func (user *User) EditAuthorized(updatePassword bool, actorRole int, expectedRole int) error {
-	return user.edit(updatePassword, true, actorRole, expectedRole)
+func (user *User) EditAuthorized(updatePassword bool, actorRole int, expectedRole int, hooks ...UserMutationHook) error {
+	return user.edit(updatePassword, true, actorRole, expectedRole, hooks...)
 }
 
-func (user *User) edit(updatePassword bool, enforceAuthorization bool, actorRole int, expectedRole int) error {
+func (user *User) edit(updatePassword bool, enforceAuthorization bool, actorRole int, expectedRole int, hooks ...UserMutationHook) error {
 	if !common.IsValidateRole(user.Role) {
 		return types.Err(types.ErrorCodeInvalidRequest, types.D{"field": "role"})
 	}
@@ -1359,6 +1397,7 @@ func (user *User) edit(updatePassword bool, enforceAuthorization bool, actorRole
 		if err := ensureAnotherActiveAdminTx(tx, stored, newUser.Role, newUser.Status); err != nil {
 			return err
 		}
+		before := stored
 		roleChanged := newUser.Role != stored.Role
 		statusChanged := newUser.Status != stored.Status
 		if updatePassword {
@@ -1374,7 +1413,10 @@ func (user *User) edit(updatePassword bool, enforceAuthorization bool, actorRole
 		if result.RowsAffected != 1 {
 			return errUserRowNotChanged("update")
 		}
-		return tx.Omit("password").First(&stored, user.Id).Error
+		if err := tx.Omit("password").First(&stored, user.Id).Error; err != nil {
+			return err
+		}
+		return runUserMutationHooks(tx, hooks, &before, &stored)
 	})
 	if err != nil {
 		return err
@@ -1435,7 +1477,7 @@ func ensureAnotherActiveAdminTx(tx *gorm.DB, current User, desiredRole int, desi
 // UpdateUserRoleStatus changes only the requested authorization fields. The
 // row lock and session-version increment share a transaction, while unrelated
 // profile data from a stale controller snapshot is never written back.
-func UpdateUserRoleStatus(userID int, actorRole int, expectedRole int, role *int, status *int) (*User, error) {
+func UpdateUserRoleStatus(userID int, actorRole int, expectedRole int, role *int, status *int, hooks ...UserMutationHook) (*User, error) {
 	if userID <= 0 || (role == nil && status == nil) {
 		return nil, errors.New("role/status update needs a user and a field to change")
 	}
@@ -1453,6 +1495,7 @@ func UpdateUserRoleStatus(userID int, actorRole int, expectedRole int, role *int
 		if updated.Role != expectedRole {
 			return types.Err(types.ErrorCodeVersionConflict)
 		}
+		before := updated
 		desiredRole := updated.Role
 		if role != nil {
 			desiredRole = *role
@@ -1485,7 +1528,10 @@ func UpdateUserRoleStatus(userID int, actorRole int, expectedRole int, role *int
 		if result.RowsAffected != 1 {
 			return errUserRowNotChanged("role/status update")
 		}
-		return tx.Omit("password").First(&updated, userID).Error
+		if err := tx.Omit("password").First(&updated, userID).Error; err != nil {
+			return err
+		}
+		return runUserMutationHooks(tx, hooks, &before, &updated)
 	})
 	if err != nil {
 		return nil, err
@@ -1509,7 +1555,7 @@ func UpdateUserAccessToken(userID int, accessToken string) error {
 	return invalidateUserCache(userID)
 }
 
-func SetUserQuotaWithLedger(userID int, newQuota billing.MicroUSD, kind, refType, refID string, metadata map[string]any) (delta billing.MicroUSD, err error) {
+func SetUserQuotaWithLedger(userID int, newQuota billing.MicroUSD, kind, refType, refID string, metadata map[string]any, audits ...func(*gorm.DB, billing.MicroUSD, billing.MicroUSD) error) (delta billing.MicroUSD, err error) {
 	if userID == 0 {
 		return 0, ErrUserNotFound
 	}
@@ -1537,7 +1583,7 @@ func SetUserQuotaWithLedger(userID int, newQuota billing.MicroUSD, kind, refType
 		if delta == 0 {
 			return nil
 		}
-		return adjustUserQuotaWithLedgerTx(tx, AdjustUserQuotaWithLedgerInput{
+		if err := adjustUserQuotaWithLedgerTx(tx, AdjustUserQuotaWithLedgerInput{
 			UserID:         userID,
 			DeltaQuota:     delta,
 			Kind:           kind,
@@ -1545,7 +1591,15 @@ func SetUserQuotaWithLedger(userID int, newQuota billing.MicroUSD, kind, refType
 			RefID:          refID,
 			PricingVersion: defaultPricingSeedVersion,
 			Metadata:       metadata,
-		})
+		}); err != nil {
+			return err
+		}
+		for _, audit := range audits {
+			if err := audit(tx, available, newQuota); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return 0, err
@@ -1593,12 +1647,14 @@ func DeleteSelfUser(userID int) (*User, error) {
 		if result.RowsAffected != 1 {
 			return errUserRowNotChanged("delete")
 		}
-		return finishUserProjectDeletionTx(tx, userID, false)
+		if err := finishUserProjectDeletionTx(tx, userID, false); err != nil {
+			return err
+		}
+		return recordAccountDeletedLog(tx, &deleted)
 	})
 	if err != nil {
 		return nil, err
 	}
-	recordAccountDeletedLog(&deleted)
 	if err := errors.Join(invalidateUserCache(userID), InvalidateUserTokensCache(userID)); err != nil {
 		return nil, fmt.Errorf("user deletion committed but credential cache invalidation failed: %w", err)
 	}
@@ -1609,7 +1665,7 @@ func DeleteSelfUser(userID int) (*User, error) {
 // from going stale between the controller lookup and the delete. A concurrent
 // promotion changes the locked role and makes the operation retry instead of
 // deleting a newly privileged account.
-func DeleteUserWithExpectedRole(userID int, actorRole int, expectedRole int) (*User, error) {
+func DeleteUserWithExpectedRole(userID int, actorRole int, expectedRole int, hooks ...UserMutationHook) (*User, error) {
 	if userID <= 0 {
 		return nil, ErrUserNotFound
 	}
@@ -1640,27 +1696,29 @@ func DeleteUserWithExpectedRole(userID int, actorRole int, expectedRole int) (*U
 		if result.RowsAffected != 1 {
 			return errUserRowNotChanged("delete")
 		}
-		return finishUserProjectDeletionTx(tx, userID, false)
+		if err := finishUserProjectDeletionTx(tx, userID, false); err != nil {
+			return err
+		}
+		if err := recordAccountDeletedLog(tx, &deleted); err != nil {
+			return err
+		}
+		return runUserMutationHooks(tx, hooks, &deleted, nil)
 	})
 	if err != nil {
 		return nil, err
 	}
-	recordAccountDeletedLog(&deleted)
 	if err := errors.Join(invalidateUserCache(userID), InvalidateUserTokensCache(userID)); err != nil {
 		return nil, err
 	}
 	return &deleted, nil
 }
 
-// recordAccountDeletedLog notes the deletion on the account's own log, where
-// it stays visible if the account is restored.
-func recordAccountDeletedLog(user *User) {
-	// The row is already deleted, so the log carries the name it had.
-	log := accountLog(user.Id, LogTypeSystem, fmt.Sprintf("账号已注销，%d 天内重新登录可以恢复", int(AccountRestoreWindow/(24*time.Hour))))
-	log.Username = user.Username
-	if err := publishConsumeLogEvent(log); err != nil {
-		common.SysLog("failed to record log: " + err.Error())
-	}
+// recordAccountDeletedLog records account deletion into the durable CoreDB
+// security audit log rather than ephemeral request telemetry.
+func recordAccountDeletedLog(tx *gorm.DB, user *User) error {
+	return WriteSecurityAuditLogTx(tx, nil, "account.delete", "account", user.PublicID, user.Username, user.Id, user.Username, user.Role,
+		map[string]any{"status": "active"},
+		map[string]any{"status": "deleted", "restore_window_days": int(AccountRestoreWindow / (24 * time.Hour))})
 }
 
 func (user *User) HardDelete() error { return HardDeleteUserById(user.Id) }

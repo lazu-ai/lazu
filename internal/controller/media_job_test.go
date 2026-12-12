@@ -331,16 +331,16 @@ func TestCreateMediaJobRejectsDeniedTokenVendor(t *testing.T) {
 		Status: common.ChannelStatusEnabled,
 		Name:   "blocked-vendor-channel",
 		Models: "blocked-vendor-model",
-		Group:  model.ChannelLaneDirect,
+		Group:  model.ChannelLaneStable,
 	}
 	if err := db.Create(&channel).Error; err != nil {
 		t.Fatalf("failed to create channel: %v", err)
 	}
 	if err := db.Create(&model.Ability{
-		Group:     model.ChannelLaneDirect,
+		Group:     model.ChannelLaneStable,
 		Model:     "blocked-vendor-model",
 		ChannelId: channel.Id,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to create ability: %v", err)
 	}

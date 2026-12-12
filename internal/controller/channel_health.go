@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"strings"
 	"sync"
@@ -21,9 +22,9 @@ import (
 // A row answers two questions from two places. Whether a lane works now is
 // the router's breaker state (route_health_state) over the upstreams it would
 // choose between. How a lane behaves is every sample in the window — customer
-// requests and the streamed probes sent to idle routes, counted alike — over
-// the routes serving it today. Rows are the catalog's models × the lanes some
-// enabled route serves, whatever the window contains.
+// outcomes first, then best-of-serving probes in otherwise empty buckets.
+// Customer outcomes remain evidence after their channel leaves the lane. Rows
+// are the catalog's models × lanes an enabled route serves, even without samples.
 
 const (
 	channelHealthSourceTraffic = "traffic"
@@ -78,14 +79,15 @@ type channelHealthBucketView struct {
 	ErrorCount   int64     `json:"error_count"`
 	SuccessRate  *float64  `json:"success_rate,omitempty"`
 	Tone         string    `json:"tone"`
-	// decidedBy is the upstream whose evidence currently owns this cell. It
-	// only breaks ties between otherwise identical verdicts, so the wall is
-	// stable across refreshes rather than flickering between equal sources.
-	decidedBy int
 }
 
 type channelHealthSourceView struct {
-	ChannelID int `json:"channel_id"`
+	RejectedCount            int64                    `json:"rejected_count,omitempty"`
+	RejectedTop              []channelHealthRejection `json:"rejected_top,omitempty"`
+	ProbeConsecutiveFailures int                      `json:"probe_consecutive_failures,omitempty"`
+	LastError                string                   `json:"last_error,omitempty"`
+	probeObserved            bool
+	ChannelID                int `json:"channel_id"`
 	// LastEvidenceAt is when this route last produced a sample of either kind.
 	LastEvidenceAt *time.Time `json:"last_evidence_at,omitempty"`
 	ChannelName    string     `json:"channel_name"`
@@ -159,8 +161,12 @@ func (s *channelHealthSourceView) sampleErrors() int64 {
 }
 
 type channelHealthLaneView struct {
-	ModelName string `json:"model_name"`
-	Lane      string `json:"lane"`
+	RejectedCount      int64                         `json:"rejected_count,omitempty"`
+	RejectedTop        []channelHealthRejection      `json:"rejected_top,omitempty"`
+	RedundancyDegraded bool                          `json:"redundancy_degraded,omitempty"`
+	DegradedSources    []channelHealthDegradedSource `json:"degraded_sources,omitempty"`
+	ModelName          string                        `json:"model_name"`
+	Lane               string                        `json:"lane"`
 	// Maker and ReleaseDate place the row in the catalog's display order;
 	// they are filled at read time so a maker reorder shows immediately.
 	Maker       string `json:"maker,omitempty"`
@@ -246,6 +252,21 @@ type channelHealthLaneView struct {
 	AggregateTotals *channelHealthAggregateTotals `json:"aggregate_totals,omitempty"`
 }
 
+// Admin rows always publish the redundancy boolean. Public projections erase
+// the route slug and omit this operator-only field entirely.
+func (row channelHealthLaneView) MarshalJSON() ([]byte, error) {
+	type fields channelHealthLaneView
+	var redundancy *bool
+	if row.LaneSlug != "" {
+		value := row.RedundancyDegraded
+		redundancy = &value
+	}
+	return json.Marshal(struct {
+		fields
+		RedundancyDegraded *bool `json:"redundancy_degraded,omitempty"`
+	}{fields(row), redundancy})
+}
+
 // channelHealthProviderLaneView is one route an upstream serves, seen from the
 // upstream's side. Share is the portion of that lane's traffic this channel
 // carried, which is the number that answers "if I take this source out, what
@@ -313,7 +334,7 @@ type channelHealthProviderView struct {
 
 type channelHealthSummaryView struct {
 	StableSuccessRate *float64 `json:"stable_success_rate,omitempty"`
-	AgentSuccessRate  *float64 `json:"eco_success_rate,omitempty"`
+	AgentSuccessRate  *float64 `json:"agent_success_rate,omitempty"`
 	OutputTPS         *float64 `json:"output_tps,omitempty"`
 	ActiveIssues      int      `json:"active_issues"`
 	DegradedCount     int      `json:"degraded_count"`
@@ -406,6 +427,14 @@ func GetChannelHealth(c *gin.Context) {
 	}
 
 	isAdmin := c.GetInt("role") >= common.RoleRootUser
+	if isAdmin {
+		rejected, err := model.QueryChannelHealthRejectedContext(c.Request.Context(), snapshot.since, time.Now().UTC())
+		if err != nil {
+			httperr.Write(c, err)
+			return
+		}
+		snapshot.rows = attachChannelHealthRejections(snapshot.rows, rejected, channelHealthCatalogModels())
+	}
 	rows, err := projectChannelHealthRows(c, snapshot.rows, isAdmin)
 	if err != nil {
 		httperr.Write(c, err)
@@ -506,13 +535,7 @@ func projectChannelHealthRows(c *gin.Context, rows []channelHealthLaneView, isAd
 		// on its last source knows something true, actionable only by us, and
 		// alarming out of proportion to their actual experience — which is
 		// that the lane works.
-		row.Sources = nil
-		row.ChannelCount = 0
-		row.LaneSlug = ""
-		row.FallbackActive = false
-		row.ServingCount = 0
-		row.BlockedCount = 0
-		row.AggregateTotals = nil
+		row = redactChannelHealthAdminFields(row)
 		row.Buckets = append([]channelHealthBucketView(nil), row.Buckets...)
 		for i := range row.Buckets {
 			// "We could not check this" is our instrumentation gap, not a fact
@@ -525,6 +548,19 @@ func projectChannelHealthRows(c *gin.Context, rows []channelHealthLaneView, isAd
 		projected = append(projected, row)
 	}
 	return projected, nil
+}
+
+func redactChannelHealthAdminFields(row channelHealthLaneView) channelHealthLaneView {
+	row.Sources = nil
+	row.ChannelCount = 0
+	row.LaneSlug = ""
+	row.FallbackActive = false
+	row.RejectedCount, row.RejectedTop = 0, nil
+	row.RedundancyDegraded, row.DegradedSources = false, nil
+	row.ServingCount = 0
+	row.BlockedCount = 0
+	row.AggregateTotals = nil
+	return row
 }
 
 // overlayChannelHealthBreaker re-reads every route's breaker state into a
@@ -568,13 +604,16 @@ func overlayChannelHealthBreaker(
 			}
 			lane := row.LaneSlug
 			if lane == "" {
-				lane = model.ChannelLaneDirect
+				lane = model.ChannelLaneStable
 				if row.Lane == catalogLaneKey(model.ChannelLaneAgent) {
 					lane = model.ChannelLaneAgent
 				}
 			}
 			state := breaker[model.RouteHealthCacheKey(routed, lane, source.ChannelID)]
 			source.ConsecutiveFailures = state.ConsecutiveFailures
+			if state.Reason != "" || source.ProbeConsecutiveFailures == 0 {
+				source.LastError = state.Reason
+			}
 			source.Retreating = state.IsRetreating(now)
 			source.RetreatUntil = nil
 			if source.Retreating {
@@ -592,6 +631,7 @@ func overlayChannelHealthBreaker(
 			row.FallbackActive = fallbackActive
 			row.ServingCount = len(serving)
 			row.Status = channelHealthLaneStatus(serving)
+			setChannelHealthRedundancy(&row)
 		}
 		rows[i] = row
 	}
@@ -819,6 +859,11 @@ func buildChannelHealthSnapshotContext(ctx context.Context, window time.Duration
 	population := model.RouteHealthPopulation{Current: model.RouteHealthCurrentCells(grid), Aliases: aliases, Excluded: excluded}
 	input.percentiles = health.Percentiles(population)
 	rows := foldChannelHealth(input)
+	streaks, err := model.QueryChannelHealthProbeStreaksContext(ctx, now.Add(-30*24*time.Hour))
+	if err != nil {
+		return channelHealthSnapshot{}, err
+	}
+	attachChannelHealthProbeStreaks(rows, streaks, input.catalog)
 	attachPublicChannelHealthPercentiles(rows, health, population)
 	// The provider projection is folded from the lane result rather than from
 	// the raw queries, which is what guarantees the two views of this window
@@ -884,7 +929,7 @@ func channelHealthUncountedRoutes(
 
 // channelHealthCurrentCells names every route serving now. Evidence from any
 // other route — a channel since deleted, paused, or moved off the model — is
-// history, and stays out of every number on the page.
+// history. Its customer outcomes still count; its probes do not.
 func channelHealthCurrentCells(grid []model.ChannelHealthLaneCell) map[string]bool {
 	current := make(map[string]bool, len(grid))
 	for _, cell := range grid {
@@ -913,29 +958,15 @@ type channelHealthAccumulator struct {
 	counted map[int]bool
 }
 
-// channelHealthCountsTowardLane decides whether a source's samples describe
-// the lane. A primary always does, including one the breaker has pulled: its
-// failures happened to customers. Parked inventory never does, and a standby
-// only once it has carried customer traffic or is carrying the lane now —
-// until then its hourly probes measure capacity nobody is using, and a failed
-// one must not lower the availability of a lane whose primary served everyone.
+// channelHealthCountsTowardLane selects synthetic evidence only. Customer
+// outcomes count regardless of the channel's current role or membership.
 func channelHealthCountsTowardLane(source *channelHealthSourceView, serving map[int]bool) bool {
-	if source.excludedFromCurrent {
-		return false
-	}
-	switch model.NormalizeAbilityRole(source.Role) {
-	case model.AbilityRoleInventory:
-		return false
-	case model.AbilityRoleBackup:
-		return source.RequestCount > 0 || serving[source.ChannelID]
-	default:
-		return true
-	}
+	return !source.excludedFromCurrent && serving[source.ChannelID]
 }
 
 // channelHealthLanePrices flattens the active sell-price table into one
 // (model, lane) lookup, loaded once per fold. Price is per lane, so a model's
-// eco row and its stable row are different entries and must not substitute for
+// Agent row and its Stable row are different entries and must not substitute for
 // each other.
 func channelHealthLanePrices() map[string]model.ModelSellPrice {
 	lanes := model.GetActiveModelSellPriceLaneMap()
@@ -1088,6 +1119,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 			// both, so a tripped variant is a tripped route.
 			if state.ConsecutiveFailures > source.ConsecutiveFailures {
 				source.ConsecutiveFailures = state.ConsecutiveFailures
+				source.LastError = state.Reason
 			}
 			if state.IsRetreating(input.now) {
 				source.Retreating = true
@@ -1108,8 +1140,8 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 		source, ok := acc.sources[row.ChannelId]
 		if !ok {
 			// A route that served this lane earlier in the window and does not
-			// now. Its record is shown to the operator as history and counted
-			// nowhere: the lane's numbers describe the pool it has today.
+			// now. Keep its customer outcomes in the lane and its whole record
+			// in the admin source view.
 			source = &channelHealthSourceView{
 				ChannelID:           row.ChannelId,
 				ChannelName:         row.ChannelName,
@@ -1167,10 +1199,10 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 		acc.stallP50 = row.StallP50Ms
 	}
 
-	// The wall is drawn per catalog name too, from current routes only.
+	// The wall retains every customer outcome, but only current serving probes.
 	wallBuckets := make([]model.ChannelHealthBucketRow, 0, len(input.buckets))
 	for _, row := range input.buckets {
-		if !currentCells[model.ChannelHealthCellKey(row.ModelName, row.Lane, row.ChannelId)] {
+		if row.Kind == model.ChannelHealthKindProbe && !currentCells[model.ChannelHealthCellKey(row.ModelName, row.Lane, row.ChannelId)] {
 			continue
 		}
 		row.ModelName, _ = channelHealthCatalogName(input.catalog, row.ModelName)
@@ -1178,7 +1210,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 	}
 	coarseWallBuckets := make([]model.ChannelHealthBucketRow, 0, len(input.coarseBuckets))
 	for _, row := range input.coarseBuckets {
-		if !currentCells[model.ChannelHealthCellKey(row.ModelName, row.Lane, row.ChannelId)] {
+		if row.Kind == model.ChannelHealthKindProbe && !currentCells[model.ChannelHealthCellKey(row.ModelName, row.Lane, row.ChannelId)] {
 			continue
 		}
 		row.ModelName, _ = channelHealthCatalogName(input.catalog, row.ModelName)
@@ -1250,7 +1282,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 
 		var durationSum, durationCount, trafficDurationCount, interrupted, streamed int64
 		for id, source := range acc.sources {
-			if !acc.counted[id] {
+			if !acc.counted[id] && source.RequestCount == source.attempts {
 				continue
 			}
 			if source.BlockedReason != "" {
@@ -1261,10 +1293,6 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 			}
 			// A lane counts each customer request once, by its answer: the
 			// attempts a retry superseded stay on their upstream's record.
-			view.RequestCount += source.RequestCount - source.attempts
-			view.ErrorCount += source.trafficErrors - source.attemptErrors
-			view.ProbeCount += source.ProbeCount
-			view.ProbeErrorCount += source.probeErrors
 			view.OutputTokens += source.outputTokens
 			view.DecodeMs += source.decodeMs
 			durationSum += source.durationSumMs - source.attemptDurationSumMs
@@ -1274,6 +1302,22 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 			streamed += source.streamed
 			view.LastOutcomeAt = laterChannelHealthTime(view.LastOutcomeAt, source.lastTrafficAt)
 			view.LastProbedAt = laterChannelHealthTime(view.LastProbedAt, source.lastProbedAt)
+		}
+
+		view.Buckets = bucketsByLane[key]
+		if channelHealthKindIsCoarse(view.Kind) {
+			view.Buckets = coarseBucketsByLane[key]
+		}
+		view.RequestCount, view.ErrorCount, view.ProbeCount, view.ProbeErrorCount = 0, 0, 0, 0
+		for _, bucket := range view.Buckets {
+			switch bucket.Source {
+			case channelHealthSourceTraffic:
+				view.RequestCount += bucket.RequestCount
+				view.ErrorCount += bucket.ErrorCount
+			case channelHealthSourceProbe:
+				view.ProbeCount += bucket.RequestCount
+				view.ProbeErrorCount += bucket.ErrorCount
+			}
 		}
 
 		samples := view.RequestCount + view.ProbeCount
@@ -1333,6 +1377,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 		view.FallbackActive = fallbackActive
 		view.ServingCount = len(serving)
 		view.Status = channelHealthLaneStatus(serving)
+		setChannelHealthRedundancy(&view)
 
 		if channelHealthKindIsCoarse(view.Kind) {
 			view.Buckets = coarseBucketsByLane[key]
@@ -1352,7 +1397,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 		if result[i].ModelName != result[j].ModelName {
 			return result[i].ModelName < result[j].ModelName
 		}
-		// Stable before eco so a model's two lanes always read in the same
+		// Stable before Agent so a model's two lanes always read in the same
 		// order down the page.
 		return result[i].Lane > result[j].Lane
 	})
@@ -1380,7 +1425,7 @@ func channelHealthSourceOf(source *channelHealthSourceView) string {
 // request since is working now.
 func channelHealthSourceStatus(source *channelHealthSourceView) string {
 	switch {
-	case source.Retreating || source.ConsecutiveFailures >= model.RouteHealthFailureThreshold:
+	case source.Retreating || source.ConsecutiveFailures >= model.RouteHealthFailureThreshold || source.ProbeConsecutiveFailures >= 3:
 		return publicStatusOutage
 	case source.ConsecutiveFailures > 0:
 		return publicStatusDegraded
@@ -1793,15 +1838,6 @@ type channelHealthSourceCell struct {
 	probeError   int64
 }
 
-// verdict reduces one slice of one upstream to a single judgement, or nil when
-// that upstream produced no evidence in the slice at all.
-func (c *channelHealthSourceCell) verdict() *channelHealthCellVerdict {
-	if c == nil {
-		return nil
-	}
-	return channelHealthMixedVerdict(c.trafficCount, c.trafficError, c.probeCount, c.probeError)
-}
-
 // channelHealthMixedVerdict sums traffic and probe samples into one slice
 // verdict. The source label says what was present — traffic whenever any
 // customer request landed in the slice — but both kinds are counted.
@@ -1828,10 +1864,9 @@ func channelHealthMixedVerdict(trafficCount, trafficError, probeCount, probeErro
 // foldChannelHealthBuckets turns raw per-slice counters into the wall of cells
 // the page draws.
 //
-// The important property is that a cell reports a STATE, not an event. A slice
-// with no evidence of its own shows the verdict still standing from the
-// previous one, marked as carried, until that verdict ages out. Only then does
-// a cell go blank — and a blank cell then genuinely means nobody knows.
+// Each slice contains only its own evidence: final customer outcomes first,
+// or one best-of-serving probe verdict when nobody called. Nothing is carried
+// forward into an unobserved slice.
 func foldChannelHealthBuckets(
 	rows []model.ChannelHealthBucketRow,
 	currentCells map[string]bool,
@@ -1853,7 +1888,7 @@ func foldChannelHealthBuckets(
 	}
 
 	for _, row := range rows {
-		if !currentCells[model.ChannelHealthCellKey(row.ModelName, row.Lane, row.ChannelId)] {
+		if row.Kind == model.RouteHealthKindAttempt || (row.Kind == model.ChannelHealthKindProbe && !currentCells[model.ChannelHealthCellKey(row.ModelName, row.Lane, row.ChannelId)]) {
 			continue
 		}
 		key := register(row.ModelName, row.Lane, row.ChannelId)
@@ -1887,15 +1922,29 @@ func foldChannelHealthBuckets(
 	result := make(map[string][]channelHealthBucketView, len(grouped))
 	for key, cells := range grouped {
 		views := emptyChannelHealthBuckets(since, bucketSeconds, bucketCount)
-		for channelID := range laneChannels[key] {
-			blocked := blockedCells[channelHealthLaneCellKey(key, channelID)]
-			isBlocked := strings.TrimSpace(blocked.Reason) != "" || blocked.SkippedAt.Valid
-			timeline := channelHealthChannelTimeline(cells, channelID, isBlocked, bucketCount)
-			for index := range timeline {
-				if timeline[index] == nil {
+		for index := range views {
+			for channelID := range laneChannels[key] {
+				cell := cells[index][channelID]
+				if cell == nil {
 					continue
 				}
-				mergeChannelHealthBucketVerdict(&views[index], *timeline[index], channelID)
+				if cell.trafficCount > 0 {
+					mergeChannelHealthBucketVerdict(&views[index], *channelHealthMixedVerdict(cell.trafficCount, cell.trafficError, 0, 0))
+				} else if cell.probeCount > 0 {
+					failures := int64(0)
+					if cell.probeError == cell.probeCount {
+						failures = 1
+					}
+					mergeChannelHealthBucketVerdict(&views[index], *channelHealthMixedVerdict(0, 0, 1, failures))
+				}
+			}
+			if views[index].Source == channelHealthSourceNone {
+				for channelID := range laneChannels[key] {
+					blocked := blockedCells[channelHealthLaneCellKey(key, channelID)]
+					if blocked.Reason != "" || blocked.SkippedAt.Valid {
+						views[index].Source, views[index].Tone = channelHealthSourceBlocked, channelHealthToneBlocked
+					}
+				}
 			}
 		}
 		result[key] = views
@@ -1913,74 +1962,33 @@ func channelHealthLaneCellKey(laneKey string, channelID int) string {
 	return model.ChannelHealthCellKey(parts[0], parts[1], channelID)
 }
 
-// channelHealthChannelTimeline resolves one upstream's own row of cells
-// before any cross-upstream comparison happens.
-//
-// A cell shows only what was measured inside its own slice. Slices with no
-// sample used to carry the previous verdict forward, drawn at full strength
-// once the wall stopped fading them — which painted an hour nobody looked at
-// as a fresh success. The probe cadence is set so that every slice gets a
-// sample; when one does not, the honest mark is "no sample".
-func channelHealthChannelTimeline(
-	cells map[int]map[int]*channelHealthSourceCell,
-	channelID int,
-	isBlocked bool,
-	bucketCount int,
-) []*channelHealthCellVerdict {
-	timeline := make([]*channelHealthCellVerdict, bucketCount)
-	for index := 0; index < bucketCount; index++ {
-		verdict := cells[index][channelID].verdict()
-		if verdict != nil {
-			timeline[index] = verdict
-			continue
-		}
-		if isBlocked {
-			// Nothing was observed and nothing could have been: say so rather
-			// than leaving a blank that reads as an idle route.
-			timeline[index] = &channelHealthCellVerdict{
-				source: channelHealthSourceBlocked,
-				tone:   channelHealthToneBlocked,
-			}
-		}
-	}
-	return timeline
-}
-
-// mergeChannelHealthBucketVerdict folds one upstream's cell into the lane's.
-//
-// The lane shows its worst live source, because a lane is only as good as the
-// pool behind it. Ties are broken toward the stronger evidence — measured
-// traffic over a synthetic probe, a real check over a carried one — so a cell
-// never claims more certainty than it has.
-func mergeChannelHealthBucketVerdict(
-	view *channelHealthBucketView, verdict channelHealthCellVerdict, channelID int,
-) {
-	severity := channelHealthToneSeverity(verdict.tone)
-	current := channelHealthToneSeverity(view.Tone)
-	strength := channelHealthEvidenceStrength(verdict.source)
-	currentStrength := channelHealthEvidenceStrength(view.Source)
-	rate := 2.0
-	if verdict.rate != nil {
-		rate = *verdict.rate
-	}
-	currentRate := 2.0
-	if view.SuccessRate != nil {
-		currentRate = *view.SuccessRate
-	}
-	better := severity > current ||
-		(severity == current && strength > currentStrength) ||
-		(severity == current && strength == currentStrength && rate < currentRate) ||
-		(severity == current && strength == currentStrength && rate == currentRate &&
-			channelID < view.decidedBy)
-	if !better {
+// mergeChannelHealthBucketVerdict sums customer outcomes. Only in their absence
+// does any successful serving-source probe make the bucket available.
+func mergeChannelHealthBucketVerdict(view *channelHealthBucketView, verdict channelHealthCellVerdict) {
+	if verdict.source != channelHealthSourceTraffic && verdict.source != channelHealthSourceProbe {
 		return
 	}
-	view.Source = verdict.source
-	view.RequestCount = verdict.requestCount
-	view.ErrorCount = verdict.errorCount
-	view.SuccessRate = verdict.rate
-	view.Tone = verdict.tone
-	view.decidedBy = channelID
+	if verdict.source == channelHealthSourceTraffic {
+		if view.Source != channelHealthSourceTraffic {
+			view.RequestCount, view.ErrorCount = 0, 0
+		}
+		view.Source = channelHealthSourceTraffic
+		view.RequestCount += verdict.requestCount
+		view.ErrorCount += verdict.errorCount
+	} else {
+		if view.Source == channelHealthSourceTraffic {
+			return
+		}
+		view.Source = channelHealthSourceProbe
+		if view.RequestCount == 0 || verdict.errorCount == 0 {
+			view.RequestCount, view.ErrorCount = 1, verdict.errorCount
+		}
+	}
+	view.SuccessRate = successRate(view.RequestCount, view.ErrorCount)
+	view.Tone = channelHealthTone(view.SuccessRate, view.ErrorCount, view.Source)
+	if view.Source == channelHealthSourceProbe && view.ErrorCount > 0 {
+		view.Tone = "bad"
+	}
 }
 
 // channelHealthEvidenceStrength ranks how much a cell's colour can be trusted.
@@ -1990,24 +1998,6 @@ func channelHealthEvidenceStrength(source string) int {
 		return 3
 	case channelHealthSourceProbe:
 		return 2
-	default:
-		return 0
-	}
-}
-
-func channelHealthToneSeverity(tone string) int {
-	switch tone {
-	case "bad":
-		return 4
-	case "warn":
-		return 3
-	case "ok":
-		return 2
-	case channelHealthToneBlocked:
-		// Above "nothing known" and below every measurement: a blind spot is
-		// worth surfacing, but one source we can actually see and that is
-		// healthy still decides the slice.
-		return 1
 	default:
 		return 0
 	}
@@ -2168,7 +2158,7 @@ func loadCatalogHealthByLane(modelNames []string) map[string]map[string]dto.Mode
 		return result
 	}
 	wanted := stringSet(modelNames)
-	for _, row := range snapshot.rows {
+	for _, row := range mergePublicChannelHealthRows(snapshot.rows) {
 		if !wanted[row.ModelName] {
 			continue
 		}
@@ -2238,6 +2228,7 @@ func overlayCatalogHealthBreaker(
 		state := breaker[model.RouteHealthCacheKey(cell.ModelName, cell.Lane, cell.ChannelId)]
 		if state.ConsecutiveFailures > source.ConsecutiveFailures {
 			source.ConsecutiveFailures = state.ConsecutiveFailures
+			source.LastError = state.Reason
 		}
 		if state.IsRetreating(now) {
 			source.Retreating = true
@@ -2248,7 +2239,7 @@ func overlayCatalogHealthBreaker(
 		sources := make([]channelHealthSourceView, 0, len(pool))
 		for _, source := range pool {
 			switch {
-			case source.Retreating || source.ConsecutiveFailures >= model.RouteHealthFailureThreshold:
+			case source.Retreating || source.ConsecutiveFailures >= model.RouteHealthFailureThreshold || source.ProbeConsecutiveFailures >= 3:
 				source.Status = publicStatusOutage
 			case source.ConsecutiveFailures > 0:
 				source.Status = publicStatusDegraded

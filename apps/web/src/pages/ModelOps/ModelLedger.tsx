@@ -4,8 +4,12 @@ import {
   formatLatency,
   formatRate,
   formatSpend,
-  healthTone,
   laneHasAnyPrice,
+  routeEnabled,
+  routeHealthFailing,
+  routeManuallyDisabled,
+  routeObserving,
+  routeServes,
 } from './formatters';
 import { emptyBuckets, ModelOpsBars, poolBuckets } from './healthBars';
 import { officialOf } from './ratioPricing';
@@ -21,7 +25,7 @@ import type {
 import type { TFunction } from 'i18next';
 
 const ns = 'page.console.modelOps';
-const LANES = ['direct', 'cheap'] as const;
+const LANES = ['stable', 'agent'] as const;
 /** Rows a maker shows before 展开其余. */
 const GROUP_ROWS = 8;
 
@@ -49,10 +53,6 @@ export function lanePriceText(
   return `${dollars(price?.input_per_million)} / ${dollars(price?.output_per_million)}`;
 }
 
-const isObserving = (entry: ModelOpsPoolEntry) =>
-  entry.role === 'inventory' ||
-  Boolean(entry.observation && !entry.observation.ready);
-
 /** 主用 2 · 备用 1 · 1 个故障 — what a lane routes to, counted. */
 function laneRouteText(
   priced: boolean,
@@ -65,24 +65,22 @@ function laneRouteText(
       text: t(`${ns}.supply.route.notSold`, { defaultValue: '不卖' }),
     };
   }
-  const live = entries.filter(
-    (entry) => entry.enabled && entry.channel_status === 1,
-  );
-  if (!live.length) {
+  const live = entries.filter(routeEnabled);
+  if (!entries.length) {
     return {
       bad: true,
       text: t(`${ns}.supply.route.none`, { defaultValue: '没有渠道' }),
     };
   }
-  const observing = live.filter(isObserving);
-  const serving = live.filter((entry) => !isObserving(entry));
+  const observing = live.filter(routeObserving);
+  const serving = live.filter(routeServes);
+  const stopped = live.length - observing.length - serving.length;
   const primary = serving.filter(
     (entry) => (entry.role || 'primary') === 'primary',
   ).length;
   const backup = serving.filter((entry) => entry.role === 'backup').length;
-  const failing = entries.filter(
-    (entry) => healthTone(entry.health, entry.channel_status) === 'bad',
-  ).length;
+  const disabled = entries.filter(routeManuallyDisabled).length;
+  const failing = entries.filter(routeHealthFailing).length;
   const parts: string[] = [];
   if (primary)
     parts.push(
@@ -114,6 +112,20 @@ function laneRouteText(
           }),
     );
   }
+  if (stopped)
+    parts.push(
+      t(`${ns}.supply.route.stopped`, {
+        count: stopped,
+        defaultValue: '停止分流 {{count}}',
+      }),
+    );
+  if (disabled)
+    parts.push(
+      t(`${ns}.supply.route.disabled`, {
+        count: disabled,
+        defaultValue: '已停用 {{count}}',
+      }),
+    );
   if (failing)
     parts.push(
       t(`${ns}.supply.route.failing`, {
@@ -121,7 +133,7 @@ function laneRouteText(
         defaultValue: '{{count}} 个故障',
       }),
     );
-  return { bad: failing > 0, text: parts.join(' · ') };
+  return { bad: serving.length === 0 || failing > 0, text: parts.join(' · ') };
 }
 
 /** The measured margin over the spend window, or null without cost samples. */
@@ -140,7 +152,10 @@ export const modelNeedsWork = (
   const laneBad = LANES.some(
     (lane) =>
       laneRouteText(
-        laneHasAnyPrice(view.lanePrices[lane] ?? view[lane]),
+        laneHasAnyPrice(
+          view.lanePrices[lane] ??
+            (lane === 'stable' ? view.stable : view.agent),
+        ),
         view.lanePools[lane] ?? [],
         t,
       ).bad,
@@ -204,7 +219,7 @@ export default function ModelLedger({
                 {t(`${ns}.supply.laneColumn`, {
                   defaultValue: '{{lane}} · 售价 / 路由',
                   lane: t(`${ns}.supply.lane.${lane}`, {
-                    defaultValue: lane === 'direct' ? '稳定' : 'Agent',
+                    defaultValue: lane === 'stable' ? '稳定' : 'Agent',
                   }),
                 })}
               </th>
@@ -308,7 +323,9 @@ export default function ModelLedger({
           </div>
         </td>
         {LANES.map((lane) => {
-          const price = view.lanePrices[lane] ?? view[lane];
+          const price =
+            view.lanePrices[lane] ??
+            (lane === 'stable' ? view.stable : view.agent);
           const route = laneRouteText(
             laneHasAnyPrice(price),
             view.lanePools[lane] ?? [],

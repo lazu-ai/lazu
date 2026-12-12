@@ -157,6 +157,7 @@ var GitHubStarClientSecret = ""
 var GitHubStarRedirectURL = ""
 
 var TrustedProxyCIDRs = "127.0.0.1/8,::1/128"
+var TrustCloudflareHeaders = false
 
 const DefaultRelayTimeoutSeconds = 600
 

@@ -18,7 +18,6 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	textgenruntime "github.com/lazu-ai/lazu/internal/protocol/textgen/runtime"
-	"github.com/lazu-ai/lazu/internal/relay/metrics"
 	"github.com/lazu-ai/lazu/internal/types"
 	usagepkg "github.com/lazu-ai/lazu/internal/usage"
 	"github.com/lazu-ai/lazu/pkg/billing"
@@ -96,7 +95,7 @@ func getEnabledCatalogModelNames(c *gin.Context) ([]string, error) {
 
 func getUserCatalogModelNames() []string {
 	return filterPublishedCatalogModelNames(collectCatalogGroupModels([]string{
-		model.ChannelLaneDirect,
+		model.ChannelLaneStable,
 		model.ChannelLaneAgent,
 	}))
 }
@@ -147,7 +146,7 @@ func collectCatalogGroupModels(groups []string) []string {
 }
 
 // appendCatalogVendorRoutedModels reshapes the offer to the Key's own lane
-// policy. A model whose effective lane is cheap is offered only when the cheap
+// policy. A model whose effective lane is Agent is offered only when the Agent
 // lane actually carries it — the request path would reject it rather than
 // raise the price — and an agent-lane model the Key routes there is added even
 // when no other lane lists it.
@@ -160,13 +159,13 @@ func appendCatalogVendorRoutedModels(modelNames []string, modelLanes model.Token
 		return desired == model.ChannelLaneAgent
 	}
 
-	// Do not advertise direct-only models the Key routes to cheap: the request
+	// Do not advertise Stable-only models the Key routes to Agent: the request
 	// path will reject them rather than raise the price.
-	cheapModels := stringSet(model.GetGroupEnabledModels(model.ChannelLaneAgent))
+	agentModels := stringSet(model.GetGroupEnabledModels(model.ChannelLaneAgent))
 	filtered := make([]string, 0, len(modelNames))
 	for _, modelName := range modelNames {
 		if routesAgent(modelName) {
-			if _, priced := model.GetActiveModelSellPrice(modelName, model.ChannelLaneAgent); !priced || !cheapModels[modelName] || !model.IsValidChannelLane(model.ChannelLaneAgent) {
+			if _, priced := model.GetActiveModelSellPrice(modelName, model.ChannelLaneAgent); !priced || !agentModels[modelName] || !model.IsValidChannelLane(model.ChannelLaneAgent) {
 				continue
 			}
 		}
@@ -205,7 +204,7 @@ func getCatalogBaseGroups(c *gin.Context) ([]string, error) {
 	group := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
 	tokenGroup := common.GetContextKeyString(c, constant.ContextKeyTokenGroup)
 	if strings.TrimSpace(group) == "" {
-		group = model.ChannelLaneDirect
+		group = model.ChannelLaneStable
 		if tokenGroup != "" {
 			group = model.NormalizeChannelLane(tokenGroup)
 		}
@@ -476,7 +475,7 @@ func ListUserModelCatalog(c *gin.Context) {
 		accessibleByModel:     stringSet(modelNames),
 		availableLanesByModel: getCatalogLaneAvailability(),
 	})
-	projectProtocolEndpoints(c, items, []string{model.ChannelLaneDirect, model.ChannelLaneAgent})
+	projectProtocolEndpoints(c, items, []string{model.ChannelLaneStable, model.ChannelLaneAgent})
 	sortCatalogItems(items)
 	c.JSON(http.StatusOK, dto.ModelCatalogResponse{Object: "list", Data: items, Vendors: catalogVendors(items)})
 }
@@ -887,7 +886,7 @@ func buildModelDiscoveryResponseForNames(c *gin.Context, modelNames []string) (d
 	if authenticated {
 		group := options.pricingContext.usingGroup
 		if strings.TrimSpace(group) == "" {
-			group = model.ChannelLaneDirect
+			group = model.ChannelLaneStable
 		}
 		pricingContext := &dto.ModelCatalogPricingContext{Group: group, DiscountFactor: 1}
 		if plan, ok := model.GetPricePlan(options.pricingContext.pricePlanID); ok {
@@ -902,7 +901,7 @@ func buildPublicModelDiscoveryResponse() dto.ModelCatalogResponse {
 	items := buildModelCatalogItemsWithOptions(getPublicModelDiscoveryNames(), catalogBuildOptions{
 		pricingMode: catalogPricingModeList,
 		// The public plaza shows lane health too. Publishing it is the point:
-		// it is only worth splitting stable from eco if a visitor can see how
+		// it is only worth splitting Stable from Agent if a visitor can see how
 		// the two are actually behaving. Both the server body cache and shared
 		// response cache are limited to one minute so organic outages do not
 		// remain frozen behind a catalog cache tuned for static specifications.
@@ -1035,7 +1034,7 @@ func catalogVendors(items []dto.ModelCatalogItem) []dto.ModelCatalogVendor {
 
 func getCatalogLaneAvailability() map[string]map[string]bool {
 	available := make(map[string]map[string]bool)
-	for _, group := range []string{model.ChannelLaneDirect, model.ChannelLaneAgent} {
+	for _, group := range []string{model.ChannelLaneStable, model.ChannelLaneAgent} {
 		for _, modelName := range model.GetGroupEnabledModels(group) {
 			if available[modelName] == nil {
 				available[modelName] = make(map[string]bool)
@@ -1187,7 +1186,7 @@ func buildCatalogPricing(
 ) dto.ModelCatalogPricing {
 	group := selectCatalogPricingGroup(pricingContext, pricing)
 	if group == "" {
-		group = model.ChannelLaneDirect
+		group = model.ChannelLaneStable
 	}
 	return buildCatalogPlanPricing(hasPricing, pricing, pricingContext.pricePlanID, group)
 }
@@ -1374,7 +1373,7 @@ func buildCatalogLanes(
 			available = options.availableLanesByModel[pricing.ModelName][group]
 		}
 		catalogLane := dto.ModelCatalogLane{
-			Key:              catalogLaneKey(group),
+			Key:              model.PublicLaneName(group),
 			Lane:             model.PublicLaneName(group),
 			Available:        available,
 			ClientOnly:       options.laneClientOnly[pricing.ModelName][group],
@@ -1410,10 +1409,10 @@ func buildCatalogLanes(
 }
 
 func catalogLaneKey(group string) string {
-	if group == model.ChannelLaneAgent {
-		return "eco"
+	if model.NormalizeChannelLane(group) == model.ChannelLaneAgent {
+		return model.ChannelLaneAgent
 	}
-	return "stable"
+	return model.ChannelLaneStable
 }
 
 func buildCatalogUsageCapabilities(
@@ -1738,7 +1737,7 @@ func lowestCatalogPricingGroup(pricingContext catalogPricingContext, groups []st
 
 func catalogPlanFactorForLane(pricingContext catalogPricingContext, group, currentModel string) float64 {
 	if group == "" {
-		group = model.ChannelLaneDirect
+		group = model.ChannelLaneStable
 	}
 	if plan, ok := model.ResolvePlanDiscount(pricingContext.pricePlanID, group, currentModel); ok {
 		return 1 - plan.Pct.InexactFloat64()/100
@@ -2147,139 +2146,9 @@ func loadCatalogMetadataByModel(modelNames []string) map[string]model.ModelMetad
 	return result
 }
 
-type catalogHealthChannel struct {
-	Model        string
-	ChannelID    int
-	Status       int
-	ResponseTime int
-}
-
+// The public status page and model catalog share the customer-outcome lanes.
 func loadCatalogHealthByModel(modelNames []string) map[string]dto.ModelCatalogHealth {
-	result := make(map[string]dto.ModelCatalogHealth, len(modelNames))
-	if len(modelNames) == 0 {
-		return result
-	}
-	for _, modelName := range modelNames {
-		result[modelName] = dto.ModelCatalogHealth{
-			Status:         "unavailable",
-			ObservedWindow: "runtime",
-		}
-	}
-	if model.CoreDB() == nil || !model.CoreDB().Migrator().HasTable(&model.Ability{}) || !model.CoreDB().Migrator().HasTable(&model.Channel{}) {
-		return result
-	}
-
-	var rows []catalogHealthChannel
-	if err := model.CoreDB().Table("abilities").
-		Select("abilities.model as model, channels.id as channel_id, channels.status as status, channels.response_time as response_time").
-		Joins("JOIN channels ON channels.id = abilities.channel_id").
-		Where("abilities.model IN ? AND abilities.enabled = ?", modelNames, true).
-		Scan(&rows).Error; err != nil {
-		return result
-	}
-
-	byModel := make(map[string][]catalogHealthChannel, len(modelNames))
-	seenByModel := make(map[string]map[int]struct{}, len(modelNames))
-	for _, row := range rows {
-		if _, ok := seenByModel[row.Model]; !ok {
-			seenByModel[row.Model] = make(map[int]struct{})
-		}
-		if _, ok := seenByModel[row.Model][row.ChannelID]; ok {
-			continue
-		}
-		seenByModel[row.Model][row.ChannelID] = struct{}{}
-		byModel[row.Model] = append(byModel[row.Model], row)
-	}
-	for _, modelName := range modelNames {
-		result[modelName] = buildCatalogHealth(byModel[modelName])
-	}
-	return result
-}
-
-func buildCatalogHealth(rows []catalogHealthChannel) dto.ModelCatalogHealth {
-	health := dto.ModelCatalogHealth{
-		Status:         "unavailable",
-		ObservedWindow: "runtime",
-	}
-	if len(rows) == 0 {
-		return health
-	}
-
-	latencies := make([]int, 0, len(rows))
-	availabilitySum := 0.0
-	availabilitySeen := 0
-	availableCount := 0
-	degradedCount := 0
-
-	for _, row := range rows {
-		if row.Status != common.ChannelStatusEnabled {
-			availabilitySum += 0
-			availabilitySeen++
-			continue
-		}
-
-		snapshot := metrics.Default.Snapshot(row.ChannelID)
-		channelAvailable := !snapshot.InCooldown() && snapshot.BreakerState != metrics.Open
-		if snapshot.ErrorWindowSize > 0 && snapshot.ErrorRate >= 1 {
-			channelAvailable = false
-		}
-		if channelAvailable {
-			availableCount++
-		}
-		if snapshot.InCooldown() || snapshot.BreakerState != metrics.Closed || snapshot.ErrorRate >= 0.2 {
-			degradedCount++
-		}
-
-		availability := 1.0
-		if snapshot.ErrorWindowSize > 0 {
-			availability = 1 - snapshot.ErrorRate
-			if availability < 0 {
-				availability = 0
-			}
-		}
-		availabilitySum += availability
-		availabilitySeen++
-
-		if snapshot.SamplesCount > 0 && snapshot.AvgLatencyMs > 0 {
-			latencies = append(latencies, int(snapshot.AvgLatencyMs+0.5))
-		} else if row.ResponseTime > 0 {
-			latencies = append(latencies, row.ResponseTime)
-		}
-	}
-
-	if availabilitySeen > 0 {
-		health.Availability = float64Ptr(availabilitySum / float64(availabilitySeen))
-	}
-	if len(latencies) > 0 {
-		sort.Ints(latencies)
-		health.LatencyP50Ms = intValuePtr(percentileInt(latencies, 0.50))
-		health.LatencyP95Ms = intValuePtr(percentileInt(latencies, 0.95))
-	}
-	if availableCount > 0 {
-		if degradedCount > 0 || availableCount < len(rows) {
-			health.Status = "degraded"
-		} else {
-			health.Status = "available"
-		}
-	}
-	return health
-}
-
-func percentileInt(values []int, percentile float64) int {
-	if len(values) == 0 {
-		return 0
-	}
-	if percentile <= 0 {
-		return values[0]
-	}
-	index := int(float64(len(values))*percentile+0.999999) - 1
-	if index < 0 {
-		index = 0
-	}
-	if index >= len(values) {
-		index = len(values) - 1
-	}
-	return values[index]
+	return summarizeCatalogLaneHealth(modelNames, loadCatalogHealthByLane(modelNames))
 }
 
 func intValuePtr(value int) *int {

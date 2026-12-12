@@ -6,6 +6,7 @@ import { notify } from '../../components/ui/toast';
 import { API } from '../../helpers/api';
 import { showError, showSuccess } from '../../helpers/utils';
 import { apiErrorHandler, unwrap } from '../../lib/api-error';
+import { canonicalLane } from '../../lib/lane';
 import { queryKeys } from '../../lib/query-keys';
 
 type LooseRecord = Record<string, unknown>;
@@ -23,9 +24,13 @@ export type ChannelFormValues = {
   cf_account_id: string;
   decision_timeout_ms: number;
   max_rps: number;
+  max_rpm: number;
+  max_tpm: number;
   max_in_flight: number;
   shared_limit_group: string;
   shared_max_rps: number;
+  shared_max_rpm: number;
+  shared_max_tpm: number;
   shared_max_in_flight: number;
 
   auto_ban: boolean;
@@ -68,7 +73,7 @@ type SaveChannelVariables = {
   values: ChannelFormValues;
 };
 
-const DEFAULT_CHANNEL_GROUP = 'direct';
+const DEFAULT_CHANNEL_GROUP = 'stable';
 const DEFAULT_SOURCE_TYPE = 'unclassified';
 const SOURCE_TYPE_VALUES = [
   'unclassified',
@@ -90,7 +95,7 @@ const normalizeSourceType = (value: unknown): string => {
 };
 
 const normalizeChannelGroup = (value: unknown): string =>
-  String(value || '').trim() === 'cheap' ? 'cheap' : DEFAULT_CHANNEL_GROUP;
+  canonicalLane(String(value ?? DEFAULT_CHANNEL_GROUP));
 
 const skipErrorHandlerConfig = { skipErrorHandler: true };
 
@@ -167,9 +172,13 @@ const normalizeChannelDetail = (data: LooseRecord = {}): ChannelFormValues => {
     cf_account_id: String(capacity.cf_account_id ?? ''),
     decision_timeout_ms: Number(capacity.decision_timeout_ms ?? 0),
     max_rps: Number(capacity.max_rps ?? 0),
+    max_rpm: Number(capacity.max_rpm ?? 0),
+    max_tpm: Number(capacity.max_tpm ?? 0),
     max_in_flight: Number(capacity.max_in_flight ?? 0),
     shared_limit_group: String(capacity.shared_limit_group ?? ''),
     shared_max_rps: Number(capacity.shared_max_rps ?? 0),
+    shared_max_rpm: Number(capacity.shared_max_rpm ?? 0),
+    shared_max_tpm: Number(capacity.shared_max_tpm ?? 0),
     shared_max_in_flight: Number(capacity.shared_max_in_flight ?? 0),
 
     auto_ban:
@@ -215,7 +224,7 @@ const normalizeChannelDetail = (data: LooseRecord = {}): ChannelFormValues => {
         : '',
     video_family: String(settings.video_family || ''),
     video_status_url_template: String(settings.video_status_url_template || ''),
-    weight: Number(data.weight ?? 0),
+    weight: Number(data.weight ?? 10),
   };
 };
 
@@ -251,7 +260,7 @@ const normalizeChannelPayload = (
     status: values.status ? 1 : 2,
     tag: String(values.tag || '').trim(),
     type: Number(values.type || 1),
-    weight: Math.max(0, Number(values.weight || 0)),
+    weight: Math.max(0, Number(values.weight ?? 10)),
   };
 
   if (editingChannel?.id && !payload.key) {
@@ -326,9 +335,13 @@ const normalizeChannelPayload = (
   capacity.cf_account_id = String(values.cf_account_id ?? '');
   capacity.decision_timeout_ms = Number(values.decision_timeout_ms ?? 0);
   capacity.max_rps = Number(values.max_rps ?? 0);
+  capacity.max_rpm = Number(values.max_rpm ?? 0);
+  capacity.max_tpm = Number(values.max_tpm ?? 0);
   capacity.max_in_flight = Number(values.max_in_flight ?? 0);
   capacity.shared_limit_group = String(values.shared_limit_group ?? '');
   capacity.shared_max_rps = Number(values.shared_max_rps ?? 0);
+  capacity.shared_max_rpm = Number(values.shared_max_rpm ?? 0);
+  capacity.shared_max_tpm = Number(values.shared_max_tpm ?? 0);
   capacity.shared_max_in_flight = Number(values.shared_max_in_flight ?? 0);
   payload.setting = JSON.stringify(capacity);
 

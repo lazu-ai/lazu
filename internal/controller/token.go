@@ -485,7 +485,7 @@ func InspectTokenUsage(c *gin.Context) {
 		logKeyword = logKeyword[:80]
 	}
 
-	recentLogs, totalLogs, err := model.GetTokenConsumeLogsByTokenIDWithFilters(
+	recentLogs, totalLogs, totalAtLeast, err := model.GetTokenConsumeLogsByTokenIDWithFilters(
 		token.Id,
 		startTimestamp,
 		endTimestamp,
@@ -544,10 +544,11 @@ func InspectTokenUsage(c *gin.Context) {
 		},
 		"by_model": modelUsage,
 		"logs": gin.H{
-			"page":      page,
-			"page_size": pageSize,
-			"total":     totalLogs,
-			"items":     recentLogs,
+			"page":           page,
+			"page_size":      pageSize,
+			"total":          totalLogs,
+			"total_at_least": totalAtLeast,
+			"items":          recentLogs,
 			"filters": gin.H{
 				"log_model_name": logModelName,
 				"log_keyword":    logKeyword,
@@ -618,6 +619,14 @@ func AddToken(c *gin.Context) {
 		}
 		caps = append(caps, model.ProjectTokenCapUpdate{Cap: cap})
 	}
+	if err := model.ValidateTokenPeriodCap(input.PeriodCap); err != nil {
+		httperr.Invalid(c, "period_cap")
+		return
+	}
+	if token.RemainQuota < 0 {
+		httperr.Invalid(c, "remain_quota")
+		return
+	}
 	if len(token.Name) > keyNameMaxLength {
 		keyNameTooLong(c)
 		return
@@ -654,7 +663,7 @@ func AddToken(c *gin.Context) {
 		ModelScopeVendors:          token.ModelScopeVendors,
 		UsageAlertPercent:          clampUsageAlertPercent(token.UsageAlertPercent),
 		Note:                       trimTokenNote(token.Note),
-		Group:                      model.ChannelLaneDirect,
+		Group:                      model.ChannelLaneStable,
 		ReasoningEffortCap:         model.NormalizeEffortCap(token.ReasoningEffortCap),
 	}
 	if err := cleanToken.DecisionQuestionGeneration.Validate(); err != nil {
@@ -881,7 +890,7 @@ func UpdateToken(c *gin.Context) {
 		cleanToken.ModelScopeVendors = token.ModelScopeVendors
 		cleanToken.UsageAlertPercent = clampUsageAlertPercent(token.UsageAlertPercent)
 		cleanToken.Note = trimTokenNote(token.Note)
-		cleanToken.Group = model.ChannelLaneDirect
+		cleanToken.Group = model.ChannelLaneStable
 		cleanToken.ReasoningEffortCap = model.NormalizeEffortCap(token.ReasoningEffortCap)
 	}
 	if err := cleanToken.DecisionQuestionGeneration.Validate(); err != nil {

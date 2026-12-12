@@ -13,6 +13,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 	relaymetrics "github.com/lazu-ai/lazu/internal/relay/metrics"
 	"github.com/lazu-ai/lazu/internal/service/alerting"
+	"github.com/lazu-ai/lazu/internal/service/uploader"
 	"github.com/lazu-ai/lazu/internal/storage"
 	"gorm.io/gorm"
 )
@@ -214,14 +215,25 @@ func buildCapacityDigestSection(ctx context.Context, now time.Time) (alerting.Di
 
 	// pg_dump only runs for PostgreSQL into the artifact bucket; anywhere
 	// else an empty pg-dump/ prefix is expected, not a missing backup.
-	if common.UsingPostgreSQL && common.AppConfig.ArtifactStorage.S3.IsConfigured() {
+	if (common.UsingPostgreSQL || uploader.HasTelemetryBackupTarget()) && common.AppConfig.ArtifactStorage.S3.IsConfigured() {
 		backups, err := listDigestBackups(ctx)
 		if err != nil {
 			section.Attention = append(section.Attention, "无法读取 R2 备份列表，备份是否存在没有检查："+truncateOpsDigestError(err))
 		} else {
-			line, attention := formatBackupDigest(now, backups)
-			section.Lines = append(section.Lines, line)
-			section.Attention = append(section.Attention, attention...)
+			core, telemetry := splitDigestBackups(backups)
+			appendBackup := func(label string, objects []storage.ObjectInfo) {
+				line, attention := formatBackupDigest(now, objects)
+				section.Lines = append(section.Lines, label+" · "+line)
+				for _, warning := range attention {
+					section.Attention = append(section.Attention, label+" · "+warning)
+				}
+			}
+			if common.UsingPostgreSQL {
+				appendBackup("Core", core)
+			}
+			if uploader.HasTelemetryBackupTarget() {
+				appendBackup("Telemetry", telemetry)
+			}
 		}
 	}
 
@@ -267,6 +279,17 @@ func listDigestBackups(ctx context.Context) ([]storage.ObjectInfo, error) {
 		return nil, err
 	}
 	return client.ListByPrefix(ctx, "pg-dump/")
+}
+
+func splitDigestBackups(backups []storage.ObjectInfo) (core, telemetry []storage.ObjectInfo) {
+	for _, object := range backups {
+		if strings.HasPrefix(object.Key, uploader.TelemetryBackupPrefix) {
+			telemetry = append(telemetry, object)
+		} else {
+			core = append(core, object)
+		}
+	}
+	return core, telemetry
 }
 
 // formatBackupDigest checks the bucket itself, not the task's own report:

@@ -1,6 +1,8 @@
 package model
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -209,7 +211,7 @@ type ModelSellPrice struct {
 	VideoPricing         *billing.VideoPrices `json:"video_pricing,omitempty" gorm:"type:text;serializer:json"`
 	ID                   uint                 `json:"id" gorm:"primaryKey"`
 	ModelName            string               `json:"model_name" gorm:"type:varchar(191);index:idx_model_sell_prices_model_lane_version,unique;not null"`
-	ChannelGroup         string               `json:"channel_group" gorm:"type:varchar(32);default:'direct';index:idx_model_sell_prices_model_lane_version,unique;not null"`
+	ChannelGroup         string               `json:"channel_group" gorm:"type:varchar(32);default:'stable';index:idx_model_sell_prices_model_lane_version,unique;not null"`
 	InputPerMtok         *float64             `json:"input_per_mtok,omitempty" gorm:"type:decimal(20,10)"`
 	OutputPerMtok        *float64             `json:"output_per_mtok,omitempty" gorm:"type:decimal(20,10)"`
 	CacheReadPerMtok     *float64             `json:"cache_read_per_mtok,omitempty" gorm:"type:decimal(20,10)"`
@@ -450,19 +452,19 @@ func GetActiveModelSellPriceMap() map[string]ModelSellPrice {
 	laneMap := GetActiveModelSellPriceLaneMap()
 	result := make(map[string]ModelSellPrice)
 	for modelName, rows := range laneMap {
-		var cheap *ModelSellPrice
+		var agent *ModelSellPrice
 		for _, row := range rows {
-			if row.ChannelGroup == ChannelLaneDirect {
+			if row.ChannelGroup == ChannelLaneStable {
 				result[modelName] = row
 				break
 			}
 			if row.ChannelGroup == ChannelLaneAgent {
 				copy := row
-				cheap = &copy
+				agent = &copy
 			}
 		}
-		if _, hasDirect := result[modelName]; !hasDirect && cheap != nil {
-			result[modelName] = *cheap
+		if _, hasStable := result[modelName]; !hasStable && agent != nil {
+			result[modelName] = *agent
 		}
 	}
 	return result
@@ -498,12 +500,12 @@ func GetActiveModelSellPriceLaneMap() map[string][]ModelSellPrice {
 }
 
 func GetActiveModelSellPrice(modelName string, channelGroup ...string) (ModelSellPrice, bool) {
-	group := ChannelLaneDirect
+	group := ChannelLaneStable
 	if len(channelGroup) > 0 {
 		group = NormalizeChannelLane(channelGroup[0])
 	}
 	if !IsKnownChannelLane(group) {
-		group = ChannelLaneDirect
+		group = ChannelLaneStable
 	}
 	if row, ok := getSnapshotActiveModelSellPrice(modelName, group); ok {
 		return row, true
@@ -556,8 +558,12 @@ func ListProviderCostPricesForChannel(channelID int) ([]ProviderCostPrice, error
 	if CoreDB() == nil || channelID <= 0 {
 		return nil, nil
 	}
+	return ListProviderCostPricesForChannelTx(CoreDB(), channelID)
+}
+
+func ListProviderCostPricesForChannelTx(tx *gorm.DB, channelID int) ([]ProviderCostPrice, error) {
 	var rows []ProviderCostPrice
-	err := CoreDB().Where("channel_id = ?", channelID).
+	err := tx.Where("channel_id = ?", channelID).
 		Order("model_name ASC, pricing_version DESC").
 		Find(&rows).Error
 	return rows, err
@@ -694,47 +700,88 @@ func ReplaceProviderCostPricesForChannel(channelID int, rows []ProviderCostPrice
 		return nil
 	}
 	err := CoreDB().Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("channel_id = ?", channelID).Delete(&ProviderCostPrice{}).Error; err != nil {
-			return err
-		}
-		nowVersion := time.Now().UnixNano()
-		for _, row := range rows {
-			if err := row.ImagePricing.Validate(); err != nil {
-				return err
-			}
-			if err := row.VideoPricing.Validate(); err != nil {
-				return fmt.Errorf("provider cost price %s: %w", row.ModelName, err)
-			}
-			row.ID = 0
-			row.ChannelID = channelID
-			row.ModelName = strings.TrimSpace(row.ModelName)
-			if row.ModelName == "" {
-				continue
-			}
-			if row.ContextTierThreshold < 0 {
-				return fmt.Errorf("provider cost price %s: context_tier_threshold must not be negative", row.ModelName)
-			}
-			if strings.TrimSpace(row.Provider) == "" {
-				row.Provider = "manual"
-			}
-			if row.PricingVersion == 0 {
-				row.PricingVersion = nowVersion
-			}
-			if err := tx.Create(&row).Error; err != nil {
-				return err
-			}
-		}
-		return nil
+		return ReplaceProviderCostPricesForChannelTx(tx, channelID, rows)
 	})
-	if err == nil {
-		if refreshErr := RefreshPricingSnapshot(); refreshErr != nil {
-			return refreshErr
-		}
+	if err != nil {
+		return err
 	}
-	return err
+	return RefreshPricingSnapshot()
 }
 
-func UpsertActiveModelSellPrice(row ModelSellPrice) error {
+func ReplaceProviderCostPricesForChannelTx(tx *gorm.DB, channelID int, rows []ProviderCostPrice) error {
+	if rows == nil {
+		return nil
+	}
+	if err := tx.Where("channel_id = ?", channelID).Delete(&ProviderCostPrice{}).Error; err != nil {
+		return err
+	}
+	nowVersion := time.Now().UnixNano()
+	for _, row := range rows {
+		if err := row.ImagePricing.Validate(); err != nil {
+			return err
+		}
+		if err := row.VideoPricing.Validate(); err != nil {
+			return fmt.Errorf("provider cost price %s: %w", row.ModelName, err)
+		}
+		row.ID = 0
+		row.ChannelID = channelID
+		row.ModelName = strings.TrimSpace(row.ModelName)
+		if row.ModelName == "" {
+			continue
+		}
+		if row.ContextTierThreshold < 0 {
+			return fmt.Errorf("provider cost price %s: context_tier_threshold must not be negative", row.ModelName)
+		}
+		for field, value := range map[string]*float64{
+			"input_per_mtok":                        row.InputPerMtok,
+			"output_per_mtok":                       row.OutputPerMtok,
+			"cache_read_per_mtok":                   row.CacheReadPerMtok,
+			"cache_write_5m_per_mtok":               row.CacheWrite5mPerMtok,
+			"cache_write_30m_per_mtok":              row.CacheWrite30mPerMtok,
+			"cache_write_12h_per_mtok":              row.CacheWrite12hPerMtok,
+			"cache_write_1h_per_mtok":               row.CacheWrite1hPerMtok,
+			"audio_input_per_mtok":                  row.AudioInputPerMtok,
+			"audio_output_per_mtok":                 row.AudioOutputPerMtok,
+			"image_input_per_mtok":                  row.ImageInputPerMtok,
+			"image_output_per_mtok":                 row.ImageOutputPerMtok,
+			"request_usd":                           row.RequestUSD,
+			"second_usd":                            row.SecondUSD,
+			"context_tier_input_per_mtok":           row.ContextTierInputPerMtok,
+			"context_tier_output_per_mtok":          row.ContextTierOutputPerMtok,
+			"context_tier_cache_read_per_mtok":      row.ContextTierCacheReadPerMtok,
+			"context_tier_cache_write_5m_per_mtok":  row.ContextTierCacheWrite5mPerMtok,
+			"context_tier_cache_write_30m_per_mtok": row.ContextTierCacheWrite30mPerMtok,
+			"context_tier_cache_write_12h_per_mtok": row.ContextTierCacheWrite12hPerMtok,
+			"context_tier_cache_write_1h_per_mtok":  row.ContextTierCacheWrite1hPerMtok,
+		} {
+			if value != nil && (math.IsNaN(*value) || math.IsInf(*value, 0) || *value < 0) {
+				return types.Err(types.ErrorCodeInvalidRequest, types.D{"field": field})
+			}
+		}
+		if strings.TrimSpace(row.Provider) == "" {
+			row.Provider = "manual"
+		}
+		if row.PricingVersion == 0 {
+			row.PricingVersion = nowVersion
+		}
+		if err := tx.Create(&row).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func activeSellPriceForAudit(tx *gorm.DB, modelName, lane string) (*ModelSellPrice, error) {
+	var row ModelSellPrice
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("model_name = ? AND channel_group = ? AND active = ?", modelName, lane, true).
+		Order("pricing_version DESC").First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &row, err
+}
+
+func UpsertActiveModelSellPrice(row ModelSellPrice, audits ...func(*gorm.DB, *ModelSellPrice, ModelSellPrice) error) error {
 	if CoreDB() == nil {
 		return nil
 	}
@@ -754,12 +801,41 @@ func UpsertActiveModelSellPrice(row ModelSellPrice) error {
 		row.PricingVersion = time.Now().UnixNano()
 	}
 	err := CoreDB().Transaction(func(tx *gorm.DB) error {
+		var before *ModelSellPrice
+		if len(audits) > 0 {
+			if row.FollowOfficial {
+				registry, err := lockChannelLanesForPricing(tx)
+				if err != nil {
+					return err
+				}
+				row, err = prepareFollowingSellPrice(tx, row, row.ModelName, storedLaneSellPriceRatio(row, registry))
+				if err != nil {
+					return err
+				}
+				if err := validateModelSellPrice(row); err != nil {
+					return err
+				}
+			}
+			var err error
+			before, err = activeSellPriceForAudit(tx, row.ModelName, row.ChannelGroup)
+			if err != nil {
+				return err
+			}
+		}
 		if err := tx.Model(&ModelSellPrice{}).
 			Where("model_name = ? AND channel_group = ? AND active = ?", row.ModelName, row.ChannelGroup, true).
 			Update("active", false).Error; err != nil {
 			return err
 		}
-		return tx.Create(&row).Error
+		if err := tx.Create(&row).Error; err != nil {
+			return err
+		}
+		for _, audit := range audits {
+			if err := audit(tx, before, row); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err == nil {
 		if refreshErr := RefreshPricingSnapshot(); refreshErr != nil {
@@ -933,13 +1009,21 @@ func adjustUserQuotaWithLedgerTx(tx *gorm.DB, input AdjustUserQuotaWithLedgerInp
 	return nil
 }
 
-func AdjustUserQuotaWithLedger(input AdjustUserQuotaWithLedgerInput) error {
+func AdjustUserQuotaWithLedger(input AdjustUserQuotaWithLedgerInput, audits ...func(*gorm.DB) error) error {
 	if input.DeltaQuota == 0 || CoreDB() == nil {
 		return nil
 	}
 	userCacheSnapshot := captureUserQuotaCacheSnapshot(input.UserID)
 	err := CoreDB().Transaction(func(tx *gorm.DB) error {
-		return adjustUserQuotaWithLedgerTx(tx, input)
+		if err := adjustUserQuotaWithLedgerTx(tx, input); err != nil {
+			return err
+		}
+		for _, audit := range audits {
+			if err := audit(tx); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return err
@@ -1262,6 +1346,113 @@ type AccountLedgerEvent struct {
 	CreatedAt     time.Time
 }
 
+// WalletEvent is one non-payment balance movement shown to the account
+// owner: a platform adjustment, a bonus, or a reversed payment. Request
+// spend and request refunds stay in the usage views, and payments come from
+// the top-up records, so neither is repeated here. Ref IDs, operator names
+// and internal reasons never leave the backend; Note is only the sentence an
+// operator wrote for the customer.
+type WalletEvent struct {
+	ID            string           `json:"id"`
+	Kind          string           `json:"kind"`
+	Source        string           `json:"source,omitempty"`
+	DeltaMicrousd billing.MicroUSD `json:"delta_microusd"`
+	Note          string           `json:"note,omitempty"`
+	ReversedAt    int64            `json:"reversed_top_up_time,omitempty"`
+	CreatedAt     int64            `json:"created_at"`
+}
+
+// WalletEventCustomerNoteKey is the ledger metadata key holding the sentence
+// an operator wrote for the account owner on a balance adjustment.
+const WalletEventCustomerNoteKey = "customer_note"
+
+const maxWalletEvents = 100
+
+// ListUserWalletEvents returns the account owner's non-payment balance
+// movements in [start, end), newest first, at most 100.
+func ListUserWalletEvents(userID int, start, end time.Time) ([]WalletEvent, error) {
+	events := make([]WalletEvent, 0)
+	if userID <= 0 || CoreDB() == nil || !CoreDB().Migrator().HasTable(&WalletLedger{}) {
+		return events, nil
+	}
+	var rows []WalletLedger
+	if err := CoreDB().Model(&WalletLedger{}).
+		Select("id", "delta_microusd", "kind", "ref_type", "metadata", "created_at").
+		Where("user_id = ?", userID).
+		Where("ref_type IS NULL OR ref_type <> ?", openingBalanceRefType).
+		Where("kind <> 'spend'").
+		Where("kind IN ?", []string{WalletLedgerKindBonus, WalletLedgerKindAdjustment, WalletLedgerKindPaymentReversal}).
+		Where("created_at >= ? AND created_at < ?", start.UTC(), end.UTC()).
+		Order("created_at DESC").Order("id DESC").Limit(maxWalletEvents).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	reversed := make(map[string]int64)
+	for _, row := range rows {
+		meta := ledgerMetadataMap(row.Metadata)
+		event := WalletEvent{
+			ID:            fmt.Sprintf("wallet:%d", row.ID),
+			Kind:          row.Kind,
+			DeltaMicrousd: row.DeltaMicrousd,
+			CreatedAt:     row.CreatedAt.Unix(),
+		}
+		switch row.Kind {
+		case WalletLedgerKindBonus:
+			switch row.RefType {
+			case "user_signup":
+				event.Source = "signup"
+			case "topup":
+				event.Source = "topup"
+			case "affiliate_transfer":
+				event.Source = "referral"
+			}
+		case WalletLedgerKindAdjustment:
+			if note, _ := meta[WalletEventCustomerNoteKey].(string); strings.TrimSpace(note) != "" {
+				event.Note = strings.TrimSpace(note)
+			}
+		case WalletLedgerKindPaymentReversal:
+			if id, _ := meta["top_up_id"].(string); id != "" {
+				reversed[id] = 0
+				event.Source = id
+			}
+		}
+		events = append(events, event)
+	}
+	if len(reversed) > 0 && CoreDB().Migrator().HasTable(&TopUp{}) {
+		ids := make([]string, 0, len(reversed))
+		for id := range reversed {
+			ids = append(ids, id)
+		}
+		var topups []TopUp
+		if err := CoreDB().Model(&TopUp{}).Select("public_id", "create_time", "complete_time").
+			Where("user_id = ? AND public_id IN ?", userID, ids).Find(&topups).Error; err != nil {
+			return nil, err
+		}
+		for _, topup := range topups {
+			when := topup.CompleteTime
+			if when <= 0 {
+				when = topup.CreateTime
+			}
+			reversed[topup.PublicID] = when
+		}
+	}
+	for i := range events {
+		if events[i].Kind == WalletLedgerKindPaymentReversal {
+			events[i].ReversedAt = reversed[events[i].Source]
+			events[i].Source = ""
+		}
+	}
+	return events, nil
+}
+
+func ledgerMetadataMap(metadata string) map[string]any {
+	payload := map[string]any{}
+	if strings.TrimSpace(metadata) != "" {
+		_ = json.Unmarshal([]byte(metadata), &payload)
+	}
+	return payload
+}
+
 func ledgerMetadataActorUsername(metadata string) string {
 	if strings.TrimSpace(metadata) == "" {
 		return ""
@@ -1469,6 +1660,10 @@ func GetUserWalletLedgerEvents(userID int, limit int) ([]AccountLedgerEvent, err
 // before it. Rows are streamed in ledger order so high-volume accounts do not
 // load or serialize every request movement.
 func GetUserWalletLedgerRange(userID int, start, end time.Time, location *time.Location) (WalletLedgerRange, error) {
+	return GetUserWalletLedgerRangeContext(context.Background(), userID, start, end, location)
+}
+
+func GetUserWalletLedgerRangeContext(ctx context.Context, userID int, start, end time.Time, location *time.Location) (WalletLedgerRange, error) {
 	result := WalletLedgerRange{Items: make([]WalletLedgerDailyMovement, 0)}
 	if CoreDB() == nil || !CoreDB().Migrator().HasTable(&WalletLedger{}) {
 		return result, nil
@@ -1480,11 +1675,20 @@ func GetUserWalletLedgerRange(userID int, start, end time.Time, location *time.L
 		location = time.UTC
 	}
 
+	db := CoreDB().WithContext(ctx)
+	if db.Dialector.Name() == "postgres" {
+		var err error
+		err = db.Transaction(func(tx *gorm.DB) error {
+			result, err = readPostgresWalletLedgerRange(tx, userID, start, end, location)
+			return err
+		}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+		return result, err
+	}
 	// Upgrade seeds represent the entire pre-ledger balance, not a real credit
 	// on the migration day. Count a seed as baseline whenever it exists before
 	// this range ends, even when its created_at falls inside the selected range,
 	// and exclude it from the daily movement stream below.
-	if err := CoreDB().Model(&WalletLedger{}).
+	if err := db.Model(&WalletLedger{}).
 		Where("user_id = ?", userID).
 		Where(
 			"((created_at < ? AND (ref_type IS NULL OR ref_type <> ?)) OR (ref_type = ? AND created_at < ?))",
@@ -1498,7 +1702,7 @@ func GetUserWalletLedgerRange(userID int, start, end time.Time, location *time.L
 		return WalletLedgerRange{}, err
 	}
 
-	rows, err := CoreDB().Model(&WalletLedger{}).
+	rows, err := db.Model(&WalletLedger{}).
 		Select("delta_microusd", "created_at").
 		Where("user_id = ? AND created_at >= ? AND created_at < ?", userID, start, end).
 		Where("ref_type IS NULL OR ref_type <> ?", openingBalanceRefType).
@@ -1516,7 +1720,7 @@ func GetUserWalletLedgerRange(userID int, start, end time.Time, location *time.L
 			DeltaMicrousd billing.MicroUSD
 			CreatedAt     time.Time
 		}
-		if err := CoreDB().ScanRows(rows, &movement); err != nil {
+		if err := db.ScanRows(rows, &movement); err != nil {
 			return WalletLedgerRange{}, err
 		}
 
@@ -1708,7 +1912,7 @@ func normalizeThinkingModelSuffix(name string) string {
 // no price is refused at the relay, so this is the operator saying "we do not
 // sell this", and the caller is expected to have checked that nothing still
 // serves it.
-func DeleteModelSellPricesForModel(modelName string, channelGroup string) ([]ModelSellPrice, error) {
+func DeleteModelSellPricesForModel(modelName string, channelGroup string, audits ...func(*gorm.DB, []ModelSellPrice) error) ([]ModelSellPrice, error) {
 	if CoreDB() == nil {
 		return nil, fmt.Errorf("database is not initialized")
 	}
@@ -1739,7 +1943,15 @@ func DeleteModelSellPricesForModel(modelName string, channelGroup string) ([]Mod
 		if len(ids) == 0 {
 			return nil
 		}
-		return tx.Where("id IN ?", ids).Delete(&ModelSellPrice{}).Error
+		if err := tx.Where("id IN ?", ids).Delete(&ModelSellPrice{}).Error; err != nil {
+			return err
+		}
+		for _, audit := range audits {
+			if err := audit(tx, removed); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

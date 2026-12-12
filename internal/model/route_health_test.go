@@ -52,7 +52,7 @@ func seedRouteHealthOutcome(t *testing.T, requestID string, at time.Time, channe
 		t.Fatal(err)
 	}
 	outcome := RoutingOutcome{RequestID: requestID, OutcomeAt: at, DecisionID: decision.ID, ChannelID: &channel,
-		FinalGroup: ChannelLaneDirect, StatusCode: &status, TotalDurationMs: &duration}
+		FinalGroup: ChannelLaneStable, StatusCode: &status, TotalDurationMs: &duration}
 	if err := db.Create(&outcome).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestRouteHealthRollupFollowsRewrittenVerdicts(t *testing.T) {
 func TestRouteHealthRefreshSchedulesDeepPassesAndRetention(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	now := time.Now().UTC()
-	old := RouteHealthHourly{Hour: routeHealthHourOf(now.Add(-40 * 24 * time.Hour)), ModelName: "old", Lane: ChannelLaneDirect, ChannelID: 1, Kind: ChannelHealthKindTraffic, Samples: 1}
+	old := RouteHealthHourly{Hour: routeHealthHourOf(now.Add(-40 * 24 * time.Hour)), ModelName: "old", Lane: ChannelLaneStable, ChannelID: 1, Kind: ChannelHealthKindTraffic, Samples: 1}
 	if err := db.Create(&old).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -214,11 +214,11 @@ func TestRouteHealthPercentilesLeaveOutAttemptsAndParkedRoutes(t *testing.T) {
 		return h.encode()
 	}
 	window := RouteHealthWindow{Rows: []RouteHealthHourly{
-		{Hour: 3600, ModelName: "m", Lane: "direct", ChannelID: 1, Kind: ChannelHealthKindTraffic, Samples: 2, DurationHist: encode(100, 100)},
-		{Hour: 3600, ModelName: "m", Lane: "direct", ChannelID: 1, Kind: RouteHealthKindAttempt, Samples: 5, DurationHist: encode(9000, 9000, 9000, 9000, 9000)},
-		{Hour: 3600, ModelName: "m", Lane: "direct", ChannelID: 2, Kind: ChannelHealthKindTraffic, Samples: 5, DurationHist: encode(9000, 9000, 9000, 9000, 9000)},
+		{Hour: 3600, ModelName: "m", Lane: "stable", ChannelID: 1, Kind: ChannelHealthKindTraffic, Samples: 2, DurationHist: encode(100, 100)},
+		{Hour: 3600, ModelName: "m", Lane: "stable", ChannelID: 1, Kind: RouteHealthKindAttempt, Samples: 5, DurationHist: encode(9000, 9000, 9000, 9000, 9000)},
+		{Hour: 3600, ModelName: "m", Lane: "stable", ChannelID: 2, Kind: ChannelHealthKindTraffic, Samples: 5, DurationHist: encode(9000, 9000, 9000, 9000, 9000)},
 	}}
-	rows := window.Percentiles(RouteHealthPopulation{Current: map[string]bool{ChannelHealthCellKey("m", "direct", 1): true}})
+	rows := window.Percentiles(RouteHealthPopulation{Current: map[string]bool{ChannelHealthCellKey("m", "stable", 1): true}})
 	if len(rows) != 1 || !healthFigureNear(rows[0].P95LatencyMs, 100) {
 		t.Fatalf("percentiles = %+v, want only channel 1's answers", rows)
 	}

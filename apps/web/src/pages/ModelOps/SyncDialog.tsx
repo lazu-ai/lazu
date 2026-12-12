@@ -147,9 +147,9 @@ export default function SyncDialog({
   };
 
   const laneLabel = (lane: string) =>
-    lane === 'direct' || lane === 'cheap'
+    lane === 'stable' || lane === 'agent'
       ? t(`page.console.modelOps.supply.lane.${lane}`, {
-          defaultValue: lane === 'direct' ? '稳定' : 'Agent',
+          defaultValue: lane === 'stable' ? '稳定' : 'Agent',
         })
       : lane;
   const shownAdded = showAll ? added : added.slice(0, ADDED_ROWS);

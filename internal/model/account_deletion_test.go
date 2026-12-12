@@ -10,7 +10,7 @@ import (
 func withAccountDeletionTestDB(t *testing.T, name string) {
 	t.Helper()
 	db := withPricingTestDB(t, name)
-	if err := db.AutoMigrate(&UserIdentity{}, &AccountDeletion{}, &TokenCredential{}, &AgentSession{}, &AgentSessionMessage{}); err != nil {
+	if err := db.AutoMigrate(&UserIdentity{}, &AdminAuditLog{}, &AccountDeletion{}, &TokenCredential{}, &AgentSession{}, &AgentSessionMessage{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 }

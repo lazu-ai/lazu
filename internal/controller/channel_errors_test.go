@@ -65,16 +65,16 @@ func TestAddChannelRejectsUnknownLaneAndMode(t *testing.T) {
 		return callChannelHandler(t, AddChannel, http.MethodPost, "/api/channel/", body, nil)
 	}
 	body := assertChannelError(t,
-		add(`{"mode":"single","channel":{"name":"x","key":"sk","type":1,"group":"direct,cheap"}}`),
+		add(`{"mode":"single","channel":{"name":"x","key":"sk","type":1,"group":"stable,agent"}}`),
 		http.StatusBadRequest, types.ErrorCodeChannelLaneInvalid)
-	if body.Error.Details["lane"] != "direct,cheap" {
+	if body.Error.Details["lane"] != "stable,agent" {
 		t.Fatalf("lane detail = %v", body.Error.Details["lane"])
 	}
-	assertChannelError(t, add(`{"mode":"single","channel":{"name":"x","type":1,"group":"direct"}}`),
+	assertChannelError(t, add(`{"mode":"single","channel":{"name":"x","type":1,"group":"stable"}}`),
 		http.StatusBadRequest, types.ErrorCodeMissingRequiredParameter)
-	assertChannelError(t, add(`{"mode":"sideways","channel":{"name":"x","key":"sk","type":1,"group":"direct"}}`),
+	assertChannelError(t, add(`{"mode":"sideways","channel":{"name":"x","key":"sk","type":1,"group":"stable"}}`),
 		http.StatusBadRequest, types.ErrorCodeInvalidRequest)
-	assertChannelError(t, add(`{"mode":"single","channel":{"name":"x","key":"sk","type":1,"group":"direct","settings":"{"}}`),
+	assertChannelError(t, add(`{"mode":"single","channel":{"name":"x","key":"sk","type":1,"group":"stable","settings":"{"}}`),
 		http.StatusBadRequest, types.ErrorCodeChannelSettingsInvalid)
 }
 
@@ -136,7 +136,7 @@ func TestChannelHealthRoutesAnswerWithCatalogCodes(t *testing.T) {
 	db := setupModelOpsControllerTestDB(t)
 	if err := db.Create(&model.Channel{
 		Id: 71, PublicID: "route-source", Key: "sk", Name: "route", Type: constant.ChannelTypeOpenAI,
-		Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect,
+		Status: common.ChannelStatusEnabled, Group: model.ChannelLaneStable,
 	}).Error; err != nil {
 		t.Fatalf("create channel: %v", err)
 	}
@@ -145,15 +145,15 @@ func TestChannelHealthRoutesAnswerWithCatalogCodes(t *testing.T) {
 	}
 	assertChannelError(t, role(`{"channel_id":"route-source","lane":"moon","model":"gpt-x","role":"primary"}`),
 		http.StatusBadRequest, types.ErrorCodeChannelLaneInvalid)
-	assertChannelError(t, role(`{"channel_id":"route-source","lane":"direct","model":"","role":"primary"}`),
+	assertChannelError(t, role(`{"channel_id":"route-source","lane":"stable","model":"","role":"primary"}`),
 		http.StatusBadRequest, types.ErrorCodeMissingRequiredParameter)
-	assertChannelError(t, role(`{"channel_id":"route-source","lane":"direct","model":"gpt-x","role":"captain"}`),
+	assertChannelError(t, role(`{"channel_id":"route-source","lane":"stable","model":"gpt-x","role":"captain"}`),
 		http.StatusBadRequest, types.ErrorCodeInvalidRequest)
-	assertChannelError(t, role(`{"channel_id":"route-source","lane":"direct","model":"gpt-x","role":"primary"}`),
+	assertChannelError(t, role(`{"channel_id":"route-source","lane":"stable","model":"gpt-x","role":"primary"}`),
 		http.StatusNotFound, types.ErrorCodeChannelRouteNotFound)
 
 	retreat := callChannelHandler(t, ClearChannelHealthRouteRetreat, http.MethodPost,
-		"/api/channel_health/route_retreat/clear", `{"channel_id":"nobody","lane":"direct","model":"gpt-x"}`, nil)
+		"/api/channel_health/route_retreat/clear", `{"channel_id":"nobody","lane":"stable","model":"gpt-x"}`, nil)
 	assertChannelError(t, retreat, http.StatusNotFound, types.ErrorCodeChannelNotFound)
 }
 
@@ -161,7 +161,7 @@ func TestProbeChannelForHealthRejectsUnservedRoute(t *testing.T) {
 	db := setupModelOpsControllerTestDB(t)
 	if err := db.Create(&model.Channel{
 		Id: 81, PublicID: "probe-source", Key: "sk", Name: "probe", Type: constant.ChannelTypeOpenAI,
-		Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect,
+		Status: common.ChannelStatusEnabled, Group: model.ChannelLaneStable,
 	}).Error; err != nil {
 		t.Fatalf("create channel: %v", err)
 	}
@@ -171,7 +171,7 @@ func TestProbeChannelForHealthRejectsUnservedRoute(t *testing.T) {
 	}
 	assertChannelError(t, probe(`{"model_name":"gpt-x","lane":"moon"}`),
 		http.StatusBadRequest, types.ErrorCodeChannelLaneInvalid)
-	assertChannelError(t, probe(`{"model_name":"gpt-x","lane":"direct"}`),
+	assertChannelError(t, probe(`{"model_name":"gpt-x","lane":"stable"}`),
 		http.StatusNotFound, types.ErrorCodeChannelRouteNotFound)
 }
 

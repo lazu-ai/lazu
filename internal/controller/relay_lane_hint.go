@@ -14,7 +14,7 @@ import (
 // the only place a customer can be told what to do about it. It names the lane
 // and the connect dialog, which they have, and not the channel behind it, which
 // they do not.
-const agentLaneBusyHint = " The agent lane for this model is busy; pin the model to the direct lane in the connect dialog for steadier results."
+const agentLaneBusyHint = " The agent lane for this model is busy; pin the model to the stable lane in the connect dialog for steadier results."
 
 // annotateLaneFailure adds the agent-lane hint to a final error the customer is
 // about to see. Only busy-style failures qualify: a bad request or a blocked

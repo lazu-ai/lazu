@@ -7,11 +7,12 @@
  * one function now and both surfaces render its output.
  */
 import {
-  healthTone,
   indexSellPrices,
   LANE_ORDER,
   laneHasAnyPrice,
   laneTitle,
+  routeHealthFailing,
+  routeServes,
   type LaneNames,
 } from './formatters';
 import {
@@ -38,17 +39,12 @@ export type ModelRecord = ApiRecord & {
 
 export type ModelView = {
   /** The tier as published, whether or not the sell-price table was fetched. */
-  cheap: LanePrice | undefined;
-  cheapPool: ModelOpsPoolEntry[];
-  /** Every registered lane's price and pool, keyed by slug. `direct`/`cheap`
-   *  above are the two builtins, kept because the ledger's fixed columns read
-   *  them directly; anything that has to handle a lane an operator added — the
-   *  inspector's price cards — reads these instead. */
+  agent: LanePrice | undefined;
+  /** Prices and pools for every registered lane, including custom lanes. */
   lanePrices: Record<string, LanePrice | undefined>;
   lanePools: Record<string, ModelOpsPoolEntry[]>;
   description: string;
-  direct: LanePrice | undefined;
-  directPool: ModelOpsPoolEntry[];
+  stable: LanePrice | undefined;
   id: number | string;
   /** Why this model may not be listed, in one sentence, or null. */
   blockReason: string | null;
@@ -119,55 +115,49 @@ export function buildModelViews({
       lanePools[slug] =
         (pools[name] as Record<string, ModelOpsPoolEntry[]>)?.[slug] || [];
     });
-    const direct =
-      lanePrices.direct ?? laneOfRecord(record, 'direct', priceIndex);
-    const cheap = lanePrices.cheap ?? laneOfRecord(record, 'cheap', priceIndex);
-    const directPool = lanePools.direct ?? pools[name]?.direct ?? [];
-    const cheapPool = lanePools.cheap ?? pools[name]?.cheap ?? [];
+    const stable =
+      lanePrices.stable ?? laneOfRecord(record, 'stable', priceIndex);
+    const agent = lanePrices.agent ?? laneOfRecord(record, 'agent', priceIndex);
+    const stablePool = lanePools.stable ?? pools[name]?.stable ?? [];
+    const agentPool = lanePools.agent ?? pools[name]?.agent ?? [];
     const pool = Object.values(lanePools).flat();
 
     /* A model needs a priced, live source on its sale lane. Agent-lane-only
-       models use cheap for Keys without an explicit lane choice. */
+       models use Agent for Keys without an explicit lane choice. */
     let blockReason: string | null = null;
-    const hasDirectPrice = laneHasAnyPrice(direct);
-    const hasAgentPrice = laneHasAnyPrice(cheap);
-    if (!hasDirectPrice && !hasAgentPrice) {
+    const hasStablePrice = laneHasAnyPrice(stable);
+    const hasAgentPrice = laneHasAnyPrice(agent);
+    if (!hasStablePrice && !hasAgentPrice) {
       blockReason = t(`${ns}.models.blockedNoPrice`, {
         defaultValue: '没有任何线路售价，上架后请求会按 $0 计费',
       });
     } else if (
       !poolsLoading &&
-      !(hasDirectPrice ? directPool : cheapPool).some(
-        (entry) => entry.enabled && entry.channel_status === 1,
-      )
+      !(hasStablePrice ? stablePool : agentPool).some(routeServes)
     ) {
       blockReason = t(`${ns}.models.blockedNoLanePool`, {
-        defaultValue: '{{lane}}没有已启用的渠道，当前无法路由请求',
-        lane: laneTitle(hasDirectPrice ? 'direct' : 'cheap', laneNames, t),
+        defaultValue: '{{lane}}没有可接流量的渠道',
+        lane: laneTitle(hasStablePrice ? 'stable' : 'agent', laneNames, t),
       });
     }
 
     return {
       blockReason,
-      cheap,
-      cheapPool,
+      agent,
       description: String(
         record.description ||
           record.description_zh ||
           record.description_en ||
           '',
       ),
-      direct,
-      directPool,
+      stable,
       id: record.id,
       lanePools,
       lanePrices,
       listed: record.status === true || record.status === 1,
       name,
-      neitherPriced: !laneHasAnyPrice(direct) && !laneHasAnyPrice(cheap),
-      offender: pool.find(
-        (entry) => healthTone(entry.health, entry.channel_status) === 'bad',
-      ),
+      neitherPriced: !laneHasAnyPrice(stable) && !laneHasAnyPrice(agent),
+      offender: pool.find(routeHealthFailing),
       pool,
       record,
       spend: spend[name],

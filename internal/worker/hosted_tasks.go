@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
@@ -69,16 +67,7 @@ func (t *PgDumpBackupTask) Run(ctx context.Context) error {
 	if !common.AppConfig.ArtifactStorage.S3.IsConfigured() {
 		return nil
 	}
-	dsn := strings.TrimSpace(os.Getenv("DATABASE_URL"))
-	if dsn == "" {
-		dsn = strings.TrimSpace(common.AppConfig.Database.URL)
-	}
-	if !strings.HasPrefix(dsn, "postgres://") && !strings.HasPrefix(dsn, "postgresql://") {
-		return nil
-	}
-	result := uploader.RunPgDumpOnce(ctx, dsn)
-	uploader.NotifyPgDumpResult(result)
-	return result.Err
+	return uploader.RunScheduledPgDumps(ctx)
 }
 
 type ArchiveCompactorTask struct{}

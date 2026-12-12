@@ -62,14 +62,14 @@ func TestAddAbilitiesParksObservedSourceRoutes(t *testing.T) {
 func TestAddAbilitiesWithoutObservationServesAtOnce(t *testing.T) {
 	db := setupRouteObservationTestDB(t)
 	channel := Channel{Id: 12, Name: "official", Type: 1, Status: common.ChannelStatusEnabled,
-		Group: ChannelLaneDirect, Models: "gpt-6-sol"}
+		Group: ChannelLaneStable, Models: "gpt-6-sol"}
 	if err := db.Create(&channel).Error; err != nil {
 		t.Fatalf("seed channel: %v", err)
 	}
 	if err := channel.AddAbilities(nil); err != nil {
 		t.Fatalf("AddAbilities: %v", err)
 	}
-	if role := observedRoles(t, db, 12)[ChannelLaneDirect+"|gpt-6-sol"]; role != AbilityRolePrimary {
+	if role := observedRoles(t, db, 12)[ChannelLaneStable+"|gpt-6-sol"]; role != AbilityRolePrimary {
 		t.Fatalf("role = %q, want primary", role)
 	}
 	if watched, _ := LoadActiveRouteObservations(nil); len(watched) != 0 {
@@ -186,8 +186,8 @@ func TestFixAbilityKeepsRoles(t *testing.T) {
 func TestLoadActiveRouteObservationsRequiresInventory(t *testing.T) {
 	db := setupRouteObservationTestDB(t)
 	if err := db.Create(&[]Ability{
-		{Group: ChannelLaneAgent, Model: "parked", ChannelId: 21, Enabled: true, Role: AbilityRoleInventory},
-		{Group: ChannelLaneAgent, Model: "serving", ChannelId: 21, Enabled: true, Role: AbilityRolePrimary},
+		{Group: ChannelLaneAgent, Model: "parked", ChannelId: 21, Enabled: true, Role: AbilityRoleInventory, Weight: 10},
+		{Group: ChannelLaneAgent, Model: "serving", ChannelId: 21, Enabled: true, Role: AbilityRolePrimary, Weight: 10},
 	}).Error; err != nil {
 		t.Fatalf("seed abilities: %v", err)
 	}

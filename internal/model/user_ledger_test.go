@@ -516,7 +516,7 @@ func TestUserAccountOperationalAggregations(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatalf("seed immutable-id logs: %v", err)
 	}
-	logs, total, _, err := GetAllLogs(LogTypeUnknown, 0, 0, "", "owner-five", 5, "", 0, 20, 0, "")
+	logs, total, _, err := GetAllLogs(LogTypeUnknown, 0, 0, "", "owner-five", 5, "", 0, 20, 0, "", ResolvedLogMatch{})
 	if err != nil || total != 2 || len(logs) != 2 {
 		t.Fatalf("GetAllLogs user_id total=%d rows=%#v err=%v, want 2", total, logs, err)
 	}
@@ -666,5 +666,45 @@ func assertUsernames(t *testing.T, label string, got []*User, want []string) {
 	}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("%s order = %v, want %v", label, names, want)
+	}
+}
+
+func TestListUserWalletEventsShowsOnlyCustomerSafeMovements(t *testing.T) {
+	db, _ := newLedgerTestDBs(t)
+	if err := db.Create(&TopUp{UserId: 5, PublicID: "top_reversed", TradeNo: "reversed", Status: common.TopUpStatusSuccess, CreditedMicrousd: 20_000_000, CompleteTime: 900}).Error; err != nil {
+		t.Fatalf("seed topup: %v", err)
+	}
+	if err := db.Create(&[]WalletLedger{
+		{UserID: 5, DeltaMicrousd: 50_000_000, Kind: WalletLedgerKindAdjustment, RefType: "admin_user_adjustment", RefID: "a1", PricingVersion: 1, Metadata: `{"admin_username":"op","reason":"internal #77","customer_note":" 补偿 12 月 3 日服务中断 "}`, CreatedAt: time.Unix(1_000, 0).UTC()},
+		{UserID: 5, DeltaMicrousd: -5_000_000, Kind: WalletLedgerKindAdjustment, RefType: "admin_user_adjustment", RefID: "a2", PricingVersion: 1, Metadata: `{"reason":"internal only"}`, CreatedAt: time.Unix(1_100, 0).UTC()},
+		{UserID: 5, DeltaMicrousd: 1_000_000, Kind: WalletLedgerKindBonus, RefType: "user_signup", RefID: "s1", PricingVersion: 1, CreatedAt: time.Unix(1_200, 0).UTC()},
+		{UserID: 5, DeltaMicrousd: -20_000_000, Kind: WalletLedgerKindPaymentReversal, RefType: "dispute", RefID: "r1", PricingVersion: 1, Metadata: `{"top_up_id":"top_reversed"}`, CreatedAt: time.Unix(1_300, 0).UTC()},
+		{UserID: 5, DeltaMicrousd: 20_000_000, Kind: WalletLedgerKindTopup, RefType: "topup", RefID: "t1", PricingVersion: 1, CreatedAt: time.Unix(1_400, 0).UTC()},
+		{UserID: 5, DeltaMicrousd: 300, Kind: WalletLedgerKindRefund, RefType: "relay", RefID: "f1", PricingVersion: 1, CreatedAt: time.Unix(1_500, 0).UTC()},
+		{UserID: 5, DeltaMicrousd: -300, Kind: WalletLedgerKindSpend, RefType: "relay", RefID: "p1", PricingVersion: 1, CreatedAt: time.Unix(1_600, 0).UTC()},
+		{UserID: 6, DeltaMicrousd: 9, Kind: WalletLedgerKindAdjustment, RefType: "admin_user_adjustment", RefID: "o1", PricingVersion: 1, CreatedAt: time.Unix(1_000, 0).UTC()},
+		{UserID: 5, DeltaMicrousd: 7, Kind: WalletLedgerKindAdjustment, RefType: "admin_user_adjustment", RefID: "old", PricingVersion: 1, CreatedAt: time.Unix(10, 0).UTC()},
+	}).Error; err != nil {
+		t.Fatalf("seed ledger: %v", err)
+	}
+	events, err := ListUserWalletEvents(5, time.Unix(500, 0).UTC(), time.Unix(2_000, 0).UTC())
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(events) != 4 {
+		t.Fatalf("events=%#v, want reversal, bonus and two adjustments", events)
+	}
+	reversal, bonus, debit, credit := events[0], events[1], events[2], events[3]
+	if reversal.Kind != WalletLedgerKindPaymentReversal || reversal.ReversedAt != 900 || reversal.Source != "" {
+		t.Fatalf("reversal=%#v", reversal)
+	}
+	if bonus.Kind != WalletLedgerKindBonus || bonus.Source != "signup" {
+		t.Fatalf("bonus=%#v", bonus)
+	}
+	if debit.Note != "" || debit.DeltaMicrousd != -5_000_000 {
+		t.Fatalf("an internal reason must not reach the customer: %#v", debit)
+	}
+	if credit.Note != "补偿 12 月 3 日服务中断" || credit.CreatedAt != 1_000 {
+		t.Fatalf("credit=%#v", credit)
 	}
 }

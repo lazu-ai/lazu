@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/setting"
 	"github.com/lazu-ai/lazu/internal/types"
 	"gorm.io/gorm"
 )
@@ -28,7 +29,7 @@ type ModelOpsTierConfig struct {
 // SaveModelOpsTierConfigurations commits every changed lane in one transaction.
 // This prevents a row save from publishing a new price while leaving only some
 // pool weights updated (or vice versa) when a later write fails.
-func SaveModelOpsTierConfigurations(modelName string, tiers []ModelOpsTierConfig) error {
+func SaveModelOpsTierConfigurations(modelName string, tiers []ModelOpsTierConfig, audits ...func(*gorm.DB, map[string]ModelSellPrice) error) error {
 	if CoreDB() == nil {
 		return fmt.Errorf("database is not initialized")
 	}
@@ -63,16 +64,6 @@ func SaveModelOpsTierConfigurations(modelName string, tiers []ModelOpsTierConfig
 			if strings.TrimSpace(price.Source) == "" || price.Source == SellPriceSourceOfficialFollow {
 				price.Source = "manual"
 			}
-			// A following row's derived fields are computed here, never taken
-			// from the browser.
-			derived, err := PrepareFollowingSellPrice(CoreDB(), price, modelName)
-			if err != nil {
-				return err
-			}
-			price = derived
-			if err := validateModelSellPrice(price); err != nil {
-				return err
-			}
 			tier.Price = &price
 			pricingChanged = true
 		}
@@ -87,10 +78,34 @@ func SaveModelOpsTierConfigurations(modelName string, tiers []ModelOpsTierConfig
 
 	version := time.Now().UnixNano()
 	err := CoreDB().Transaction(func(tx *gorm.DB) error {
+		var registry setting.ChannelLaneRegistry
+		if pricingChanged {
+			var err error
+			registry, err = lockChannelLanesForPricing(tx)
+			if err != nil {
+				return err
+			}
+		}
+		beforePrices := make(map[string]ModelSellPrice)
 		priceIndex := int64(0)
 		for _, tier := range prepared {
 			if tier.Price != nil {
-				price := *tier.Price
+				price, err := prepareFollowingSellPrice(tx, *tier.Price, modelName, storedLaneSellPriceRatio(*tier.Price, registry))
+				if err != nil {
+					return err
+				}
+				if err := validateModelSellPrice(price); err != nil {
+					return err
+				}
+				if len(audits) > 0 {
+					current, err := activeSellPriceForAudit(tx, price.ModelName, price.ChannelGroup)
+					if err != nil {
+						return err
+					}
+					if current != nil {
+						beforePrices[tier.Lane] = *current
+					}
+				}
 				price.PricingVersion = version + priceIndex
 				priceIndex++
 				if err := tx.Model(&ModelSellPrice{}).
@@ -115,6 +130,11 @@ func SaveModelOpsTierConfigurations(modelName string, tiers []ModelOpsTierConfig
 				if err := tx.Model(&ability).Update("weight", weight.Weight).Error; err != nil {
 					return err
 				}
+			}
+		}
+		for _, audit := range audits {
+			if err := audit(tx, beforePrices); err != nil {
+				return err
 			}
 		}
 		return nil

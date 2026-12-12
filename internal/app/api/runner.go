@@ -125,6 +125,7 @@ func Run() {
 
 	signalContext, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
+	common.SafeCtxGo(signalContext, "quota-monitor", func() { service.RunQuotaMonitoring(signalContext) })
 	if apiBackgroundTasksEnabled() {
 		// Self-hosted/all-in-one launchers such as ./run.sh do not start the
 		// separate worker process. Run the same probe and catalog-snapshot task

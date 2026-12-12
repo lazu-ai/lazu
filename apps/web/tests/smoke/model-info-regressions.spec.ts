@@ -182,67 +182,51 @@ test('review count reserves its final box while pending and prefetches updates o
   expect(settled).toEqual(pending);
 });
 
-test('one-hour cache write prices can be inspected, changed and cleared in the long-context editor', async ({
+test('long-context cache writes can be edited and cleared', async ({
   page,
 }) => {
   await setupMockedApp(page, { consoleScope: 'platform:operations' });
-  await page.route('**/api/model_info/lookup?*', (route) =>
-    route.fulfill({
-      json: {
-        success: true,
-        data: {
-          found: true,
-          prefill: {
-            model_name: 'gpt-4o-mini',
-            filled: [],
-            cache_write_per_mtok: 1,
-            context_tier: { threshold: 200000, cache_write_5m_per_mtok: 2 },
-          },
-        },
-      },
-    }),
-  );
   await page.goto('/console/model-ops');
   await page
-    .locator('.mo-ledger__row', { hasText: 'gpt-4o-mini' })
-    .first()
-    .getByRole('button', { name: '编辑' })
+    .locator('.mo-table tbody tr', { hasText: 'gpt-4o-mini' })
+    .getByRole('button', { name: '编辑', exact: true })
     .click();
-  const inspector = page.locator('.mo-inspector');
-  await inspector.getByRole('tab', { name: '定价', exact: true }).click();
-  await inspector.getByRole('switch', { name: '按输入长度分段收费' }).check();
-  const base = inspector.getByLabel(/稳定档 缓存写入 1 小时 .* 以内/);
-  const high = inspector.getByLabel(/稳定档 缓存写入 1 小时 .* 以上/);
+  const dialog = page.getByRole('dialog');
+  const stable = dialog.getByRole('region', { name: '稳定' });
+  await stable.getByRole('button', { name: '更多价格' }).click();
+  const base = stable.getByRole('textbox', { name: '缓存写入 1 小时 $/M' });
   await base.fill('0.8');
-  await high.fill('1.6');
-  await expect(high).toHaveValue('1.6');
-  await high.fill('');
-  await expect(high).toHaveValue('');
-  await high.fill('1.7');
-  await inspector
-    .getByRole('button', { name: '保存档位配置', exact: true })
-    .click();
+  await stable.getByRole('combobox', { name: '长上下文' }).click();
+  await page.getByRole('option', { name: '自定义长上下文价格' }).click();
+  await stable
+    .getByRole('textbox', { name: '输入 token 阈值（留空关闭）' })
+    .fill('200000');
+  const tier = stable
+    .getByRole('textbox', { name: '缓存写入 1 小时 $/M' })
+    .nth(1);
+  await tier.fill('1.6');
+  await tier.clear();
+  await expect(tier).toHaveValue('');
+  await tier.fill('1.7');
   const request = page.waitForRequest(
     (req) =>
       new URL(req.url()).pathname === '/api/model_ops/models/tier_config' &&
       req.method() !== 'GET',
   );
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: '确认保存' })
-    .click();
-  const payload: unknown = (await request).postDataJSON();
-  expect(payload).toMatchObject({
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await page.getByRole('button', { name: '确认保存', exact: true }).click();
+  expect((await request).postDataJSON()).toMatchObject({
     model: 'gpt-4o-mini',
-    tiers: expect.arrayContaining([
-      expect.objectContaining({
-        lane: 'direct',
-        price: expect.objectContaining({
+    tiers: [
+      {
+        lane: 'stable',
+        price: {
           cache_write_1h_per_mtok: 0.8,
+          context_tier_threshold: 200000,
           context_tier_cache_write_1h_per_mtok: 1.7,
-        }),
-      }),
-    ]),
+        },
+      },
+    ],
   });
 });
 
@@ -292,104 +276,75 @@ for (const tier of [{ output: 15 }, { input: 4 }]) {
   });
 }
 
-for (const method of ['manual', 'official']) {
-  test(`adding an agent-lane tier preserves the shared threshold (${method})`, async ({
-    page,
-  }) => {
-    await setupMockedApp(page, {
-      consoleScope: 'platform:operations',
-      payloadFor: (url: string) =>
-        new URL(url).pathname === '/api/pricing/sell_prices'
-          ? {
-              success: true,
-              data: [
-                {
-                  model_name: 'gpt-4o-mini',
-                  channel_group: 'direct',
-                  active: true,
-                  input_per_mtok: 0.15,
-                  output_per_mtok: 0.6,
-                  context_tier_threshold: 272000,
-                  context_tier_input_per_mtok: 0.3,
-                },
-                {
-                  model_name: 'gpt-4o-mini',
-                  channel_group: 'cheap',
-                  active: true,
-                  input_per_mtok: 0.09,
-                  output_per_mtok: 0.36,
-                },
-              ],
-            }
-          : undefined,
-    });
-    await page.route('**/api/model_info/lookup?*', (route) =>
-      route.fulfill({
-        json: {
-          success: true,
-          data: {
-            found: true,
-            prefill: {
-              model_name: 'gpt-4o-mini',
-              filled: [],
-              official_input_per_mtok: 1,
-              official_output_per_mtok: 2,
-              context_tier: {
-                threshold: 272000,
-                input_per_mtok: 2,
-                output_per_mtok: 4,
+test('editing the Agent long-context price leaves the Stable tier alone', async ({
+  page,
+}) => {
+  await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url: string) =>
+      new URL(url).pathname === '/api/pricing/sell_prices'
+        ? {
+            success: true,
+            data: [
+              {
+                model_name: 'gpt-4o-mini',
+                channel_group: 'stable',
+                active: true,
+                input_per_mtok: 0.15,
+                output_per_mtok: 0.6,
+                context_tier_threshold: 272000,
+                context_tier_input_per_mtok: 0.3,
               },
-            },
-          },
-        },
-      }),
-    );
-    await page.goto('/console/model-ops');
-    await page
-      .locator('.mo-ledger__row', { hasText: 'gpt-4o-mini' })
-      .first()
-      .getByRole('button', { name: '编辑' })
-      .click();
-    const inspector = page.locator('.mo-inspector');
-    await inspector.getByRole('tab', { name: '定价', exact: true }).click();
-    await expect(inspector.locator('#mo-ctier-threshold')).toHaveValue(
-      '272000',
-    );
-    if (method === 'official') {
-      await inspector
-        .getByRole('button', { name: '按官方比例填高段价' })
-        .click();
-    } else {
-      await inspector
-        .getByLabel('便宜档 输出 272K 以上', { exact: true })
-        .fill('0.7');
-    }
-    await inspector
-      .getByRole('button', { name: '保存档位配置', exact: true })
-      .click();
-    const request = page.waitForRequest(
-      (req) =>
-        new URL(req.url()).pathname === '/api/model_ops/models/tier_config' &&
-        req.method() !== 'GET',
-    );
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: '确认保存' })
-      .click();
-    const payload: unknown = (await request).postDataJSON();
-    expect(payload).toMatchObject({
-      tiers: expect.arrayContaining([
-        expect.objectContaining({
-          lane: 'cheap',
-          price: expect.objectContaining({
-            context_tier_threshold: 272000,
-            context_tier_output_per_mtok: method === 'official' ? 0.72 : 0.7,
-          }),
-        }),
-      ]),
-    });
+              {
+                model_name: 'gpt-4o-mini',
+                channel_group: 'agent',
+                active: true,
+                input_per_mtok: 0.09,
+                output_per_mtok: 0.36,
+              },
+            ],
+          }
+        : undefined,
   });
-}
+  await page.goto('/console/model-ops');
+  await page
+    .locator('.mo-table tbody tr', { hasText: 'gpt-4o-mini' })
+    .getByRole('button', { name: '编辑', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  const threshold = '输入 token 阈值（留空关闭）';
+  const stable = dialog.getByRole('region', { name: '稳定' });
+  await stable.getByRole('button', { name: '更多价格' }).click();
+  await expect(stable.getByRole('textbox', { name: threshold })).toHaveValue(
+    '272000',
+  );
+  const agent = dialog.getByRole('region', { name: 'Agent', exact: true });
+  await agent.getByRole('button', { name: '更多价格' }).click();
+  await agent.getByRole('combobox', { name: '长上下文' }).click();
+  await page.getByRole('option', { name: '自定义长上下文价格' }).click();
+  await agent.getByRole('textbox', { name: threshold }).fill('200000');
+  await agent
+    .getByRole('textbox', { name: '输出 $/M', exact: true })
+    .fill('0.7');
+  const request = page.waitForRequest(
+    (req) =>
+      new URL(req.url()).pathname === '/api/model_ops/models/tier_config' &&
+      req.method() !== 'GET',
+  );
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await page.getByRole('button', { name: '确认保存', exact: true }).click();
+  const tiers = (await request).postDataJSON().tiers;
+  expect(tiers).toHaveLength(1);
+  expect(tiers).toMatchObject([
+    {
+      lane: 'agent',
+      price: expect.objectContaining({
+        context_tier_threshold: 200000,
+        context_tier_output_per_mtok: 0.7,
+      }),
+    },
+  ]);
+});
 
 test('release and tier suggestions can be dismissed and their badge updates', async ({
   page,

@@ -24,13 +24,13 @@ func TestChannelHealthPublicPercentilesSurviveSnapshotAndMemberProjection(t *tes
 	}
 	now := time.Now().UTC()
 	names := []string{"gpt-pooled", "text-embedding-pooled"}
-	for i, lane := range []string{model.ChannelLaneDirect, "turbo"} {
+	for i, lane := range []string{model.ChannelLaneStable, "turbo"} {
 		channel := model.Channel{Id: i + 1, Type: constant.ChannelTypeOpenAI, Key: "test", Status: common.ChannelStatusEnabled, Group: lane, Models: strings.Join(names, ",")}
 		if err := db.Create(&channel).Error; err != nil {
 			t.Fatal(err)
 		}
 		for _, name := range names {
-			if err := db.Create(&model.Ability{Group: lane, Model: name, ChannelId: channel.Id, Enabled: true}).Error; err != nil {
+			if err := db.Create(&model.Ability{Group: lane, Model: name, ChannelId: channel.Id, Enabled: true, Weight: 10}).Error; err != nil {
 				t.Fatal(err)
 			}
 			count, ttft := 9, 100
@@ -121,11 +121,11 @@ func TestChannelHealthPublicPercentilesSurviveSnapshotAndMemberProjection(t *tes
 	}
 }
 
-func TestMergePublicChannelHealthRowsUsesTotalsAndWorstSlice(t *testing.T) {
+func TestMergePublicChannelHealthRowsUsesCustomerOutcomes(t *testing.T) {
 	start := time.Date(2026, 9, 27, 0, 0, 0, 0, time.UTC)
 	rows := []channelHealthLaneView{
 		{
-			ModelName: "gpt-test", Kind: "llm", Lane: "stable", LaneSlug: "direct",
+			ModelName: "gpt-test", Kind: "llm", Lane: "stable", LaneSlug: "stable",
 			Status: publicStatusOperational, Source: channelHealthSourceTraffic,
 			RequestCount: 100, ErrorCount: 1, OutputTokens: 100, DecodeMs: 2000,
 			TTFTP50Ms: positiveChannelHealthFigure(100), TTFTP95Ms: positiveChannelHealthFigure(200),
@@ -171,15 +171,15 @@ func TestMergePublicChannelHealthRowsUsesTotalsAndWorstSlice(t *testing.T) {
 			t.Fatalf("%s = %v, want %v", name, got, want)
 		}
 	}
-	assertFigure("availability", row.SuccessRate, 99.0/109)
+	assertFigure("availability", row.SuccessRate, 99.0/100)
 	assertFigure("throughput", row.OutputTPS, 400000.0/3000)
 	assertFigure("mean", row.AvgLatencyMs, 66000.0/54)
 	assertFigure("interruption", row.InterruptionRate, 10.0/90)
 	if row.TTFTP50Ms != nil || row.TTFTP95Ms != nil || row.InputPerMtok != nil {
 		t.Fatal("pooled lane must not inherit a route's percentile or price")
 	}
-	if len(row.Buckets) != 2 || row.Buckets[0].Tone != "bad" || row.Buckets[0].Source != channelHealthSourceProbe {
-		t.Fatalf("history lost the worse observed route: %+v", row.Buckets)
+	if len(row.Buckets) != 2 || row.Buckets[0].Tone != "ok" || row.Buckets[0].Source != channelHealthSourceTraffic {
+		t.Fatalf("history lost the customer outcomes: %+v", row.Buckets)
 	}
 	if summary := summarizeChannelHealth(got); summary.LaneCount != 1 || summary.DegradedCount != 1 {
 		t.Fatalf("summary exposes hidden routes: %+v", summary)
@@ -229,10 +229,10 @@ func TestProjectChannelHealthMergesMemberLanesWithoutMutatingAdminSnapshot(t *te
 	gin.SetMode(gin.TestMode)
 	cleanup := setupModelCatalogTestDB(t)
 	defer cleanup()
-	if err := model.CoreDB().Create(&model.Channel{Id: 1, Type: constant.ChannelTypeOpenAI, Key: "test", Status: common.ChannelStatusEnabled, Models: "gpt-member", Group: model.ChannelLaneDirect}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Channel{Id: 1, Type: constant.ChannelTypeOpenAI, Key: "test", Status: common.ChannelStatusEnabled, Models: "gpt-member", Group: model.ChannelLaneStable}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: "gpt-member", ChannelId: 1, Enabled: true}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneStable, Model: "gpt-member", ChannelId: 1, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := model.CoreDB().Create(&model.Model{ModelName: "gpt-member", Status: 1, NameRule: model.NameRuleExact}).Error; err != nil {
@@ -240,11 +240,11 @@ func TestProjectChannelHealthMergesMemberLanesWithoutMutatingAdminSnapshot(t *te
 	}
 	model.RefreshPricing()
 	rows := []channelHealthLaneView{
-		{ModelName: "gpt-member", Kind: "llm", Lane: "stable", LaneSlug: "direct", Status: "operational", Source: "traffic", RequestCount: 100,
+		{ModelName: "gpt-member", Kind: "llm", Lane: "stable", LaneSlug: "stable", Status: "operational", Source: "traffic", RequestCount: 100,
 			Buckets:         []channelHealthBucketView{{Index: 0, Source: "blocked", Tone: "blocked"}},
 			AggregateTotals: &channelHealthAggregateTotals{Streamed: 80, Interrupted: 2}},
 		{ModelName: "gpt-member", Kind: "llm", Lane: "stable", LaneSlug: "turbo", Status: "outage", Source: "probe", ProbeCount: 5, ProbeErrorCount: 5},
-		{ModelName: "gpt-member", Kind: "llm", Lane: "eco", LaneSlug: "cheap", Status: "operational", Source: "probe", ProbeCount: 2,
+		{ModelName: "gpt-member", Kind: "llm", Lane: "agent", LaneSlug: "agent", Status: "operational", Source: "probe", ProbeCount: 2,
 			Buckets: []channelHealthBucketView{{Index: 0, Source: "blocked", Tone: "blocked"}}},
 		{ModelName: "not-accessible", Kind: "llm", Lane: "stable", Source: "traffic", RequestCount: 100},
 	}
@@ -255,7 +255,7 @@ func TestProjectChannelHealthMergesMemberLanesWithoutMutatingAdminSnapshot(t *te
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(member) != 2 || member[0].Lane != "stable" || member[1].Lane != "eco" {
+		if len(member) != 2 || member[0].Lane != "stable" || member[1].Lane != "agent" {
 			t.Fatalf("member rows = %+v", member)
 		}
 		if member[0].Status != "degraded" || len(member[0].Buckets) != 1 || member[0].Buckets[0].Tone != "none" {
@@ -301,11 +301,11 @@ func TestChannelHealthLaneCountsTheAnswerAndUpstreamKeepsTheAttempt(t *testing.T
 	now := time.Now().UTC()
 	const name = "retried-model"
 	for _, id := range []int{41, 42} {
-		channel := model.Channel{Id: id, Type: constant.ChannelTypeOpenAI, Key: "test", Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect, Models: name}
+		channel := model.Channel{Id: id, Type: constant.ChannelTypeOpenAI, Key: "test", Status: common.ChannelStatusEnabled, Group: model.ChannelLaneStable, Models: name}
 		if err := db.Create(&channel).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Create(&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: id, Enabled: true}).Error; err != nil {
+		if err := db.Create(&model.Ability{Group: model.ChannelLaneStable, Model: name, ChannelId: id, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -317,12 +317,12 @@ func TestChannelHealthLaneCountsTheAnswerAndUpstreamKeepsTheAttempt(t *testing.T
 		t.Fatal(err)
 	}
 	if err := db.Create(&model.RoutingAttemptOutcome{RequestID: "retried", AttemptIndex: 0, OutcomeAt: now.Add(-50 * time.Second),
-		DecisionID: 41, ChannelID: 41, FinalGroup: model.ChannelLaneDirect, StatusCode: 502, ErrorCode: "upstream_error"}).Error; err != nil {
+		DecisionID: 41, ChannelID: 41, FinalGroup: model.ChannelLaneStable, StatusCode: 502, ErrorCode: "upstream_error"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	status, channel, duration := 200, 42, 1500
 	if err := db.Create(&model.RoutingOutcome{RequestID: "retried", OutcomeAt: now.Add(-40 * time.Second), DecisionID: 41,
-		ChannelID: &channel, FinalGroup: model.ChannelLaneDirect, StatusCode: &status, TotalDurationMs: &duration}).Error; err != nil {
+		ChannelID: &channel, FinalGroup: model.ChannelLaneStable, StatusCode: &status, TotalDurationMs: &duration}).Error; err != nil {
 		t.Fatal(err)
 	}
 	model.RefreshPricing()

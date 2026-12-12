@@ -54,7 +54,7 @@ import './model-ops.css';
 import './price-plans.css';
 
 const ns = 'page.console.modelOps.plans';
-const LANES: PlanLanes[] = ['direct', 'all', 'cheap'];
+const LANES: PlanLanes[] = ['stable', 'all', 'agent'];
 
 /** − [ N ] % — the one way a percentage is typed on this page. */
 function PctInput({

@@ -46,7 +46,7 @@ func TestUserCacheGenerationRejectsFillCapturedBeforeSoftDeleteIntegration(t *te
 	if err != nil {
 		t.Fatalf("sqlite handle: %v", err)
 	}
-	if err := db.AutoMigrate(&User{}, &Token{}); err != nil {
+	if err := db.AutoMigrate(&User{}, &Token{}, &AdminAuditLog{}); err != nil {
 		t.Fatalf("migrate auth rows: %v", err)
 	}
 

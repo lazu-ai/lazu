@@ -115,7 +115,7 @@ Active API and database names are compatibility contracts; never silently rename
 | --- | --- | --- |
 | `quota` | Integer microUSD account balance or key spend allowance | Never change units or historical ledger amounts via rename. |
 | User `group` | Account tier / pricing adjustment scope | Distinct from channel selection; keep persisted/API values compatible. |
-| Channel `group` / lane | Routing & price lane (`direct` → `stable`, `cheap` → `eco`) | Slugs are never renamed; keep customer projection separate from provider identity. |
+| Channel `group` / lane | Routing and price lane (`stable` or `agent` for built-ins) | Input aliases resolve to the same lane. The legacy price feed keeps its original wire values. |
 | `channel` | Configured upstream endpoint, credentials, and transport settings | Required gateway concept. |
 | API key formats | `GenerateKey` writes `sk-lazu-`; lookup accepts legacy `sk-` / bare forms | Remove legacy lookup only with deployed-client evidence and announced migration. |
 | `SQL_DSN` / `LOG_SQL_DSN` | `SQL_DSN` is fallback after `DATABASE_URL`/YAML; `LOG_SQL_DSN` is active log DB | Keep `SQL_DSN` fallback until self-host migration is verified; retain `LOG_SQL_DSN`. |

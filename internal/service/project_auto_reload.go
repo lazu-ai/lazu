@@ -219,7 +219,8 @@ func SettleAutoReloadIntent(intent *stripe.PaymentIntent, now time.Time) (bool, 
 	if !order.AutoReload {
 		return false, nil
 	}
-	if intent.Customer == nil || intent.Customer.ID != order.StripeCustomerID {
+	if intent.Customer == nil || intent.Customer.ID != order.StripeCustomerID ||
+		order.StripePaymentIntentID != "" && order.StripePaymentIntentID != intent.ID {
 		return false, model.ErrProjectStateConflict
 	}
 	switch intent.Status {
@@ -250,8 +251,8 @@ func SettleAutoReloadIntent(intent *stripe.PaymentIntent, now time.Time) (bool, 
 }
 
 // reconcileAutoReloadOrder asks Stripe about a reload that has been pending
-// longer than the webhook should take. An order Stripe never heard of is
-// expired so the next pass may try again; one it knows is settled.
+// longer than the webhook should take. Keep the same order pending until
+// Stripe confirms the result of the original attempt.
 func reconcileAutoReloadOrder(ctx context.Context, api *client.API, order model.TopUp, now time.Time) error {
 	if now.Unix()-order.CreateTime < int64(autoReloadInFlightGrace/time.Second) {
 		return nil
@@ -270,22 +271,38 @@ func reconcileAutoReloadOrder(ctx context.Context, api *client.API, order model.
 		_, err = SettleAutoReloadIntent(intent, now)
 		return err
 	}
-	search := &stripe.PaymentIntentSearchParams{SearchParams: stripe.SearchParams{Query: fmt.Sprintf("metadata['lazu_top_up_reference']:'%s'", order.TradeNo)}}
-	search.Context = ctx
-	search.AddExpand("data.latest_charge")
-	iter := api.PaymentIntents.Search(search)
+	if order.StripeCustomerID == "" {
+		return model.ErrProjectStateConflict
+	}
+	// Stripe Search can omit recently created PaymentIntents. Enumerate
+	// this customer's intents and match the durable order reference.
+	params := &stripe.PaymentIntentListParams{
+		Customer:     stripe.String(order.StripeCustomerID),
+		CreatedRange: &stripe.RangeQueryParams{GreaterThanOrEqual: order.CreateTime - 300},
+	}
+	params.Context = ctx
+	params.Limit = stripe.Int64(100)
+	params.AddExpand("data.latest_charge")
+	iter := api.PaymentIntents.List(params)
 	var found *stripe.PaymentIntent
 	for iter.Next() {
-		if found != nil {
+		candidate := iter.PaymentIntent()
+		if candidate.Metadata[AutoReloadMetadataKey] != "charge" ||
+			candidate.Metadata["lazu_top_up_reference"] != order.TradeNo {
+			continue
+		}
+		if found != nil && found.ID != candidate.ID {
 			return fmt.Errorf("auto-reload order %s has more than one PaymentIntent", order.PublicID)
 		}
-		found = iter.PaymentIntent()
+		found = candidate
 	}
 	if err := iter.Err(); err != nil {
 		return err
 	}
 	if found == nil {
-		return model.ExpireProjectTopUp(order.TradeNo, false)
+		// A lost response does not prove that the original request stopped
+		// executing. Keep the order as a guard against a second charge.
+		return fmt.Errorf("auto-reload order %s is awaiting confirmation from Stripe", order.PublicID)
 	}
 	if err := model.RecordProjectAutoReloadIntent(order.Id, found.ID); err != nil {
 		return err
@@ -297,11 +314,15 @@ func reconcileAutoReloadOrder(ctx context.Context, api *client.API, order model.
 // CompleteAutoReloadSetupSession stores the card a setup-mode Checkout
 // Session saved. The webhook and the console's confirm call both end here;
 // the second arrival changes nothing.
-func CompleteAutoReloadSetupSession(ctx context.Context, api *client.API, session *stripe.CheckoutSession) (model.ProjectAutoReload, bool, error) {
+func CompleteAutoReloadSetupSession(ctx context.Context, api *client.API, session *stripe.CheckoutSession, expectedIntentID string) (model.ProjectAutoReload, bool, error) {
 	if session == nil || session.Mode != stripe.CheckoutSessionModeSetup || session.Metadata[AutoReloadMetadataKey] == "" {
 		return model.ProjectAutoReload{}, false, nil
 	}
-	if session.Status != stripe.CheckoutSessionStatusComplete || session.Customer == nil || session.SetupIntent == nil {
+	if session.Customer == nil || session.SetupIntent == nil {
+		return model.ProjectAutoReload{}, false, nil
+	}
+	if expectedIntentID == "" && session.Status != stripe.CheckoutSessionStatusComplete ||
+		expectedIntentID != "" && session.SetupIntent.ID != expectedIntentID {
 		return model.ProjectAutoReload{}, false, nil
 	}
 	var project model.Project
@@ -322,13 +343,11 @@ func CompleteAutoReloadSetupSession(ctx context.Context, api *client.API, sessio
 		}
 		setupIntent = refreshed
 	}
-	return CompleteAutoReloadSetupIntent(project, session.Customer.ID, session.ID, setupIntent)
+	return completeAutoReloadSetupIntent(project, session.Customer.ID, session.ID, setupIntent)
 }
 
-// CompleteAutoReloadSetupIntent is the last step of a card save, shared by
-// the session path and the setup_intent.succeeded event. Only a card the
-// project's own Customer holds is accepted.
-func CompleteAutoReloadSetupIntent(project model.Project, customerID, sessionID string, setupIntent *stripe.SetupIntent) (model.ProjectAutoReload, bool, error) {
+// completeAutoReloadSetupIntent accepts only a card the project's own Customer holds.
+func completeAutoReloadSetupIntent(project model.Project, customerID, sessionID string, setupIntent *stripe.SetupIntent) (model.ProjectAutoReload, bool, error) {
 	if setupIntent == nil || setupIntent.Status != stripe.SetupIntentStatusSucceeded || setupIntent.PaymentMethod == nil {
 		return model.ProjectAutoReload{}, false, nil
 	}

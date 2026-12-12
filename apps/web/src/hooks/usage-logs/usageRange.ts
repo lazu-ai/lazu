@@ -15,7 +15,12 @@ import {
 } from '../../components/dashboard/time-picker-v3';
 
 export const USAGE_RANGE_PRESETS = ['24h', '7d', '30d', '90d'] as const;
-export type UsageRangePreset = (typeof USAGE_RANGE_PRESETS)[number];
+/* The request log's time panel offers these; 90 天 stays readable from older
+   links and from the other tabs. */
+export const LOG_RANGE_PRESETS = ['1h', '24h', '7d', '30d'] as const;
+export type UsageRangePreset =
+  | (typeof USAGE_RANGE_PRESETS)[number]
+  | (typeof LOG_RANGE_PRESETS)[number];
 const DEFAULT_USAGE_RANGE: UsageRangePreset = '24h';
 
 /** Address-bar keys that belong to the range; tab switches keep them. */
@@ -60,10 +65,11 @@ const clock = (date: Date) =>
   `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
 const isPreset = (value: string | null): value is UsageRangePreset =>
-  (USAGE_RANGE_PRESETS as readonly string[]).includes(value ?? '');
+  (USAGE_RANGE_PRESETS as readonly string[]).includes(value ?? '') ||
+  (LOG_RANGE_PRESETS as readonly string[]).includes(value ?? '');
 
 function presetRange(preset: UsageRangePreset, now: Date): UsageRange {
-  const resolved = resolvePreset(preset, now)!;
+  const resolved = resolvePreset(preset === '1h' ? '24h' : preset, now)!;
   const picker = { presetId: preset, range: resolved };
   const window = rangeToQueryWindow(picker);
   const endOfToday = Math.floor(
@@ -79,11 +85,13 @@ function presetRange(preset: UsageRangePreset, now: Date): UsageRange {
   // 24 小时 runs to the end of today rather than to this hour, so rows
   // written after the range was chosen still land inside it.
   const start =
-    preset === '24h'
-      ? Math.floor(now.getTime() / 1000) - DAY
-      : window.startTimestamp;
+    preset === '1h'
+      ? Math.floor(now.getTime() / 1000) - 3600
+      : preset === '24h'
+        ? Math.floor(now.getTime() / 1000) - DAY
+        : window.startTimestamp;
   return {
-    days: { '24h': 1, '7d': 7, '30d': 30, '90d': 90 }[preset],
+    days: { '1h': 1, '24h': 1, '7d': 7, '30d': 30, '90d': 90 }[preset],
     end: endOfToday,
     label: '',
     picker,
@@ -195,5 +203,12 @@ export function useUsageRange() {
     });
   };
 
-  return { range, setPicker, setPreset };
+  /* An exact window from the request log's time panel, to the minute. */
+  const setWindow = (start: number, end: number) =>
+    write((next) => {
+      next.set('start_timestamp', String(Math.floor(start)));
+      next.set('end_timestamp', String(Math.floor(end)));
+    });
+
+  return { range, setPicker, setPreset, setWindow };
 }

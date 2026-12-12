@@ -144,7 +144,7 @@ export type TokenCapabilities = {
 
 export type ProjectToken = {
   product?: string;
-  vendor_groups?: Record<string, 'direct' | 'cheap'>;
+  vendor_groups?: Record<string, 'stable' | 'agent'>;
   vendor_limits_enabled?: boolean;
   vendor_limits?: string[];
   model_limits_enabled?: boolean;

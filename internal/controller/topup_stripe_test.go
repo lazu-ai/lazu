@@ -184,6 +184,37 @@ func TestStripeWebhook_IgnoresUnknownEvents(t *testing.T) {
 	}
 }
 
+func TestStripeWebhook_RejectsEmptySecret(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	oldSecret := setting.StripeWebhookSecret
+	setting.StripeWebhookSecret = ""
+	defer func() { setting.StripeWebhookSecret = oldSecret }()
+
+	payload := []byte(`{
+		"id":"evt_forged",
+		"object":"event",
+		"type":"charge.succeeded",
+		"data":{"object":{"id":"ch_forged"}}
+	}`)
+	signed := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{
+		Payload:   payload,
+		Secret:    "",
+		Timestamp: time.Now(),
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	req := httptest.NewRequest(http.MethodPost, "/api/stripe/webhook", bytes.NewBuffer(signed.Payload))
+	req.Header.Set("Stripe-Signature", signed.Header)
+	c.Request = req
+
+	StripeWebhook(c)
+
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected status 503 when webhook secret is empty, got %d", w.Code)
+	}
+}
+
 func TestGetStripePaymentMethod_Fallbacks(t *testing.T) {
 	if got := getStripePaymentMethod(nil); got != PaymentMethodStripe {
 		t.Fatalf("expected default payment method %q, got %q", PaymentMethodStripe, got)

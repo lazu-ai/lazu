@@ -96,16 +96,16 @@ func TestSearchModelsAppliesStatusAndTierFiltersBeforePagination(t *testing.T) {
 	}
 	inputPrice := 1.25
 	prices := []ModelSellPrice{
-		{ModelName: "filter-model-1", ChannelGroup: ChannelLaneDirect, InputPerMtok: &inputPrice, Active: true, PricingVersion: 1},
+		{ModelName: "filter-model-1", ChannelGroup: ChannelLaneStable, InputPerMtok: &inputPrice, Active: true, PricingVersion: 1},
 		{ModelName: "filter-model-2", ChannelGroup: ChannelLaneAgent, InputPerMtok: &inputPrice, Active: true, PricingVersion: 1},
-		{ModelName: "filter-model-3", ChannelGroup: ChannelLaneDirect, InputPerMtok: &inputPrice, Active: false, PricingVersion: 1},
-		{ModelName: "gpt-4o-gizmo-*", ChannelGroup: ChannelLaneDirect, InputPerMtok: &inputPrice, Active: true, PricingVersion: 1},
+		{ModelName: "filter-model-3", ChannelGroup: ChannelLaneStable, InputPerMtok: &inputPrice, Active: false, PricingVersion: 1},
+		{ModelName: "gpt-4o-gizmo-*", ChannelGroup: ChannelLaneStable, InputPerMtok: &inputPrice, Active: true, PricingVersion: 1},
 	}
 	if err := db.Create(&prices).Error; err != nil {
 		t.Fatalf("failed to create prices: %v", err)
 	}
 	if err := db.Model(&ModelSellPrice{}).
-		Where("model_name = ? AND channel_group = ?", "filter-model-3", ChannelLaneDirect).
+		Where("model_name = ? AND channel_group = ?", "filter-model-3", ChannelLaneStable).
 		Update("active", false).Error; err != nil {
 		t.Fatalf("failed to mark price inactive: %v", err)
 	}
@@ -123,7 +123,7 @@ func TestSearchModelsAppliesStatusAndTierFiltersBeforePagination(t *testing.T) {
 		t.Fatalf("at-risk search failed: %v", err)
 	}
 	if total != 3 || len(atRisk) != 3 {
-		t.Fatalf("expected models without an active direct price, total=%d rows=%#v", total, atRisk)
+		t.Fatalf("expected models without an active stable price, total=%d rows=%#v", total, atRisk)
 	}
 
 	unpriced, total, err := SearchModelsWithFilters("filter-model", "", "", "unpriced", 0, 10, "name_asc")

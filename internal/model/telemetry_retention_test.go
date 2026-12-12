@@ -21,7 +21,7 @@ func TestPostgresTelemetryRetentionPreservesIndependentPolicies(t *testing.T) {
 				t.Helper()
 				decision := RoutingDecision{ID: stableRoutingDecisionID(id), RequestID: id, DecisionAt: decisionAt, IsPrimary: true}
 				channelID, status := 7, 200
-				outcome := RoutingOutcome{RequestID: id, OutcomeAt: outcomeAt, ModelName: "retention-model", FinalGroup: ChannelLaneDirect, ChannelID: &channelID, StatusCode: &status}
+				outcome := RoutingOutcome{RequestID: id, OutcomeAt: outcomeAt, ModelName: "retention-model", FinalGroup: ChannelLaneStable, ChannelID: &channelID, StatusCode: &status}
 				row := Log{PublicID: "log_" + id, RequestID: id, RequestTS: admissionAt.UnixMilli(), CreatedAt: createdAt.Unix(), Type: LogTypeConsume, UserId: 1, Username: "synthetic-user", TokenId: 7, TokenName: "synthetic-key", ProjectID: 7, PayerUserID: 1, Ip: "192.0.2.1", Content: "synthetic-private-content", ModelName: "retention-model", AmountMicrousd: 123, PricingVersion: 9, PromptTokens: 10, CompletionTokens: 20, Other: `{"synthetic_private":true}`, UsageFact: "synthetic-usage", SessionID: "session", AgentID: "agent", ClientCountry: "ZZ", LineItems: "synthetic-items", ThreadID: "thread", ClientVersion: "fixture", RequestHost: "fixture.invalid"}
 				foldRelayRoutingIntoLog(&row, relayResultEvent{RoutingDecision: &decision, RoutingOutcome: &outcome})
 				if err := db.Create(&row).Error; err != nil {
@@ -62,7 +62,7 @@ func TestPostgresTelemetryRetentionPreservesIndependentPolicies(t *testing.T) {
 				t.Fatal(err)
 			}
 			channelID, status := 7, 200
-			if err := db.Create(&RoutingOutcome{RequestID: "legacy-outcome-middle", OutcomeAt: at(120), ModelName: "retention-model", FinalGroup: ChannelLaneDirect, ChannelID: &channelID, StatusCode: &status}).Error; err != nil {
+			if err := db.Create(&RoutingOutcome{RequestID: "legacy-outcome-middle", OutcomeAt: at(120), ModelName: "retention-model", FinalGroup: ChannelLaneStable, ChannelID: &channelID, StatusCode: &status}).Error; err != nil {
 				t.Fatal(err)
 			}
 			if err := db.Create(&RoutingOutcome{RequestID: "legacy-outcome-old", OutcomeAt: at(366)}).Error; err != nil {
@@ -174,7 +174,7 @@ func TestPostgresTelemetryRetentionPreservesIndependentPolicies(t *testing.T) {
 					t.Fatalf("retention altered protected %T count=%d err=%v", item.row, total, err)
 				}
 			}
-			listed, _, _, err := GetAllLogs(LogTypeUnknown, 0, 0, "", "", 0, "", 0, 100, 0, "")
+			listed, _, _, err := GetAllLogs(LogTypeUnknown, 0, 0, "", "", 0, "", 0, 100, 0, "", ResolvedLogMatch{})
 			if err != nil {
 				t.Fatal(err)
 			}

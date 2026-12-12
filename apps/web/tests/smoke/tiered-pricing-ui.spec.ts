@@ -26,7 +26,7 @@ const tieredModels = [
     output_per_mtok: 0.5,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 0.1,
         output_per_mtok: 0.5,
@@ -53,7 +53,7 @@ const tieredModels = [
     output_per_mtok: 10,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 2,
         output_per_mtok: 10,
@@ -79,7 +79,7 @@ const tieredModels = [
     output_per_mtok: 20,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 4,
         output_per_mtok: 20,
@@ -92,7 +92,7 @@ const tieredModels = [
         },
       },
       {
-        channel_group: 'cheap',
+        channel_group: 'agent',
         available: true,
         input_per_mtok: 1.72,
         output_per_mtok: 8.6,
@@ -116,7 +116,7 @@ const tieredModels = [
     output_per_mtok: 12,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 2,
         output_per_mtok: 12,
@@ -143,7 +143,7 @@ const tieredModels = [
     output_per_mtok: 10,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 2,
         output_per_mtok: 10,
@@ -157,7 +157,7 @@ const tieredModels = [
         },
       },
       {
-        channel_group: 'cheap',
+        channel_group: 'agent',
         available: true,
         input_per_mtok: 0.36,
         output_per_mtok: 1.8,
@@ -181,7 +181,7 @@ const tieredModels = [
     output_per_mtok: 20,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 4,
         output_per_mtok: 20,
@@ -270,7 +270,7 @@ test('U3 usage log shows quiet threshold prefix and Model-column tiered facts wi
                 completion_tokens: 2600,
                 use_time: 2,
                 is_stream: true,
-                group: 'direct',
+                group: 'stable',
                 amount_microusd: 89400,
                 request_id: 'req_flat_101',
                 other: JSON.stringify({
@@ -306,7 +306,7 @@ test('U3 usage log shows quiet threshold prefix and Model-column tiered facts wi
                 completion_tokens: 3900,
                 use_time: 2,
                 is_stream: true,
-                group: 'direct',
+                group: 'stable',
                 amount_microusd: 25800,
                 request_id: 'req_tiered_102',
                 other: JSON.stringify({
@@ -440,5 +440,169 @@ test('K4 connect modal shows trigger tier dot and interactive ≤100K / >200K po
   const sonnetOption = pop.getByRole('option', { name: /claude-sonnet-5-5/ });
   await expect(sonnetOption).toContainText('$2 / $10');
   await expect(sonnetOption).toContainText('平价');
+  await app.expectNoUnexpectedErrors();
+});
+
+test('plaza cards, connect modal, and overview stay within horizontal bounds on desktop and mobile', async ({
+  page,
+}) => {
+  const stressModels = [
+    {
+      ...tieredModels[0],
+      lanes: [
+        {
+          ...tieredModels[0].lanes[0],
+          health: {
+            ...tieredModels[0].lanes[0].health,
+            status: 'unavailable',
+            availability: 0.74,
+          },
+        },
+      ],
+    },
+    {
+      model_name: 'gpt-6.2-astra',
+      maker: 'openai',
+      maker_rank: 1,
+      vendor_id: 2,
+      context_length: 1_050_000,
+      released_at: 1795046400,
+      is_new_release: true,
+      supported_endpoint_types: ['openai', 'openai-response'],
+      input_per_mtok: 8,
+      output_per_mtok: 40,
+      lanes: [
+        {
+          channel_group: 'stable',
+          available: true,
+          input_per_mtok: 8,
+          output_per_mtok: 40,
+          context_tier: { threshold: 272_000, input: 16, output: 80 },
+          health: {
+            status: 'available',
+            availability: 0.999,
+            latency_p95_ms: 1840,
+            output_tps: 112,
+            buckets: okBuckets,
+          },
+        },
+      ],
+    },
+    ...tieredModels.slice(1),
+  ];
+
+  const app = await setupMockedApp(page, {
+    payloadFor: (url: string) => {
+      const { pathname } = new URL(url);
+      if (pathname === '/api/user/models/catalog') {
+        return catalogFromPricingRows(stressModels, catalogVendors);
+      }
+      if (pathname.endsWith('/reveal')) {
+        return { success: true, data: { key: 'sk-fake-k4' } };
+      }
+      if (pathname === '/api/token/') {
+        return {
+          success: true,
+          data: {
+            items: [
+              {
+                id: 1,
+                name: 'cc-work',
+                product: 'claude-code',
+                key: 'sk-fake-k4',
+                status: 1,
+                status_code: 1,
+                version: 3,
+                expired_time: -1,
+                remain_quota: 1000000,
+                secret_available: true,
+                can_reveal_key: true,
+                vendor_groups: {},
+                model_lanes: {},
+                capabilities: { can_update: true },
+              },
+            ],
+            total: 1,
+            page: 1,
+            page_size: 10,
+          },
+        };
+      }
+      return undefined;
+    },
+  });
+
+  // Model Plaza on desktop (1280px) and mobile (375px): no card or tier cell overflows.
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 375, height: 812 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expectRouteReady(page, '/console/models');
+    const plazaIssues = await page.evaluate(() => {
+      const problems: string[] = [];
+      if (
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth + 1
+      ) {
+        problems.push(
+          `doc overflow: ${document.documentElement.scrollWidth} > ${document.documentElement.clientWidth}`,
+        );
+      }
+      document.querySelectorAll('.plaza-card').forEach((card) => {
+        const cr = card.getBoundingClientRect();
+        if (card.scrollWidth > card.clientWidth + 2) {
+          problems.push(
+            `card scrollWidth ${card.scrollWidth} > ${card.clientWidth}`,
+          );
+        }
+        card
+          .querySelectorAll(
+            '.plaza-card__top, .plaza-card__meta, .plaza-card__lanes, .plaza-tierpair__cell, .plaza-tierpair__val',
+          )
+          .forEach((child) => {
+            const r = child.getBoundingClientRect();
+            if (r.right > cr.right + 2) {
+              problems.push(
+                `${child.className} escapes card right by ${Math.round(r.right - cr.right)}px`,
+              );
+            }
+          });
+      });
+      document.querySelectorAll('.plaza-tierpair__cell').forEach((cell) => {
+        if (cell.scrollWidth > cell.clientWidth + 2) {
+          problems.push(
+            `tier cell overflow: ${cell.scrollWidth} > ${cell.clientWidth}`,
+          );
+        }
+      });
+      return problems;
+    });
+    expect(plazaIssues).toEqual([]);
+  }
+
+  // Platform Overview on 375px mobile: zero horizontal overflow.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expectRouteReady(page, '/console');
+  const overviewOverflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+  expect(overviewOverflow).toBeLessThanOrEqual(1);
+
+  // ConnectModal on 375px mobile: hidden price column also hides preview toggle + footer.
+  await expectRouteReady(page, '/console/token');
+  await page.locator('.tok-card .tok-rowmore').first().click();
+  await page.getByRole('menuitem', { name: '接入', exact: true }).click();
+  const haikuTrigger = page.locator(
+    '.tok-connect__field:has(#tok-connect-light-label) .tok-model__trigger',
+  );
+  await haikuTrigger.click();
+  const mobilePop = page.locator('.tok-model__pop--tiered');
+  await expect(mobilePop).toBeVisible();
+  await expect(mobilePop.locator('.tok-model__ctx-seg')).toBeHidden();
+  await expect(mobilePop.locator('.tok-model__foot')).toBeHidden();
+
   await app.expectNoUnexpectedErrors();
 });

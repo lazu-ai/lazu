@@ -73,6 +73,13 @@ const (
 // ErrAutoReloadInFlight says a reload for this wallet is already pending.
 var ErrAutoReloadInFlight = errors.New("an auto-reload is already in flight for this project")
 
+const autoReloadSetupAttemptPrefix = "pending_"
+
+// HasSetupSession reports whether Stripe has returned a Checkout session ID.
+func (r ProjectAutoReload) HasSetupSession() bool {
+	return r.SetupSessionID != "" && !strings.HasPrefix(r.SetupSessionID, autoReloadSetupAttemptPrefix)
+}
+
 // CardLabel is the customer-visible card, e.g. "Visa ···· 4242".
 func (r ProjectAutoReload) CardLabel() string {
 	if r.StripePaymentMethodID == "" {
@@ -180,6 +187,7 @@ func SaveProjectAutoReloadSettings(projectID int, settings ProjectAutoReloadSett
 			}
 			if !*enabled {
 				updates["paused_reason"], updates["paused_at"] = "", 0
+				updates["setup_session_id"], updates["setup_started_at"] = "", 0
 			}
 		}
 		if err := tx.Model(row).Updates(updates).Error; err != nil {
@@ -204,7 +212,7 @@ func BeginProjectAutoReloadSetup(projectID int, settings ProjectAutoReloadSettin
 			return err
 		}
 		updates := map[string]interface{}{"threshold_usd": settings.ThresholdUSD, "amount_usd": settings.AmountUSD, "monthly_cap_usd": settings.MonthlyCapUSD,
-			"setup_session_id": "", "setup_started_at": now.Unix()}
+			"setup_session_id": autoReloadSetupAttemptPrefix + common.GenerateRequestID(), "setup_started_at": now.Unix()}
 		if err := tx.Model(row).Updates(updates).Error; err != nil {
 			return err
 		}
@@ -213,20 +221,29 @@ func BeginProjectAutoReloadSetup(projectID int, settings ProjectAutoReloadSettin
 	return result, err
 }
 
-// AttachProjectAutoReloadSetupSession remembers the Checkout Session that
-// is collecting the card.
-func AttachProjectAutoReloadSetupSession(projectID int, sessionID string) error {
-	if sessionID == "" {
+// AttachProjectAutoReloadSetupSession replaces the current attempt marker.
+// A disable or a newer attempt wins over a slow response from Stripe.
+func AttachProjectAutoReloadSetupSession(projectID int, attemptID, sessionID string) error {
+	if !strings.HasPrefix(attemptID, autoReloadSetupAttemptPrefix) || sessionID == "" || strings.HasPrefix(sessionID, autoReloadSetupAttemptPrefix) {
 		return ErrProjectInvalidInput
 	}
-	return CoreDB().Model(&ProjectAutoReload{}).Where("project_id = ?", projectID).Update("setup_session_id", sessionID).Error
+	result := CoreDB().Model(&ProjectAutoReload{}).
+		Where("project_id = ? AND setup_session_id = ?", projectID, attemptID).
+		Update("setup_session_id", sessionID)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrProjectStateConflict
+	}
+	return nil
 }
 
-// ClearProjectAutoReloadSetup forgets a card save that will not complete:
-// the session expired on Stripe, or the owner never came back within the
-// window a Checkout Session lives. Nothing else changes.
-func ClearProjectAutoReloadSetup(projectID int) error {
-	return CoreDB().Model(&ProjectAutoReload{}).Where("project_id = ?", projectID).Updates(map[string]interface{}{"setup_session_id": "", "setup_started_at": 0}).Error
+// ClearProjectAutoReloadSetup clears only the session observed to have expired.
+func ClearProjectAutoReloadSetup(projectID int, sessionID string) error {
+	return CoreDB().Model(&ProjectAutoReload{}).
+		Where("project_id = ? AND setup_session_id = ?", projectID, sessionID).
+		Updates(map[string]interface{}{"setup_session_id": "", "setup_started_at": 0}).Error
 }
 
 // ProjectAutoReloadCard is what a completed setup session hands back.
@@ -261,11 +278,7 @@ func CompleteProjectAutoReloadSetup(card ProjectAutoReloadCard) (ProjectAutoRelo
 		if err != nil {
 			return err
 		}
-		if row.StripePaymentMethodID == card.PaymentMethodID {
-			result = *row
-			return nil
-		}
-		if row.SetupSessionID != "" && card.SessionID != "" && row.SetupSessionID != card.SessionID {
+		if !row.HasSetupSession() || row.SetupSessionID != card.SessionID {
 			result = *row
 			return nil
 		}
@@ -401,7 +414,16 @@ func RecordProjectAutoReloadIntent(orderID int, intentID string) error {
 	if intentID == "" {
 		return ErrProjectInvalidInput
 	}
-	return CoreDB().Model(&TopUp{}).Where("id = ? AND (stripe_payment_intent_id = '' OR stripe_payment_intent_id = ?)", orderID, intentID).Update("stripe_payment_intent_id", intentID).Error
+	result := CoreDB().Model(&TopUp{}).
+		Where("id = ? AND auto_reload = ? AND (stripe_payment_intent_id IS NULL OR stripe_payment_intent_id = '' OR stripe_payment_intent_id = ?)", orderID, true, intentID).
+		Update("stripe_payment_intent_id", intentID)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrProjectStateConflict
+	}
+	return nil
 }
 
 // FailProjectAutoReloadTopUp closes a declined reload: the order is failed,

@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/lazu-ai/lazu/pkg/billing"
@@ -40,28 +41,35 @@ type logStatQuery func(logType int, start, end int64) *gorm.DB
 
 func buildLogRangeStat(query logStatQuery, start, end int64) (LogRangeStat, error) {
 	stat := LogRangeStat{Series: []LogStatBucket{}}
-	var totals struct {
-		AmountMicrousd    billing.MicroUSD
-		RequestCount      int64
+	var buckets []struct {
+		LogStatBucket
+		ErrorCount        int64
 		PromptTokens      int64
 		CachedInputTokens int64
 	}
-	if err := query(LogTypeConsume, start, end).Select("COALESCE(SUM(logs.amount_microusd),0) AS amount_microusd, COUNT(*) AS request_count, " +
-		"COALESCE(SUM(logs.prompt_tokens),0) AS prompt_tokens, COALESCE(SUM(logs.ro_cached_input_tokens),0) AS cached_input_tokens").Scan(&totals).Error; err != nil {
-		return stat, err
-	}
-	stat.AmountMicrousd, stat.RequestCount = totals.AmountMicrousd, totals.RequestCount
-	stat.PromptTokens, stat.CachedInputTokens = totals.PromptTokens, totals.CachedInputTokens
-	stat.CacheHitRatio = dashboardCacheHitRatio(totals.CachedInputTokens, totals.PromptTokens)
-	if err := query(LogTypeError, start, end).Count(&stat.ErrorCount).Error; err != nil {
-		return stat, err
-	}
-
 	hour := "logs.created_at - (logs.created_at % 3600)"
-	if err := query(LogTypeConsume, start, end).Select(hour + " AS bucket, COALESCE(SUM(logs.amount_microusd),0) AS amount_microusd, COUNT(*) AS request_count").
-		Group(hour).Order("bucket ASC").Scan(&stat.Series).Error; err != nil {
+	if err := query(LogTypeUnknown, start, end).Where("logs.type IN ?", []int{LogTypeConsume, LogTypeError}).
+		Select(hour+" AS bucket, "+
+			"COALESCE(SUM(CASE WHEN logs.type = ? THEN logs.amount_microusd ELSE 0 END),0) AS amount_microusd, "+
+			"COUNT(CASE WHEN logs.type = ? THEN 1 END) AS request_count, "+
+			"COUNT(CASE WHEN logs.type = ? THEN 1 END) AS error_count, "+
+			"COALESCE(SUM(CASE WHEN logs.type = ? THEN logs.prompt_tokens ELSE 0 END),0) AS prompt_tokens, "+
+			"COALESCE(SUM(CASE WHEN logs.type = ? THEN logs.ro_cached_input_tokens ELSE 0 END),0) AS cached_input_tokens",
+			LogTypeConsume, LogTypeConsume, LogTypeError, LogTypeConsume, LogTypeConsume).
+		Group(hour).Order("bucket ASC").Scan(&buckets).Error; err != nil {
 		return stat, err
 	}
+	for _, bucket := range buckets {
+		stat.ErrorCount += bucket.ErrorCount
+		stat.PromptTokens += bucket.PromptTokens
+		stat.CachedInputTokens += bucket.CachedInputTokens
+		if bucket.RequestCount > 0 {
+			stat.AmountMicrousd += bucket.AmountMicrousd
+			stat.RequestCount += bucket.RequestCount
+			stat.Series = append(stat.Series, bucket.LogStatBucket)
+		}
+	}
+	stat.CacheHitRatio = dashboardCacheHitRatio(stat.CachedInputTokens, stat.PromptTokens)
 
 	if start > 0 {
 		upper := end
@@ -120,13 +128,13 @@ func medianOf(query func() *gorm.DB, column string) (*float64, error) {
 	return &value, nil
 }
 
-// ProjectLogsRangeStat answers the strip for a project's log under the same
-// filters as the list, whatever result the list itself is narrowed to.
-func ProjectLogsRangeStat(access ProjectLogAccess, filter ProjectLogFilter) (LogRangeStat, error) {
+// ProjectLogsRangeStatContext answers the strip for a project's log under
+// the same filters as the list.
+func ProjectLogsRangeStatContext(ctx context.Context, access ProjectLogAccess, filter ProjectLogFilter) (LogRangeStat, error) {
 	return buildLogRangeStat(func(logType int, start, end int64) *gorm.DB {
 		f := filter
 		f.Type, f.Rejected, f.Start, f.End = logType, false, start, end
-		return ProjectLogsQuery(access, f)
+		return ProjectLogsQuery(access, f).WithContext(ctx)
 	}, filter.Start, filter.End)
 }
 
@@ -136,12 +144,20 @@ type AdminLogFilter struct {
 	ModelName, Username, TokenName string
 	Group                          string
 	UserID, Channel                int
+	Match                          ResolvedLogMatch
 }
 
 // AdminLogsRangeStat answers the strip for the operator's log.
 func AdminLogsRangeStat(filter AdminLogFilter) (LogRangeStat, error) {
+	return AdminLogsRangeStatContext(context.Background(), filter)
+}
+
+func AdminLogsRangeStatContext(ctx context.Context, filter AdminLogFilter) (LogRangeStat, error) {
 	return buildLogRangeStat(func(logType int, start, end int64) *gorm.DB {
-		tx := TelemetryDB().Model(&Log{}).Where("logs.type = ?", logType)
+		tx := TelemetryDB().WithContext(ctx).Model(&Log{})
+		if logType != LogTypeUnknown {
+			tx = tx.Where("logs.type = ?", logType)
+		}
 		if filter.UserID > 0 {
 			tx = tx.Where("logs.user_id = ?", filter.UserID)
 		} else if filter.Username != "" {
@@ -163,8 +179,9 @@ func AdminLogsRangeStat(filter AdminLogFilter) (LogRangeStat, error) {
 			tx = tx.Where("logs.channel_id = ?", filter.Channel)
 		}
 		if filter.Group != "" {
-			tx = tx.Where("logs."+logGroupCol+" = ?", filter.Group)
+			tx = tx.Where("logs."+logGroupCol+" = ?", NormalizeChannelLane(filter.Group))
 		}
-		return tx
+		tx = ApplyLogMatch(tx, filter.Match)
+		return logDatePartitions(tx, start, end)
 	}, filter.Start, filter.End)
 }

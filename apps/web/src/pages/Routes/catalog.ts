@@ -159,11 +159,7 @@ const asRecord = (value: unknown): Record<string, unknown> | null =>
     : null;
 
 export const laneFromChannelGroup = (group?: string): LaneKey =>
-  String(group || '')
-    .trim()
-    .toLowerCase() === 'cheap'
-    ? 'agent'
-    : 'stable';
+  publicLane(group);
 
 export const readCatalogItems = (payload: unknown): CatalogModel[] => {
   if (Array.isArray(payload)) return payload as CatalogModel[];
@@ -442,15 +438,14 @@ export const heroPriceOf = (
 
 export const resolveLanes = (model: CatalogModel): Lane[] => {
   if (model.lanes?.length) {
-    return model.lanes.map((lane) => ({
-      ...lane,
-      // The catalog's `key` still says "eco" for the agent lane; `lane` has
-      // the public name. Older APIs send only `key`.
-      key: publicLane(lane.lane ?? lane.key),
-      your_price:
-        lane.your_price ??
-        model.your_prices_by_group?.[lane.key === 'agent' ? 'cheap' : 'direct'],
-    }));
+    return model.lanes.map((lane) => {
+      const key = publicLane(lane.lane ?? lane.key);
+      return {
+        ...lane,
+        key,
+        your_price: lane.your_price ?? model.your_prices_by_group?.[key],
+      };
+    });
   }
   const list = listPriceOf(model.pricing);
   return [

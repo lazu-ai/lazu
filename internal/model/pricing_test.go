@@ -182,8 +182,8 @@ func TestRefreshPricing_DoesNotPromoteModelSpecificEndpointOverride(t *testing.T
 	}
 
 	abilities := []*Ability{
-		{Group: "pricing-group", Model: "model-a", ChannelId: 11, Enabled: true},
-		{Group: "pricing-group", Model: "model-b", ChannelId: 12, Enabled: true},
+		{Group: "pricing-group", Model: "model-a", ChannelId: 11, Enabled: true, Weight: 10},
+		{Group: "pricing-group", Model: "model-b", ChannelId: 12, Enabled: true, Weight: 10},
 	}
 	for _, ability := range abilities {
 		if err := coreDB.Create(ability).Error; err != nil {
@@ -307,7 +307,7 @@ func TestRefreshPricingOnlyPublishesActiveLifecycleModels(t *testing.T) {
 			Group:     "pricing-group",
 			Model:     name,
 			ChannelId: channel.Id,
-			Enabled:   true,
+			Enabled:   true, Weight: 10,
 		}).Error; err != nil {
 			t.Fatalf("failed to insert ability for %s: %v", name, err)
 		}
@@ -460,11 +460,11 @@ func TestRefreshPricing_VideoModelsAdvertiseOnlyTheVideoEndpoint(t *testing.T) {
 		t.Fatalf("failed to insert vendor: %v", err)
 	}
 	models := []string{"seedance-test", "chat-test", "vec-test", "BAAI/bge-m3"}
-	if err := coreDB.Create(&Channel{Id: 21, Type: constant.ChannelTypeOpenAI, Key: "k", Status: common.ChannelStatusEnabled, Name: "aggregator", Models: strings.Join(models, ","), Group: "direct"}).Error; err != nil {
+	if err := coreDB.Create(&Channel{Id: 21, Type: constant.ChannelTypeOpenAI, Key: "k", Status: common.ChannelStatusEnabled, Name: "aggregator", Models: strings.Join(models, ","), Group: "stable"}).Error; err != nil {
 		t.Fatalf("failed to insert channel: %v", err)
 	}
 	for _, name := range models {
-		if err := coreDB.Create(&Ability{Group: "direct", Model: name, ChannelId: 21, Enabled: true}).Error; err != nil {
+		if err := coreDB.Create(&Ability{Group: "stable", Model: name, ChannelId: 21, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatalf("failed to insert ability: %v", err)
 		}
 	}

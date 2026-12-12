@@ -25,8 +25,9 @@ const promotionConfigOptionKey = "PromotionConfig"
 func setupAutoReloadWebhookTest(t *testing.T, stripeHandler http.HandlerFunc) (*gorm.DB, model.User, model.Project) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	originalSchedule := scheduleProjectNotificationWake
+	originalSchedule, originalWake := scheduleProjectNotificationWake, wakeProjectNotifications
 	scheduleProjectNotificationWake = func(int64) {}
+	wakeProjectNotifications = func() {}
 	name := strings.NewReplacer("/", "_", " ", "_").Replace(t.Name())
 	db, err := gorm.Open(gormsqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", name)), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
@@ -52,13 +53,14 @@ func setupAutoReloadWebhookTest(t *testing.T, stripeHandler http.HandlerFunc) (*
 	oldBackend := stripe.GetBackend(stripe.APIBackend)
 	stripe.SetBackend(stripe.APIBackend, stripe.GetBackendWithConfig(stripe.APIBackend, &stripe.BackendConfig{URL: stripe.String(server.URL), HTTPClient: server.Client(), MaxNetworkRetries: stripe.Int64(0)}))
 	t.Cleanup(func() {
+		waitForAuthEmailDeliveries()
 		stripe.SetBackend(stripe.APIBackend, oldBackend)
 		server.Close()
 		sqlDB, _ := db.DB()
 		_ = sqlDB.Close()
 		model.SetCoreDB(previousDB)
 		common.RedisEnabled, common.CryptoSecret, setting.StripeApiSecret, setting.StripeWebhookSecret = previousRedis, previousSecret, previousKey, previousHook
-		scheduleProjectNotificationWake = originalSchedule
+		scheduleProjectNotificationWake, wakeProjectNotifications = originalSchedule, originalWake
 		common.OptionMapRWMutex.Lock()
 		if hadPromotion {
 			common.OptionMap[promotionConfigOptionKey] = previousPromotion
@@ -113,10 +115,11 @@ func TestStripeWebhook_SetupSessionSavesAutoReloadCard(t *testing.T) {
 		}
 	})
 	projectPublicID = project.PublicID
-	if _, err := model.BeginProjectAutoReloadSetup(project.ID, model.ProjectAutoReloadSettings{ThresholdUSD: 10, AmountUSD: 50, MonthlyCapUSD: 300}, time.Now()); err != nil {
+	attempt, err := model.BeginProjectAutoReloadSetup(project.ID, model.ProjectAutoReloadSettings{ThresholdUSD: 10, AmountUSD: 50, MonthlyCapUSD: 300}, time.Now())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := model.AttachProjectAutoReloadSetupSession(project.ID, "cs_setup"); err != nil {
+	if err := model.AttachProjectAutoReloadSetupSession(project.ID, attempt.SetupSessionID, "cs_setup"); err != nil {
 		t.Fatal(err)
 	}
 	payload := fmt.Sprintf(`{"id":"evt_setup","object":"event","type":"checkout.session.completed","data":{"object":{"id":"cs_setup","object":"checkout.session","mode":"setup","status":"complete","customer":"cus_hook","setup_intent":"seti_hook","client_reference_id":"auto-reload:%s","metadata":{"lazu_project_id":%q,"lazu_auto_reload":"setup"}}}}`, project.PublicID, project.PublicID)
@@ -160,10 +163,14 @@ func TestStripeWebhook_PaymentIntentSettlesAutoReload(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	if _, err := model.BeginProjectAutoReloadSetup(project.ID, model.ProjectAutoReloadSettings{ThresholdUSD: 10, AmountUSD: 50, MonthlyCapUSD: 300}, time.Now()); err != nil {
+	attempt, err := model.BeginProjectAutoReloadSetup(project.ID, model.ProjectAutoReloadSettings{ThresholdUSD: 10, AmountUSD: 50, MonthlyCapUSD: 300}, time.Now())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := model.CompleteProjectAutoReloadSetup(model.ProjectAutoReloadCard{ProjectID: project.ID, CustomerID: "cus_hook", PaymentMethodID: "pm_hook", Brand: "visa", Last4: "4242"}); err != nil {
+	if err := model.AttachProjectAutoReloadSetupSession(project.ID, attempt.SetupSessionID, "cs_topup"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := model.CompleteProjectAutoReloadSetup(model.ProjectAutoReloadCard{ProjectID: project.ID, CustomerID: "cus_hook", SessionID: "cs_topup", PaymentMethodID: "pm_hook", Brand: "visa", Last4: "4242"}); err != nil {
 		t.Fatal(err)
 	}
 	order, err := model.BeginProjectAutoReloadTopUp(project.ID, 50, "https://lazu.test", time.Now().Add(-time.Minute))
@@ -220,5 +227,57 @@ func TestStripeWebhook_PaymentIntentSettlesAutoReload(t *testing.T) {
 	}
 	if paid.Quota != 1_000_000+50_000_000 {
 		t.Fatalf("a failed intent must not move the wallet: %d", paid.Quota)
+	}
+}
+
+// The SetupIntent webhook must verify its relationship to the authorized
+// Checkout session, even when an old intent belongs to the same customer.
+func TestStripeWebhook_SetupIntentRequiresCurrentCheckout(t *testing.T) {
+	var projectPublicID string
+	_, _, project := setupAutoReloadWebhookTest(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/checkout/sessions/cs_current" {
+			t.Errorf("unexpected Stripe request: %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"id":"cs_current","mode":"setup","status":"open","customer":"cus_hook",
+			"metadata":{"lazu_project_id":%q,"lazu_auto_reload":"setup"},
+			"setup_intent":{"id":"seti_current","status":"succeeded","customer":"cus_hook",
+				"payment_method":{"id":"pm_current","type":"card","card":{"brand":"visa","last4":"4242"}}}}`, projectPublicID)
+	})
+	projectPublicID = project.PublicID
+	attempt, err := model.BeginProjectAutoReloadSetup(project.ID, model.ProjectAutoReloadSettings{ThresholdUSD: 10, AmountUSD: 50, MonthlyCapUSD: 300}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := model.AttachProjectAutoReloadSetupSession(project.ID, attempt.SetupSessionID, "cs_current"); err != nil {
+		t.Fatal(err)
+	}
+	send := func(id string) {
+		t.Helper()
+		payload := fmt.Sprintf(`{"id":"evt_setup_intent","object":"event","type":"setup_intent.succeeded","data":{"object":{"id":%q,"object":"setup_intent","customer":"cus_hook",
+			"metadata":{"lazu_project_id":%q,"lazu_auto_reload":"setup"}}}}`, id, project.PublicID)
+		if code := sendStripeEvent(t, payload); code != http.StatusOK {
+			t.Fatalf("setup intent %s webhook: %d", id, code)
+		}
+	}
+	send("seti_old")
+	row, _, err := model.GetProjectAutoReload(project.ID)
+	if err != nil || row.Enabled || row.SetupSessionID != "cs_current" {
+		t.Fatalf("stale intent changed current setup: %+v, %v", row, err)
+	}
+	send("seti_current")
+	row, _, err = model.GetProjectAutoReload(project.ID)
+	if err != nil || !row.Enabled || row.StripePaymentMethodID != "pm_current" || row.SetupSessionID != "" {
+		t.Fatalf("current intent did not save the card: %+v, %v", row, err)
+	}
+	if _, err = model.DisableProjectAutoReload(project.ID); err != nil {
+		t.Fatal(err)
+	}
+	send("seti_current")
+	row, _, err = model.GetProjectAutoReload(project.ID)
+	if err != nil || row.Enabled {
+		t.Fatalf("replayed intent re-enabled auto reload: %+v, %v", row, err)
 	}
 }

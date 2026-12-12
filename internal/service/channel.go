@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/lazu-ai/lazu/internal/common"
@@ -10,6 +11,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/setting/operation_setting"
 	"github.com/lazu-ai/lazu/internal/types"
+	"gorm.io/gorm"
 )
 
 // notifyChannelStatus tells operators in Feishu that a channel changed state.
@@ -30,14 +32,20 @@ func DisableChannel(channelError types.ChannelError, reason string) {
 		return
 	}
 
-	success := model.UpdateChannelStatus(channelError.ChannelId, channelError.UsingKey, common.ChannelStatusAutoDisabled, reason)
+	success := model.UpdateChannelStatus(channelError.ChannelId, channelError.UsingKey, common.ChannelStatusAutoDisabled, reason, func(tx *gorm.DB) error {
+		return model.WriteSystemAuditLogTx(tx, "system.channel.auto_bypass", "channel", strconv.Itoa(channelError.ChannelId), channelError.ChannelName,
+			map[string]any{"status": "enabled"}, map[string]any{"status": "auto_bypassed", "reason": reason})
+	})
 	if success {
 		notifyChannelStatus(fmt.Sprintf("渠道「%s」（#%d）已自动绕过，原因：%s", channelError.ChannelName, channelError.ChannelId, reason))
 	}
 }
 
 func EnableChannel(channelId int, usingKey string, channelName string) {
-	success := model.UpdateChannelStatus(channelId, usingKey, common.ChannelStatusEnabled, "")
+	success := model.UpdateChannelStatus(channelId, usingKey, common.ChannelStatusEnabled, "", func(tx *gorm.DB) error {
+		return model.WriteSystemAuditLogTx(tx, "system.channel.auto_enable", "channel", strconv.Itoa(channelId), channelName,
+			map[string]any{"status": "auto_bypassed"}, map[string]any{"status": "enabled"})
+	})
 	if success {
 		notifyChannelStatus(fmt.Sprintf("渠道「%s」（#%d）已启用", channelName, channelId))
 	}

@@ -84,7 +84,10 @@ func agentSessionDetail(c *gin.Context, userID int) {
 	}
 	if userID == 0 {
 		// Reading another person's first message is an audited act.
-		model.WriteAdminAuditLog(c, "session.view", "agent_session", detail.Session.PublicID, detail.Username, nil, nil)
+		if err := model.WriteAdminAuditLog(c, "session.view", "agent_session", detail.Session.PublicID, detail.Username, nil, nil); err != nil {
+			httperr.Write(c, err)
+			return
+		}
 	} else {
 		detail.Session.UpstreamCostMicrousd = 0
 	}

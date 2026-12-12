@@ -101,7 +101,7 @@ func RunBalanceRunwayAlerts(ctx context.Context, now time.Time) error {
 	if runwayDays <= 0 || model.CoreDB() == nil || model.TelemetryDB() == nil {
 		return nil
 	}
-	spend, err := model.PayerSpendBetween(now.Add(-BalanceRunwayWindow), now)
+	spend, err := model.PayerSpendBetween(ctx, now.Add(-BalanceRunwayWindow), now)
 	if err != nil {
 		return fmt.Errorf("balance runway: read spend: %w", err)
 	}

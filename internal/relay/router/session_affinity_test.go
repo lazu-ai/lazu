@@ -35,7 +35,7 @@ func TestMemoryAffinityStoreRenewsOnHitAndExpires(t *testing.T) {
 	now := time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
 	store.SetClockForTest(func() time.Time { return now })
 	ctx := context.Background()
-	record := AffinityRecord{ChannelID: 3, Group: "direct", KeyIndex: 1, KeyHash: AffinityKeyHash("k")}
+	record := AffinityRecord{ChannelID: 3, Group: "stable", KeyIndex: 1, KeyHash: AffinityKeyHash("k")}
 	if err := store.Set(ctx, "s", record, time.Hour); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestRedisAffinityStoreRoundTrip(t *testing.T) {
 	if _, ok, err := store.Get(ctx, key, time.Hour); err != nil || ok {
 		t.Fatalf("missing key: ok=%v err=%v", ok, err)
 	}
-	record := AffinityRecord{ChannelID: 11, Group: "direct", KeyIndex: 2, KeyHash: "abcd"}
+	record := AffinityRecord{ChannelID: 11, Group: "stable", KeyIndex: 2, KeyHash: "abcd"}
 	if err := store.Set(ctx, key, record, time.Minute); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func createAffinityChannel(t *testing.T, id int, group string, priority int64, s
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatalf("create channel: %v", err)
 	}
-	if err := model.CoreDB().Create(&model.Ability{Group: group, Model: "test-model", ChannelId: id, Enabled: true, Priority: common.GetPointer(priority)}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Ability{Group: group, Model: "test-model", ChannelId: id, Enabled: true, Priority: common.GetPointer(priority), Weight: 10}).Error; err != nil {
 		t.Fatalf("create ability: %v", err)
 	}
 	return channel
@@ -109,10 +109,10 @@ func affinityRequest(groups ...string) *RequestContext {
 func TestSelectByAffinityPrefersRecordedChannelOverPriority(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	defer setupRouterTestDB(t)()
-	low := createAffinityChannel(t, 9601, "direct", 0, common.ChannelStatusEnabled)
-	createAffinityChannel(t, 9602, "direct", 100, common.ChannelStatusEnabled)
+	low := createAffinityChannel(t, 9601, "stable", 0, common.ChannelStatusEnabled)
+	createAffinityChannel(t, 9602, "stable", 100, common.ChannelStatusEnabled)
 
-	decision, reason := SelectByAffinity(affinityRequest("direct"), AffinityRecord{ChannelID: low.Id, Group: "direct"})
+	decision, reason := SelectByAffinity(affinityRequest("stable"), AffinityRecord{ChannelID: low.Id, Group: "stable"})
 	if decision == nil {
 		t.Fatalf("affinity rejected: %s", reason)
 	}
@@ -120,7 +120,7 @@ func TestSelectByAffinityPrefersRecordedChannelOverPriority(t *testing.T) {
 		t.Fatalf("unexpected decision: %+v", decision)
 	}
 	// The router alone always takes the higher priority channel.
-	routed, err := (&PriorityRouter{}).Select(context.Background(), affinityRequest("direct"))
+	routed, err := (&PriorityRouter{}).Select(context.Background(), affinityRequest("stable"))
 	if err != nil || routed.ChannelID == low.Id {
 		t.Fatalf("router should prefer the higher priority channel: %+v %v", routed, err)
 	}
@@ -129,14 +129,14 @@ func TestSelectByAffinityPrefersRecordedChannelOverPriority(t *testing.T) {
 func TestSelectByAffinityRejectsUnavailableChannel(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	defer setupRouterTestDB(t)()
-	disabled := createAffinityChannel(t, 9611, "direct", 0, common.ChannelStatusManuallyDisabled)
-	createAffinityChannel(t, 9612, "direct", 0, common.ChannelStatusEnabled)
+	disabled := createAffinityChannel(t, 9611, "stable", 0, common.ChannelStatusManuallyDisabled)
+	createAffinityChannel(t, 9612, "stable", 0, common.ChannelStatusEnabled)
 
-	if decision, reason := SelectByAffinity(affinityRequest("direct"), AffinityRecord{ChannelID: disabled.Id, Group: "direct"}); decision != nil || reason != AffinitySkipChannelUnavailable {
+	if decision, reason := SelectByAffinity(affinityRequest("stable"), AffinityRecord{ChannelID: disabled.Id, Group: "stable"}); decision != nil || reason != AffinitySkipChannelUnavailable {
 		t.Fatalf("disabled channel: decision=%+v reason=%s", decision, reason)
 	}
 	// A channel that no longer serves the model is the same case.
-	if decision, reason := SelectByAffinity(affinityRequest("direct"), AffinityRecord{ChannelID: 424242, Group: "direct"}); decision != nil || reason != AffinitySkipChannelUnavailable {
+	if decision, reason := SelectByAffinity(affinityRequest("stable"), AffinityRecord{ChannelID: 424242, Group: "stable"}); decision != nil || reason != AffinitySkipChannelUnavailable {
 		t.Fatalf("unknown channel: decision=%+v reason=%s", decision, reason)
 	}
 }
@@ -144,18 +144,18 @@ func TestSelectByAffinityRejectsUnavailableChannel(t *testing.T) {
 func TestSelectByAffinityRespectsLanes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	defer setupRouterTestDB(t)()
-	direct := createAffinityChannel(t, 9621, "direct", 0, common.ChannelStatusEnabled)
+	stable := createAffinityChannel(t, 9621, "stable", 0, common.ChannelStatusEnabled)
 
-	if decision, reason := SelectByAffinity(affinityRequest("agent"), AffinityRecord{ChannelID: direct.Id, Group: "direct"}); decision != nil || reason != AffinitySkipLaneChanged {
+	if decision, reason := SelectByAffinity(affinityRequest("agent"), AffinityRecord{ChannelID: stable.Id, Group: "stable"}); decision != nil || reason != AffinitySkipLaneChanged {
 		t.Fatalf("lane the request may not use: decision=%+v reason=%s", decision, reason)
 	}
 	// Recorded on the fallback lane while the preferred lane had nothing.
-	if decision, reason := SelectByAffinity(affinityRequest("premium", "direct"), AffinityRecord{ChannelID: direct.Id, Group: "direct"}); decision == nil {
+	if decision, reason := SelectByAffinity(affinityRequest("premium", "stable"), AffinityRecord{ChannelID: stable.Id, Group: "stable"}); decision == nil {
 		t.Fatalf("fallback lane with an empty preferred lane: %s", reason)
 	}
 	// Once the preferred lane has a candidate again, the session returns to it.
 	createAffinityChannel(t, 9622, "premium", 0, common.ChannelStatusEnabled)
-	if decision, reason := SelectByAffinity(affinityRequest("premium", "direct"), AffinityRecord{ChannelID: direct.Id, Group: "direct"}); decision != nil || reason != AffinitySkipPreferredLane {
+	if decision, reason := SelectByAffinity(affinityRequest("premium", "stable"), AffinityRecord{ChannelID: stable.Id, Group: "stable"}); decision != nil || reason != AffinitySkipPreferredLane {
 		t.Fatalf("preferred lane available: decision=%+v reason=%s", decision, reason)
 	}
 }
@@ -166,9 +166,9 @@ func TestSelectByAffinityRejectsRetreatingRoute(t *testing.T) {
 	if err := model.CoreDB().AutoMigrate(&model.RouteHealthState{}); err != nil {
 		t.Fatal(err)
 	}
-	channel := createAffinityChannel(t, 9631, "direct", 0, common.ChannelStatusEnabled)
+	channel := createAffinityChannel(t, 9631, "stable", 0, common.ChannelStatusEnabled)
 	until := time.Now().UTC().Add(time.Hour)
-	if err := model.CoreDB().Create(&model.RouteHealthState{Lane: "direct", ModelName: "test-model", ChannelId: channel.Id, State: model.RouteHealthStateRetreat, ConsecutiveFailures: 5, RetreatUntil: &until, LastEvidenceAt: time.Now().UTC()}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.RouteHealthState{Lane: "stable", ModelName: "test-model", ChannelId: channel.Id, State: model.RouteHealthStateRetreat, ConsecutiveFailures: 5, RetreatUntil: &until, LastEvidenceAt: time.Now().UTC()}).Error; err != nil {
 		t.Fatal(err)
 	}
 	model.RefreshRouteHealthCache()
@@ -177,7 +177,7 @@ func TestSelectByAffinityRejectsRetreatingRoute(t *testing.T) {
 		model.RefreshRouteHealthCache()
 	}()
 
-	if decision, reason := SelectByAffinity(affinityRequest("direct"), AffinityRecord{ChannelID: channel.Id, Group: "direct"}); decision != nil || reason != AffinitySkipRetreating {
+	if decision, reason := SelectByAffinity(affinityRequest("stable"), AffinityRecord{ChannelID: channel.Id, Group: "stable"}); decision != nil || reason != AffinitySkipRetreating {
 		t.Fatalf("retreating route: decision=%+v reason=%s", decision, reason)
 	}
 }

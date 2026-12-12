@@ -42,7 +42,7 @@ func TestAllInOneTaskRefreshesChannelAndAbilityChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := model.Channel{Id: 701, Name: "before", Status: 1}
-	ability := model.Ability{ChannelId: 701, Model: "fixture", Group: "default", Enabled: true}
+	ability := model.Ability{ChannelId: 701, Model: "fixture", Group: "default", Enabled: true, Weight: 10}
 	if err := core.Create(&row).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -109,7 +109,7 @@ type AgentSessionModel struct {
 	OfficialMicrousd int64  `json:"official_microusd" gorm:"not null;default:0"`
 	ComparedMicrousd int64  `json:"compared_microusd" gorm:"not null;default:0"`
 	StableRequests   int64  `json:"stable_requests" gorm:"not null;default:0"`
-	AgentRequests    int64  `json:"eco_requests" gorm:"column:eco_requests;not null;default:0"`
+	AgentRequests    int64  `json:"agent_requests" gorm:"not null;default:0"`
 	FallbackRequests int64  `json:"fallback_requests" gorm:"not null;default:0"`
 }
 
@@ -139,25 +139,28 @@ func sessionPreview(text string) string {
 // Lanes a request ran on, as the 请求 table names them.
 const (
 	sessionLaneStable   = "stable"
-	sessionLaneEco      = "eco"
+	sessionLaneAgent    = "agent"
 	sessionLaneFallback = "fallback"
 )
 
 // sessionLogLane reads the lane a settled request ran on: the agent lane's
-// group is projected as eco; the direct group is the stable lane, or a fallback when the
+// group is projected as agent; the stable group is a fallback when the
 // Key had asked for another lane. Anything else ran on no customer lane.
 func sessionLogLane(log *Log) string {
+	if strings.TrimSpace(log.Group) == "" {
+		return ""
+	}
 	switch strings.ToLower(strings.TrimSpace(log.Group)) {
-	case "cheap":
-		return sessionLaneEco
-	case "direct":
+	case ChannelLaneAgent:
+		return sessionLaneAgent
+	case ChannelLaneStable:
 		var other struct {
 			LaneRequested string `json:"lane_requested"`
 		}
 		if log.Other != "" {
 			_ = json.Unmarshal([]byte(log.Other), &other)
 		}
-		if requested := strings.TrimSpace(other.LaneRequested); requested != "" && requested != "direct" {
+		if requested := strings.TrimSpace(other.LaneRequested); requested != "" && NormalizeChannelLane(requested) != ChannelLaneStable {
 			return sessionLaneFallback
 		}
 		return sessionLaneStable
@@ -431,7 +434,7 @@ type AgentSessionRequest struct {
 	ThreadID  string `json:"thread_id"`
 	Kind      string `json:"kind"`
 	ModelName string `json:"model_name"`
-	// Lane is stable / eco / fallback, or empty when the request never
+	// Lane is stable / agent / fallback, or empty when the request never
 	// reached a lane. OfficialMicrousd is its fair list-price comparison, 0
 	// when there is none.
 	Lane             string `json:"lane,omitempty"`

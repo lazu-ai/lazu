@@ -19,7 +19,7 @@ const models = [
     output_per_mtok: 3.75,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 0.75,
         output_per_mtok: 3.75,
@@ -34,13 +34,13 @@ const models = [
     output_per_mtok: 25,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 5,
         output_per_mtok: 25,
       },
       {
-        channel_group: 'cheap',
+        channel_group: 'agent',
         available: true,
         input_per_mtok: 0.9,
         output_per_mtok: 4.5,
@@ -55,13 +55,13 @@ const models = [
     output_per_mtok: 50,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 10,
         output_per_mtok: 50,
       },
       {
-        channel_group: 'cheap',
+        channel_group: 'agent',
         available: true,
         client_only: 'codex',
         input_per_mtok: 1.8,
@@ -77,13 +77,13 @@ const models = [
     output_per_mtok: 1.2,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 0.2,
         output_per_mtok: 1.2,
       },
       {
-        channel_group: 'cheap',
+        channel_group: 'agent',
         available: true,
         client_only: 'codex',
         input_per_mtok: 0.036,
@@ -197,7 +197,7 @@ test('each model slot carries its own lane, and only where there is one', async 
     .first()
     .click();
   await expect(light.getByRole('radio')).toHaveCount(0);
-  await expect(light).toContainText('仅标准线路');
+  await expect(light).toContainText('仅稳定线路');
 
   // Lanes belong to models, so one slot's choice never moves another's.
   await expect(main.getByRole('radio', { name: /Agent/ })).toHaveAttribute(
@@ -214,7 +214,7 @@ test('a lane the Key kept but this tool cannot use warns instead of hiding', asy
   // showing a lane that works — that silence is what made a whole afternoon of
   // 404s look like a gateway fault.
   await setupConnection(page, false, undefined, undefined, {
-    model_lanes: { 'gpt-6-astra': 'cheap' },
+    model_lanes: { 'gpt-6-astra': 'agent' },
   });
   const dialog = page.locator('.tok-connect');
   const opus = dialog.locator(
@@ -229,7 +229,7 @@ test('a lane the Key kept but this tool cannot use warns instead of hiding', asy
     'aria-checked',
     'true',
   );
-  await expect(opus).toContainText('这个工具的请求会被拒绝，请改为标准');
+  await expect(opus).toContainText('这个工具的请求会被拒绝，请改为稳定');
 
   // The same model in Codex is simply usable.
   await dialog.getByRole('button', { name: 'Codex CLI', exact: true }).click();
@@ -321,7 +321,7 @@ test('connection saves only changed fields with the opened version', async ({
     expected_version: 7,
     // Only the model that was moved is pinned; the rest keep reading their
     // vendor default rather than being frozen at today's value.
-    model_lanes: { 'claude-fable-5-1': 'cheap' },
+    model_lanes: { 'claude-fable-5-1': 'agent' },
   });
   await expect(page.locator('.tok-connect')).toHaveCount(0);
 });

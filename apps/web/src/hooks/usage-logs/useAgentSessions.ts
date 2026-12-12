@@ -19,7 +19,7 @@ export type AgentSessionModel = {
   amount_microusd: number;
   /** The charged part of the requests that had a fair list price. */
   compared_microusd: number;
-  eco_requests: number;
+  agent_requests?: number;
   fallback_requests: number;
   model_name: string;
   /** Those same requests at the vendor's list price. */

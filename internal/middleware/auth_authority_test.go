@@ -54,7 +54,7 @@ func newAuthorityFixture(t *testing.T) authorityFixture {
 		model.SetCoreDB(previousDB)
 		common.RedisEnabled = previousRedisEnabled
 	})
-	if err := db.AutoMigrate(&model.User{}, &model.Token{}, &model.Project{}, &model.ProjectMember{}, &model.EphemeralCredential{}, &model.EphemeralCredentialAudit{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.Token{}, &model.AdminAuditLog{}, &model.Project{}, &model.ProjectMember{}, &model.EphemeralCredential{}, &model.EphemeralCredentialAudit{}); err != nil {
 		t.Fatal(err)
 	}
 	fixture := authorityFixture{

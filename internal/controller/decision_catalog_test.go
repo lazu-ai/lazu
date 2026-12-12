@@ -46,9 +46,9 @@ func TestOfficialDecisionCatalogDoesNotReplaceTextModel(t *testing.T) {
 	for index, name := range []string{common.OpenAIDecisionModel, "gpt-6-luna"} {
 		for _, row := range []interface{}{
 			&model.Model{ModelName: name, Status: 1, NameRule: model.NameRuleExact, VendorID: 9859},
-			&model.Channel{Id: 9850 + index, Type: constant.ChannelTypeOpenAI, Key: "synthetic", Status: common.ChannelStatusEnabled, Models: name, Group: model.ChannelLaneDirect},
-			&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: 9850 + index, Enabled: true},
-			&model.ModelSellPrice{ModelName: name, ChannelGroup: model.ChannelLaneDirect, InputPerMtok: common.GetPointer(0.12), OutputPerMtok: common.GetPointer(0.0), ImageInputPerMtok: common.GetPointer(0.12), ImageOutputPerMtok: common.GetPointer(0.0), CacheReadPerMtok: common.GetPointer(0.0), CacheWrite5mPerMtok: common.GetPointer(0.0), CacheWrite1hPerMtok: common.GetPointer(0.0), Active: true, PricingVersion: 1},
+			&model.Channel{Id: 9850 + index, Type: constant.ChannelTypeOpenAI, Key: "synthetic", Status: common.ChannelStatusEnabled, Models: name, Group: model.ChannelLaneStable},
+			&model.Ability{Group: model.ChannelLaneStable, Model: name, ChannelId: 9850 + index, Enabled: true, Weight: 10},
+			&model.ModelSellPrice{ModelName: name, ChannelGroup: model.ChannelLaneStable, InputPerMtok: common.GetPointer(0.12), OutputPerMtok: common.GetPointer(0.0), ImageInputPerMtok: common.GetPointer(0.12), ImageOutputPerMtok: common.GetPointer(0.0), CacheReadPerMtok: common.GetPointer(0.0), CacheWrite5mPerMtok: common.GetPointer(0.0), CacheWrite1hPerMtok: common.GetPointer(0.0), Active: true, PricingVersion: 1},
 		} {
 			if err := model.CoreDB().Create(row).Error; err != nil {
 				t.Fatal(err)
@@ -98,8 +98,8 @@ func TestOfficialDecisionCatalogDoesNotReplaceTextModel(t *testing.T) {
 	}
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Set("token_id", 1)
-	common.SetContextKey(c, constant.ContextKeyUsingGroup, model.ChannelLaneDirect)
-	common.SetContextKey(c, constant.ContextKeyTokenGroup, model.ChannelLaneDirect)
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, model.ChannelLaneStable)
+	common.SetContextKey(c, constant.ContextKeyTokenGroup, model.ChannelLaneStable)
 	common.SetContextKey(c, constant.ContextKeyTokenModelLimitEnabled, true)
 	for _, scenario := range []struct {
 		allowed string

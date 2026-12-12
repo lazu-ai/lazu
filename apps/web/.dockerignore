@@ -16,6 +16,9 @@ coverage
 *.log
 *.tmp
 
-# VCS
+# VCS & local env
 .git
 .gitignore
+.env
+.env.*
+!.env.example

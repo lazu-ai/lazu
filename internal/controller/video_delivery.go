@@ -191,7 +191,8 @@ func GetVideoContent(c *gin.Context) {
 	}
 	defer body.Close()
 	headers := map[string]string{
-		"Content-Disposition": mime.FormatMediaType("attachment", map[string]string{"filename": videoDownloadFilename(*job, *file)}),
+		"Content-Disposition":    mime.FormatMediaType("attachment", map[string]string{"filename": videoDownloadFilename(*job, *file)}),
+		"X-Content-Type-Options": "nosniff",
 	}
 	c.DataFromReader(http.StatusOK, file.Bytes, file.MimeType, body, headers)
 }

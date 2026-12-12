@@ -70,10 +70,10 @@ test('operator routes sharing a public lane retain separate names and state', as
       const rows = structuredClone(
         mockedChannelHealth.rows,
       ) as ChannelHealthRow[];
-      const direct = rows[0];
-      direct.lane_slug = 'direct';
+      const stableRow = rows[0];
+      stableRow.lane_slug = 'stable';
       rows.push({
-        ...direct,
+        ...stableRow,
         lane_slug: 'turbo',
         status: 'outage',
         ttft_p50_ms: 1250,
@@ -114,11 +114,11 @@ for (const language of ['zh', 'en']) {
           const rows = structuredClone(
             mockedChannelHealth.rows,
           ) as ChannelHealthRow[];
-          const eco = rows[1];
-          eco.fallback_active = true;
-          eco.ttft_p50_ms = 12340;
-          eco.ttft_p95_ms = 56780;
-          eco.output_tps = 1234;
+          const agent = rows[1];
+          agent.fallback_active = true;
+          agent.ttft_p50_ms = 12340;
+          agent.ttft_p95_ms = 56780;
+          agent.output_tps = 1234;
           rows.push({
             ...rows[0],
             model_name: 'claude-very-long-model-identifier-2026-09-27',

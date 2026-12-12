@@ -42,6 +42,32 @@ func foldHealthForTest(input channelHealthFoldInput) []channelHealthLaneView {
 	if input.bucketSeconds == 0 {
 		input.bucketSeconds = 3600
 	}
+	// Evidence fixtures need the bucket population used by production for
+	// availability. Spread probes across hourly slots; traffic occupies slot 0.
+	if input.buckets == nil {
+		for _, row := range input.evidence {
+			if row.Kind == model.RouteHealthKindAttempt {
+				continue
+			}
+			if row.Kind == model.ChannelHealthKindTraffic {
+				input.buckets = append(input.buckets, model.ChannelHealthBucketRow{ModelName: row.ModelName, Lane: row.Lane, ChannelId: row.ChannelId, Kind: row.Kind, RequestCount: row.RequestCount, ErrorCount: row.ErrorCount})
+			} else {
+				for n := int64(0); n < row.RequestCount; n++ {
+					errors := int64(0)
+					if n < row.ErrorCount {
+						errors = 1
+					}
+					input.buckets = append(input.buckets, model.ChannelHealthBucketRow{ModelName: row.ModelName, Lane: row.Lane, ChannelId: row.ChannelId, Kind: row.Kind, BucketIndex: int(n) % input.slices(), RequestCount: 1, ErrorCount: errors})
+				}
+			}
+		}
+	}
+	if input.coarseBuckets == nil {
+		for _, row := range input.buckets {
+			row.BucketIndex /= channelHealthCoarseFactor
+			input.coarseBuckets = append(input.coarseBuckets, row)
+		}
+	}
 	return foldChannelHealth(input)
 }
 
@@ -50,7 +76,7 @@ func foldHealthForTest(input channelHealthFoldInput) []channelHealthLaneView {
 func TestFoldChannelHealthKeepsIdleRoutesAsNoData(t *testing.T) {
 	rows := foldHealthForTest(channelHealthFoldInput{
 		grid: []model.ChannelHealthLaneCell{
-			healthGridCell("claude-sonnet-5", model.ChannelLaneDirect, 7, "anthropic", model.AbilityRolePrimary),
+			healthGridCell("claude-sonnet-5", model.ChannelLaneStable, 7, "anthropic", model.AbilityRolePrimary),
 		},
 	})
 	if len(rows) != 1 {
@@ -68,16 +94,16 @@ func TestFoldChannelHealthKeepsIdleRoutesAsNoData(t *testing.T) {
 // A lane nobody called still gets every behaviour figure a probe can measure:
 // that is the point of streaming the probe.
 func TestFoldChannelHealthProbeOnlyLaneReportsProbeFigures(t *testing.T) {
-	probe := healthEvidence("gpt-5.5", model.ChannelLaneDirect, 34, model.ChannelHealthKindProbe, 24, 0)
+	probe := healthEvidence("gpt-5.5", model.ChannelLaneStable, 34, model.ChannelHealthKindProbe, 24, 0)
 	probe.OutputTokens, probe.DecodeMs = 24*64, 24*800
 	probe.DurationSumMs, probe.DurationCount = 24*1500, 24
 	rows := foldHealthForTest(channelHealthFoldInput{
 		grid: []model.ChannelHealthLaneCell{
-			healthGridCell("gpt-5.5", model.ChannelLaneDirect, 34, "reseller", model.AbilityRolePrimary),
+			healthGridCell("gpt-5.5", model.ChannelLaneStable, 34, "reseller", model.AbilityRolePrimary),
 		},
 		evidence: []model.ChannelHealthEvidenceRow{probe},
 		percentiles: []model.ChannelHealthPercentileRow{{
-			ModelName: "gpt-5.5", Lane: model.ChannelLaneDirect,
+			ModelName: "gpt-5.5", Lane: model.ChannelLaneStable,
 			ProbeP95LatencyMs: 1800, TTFTP50Ms: 700, StallP50Ms: 120,
 		}},
 	})
@@ -105,10 +131,10 @@ func TestFoldChannelHealthProbeOnlyLaneReportsProbeFigures(t *testing.T) {
 	}
 }
 
-// Traffic and probes are counted together for availability and speed, but the
-// lane's P95 is the customers' own whenever there are any: a short probe reply
+// Customer outcomes decide availability where present. The lane's P95
+// remains the customers' own whenever there are any: a short probe reply
 // would otherwise pull a long-answer lane's tail latency down.
-func TestFoldChannelHealthMixesSamplesButKeepsTrafficP95(t *testing.T) {
+func TestFoldChannelHealthPrefersTrafficBucketsAndKeepsTrafficP95(t *testing.T) {
 	traffic := healthEvidence("gpt-6-astra", model.ChannelLaneAgent, 83, model.ChannelHealthKindTraffic, 96, 1)
 	traffic.DurationCount = 95
 	traffic.InterruptedCount, traffic.StreamedCount = 2, 40
@@ -124,11 +150,11 @@ func TestFoldChannelHealthMixesSamplesButKeepsTrafficP95(t *testing.T) {
 			P95LatencyMs: 42000, ProbeP95LatencyMs: 1500,
 		}},
 	})
-	row := findLane(t, rows, "gpt-6-astra", "eco")
-	if row.SuccessRate == nil || *row.SuccessRate != 0.98 {
-		t.Fatalf("success rate = %v, want 98/100 over both kinds", row.SuccessRate)
+	row := findLane(t, rows, "gpt-6-astra", "agent")
+	if row.SuccessRate == nil || *row.SuccessRate != 1-1.0/99 {
+		t.Fatalf("success rate = %v, want traffic plus three probe-only buckets", row.SuccessRate)
 	}
-	if row.RequestCount != 96 || row.ErrorCount != 1 || row.ProbeCount != 4 || row.ProbeErrorCount != 1 {
+	if row.RequestCount != 96 || row.ErrorCount != 1 || row.ProbeCount != 3 || row.ProbeErrorCount != 0 {
 		t.Fatalf("counts = %+v", row)
 	}
 	if row.P95LatencyMs == nil || *row.P95LatencyMs != 42000 {
@@ -149,23 +175,23 @@ func TestFoldChannelHealthMixesSamplesButKeepsTrafficP95(t *testing.T) {
 func TestFoldChannelHealthStatusComesFromTheBreaker(t *testing.T) {
 	now := time.Now().UTC()
 	grid := []model.ChannelHealthLaneCell{
-		healthGridCell("recovered", model.ChannelLaneDirect, 1, "a", model.AbilityRolePrimary),
-		healthGridCell("failing", model.ChannelLaneDirect, 2, "b", model.AbilityRolePrimary),
-		healthGridCell("pulled", model.ChannelLaneDirect, 3, "c", model.AbilityRolePrimary),
+		healthGridCell("recovered", model.ChannelLaneStable, 1, "a", model.AbilityRolePrimary),
+		healthGridCell("failing", model.ChannelLaneStable, 2, "b", model.AbilityRolePrimary),
+		healthGridCell("pulled", model.ChannelLaneStable, 3, "c", model.AbilityRolePrimary),
 	}
 	evidence := []model.ChannelHealthEvidenceRow{
-		healthEvidence("recovered", model.ChannelLaneDirect, 1, model.ChannelHealthKindProbe, 24, 12),
-		healthEvidence("failing", model.ChannelLaneDirect, 2, model.ChannelHealthKindTraffic, 1000, 1),
-		healthEvidence("pulled", model.ChannelLaneDirect, 3, model.ChannelHealthKindProbe, 24, 3),
+		healthEvidence("recovered", model.ChannelLaneStable, 1, model.ChannelHealthKindProbe, 24, 12),
+		healthEvidence("failing", model.ChannelLaneStable, 2, model.ChannelHealthKindTraffic, 1000, 1),
+		healthEvidence("pulled", model.ChannelLaneStable, 3, model.ChannelHealthKindProbe, 24, 3),
 	}
 	until := now.Add(3 * time.Minute)
 	breaker := map[string]model.RouteHealthState{
-		model.RouteHealthCacheKey("failing", model.ChannelLaneDirect, 2): {
-			ModelName: "failing", Lane: model.ChannelLaneDirect, ChannelId: 2,
+		model.RouteHealthCacheKey("failing", model.ChannelLaneStable, 2): {
+			ModelName: "failing", Lane: model.ChannelLaneStable, ChannelId: 2,
 			State: model.RouteHealthStateHealthy, ConsecutiveFailures: 1,
 		},
-		model.RouteHealthCacheKey("pulled", model.ChannelLaneDirect, 3): {
-			ModelName: "pulled", Lane: model.ChannelLaneDirect, ChannelId: 3,
+		model.RouteHealthCacheKey("pulled", model.ChannelLaneStable, 3): {
+			ModelName: "pulled", Lane: model.ChannelLaneStable, ChannelId: 3,
 			State: model.RouteHealthStateRetreat, ConsecutiveFailures: 3, RetreatUntil: &until,
 		},
 	}
@@ -193,20 +219,20 @@ func TestFoldChannelHealthTrippedRouteStaysDownAfterRetreatLapses(t *testing.T) 
 	lapsed := time.Now().UTC().Add(-time.Minute)
 	rows := foldHealthForTest(channelHealthFoldInput{
 		grid: []model.ChannelHealthLaneCell{
-			healthGridCell("gpt-4o-mini", model.ChannelLaneDirect, 34, "dead-key", model.AbilityRolePrimary),
-			healthGridCell("gpt-4o-mini", model.ChannelLaneDirect, 63, "working", model.AbilityRolePrimary),
-			healthGridCell("solo", model.ChannelLaneDirect, 34, "dead-key", model.AbilityRolePrimary),
+			healthGridCell("gpt-4o-mini", model.ChannelLaneStable, 34, "dead-key", model.AbilityRolePrimary),
+			healthGridCell("gpt-4o-mini", model.ChannelLaneStable, 63, "working", model.AbilityRolePrimary),
+			healthGridCell("solo", model.ChannelLaneStable, 34, "dead-key", model.AbilityRolePrimary),
 		},
 		evidence: []model.ChannelHealthEvidenceRow{
-			healthEvidence("gpt-4o-mini", model.ChannelLaneDirect, 34, model.ChannelHealthKindProbe, 21, 21),
-			healthEvidence("gpt-4o-mini", model.ChannelLaneDirect, 63, model.ChannelHealthKindProbe, 3, 0),
-			healthEvidence("solo", model.ChannelLaneDirect, 34, model.ChannelHealthKindProbe, 21, 21),
+			healthEvidence("gpt-4o-mini", model.ChannelLaneStable, 34, model.ChannelHealthKindProbe, 21, 21),
+			healthEvidence("gpt-4o-mini", model.ChannelLaneStable, 63, model.ChannelHealthKindProbe, 3, 0),
+			healthEvidence("solo", model.ChannelLaneStable, 34, model.ChannelHealthKindProbe, 21, 21),
 		},
 		breaker: map[string]model.RouteHealthState{
-			model.RouteHealthCacheKey("gpt-4o-mini", model.ChannelLaneDirect, 34): {
+			model.RouteHealthCacheKey("gpt-4o-mini", model.ChannelLaneStable, 34): {
 				State: model.RouteHealthStateRetreat, ConsecutiveFailures: 109, RetreatUntil: &lapsed,
 			},
-			model.RouteHealthCacheKey("solo", model.ChannelLaneDirect, 34): {
+			model.RouteHealthCacheKey("solo", model.ChannelLaneStable, 34): {
 				State: model.RouteHealthStateRetreat, ConsecutiveFailures: 109, RetreatUntil: &lapsed,
 			},
 		},
@@ -227,21 +253,21 @@ func TestFoldChannelHealthFallbackKeepsLaneOperational(t *testing.T) {
 	rows := foldHealthForTest(channelHealthFoldInput{
 		now: now,
 		grid: []model.ChannelHealthLaneCell{
-			healthGridCell("claude-opus-5", model.ChannelLaneDirect, 39, "primary", model.AbilityRolePrimary),
-			healthGridCell("claude-opus-5", model.ChannelLaneDirect, 48, "backup", model.AbilityRoleBackup),
+			healthGridCell("claude-opus-5", model.ChannelLaneStable, 39, "primary", model.AbilityRolePrimary),
+			healthGridCell("claude-opus-5", model.ChannelLaneStable, 48, "backup", model.AbilityRoleBackup),
 		},
 		evidence: []model.ChannelHealthEvidenceRow{
-			healthEvidence("claude-opus-5", model.ChannelLaneDirect, 39, model.ChannelHealthKindProbe, 10, 5),
-			healthEvidence("claude-opus-5", model.ChannelLaneDirect, 48, model.ChannelHealthKindTraffic, 30, 0),
+			healthEvidence("claude-opus-5", model.ChannelLaneStable, 39, model.ChannelHealthKindProbe, 10, 5),
+			healthEvidence("claude-opus-5", model.ChannelLaneStable, 48, model.ChannelHealthKindTraffic, 30, 0),
 		},
 		breaker: map[string]model.RouteHealthState{
-			model.RouteHealthCacheKey("claude-opus-5", model.ChannelLaneDirect, 39): {
+			model.RouteHealthCacheKey("claude-opus-5", model.ChannelLaneStable, 39): {
 				State: model.RouteHealthStateRetreat, ConsecutiveFailures: 5, RetreatUntil: &until,
 			},
 		},
 	})
 	row := findLane(t, rows, "claude-opus-5", "stable")
-	if row.Status != publicStatusOperational || !row.FallbackActive {
+	if row.Status != publicStatusOperational || !row.FallbackActive || !row.RedundancyDegraded {
 		t.Fatalf("status = %s fallback = %t, want operational on the standby", row.Status, row.FallbackActive)
 	}
 }
@@ -253,11 +279,11 @@ func TestFoldChannelHealthRowsFollowTheCatalog(t *testing.T) {
 	rows := foldHealthForTest(channelHealthFoldInput{
 		catalog: map[string]bool{"kept": true},
 		grid: []model.ChannelHealthLaneCell{
-			healthGridCell("kept", model.ChannelLaneDirect, 1, "a", model.AbilityRolePrimary),
-			healthGridCell("retired", model.ChannelLaneDirect, 1, "a", model.AbilityRolePrimary),
+			healthGridCell("kept", model.ChannelLaneStable, 1, "a", model.AbilityRolePrimary),
+			healthGridCell("retired", model.ChannelLaneStable, 1, "a", model.AbilityRolePrimary),
 		},
 		evidence: []model.ChannelHealthEvidenceRow{
-			healthEvidence("retired", model.ChannelLaneDirect, 1, model.ChannelHealthKindTraffic, 50, 0),
+			healthEvidence("retired", model.ChannelLaneStable, 1, model.ChannelHealthKindTraffic, 50, 0),
 			// A lane no enabled route serves any more.
 			healthEvidence("kept", model.ChannelLaneAgent, 37, model.ChannelHealthKindTraffic, 8, 8),
 		},
@@ -269,7 +295,7 @@ func TestFoldChannelHealthRowsFollowTheCatalog(t *testing.T) {
 
 // A channel that served a lane earlier in the window and has since been
 // deleted is history: shown to the operator, counted nowhere.
-func TestFoldChannelHealthIgnoresRemovedSourcesInMetrics(t *testing.T) {
+func TestFoldChannelHealthKeepsRemovedCustomerOutcomes(t *testing.T) {
 	rows := foldHealthForTest(channelHealthFoldInput{
 		grid: []model.ChannelHealthLaneCell{
 			healthGridCell("gpt-6-astra", model.ChannelLaneAgent, 83, "poolhost", model.AbilityRolePrimary),
@@ -279,13 +305,15 @@ func TestFoldChannelHealthIgnoresRemovedSourcesInMetrics(t *testing.T) {
 			healthEvidence("gpt-6-astra", model.ChannelLaneAgent, 37, model.ChannelHealthKindTraffic, 8, 8),
 		},
 		buckets: []model.ChannelHealthBucketRow{
+			{ModelName: "gpt-6-astra", Lane: model.ChannelLaneAgent, ChannelId: 83, BucketIndex: 23,
+				Kind: model.ChannelHealthKindTraffic, RequestCount: 100},
 			{ModelName: "gpt-6-astra", Lane: model.ChannelLaneAgent, ChannelId: 37, BucketIndex: 23,
 				Kind: model.ChannelHealthKindTraffic, RequestCount: 8, ErrorCount: 8},
 		},
 	})
-	row := findLane(t, rows, "gpt-6-astra", "eco")
-	if row.SuccessRate == nil || *row.SuccessRate != 1 || row.RequestCount != 100 {
-		t.Fatalf("lane = rate %v / %d requests, want 100%% over the live source only", row.SuccessRate, row.RequestCount)
+	row := findLane(t, rows, "gpt-6-astra", "agent")
+	if row.SuccessRate == nil || *row.SuccessRate != 1-8.0/108 || row.RequestCount != 108 {
+		t.Fatalf("lane = rate %v / %d requests, want every customer outcome", row.SuccessRate, row.RequestCount)
 	}
 	if row.Status != publicStatusOperational {
 		t.Fatalf("status = %s, want operational", row.Status)
@@ -298,8 +326,8 @@ func TestFoldChannelHealthIgnoresRemovedSourcesInMetrics(t *testing.T) {
 			t.Fatalf("removed source = %+v, want disabled", source)
 		}
 	}
-	if row.Buckets[23].Tone != "none" {
-		t.Fatalf("bucket = %+v, want the removed channel's failures off the wall", row.Buckets[23])
+	if row.Buckets[23].Tone != "warn" || row.Buckets[23].ErrorCount != 8 {
+		t.Fatalf("bucket = %+v, want historical customer failures retained", row.Buckets[23])
 	}
 }
 
@@ -308,11 +336,11 @@ func TestFoldChannelHealthIgnoresRemovedSourcesInMetrics(t *testing.T) {
 func TestFoldChannelHealthMarksUnprobeableRoutes(t *testing.T) {
 	rows := foldHealthForTest(channelHealthFoldInput{
 		grid: []model.ChannelHealthLaneCell{
-			healthGridCell("gpt-image-2", model.ChannelLaneDirect, 34, "reseller", model.AbilityRolePrimary),
+			healthGridCell("gpt-image-2", model.ChannelLaneStable, 34, "reseller", model.AbilityRolePrimary),
 		},
 		blockedCells: map[string]model.ChannelHealthUnprobeableRow{
-			model.ChannelHealthCellKey("gpt-image-2", model.ChannelLaneDirect, 34): {
-				ModelName: "gpt-image-2", Lane: model.ChannelLaneDirect, ChannelId: 34,
+			model.ChannelHealthCellKey("gpt-image-2", model.ChannelLaneStable, 34): {
+				ModelName: "gpt-image-2", Lane: model.ChannelLaneStable, ChannelId: 34,
 				Reason: "model has no probeable endpoint",
 			},
 		},
@@ -323,25 +351,25 @@ func TestFoldChannelHealthMarksUnprobeableRoutes(t *testing.T) {
 	}
 }
 
-// A slice that holds both a customer request and a probe counts both.
-func TestFoldChannelHealthBucketsSumBothKinds(t *testing.T) {
+// A customer outcome owns its slice even when a synthetic probe failed.
+func TestFoldChannelHealthBucketsPreferCustomerOutcomes(t *testing.T) {
 	rows := foldHealthForTest(channelHealthFoldInput{
 		grid: []model.ChannelHealthLaneCell{
-			healthGridCell("m", model.ChannelLaneDirect, 1, "a", model.AbilityRolePrimary),
+			healthGridCell("m", model.ChannelLaneStable, 1, "a", model.AbilityRolePrimary),
 		},
 		buckets: []model.ChannelHealthBucketRow{
-			{ModelName: "m", Lane: model.ChannelLaneDirect, ChannelId: 1, BucketIndex: 5,
+			{ModelName: "m", Lane: model.ChannelLaneStable, ChannelId: 1, BucketIndex: 5,
 				Kind: model.ChannelHealthKindTraffic, RequestCount: 1, ErrorCount: 0},
-			{ModelName: "m", Lane: model.ChannelLaneDirect, ChannelId: 1, BucketIndex: 5,
+			{ModelName: "m", Lane: model.ChannelLaneStable, ChannelId: 1, BucketIndex: 5,
 				Kind: model.ChannelHealthKindProbe, RequestCount: 1, ErrorCount: 1},
-			{ModelName: "m", Lane: model.ChannelLaneDirect, ChannelId: 1, BucketIndex: 9,
+			{ModelName: "m", Lane: model.ChannelLaneStable, ChannelId: 1, BucketIndex: 9,
 				Kind: model.ChannelHealthKindProbe, RequestCount: 1, ErrorCount: 0},
 		},
 	})
 	row := findLane(t, rows, "m", "stable")
 	mixed := row.Buckets[5]
-	if mixed.Source != channelHealthSourceTraffic || mixed.RequestCount != 2 || mixed.ErrorCount != 1 {
-		t.Fatalf("mixed bucket = %+v, want both samples", mixed)
+	if mixed.Source != channelHealthSourceTraffic || mixed.RequestCount != 1 || mixed.ErrorCount != 0 {
+		t.Fatalf("mixed bucket = %+v, want the customer outcome", mixed)
 	}
 	if probeOnly := row.Buckets[9]; probeOnly.Source != channelHealthSourceProbe || probeOnly.Tone != "ok" {
 		t.Fatalf("probe bucket = %+v, want an ok probe cell", probeOnly)
@@ -357,16 +385,16 @@ func TestFoldChannelHealthProvidersSumRoutesPerUpstream(t *testing.T) {
 	now := time.Now().UTC()
 	until := now.Add(time.Minute)
 	grid := []model.ChannelHealthLaneCell{
-		healthGridCell("a", model.ChannelLaneDirect, 1, "reseller", model.AbilityRolePrimary),
-		healthGridCell("b", model.ChannelLaneDirect, 1, "reseller", model.AbilityRolePrimary),
+		healthGridCell("a", model.ChannelLaneStable, 1, "reseller", model.AbilityRolePrimary),
+		healthGridCell("b", model.ChannelLaneStable, 1, "reseller", model.AbilityRolePrimary),
 		healthGridCell("a", model.ChannelLaneAgent, 2, "reverse", model.AbilityRolePrimary),
 	}
 	rows := foldHealthForTest(channelHealthFoldInput{
 		now:  now,
 		grid: grid,
 		evidence: []model.ChannelHealthEvidenceRow{
-			healthEvidence("a", model.ChannelLaneDirect, 1, model.ChannelHealthKindTraffic, 90, 0),
-			healthEvidence("b", model.ChannelLaneDirect, 1, model.ChannelHealthKindProbe, 10, 0),
+			healthEvidence("a", model.ChannelLaneStable, 1, model.ChannelHealthKindTraffic, 90, 0),
+			healthEvidence("b", model.ChannelLaneStable, 1, model.ChannelHealthKindProbe, 10, 0),
 			healthEvidence("a", model.ChannelLaneAgent, 2, model.ChannelHealthKindProbe, 10, 10),
 		},
 		breaker: map[string]model.RouteHealthState{
@@ -471,17 +499,17 @@ func TestFinalizeChannelProbeResultKeepsStreamTimings(t *testing.T) {
 func TestSelectChannelProbeCandidatesUsesOneCadencePerKind(t *testing.T) {
 	db := setupModelOpsControllerTestDB(t)
 	channels := []model.Channel{
-		{Id: 1, Name: "cheap", Key: "k", Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect},
-		{Id: 2, Name: "opus", Key: "k", Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect},
-		{Id: 3, Name: "images", Key: "k", Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect},
+		{Id: 1, Name: "agent", Key: "k", Status: common.ChannelStatusEnabled, Group: model.ChannelLaneStable},
+		{Id: 2, Name: "opus", Key: "k", Status: common.ChannelStatusEnabled, Group: model.ChannelLaneStable},
+		{Id: 3, Name: "images", Key: "k", Status: common.ChannelStatusEnabled, Group: model.ChannelLaneStable},
 	}
 	if err := db.Create(&channels).Error; err != nil {
 		t.Fatalf("seed channels: %v", err)
 	}
 	abilities := []model.Ability{
-		{Group: model.ChannelLaneDirect, Model: "cheap-model", ChannelId: 1, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "opus-model", ChannelId: 2, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "gpt-image-2", ChannelId: 3, Enabled: true},
+		{Group: model.ChannelLaneStable, Model: "cheap-model", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "opus-model", ChannelId: 2, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "gpt-image-2", ChannelId: 3, Enabled: true, Weight: 10},
 	}
 	if err := db.Create(&abilities).Error; err != nil {
 		t.Fatalf("seed abilities: %v", err)
@@ -496,9 +524,9 @@ func TestSelectChannelProbeCandidatesUsesOneCadencePerKind(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	for _, probe := range []model.ChannelProbeResult{
-		{Lane: model.ChannelLaneDirect, ModelName: "cheap-model", ChannelId: 1, ProbedAt: now.Add(-55 * time.Minute), Success: true},
-		{Lane: model.ChannelLaneDirect, ModelName: "opus-model", ChannelId: 2, ProbedAt: now.Add(-55 * time.Minute), Success: true},
-		{Lane: model.ChannelLaneDirect, ModelName: "gpt-image-2", ChannelId: 3, ProbedAt: now.Add(-2 * time.Hour), Success: true},
+		{Lane: model.ChannelLaneStable, ModelName: "cheap-model", ChannelId: 1, ProbedAt: now.Add(-55 * time.Minute), Success: true},
+		{Lane: model.ChannelLaneStable, ModelName: "opus-model", ChannelId: 2, ProbedAt: now.Add(-55 * time.Minute), Success: true},
+		{Lane: model.ChannelLaneStable, ModelName: "gpt-image-2", ChannelId: 3, ProbedAt: now.Add(-2 * time.Hour), Success: true},
 	} {
 		if err := db.Create(&probe).Error; err != nil {
 			t.Fatalf("seed probe: %v", err)
@@ -555,15 +583,16 @@ func TestFoldChannelHealthKeysRowsByCatalogName(t *testing.T) {
 	rows := foldHealthForTest(channelHealthFoldInput{
 		catalog: map[string]bool{"gpt-4o-gizmo-*": true},
 		grid: []model.ChannelHealthLaneCell{
-			healthGridCell("gpt-4o-gizmo-abc", model.ChannelLaneDirect, 1, "a", model.AbilityRolePrimary),
-			healthGridCell("gpt-4o-gizmo-xyz", model.ChannelLaneDirect, 2, "b", model.AbilityRolePrimary),
+			healthGridCell("gpt-4o-gizmo-abc", model.ChannelLaneStable, 1, "a", model.AbilityRolePrimary),
+			healthGridCell("gpt-4o-gizmo-xyz", model.ChannelLaneStable, 2, "b", model.AbilityRolePrimary),
 		},
 		evidence: []model.ChannelHealthEvidenceRow{
-			healthEvidence("gpt-4o-gizmo-abc", model.ChannelLaneDirect, 1, model.ChannelHealthKindTraffic, 10, 0),
-			healthEvidence("gpt-4o-gizmo-xyz", model.ChannelLaneDirect, 2, model.ChannelHealthKindProbe, 5, 0),
+			healthEvidence("gpt-4o-gizmo-abc", model.ChannelLaneStable, 1, model.ChannelHealthKindTraffic, 10, 0),
+			healthEvidence("gpt-4o-gizmo-xyz", model.ChannelLaneStable, 2, model.ChannelHealthKindProbe, 5, 0),
 		},
 		buckets: []model.ChannelHealthBucketRow{
-			{ModelName: "gpt-4o-gizmo-xyz", Lane: model.ChannelLaneDirect, ChannelId: 2, BucketIndex: 3,
+			{ModelName: "gpt-4o-gizmo-abc", Lane: model.ChannelLaneStable, ChannelId: 1, Kind: model.ChannelHealthKindTraffic, RequestCount: 10},
+			{ModelName: "gpt-4o-gizmo-xyz", Lane: model.ChannelLaneStable, ChannelId: 2, BucketIndex: 3,
 				Kind: model.ChannelHealthKindProbe, RequestCount: 1},
 		},
 	})
@@ -571,7 +600,7 @@ func TestFoldChannelHealthKeysRowsByCatalogName(t *testing.T) {
 		t.Fatalf("rows = %+v, want one row under the catalog name", rows)
 	}
 	row := rows[0]
-	if row.RequestCount != 10 || row.ProbeCount != 5 || row.ChannelCount != 2 {
+	if row.RequestCount != 10 || row.ProbeCount != 1 || row.ChannelCount != 2 {
 		t.Fatalf("row = %+v, want both variants folded in", row)
 	}
 	if row.Buckets[3].Source != channelHealthSourceProbe {
@@ -591,7 +620,7 @@ func TestOverlayChannelHealthBreakerUpdatesStatusOnly(t *testing.T) {
 	rate := 1.0
 	snapshot := channelHealthSnapshot{
 		rows: []channelHealthLaneView{{
-			ModelName: "claude-opus-5", Lane: "stable", LaneSlug: model.ChannelLaneDirect,
+			ModelName: "claude-opus-5", Lane: "stable", LaneSlug: model.ChannelLaneStable,
 			Status: publicStatusOperational, SuccessRate: &rate, ProbeCount: 12,
 			Sources: []channelHealthSourceView{{
 				ChannelID: 39, ChannelName: "reseller", Status: publicStatusOperational,
@@ -606,7 +635,7 @@ func TestOverlayChannelHealthBreakerUpdatesStatusOnly(t *testing.T) {
 	}
 	until := now.Add(4 * time.Minute)
 	overlaid := overlayChannelHealthBreaker(snapshot, []model.RouteHealthState{{
-		ModelName: "claude-opus-5", Lane: model.ChannelLaneDirect, ChannelId: 39,
+		ModelName: "claude-opus-5", Lane: model.ChannelLaneStable, ChannelId: 39,
 		State: model.RouteHealthStateRetreat, ConsecutiveFailures: 3, RetreatUntil: &until,
 	}}, now)
 
@@ -638,19 +667,21 @@ func TestOverlayChannelHealthBreakerUpdatesStatusOnly(t *testing.T) {
 func TestFoldChannelHealthLeavesParkedRoutesOutOfLaneFigures(t *testing.T) {
 	rows := foldHealthForTest(channelHealthFoldInput{
 		grid: []model.ChannelHealthLaneCell{
-			healthGridCell("m", model.ChannelLaneDirect, 1, "primary", model.AbilityRolePrimary),
-			healthGridCell("m", model.ChannelLaneDirect, 2, "idle-backup", model.AbilityRoleBackup),
-			healthGridCell("m", model.ChannelLaneDirect, 3, "inventory", model.AbilityRoleInventory),
-			healthGridCell("m", model.ChannelLaneDirect, 4, "used-backup", model.AbilityRoleBackup),
+			healthGridCell("m", model.ChannelLaneStable, 1, "primary", model.AbilityRolePrimary),
+			healthGridCell("m", model.ChannelLaneStable, 2, "idle-backup", model.AbilityRoleBackup),
+			healthGridCell("m", model.ChannelLaneStable, 3, "inventory", model.AbilityRoleInventory),
+			healthGridCell("m", model.ChannelLaneStable, 4, "used-backup", model.AbilityRoleBackup),
 		},
 		evidence: []model.ChannelHealthEvidenceRow{
-			healthEvidence("m", model.ChannelLaneDirect, 1, model.ChannelHealthKindTraffic, 100, 0),
-			healthEvidence("m", model.ChannelLaneDirect, 2, model.ChannelHealthKindProbe, 24, 24),
-			healthEvidence("m", model.ChannelLaneDirect, 3, model.ChannelHealthKindProbe, 24, 24),
-			healthEvidence("m", model.ChannelLaneDirect, 4, model.ChannelHealthKindTraffic, 10, 1),
+			healthEvidence("m", model.ChannelLaneStable, 1, model.ChannelHealthKindTraffic, 100, 0),
+			healthEvidence("m", model.ChannelLaneStable, 2, model.ChannelHealthKindProbe, 24, 24),
+			healthEvidence("m", model.ChannelLaneStable, 3, model.ChannelHealthKindProbe, 24, 24),
+			healthEvidence("m", model.ChannelLaneStable, 4, model.ChannelHealthKindTraffic, 10, 1),
 		},
 		buckets: []model.ChannelHealthBucketRow{
-			{ModelName: "m", Lane: model.ChannelLaneDirect, ChannelId: 3, BucketIndex: 20,
+			{ModelName: "m", Lane: model.ChannelLaneStable, ChannelId: 1, Kind: model.ChannelHealthKindTraffic, RequestCount: 100},
+			{ModelName: "m", Lane: model.ChannelLaneStable, ChannelId: 4, Kind: model.ChannelHealthKindTraffic, RequestCount: 10, ErrorCount: 1},
+			{ModelName: "m", Lane: model.ChannelLaneStable, ChannelId: 3, BucketIndex: 20,
 				Kind: model.ChannelHealthKindProbe, RequestCount: 1, ErrorCount: 1},
 		},
 	})
@@ -726,14 +757,14 @@ func TestUpdateChannelHealthRouteRoleCoversFoldedAliases(t *testing.T) {
 	}
 	if err := db.Create(&model.Channel{
 		Id: 5, PublicID: "ch-alias", Key: "k", Name: "gizmo", Status: common.ChannelStatusEnabled,
-		Group: model.ChannelLaneDirect,
+		Group: model.ChannelLaneStable,
 	}).Error; err != nil {
 		t.Fatalf("seed channel: %v", err)
 	}
 	for _, name := range []string{"gpt-4o-gizmo-abc", "gpt-4o-gizmo-xyz", "gpt-4o"} {
 		if err := db.Create(&model.Ability{
-			Group: model.ChannelLaneDirect, Model: name, ChannelId: 5, Enabled: true,
-			Role: model.AbilityRolePrimary,
+			Group: model.ChannelLaneStable, Model: name, ChannelId: 5, Enabled: true,
+			Role: model.AbilityRolePrimary, Weight: 10,
 		}).Error; err != nil {
 			t.Fatalf("seed ability: %v", err)
 		}
@@ -742,7 +773,7 @@ func TestUpdateChannelHealthRouteRoleCoversFoldedAliases(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPut, "/api/channel_health/route_role", strings.NewReader(
-		`{"channel_id":"ch-alias","lane":"direct","model":"gpt-4o-gizmo-abc","role":"inventory"}`))
+		`{"channel_id":"ch-alias","lane":"stable","model":"gpt-4o-gizmo-abc","role":"inventory"}`))
 	c.Request.Header.Set("Content-Type", "application/json")
 	UpdateChannelHealthRouteRole(c)
 	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"success":true`) {
@@ -774,11 +805,11 @@ func TestOverlayCatalogHealthBreakerFollowsTheRouter(t *testing.T) {
 		"gpt-5.5":       {"stable": {Status: "unavailable"}},
 	}
 	grid := []model.ChannelHealthLaneCell{
-		healthGridCell("claude-opus-5", model.ChannelLaneDirect, 39, "reseller", model.AbilityRolePrimary),
-		healthGridCell("gpt-5.5", model.ChannelLaneDirect, 34, "reseller", model.AbilityRolePrimary),
+		healthGridCell("claude-opus-5", model.ChannelLaneStable, 39, "reseller", model.AbilityRolePrimary),
+		healthGridCell("gpt-5.5", model.ChannelLaneStable, 34, "reseller", model.AbilityRolePrimary),
 	}
 	states := []model.RouteHealthState{{
-		ModelName: "claude-opus-5", Lane: model.ChannelLaneDirect, ChannelId: 39,
+		ModelName: "claude-opus-5", Lane: model.ChannelLaneStable, ChannelId: 39,
 		State: model.RouteHealthStateRetreat, ConsecutiveFailures: 3, RetreatUntil: &until,
 	}}
 	got := overlayCatalogHealthBreaker(health, grid, states, nil, now)
@@ -794,15 +825,15 @@ func TestOverlayCatalogHealthBreakerFollowsTheRouter(t *testing.T) {
 // stored under, so the percentile query can drop them.
 func TestChannelHealthUncountedRoutesNamesIdleStandbys(t *testing.T) {
 	grid := []model.ChannelHealthLaneCell{
-		healthGridCell("gpt-4o-gizmo-abc", model.ChannelLaneDirect, 1, "primary", model.AbilityRolePrimary),
-		healthGridCell("gpt-4o-gizmo-abc", model.ChannelLaneDirect, 2, "standby", model.AbilityRoleBackup),
+		healthGridCell("gpt-4o-gizmo-abc", model.ChannelLaneStable, 1, "primary", model.AbilityRolePrimary),
+		healthGridCell("gpt-4o-gizmo-abc", model.ChannelLaneStable, 2, "standby", model.AbilityRoleBackup),
 	}
 	catalog := map[string]bool{"gpt-4o-gizmo-*": true}
 	rows := foldHealthForTest(channelHealthFoldInput{
 		grid: grid, catalog: catalog,
 		evidence: []model.ChannelHealthEvidenceRow{
-			healthEvidence("gpt-4o-gizmo-abc", model.ChannelLaneDirect, 1, model.ChannelHealthKindTraffic, 10, 0),
-			healthEvidence("gpt-4o-gizmo-abc", model.ChannelLaneDirect, 2, model.ChannelHealthKindProbe, 24, 0),
+			healthEvidence("gpt-4o-gizmo-abc", model.ChannelLaneStable, 1, model.ChannelHealthKindTraffic, 10, 0),
+			healthEvidence("gpt-4o-gizmo-abc", model.ChannelLaneStable, 2, model.ChannelHealthKindProbe, 24, 0),
 		},
 	})
 	routes := channelHealthUncountedRoutes(rows, grid, catalog)
@@ -815,14 +846,14 @@ func TestChannelHealthUncountedRoutesNamesIdleStandbys(t *testing.T) {
 // must still resolve to the ability it is stored under.
 func TestFindChannelProbeCellResolvesAliases(t *testing.T) {
 	grid := []model.ChannelHealthLaneCell{
-		healthGridCell("gpt-4o-gizmo-abc", model.ChannelLaneDirect, 5, "gizmo", model.AbilityRolePrimary),
-		healthGridCell("gpt-4o", model.ChannelLaneDirect, 5, "gizmo", model.AbilityRolePrimary),
+		healthGridCell("gpt-4o-gizmo-abc", model.ChannelLaneStable, 5, "gizmo", model.AbilityRolePrimary),
+		healthGridCell("gpt-4o", model.ChannelLaneStable, 5, "gizmo", model.AbilityRolePrimary),
 	}
-	cell, ok := findChannelProbeCell(grid, 5, "gpt-4o-gizmo-*", model.ChannelLaneDirect)
+	cell, ok := findChannelProbeCell(grid, 5, "gpt-4o-gizmo-*", model.ChannelLaneStable)
 	if !ok || cell.ModelName != "gpt-4o-gizmo-abc" {
 		t.Fatalf("cell = %+v ok=%t, want the routed variant", cell, ok)
 	}
-	if cell, ok := findChannelProbeCell(grid, 5, "gpt-4o", model.ChannelLaneDirect); !ok || cell.ModelName != "gpt-4o" {
+	if cell, ok := findChannelProbeCell(grid, 5, "gpt-4o", model.ChannelLaneStable); !ok || cell.ModelName != "gpt-4o" {
 		t.Fatalf("exact = %+v ok=%t", cell, ok)
 	}
 	if _, ok := findChannelProbeCell(grid, 5, "gpt-4o", model.ChannelLaneAgent); ok {
@@ -860,10 +891,10 @@ func TestFoldChannelHealthWithholdsVideoRateBelowFiveSamples(t *testing.T) {
 	} {
 		rows := foldHealthForTest(channelHealthFoldInput{
 			grid: []model.ChannelHealthLaneCell{
-				healthGridCell("seedance-2.5", model.ChannelLaneDirect, 51, "ark", model.AbilityRolePrimary),
+				healthGridCell("seedance-2.5", model.ChannelLaneStable, 51, "ark", model.AbilityRolePrimary),
 			},
 			evidence: []model.ChannelHealthEvidenceRow{
-				healthEvidence("seedance-2.5", model.ChannelLaneDirect, 51, model.ChannelHealthKindTraffic, tc.samples, tc.errors),
+				healthEvidence("seedance-2.5", model.ChannelLaneStable, 51, model.ChannelHealthKindTraffic, tc.samples, tc.errors),
 			},
 		})
 		row := findLane(t, rows, "seedance-2.5", "stable")

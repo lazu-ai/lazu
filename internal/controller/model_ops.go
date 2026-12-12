@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"strconv"
 	"strings"
@@ -9,9 +10,11 @@ import (
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/httperr"
 	"github.com/lazu-ai/lazu/internal/logger"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/setting/operation_setting"
 	"github.com/lazu-ai/lazu/internal/types"
 
@@ -25,8 +28,8 @@ import (
 // four-layer concept model (厂牌 → 模型 → 对外档位 → 来源池):
 //
 //   - 模型 tab: for each model, which tiers are on sale at what price, and which
-//     sources back each tier. Tiers are `Channel.Group` lanes (direct = 稳定,
-//     cheap = 便宜) and the pool is the `Ability` rows for (lane, model).
+//     sources back each tier. Tiers are `Channel.Group` lanes (stable = 稳定,
+//     agent = Agent 专线) and the pool is the `Ability` rows for (lane, model).
 //   - 来源 tab: for each channel, what it costs, what it serves, and how stable it
 //     has been. Stability is aggregated live out of `routing_outcome`.
 //
@@ -69,9 +72,11 @@ type modelOpsHealth struct {
 }
 
 type modelOpsSource struct {
-	ID         string `json:"id"`
-	InternalID int    `json:"internal_id"`
-	Name       string `json:"name"`
+	QuotaRuntime *service.QuotaRuntime  `json:"quota_runtime,omitempty"`
+	QuotaPacing  *dto.QuotaPacingConfig `json:"quota_pacing,omitempty"`
+	ID           string                 `json:"id"`
+	InternalID   int                    `json:"internal_id"`
+	Name         string                 `json:"name"`
 	// Tag is the upstream this channel belongs to: the console groups
 	// channels by it. The router reads the same field as the provider alias.
 	Tag        string `json:"tag"`
@@ -134,26 +139,111 @@ type modelOpsSourceRules struct {
 }
 
 type modelOpsPoolEntry struct {
-	ChannelID         string         `json:"channel_id"`
-	ChannelInternalID int            `json:"channel_internal_id"`
-	Name              string         `json:"name"`
-	SourceType        string         `json:"source_type"`
-	Type              int            `json:"type"`
-	Lane              string         `json:"lane"`
-	Weight            int64          `json:"weight"`
-	Priority          int64          `json:"priority"`
-	Enabled           bool           `json:"enabled"`
-	ChannelStatus     int            `json:"channel_status"`
-	ResponseTime      int            `json:"response_time_ms"`
-	CostInputPerMtok  *float64       `json:"cost_input_per_mtok"`
-	CostOutputPerMtok *float64       `json:"cost_output_per_mtok"`
-	CostRequestUSD    *float64       `json:"cost_request_usd"`
-	CostSecondUSD     *float64       `json:"cost_second_usd"`
-	Health            modelOpsHealth `json:"health"`
+	QuotaRuntime      *service.QuotaRuntime  `json:"quota_runtime,omitempty"`
+	QuotaPacing       *dto.QuotaPacingConfig `json:"quota_pacing,omitempty"`
+	ChannelID         string                 `json:"channel_id"`
+	ChannelInternalID int                    `json:"channel_internal_id"`
+	Name              string                 `json:"name"`
+	SourceType        string                 `json:"source_type"`
+	Type              int                    `json:"type"`
+	Lane              string                 `json:"lane"`
+	Weight            int64                  `json:"weight"`
+	Priority          int64                  `json:"priority"`
+	Enabled           bool                   `json:"enabled"`
+	ChannelStatus     int                    `json:"channel_status"`
+	ResponseTime      int                    `json:"response_time_ms"`
+	CostInputPerMtok  *float64               `json:"cost_input_per_mtok"`
+	CostOutputPerMtok *float64               `json:"cost_output_per_mtok"`
+	CostRequestUSD    *float64               `json:"cost_request_usd"`
+	CostSecondUSD     *float64               `json:"cost_second_usd"`
+	Health            modelOpsHealth         `json:"health"`
 	// Role is what this source is for on this route: primary, backup, or
 	// inventory.
 	Role        string           `json:"role"`
 	Observation *observationView `json:"observation,omitempty"`
+}
+
+func GetModelOpsSourceQuotaMonitor(c *gin.Context) {
+	period := c.DefaultQuery("range", "24h")
+	switch period {
+	case "1h", "24h", "7d":
+	default:
+		httperr.Invalid(c, "range")
+		return
+	}
+	id, err := resolveChannelID(c.Param("id"))
+	if err != nil {
+		httperr.Write(c, err)
+		return
+	}
+	channel, err := model.GetChannelById(id, false)
+	if err != nil {
+		httperr.Write(c, err)
+		return
+	}
+	monitor, err := service.ChannelQuotaMonitor(c.Request.Context(), channel, period)
+	if err != nil {
+		httperr.Write(c, err)
+		return
+	}
+	common.ApiSuccess(c, monitor)
+}
+
+func TestModelOpsQuotaStatus(c *gin.Context) {
+	var req struct {
+		ChannelID           json.RawMessage `json:"channel_id"`
+		StatusURL           string          `json:"status_url"`
+		StatusToken         string          `json:"status_token"`
+		PacedThresholdPct   int             `json:"paced_threshold_pct"`
+		TrickleThresholdPct int             `json:"trickle_threshold_pct"`
+		PausedThresholdPct  int             `json:"paused_threshold_pct"`
+		RecoveryBufferPct   int             `json:"recovery_buffer_pct"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httperr.Invalid(c, "body")
+		return
+	}
+	cfg := dto.QuotaPacingConfig{
+		Enabled: true, Source: dto.QuotaSourceStatusURL, StatusURL: strings.TrimSpace(req.StatusURL), StatusToken: req.StatusToken,
+		PacedThresholdPct: req.PacedThresholdPct, TrickleThresholdPct: req.TrickleThresholdPct,
+		PausedThresholdPct: req.PausedThresholdPct, RecoveryBufferPct: req.RecoveryBufferPct,
+	}
+	if err := cfg.Validate(); err != nil {
+		httperr.Invalid(c, "quota_pacing", types.D{"reason": err.Error()})
+		return
+	}
+	if cfg.StatusToken == "" && len(req.ChannelID) > 0 {
+		identifier, err := rawIdentifier(req.ChannelID)
+		if err != nil {
+			httperr.Invalid(c, "channel_id")
+			return
+		}
+		if identifier != "" {
+			id, err := resolveChannelID(identifier)
+			if err != nil {
+				httperr.Write(c, err)
+				return
+			}
+			channel, err := model.GetChannelById(id, false)
+			if err != nil {
+				httperr.Write(c, err)
+				return
+			}
+			if stored := channel.GetOtherSettings().QuotaPacing; stored != nil {
+				cfg.StatusToken = stored.StatusToken
+			}
+		}
+	}
+	common.ApiSuccess(c, service.TestQuotaStatusConnection(c.Request.Context(), cfg))
+}
+
+func GetModelOpsSourceCount(c *gin.Context) {
+	var total int64
+	if err := model.CoreDB().WithContext(c.Request.Context()).Model(&model.Channel{}).Count(&total).Error; err != nil {
+		httperr.Write(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"count": total})
 }
 
 // GetModelOpsSources backs the 来源 tab: one row per channel with its cost basis,
@@ -210,7 +300,9 @@ func GetModelOpsSources(c *gin.Context) {
 	spendEnd := time.Now().UTC().Unix()
 	/* Spend is a column on the list, not the list: when the usage store
 	   cannot answer, the channels still come back with empty spend. */
-	spendRows, err := model.BuildAdminDashboardChannelRowsContext(c.Request.Context(), internalIDs, spendEnd-int64(spendDays*24*60*60), spendEnd)
+	spendCtx, cancelSpend := context.WithTimeout(c.Request.Context(), 500*time.Millisecond)
+	spendRows, err := model.BuildAdminDashboardChannelRowsContext(spendCtx, internalIDs, spendEnd-int64(spendDays*24*60*60), spendEnd)
+	cancelSpend()
 	if err != nil {
 		logger.LogWarn(c.Request.Context(), "model ops sources: spend unavailable: "+err.Error())
 	}
@@ -230,6 +322,8 @@ func GetModelOpsSources(c *gin.Context) {
 		}
 	}
 
+	quotaCtx, cancelQuota := context.WithTimeout(c.Request.Context(), time.Second)
+	defer cancelQuota()
 	items := make([]modelOpsSource, 0, len(channels))
 	for _, channel := range channels {
 		cost := costs[channel.Id]
@@ -241,6 +335,8 @@ func GetModelOpsSources(c *gin.Context) {
 			sourceHealth = observation.probeHealth
 		}
 		items = append(items, modelOpsSource{
+			QuotaRuntime:        service.ChannelQuotaRuntime(quotaCtx, channel),
+			QuotaPacing:         channel.QuotaPacingView(),
 			ID:                  channel.PublicID,
 			InternalID:          channel.Id,
 			Name:                channel.Name,
@@ -334,6 +430,8 @@ func GetModelOpsPools(c *gin.Context) {
 	}
 
 	channelsByID := make(map[int]*model.Channel, len(channelIDs))
+	quotaByID := make(map[int]*service.QuotaRuntime, len(channelIDs))
+	quotaConfigByID := make(map[int]*dto.QuotaPacingConfig, len(channelIDs))
 	if len(channelIDs) > 0 {
 		var channels []*model.Channel
 		if err := model.CoreDB().Model(&model.Channel{}).
@@ -343,8 +441,12 @@ func GetModelOpsPools(c *gin.Context) {
 			httperr.Write(c, err)
 			return
 		}
+		quotaCtx, cancelQuota := context.WithTimeout(c.Request.Context(), time.Second)
+		defer cancelQuota()
 		for _, channel := range channels {
 			channelsByID[channel.Id] = channel
+			quotaByID[channel.Id] = service.ChannelQuotaRuntime(quotaCtx, channel)
+			quotaConfigByID[channel.Id] = channel.QuotaPacingView()
 		}
 	}
 
@@ -387,6 +489,8 @@ func GetModelOpsPools(c *gin.Context) {
 		}
 		cost := costs[modelOpsCostKey(ability.Model, ability.ChannelId)]
 		entry := modelOpsPoolEntry{
+			QuotaRuntime:      quotaByID[channel.Id],
+			QuotaPacing:       quotaConfigByID[channel.Id],
 			ChannelID:         channel.PublicID,
 			ChannelInternalID: channel.Id,
 			Name:              channel.Name,
@@ -652,7 +756,6 @@ func SaveModelOpsTierConfig(c *gin.Context) {
 		return
 	}
 	prepared := make([]model.ModelOpsTierConfig, 0, len(req.Tiers))
-	beforePrices := make(map[string]model.ModelSellPrice)
 	for _, tier := range req.Tiers {
 		lane := model.NormalizeChannelLane(tier.Lane)
 		if !model.IsKnownChannelLane(lane) {
@@ -662,11 +765,6 @@ func SaveModelOpsTierConfig(c *gin.Context) {
 		if tier.Price != nil && c.GetInt("role") < common.RoleRootUser {
 			httperr.Code(c, types.ErrorCodeAccessDenied)
 			return
-		}
-		if tier.Price != nil {
-			if current, ok := model.GetActiveModelSellPrice(modelName, lane); ok {
-				beforePrices[lane] = current
-			}
 		}
 		weights := make([]model.ModelOpsPoolWeight, 0, len(tier.Weights))
 		for _, weight := range tier.Weights {
@@ -683,20 +781,21 @@ func SaveModelOpsTierConfig(c *gin.Context) {
 		}
 		prepared = append(prepared, model.ModelOpsTierConfig{Lane: lane, Price: tier.Price, Weights: weights})
 	}
-	if err := model.SaveModelOpsTierConfigurations(modelName, prepared); err != nil {
+	if err := model.SaveModelOpsTierConfigurations(modelName, prepared, func(tx *gorm.DB, beforePrices map[string]model.ModelSellPrice) error {
+		return model.WriteAdminAuditLogTx(tx, c, "model_ops.tier_config.save", "model", modelName, modelName, beforePrices, req)
+	}); err != nil {
 		httperr.Write(c, err)
 		return
 	}
 	refreshModelMarketplaceCaches()
 	InvalidateModelDiscoveryCache()
-	// Only a direct-lane tier closes the lab-price gap; other lanes are independent.
+	// Only a Stable tier closes the lab-price gap; other lanes are independent.
 	for _, lane := range model.GetActiveModelSellPriceLaneMap()[modelName] {
-		if model.NormalizeChannelLane(lane.ChannelGroup) == model.ChannelLaneDirect && lane.HasContextTier() {
+		if model.NormalizeChannelLane(lane.ChannelGroup) == model.ChannelLaneStable && lane.HasContextTier() {
 			_ = model.ResolvePendingModelInfoReviews(model.ModelInfoReviewTierGap, modelName, "")
 			break
 		}
 	}
-	model.WriteAdminAuditLog(c, "model_ops.tier_config.save", "model", modelName, modelName, beforePrices, req)
 	common.ApiSuccess(c, gin.H{"model": modelName, "tiers": len(prepared)})
 }
 
@@ -743,19 +842,19 @@ func BatchUpdateModelOpsStatus(c *gin.Context) {
 			httperr.Write(c, err)
 			return
 		}
-		// A model may be sold only on cheap when no direct source serves it.
-		// The shared lane policy routes unpinned Keys to cheap in that case;
+		// A model may be sold only on Agent when there is no Stable price.
+		// The shared lane policy routes unpinned Keys to Agent in that case;
 		// each model still needs a price and a live source on its sale lane.
 		unpriced := make([]string, 0)
-		directNames := make([]string, 0, len(models))
-		cheapOnlyNames := make([]string, 0)
+		stableNames := make([]string, 0, len(models))
+		agentOnlyNames := make([]string, 0)
 		for _, item := range models {
-			if _, ok := model.GetActiveModelSellPrice(item.ModelName, model.ChannelLaneDirect); ok {
-				directNames = append(directNames, item.ModelName)
+			if _, ok := model.GetActiveModelSellPrice(item.ModelName, model.ChannelLaneStable); ok {
+				stableNames = append(stableNames, item.ModelName)
 				continue
 			}
 			if _, ok := model.GetActiveModelSellPrice(item.ModelName, model.ChannelLaneAgent); ok {
-				cheapOnlyNames = append(cheapOnlyNames, item.ModelName)
+				agentOnlyNames = append(agentOnlyNames, item.ModelName)
 				continue
 			}
 			unpriced = append(unpriced, item.ModelName)
@@ -764,16 +863,16 @@ func BatchUpdateModelOpsStatus(c *gin.Context) {
 			httperr.Code(c, types.ErrorCodeModelListingUnpriced, types.D{"models": strings.Join(unpriced, ", ")})
 			return
 		}
-		unroutable, err := modelOpsModelsWithoutLanePool(directNames, model.ChannelLaneDirect)
+		unroutable, err := modelOpsModelsWithoutLanePool(stableNames, model.ChannelLaneStable)
 		if err != nil {
 			httperr.Write(c, err)
 			return
 		}
 		if len(unroutable) > 0 {
-			httperr.Code(c, types.ErrorCodeModelListingNoSource, types.D{"lane": model.ChannelLaneDirect, "models": strings.Join(unroutable, ", ")})
+			httperr.Code(c, types.ErrorCodeModelListingNoSource, types.D{"lane": model.ChannelLaneStable, "models": strings.Join(unroutable, ", ")})
 			return
 		}
-		unroutable, err = modelOpsModelsWithoutLanePool(cheapOnlyNames, model.ChannelLaneAgent)
+		unroutable, err = modelOpsModelsWithoutLanePool(agentOnlyNames, model.ChannelLaneAgent)
 		if err != nil {
 			httperr.Write(c, err)
 			return
@@ -861,7 +960,7 @@ type modelOpsCost struct {
 }
 
 func modelOpsModelsWithoutStablePool(names []string) ([]string, error) {
-	return modelOpsModelsWithoutLanePool(names, model.ChannelLaneDirect)
+	return modelOpsModelsWithoutLanePool(names, model.ChannelLaneStable)
 }
 
 func modelOpsModelsWithoutLanePool(names []string, lane string) ([]string, error) {
@@ -884,15 +983,8 @@ func modelOpsModelsWithoutLanePool(names []string, lane string) ([]string, error
 	for candidate := range candidateSet {
 		candidates = append(candidates, candidate)
 	}
-	var routable []string
-	query := model.CoreDB().Table("abilities").
-		Distinct("abilities.model").
-		Joins("JOIN channels ON channels.id = abilities.channel_id").
-		Where("abilities.model IN ?", candidates).
-		Where("abilities.enabled = ?", true).
-		Where("abilities."+modelOpsAbilityGroupColumn()+" = ?", lane).
-		Where("channels.status = ?", common.ChannelStatusEnabled)
-	if err := query.Pluck("abilities.model", &routable).Error; err != nil {
+	routable, err := model.GetRoutableModelsForListing(lane, candidates)
+	if err != nil {
 		return nil, err
 	}
 	available := make(map[string]struct{}, len(routable))

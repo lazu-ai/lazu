@@ -73,7 +73,7 @@ import {
     帶 Key 時回傳：這把 Key 的價格與標價不同時出現。
   </Field>
   <Field name="data[].lanes[]" type="object[]">
-    模型在售的線路。<code>lane</code> 為 <code>stable</code>（穩定線）或 <code>agent</code>（Agent 專線）；<code>key</code> 是舊名（<code>stable</code> 或 <code>eco</code>）。
+    模型在售的線路。內建線路的 <code>lane</code> 與 <code>key</code> 都回傳 <code>stable</code>（穩定）或 <code>agent</code>（Agent 專線）。
   </Field>
   <Field name="data[].lanes[].client_only" type="string">
     這條線路只服務一種客戶端時為 <code>codex</code> 或 <code>claude_code</code>。

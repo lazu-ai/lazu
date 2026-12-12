@@ -122,7 +122,7 @@ func TestNativeRedisDecisionIntegrationSnapshotsOnce(t *testing.T) {
 			if err := db.Create(&user).Error; err != nil {
 				t.Fatal(err)
 			}
-			key := &model.Token{Id: fixtureID, UserId: fixtureID, Key: common.GenerateRequestID(), Name: "snapshot-fixture", Group: model.ChannelLaneDirect, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1), ModelLimitsEnabled: true, ModelLimits: dto.OpenAIDecisionModel}
+			key := &model.Token{Id: fixtureID, UserId: fixtureID, Key: common.GenerateRequestID(), Name: "snapshot-fixture", Group: model.ChannelLaneStable, Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1), ModelLimitsEnabled: true, ModelLimits: dto.OpenAIDecisionModel}
 			if err := key.Insert(); err != nil {
 				t.Fatal(err)
 			}
@@ -147,13 +147,13 @@ func TestNativeRedisDecisionIntegrationSnapshotsOnce(t *testing.T) {
 			allowLocalRelayUpstream(t, upstream.URL)
 			priority, noBan, tag := int64(10), 0, "openai"
 			setting, base := `{"decision_dialect":"openai","max_in_flight":4}`, upstream.URL
-			channel := model.Channel{Id: fixtureID, Type: constant.ChannelTypeOpenAI, Key: "snapshot-upstream", Status: common.ChannelStatusEnabled, Name: "official-decision", Models: dto.OpenAIDecisionModel, Group: model.ChannelLaneDirect, BaseURL: &base, Priority: &priority, AutoBan: &noBan, Setting: &setting, Tag: &tag}
+			channel := model.Channel{Id: fixtureID, Type: constant.ChannelTypeOpenAI, Key: "snapshot-upstream", Status: common.ChannelStatusEnabled, Name: "official-decision", Models: dto.OpenAIDecisionModel, Group: model.ChannelLaneStable, BaseURL: &base, Priority: &priority, AutoBan: &noBan, Setting: &setting, Tag: &tag}
 			input, imageInput, zero, cost := .12, .12, 0.0, .10
 			for _, row := range []interface{}{
 				&channel,
-				&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneDirect, Model: dto.OpenAIDecisionModel, Enabled: true, Priority: &priority},
+				&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneStable, Model: dto.OpenAIDecisionModel, Enabled: true, Priority: &priority, Weight: 10},
 				&model.Model{ModelName: dto.OpenAIDecisionModel, Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact, Capabilities: model.ModelCapabilities{SupportsVision: true}},
-				&model.ModelSellPrice{ModelName: dto.OpenAIDecisionModel, ChannelGroup: model.ChannelLaneDirect, InputPerMtok: &input, ImageInputPerMtok: &imageInput, CacheReadPerMtok: &zero, OutputPerMtok: &zero, Active: true, PricingVersion: 73},
+				&model.ModelSellPrice{ModelName: dto.OpenAIDecisionModel, ChannelGroup: model.ChannelLaneStable, InputPerMtok: &input, ImageInputPerMtok: &imageInput, CacheReadPerMtok: &zero, OutputPerMtok: &zero, Active: true, PricingVersion: 73},
 				&model.ProviderCostPrice{ModelName: dto.OpenAIDecisionModel, Provider: "openai", ChannelID: channel.Id, InputPerMtok: &cost, ImageInputPerMtok: &cost, CacheReadPerMtok: &zero, OutputPerMtok: &zero, PricingVersion: 73},
 			} {
 				if err := db.Create(row).Error; err != nil {

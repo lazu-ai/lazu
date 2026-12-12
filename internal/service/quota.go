@@ -47,7 +47,7 @@ func PreWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usag
 	}
 
 	if relayInfo.UsingGroup == "" {
-		relayInfo.UsingGroup = model.ChannelLaneDirect
+		relayInfo.UsingGroup = model.ChannelLaneStable
 	}
 	billingUsage := usagepkg.BillingUsageFromSummary(usagepkg.SummaryFromRealtime(usage))
 	quote := QuoteModelUsage(
@@ -171,6 +171,7 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 }
 
 func PostClaudeConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.Usage) {
+	ReconcileChannelUsage(ctx, usage)
 
 	usageSummary := usagepkg.SummaryFromDTO(usage)
 	useTimeSeconds := time.Now().Unix() - relayInfo.StartTime.Unix()
@@ -268,6 +269,7 @@ func buildClaudeBillingUsage(usePrice bool, usageSummary usagepkg.Summary) billi
 }
 
 func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.Usage, extraContent string) {
+	ReconcileChannelUsage(ctx, usage)
 
 	useTimeSeconds := time.Now().Unix() - relayInfo.StartTime.Unix()
 	textInputTokens := usage.PromptTokensDetails.TextTokens

@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
@@ -37,8 +38,8 @@ func userMailLink(user *model.User, link model.SurfaceLink) string {
 }
 
 // BalanceChangeReason names why an operator moved a balance. The mail says
-// the reason in the reader's language; an operator's free-text note stays
-// internal.
+// the reason in the reader's language; an operator's internal reason stays
+// internal, and only a note written for the customer replaces the reason.
 type BalanceChangeReason string
 
 const (
@@ -55,7 +56,7 @@ func (r BalanceChangeReason) text(lang string) string {
 
 // NotifyBalanceChange mails the account when an operator changes its balance.
 // Paid top-ups send the payment mail instead.
-func NotifyBalanceChange(userId int, delta billing.MicroUSD, reason BalanceChangeReason) {
+func NotifyBalanceChange(userId int, delta billing.MicroUSD, reason BalanceChangeReason, note string) {
 	cfg := email_setting.GetEmailSetting()
 	if !cfg.BalanceChangeEnabled || delta == 0 {
 		return
@@ -71,6 +72,10 @@ func NotifyBalanceChange(userId int, delta billing.MicroUSD, reason BalanceChang
 		return
 	}
 	lang := userMailLang(user)
+	reasonText := reason.text(lang)
+	if note = strings.TrimSpace(note); note != "" {
+		reasonText = note
+	}
 	change := common.MailSignedUSD(delta.Dollars())
 	balance := common.MailUSD(user.Quota.Dollars())
 	subject := common.MailText(lang, "你的 Lazu 余额 "+change, "Your Lazu balance "+change)
@@ -81,7 +86,7 @@ func NotifyBalanceChange(userId int, delta billing.MicroUSD, reason BalanceChang
 		Message: common.MailText(lang, "Lazu 调整了你的账户余额。", "Lazu adjusted your account balance."),
 		Blocks: []common.MailBlock{
 			{Facts: []common.MailFact{
-				{Label: common.MailText(lang, "原因", "Reason"), Value: reason.text(lang)},
+				{Label: common.MailText(lang, "原因", "Reason"), Value: reasonText},
 				{Label: common.MailText(lang, "调整后余额", "Balance"), Value: balance},
 				{Label: common.MailText(lang, "时间", "Time"), Value: time.Now().UTC().Format("2006-01-02 15:04 UTC")},
 			}},

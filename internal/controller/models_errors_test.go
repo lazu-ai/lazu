@@ -106,22 +106,22 @@ func TestModelOpsPoolWeightErrors(t *testing.T) {
 
 	notServed := callModelsHandler(UpdateModelOpsPoolWeight, handlerCall{
 		method: http.MethodPut, target: "/api/model_ops/pool_weight",
-		body: `{"channel_id":"7","lane":"direct","model":"m","weight":1}`,
+		body: `{"channel_id":"7","lane":"stable","model":"m","weight":1}`,
 	})
 	body := assertCatalogError(t, notServed, http.StatusNotFound, types.ErrorCodeChannelRouteNotFound)
-	if body.Error.Details["model"] != "m" || body.Error.Details["lane"] != model.ChannelLaneDirect {
+	if body.Error.Details["model"] != "m" || body.Error.Details["lane"] != model.ChannelLaneStable {
 		t.Fatalf("details: %+v", body.Error.Details)
 	}
 
 	badWeight := callModelsHandler(UpdateModelOpsPoolWeight, handlerCall{
 		method: http.MethodPut, target: "/api/model_ops/pool_weight",
-		body: `{"channel_id":"7","lane":"direct","model":"m","weight":-1}`,
+		body: `{"channel_id":"7","lane":"stable","model":"m","weight":-1}`,
 	})
 	assertCatalogError(t, badWeight, http.StatusBadRequest, types.ErrorCodeInvalidRequest)
 
 	missingSource := callModelsHandler(UpdateModelOpsPoolWeight, handlerCall{
 		method: http.MethodPut, target: "/api/model_ops/pool_weight",
-		body: `{"channel_id":"channel_missing","lane":"direct","model":"m","weight":1}`,
+		body: `{"channel_id":"channel_missing","lane":"stable","model":"m","weight":1}`,
 	})
 	assertCatalogError(t, missingSource, http.StatusNotFound, types.ErrorCodeChannelNotFound)
 }
@@ -156,7 +156,7 @@ func TestModelOpsLaneErrors(t *testing.T) {
 	assertCatalogError(t, unknown, http.StatusNotFound, types.ErrorCodeLaneNotFound)
 
 	builtin := callModelsHandler(DeleteChannelLane, handlerCall{
-		method: http.MethodDelete, target: "/api/model_ops/lanes/direct", params: gin.Params{{Key: "slug", Value: model.ChannelLaneDirect}},
+		method: http.MethodDelete, target: "/api/model_ops/lanes/stable", params: gin.Params{{Key: "slug", Value: model.ChannelLaneStable}},
 	})
 	assertCatalogError(t, builtin, http.StatusConflict, types.ErrorCodeLaneBuiltin)
 
@@ -249,7 +249,7 @@ func TestPricingErrors(t *testing.T) {
 	}
 
 	noPrice := callModelsHandler(UpsertModelSellPrice, handlerCall{
-		method: http.MethodPut, target: "/api/pricing/sell_prices", body: `{"model_name":"m","channel_group":"direct"}`,
+		method: http.MethodPut, target: "/api/pricing/sell_prices", body: `{"model_name":"m","channel_group":"stable"}`,
 	})
 	assertCatalogError(t, noPrice, http.StatusBadRequest, types.ErrorCodeSellPriceMissing)
 
@@ -283,7 +283,7 @@ func TestModelCatalogErrors(t *testing.T) {
 func TestMissingModelsHideDatabaseErrors(t *testing.T) {
 	db := setupModelsErrorTestDB(t)
 	// Missing-models reads the enabled abilities, then the models table.
-	if err := db.Create(&model.Ability{Group: model.ChannelLaneDirect, Model: "orphan-model", ChannelId: 1, Enabled: true}).Error; err != nil {
+	if err := db.Create(&model.Ability{Group: model.ChannelLaneStable, Model: "orphan-model", ChannelId: 1, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Migrator().DropTable(&model.Model{}, &model.ModelMetadata{}); err != nil {

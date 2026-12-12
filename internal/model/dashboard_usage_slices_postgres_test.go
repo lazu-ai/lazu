@@ -92,7 +92,7 @@ func TestPostgresUsageSlicesMatchRawReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Spread the fixture over the facts the slices key on.
-	if err := db.Exec(`UPDATE logs SET "group" = CASE WHEN user_id % 2 = 0 THEN 'cheap' ELSE 'direct' END,
+	if err := db.Exec(`UPDATE logs SET "group" = CASE WHEN user_id % 2 = 0 THEN 'agent' ELSE 'stable' END,
 		channel_id = user_id % 3 + 1,
 		client_framework = CASE user_id % 3 WHEN 0 THEN 'claude-code' WHEN 1 THEN '' ELSE 'codex' END`).Error; err != nil {
 		t.Fatal(err)
@@ -163,7 +163,7 @@ func TestPostgresUsageSlicesMatchRawReads(t *testing.T) {
 				}
 			}
 			for _, filters := range []DashboardUsageLogFilters{
-				{UserID: 2}, {Username: "user-03"}, {Group: "cheap"}, {ChannelID: 2}, {Group: "direct", ChannelID: 3}, {UserID: 99999},
+				{UserID: 2}, {Username: "user-03"}, {Group: "agent"}, {ChannelID: 2}, {Group: "stable", ChannelID: 3}, {UserID: 99999},
 			} {
 				want, err := legacyAdminDashboardUserRows(filters, window.from, window.to)
 				if err != nil {
@@ -178,6 +178,35 @@ func TestPostgresUsageSlicesMatchRawReads(t *testing.T) {
 				}
 				requireUsageSliceLatency(t, fmt.Sprintf("users %+v", filters), want, got)
 				requireSameUsage(t, want, got)
+			}
+			ctx := context.Background()
+			raw := dashboardUsageBaseQuery(normalizeDashboardUsageWindow(window.from, window.to))
+			models := []string{"model-01", "model-02"}
+			name := "COALESCE(NULLIF(logs.model_name, ''), 'unknown')"
+			wantModels, err := scanDashboardUsageRows(raw.Session(&gorm.Session{}).Where("logs.model_name IN ?", models), "0", name, name, len(models))
+			if err != nil {
+				t.Fatal(err)
+			}
+			gotModels, err := BuildAdminDashboardModelRowsContext(ctx, models, window.from, window.to)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(wantModels) > 0 || len(gotModels) > 0 {
+				requireUsageSliceLatency(t, "model spend", wantModels, gotModels)
+				requireSameUsage(t, wantModels, gotModels)
+			}
+			channels := []int{2, 3}
+			wantChannels, err := scanDashboardUsageRows(raw.Session(&gorm.Session{}).Where("logs.channel_id IN ?", channels), "logs.channel_id", "''", "logs.channel_id", len(channels))
+			if err != nil {
+				t.Fatal(err)
+			}
+			gotChannels, err := BuildAdminDashboardChannelRowsContext(ctx, channels, window.from, window.to)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(wantChannels) > 0 || len(gotChannels) > 0 {
+				requireUsageSliceLatency(t, "channel spend", wantChannels, gotChannels)
+				requireSameUsage(t, wantChannels, gotChannels)
 			}
 			want, err := legacyOverviewClientRows(window.from, window.to+1)
 			if err != nil {
@@ -210,7 +239,7 @@ func TestPostgresUsageSliceWriterMatchesRebuild(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		event := telemetryFixture(common.GenerateRequestID())
 		log := *event.ConsumeLog
-		log.ClientFramework, log.Group = []string{"codex", "claude-code"}[i%2], "direct"
+		log.ClientFramework, log.Group = []string{"codex", "claude-code"}[i%2], "stable"
 		cached, upstream, gross, status := 3*i, 0.0001*float64(i+1), 0.00005, 200+300*(i%2)
 		outcome := *event.RoutingOutcome
 		outcome.CachedInputTokens, outcome.UpstreamCostUSD, outcome.GrossMarginUSD, outcome.StatusCode = &cached, &upstream, &gross, &status
@@ -336,7 +365,7 @@ func TestPostgresSchema34PrefillThenStep(t *testing.T) {
 
 // A media job's charge is written outside the batched consumer; it must land
 // in the same slice a rebuild would give it, outcome join included.
-func TestPostgresUsageSliceDirectLogMatchesRebuild(t *testing.T) {
+func TestPostgresUsageSliceStableLogMatchesRebuild(t *testing.T) {
 	_, db := postgresTelemetryFixture(t)
 	if err := migrateTelemetryPartitions(db); err != nil {
 		t.Fatal(err)
@@ -380,7 +409,7 @@ func TestPostgresUsageSliceDirectLogMatchesRebuild(t *testing.T) {
 		amount += row.AmountMicrousd
 	}
 	if requests != 2 || amount != 3000 {
-		t.Fatalf("direct slices: %+v", written)
+		t.Fatalf("stable slices: %+v", written)
 	}
 	if err := rebuildUsageSlices(context.Background(), db, now.Add(-2*time.Hour), now.Add(time.Hour)); err != nil {
 		t.Fatal(err)

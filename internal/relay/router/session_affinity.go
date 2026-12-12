@@ -17,6 +17,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	textgenruntime "github.com/lazu-ai/lazu/internal/protocol/textgen/runtime"
+	"github.com/lazu-ai/lazu/internal/service"
 )
 
 // Session affinity keeps every turn of one agent session on the channel and
@@ -229,6 +230,7 @@ func SelectByAffinity(req *RequestContext, record AffinityRecord) (*Decision, st
 	if len(groups) == 0 && req.DefaultGroup != "" {
 		groups = []string{req.DefaultGroup}
 	}
+	record.Group = model.NormalizeChannelLane(record.Group)
 	laneIndex := slices.Index(groups, record.Group)
 	if laneIndex < 0 {
 		return nil, AffinitySkipLaneChanged
@@ -265,6 +267,13 @@ func SelectByAffinity(req *RequestContext, record AffinityRecord) (*Decision, st
 	}
 	if reason := affinityPlanRejection(req, candidate.Channel); reason != "" {
 		return nil, reason
+	}
+	if req.GinContext != nil && req.GinContext.Request != nil {
+		channel := candidate.Channel
+		share, err := service.CheckChannelCapacity(req.GinContext.Request.Context(), channel.Id, channel.GetSetting(), channel.GetOtherSettings().QuotaPacing, service.ChannelInputTokenEstimate(req.GinContext))
+		if err != nil || share < 100 && candidate.Role != model.AbilityRoleBackup {
+			return nil, "channel_capacity"
+		}
 	}
 	return &Decision{
 		ChannelID:  candidate.Channel.Id,

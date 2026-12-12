@@ -1,16 +1,22 @@
 package model
 
-import "strings"
+import (
+	"gorm.io/gorm"
+	"strings"
+)
 
 // ChannelLaneHasReferences says whether anything still points at a lane. A
 // never-enabled lane can already be provisioned, so references are kept until
 // operators explicitly remove them, historical price records included.
 func ChannelLaneHasReferences(lane string) (bool, error) {
-	count, err := CountChannelsInLane(lane)
+	return ChannelLaneHasReferencesTx(CoreDB(), lane)
+}
+func ChannelLaneHasReferencesTx(tx *gorm.DB, lane string) (bool, error) {
+	count, err := CountChannelsInLaneTx(tx, lane)
 	if err != nil || count > 0 {
 		return count > 0, err
 	}
-	if err := CoreDB().Model(&ModelSellPrice{}).Where("channel_group = ?", lane).Count(&count).Error; err != nil {
+	if err := tx.Model(&ModelSellPrice{}).Where("channel_group = ?", lane).Count(&count).Error; err != nil {
 		return false, err
 	}
 	return count > 0, nil
@@ -19,12 +25,16 @@ func ChannelLaneHasReferences(lane string) (bool, error) {
 // CountChannelsInLane backs the lane panel's "在这档供货的来源" and the guard on
 // stopping one.
 func CountChannelsInLane(lane string) (int64, error) {
-	if CoreDB() == nil {
+	return CountChannelsInLaneTx(CoreDB(), lane)
+}
+
+func CountChannelsInLaneTx(tx *gorm.DB, lane string) (int64, error) {
+	if tx == nil {
 		return 0, nil
 	}
 	lane = NormalizeChannelLane(lane)
 	var channels []Channel
-	if err := CoreDB().Select("id", "group").Find(&channels).Error; err != nil {
+	if err := tx.Select("id", "group").Find(&channels).Error; err != nil {
 		return 0, err
 	}
 	var count int64

@@ -6,6 +6,11 @@ import {
   grossMargin,
   poolCostBasis,
   primaryShare,
+  editablePrimary,
+  routeEnabled,
+  routeHealthFailing,
+  routeManuallyDisabled,
+  routeObserving,
   weightsForShares,
   evenShares,
 } from './formatters';
@@ -13,8 +18,17 @@ import { emptyBuckets, ModelOpsBars } from './healthBars';
 import { measuredMargin } from './ModelLedger';
 import ModelOverview from './ModelOverview';
 import {
+  formatRuntimeRates,
+  hasConfiguredLimits,
+  pacingStateLabel,
+  pacingStateTone,
+} from './quotaPacing';
+import './quota-pacing.css';
+import {
   derivedPrice,
   effectiveRatio,
+  CONTEXT_PRICE_FIELDS,
+  contextPriceKeys,
   PIN_KEYS,
   type LaneDraft,
   type OfficialPrice,
@@ -56,17 +70,11 @@ const short = (value: number | null | undefined) =>
 const pct = (value: number | null) =>
   value == null ? '—' : `${(Math.round(value * 10) / 10).toFixed(1)}%`;
 
-const isObserving = (entry: ModelOpsPoolEntry) =>
-  entry.role === 'inventory' ||
-  Boolean(entry.observation && !entry.observation.ready);
-const isPrimary = (entry: ModelOpsPoolEntry) =>
-  !isObserving(entry) && (entry.role || 'primary') === 'primary';
-
 /* Routes in the order the router tries them: primaries, backups by
    priority, then routes still being watched. */
 const ordered = (entries: ModelOpsPoolEntry[]) => {
   const rank = (entry: ModelOpsPoolEntry) =>
-    isObserving(entry) ? 2 : entry.role === 'backup' ? 1 : 0;
+    routeObserving(entry) ? 2 : entry.role === 'backup' ? 1 : 0;
   return [...entries].sort(
     (a, b) => rank(a) - rank(b) || b.priority - a.priority,
   );
@@ -184,8 +192,10 @@ export default function ModelPricingPanel({
       });
       return next;
     });
-    const numbers = percents.map((value) => Number(value) || 0);
-    if (numbers.some((value) => value <= 0)) return;
+    const numbers = percents.map((value) =>
+      value.trim() ? Number(value) : NaN,
+    );
+    if (numbers.some((value) => !Number.isFinite(value) || value < 0)) return;
     const weights = weightsForShares(numbers);
     const draft = drafts[lane];
     onPatch(lane, {
@@ -591,7 +601,7 @@ export default function ModelPricingPanel({
         <div className='md-routes-group'>
           {visibleRouteLanes.map((lane) => {
             const entries = ordered(view.lanePools[lane] ?? []);
-            const primaries = entries.filter(isPrimary);
+            const primaries = entries.filter(editablePrimary);
             const candidates = (sourcesQuery.data?.items || []).filter(
               (source) =>
                 source.lane === lane &&
@@ -601,7 +611,7 @@ export default function ModelPricingPanel({
                 ),
             );
             const backups = entries.filter(
-              (entry) => !isObserving(entry) && entry.role === 'backup',
+              (entry) => !routeObserving(entry) && entry.role === 'backup',
             );
             return (
               <section className='md-routes' key={lane}>
@@ -616,7 +626,10 @@ export default function ModelPricingPanel({
                     {t(`${ns}.supply.last48h`, { defaultValue: '近 48 小时' })}
                   </span>
                   <span className='sp-grow' />
-                  {primaries.length > 1 ? (
+                  {primaries.length > 1 &&
+                  primaries.every(
+                    (item) => item.priority === primaries[0]?.priority,
+                  ) ? (
                     <Button
                       size='sm'
                       variant='secondary'
@@ -658,30 +671,40 @@ export default function ModelPricingPanel({
                 <div className='md-routes__list'>
                   {entries.length ? (
                     entries.map((entry) => {
-                      const observing = isObserving(entry);
+                      const observing = routeObserving(entry);
                       const backupIndex = backups.indexOf(entry);
-                      const role = observing
-                        ? t(`${ns}.supply.role.observing`, {
-                            defaultValue: '观察中',
+                      const peers = primaries.filter(
+                        (item) => item.priority === entry.priority,
+                      );
+                      const weight = Number(
+                        drafts[lane]?.weights[entry.channel_id] ?? entry.weight,
+                      );
+                      const manuallyDisabled = routeManuallyDisabled(entry);
+                      const role = manuallyDisabled
+                        ? t(`${ns}.supply.issue.off`, {
+                            defaultValue: '已停用',
                           })
-                        : entry.role === 'backup'
-                          ? t(`${ns}.supply.role.backup`, {
-                              defaultValue: '备用 {{n}}',
-                              n: backupIndex + 1,
+                        : observing
+                          ? t(`${ns}.supply.role.observing`, {
+                              defaultValue: '观察中',
                             })
-                          : t(`${ns}.supply.role.primary`, {
-                              defaultValue: '主用',
-                            });
-                      const bad =
-                        entry.channel_status !== 1 ||
-                        (entry.health?.request_count > 0 &&
-                          (entry.health.success_rate ?? 1) < 0.97);
+                          : entry.role === 'backup'
+                            ? t(`${ns}.supply.role.backup`, {
+                                defaultValue: '备用 {{n}}',
+                                n: backupIndex + 1,
+                              })
+                            : t(`${ns}.supply.role.primary`, {
+                                defaultValue: '主用',
+                              });
+                      const bad = routeHealthFailing(entry);
                       const source = (sourcesQuery.data?.items || []).find(
                         (item) => String(item.id) === String(entry.channel_id),
                       );
                       return (
                         <div className='md-route' key={entry.channel_id}>
-                          {observing && entry.observation ? (
+                          {manuallyDisabled ? (
+                            <span className='md-route__role'>{role}</span>
+                          ) : observing && entry.observation ? (
                             <button
                               className='md-link md-route__role'
                               type='button'
@@ -700,13 +723,81 @@ export default function ModelPricingPanel({
                           ) : (
                             <span className='md-route__role'>{role}</span>
                           )}
-                          <span className='md-route__name'>
-                            {source?.tag
-                              ? `${source.tag} · ${entry.name}`
-                              : entry.name}
-                          </span>
+                          <div className='md-route__name qp-route-name'>
+                            <span className='qp-route-name__title'>
+                              {source?.tag
+                                ? `${source.tag} · ${entry.name}`
+                                : entry.name}
+                            </span>
+                            {hasConfiguredLimits(
+                              entry.quota_runtime ?? source?.quota_runtime,
+                            ) ? (
+                              <span className='qp-route-meta'>
+                                {(entry.quota_runtime ?? source?.quota_runtime)
+                                  ?.pacing_enabled ? (
+                                  <span className='qp-badge'>
+                                    <span
+                                      className={`qp-dot qp-dot--${pacingStateTone((entry.quota_runtime ?? source?.quota_runtime)?.pacing_state)}`}
+                                    />
+                                    {pacingStateLabel(
+                                      (
+                                        entry.quota_runtime ??
+                                        source?.quota_runtime
+                                      )?.pacing_state,
+                                      t,
+                                    )}
+                                    {(
+                                      entry.quota_runtime ??
+                                      source?.quota_runtime
+                                    )?.used_percent != null
+                                      ? ` ${Math.round((entry.quota_runtime ?? source?.quota_runtime)?.used_percent ?? 0)}%`
+                                      : ''}
+                                  </span>
+                                ) : null}
+                                {(entry.quota_runtime ?? source?.quota_runtime)
+                                  ?.status_stale ? (
+                                  <span
+                                    className='qp-badge'
+                                    title={
+                                      (
+                                        entry.quota_runtime ??
+                                        source?.quota_runtime
+                                      )?.status_error || undefined
+                                    }
+                                  >
+                                    <span className='qp-dot qp-dot--bad' />
+                                    {t(`${ns}.supply.quota.statusStale`, {
+                                      defaultValue: '状态源失联',
+                                    })}
+                                  </span>
+                                ) : null}
+                                {(entry.quota_runtime ?? source?.quota_runtime)
+                                  ?.cooldown_until &&
+                                ((entry.quota_runtime ?? source?.quota_runtime)
+                                  ?.cooldown_until ?? 0) *
+                                  1000 >
+                                  Date.now() ? (
+                                  <span className='qp-badge'>
+                                    <span className='qp-dot qp-dot--warn' />
+                                    {t(`${ns}.supply.quota.cooldownShort`, {
+                                      defaultValue: '429 冷却',
+                                    })}
+                                  </span>
+                                ) : null}
+                                <span className='qp-mono qp-muted qp-route-rates'>
+                                  {formatRuntimeRates(
+                                    entry.quota_runtime ??
+                                      source?.quota_runtime,
+                                    t(`${ns}.supply.quota.unlimited`, {
+                                      defaultValue: '不限',
+                                    }),
+                                  )}
+                                </span>
+                              </span>
+                            ) : null}
+                          </div>
                           <span className='md-route__share'>
-                            {isPrimary(entry) && primaries.length > 1 ? (
+                            {editablePrimary(entry) && peers.length > 1 ? (
                               <>
                                 <input
                                   aria-label={t(`${sx}.share`, {
@@ -715,21 +806,45 @@ export default function ModelPricingPanel({
                                   })}
                                   className='md-pin'
                                   inputMode='numeric'
-                                  value={shareOf(lane, primaries, entry)}
+                                  value={shareOf(lane, peers, entry)}
                                   onChange={(event) =>
                                     setShares(
                                       lane,
-                                      primaries,
-                                      primaries.map((item) =>
+                                      peers,
+                                      peers.map((item) =>
                                         item === entry
                                           ? event.target.value
-                                          : shareOf(lane, primaries, item),
+                                          : shareOf(lane, peers, item),
                                       ),
                                     )
                                   }
                                 />
                                 <span className='md-cap'>%</span>
                               </>
+                            ) : !observing && routeEnabled(entry) ? (
+                              <button
+                                className='md-link'
+                                type='button'
+                                onClick={() =>
+                                  onPatch(lane, {
+                                    weights: {
+                                      ...drafts[lane]?.weights,
+                                      [entry.channel_id]:
+                                        weight > 0
+                                          ? '0'
+                                          : String(entry.weight || 10),
+                                    },
+                                  })
+                                }
+                              >
+                                {weight > 0
+                                  ? t(
+                                      'page.console.modelOps.supply.model.stopTraffic',
+                                    )
+                                  : t(
+                                      'page.console.modelOps.supply.model.resumeTraffic',
+                                    )}
+                              </button>
                             ) : null}
                           </span>
                           <ModelOpsBars
@@ -881,6 +996,83 @@ function MorePrices({
   onPatch: (patch: Partial<LaneDraft>) => void;
   t: TFunction;
 }) {
+  const contextEditor =
+    draft.billingMode === 'per_token' || following ? (
+      <div className='md-more'>
+        <label className='md-more__field'>
+          <span className='md-cap'>
+            {t('page.console.log.contextTier.tag')}
+          </span>
+          <Select
+            aria-label={t('page.console.log.contextTier.tag')}
+            disabled={!canEditPrice}
+            options={[
+              {
+                label: following
+                  ? t('page.console.modelOps.supply.model.longFollows')
+                  : t('page.console.modelOps.supply.model.contextOff'),
+                value: 'inherit',
+              },
+              {
+                label: t('page.console.modelOps.supply.model.contextCustom'),
+                value: 'custom',
+              },
+            ]}
+            size='sm'
+            value={draft.keepTierPin ? 'custom' : 'inherit'}
+            onValueChange={(value) =>
+              onPatch({
+                keepTierPin: value === 'custom',
+                contextThreshold:
+                  value === 'custom'
+                    ? draft.contextThreshold ||
+                      String(official?.tierThreshold || '')
+                    : draft.contextThreshold,
+              })
+            }
+          />
+        </label>
+        {draft.keepTierPin ? (
+          <div className='md-more__grid'>
+            <label className='md-more__field'>
+              <span className='md-cap'>
+                {t('page.console.modelOps.supply.model.contextThreshold')}
+              </span>
+              <input
+                className='md-pin md-pin--wide'
+                disabled={!canEditPrice}
+                inputMode='numeric'
+                value={draft.contextThreshold}
+                onChange={(event) =>
+                  onPatch({ contextThreshold: event.target.value })
+                }
+              />
+            </label>
+            {contextPriceKeys.map((key) => (
+              <label className='md-more__field' key={key}>
+                <span className='md-cap'>
+                  {t(CONTEXT_PRICE_FIELDS[key])} $/M
+                </span>
+                <input
+                  className='md-pin md-pin--wide'
+                  disabled={!canEditPrice}
+                  inputMode='decimal'
+                  value={draft.contextPrices[key] ?? ''}
+                  onChange={(event) =>
+                    onPatch({
+                      contextPrices: {
+                        ...draft.contextPrices,
+                        [key]: event.target.value,
+                      },
+                    })
+                  }
+                />
+              </label>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    ) : null;
   if (following && official) {
     const followed = derivedPrice(
       { ...draft, pins: {} },
@@ -919,6 +1111,7 @@ function MorePrices({
             </label>
           ))}
         </div>
+        {contextEditor}
       </div>
     );
   }
@@ -1033,6 +1226,7 @@ function MorePrices({
           />
         </label>
       </div>
+      {contextEditor}
       {draft.billingMode === 'per_second' ? (
         <label className='md-more__field'>
           <span className='md-cap'>

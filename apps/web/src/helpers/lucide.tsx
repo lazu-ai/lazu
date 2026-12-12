@@ -24,6 +24,7 @@ import {
   AlignLeft,
   File,
   Locate,
+  ShieldCheck,
   TrendingUp,
 } from 'lucide-react';
 import React from 'react';
@@ -91,6 +92,8 @@ export function getLucideIcon(
       return <Tag {...commonProps} color={iconColor} />;
     case 'setting':
       return <Settings {...commonProps} color={iconColor} />;
+    case 'audit':
+      return <ShieldCheck {...commonProps} color={iconColor} />;
     case 'search':
       return <Search {...commonProps} color={iconColor} />;
     case 'channel_health':

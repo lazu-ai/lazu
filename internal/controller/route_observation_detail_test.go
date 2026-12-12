@@ -47,7 +47,7 @@ func addWatchedModel(t *testing.T, db *gorm.DB, name string, started time.Time, 
 		t.Fatalf("models: %v", err)
 	}
 	if err := db.Create(&model.Ability{
-		Group: model.ChannelLaneAgent, Model: name, ChannelId: 40, Enabled: true, Role: model.AbilityRoleInventory,
+		Group: model.ChannelLaneAgent, Model: name, ChannelId: 40, Enabled: true, Role: model.AbilityRoleInventory, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("seed ability: %v", err)
 	}

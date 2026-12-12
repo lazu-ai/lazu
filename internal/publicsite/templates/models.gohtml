@@ -84,9 +84,13 @@
         <span class="lazu-card__title">
           <span class="lazu-card__id">{{.Name}}</span>
           {{- if .IsNew}}<span class="lazu-chip">{{t "models.new"}}</span>{{end}}
+        </span>
+        {{- if or .Meta .TierBadge}}
+        <span class="lazu-card__meta">
+          {{- if .Meta}}<span>{{.Meta}}</span>{{end}}
           {{- if .TierBadge}}<span class="lazu-tier-chip"><span class="lazu-dot lazu-dot--warning" aria-hidden="true"></span>{{.TierBadge}}</span>{{end}}
         </span>
-        <span class="lazu-card__meta">{{.Meta}}</span>
+        {{- end}}
         {{- range .Lanes}}{{template "lane" .}}{{end}}
       </a>
       {{- end}}

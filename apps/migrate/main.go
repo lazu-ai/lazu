@@ -20,7 +20,7 @@ import (
 )
 
 func main() {
-	command := flag.String("command", "schema", "schema, routing-columns-prefill, gateway-timing-prefill, schema33-prefill, schema34-prefill, schema37-prefill, schema-version, schema-check, tables, inventory, verify, copy-telemetry, partition-audit, partitions, precharge-report, precharge-classify, settlement-waiver-report, settlement-waive, prepare-legacy-rollback, sequences, backup-audit, ledger-report, ledger-bootstrap, ledger-recover, ledger-drain-telemetry, or ledger-resume")
+	command := flag.String("command", "schema", "schema, routing-columns-prefill, gateway-timing-prefill, schema33-prefill, schema34-prefill, schema37-prefill, schema42-prefill, schema-version, schema-check, tables, inventory, verify, copy-telemetry, partition-audit, partitions, precharge-report, precharge-classify, settlement-waiver-report, settlement-waive, prepare-legacy-rollback, sequences, backup-audit, ledger-report, ledger-bootstrap, ledger-recover, ledger-drain-telemetry, or ledger-resume")
 	expectedVersion := flag.Int("expected-version", 0, "compiled target image schema version for the read-only deployment check")
 	legacyVersion := flag.Int("legacy-schema-version", model.LegacySchemaRollbackDefault, "actual previous image schema for prepare-legacy-rollback (supported: 23, 24, 25; default 23)")
 	scope := flag.String("scope", "core", "core or telemetry")
@@ -144,6 +144,24 @@ func main() {
 			fail(err)
 		}
 		fmt.Printf("Schema 37 prefilled in %s; the schema step backfills only logs written since.\n", time.Since(started).Round(time.Second))
+	case "schema42-prefill":
+		// Online step before the schema-42 upgrade; see model.PrefillSchema42.
+		telemetry := strings.TrimSpace(os.Getenv("TELEMETRY_DATABASE_URL"))
+		if telemetry == "" {
+			telemetry = strings.TrimSpace(os.Getenv("LOG_SQL_DSN"))
+		}
+		if telemetry == "" {
+			telemetry = os.Getenv("DATABASE_URL")
+		}
+		db, err := model.OpenMigrationDatabase(telemetry)
+		if err != nil {
+			fail(fmt.Errorf("open Telemetry database: %w", err))
+		}
+		started := time.Now()
+		if err := model.PrefillSchema42(ctx, db); err != nil {
+			fail(err)
+		}
+		fmt.Printf("Schema 42 prefilled in %s; the schema step renames only what was written since.\n", time.Since(started).Round(time.Second))
 	case "schema-check":
 		if err := checkConfiguredSchemas(ctx, *expectedVersion); err != nil {
 			fail(err)

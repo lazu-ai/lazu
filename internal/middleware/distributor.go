@@ -153,7 +153,7 @@ func Distribute() func(c *gin.Context) {
 				}
 				userGroup := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
 				tokenGroup := common.GetContextKeyString(c, constant.ContextKeyTokenGroup)
-				groupCandidates := []string{model.ChannelLaneDirect}
+				groupCandidates := []string{model.ChannelLaneStable}
 
 				rawBody, _ := common.GetRequestBody(c)
 				if rawBody != nil {
@@ -170,7 +170,7 @@ func Distribute() func(c *gin.Context) {
 					RequestedModel:  modelRequest.Model,
 					ResolvedModel:   modelRequest.Model,
 					CandidateGroups: groupCandidates,
-					DefaultGroup:    model.ChannelLaneDirect,
+					DefaultGroup:    model.ChannelLaneStable,
 				}
 				reqCtx.Features = routingFeatures(c, reqCtx, rawBody)
 				populateRoutingAttribution(c, reqCtx)
@@ -275,7 +275,7 @@ func Distribute() func(c *gin.Context) {
 						reqCtx.DefaultGroup = candidates[0]
 					}
 					if priceFallback {
-						setLaneFallbackHeader(c, desiredLane, model.ChannelLaneDirect)
+						setLaneFallbackHeader(c, desiredLane, model.ChannelLaneStable)
 					}
 					setStructuredInputTokenEstimate(c, reqCtx, resolvedModel)
 					routeTimer := common.StartHotPathStage(common.HotPathStageRoutingSelect)
@@ -343,7 +343,7 @@ func Distribute() func(c *gin.Context) {
 				channel = decision.Channel
 				finalGroup := decision.Group
 				if finalGroup == "" {
-					finalGroup = model.ChannelLaneDirect
+					finalGroup = model.ChannelLaneStable
 				}
 				setLaneFallbackHeader(c, winningDesiredLane, finalGroup)
 				// Replace modelRequest.Model with the model the router actually
@@ -396,6 +396,7 @@ func Distribute() func(c *gin.Context) {
 		// rate). See internal/relay/metrics.
 		if channel != nil && !suppressRelayTelemetry {
 			metrics.Default.OnPreCall(channel.Id)
+			c.Set(relayMetricsChannelKey, channel.Id)
 		}
 		// Decisions owns its health metrics, but its billing settlement still
 		// needs the consume log and routing snapshot in one durable event.
@@ -405,7 +406,7 @@ func Distribute() func(c *gin.Context) {
 		}
 		c.Next()
 		if !suppressRelayTelemetry {
-			recordChannelMetrics(c, channel)
+			recordChannelMetrics(c)
 			recordRoutingOutcome(c, routingDecisionID)
 			recordSessionAffinity(c)
 		}
@@ -713,7 +714,7 @@ func isAutoModelRequest(modelName string) bool {
 // the policy small: candidate groups are checked in order, then enabled
 // channels by priority/weight, then models in the channel's declared order.
 func resolveAutoModel(c *gin.Context, groups []string, isRequestable func(string) bool) (string, error) {
-	lastGroup := model.ChannelLaneDirect
+	lastGroup := model.ChannelLaneStable
 	for _, group := range groups {
 		if group == "" {
 			continue
@@ -772,7 +773,7 @@ func getTokenModelLanes(c *gin.Context) model.TokenModelLaneMap {
 
 func laneForChannel(channel *model.Channel) string {
 	if channel == nil {
-		return model.ChannelLaneDirect
+		return model.ChannelLaneStable
 	}
 	for _, group := range channel.GetGroups() {
 		lane := model.NormalizeChannelLane(group)
@@ -780,7 +781,7 @@ func laneForChannel(channel *model.Channel) string {
 			return lane
 		}
 	}
-	return model.ChannelLaneDirect
+	return model.ChannelLaneStable
 }
 
 func laneCandidatesForModel(modelName string, tokenModelLanes model.TokenModelLaneMap, tokenVendorGroups model.TokenVendorGroupMap) ([]string, string, bool) {
@@ -796,10 +797,10 @@ func setLaneFallbackHeader(c *gin.Context, desiredLane, finalLane string) {
 	}
 	desired := model.NormalizeChannelLane(desiredLane)
 	final := model.NormalizeChannelLane(finalLane)
-	if desired == final || desired == model.ChannelLaneDirect {
+	if desired == final || desired == model.ChannelLaneStable {
 		return
 	}
-	if final != model.ChannelLaneDirect {
+	if final != model.ChannelLaneStable {
 		return
 	}
 	c.Header("X-Lazu-Lane-Fallback", desired+"->"+final)
@@ -811,8 +812,33 @@ func setLaneFallbackHeader(c *gin.Context, desiredLane, finalLane string) {
 // (including token-pinned-channel calls that skip the router), so the
 // in-flight gauge and the rolling error window track real upstream load
 // rather than only experiment traffic.
-func recordChannelMetrics(c *gin.Context, channel *model.Channel) {
-	if c == nil || channel == nil || channel.Id <= 0 {
+const relayMetricsChannelKey = "relay_metrics_channel"
+
+func MoveRelayChannelMetrics(c *gin.Context, channelID int) {
+	if _, tracked := c.Get(relayMetricsChannelKey); !tracked {
+		return
+	}
+	if previous := c.GetInt(relayMetricsChannelKey); previous > 0 {
+		metrics.Default.OnPostCall(previous, 0, 0, metrics.CategoryClientFault)
+	}
+	c.Set(relayMetricsChannelKey, channelID)
+	if channelID > 0 {
+		metrics.Default.OnPreCall(channelID)
+	}
+}
+
+func CapacityFallbackProviderAllowed(c *gin.Context, modelName string, channel *model.Channel) bool {
+	credential, _ := common.GetContextKeyType[*model.EphemeralCredential](c, constant.ContextKeyEphemeralCredential)
+	if credential == nil || len(credential.Providers) == 0 {
+		return true
+	}
+	provider := selectedProviderForCredentialScope(modelName, channel)
+	return slices.Contains(credential.Providers, strings.ToLower(strings.TrimSpace(provider)))
+}
+
+func recordChannelMetrics(c *gin.Context) {
+	channelID := c.GetInt(relayMetricsChannelKey)
+	if channelID <= 0 {
 		return
 	}
 	now := time.Now()
@@ -832,7 +858,7 @@ func recordChannelMetrics(c *gin.Context, channel *model.Channel) {
 	// bucket stays empty for now. RPM still works (incremented in the
 	// pre-call hook). Wiring real token counts is tracked alongside the
 	// routing_outcome.token_usage backfill — see internal/worker/routing_quality_backfill.go.
-	metrics.Default.OnPostCall(channel.Id, latency, 0, cat)
+	metrics.Default.OnPostCall(channelID, latency, 0, cat)
 }
 
 func resolveAgentID(c *gin.Context, clientInfo common.ClientInfo) string {

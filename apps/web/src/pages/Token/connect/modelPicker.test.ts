@@ -486,8 +486,8 @@ describe('the order models come in', () => {
       vendorLabel: 'V',
     });
     expect(priceLabel(model(10, 50))).toBe('$10 / $50');
-    expect(priceLabel(model(10, 50), 'cheap')).toBe('');
-    expect(priceLabel(model(10, 50), 'direct')).toBe('$10 / $50');
+    expect(priceLabel(model(10, 50), 'agent')).toBe('');
+    expect(priceLabel(model(10, 50), 'stable')).toBe('$10 / $50');
     // A reseller rate arrives with a repeating tail.
     expect(priceLabel(model(1.1176470588, 4.7058823529))).toBe('$1.12 / $4.71');
     expect(priceLabel(model(0.1875, 0.75))).toBe('$0.19 / $0.75');
@@ -734,20 +734,20 @@ describe('lane offers', () => {
       {
         available: true,
         inputPerMtok: 2,
-        key: 'direct',
+        key: 'stable',
         outputPerMtok: 12,
       },
       {
         available: true,
         inputPerMtok: 0.36,
-        key: 'cheap',
+        key: 'agent',
         outputPerMtok: 2.16,
       },
     ]);
-    expect(priceLabel(priced, 'direct')).toBe('$2 / $12');
-    expect(priceLabel(priced, 'cheap')).toBe('$0.36 / $2.16');
+    expect(priceLabel(priced, 'stable')).toBe('$2 / $12');
+    expect(priceLabel(priced, 'agent')).toBe('$0.36 / $2.16');
     // A model never priced on the agent lane quotes nothing there.
-    expect(priceLabel(model([]), 'cheap')).toBe('');
+    expect(priceLabel(model([]), 'agent')).toBe('');
   });
 
   it('offers the switch only when the agent lane can serve this tool', () => {
@@ -756,20 +756,20 @@ describe('lane offers', () => {
         {
           available: true,
           inputPerMtok: 2,
-          key: 'direct',
+          key: 'stable',
           outputPerMtok: 12,
         },
         {
           available: true,
           inputPerMtok: 0.36,
-          key: 'cheap',
+          key: 'agent',
           outputPerMtok: 2.16,
         },
       ]),
       'claude-code',
     );
     expect(open.kind).toBe('choice');
-    expect(open.cheapPrice).toBe('$0.36 / $2.16');
+    expect(open.agentPrice).toBe('$0.36 / $2.16');
 
     // Priced, live, but the source takes Codex alone: the saving is real and
     // still out of reach here, so the price shows and the switch does not.
@@ -778,14 +778,14 @@ describe('lane offers', () => {
         {
           available: true,
           inputPerMtok: 2,
-          key: 'direct',
+          key: 'stable',
           outputPerMtok: 12,
         },
         {
           available: true,
           clientOnly: 'codex',
           inputPerMtok: 0.36,
-          key: 'cheap',
+          key: 'agent',
           outputPerMtok: 2.16,
         },
       ]),
@@ -793,21 +793,21 @@ describe('lane offers', () => {
     );
     expect(locked.kind).toBe('client-locked');
     expect(locked.lockedTo).toBe('codex');
-    expect(locked.cheapPrice).toBe('$0.36 / $2.16');
+    expect(locked.agentPrice).toBe('$0.36 / $2.16');
     expect(
       laneOffer(
         model([
           {
             available: true,
             inputPerMtok: 2,
-            key: 'direct',
+            key: 'stable',
             outputPerMtok: 12,
           },
           {
             available: true,
             clientOnly: 'codex',
             inputPerMtok: 0.36,
-            key: 'cheap',
+            key: 'agent',
             outputPerMtok: 2.16,
           },
         ]),
@@ -821,37 +821,37 @@ describe('lane offers', () => {
       {
         available: true,
         inputPerMtok: 0.92,
-        key: 'cheap',
+        key: 'agent',
         outputPerMtok: 4.6,
       },
     ]);
-    // The top-level catalog rate is the default cheap price for this model.
+    // The top-level catalog rate is the default agent-lane price for this model.
     cheapOnly.inputPerMtok = 0.92;
     cheapOnly.outputPerMtok = 4.6;
-    expect(priceLabel(cheapOnly, 'direct')).toBe('');
-    expect(priceLabel(cheapOnly, 'cheap')).toBe('$0.92 / $4.6');
+    expect(priceLabel(cheapOnly, 'stable')).toBe('');
+    expect(priceLabel(cheapOnly, 'agent')).toBe('$0.92 / $4.6');
     expect(laneOffer(cheapOnly, 'claude-code').kind).toBe('agent-lane-only');
   });
 
   it('shows no control when the agent lane has no price or nothing serving it', () => {
-    expect(laneOffer(model([]), 'codex').kind).toBe('direct-only');
+    expect(laneOffer(model([]), 'codex').kind).toBe('stable-only');
     expect(
       laneOffer(
         model([
           {
             available: false,
             inputPerMtok: 0.36,
-            key: 'cheap',
+            key: 'agent',
             outputPerMtok: 2.16,
           },
         ]),
         'codex',
       ).kind,
-    ).toBe('direct-only');
+    ).toBe('stable-only');
     expect(
-      laneOffer(model([{ available: true, key: 'cheap' }]), 'codex').kind,
-    ).toBe('direct-only');
-    expect(laneOffer(undefined, 'codex').kind).toBe('direct-only');
+      laneOffer(model([{ available: true, key: 'agent' }]), 'codex').kind,
+    ).toBe('stable-only');
+    expect(laneOffer(undefined, 'codex').kind).toBe('stable-only');
   });
 });
 
@@ -870,7 +870,7 @@ describe('context tier preview pricing (K4)', () => {
               threshold: 100_000,
             },
             inputPerMtok: 0.1,
-            key: 'direct',
+            key: 'stable',
             outputPerMtok: 0.5,
           },
         ],
@@ -889,13 +889,13 @@ describe('context tier preview pricing (K4)', () => {
               threshold: 272_000,
             },
             inputPerMtok: 2.5,
-            key: 'direct',
+            key: 'stable',
             outputPerMtok: 15,
           },
           {
             available: true,
             inputPerMtok: 0.5,
-            key: 'cheap',
+            key: 'agent',
             outputPerMtok: 3,
           },
         ],
@@ -909,7 +909,7 @@ describe('context tier preview pricing (K4)', () => {
           {
             available: true,
             inputPerMtok: 2,
-            key: 'direct',
+            key: 'stable',
             outputPerMtok: 10,
           },
         ],
@@ -926,19 +926,19 @@ describe('context tier preview pricing (K4)', () => {
     const luna = findPickerModel(result, 'gpt-6-luna')!;
     const sonnet = findPickerModel(result, 'claude-sonnet-5-5')!;
 
-    expect(pickerHasTieredModel(result, () => 'direct')).toBe(true);
-    expect(modelTierBadge(haiku, 'direct')).toBe('>100K 5×');
-    expect(modelTierBadge(luna, 'direct')).toBe('>272K 2×');
-    expect(modelTierBadge(luna, 'cheap')).toBe('');
-    expect(modelTierBadge(sonnet, 'direct')).toBe('');
+    expect(pickerHasTieredModel(result, () => 'stable')).toBe(true);
+    expect(modelTierBadge(haiku, 'stable')).toBe('>100K 5×');
+    expect(modelTierBadge(luna, 'stable')).toBe('>272K 2×');
+    expect(modelTierBadge(luna, 'agent')).toBe('');
+    expect(modelTierBadge(sonnet, 'stable')).toBe('');
 
-    expect(modelPriceDisplay(haiku, 'direct', 'base')).toEqual({
+    expect(modelPriceDisplay(haiku, 'stable', 'base')).toEqual({
       crossed: false,
       price: '$0.1 / $0.5',
       tagKind: 'base',
       tiered: true,
     });
-    expect(modelPriceDisplay(haiku, 'direct', 'long')).toEqual({
+    expect(modelPriceDisplay(haiku, 'stable', 'long')).toEqual({
       crossed: true,
       price: '$0.5 / $2.5',
       tagKind: 'mult',
@@ -946,14 +946,14 @@ describe('context tier preview pricing (K4)', () => {
       tiered: true,
     });
     // >200K has not crossed a 272K threshold yet, so base price stays with the threshold hint.
-    expect(modelPriceDisplay(luna, 'direct', 'long')).toEqual({
+    expect(modelPriceDisplay(luna, 'stable', 'long')).toEqual({
       crossed: false,
       price: '$2.5 / $15',
       tagKind: 'threshold',
       tagValue: '>272K 2×',
       tiered: true,
     });
-    expect(modelPriceDisplay(sonnet, 'direct', 'long')).toEqual({
+    expect(modelPriceDisplay(sonnet, 'stable', 'long')).toEqual({
       crossed: false,
       price: '$2 / $10',
       tagKind: 'flat',

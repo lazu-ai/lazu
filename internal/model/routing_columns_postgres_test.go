@@ -142,7 +142,7 @@ func TestPostgresRoutingColumnsMigrationFromJSONViews(t *testing.T) {
 	freshID := common.GenerateRequestID()
 	at := base.Add(200 * time.Hour)
 	status := 503
-	fresh := RoutingOutcome{RequestID: freshID, OutcomeAt: at, DecisionID: 9, FinalGroup: ChannelLaneDirect, StatusCode: &status}
+	fresh := RoutingOutcome{RequestID: freshID, OutcomeAt: at, DecisionID: 9, FinalGroup: ChannelLaneStable, StatusCode: &status}
 	if err := persistRoutingSnapshot(freshID, at, &RoutingDecision{ID: 9, RequestID: freshID, DecisionAt: at, IsPrimary: true, StrategyName: "baseline"}, &fresh); err != nil {
 		t.Fatal(err)
 	}

@@ -613,7 +613,7 @@ func mediaJobRoutingFinalGroup(snapshot JSONValue) string {
 			}
 		}
 	}
-	return ChannelLaneDirect
+	return ChannelLaneStable
 }
 
 func RescheduleMediaJob(jobID uint, nextPollAt time.Time) error {

@@ -13,10 +13,10 @@ import (
 	"github.com/lazu-ai/lazu/internal/constant"
 )
 
-const channelRoutingSnapshotKey = "lazu:control:channels"
+const channelRoutingSnapshotKey = "lazu:control:channels:v2"
 const routeHealthSnapshotKey = "lazu:control:route-health"
 const optionsSnapshotKey = "lazu:control:options"
-const catalogSnapshotKey = "lazu:control:catalog"
+const catalogSnapshotKey = "lazu:control:catalog:v2"
 
 func apiControlPlaneReader() bool {
 	return CoreDB() != nil && CoreDB().Dialector.Name() == "postgres" && common.ResolveProcessRole(os.Getenv("PROCESS_ROLE")) == common.ProcessRoleAPI

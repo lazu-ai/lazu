@@ -29,7 +29,7 @@ func TestReservationOmitsOutputForNonGenerativeRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	input, output := 1.0, 10.0
-	if err := db.Create(&model.ModelSellPrice{ModelName: "reserve-kind-test", ChannelGroup: "direct", InputPerMtok: &input, OutputPerMtok: &output, Active: true}).Error; err != nil {
+	if err := db.Create(&model.ModelSellPrice{ModelName: "reserve-kind-test", ChannelGroup: "stable", InputPerMtok: &input, OutputPerMtok: &output, Active: true}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -51,7 +51,7 @@ func TestReservationOmitsOutputForNonGenerativeRequests(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-			info := &relaycommon.RelayInfo{OriginModelName: "reserve-kind-test", UsingGroup: "direct", RelayFormat: tc.format, RelayMode: tc.mode, Request: tc.request}
+			info := &relaycommon.RelayInfo{OriginModelName: "reserve-kind-test", UsingGroup: "stable", RelayFormat: tc.format, RelayMode: tc.mode, Request: tc.request}
 			price, err := PriceQuoteHelper(c, info, 1000, tc.request.GetTokenCountMeta())
 			if err != nil {
 				t.Fatal(err)
@@ -77,11 +77,11 @@ func TestReservationQuotesOutputAtOutputPrice(t *testing.T) {
 		t.Fatal(err)
 	}
 	input, output := 1.0, 10.0
-	if err := db.Create(&model.ModelSellPrice{ModelName: "reserve-test", ChannelGroup: "direct", InputPerMtok: &input, OutputPerMtok: &output, Active: true, PricingVersion: 7}).Error; err != nil {
+	if err := db.Create(&model.ModelSellPrice{ModelName: "reserve-test", ChannelGroup: "stable", InputPerMtok: &input, OutputPerMtok: &output, Active: true, PricingVersion: 7}).Error; err != nil {
 		t.Fatal(err)
 	}
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	info := &relaycommon.RelayInfo{OriginModelName: "reserve-test", UsingGroup: "direct"}
+	info := &relaycommon.RelayInfo{OriginModelName: "reserve-test", UsingGroup: "stable"}
 	price, err := PriceQuoteHelper(c, info, 1000, &types.TokenCountMeta{MaxTokens: 2000, CompletionCount: 2})
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +126,7 @@ func TestSeedreamReservationCoversLayersAndRejectsMissingTiers(t *testing.T) {
 	}
 	hi, layer, highLayer, ref := .09, .0225, .045, .003
 	p := &billing.ImagePrices{OutputUSD: .045, PixelThreshold: 2610000, HighResolutionOutputUSD: &hi, LayerUSD: &layer, HighResolutionLayerUSD: &highLayer, ReferenceUSD: &ref, FreeReferences: 1}
-	if err := db.Create(&model.ModelSellPrice{ModelName: "seedream-5.0-pro", ChannelGroup: "direct", RequestUSD: &p.OutputUSD, ImagePricing: p, Active: true}).Error; err != nil {
+	if err := db.Create(&model.ModelSellPrice{ModelName: "seedream-5.0-pro", ChannelGroup: "stable", RequestUSD: &p.OutputUSD, ImagePricing: p, Active: true}).Error; err != nil {
 		t.Fatal(err)
 	}
 	request := &dto.ImageRequest{Model: "seedream-5.0-pro", LayerDecomposition: true, Image: []byte(`"https://example.org/ref.png"`)}
@@ -134,7 +134,7 @@ func TestSeedreamReservationCoversLayersAndRejectsMissingTiers(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	info := &relaycommon.RelayInfo{OriginModelName: request.Model, UsingGroup: "direct", Request: request}
+	info := &relaycommon.RelayInfo{OriginModelName: request.Model, UsingGroup: "stable", Request: request}
 	price, err := PriceQuoteHelper(c, info, 100, request.GetTokenCountMeta())
 	if err != nil || price.QuotaToPreConsume != 765000 {
 		t.Fatalf("under-reserved layers: %+v %v", price, err)

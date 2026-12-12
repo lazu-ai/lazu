@@ -12,7 +12,7 @@ func resetLanes(t *testing.T) {
 
 func TestDefaultLanesAreEnabledAndBuiltin(t *testing.T) {
 	resetLanes(t)
-	for _, slug := range []string{LaneSlugDirect, LaneSlugAgent} {
+	for _, slug := range []string{LaneSlugStable, LaneSlugAgent} {
 		lane, ok := LaneBySlug(slug)
 		if !ok {
 			t.Fatalf("%s missing from the registry", slug)
@@ -29,10 +29,10 @@ func TestDefaultLanesAreEnabledAndBuiltin(t *testing.T) {
 	}
 }
 
-func TestNormalizeLaneSlugMapsHistoricalAliases(t *testing.T) {
-	for _, alias := range []string{"", "default", "auto", " DIRECT "} {
-		if got := NormalizeLaneSlug(alias); got != LaneSlugDirect {
-			t.Fatalf("NormalizeLaneSlug(%q) = %q, want %q", alias, got, LaneSlugDirect)
+func TestNormalizeLaneSlugDefaultsToStable(t *testing.T) {
+	for _, alias := range []string{"", "default", "auto", " STABLE "} {
+		if got := NormalizeLaneSlug(alias); got != LaneSlugStable {
+			t.Fatalf("NormalizeLaneSlug(%q) = %q, want %q", alias, got, LaneSlugStable)
 		}
 	}
 	if got := NormalizeLaneSlug(" Turbo "); got != "turbo" {
@@ -87,8 +87,8 @@ func TestLaneDeletionOnlyBeforeItEverRan(t *testing.T) {
 
 func TestBuiltinLanesCannotBeStoppedOrDeleted(t *testing.T) {
 	resetLanes(t)
-	if _, err := SetChannelLaneEnabled(LaneSlugDirect, false); err == nil {
-		t.Fatal("the direct lane is the fallback and cannot be stopped")
+	if _, err := SetChannelLaneEnabled(LaneSlugStable, false); err == nil {
+		t.Fatal("the stable lane is the fallback and cannot be stopped")
 	}
 	if err := DeleteChannelLane(LaneSlugAgent); err == nil {
 		t.Fatal("builtin lanes cannot be deleted")
@@ -100,7 +100,7 @@ func TestUpdateChannelLanesReseedsMissingBuiltins(t *testing.T) {
 	if err := UpdateChannelLanesByJSONString(`[{"slug":"turbo","name":"极速","enabled":true}]`); err != nil {
 		t.Fatalf("update: %v", err)
 	}
-	for _, slug := range []string{LaneSlugDirect, LaneSlugAgent} {
+	for _, slug := range []string{LaneSlugStable, LaneSlugAgent} {
 		if !IsLaneEnabled(slug) {
 			t.Fatalf("%s must be re-seeded when a payload omits it", slug)
 		}
@@ -141,31 +141,8 @@ func TestEnabledLaneSlugsExcludesStopped(t *testing.T) {
 	}
 }
 
-// A stored registry that still carries an old default name or note for the
-// agent lane takes the current one; a name an operator chose stays.
-func TestAgentLaneTakesCurrentNameFromOldDefaults(t *testing.T) {
-	resetLanes(t)
-	builtin, _ := builtinLane(LaneSlugAgent)
-	for _, old := range []string{"便宜", "优惠"} {
-		stored := `[{"slug":"direct","name":"稳定","enabled":true},{"slug":"cheap","name":"` + old + `","note":"价格更低的一批来源","enabled":true}]`
-		if err := UpdateChannelLanesByJSONString(stored); err != nil {
-			t.Fatal(err)
-		}
-		lane, _ := LaneBySlug(LaneSlugAgent)
-		if lane.Name != builtin.Name || lane.Note != builtin.Note {
-			t.Fatalf("old name %q: lane = %+v, want %q / %q", old, lane, builtin.Name, builtin.Note)
-		}
-	}
-	if err := UpdateChannelLanesByJSONString(`[{"slug":"cheap","name":"夜间池","note":"运营自定义","enabled":true}]`); err != nil {
-		t.Fatal(err)
-	}
-	if lane, _ := LaneBySlug(LaneSlugAgent); lane.Name != "夜间池" || lane.Note != "运营自定义" {
-		t.Fatalf("operator name lost: %+v", lane)
-	}
-}
-
 func TestNormalizeLaneSlugAcceptsPublicNames(t *testing.T) {
-	cases := map[string]string{"stable": LaneSlugDirect, " Agent ": LaneSlugAgent, "eco": LaneSlugAgent, "cheap": LaneSlugAgent, "direct": LaneSlugDirect, "custom-lane": "custom-lane"}
+	cases := map[string]string{"stable": LaneSlugStable, " Agent ": LaneSlugAgent, "": LaneSlugStable, "custom-lane": "custom-lane"}
 	for in, want := range cases {
 		if got := NormalizeLaneSlug(in); got != want {
 			t.Fatalf("NormalizeLaneSlug(%q) = %q, want %q", in, got, want)
@@ -173,18 +150,9 @@ func TestNormalizeLaneSlugAcceptsPublicNames(t *testing.T) {
 	}
 }
 
-func TestPublicLaneName(t *testing.T) {
-	cases := map[string]string{"direct": "stable", "": "stable", "cheap": "agent", "eco": "agent", "agent": "agent", "custom-lane": "custom-lane"}
-	for in, want := range cases {
-		if got := PublicLaneName(in); got != want {
-			t.Fatalf("PublicLaneName(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestCustomLaneCannotTakeAPublicName(t *testing.T) {
-	for _, slug := range []string{"stable", "agent", "eco"} {
-		if _, err := sanitizeChannelLanes([]ChannelLane{{Slug: LaneSlugDirect, Enabled: true}, {Slug: LaneSlugAgent, Enabled: true}, {Slug: slug, Name: "x", Enabled: true}}); err == nil {
+	for _, slug := range []string{"stable", "agent", " Agent "} {
+		if _, err := sanitizeChannelLanes([]ChannelLane{{Slug: LaneSlugStable, Enabled: true}, {Slug: LaneSlugAgent, Enabled: true}, {Slug: slug, Name: "x", Enabled: true}}); err == nil {
 			t.Fatalf("custom lane %q was accepted", slug)
 		}
 	}

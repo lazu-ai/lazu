@@ -18,7 +18,7 @@ import (
 // Agent clients print the error message and nothing else, so it has to carry the
 // one action the customer can take, and it has to do so in words they have seen
 // in the console — never the channel behind the lane.
-func TestCheapLaneHintOnlyOnBusyFailures(t *testing.T) {
+func TestAgentLaneHintOnlyOnBusyFailures(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		lane string
@@ -29,10 +29,10 @@ func TestCheapLaneHintOnlyOnBusyFailures(t *testing.T) {
 		{name: "agent lane rate limit", lane: model.ChannelLaneAgent, code: types.ErrorCodeUpstreamRateLimited, want: true},
 		{name: "agent lane connection drop", lane: model.ChannelLaneAgent, code: types.ErrorCodeUpstreamNetworkError, want: true},
 		// The lane has nothing to do with a malformed request: telling the
-		// customer to pay for the direct lane would be wrong advice.
+		// customer to pay for the stable lane would be wrong advice.
 		{name: "agent lane bad request", lane: model.ChannelLaneAgent, code: types.ErrorCodeBadRequestBody},
 		{name: "agent lane blocked prompt", lane: model.ChannelLaneAgent, code: types.ErrorCodePromptBlocked},
-		{name: "direct lane overload", lane: model.ChannelLaneDirect, code: types.ErrorCodeUpstreamOverloaded},
+		{name: "stable lane overload", lane: model.ChannelLaneStable, code: types.ErrorCodeUpstreamOverloaded},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -42,7 +42,7 @@ func TestCheapLaneHintOnlyOnBusyFailures(t *testing.T) {
 			// The hint has to land on the message clients display, not on the
 			// raw_message detail an agent CLI never shows.
 			shown := lazuErr.ToOpenAIError().Message
-			if got := strings.Contains(shown, "pin the model to the direct lane"); got != tc.want {
+			if got := strings.Contains(shown, "pin the model to the stable lane"); got != tc.want {
 				t.Fatalf("hint present = %v, want %v: %q", got, tc.want, shown)
 			}
 		})
@@ -50,18 +50,18 @@ func TestCheapLaneHintOnlyOnBusyFailures(t *testing.T) {
 }
 
 // Repeated annotation must not stack the sentence.
-func TestCheapLaneHintIsNotDuplicated(t *testing.T) {
+func TestAgentLaneHintIsNotDuplicated(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	common.SetContextKey(c, constant.ContextKeyUsingGroup, model.ChannelLaneAgent)
 	lazuErr := types.NewErrorWithStatusCode(errors.New("boom"), types.ErrorCodeUpstreamOverloaded, http.StatusBadGateway)
 	annotateLaneFailure(c, lazuErr)
 	annotateLaneFailure(c, lazuErr)
 	shown := lazuErr.ToOpenAIError().Message
-	if n := strings.Count(shown, "pin the model to the direct lane"); n != 1 {
+	if n := strings.Count(shown, "pin the model to the stable lane"); n != 1 {
 		t.Fatalf("hint repeated %d times: %q", n, shown)
 	}
 	// Claude-format clients must get the same guidance.
-	if !strings.Contains(lazuErr.ToClaudeError().Message, "pin the model to the direct lane") {
+	if !strings.Contains(lazuErr.ToClaudeError().Message, "pin the model to the stable lane") {
 		t.Fatalf("Claude-format error lost the hint: %q", lazuErr.ToClaudeError().Message)
 	}
 }

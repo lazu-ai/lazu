@@ -14,6 +14,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/middleware"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/relay/channel/video"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
 	"gorm.io/gorm"
 )
@@ -182,6 +183,8 @@ func submitVideoProviderWithRetry(c *gin.Context, payload dto.VideoRequest, job 
 	originalModel := firstNonEmptyMediaJobValue(common.GetContextKeyString(c, constant.ContextKeyOriginalModel), payload.Model)
 	var lastProbe *model.MediaJob
 	var lastError *types.LazuError
+	var capacityChannel *model.Channel
+	var capacitySkipped []service.QuotaFallbackSource
 
 	// A video submission is a single long-running job, not a stream: a failed
 	// attempt prefers a different channel over the one that just refused it. If
@@ -195,18 +198,41 @@ func submitVideoProviderWithRetry(c *gin.Context, payload dto.VideoRequest, job 
 			// different price than the one the customer chose.
 			pick = pickDifferentChannel
 		}
-		channel, channelErr := getChannel(c, group, originalModel, attempt, pick)
-		if channelErr != nil {
-			lastError = channelErr
-			break
+		channel := capacityChannel
+		capacityChannel = nil
+		if channel == nil {
+			var channelErr *types.LazuError
+			channel, channelErr = getChannel(c, group, originalModel, attempt, pick)
+			if channelErr != nil {
+				lastError = channelErr
+				break
+			}
 		}
-		addUsedChannel(c, channel.Id)
 
 		prepared, prepareErr := prepareVideoProviderRequest(c, payload)
 		if prepareErr != nil {
 			refundVideoBillingProbe(lastProbe)
 			return nil, nil, videoProviderSubmissionLazuError(prepareErr)
 		}
+		reservation, capacityErr := service.ReserveChannelCapacity(c.Request.Context(), channel.Id, prepared.Info.ChannelSetting,
+			prepared.Info.ChannelOtherSettings.QuotaPacing, service.ChannelInputTokenEstimate(c))
+		if capacityErr != nil {
+			var rejection *service.ChannelCapacityError
+			if !errors.As(capacityErr, &rejection) {
+				lastError = types.NewError(capacityErr, types.ErrorCodeInternalError)
+				break
+			}
+			capacityChannel = selectDispatchCapacityFallback(c, group, originalModel, channel, rejection, &capacitySkipped)
+			if capacityChannel == nil {
+				lastError = types.NewError(capacityErr, types.ErrorCodeUpstreamCapacity, types.ErrOptionWithSkipRetry())
+				break
+			}
+			attempt--
+			continue
+		}
+		defer reservation.Release()
+		addUsedChannel(c, channel.Id)
+
 		probe, probeErr := buildVideoMediaJobBillingProbe(c, payload, model.JSONValue(prepared.Body), prepared.Facts, prepared.Driver.Family())
 		if probeErr != nil {
 			refundVideoBillingProbe(lastProbe)
@@ -258,7 +284,9 @@ func submitVideoProviderWithRetry(c *gin.Context, payload dto.VideoRequest, job 
 		if prepared.Driver.Family() == dto.VideoFamilyGateway && prepared.Channel.Settings.VideoGatewayIdempotency {
 			prepared.Submit.Headers.Set("Idempotency-Key", job.PublicID)
 		}
+		prepared.reservation = reservation
 		submission, submitErr := submitVideoProvider(c, prepared)
+		reservation.Release()
 		if submitErr == nil {
 			middleware.RecordManualRelayPostCall(channel.Id, attemptStartedAt, http.StatusAccepted, "")
 			probe.RequestSnapshot = mediaJobSnapshotWithProviderExecution(probe.RequestSnapshot, true)

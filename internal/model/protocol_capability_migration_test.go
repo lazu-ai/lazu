@@ -31,8 +31,8 @@ func TestBatchInsertChannelsInitializesMissingProtocolDialect(t *testing.T) {
 	db := withChannelKeyTestDB(t, "channel_protocol_identity_batch_insert")
 	explicitURL := "https://api.openai.com/v1"
 	channels := []Channel{
-		{Type: constant.ChannelTypeOpenAI, Name: "inferred", Key: "test-1", BaseURL: &explicitURL, Models: "gpt-test", Group: ChannelLaneDirect},
-		{Type: constant.ChannelTypeOpenAI, Name: "explicit", Key: "test-2", BaseURL: &explicitURL, Models: "gpt-test", Group: ChannelLaneDirect, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`},
+		{Type: constant.ChannelTypeOpenAI, Name: "inferred", Key: "test-1", BaseURL: &explicitURL, Models: "gpt-test", Group: ChannelLaneStable},
+		{Type: constant.ChannelTypeOpenAI, Name: "explicit", Key: "test-2", BaseURL: &explicitURL, Models: "gpt-test", Group: ChannelLaneStable, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`},
 	}
 	if err := BatchInsertChannels(channels); err != nil {
 		t.Fatalf("batch insert channels: %v", err)
@@ -52,7 +52,7 @@ func TestBatchInsertChannelsInitializesMissingProtocolDialect(t *testing.T) {
 func TestChannelUpdateInitializesMissingLegacyProtocolDialect(t *testing.T) {
 	db := withChannelKeyTestDB(t, "channel_protocol_identity_update")
 	baseURL := "https://api.cloudflare.com/client/v4/accounts/example/ai"
-	channel := Channel{Type: constant.ChannelTypeOpenAI, Name: "legacy", Key: "test", BaseURL: &baseURL, Models: "gpt-test", Group: ChannelLaneDirect, OtherSettings: `{}`}
+	channel := Channel{Type: constant.ChannelTypeOpenAI, Name: "legacy", Key: "test", BaseURL: &baseURL, Models: "gpt-test", Group: ChannelLaneStable, OtherSettings: `{}`}
 	if err := db.Create(&channel).Error; err != nil {
 		t.Fatalf("seed legacy channel: %v", err)
 	}

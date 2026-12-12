@@ -1,7 +1,6 @@
 package relay
 
 import (
-	"bytes"
 	"fmt"
 	"net/http"
 	"strings"
@@ -137,7 +136,8 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *type
 	// or a param override may force `store: false` on a request that never
 	// asked for it. So validate the body that really goes upstream, not the
 	// one the client sent.
-	if !bridged || info.ProtocolPlan.UpstreamProtocol.Family == textgen.ProtocolOpenAIResponses {
+	isResponses := !bridged || (info.ProtocolPlan != nil && info.ProtocolPlan.UpstreamProtocol.Family == textgen.ProtocolOpenAIResponses)
+	if isResponses {
 		if err := helper.ValidateOutboundResponsesStore(outboundBody); err != nil {
 			return types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 		}
@@ -150,25 +150,13 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *type
 	if err != nil {
 		return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 	}
-	requestBody := bytes.NewBuffer(outboundBody)
-
-	var httpResp *http.Response
-	resp, err := adaptor.DoRequest(c, info, requestBody)
-	if err != nil {
-		return types.NewOpenAIError(err, types.ErrorCodeAPIConnectionError, http.StatusInternalServerError)
-	}
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
-
-	if resp != nil {
-		httpResp = resp.(*http.Response)
-
-		if httpResp.StatusCode != http.StatusOK {
-			lazuErr = service.RelayErrorHandler(c, httpResp, false)
-			// reset status code 重置状态码
-			service.ResetStatusCode(lazuErr, statusCodeMappingStr)
-			return lazuErr
-		}
+	httpResp, lazuErr := doRequestWithCompatRetry(c, info, adaptor, outboundBody, isResponses)
+	if lazuErr != nil {
+		// reset status code 重置状态码
+		service.ResetStatusCode(lazuErr, statusCodeMappingStr)
+		return lazuErr
 	}
 
 	usage, lazuErr := adaptor.DoResponse(c, httpResp, info)

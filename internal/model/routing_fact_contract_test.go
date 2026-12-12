@@ -68,7 +68,7 @@ func TestPostgresRoutingFactCanonicalContractAndSize(t *testing.T) {
 	decisionSchema := populatedRoutingContract(t, &decision, at)
 	outcomeSchema := populatedRoutingContract(t, &outcome, at)
 	decision.RequestID = common.GenerateRequestID() // actual gateway ID contract, including its prefix
-	outcome.RequestID, outcome.DecisionID, outcome.FinalGroup = decision.RequestID, decision.ID, ChannelLaneDirect
+	outcome.RequestID, outcome.DecisionID, outcome.FinalGroup = decision.RequestID, decision.ID, ChannelLaneStable
 	status, retries := 429, 3
 	outcome.StatusCode, outcome.RetryCount, outcome.FinishReason = &status, &retries, "length"
 	if err := migrateTelemetryPartitions(db); err != nil {

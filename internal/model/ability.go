@@ -106,19 +106,41 @@ func abilityGroupCol() string {
 // it. What we list and what we will serve have to be the same set.
 func GetAllEnableAbilityWithChannels() ([]AbilityWithChannel, error) {
 	var abilities []AbilityWithChannel
-	err := CoreDB().Table("abilities").
+	err := routableAbilityRows(CoreDB().Table("abilities")).
 		Select("abilities.*, channels.type as channel_type").
 		Joins("left join channels on abilities.channel_id = channels.id").
-		Where("abilities.enabled = ? AND abilities.role <> ?", true, AbilityRoleInventory).
 		Scan(&abilities).Error
 	return abilities, err
+}
+
+// routableAbilityRows selects the configured routes allowed to enter a draw.
+func routableAbilityRows(query *gorm.DB) *gorm.DB {
+	return query.Where("abilities.enabled = ? AND abilities.weight > 0 AND abilities.role <> ?", true, AbilityRoleInventory)
+}
+
+func routableAbilityRowsWithChannels() *gorm.DB {
+	return routableAbilityRows(CoreDB().Table("abilities")).
+		Joins("JOIN channels ON channels.id = abilities.channel_id").
+		Where("channels.status = ? AND channels.deleted_at IS NULL", common.ChannelStatusEnabled)
+}
+
+// GetRoutableModelsForListing verifies the configured pool against current SQL
+// state so administrative saves do not depend on a worker refreshing Redis.
+func GetRoutableModelsForListing(lane string, candidates []string) ([]string, error) {
+	var models []string
+	err := routableAbilityRowsWithChannels().
+		Where("abilities.model IN ?", candidates).
+		Where("abilities."+abilityGroupCol()+" = ?", lane).
+		Distinct("abilities.model").
+		Pluck("abilities.model", &models).Error
+	return models, err
 }
 
 func GetGroupEnabledModels(group string) []string {
 	var models []string
 	// Find distinct models
-	CoreDB().Table("abilities").
-		Where(abilityGroupCol()+" = ? and enabled = ? and role <> ?", group, true, AbilityRoleInventory).
+	routableAbilityRows(CoreDB().Table("abilities")).
+		Where(abilityGroupCol()+" = ?", group).
 		Distinct("model").Pluck("model", &models)
 	return models
 }
@@ -126,8 +148,7 @@ func GetGroupEnabledModels(group string) []string {
 func GetEnabledModels() []string {
 	var models []string
 	// Find distinct models
-	CoreDB().Table("abilities").
-		Where("enabled = ? and role <> ?", true, AbilityRoleInventory).
+	routableAbilityRows(CoreDB().Table("abilities")).
 		Distinct("model").Pluck("model", &models)
 	return models
 }
@@ -143,9 +164,9 @@ func abilityEffectivePriorityExpr() string {
 func getPriority(group string, model string, retry int) (int, error) {
 
 	var priorities []int
-	err := CoreDB().Model(&Ability{}).
+	err := routableAbilityRows(CoreDB().Model(&Ability{})).
 		Select("DISTINCT "+abilityEffectivePriorityExpr()+" AS effective_priority").
-		Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ?", group, model, true, AbilityRoleInventory).
+		Where(abilityGroupCol()+" = ? AND model = ?", group, model).
 		Order("effective_priority DESC").
 		Pluck("effective_priority", &priorities).Error
 
@@ -172,17 +193,17 @@ func getPriority(group string, model string, retry int) (int, error) {
 
 func getChannelQuery(group string, model string, retry int) (*gorm.DB, error) {
 	effective := abilityEffectivePriorityExpr()
-	maxPrioritySubQuery := CoreDB().Model(&Ability{}).Select("MAX"+effective).
-		Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ?", group, model, true, AbilityRoleInventory)
-	channelQuery := CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ? and "+effective+" = (?)",
-		group, model, true, AbilityRoleInventory, maxPrioritySubQuery)
+	maxPrioritySubQuery := routableAbilityRows(CoreDB().Model(&Ability{})).Select("MAX"+effective).
+		Where(abilityGroupCol()+" = ? AND model = ?", group, model)
+	channelQuery := routableAbilityRows(CoreDB().Model(&Ability{})).Where(abilityGroupCol()+" = ? AND model = ? AND "+effective+" = (?)",
+		group, model, maxPrioritySubQuery)
 	if retry != 0 {
 		priority, err := getPriority(group, model, retry)
 		if err != nil {
 			return nil, err
 		} else {
-			channelQuery = CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ? and "+effective+" = ?",
-				group, model, true, AbilityRoleInventory, priority)
+			channelQuery = routableAbilityRows(CoreDB().Model(&Ability{})).Where(abilityGroupCol()+" = ? AND model = ? AND "+effective+" = ?",
+				group, model, priority)
 		}
 	}
 
@@ -195,7 +216,7 @@ func getChannelQuery(group string, model string, retry int) (*gorm.DB, error) {
 // in-memory channel cache is disabled.
 func getAllChannelsInGroupFromDB(group string) ([]*Channel, error) {
 	var abilities []Ability
-	if err := CoreDB().Where(abilityGroupCol()+" = ? and enabled = ? and role <> ?", group, true, AbilityRoleInventory).Find(&abilities).Error; err != nil {
+	if err := routableAbilityRows(CoreDB().Model(&Ability{})).Where(abilityGroupCol()+" = ?", group).Find(&abilities).Error; err != nil {
 		return nil, err
 	}
 	if len(abilities) == 0 {
@@ -227,7 +248,7 @@ func getAllChannelsInGroupFromDB(group string) ([]*Channel, error) {
 // channel id.
 func getAllSatisfiedChannelsFromDB(group string, model string) ([]*Channel, error) {
 	var abilities []Ability
-	if err := CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ?", group, model, true, AbilityRoleInventory).Find(&abilities).Error; err != nil {
+	if err := routableAbilityRows(CoreDB().Model(&Ability{})).Where(abilityGroupCol()+" = ? AND model = ?", group, model).Find(&abilities).Error; err != nil {
 		return nil, err
 	}
 	if len(abilities) == 0 {
@@ -256,14 +277,14 @@ func getAllSatisfiedChannelsFromDB(group string, model string) ([]*Channel, erro
 
 func getRoutingCandidatesFromDB(group string, modelName string) ([]RoutingCandidate, error) {
 	var abilities []Ability
-	query := CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ?", group, modelName, true, AbilityRoleInventory)
+	query := routableAbilityRows(CoreDB().Model(&Ability{})).Where(abilityGroupCol()+" = ? AND model = ?", group, modelName)
 	if err := query.Find(&abilities).Error; err != nil {
 		return nil, err
 	}
 	if len(abilities) == 0 {
 		normalized := NormalizePricingModelName(modelName)
 		if normalized != modelName {
-			if err := CoreDB().Where(abilityGroupCol()+" = ? and model = ? and enabled = ? and role <> ?", group, normalized, true, AbilityRoleInventory).Find(&abilities).Error; err != nil {
+			if err := routableAbilityRows(CoreDB().Model(&Ability{})).Where(abilityGroupCol()+" = ? AND model = ?", group, normalized).Find(&abilities).Error; err != nil {
 				return nil, err
 			}
 		}
@@ -282,6 +303,7 @@ func getRoutingCandidatesFromDB(group string, modelName string) ([]RoutingCandid
 			Channel:  channel,
 			Priority: EffectiveRoutingPriority(priority, ability.Role),
 			Weight:   ability.Weight,
+			Role:     NormalizeAbilityRole(ability.Role),
 			Model:    ability.Model,
 		})
 	}
@@ -338,12 +360,12 @@ func GetRandomSatisfiedChannel(group string, model string, retry int) (*Channel,
 		// Randomly choose one
 		weightSum := uint(0)
 		for _, ability_ := range abilities {
-			weightSum += ability_.Weight + 10
+			weightSum += ability_.Weight
 		}
 		// Randomly choose one
 		weight := common.GetRandomInt(int(weightSum))
 		for _, ability_ := range abilities {
-			weight -= int(ability_.Weight) + 10
+			weight -= int(ability_.Weight)
 			//log.Printf("weight: %d, ability weight: %d", weight, *ability_.Weight)
 			if weight <= 0 {
 				channel.Id = ability_.ChannelId
@@ -534,10 +556,6 @@ func (channel *Channel) UpdateAbilities(tx *gorm.DB) error {
 	}
 
 	return nil
-}
-
-func UpdateAbilityStatus(channelId int, status bool) error {
-	return CoreDB().Model(&Ability{}).Where("channel_id = ?", channelId).Select("enabled").Update("enabled", status).Error
 }
 
 var fixLock = sync.Mutex{}

@@ -73,12 +73,12 @@ func seedPricedVideoMediaJob(t *testing.T, db *gorm.DB) MediaJob {
 		Status:      common.TokenStatusEnabled,
 		ExpiredTime: -1,
 		RemainQuota: billing.MicroUSD(1_000_000),
-		Group:       ChannelLaneDirect,
+		Group:       ChannelLaneStable,
 	}
 	if err := token.Insert(); err != nil {
 		t.Fatalf("failed to create token: %v", err)
 	}
-	channel := &Channel{Id: 3, Name: "video-channel", Type: 1, Key: "upstream", Status: common.ChannelStatusEnabled, Models: "veo-priced", Group: ChannelLaneDirect}
+	channel := &Channel{Id: 3, Name: "video-channel", Type: 1, Key: "upstream", Status: common.ChannelStatusEnabled, Models: "veo-priced", Group: ChannelLaneStable}
 	if err := db.Create(channel).Error; err != nil {
 		t.Fatalf("failed to create channel: %v", err)
 	}
@@ -86,7 +86,7 @@ func seedPricedVideoMediaJob(t *testing.T, db *gorm.DB) MediaJob {
 	secondCostUSD := 0.01
 	if err := db.Create(&ModelSellPrice{
 		ModelName:      "veo-priced",
-		ChannelGroup:   ChannelLaneDirect,
+		ChannelGroup:   ChannelLaneStable,
 		SecondUSD:      &secondSellUSD,
 		Active:         true,
 		PricingVersion: 7,
@@ -375,7 +375,7 @@ func TestCarryMediaJobBillingReservationRecomputesWinningProviderCost(t *testing
 		Key:    "winning-upstream",
 		Status: common.ChannelStatusEnabled,
 		Models: "veo-priced",
-		Group:  ChannelLaneDirect,
+		Group:  ChannelLaneStable,
 	}
 	if err := db.Create(winningChannel).Error; err != nil {
 		t.Fatalf("create winning channel: %v", err)
@@ -700,7 +700,7 @@ func TestSettleMediaJobBillingRejectsTokenOnlySellPrice(t *testing.T) {
 	job := seedPricedVideoMediaJob(t, db)
 	inputUSD := 0.10
 	if err := db.Model(&ModelSellPrice{}).
-		Where("model_name = ? AND channel_group = ?", job.ModelName, ChannelLaneDirect).
+		Where("model_name = ? AND channel_group = ?", job.ModelName, ChannelLaneStable).
 		Updates(map[string]any{
 			"input_per_mtok": &inputUSD,
 			"request_usd":    nil,
@@ -762,7 +762,7 @@ func TestSettleMediaJobBillingSettlesExplicitFreeMediaJob(t *testing.T) {
 	job := seedPricedVideoMediaJob(t, db)
 	free := 0.0
 	if err := db.Model(&ModelSellPrice{}).
-		Where("model_name = ? AND channel_group = ?", job.ModelName, ChannelLaneDirect).
+		Where("model_name = ? AND channel_group = ?", job.ModelName, ChannelLaneStable).
 		Updates(map[string]any{
 			"request_usd": &free,
 			"second_usd":  nil,
@@ -812,7 +812,7 @@ func TestSettleMediaJobBillingChargesRequestPricedVideoWithDuration(t *testing.T
 	job := seedPricedVideoMediaJob(t, db)
 	requestUSD := 0.03
 	if err := db.Model(&ModelSellPrice{}).
-		Where("model_name = ? AND channel_group = ?", job.ModelName, ChannelLaneDirect).
+		Where("model_name = ? AND channel_group = ?", job.ModelName, ChannelLaneStable).
 		Updates(map[string]any{
 			"request_usd": &requestUSD,
 			"second_usd":  nil,
@@ -838,21 +838,21 @@ func TestSettleMediaJobBillingChargesRequestPricedVideoWithDuration(t *testing.T
 func TestSettleMediaJobBillingUsesSnapshotFinalGroup(t *testing.T) {
 	db := setupMediaJobBillingTestDB(t)
 	job := seedPricedVideoMediaJob(t, db)
-	if err := db.Model(&Channel{}).Where("id = ?", *job.ChannelID).Update("group", "direct,cheap").Error; err != nil {
+	if err := db.Model(&Channel{}).Where("id = ?", *job.ChannelID).Update("group", "stable,agent").Error; err != nil {
 		t.Fatalf("failed to update channel group: %v", err)
 	}
-	cheapSecondUSD := 0.005
+	agentSecondUSD := 0.005
 	if err := db.Create(&ModelSellPrice{
 		ModelName:      job.ModelName,
 		ChannelGroup:   ChannelLaneAgent,
-		SecondUSD:      &cheapSecondUSD,
+		SecondUSD:      &agentSecondUSD,
 		Active:         true,
 		PricingVersion: 8,
 		Source:         "test",
 	}).Error; err != nil {
-		t.Fatalf("failed to create cheap sell price: %v", err)
+		t.Fatalf("failed to create agent sell price: %v", err)
 	}
-	job.RequestSnapshot = JSONValue([]byte(`{"prompt":"video","seconds":5,"size":"1280x720","final_group":"cheap"}`))
+	job.RequestSnapshot = JSONValue([]byte(`{"prompt":"video","seconds":5,"size":"1280x720","final_group":"agent"}`))
 	if err := db.Model(&MediaJob{}).Where("id = ?", job.ID).Update("request_snapshot", job.RequestSnapshot).Error; err != nil {
 		t.Fatalf("failed to update request snapshot: %v", err)
 	}
@@ -872,7 +872,7 @@ func TestSettleMediaJobBillingUsesSnapshotFinalGroup(t *testing.T) {
 		t.Fatalf("expected consume log: %v", err)
 	}
 	if log.Group != ChannelLaneAgent {
-		t.Fatalf("expected consume log group cheap, got %q", log.Group)
+		t.Fatalf("expected consume log group agent, got %q", log.Group)
 	}
 }
 
@@ -1525,7 +1525,7 @@ func TestReservedVideoJobKeepsItsHoldWhenTheLaneIsRepricedWhileItRuns(t *testing
 		t.Fatalf("retire version 7: %v", err)
 	}
 	dearer := 0.05
-	if err := db.Create(&ModelSellPrice{ModelName: job.ModelName, ChannelGroup: ChannelLaneDirect, SecondUSD: &dearer, Active: true, PricingVersion: 8, Source: "test"}).Error; err != nil {
+	if err := db.Create(&ModelSellPrice{ModelName: job.ModelName, ChannelGroup: ChannelLaneStable, SecondUSD: &dearer, Active: true, PricingVersion: 8, Source: "test"}).Error; err != nil {
 		t.Fatalf("publish version 8: %v", err)
 	}
 	settled := settleVideoJobWithReportedFacts(t, db, job, dto.VideoFacts{Seconds: 6, Resolution: "720p", Reported: true}, time.Now().UTC().Add(time.Minute))
@@ -1676,7 +1676,7 @@ func TestReferenceVideoJobWithoutACostReportSettlesOnTheOutput(t *testing.T) {
 func TestPublicPricingWithholdsTheProviderCostMultiplier(t *testing.T) {
 	flat := 1.2
 	lane := modelSellPriceToPricingLane(ModelSellPrice{
-		ModelName: "seedance-2.5", ChannelGroup: ChannelLaneDirect, Active: true,
+		ModelName: "seedance-2.5", ChannelGroup: ChannelLaneStable, Active: true,
 		VideoPricing: &billing.VideoPrices{
 			ResolutionSecondUSD:                map[string]float64{"720p": 0.231},
 			ProviderCostMultiplier:             &flat,
@@ -1750,8 +1750,8 @@ func TestMediaJobLogIsOneRowFromSubmitToSettlement(t *testing.T) {
 	if len(pending) != 1 || pending[0].Type != LogTypeConsume || pending[0].AmountMicrousd != 0 || !strings.Contains(pending[0].Other, `"pending":true`) {
 		t.Fatalf("pending row = %+v", pending)
 	}
-	recordMediaJobConsumeLog(done, MediaJobBillingResult{CustomerCharge: 491235, ChannelGroup: "direct"}, now.Add(3*time.Minute))
-	recordMediaJobConsumeLog(done, MediaJobBillingResult{CustomerCharge: 491235, ChannelGroup: "direct"}, now.Add(4*time.Minute))
+	recordMediaJobConsumeLog(done, MediaJobBillingResult{CustomerCharge: 491235, ChannelGroup: "stable"}, now.Add(3*time.Minute))
+	recordMediaJobConsumeLog(done, MediaJobBillingResult{CustomerCharge: 491235, ChannelGroup: "stable"}, now.Add(4*time.Minute))
 	settled := rowsFor("req-one-row-done")
 	if len(settled) != 1 || settled[0].Id != pending[0].Id || settled[0].AmountMicrousd != 491235 ||
 		strings.Contains(settled[0].Other, "pending") || settled[0].CreatedAt != now.Unix() {

@@ -5,15 +5,21 @@ description: "Lazu API、模型目錄和文件的更新記錄，依時間倒序�
 
 # 更新日誌
 
-## 2026-12-06 — 通道命名、模型列表與預定變更
+## 2026-12-11 — 每條線路只有一個名稱
 
-- 兩條通道統一命名為 `stable`（穩定線）與 `agent`（Agent 專線）：API Key 的通道設定（`group`、`vendor_groups`、`model_lanes`）、價格方案與渠道設定都接受這兩個名稱。舊名繼續有效、含義不變：`direct` 即 stable，`cheap` 與 `eco` 即 agent。自訂通道不能再使用這些名稱。
-- 模型目錄（`/v1/models`、`/models.json`、`/api/models/catalog`、`/api/user/models/catalog`）新增 `lanes[].lane`，提供通道的公開名稱。`lanes[].key` 在 2027-03-06 前維持 `stable` / `eco`，之後與 `lane` 相同。
-- 模型目錄同時新增 `official_pricing`（廠商自己的標價，美元 / 百萬 token）、`vendor_id` 和 `vendors` 列表、影片模型的 `video_capabilities`，以及通道只服務 Codex 或 Claude Code 時的 `lanes[].client_only`。按每 token 存的標價現在在模型頁上按每百萬顯示，不再被略去。
-- 模型頁面和 `/models.md` 把 Agent 專線標為 `agent`（原為 `eco`），控制台改從模型目錄讀取模型。
-- 預定於 2027-03-06：回傳通道的欄位（API Key 的 `group`、`vendor_groups`，以及 `lanes[].key`）從 `direct` / `cheap` / `eco` 改為 `stable` / `agent`；帶 API Key 呼叫 `/v1/models` 時只列出這把 Key 能呼叫的模型，與 Anthropic 格式一致。完整公開列表請讀 `/models.json`。
+- 線路名稱只剩 `stable` 與 `agent`。寫入其他線路名稱會直接回傳驗證錯誤，不再被視為這兩條線路之一。
+- `/api/pricing` 的 `lanes[].channel_group` 與 `price_plan.lanes` 改用 `stable` 與 `agent`，與模型目錄一致。
+- 改名之前寫下的用量、日誌與健康記錄也已換成現在的名稱，依線路篩選可以涵蓋它們。
+
+## 2026-12-06 — 線路命名、模型列表與預定變更
+
+- 兩條線路統一命名為 `stable`（穩定線）與 `agent`（Agent 專線）：API Key 的線路設定（`group`、`vendor_groups`、`model_lanes`）、價格方案與渠道設定都接受這兩個名稱。自訂線路不能再使用這些名稱。
+- 模型目錄的 `lanes[].key` 和 `lanes[].lane` 一律回傳相同的線路名稱。API Key 設定也回傳統一名稱。`/api/pricing` 在 2026-12-11 之前維持原有值。
+- 模型目錄同時新增 `official_pricing`（廠商自己的標價，美元 / 百萬 token）、`vendor_id` 和 `vendors` 列表、影片模型的 `video_capabilities`，以及線路只服務 Codex 或 Claude Code 時的 `lanes[].client_only`。按每 token 存的標價現在在模型頁上按每百萬顯示，不再被略去。
+- 模型頁面和 `/models.md` 把 Agent 專線標為 `agent`，控制台改從模型目錄讀取模型。
+- 預定於 2027-03-06：帶 API Key 呼叫 `/v1/models` 時只列出這把 Key 能呼叫的模型，與 Anthropic 格式一致。完整公開清單請讀 `/models.json`。
 - 已棄用，2027-03-06 及之後移除：`GET /api/v1/models/info`（改用 `/models.json`）與 `GET /api/user/models`（改用 `/api/user/models/catalog`）。在此之前兩者照常回應，並帶 `Deprecation` 與 `Sunset` 回應標頭。
-- `/api/pricing` 為既有整合保持不變；新整合請讀 `/models.json`。
+- 新整合請讀 `/models.json`。
 - `/v1/models` 文件已改為描述它實際回傳的目錄格式。
 
 ## 2026-11-24 — 多實例下的信箱驗證

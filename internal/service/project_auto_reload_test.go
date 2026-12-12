@@ -87,10 +87,14 @@ func setupAutoReloadServiceDB(t *testing.T) autoReloadFixture {
 
 func (f autoReloadFixture) enable(t *testing.T, threshold, amount, cap int64) model.ProjectAutoReload {
 	t.Helper()
-	if _, err := model.BeginProjectAutoReloadSetup(f.project.ID, model.ProjectAutoReloadSettings{ThresholdUSD: threshold, AmountUSD: amount, MonthlyCapUSD: cap}, f.now); err != nil {
+	attempt, err := model.BeginProjectAutoReloadSetup(f.project.ID, model.ProjectAutoReloadSettings{ThresholdUSD: threshold, AmountUSD: amount, MonthlyCapUSD: cap}, f.now)
+	if err != nil {
 		t.Fatal(err)
 	}
-	row, applied, err := model.CompleteProjectAutoReloadSetup(model.ProjectAutoReloadCard{ProjectID: f.project.ID, CustomerID: "cus_reload", PaymentMethodID: "pm_card", Brand: "visa", Last4: "4242"})
+	if err := model.AttachProjectAutoReloadSetupSession(f.project.ID, attempt.SetupSessionID, "cs_setup"); err != nil {
+		t.Fatal(err)
+	}
+	row, applied, err := model.CompleteProjectAutoReloadSetup(model.ProjectAutoReloadCard{ProjectID: f.project.ID, CustomerID: "cus_reload", SessionID: "cs_setup", PaymentMethodID: "pm_card", Brand: "visa", Last4: "4242"})
 	if err != nil || !applied {
 		t.Fatalf("enable: %v %v", applied, err)
 	}
@@ -358,5 +362,38 @@ func TestAutoReloadLeavesAnInFlightOrderAlone(t *testing.T) {
 	}
 	if paused := f.row(t); paused.PausedReason != model.AutoReloadPauseCardDeclined || paused.LastFailure != "expired_card" {
 		t.Fatalf("webhook failure pause: %+v", paused)
+	}
+}
+
+func TestAutoReloadWithUnknownChargeDoesNotOpenSecondOrder(t *testing.T) {
+	f := setupAutoReloadServiceDB(t)
+	row := f.enable(t, 10, 50, 300)
+	var searches, charges atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			charges.Add(1)
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, `{"error":{"type":"api_error","message":"fixture lost result"}}`)
+			return
+		}
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/payment_intents" || r.URL.Query().Get("customer") != "cus_reload" {
+			http.NotFound(w, r)
+			return
+		}
+		searches.Add(1)
+		fmt.Fprint(w, `{"object":"list","has_more":false,"data":[]}`)
+	}))
+	defer server.Close()
+	api := &client.API{}
+	api.Init("sk_test", stripe.NewBackendsWithConfig(&stripe.BackendConfig{URL: stripe.String(server.URL), HTTPClient: server.Client(), MaxNetworkRetries: stripe.Int64(0)}))
+	for _, elapsed := range []time.Duration{0, time.Hour, 2 * time.Hour} {
+		if err := ProcessProjectAutoReload(t.Context(), api, row, f.now.Add(elapsed)); err == nil {
+			t.Fatal("expected unresolved payment to be reported to the worker")
+		}
+	}
+	orders := f.orders(t)
+	if charges.Load() != 1 || searches.Load() != 2 || len(orders) != 1 || orders[0].Status != common.TopUpStatusPending || f.quota(t) != 3_000_000 {
+		t.Fatalf("charges = %d reads = %d orders = %+v balance = %d", charges.Load(), searches.Load(), orders, f.quota(t))
 	}
 }

@@ -314,7 +314,7 @@ func TestEnrichModelSellPricesCopiesActiveSellPriceFields(t *testing.T) {
 	cacheRead := 0.032
 	if err := db.Create(&ModelSellPrice{
 		ModelName:        "deepseek-v4-flash",
-		ChannelGroup:     ChannelLaneDirect,
+		ChannelGroup:     ChannelLaneStable,
 		InputPerMtok:     &input,
 		OutputPerMtok:    &output,
 		CacheReadPerMtok: &cacheRead,
@@ -342,8 +342,8 @@ func TestEnrichModelSellPricesCopiesActiveSellPriceFields(t *testing.T) {
 	if rows[0].PricingVersion != 42 {
 		t.Fatalf("expected pricing version 42, got %d", rows[0].PricingVersion)
 	}
-	if len(rows[0].Lanes) != 1 || rows[0].Lanes[0].ChannelGroup != ChannelLaneDirect {
-		t.Fatalf("expected direct lane price, got %#v", rows[0].Lanes)
+	if len(rows[0].Lanes) != 1 || rows[0].Lanes[0].ChannelGroup != ChannelLaneStable {
+		t.Fatalf("expected stable lane price, got %#v", rows[0].Lanes)
 	}
 	if rows[0].Lanes[0].ModelName != "deepseek-v4-flash" {
 		t.Fatalf("expected lane price owner, got %#v", rows[0].Lanes[0])
@@ -355,7 +355,7 @@ func TestEnrichModelSellPricesKeepsNormalizedLaneOwner(t *testing.T) {
 	input := 2.5
 	if err := db.Create(&ModelSellPrice{
 		ModelName:      "gpt-4o-gizmo-*",
-		ChannelGroup:   ChannelLaneDirect,
+		ChannelGroup:   ChannelLaneStable,
 		InputPerMtok:   &input,
 		Active:         true,
 		PricingVersion: 7,
@@ -377,7 +377,7 @@ func TestPricingSnapshotServesPricesUntilRefresh(t *testing.T) {
 	input := 1.23
 	if err := db.Create(&ModelSellPrice{
 		ModelName:      "snapshot-model",
-		ChannelGroup:   ChannelLaneDirect,
+		ChannelGroup:   ChannelLaneStable,
 		InputPerMtok:   &input,
 		Active:         true,
 		PricingVersion: 1,
@@ -392,7 +392,7 @@ func TestPricingSnapshotServesPricesUntilRefresh(t *testing.T) {
 		t.Fatalf("failed to mutate sell price after snapshot: %v", err)
 	}
 
-	price, ok := GetActiveModelSellPrice("snapshot-model", ChannelLaneDirect)
+	price, ok := GetActiveModelSellPrice("snapshot-model", ChannelLaneStable)
 	if !ok {
 		t.Fatalf("expected cached snapshot price")
 	}
@@ -403,49 +403,49 @@ func TestPricingSnapshotServesPricesUntilRefresh(t *testing.T) {
 	if err := RefreshPricingSnapshot(); err != nil {
 		t.Fatalf("failed to refresh pricing snapshot after coreDB mutation: %v", err)
 	}
-	if _, ok := GetActiveModelSellPrice("snapshot-model", ChannelLaneDirect); ok {
+	if _, ok := GetActiveModelSellPrice("snapshot-model", ChannelLaneStable); ok {
 		t.Fatalf("expected refreshed snapshot to drop inactive sell price")
 	}
 }
 
-func TestModelSellPriceSupportsIndependentDirectAndCheapLanes(t *testing.T) {
+func TestModelSellPriceSupportsIndependentStableAndAgentLanes(t *testing.T) {
 	db := withPricingTestDB(t, "pricing_lane_prices")
-	directInput := 10.0
-	cheapInput := 3.0
-	nextCheapInput := 2.0
+	stableInput := 10.0
+	agentInput := 3.0
+	nextAgentInput := 2.0
 
 	if err := UpsertActiveModelSellPrice(ModelSellPrice{
 		ModelName:      "gpt-lane-test",
-		ChannelGroup:   ChannelLaneDirect,
-		InputPerMtok:   &directInput,
+		ChannelGroup:   ChannelLaneStable,
+		InputPerMtok:   &stableInput,
 		PricingVersion: 1,
 	}); err != nil {
-		t.Fatalf("failed to upsert direct price: %v", err)
+		t.Fatalf("failed to upsert stable price: %v", err)
 	}
 	if err := UpsertActiveModelSellPrice(ModelSellPrice{
 		ModelName:      "gpt-lane-test",
 		ChannelGroup:   ChannelLaneAgent,
-		InputPerMtok:   &cheapInput,
+		InputPerMtok:   &agentInput,
 		PricingVersion: 2,
 	}); err != nil {
-		t.Fatalf("failed to upsert cheap price: %v", err)
+		t.Fatalf("failed to upsert agent price: %v", err)
 	}
 	if err := UpsertActiveModelSellPrice(ModelSellPrice{
 		ModelName:      "gpt-lane-test",
 		ChannelGroup:   ChannelLaneAgent,
-		InputPerMtok:   &nextCheapInput,
+		InputPerMtok:   &nextAgentInput,
 		PricingVersion: 3,
 	}); err != nil {
-		t.Fatalf("failed to upsert next cheap price: %v", err)
+		t.Fatalf("failed to upsert next agent price: %v", err)
 	}
 
-	direct, ok := GetActiveModelSellPrice("gpt-lane-test", ChannelLaneDirect)
-	if !ok || direct.InputPerMtok == nil || *direct.InputPerMtok != directInput {
-		t.Fatalf("expected active direct price %.1f, got %#v ok=%v", directInput, direct, ok)
+	stable, ok := GetActiveModelSellPrice("gpt-lane-test", ChannelLaneStable)
+	if !ok || stable.InputPerMtok == nil || *stable.InputPerMtok != stableInput {
+		t.Fatalf("expected active stable price %.1f, got %#v ok=%v", stableInput, stable, ok)
 	}
-	cheap, ok := GetActiveModelSellPrice("gpt-lane-test", ChannelLaneAgent)
-	if !ok || cheap.InputPerMtok == nil || *cheap.InputPerMtok != nextCheapInput {
-		t.Fatalf("expected active cheap price %.1f, got %#v ok=%v", nextCheapInput, cheap, ok)
+	agent, ok := GetActiveModelSellPrice("gpt-lane-test", ChannelLaneAgent)
+	if !ok || agent.InputPerMtok == nil || *agent.InputPerMtok != nextAgentInput {
+		t.Fatalf("expected active agent price %.1f, got %#v ok=%v", nextAgentInput, agent, ok)
 	}
 
 	var activeCount int64
@@ -455,11 +455,11 @@ func TestModelSellPriceSupportsIndependentDirectAndCheapLanes(t *testing.T) {
 		t.Fatalf("failed to count active lane prices: %v", err)
 	}
 	if activeCount != 2 {
-		t.Fatalf("expected one active direct and one active cheap price, got %d", activeCount)
+		t.Fatalf("expected one active stable and one active agent price, got %d", activeCount)
 	}
 }
 
-func TestCheapOnlyModelDefaultsToPricedLaneWithoutOverridingExplicitDirect(t *testing.T) {
+func TestAgentOnlyModelDefaultsToPricedLaneWithoutOverridingExplicitStable(t *testing.T) {
 	db := withPricingTestDB(t, "cheap_only_default_lane")
 	if err := db.AutoMigrate(&Channel{}, &Vendor{}); err != nil {
 		t.Fatalf("migrate catalog sources: %v", err)
@@ -476,13 +476,13 @@ func TestCheapOnlyModelDefaultsToPricedLaneWithoutOverridingExplicitDirect(t *te
 	if err := db.Create(&channel).Error; err != nil {
 		t.Fatalf("create agent-lane channel: %v", err)
 	}
-	ability := Ability{Group: ChannelLaneAgent, Model: meta.ModelName, ChannelId: channel.Id, Enabled: true, Role: AbilityRolePrimary}
+	ability := Ability{Group: ChannelLaneAgent, Model: meta.ModelName, ChannelId: channel.Id, Enabled: true, Role: AbilityRolePrimary, Weight: 10}
 	if err := db.Create(&ability).Error; err != nil {
-		t.Fatalf("create cheap ability: %v", err)
+		t.Fatalf("create agent ability: %v", err)
 	}
 	input := 0.92
 	if err := UpsertActiveModelSellPrice(ModelSellPrice{ModelName: meta.ModelName, ChannelGroup: ChannelLaneAgent, InputPerMtok: &input}); err != nil {
-		t.Fatalf("save cheap sell price: %v", err)
+		t.Fatalf("save agent sell price: %v", err)
 	}
 	lastGetPricingTime = time.Time{}
 	t.Cleanup(func() { lastGetPricingTime = time.Time{} })
@@ -491,20 +491,20 @@ func TestCheapOnlyModelDefaultsToPricedLaneWithoutOverridingExplicitDirect(t *te
 		t.Fatalf("agent-lane-only model should expose its default price, got %#v", pricing)
 	}
 	if candidates, lane, _ := LaneCandidatesForModel(meta.ModelName, nil, nil); lane != ChannelLaneAgent || len(candidates) != 1 || candidates[0] != ChannelLaneAgent {
-		t.Fatalf("unpinned Key should route agent-lane-only model to cheap: lane=%q candidates=%#v", lane, candidates)
+		t.Fatalf("unpinned Key should route agent-lane-only model to agent: lane=%q candidates=%#v", lane, candidates)
 	}
-	if candidates, lane, _ := LaneCandidatesForModel(meta.ModelName, TokenModelLaneMap{meta.ModelName: ChannelLaneDirect}, nil); lane != ChannelLaneDirect || len(candidates) != 1 || candidates[0] != ChannelLaneDirect {
-		t.Fatalf("explicit model direct pin should remain strict: lane=%q candidates=%#v", lane, candidates)
+	if candidates, lane, _ := LaneCandidatesForModel(meta.ModelName, TokenModelLaneMap{meta.ModelName: ChannelLaneStable}, nil); lane != ChannelLaneStable || len(candidates) != 1 || candidates[0] != ChannelLaneStable {
+		t.Fatalf("explicit model stable pin should remain strict: lane=%q candidates=%#v", lane, candidates)
 	}
-	if candidates, lane, _ := LaneCandidatesForModel(meta.ModelName, nil, TokenVendorGroupMap{vendor.PublicID: ChannelLaneDirect}); lane != ChannelLaneDirect || len(candidates) != 1 || candidates[0] != ChannelLaneDirect {
-		t.Fatalf("explicit vendor direct pin should remain strict: lane=%q candidates=%#v", lane, candidates)
+	if candidates, lane, _ := LaneCandidatesForModel(meta.ModelName, nil, TokenVendorGroupMap{vendor.PublicID: ChannelLaneStable}); lane != ChannelLaneStable || len(candidates) != 1 || candidates[0] != ChannelLaneStable {
+		t.Fatalf("explicit vendor stable pin should remain strict: lane=%q candidates=%#v", lane, candidates)
 	}
-	directInput := 4.0
-	if err := UpsertActiveModelSellPrice(ModelSellPrice{ModelName: meta.ModelName, ChannelGroup: ChannelLaneDirect, InputPerMtok: &directInput}); err != nil {
-		t.Fatalf("save direct sell price: %v", err)
+	stableInput := 4.0
+	if err := UpsertActiveModelSellPrice(ModelSellPrice{ModelName: meta.ModelName, ChannelGroup: ChannelLaneStable, InputPerMtok: &stableInput}); err != nil {
+		t.Fatalf("save stable sell price: %v", err)
 	}
-	if row := GetActiveModelSellPriceMap()[meta.ModelName]; row.InputPerMtok == nil || *row.InputPerMtok != directInput {
-		t.Fatalf("direct price must take precedence over cheap, got %#v", row)
+	if row := GetActiveModelSellPriceMap()[meta.ModelName]; row.InputPerMtok == nil || *row.InputPerMtok != stableInput {
+		t.Fatalf("stable price must take precedence over agent, got %#v", row)
 	}
 }
 
@@ -513,14 +513,14 @@ func TestUpsertModelSellPriceRejectsInvalidOrEmptyPrices(t *testing.T) {
 	negative := -0.01
 	if err := UpsertActiveModelSellPrice(ModelSellPrice{
 		ModelName:    "negative-model",
-		ChannelGroup: ChannelLaneDirect,
+		ChannelGroup: ChannelLaneStable,
 		RequestUSD:   &negative,
 	}); !types.IsErrCode(err, types.ErrorCodeInvalidRequest) || err.(*types.APIError).Details["field"] != "request_usd" {
 		t.Fatalf("expected negative price rejection, got %v", err)
 	}
 	if err := UpsertActiveModelSellPrice(ModelSellPrice{
 		ModelName:    "empty-model",
-		ChannelGroup: ChannelLaneDirect,
+		ChannelGroup: ChannelLaneStable,
 	}); !types.IsErrCode(err, types.ErrorCodeSellPriceMissing) {
 		t.Fatalf("expected empty price rejection, got %v", err)
 	}
@@ -532,19 +532,19 @@ func TestSaveModelOpsTierConfigurationsRollsBackWholeRow(t *testing.T) {
 		t.Fatalf("failed to migrate model ops tables: %v", err)
 	}
 	original := 1.0
-	if err := db.Create(&ModelSellPrice{ModelName: "atomic-model", ChannelGroup: ChannelLaneDirect, InputPerMtok: &original, Active: true, Source: "manual", PricingVersion: 1}).Error; err != nil {
+	if err := db.Create(&ModelSellPrice{ModelName: "atomic-model", ChannelGroup: ChannelLaneStable, InputPerMtok: &original, Active: true, Source: "manual", PricingVersion: 1}).Error; err != nil {
 		t.Fatalf("failed to create original price: %v", err)
 	}
-	if err := db.Create(&Channel{Id: 10, PublicID: "channel-10", Key: "test", Status: common.ChannelStatusEnabled, Name: "atomic-source", Group: ChannelLaneDirect}).Error; err != nil {
+	if err := db.Create(&Channel{Id: 10, PublicID: "channel-10", Key: "test", Status: common.ChannelStatusEnabled, Name: "atomic-source", Group: ChannelLaneStable}).Error; err != nil {
 		t.Fatalf("failed to create source: %v", err)
 	}
-	if err := db.Create(&Ability{Group: ChannelLaneDirect, Model: "atomic-model", ChannelId: 10, Enabled: true, Weight: 5}).Error; err != nil {
+	if err := db.Create(&Ability{Group: ChannelLaneStable, Model: "atomic-model", ChannelId: 10, Enabled: true, Weight: 5}).Error; err != nil {
 		t.Fatalf("failed to create ability: %v", err)
 	}
 
 	updated := 2.0
 	err := SaveModelOpsTierConfigurations("atomic-model", []ModelOpsTierConfig{{
-		Lane:  ChannelLaneDirect,
+		Lane:  ChannelLaneStable,
 		Price: &ModelSellPrice{InputPerMtok: &updated, Source: "manual"},
 		Weights: []ModelOpsPoolWeight{
 			{ChannelID: 10, Weight: 9},
@@ -563,7 +563,7 @@ func TestSaveModelOpsTierConfigurationsRollsBackWholeRow(t *testing.T) {
 		t.Fatalf("expected weight rollback to 5, got %d", ability.Weight)
 	}
 	var active []ModelSellPrice
-	if err := db.Where("model_name = ? AND channel_group = ? AND active = ?", "atomic-model", ChannelLaneDirect, true).Find(&active).Error; err != nil {
+	if err := db.Where("model_name = ? AND channel_group = ? AND active = ?", "atomic-model", ChannelLaneStable, true).Find(&active).Error; err != nil {
 		t.Fatalf("failed to reload active price: %v", err)
 	}
 	if len(active) != 1 || active[0].InputPerMtok == nil || *active[0].InputPerMtok != original {

@@ -181,10 +181,11 @@ func TestSessionLogLane(t *testing.T) {
 	cases := []struct {
 		group, other, want string
 	}{
-		{"cheap", "", sessionLaneEco},
-		{"direct", "", sessionLaneStable},
-		{"Direct", `{"lane_requested":"direct"}`, sessionLaneStable},
-		{"direct", `{"lane_requested":"cheap"}`, sessionLaneFallback},
+		{"agent", "", sessionLaneAgent},
+		{"stable", "", sessionLaneStable},
+		{"Stable", `{"lane_requested":"stable"}`, sessionLaneStable},
+		{"cheap", "", ""},
+		{"stable", `{"lane_requested":"agent"}`, sessionLaneFallback},
 		{"default", "", ""},
 	}
 	for _, c := range cases {
@@ -217,13 +218,13 @@ func TestAgentSessionOfficialLanesAndStatus(t *testing.T) {
 		}{entry, failed})
 	}
 	add(func(l *Log) {
-		l.Type, l.CreatedAt, l.AmountMicrousd, l.Group = LogTypeConsume, 100, billing.MicroUSD(400), "cheap"
+		l.Type, l.CreatedAt, l.AmountMicrousd, l.Group = LogTypeConsume, 100, billing.MicroUSD(400), "agent"
 		l.LineItems = quoteJSON(t, 1_000, "input")
 	}, false)
 	add(func(l *Log) { l.Type, l.CreatedAt = LogTypeError, 150 }, true)
 	add(func(l *Log) {
-		l.Type, l.CreatedAt, l.AmountMicrousd, l.Group = LogTypeConsume, 200, billing.MicroUSD(600), "direct"
-		l.Other = `{"lane_requested":"cheap"}`
+		l.Type, l.CreatedAt, l.AmountMicrousd, l.Group = LogTypeConsume, 200, billing.MicroUSD(600), "stable"
+		l.Other = `{"lane_requested":"agent"}`
 	}, false)
 	for _, step := range logs {
 		entry := step.log
@@ -279,7 +280,7 @@ func TestAgentSessionOfficialLanesAndStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("detail: %v", err)
 	}
-	if r := detail.Requests[0]; r.Lane != sessionLaneEco || r.OfficialMicrousd != 1_000 {
+	if r := detail.Requests[0]; r.Lane != sessionLaneAgent || r.OfficialMicrousd != 1_000 {
 		t.Fatalf("first request: %+v", r)
 	}
 	if r := detail.Requests[2]; r.Lane != sessionLaneFallback || r.OfficialMicrousd != 0 {
@@ -292,7 +293,7 @@ func TestAgentSessionOfficialLanesAndStatus(t *testing.T) {
 		t.Fatalf("reset: %v", err)
 	}
 	if err := db.Model(&AgentSessionModel{}).Where("session_pk = ?", s.ID).Updates(map[string]any{
-		"official_microusd": 0, "compared_microusd": 0, "eco_requests": 0, "fallback_requests": 0}).Error; err != nil {
+		"official_microusd": 0, "compared_microusd": 0, "agent_requests": 0, "fallback_requests": 0}).Error; err != nil {
 		t.Fatalf("reset models: %v", err)
 	}
 	if err := backfillAgentSessionStats(db, db); err != nil {
@@ -472,5 +473,19 @@ func TestRecordSessionActivityCountsAnthropicCacheInPromptTokens(t *testing.T) {
 	if len(detail.Requests) != 2 || detail.Requests[0].PromptTokens != claudeInput || detail.Requests[0].CachedTokens != 166_751 ||
 		detail.Requests[1].PromptTokens != 10_000 || detail.Requests[1].CachedTokens != 8_000 {
 		t.Fatalf("detail requests: %+v", detail.Requests)
+	}
+}
+
+func TestAgentSessionLaneCountField(t *testing.T) {
+	payload, err := json.Marshal(AgentSessionModel{AgentRequests: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if _, old := fields["eco_requests"]; old || string(fields["agent_requests"]) != "4" {
+		t.Fatalf("agent request count must have one response field: %s", payload)
 	}
 }

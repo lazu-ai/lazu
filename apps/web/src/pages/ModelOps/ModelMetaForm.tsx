@@ -14,14 +14,13 @@ import { Switch } from '../../components/ui/switch';
 import { Textarea } from '../../components/ui/textarea';
 import {
   lookupModelInfo,
-  useModelMakersQuery,
   type ModelInfoPrefill,
 } from '../../hooks/models/useModelInfoQuery';
 import {
   getDefaultModelFormValues,
   useModelDetailQuery,
 } from '../../hooks/models/useModelsQuery';
-import { makerFullLabel } from '../../lib/model-makers';
+import { makerOf } from '../../lib/model-makers';
 import type { ApiRecord } from './apiRecord';
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
@@ -261,7 +260,6 @@ function ModelMetaForm({
   prefillModel,
 }: ModelMetaFormProps) {
   const { t } = models;
-  const makersQuery = useModelMakersQuery();
   /* models.dev lookup for a new model: what it found, and the values it put
      in, so the save can tell prefilled facts from typed ones. */
   const [lookup, setLookup] = useState<{
@@ -585,7 +583,22 @@ function ModelMetaForm({
                         disabled={loading}
                         placeholder={t(`${ns}.placeholder.vendor_id`)}
                         value={String(field.value || '')}
-                        onValueChange={field.onChange}
+                        onValueChange={(value) => {
+                          field.onChange(value);
+                          const author = models.vendors.find(
+                            (vendor) =>
+                              String(vendor.internal_id ?? vendor.id) === value,
+                          );
+                          if (author) {
+                            form.setValue(
+                              'maker',
+                              makerOf(undefined, {
+                                owned_by: String(author.name ?? ''),
+                              }) as never,
+                              { shouldDirty: true },
+                            );
+                          }
+                        }}
                       >
                         {models.vendors.map((vendor) => (
                           <SelectItem
@@ -694,37 +707,6 @@ function ModelMetaForm({
                   })}
                 </p>
                 <div className='model-ops-form__fields'>
-                  <Field>
-                    <label className='lazu-label'>
-                      {t('page.console.modelOps.info.field.maker', {
-                        defaultValue: '厂商',
-                      })}
-                    </label>
-                    <Controller
-                      control={form.control}
-                      name={'maker' as never}
-                      render={({ field }) => (
-                        <Select
-                          disabled={loading}
-                          value={String(field.value || 'none')}
-                          onValueChange={(value) =>
-                            field.onChange(value === 'none' ? '' : value)
-                          }
-                        >
-                          <SelectItem value='none'>
-                            {t('page.console.modelOps.info.makerNone', {
-                              defaultValue: '未归类',
-                            })}
-                          </SelectItem>
-                          {(makersQuery.data?.makers || []).map((maker) => (
-                            <SelectItem key={maker.key} value={maker.key}>
-                              {makerFullLabel(maker.key, t)}
-                            </SelectItem>
-                          ))}
-                        </Select>
-                      )}
-                    />
-                  </Field>
                   <Field>
                     <label className='lazu-label' htmlFor='model-release'>
                       {t('page.console.modelOps.info.field.release_date', {

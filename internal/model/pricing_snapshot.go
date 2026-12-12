@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const pricingRegistryRedisKey = "lazu:pricing:registry:v1"
+const pricingRegistryRedisKey = "lazu:pricing:registry:v2"
 
 type pricingRegistry struct {
 	Revision      int64               `json:"revision"`
@@ -152,7 +152,7 @@ func installPricingRegistry(registry pricingRegistry) {
 	for _, row := range sellPrices {
 		row.ChannelGroup = NormalizeChannelLane(row.ChannelGroup)
 		if !IsKnownChannelLane(row.ChannelGroup) {
-			row.ChannelGroup = ChannelLaneDirect
+			row.ChannelGroup = ChannelLaneStable
 		}
 		key := row.ModelName + "\x00" + row.ChannelGroup
 		if _, ok := seen[key]; ok {
@@ -218,7 +218,7 @@ func getSnapshotActiveModelSellPriceLaneMap() (map[string][]ModelSellPrice, bool
 func (snapshot *pricingSnapshot) findModelSellPrice(modelName, channelGroup string) (ModelSellPrice, bool) {
 	channelGroup = NormalizeChannelLane(channelGroup)
 	if !IsKnownChannelLane(channelGroup) {
-		channelGroup = ChannelLaneDirect
+		channelGroup = ChannelLaneStable
 	}
 	lanes, ok := snapshot.sellPrices[modelName]
 	if !ok {

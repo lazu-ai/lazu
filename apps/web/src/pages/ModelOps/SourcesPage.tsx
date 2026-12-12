@@ -7,6 +7,7 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import ChannelDialog from './ChannelDialog';
+import { ChannelQuotaMonitorDialog } from './ChannelQuotaMonitorDialog';
 import {
   formatLatency,
   formatRate,
@@ -16,6 +17,12 @@ import {
 import { ModelOpsBars, emptyBuckets } from './healthBars';
 import ModelOpsNav from './ModelOpsNav';
 import { ObservationDialog } from './ObservationDialog';
+import {
+  formatRuntimeRates,
+  hasConfiguredLimits,
+  pacingStateLabel,
+  pacingStateTone,
+} from './quotaPacing';
 import SourceDialog, {
   SOURCE_DIALOG_TABS,
   type SourceDialogTab,
@@ -146,7 +153,7 @@ function ChannelDetailRow({
 
   return (
     <tr className='sp-detail'>
-      <td colSpan={7}>
+      <td colSpan={9}>
         <div className='sp-facts'>
           <span>
             {t(`${ns}.supply.protocol`, { defaultValue: '协议' })}{' '}
@@ -279,6 +286,10 @@ export default function SourcesPage() {
   const lanes = useChannelLanesQuery().data ?? [];
   const [openId, setOpenId] = useState<string | null>(null);
   const [observed, setObserved] = useState<ModelOpsSource | null>(null);
+  const [monitorSource, setMonitorSource] = useState<ModelOpsSource | null>(
+    null,
+  );
+  const [pacingOnly, setPacingOnly] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
 
   const undoPending = useUndoPending();
@@ -290,9 +301,19 @@ export default function SourcesPage() {
     [sourcesQuery.data?.items, undoPending],
   );
 
+  const pacingSources = useMemo(
+    () => sources.filter((source) => hasConfiguredLimits(source.quota_runtime)),
+    [sources],
+  );
+
+  const visibleSources = useMemo(
+    () => (pacingOnly ? pacingSources : sources),
+    [pacingOnly, pacingSources, sources],
+  );
+
   const groups = useMemo(() => {
     const map = new Map<string, ModelOpsSource[]>();
-    for (const source of sources) {
+    for (const source of visibleSources) {
       const key = upstreamOf(source, t);
       map.set(key, [...(map.get(key) || []), source]);
     }
@@ -307,7 +328,7 @@ export default function SourcesPage() {
         ),
       }))
       .sort((a, b) => b.spend - a.spend || a.name.localeCompare(b.name));
-  }, [sources, t]);
+  }, [t, visibleSources]);
 
   const totals = useMemo(() => {
     let spend = 0;
@@ -327,16 +348,20 @@ export default function SourcesPage() {
         (sum, source) => sum + (source.observation?.routes || 0),
         0,
       ),
+      fallbacks24h: sources.reduce(
+        (sum, source) => sum + (source.quota_runtime?.fallback_count_24h || 0),
+        0,
+      ),
       /* Absent when the usage store did not answer: show "—", not $0. */
       spend: sources.some((source) => source.spend) ? spend : null,
     };
   }, [sources]);
 
   const laneName = (slug: string) =>
-    slug === 'direct'
-      ? t(`${ns}.supply.lane.direct`, { defaultValue: '稳定' })
-      : slug === 'cheap'
-        ? t(`${ns}.supply.lane.cheap`, { defaultValue: 'Agent' })
+    slug === 'stable'
+      ? t(`${ns}.supply.lane.stable`, { defaultValue: '稳定' })
+      : slug === 'agent'
+        ? t(`${ns}.supply.lane.agent`, { defaultValue: 'Agent' })
         : lanes.find((lane) => lane.slug === slug)?.name || slug;
 
   const testModel = async (source: ModelOpsSource, model: string) => {
@@ -418,6 +443,43 @@ export default function SourcesPage() {
           {t(`${ns}.supply.stat.observing`, { defaultValue: '观察中' })}{' '}
           <b className='sp-mono'>{totals.observing}</b>
         </span>
+        {pacingSources.length > 0 ? (
+          <>
+            <span>
+              {t(`${ns}.supply.quota.statFallbacks`, {
+                defaultValue: '今日限流转备用',
+              })}{' '}
+              <b className='sp-mono'>{totals.fallbacks24h}</b>
+            </span>
+            <span className='sp-grow' />
+            <div className='qp-seg' role='tablist'>
+              <button
+                aria-selected={!pacingOnly}
+                className={`qp-seg__btn${!pacingOnly ? ' is-active' : ''}`}
+                role='tab'
+                type='button'
+                onClick={() => setPacingOnly(false)}
+              >
+                {t(`${ns}.supply.quota.filterAll`, {
+                  count: sources.length,
+                  defaultValue: '全部 ({{count}})',
+                })}
+              </button>
+              <button
+                aria-selected={pacingOnly}
+                className={`qp-seg__btn${pacingOnly ? ' is-active' : ''}`}
+                role='tab'
+                type='button'
+                onClick={() => setPacingOnly(true)}
+              >
+                {t(`${ns}.supply.quota.filterPacing`, {
+                  count: pacingSources.length,
+                  defaultValue: '已启配额调速 ({{count}})',
+                })}
+              </button>
+            </div>
+          </>
+        ) : null}
       </div>
 
       <div className='sp-card'>
@@ -435,6 +497,16 @@ export default function SourcesPage() {
               <th>{t(`${ns}.supply.colCost`, { defaultValue: '成本' })}</th>
               <th>{t(`${ns}.supply.colModels`, { defaultValue: '模型' })}</th>
               <th>
+                {t(`${ns}.supply.quota.colRates`, {
+                  defaultValue: '并发 · RPM · TPM',
+                })}
+              </th>
+              <th>
+                {t(`${ns}.supply.quota.colUsage`, {
+                  defaultValue: '配额用量',
+                })}
+              </th>
+              <th>
                 {t(`${ns}.supply.colIssue`, { defaultValue: '需要处理' })}
               </th>
               <th className='sp-end'>
@@ -446,13 +518,13 @@ export default function SourcesPage() {
           <tbody>
             {sourcesQuery.isLoading ? (
               <tr>
-                <td className='sp-empty' colSpan={7}>
+                <td className='sp-empty' colSpan={9}>
                   {t(`${ns}.supply.loading`, { defaultValue: '正在读取渠道' })}
                 </td>
               </tr>
-            ) : sources.length === 0 ? (
+            ) : visibleSources.length === 0 ? (
               <tr>
-                <td className='sp-empty' colSpan={7}>
+                <td className='sp-empty' colSpan={9}>
                   {t(`${ns}.supply.empty`, { defaultValue: '还没有渠道' })}
                 </td>
               </tr>
@@ -460,7 +532,7 @@ export default function SourcesPage() {
               groups.map((group) => (
                 <Fragment key={group.name}>
                   <tr className='sp-group'>
-                    <td colSpan={7}>
+                    <td colSpan={9}>
                       <b>{group.name}</b>
                       <span>
                         {t(`${ns}.supply.groupMeta`, {
@@ -512,7 +584,7 @@ export default function SourcesPage() {
                                 {sourceTypeLabel(source.source_type, t)}
                               </span>
                               <span
-                                className={`sp-chip${source.lane === 'direct' ? ' is-ink' : ''}`}
+                                className={`sp-chip${source.lane === 'stable' ? ' is-ink' : ''}`}
                               >
                                 {laneName(source.lane)}
                               </span>
@@ -522,6 +594,122 @@ export default function SourcesPage() {
                             {channelCostLabel(source)}
                           </td>
                           <td className='sp-mono'>{source.model_count}</td>
+                          <td className='sp-mono'>
+                            {hasConfiguredLimits(source.quota_runtime) ? (
+                              <div className='qp-cell-quota'>
+                                <span>
+                                  {formatRuntimeRates(
+                                    source.quota_runtime,
+                                    t(`${ns}.supply.quota.unlimited`, {
+                                      defaultValue: '不限',
+                                    }),
+                                  )}
+                                </span>
+                                {source.quota_runtime?.shared_limit_group ? (
+                                  <span
+                                    className='qp-muted'
+                                    style={{ fontSize: 11 }}
+                                  >
+                                    {source.quota_runtime.shared_limit_group}
+                                  </span>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <span className='qp-muted'>—</span>
+                            )}
+                          </td>
+                          <td>
+                            {hasConfiguredLimits(source.quota_runtime) ? (
+                              <button
+                                className='qp-cell-quota__btn'
+                                title={
+                                  source.quota_runtime?.status_stale
+                                    ? source.quota_runtime.status_error ||
+                                      t(`${ns}.supply.quota.statusStale`, {
+                                        defaultValue: '状态源失联',
+                                      })
+                                    : undefined
+                                }
+                                type='button'
+                                onClick={() => setMonitorSource(source)}
+                              >
+                                <div className='qp-cell-quota__top'>
+                                  <span className='qp-inline-group'>
+                                    <span
+                                      className={`qp-dot qp-dot--${
+                                        source.quota_runtime?.status_stale
+                                          ? 'bad'
+                                          : source.quota_runtime
+                                                ?.cooldown_until &&
+                                              source.quota_runtime
+                                                .cooldown_until *
+                                                1000 >
+                                                Date.now()
+                                            ? 'warn'
+                                            : pacingStateTone(
+                                                source.quota_runtime
+                                                  ?.pacing_state,
+                                              )
+                                      }`}
+                                    />
+                                    <span>
+                                      {source.quota_runtime?.status_stale
+                                        ? t(`${ns}.supply.quota.statusStale`, {
+                                            defaultValue: '状态源失联',
+                                          })
+                                        : source.quota_runtime
+                                              ?.cooldown_until &&
+                                            source.quota_runtime
+                                              .cooldown_until *
+                                              1000 >
+                                              Date.now()
+                                          ? t(
+                                              `${ns}.supply.quota.cooldownShort`,
+                                              {
+                                                defaultValue: '429 冷却',
+                                              },
+                                            )
+                                          : source.quota_runtime?.pacing_enabled
+                                            ? pacingStateLabel(
+                                                source.quota_runtime
+                                                  .pacing_state,
+                                                t,
+                                              )
+                                            : t(`${ns}.supply.quota.payg`, {
+                                                defaultValue: '按量',
+                                              })}
+                                    </span>
+                                  </span>
+                                  <span className='qp-mono qp-muted'>
+                                    {source.quota_runtime?.pacing_enabled &&
+                                    source.quota_runtime.used_percent != null
+                                      ? `${Math.round(source.quota_runtime.used_percent)}%`
+                                      : '—'}
+                                  </span>
+                                </div>
+                                {source.quota_runtime?.pacing_enabled ? (
+                                  <div className='qp-progress'>
+                                    <div
+                                      className={`qp-progress__fill${
+                                        (source.quota_runtime.used_percent ??
+                                          0) >= 99
+                                          ? ' qp-progress__fill--bad'
+                                          : (source.quota_runtime
+                                                .used_percent ?? 0) >= 80
+                                            ? ' qp-progress__fill--ink'
+                                            : ''
+                                      }`}
+                                      style={{
+                                        width: `${Math.min(100, Math.max(0, Math.round(source.quota_runtime.used_percent ?? 0)))}%`,
+                                      }}
+                                    />
+                                  </div>
+                                ) : null}
+                              </button>
+                            ) : (
+                              <span className='qp-muted'>—</span>
+                            )}
+                          </td>
                           <td className={issue ? `is-${issue.tone}` : ''}>
                             {issue &&
                             source.observation?.models &&
@@ -539,7 +727,9 @@ export default function SourcesPage() {
                             )}
                           </td>
                           <td className='sp-mono sp-end'>
-                            {source.spend?.cost_sample_count
+                            {source.spend &&
+                            (source.spend.cost_sample_count > 0 ||
+                              source.spend.request_count === 0)
                               ? formatSpend(source.spend.upstream_cost_usd)
                               : '—'}
                           </td>
@@ -652,6 +842,11 @@ export default function SourcesPage() {
           }}
         />
       ) : null}
+
+      <ChannelQuotaMonitorDialog
+        source={monitorSource}
+        onClose={() => setMonitorSource(null)}
+      />
 
       <ObservationDialog
         busy={

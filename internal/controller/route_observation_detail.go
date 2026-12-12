@@ -418,15 +418,17 @@ func RemoveModelOpsSourceModels(c *gin.Context) {
 		if err := tx.Model(&model.Channel{}).Where("id = ?", channelID).Update("models", channel.Models).Error; err != nil {
 			return err
 		}
-		return channel.UpdateAbilities(tx)
+		if err := channel.UpdateAbilities(tx); err != nil {
+			return err
+		}
+		return model.WriteAdminAuditLogTx(tx, c, "model_ops.source.remove_watched_models", "channel",
+			fmt.Sprintf("%d", channelID), c.Param("id"),
+			gin.H{"models": before}, gin.H{"models": channel.Models, "removed": names})
 	})
 	if err != nil {
 		httperr.Write(c, err)
 		return
 	}
-	model.WriteAdminAuditLog(c, "model_ops.source.remove_watched_models", "channel",
-		fmt.Sprintf("%d", channelID), c.Param("id"),
-		gin.H{"models": before}, gin.H{"models": channel.Models, "removed": names})
 	model.InitChannelCache()
 	InvalidateChannelHealthCache()
 	common.ApiSuccess(c, gin.H{"removed": names})

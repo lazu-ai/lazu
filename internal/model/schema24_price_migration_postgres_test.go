@@ -130,8 +130,8 @@ func TestPostgresSchema24PriceUpgradePreservesFollowingFieldsAndMoney(t *testing
 		if table == "model_sell_prices" {
 			// Schemas 28, 36 and 39 add nullable image/video sheets and cache lifetimes.
 			// Compare all historical fields exactly, and assert the new fields
-			// stay NULL separately.
-			projection = "(to_jsonb(row) - ARRAY['image_pricing', 'video_pricing', 'cache_write30m_per_mtok', 'cache_write12h_per_mtok', 'context_tier_cache_write30m_per_mtok', 'context_tier_cache_write12h_per_mtok'])"
+			// stay NULL separately. Schema 41 renames the lane, checked below.
+			projection = "(to_jsonb(row) - ARRAY['channel_group', 'image_pricing', 'video_pricing', 'cache_write30m_per_mtok', 'cache_write12h_per_mtok', 'context_tier_cache_write30m_per_mtok', 'context_tier_cache_write12h_per_mtok'])"
 		}
 		if err := db.Raw("SELECT " + projection + "::text FROM " + table + " row ORDER BY id").Scan(&rows).Error; err != nil {
 			t.Fatal(err)
@@ -149,6 +149,10 @@ func TestPostgresSchema24PriceUpgradePreservesFollowingFieldsAndMoney(t *testing
 		}
 		if after := readRows("model_sell_prices"); !reflect.DeepEqual(after, pricesBefore) {
 			t.Fatalf("upgrade attempt %d changed historical price rows\nbefore=%v\nafter=%v", attempt, pricesBefore, after)
+		}
+		var lanes []string
+		if err := db.Table("model_sell_prices").Distinct("channel_group").Pluck("channel_group", &lanes).Error; err != nil || !reflect.DeepEqual(lanes, []string{"stable"}) {
+			t.Fatalf("upgrade attempt %d did not canonicalize historical price lanes: lanes=%v err=%v", attempt, lanes, err)
 		}
 		var imagePriceCount int64
 		if err := db.Table("model_sell_prices").Where("image_pricing IS NOT NULL").Count(&imagePriceCount).Error; err != nil || imagePriceCount != 0 {

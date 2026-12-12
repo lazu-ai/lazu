@@ -148,6 +148,7 @@ func SetApiRouter(router *gin.Engine) {
 				selfRoute.GET("/topup/self", controller.GetUserTopUps)
 				selfRoute.GET("/payments/:topup_id", controller.GetOwnPaymentRecord)
 				selfRoute.GET("/wallet/ledger", controller.GetUserWalletLedger)
+				selfRoute.GET("/wallet/events", controller.GetUserWalletEvents)
 				selfRoute.POST("/stripe/pay", middleware.AccountActionRateLimit(), controller.RequestStripePay)
 				selfRoute.PUT("/setting", controller.UpdateUserSetting)
 				selfRoute.GET("/telegram", controller.GetSelfTelegram)
@@ -222,6 +223,8 @@ func SetApiRouter(router *gin.Engine) {
 			adminConfigRoute.POST("/announcements", controller.AdminCreateAnnouncement)
 			adminConfigRoute.PUT("/announcements/:id", controller.AdminUpdateAnnouncement)
 			adminConfigRoute.POST("/announcements/:id/unpublish", controller.AdminUnpublishAnnouncement)
+			adminConfigRoute.GET("/audit-logs", controller.AdminListAuditLogs)
+			adminConfigRoute.GET("/audit-logs/export", controller.AdminExportAuditLogs)
 		}
 		// 运营 (root only).
 		opsRoute := apiRouter.Group("/ops")
@@ -320,6 +323,8 @@ func SetApiRouter(router *gin.Engine) {
 		logRoute.GET("/tasks", middleware.RootAuth(), controller.GetAllTasks)
 		logRoute.DELETE("/", middleware.RootAuth(), controller.DeleteHistoryLogs)
 		logRoute.GET("/stat", middleware.RootAuth(), controller.GetLogsStat)
+		logRoute.GET("/facets", middleware.RootAuth(), controller.GetLogFacets)
+		logRoute.GET("/self/facets", middleware.UserAuth(), controller.GetSelfLogFacets)
 		logRoute.GET("/self/stat", middleware.UserAuth(), controller.GetLogsSelfStat)
 		logRoute.GET("/sessions", middleware.RootAuth(), controller.GetAllLogSessions)
 		logRoute.GET("/sessions/:session_id", middleware.RootAuth(), controller.GetAllLogSessionDetail)
@@ -400,6 +405,7 @@ func SetApiRouter(router *gin.Engine) {
 		modelOpsRoute.Use(middleware.RootAuth())
 		{
 			modelOpsRoute.GET("/sources", controller.GetModelOpsSources)
+			modelOpsRoute.GET("/sources/count", controller.GetModelOpsSourceCount)
 			modelOpsRoute.GET("/pools", controller.GetModelOpsPools)
 			modelOpsRoute.GET("/spend", controller.GetModelOpsSpend)
 			modelOpsRoute.PUT("/pool_weight", controller.UpdateModelOpsPoolWeight)
@@ -408,6 +414,8 @@ func SetApiRouter(router *gin.Engine) {
 			modelOpsRoute.PUT("/models/status", controller.BatchUpdateModelOpsStatus)
 			modelOpsRoute.POST("/sources/:id/go_live", controller.GoLiveModelOpsSource)
 			modelOpsRoute.GET("/sources/:id/observation", controller.GetModelOpsSourceObservation)
+			modelOpsRoute.GET("/sources/:id/quota_monitor", controller.GetModelOpsSourceQuotaMonitor)
+			modelOpsRoute.POST("/sources/test_quota_status", controller.TestModelOpsQuotaStatus)
 			modelOpsRoute.POST("/sources/:id/remove_models", controller.RemoveModelOpsSourceModels)
 			// 档位 are edited from 模型运营, alongside the prices they carry.
 			modelOpsRoute.GET("/lanes", controller.GetChannelLanes)

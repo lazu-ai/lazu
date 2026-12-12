@@ -43,16 +43,16 @@ func seedVideoProviderRoute(t *testing.T, vendorID int, vendorName string, model
 		Status: common.ChannelStatusEnabled,
 		Name:   vendorName + " video",
 		Models: modelName,
-		Group:  model.ChannelLaneDirect,
+		Group:  model.ChannelLaneStable,
 	}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatalf("failed to create channel %s: %v", modelName, err)
 	}
 	if err := model.CoreDB().Create(&model.Ability{
-		Group:     model.ChannelLaneDirect,
+		Group:     model.ChannelLaneStable,
 		Model:     modelName,
 		ChannelId: channelID,
-		Enabled:   true,
+		Enabled:   true, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("failed to create ability %s: %v", modelName, err)
 	}
@@ -197,7 +197,7 @@ func TestSubmitVideoJobStartsOpenAICompatibleProviderJob(t *testing.T) {
 	secondUSD := 0.01
 	if err := db.Create(&model.ModelSellPrice{
 		ModelName:      "sora-2",
-		ChannelGroup:   model.ChannelLaneDirect,
+		ChannelGroup:   model.ChannelLaneStable,
 		SecondUSD:      &secondUSD,
 		Active:         true,
 		PricingVersion: 1,
@@ -288,7 +288,7 @@ func TestSubmitVideoJobPreservesIndeterminateAcceptedSubmission(t *testing.T) {
 	secondUSD := 0.01
 	if err := db.Create(&model.ModelSellPrice{
 		ModelName:      "sora-indeterminate",
-		ChannelGroup:   model.ChannelLaneDirect,
+		ChannelGroup:   model.ChannelLaneStable,
 		SecondUSD:      &secondUSD,
 		Active:         true,
 		PricingVersion: 1,
@@ -409,7 +409,7 @@ func TestAcceptedVideoSubmissionKeepsReconciliationMarkerWhenFinalPersistenceFai
 	requestUSD := 0.01
 	if err := db.Create(&model.ModelSellPrice{
 		ModelName:      "sora-persist-fallback",
-		ChannelGroup:   model.ChannelLaneDirect,
+		ChannelGroup:   model.ChannelLaneStable,
 		RequestUSD:     &requestUSD,
 		Active:         true,
 		PricingVersion: 1,
@@ -495,12 +495,12 @@ func TestValidateEphemeralVideoJobAccessUsesStoredJobSession(t *testing.T) {
 }
 
 func TestMediaJobSnapshotMarksProviderExecution(t *testing.T) {
-	snapshot := mediaJobSnapshotWithProviderExecution(model.JSONValue(`{"final_group":"cheap"}`), true)
+	snapshot := mediaJobSnapshotWithProviderExecution(model.JSONValue(`{"final_group":"agent"}`), true)
 	var fields map[string]any
 	if err := common.Unmarshal(snapshot, &fields); err != nil {
 		t.Fatalf("decode provider execution snapshot: %v", err)
 	}
-	if fields["_provider_execution"] != true || fields["final_group"] != "cheap" {
+	if fields["_provider_execution"] != true || fields["final_group"] != "agent" {
 		t.Fatalf("provider execution snapshot lost routing context: %+v", fields)
 	}
 	sanitized := mediaJobSnapshotWithProviderExecution(model.JSONValue(`{"_provider_execution":true}`), false)
@@ -609,7 +609,7 @@ func TestSubmitVideoJobChecksQuotaBeforeProviderCall(t *testing.T) {
 	secondUSD := 0.01
 	if err := db.Create(&model.ModelSellPrice{
 		ModelName:      "sora-quota-check",
-		ChannelGroup:   model.ChannelLaneDirect,
+		ChannelGroup:   model.ChannelLaneStable,
 		SecondUSD:      &secondUSD,
 		Active:         true,
 		PricingVersion: 1,
@@ -687,7 +687,7 @@ func TestSubmitVideoJobRetriesAnotherEligibleChannel(t *testing.T) {
 		Status:        common.ChannelStatusEnabled,
 		Name:          "OpenAI retry fallback",
 		Models:        "sora-retry",
-		Group:         model.ChannelLaneDirect,
+		Group:         model.ChannelLaneStable,
 		BaseURL:       &secondProvider.URL,
 		Priority:      &priorityLow,
 		AutoBan:       &autoBanOff,
@@ -697,18 +697,18 @@ func TestSubmitVideoJobRetriesAnotherEligibleChannel(t *testing.T) {
 		t.Fatalf("create second retry channel: %v", err)
 	}
 	if err := db.Create(&model.Ability{
-		Group:     model.ChannelLaneDirect,
+		Group:     model.ChannelLaneStable,
 		Model:     "sora-retry",
 		ChannelId: 6402,
 		Enabled:   true,
-		Priority:  &priorityLow,
+		Priority:  &priorityLow, Weight: 10,
 	}).Error; err != nil {
 		t.Fatalf("create second retry ability: %v", err)
 	}
 	secondUSD := 0.01
 	if err := db.Create(&model.ModelSellPrice{
 		ModelName:      "sora-retry",
-		ChannelGroup:   model.ChannelLaneDirect,
+		ChannelGroup:   model.ChannelLaneStable,
 		SecondUSD:      &secondUSD,
 		Active:         true,
 		PricingVersion: 1,
@@ -767,7 +767,7 @@ func TestVideoChannelTestReturnsUnsupportedWithoutSuccess(t *testing.T) {
 		Status: common.ChannelStatusEnabled,
 		Name:   "video test channel",
 		Models: "sora-2",
-		Group:  model.ChannelLaneDirect,
+		Group:  model.ChannelLaneStable,
 	}
 	if err := db.Create(channel).Error; err != nil {
 		t.Fatalf("failed to create channel: %v", err)

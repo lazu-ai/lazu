@@ -348,11 +348,7 @@ function ContextTierTable({
                     <b>{money(row.base(lane)) ?? '—'}</b>
                   </td>,
                   <td className='plaza-tier__long' key={`${lane.key}-long`}>
-                    {money(
-                      row.tier(tier) != null
-                        ? applyLanePeak(row.tier(tier), lane)
-                        : row.base(lane),
-                    ) ?? '—'}
+                    {money(row.tier(tier) ?? row.base(lane)) ?? '—'}
                   </td>,
                 ])}
               </tr>
@@ -991,6 +987,43 @@ const CatalogCard = memo(function CatalogCard({
   const released = releaseDateOf(model);
   const allDown = lanesAreDown(lanes);
   const primaryTier = modelPrimaryContextTier(model, lanes);
+  const statusBadge =
+    model.accessible === false ||
+    !lanes.some((lane) => lane.available !== false) ? (
+      <Badge variant='warning'>
+        {t('page.console.plaza.unavailable', {
+          defaultValue: '不可用',
+        })}
+      </Badge>
+    ) : allDown ? (
+      <Badge variant='danger'>
+        {t('page.console.plaza.health.unavailable', {
+          defaultValue: '当前不可用',
+        })}
+      </Badge>
+    ) : model.is_new_release ? (
+      <Badge variant='info'>
+        {t('page.console.plaza.newRelease', {
+          defaultValue: '新发布',
+        })}
+      </Badge>
+    ) : null;
+  const metaText = [
+    released
+      ? t('page.console.plaza.releasedOn', {
+          date: released,
+          defaultValue: '{{date}} 发布',
+        })
+      : null,
+    context
+      ? t('page.console.plaza.contextWindow', {
+          defaultValue: '{{size}} 上下文',
+          size: formatContextLength(context),
+        })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <article key={model.id} className='plaza-card'>
       <button
@@ -1009,36 +1042,6 @@ const CatalogCard = memo(function CatalogCard({
           })}
           value={model.id}
         />
-        {/* Only exceptions earn a badge. Every card carrying a green
-                        "可用" chip made the word carry no information at all —
-                        54 of them said the same thing. */}
-        {model.accessible === false ||
-        !lanes.some((lane) => lane.available !== false) ? (
-          <Badge variant='warning'>
-            {t('page.console.plaza.unavailable', {
-              defaultValue: '不可用',
-            })}
-          </Badge>
-        ) : allDown ? (
-          <Badge variant='danger'>
-            {t('page.console.plaza.health.unavailable', {
-              defaultValue: '当前不可用',
-            })}
-          </Badge>
-        ) : model.is_new_release ? (
-          <Badge variant='info'>
-            {t('page.console.plaza.newRelease', {
-              defaultValue: '新发布',
-            })}
-          </Badge>
-        ) : null}
-        {primaryTier ? (
-          <span className='plaza-tier-chip'>
-            <span className='plaza-tier-chip__dot' aria-hidden='true' />
-            &gt;{formatTierThreshold(primaryTier.threshold)}
-            {primaryTier.compactRatio ? ` ${primaryTier.compactRatio}` : ''}
-          </span>
-        ) : null}
         {maker ? (
           <span className='plaza-card__maker'>
             <ProviderLogo brand={maker.brand} decorative size={18} />
@@ -1046,24 +1049,28 @@ const CatalogCard = memo(function CatalogCard({
           </span>
         ) : null}
       </span>
-      {released || context ? (
+      {metaText || statusBadge || primaryTier ? (
         <span className='plaza-card__meta'>
-          {[
-            released
-              ? t('page.console.plaza.releasedOn', {
-                  date: released,
-                  defaultValue: '{{date}} 发布',
-                })
-              : null,
-            context
-              ? t('page.console.plaza.contextWindow', {
-                  defaultValue: '{{size}} 上下文',
-                  size: formatContextLength(context),
-                })
-              : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          {metaText ? (
+            <span className='plaza-card__meta-text'>{metaText}</span>
+          ) : null}
+          {statusBadge || primaryTier ? (
+            <span className='plaza-card__badges'>
+              {/* Only exceptions earn a badge. Every card carrying a green
+                  "可用" chip made the word carry no information at all —
+                  54 of them said the same thing. */}
+              {statusBadge}
+              {primaryTier ? (
+                <span className='plaza-tier-chip'>
+                  <span className='plaza-tier-chip__dot' aria-hidden='true' />
+                  &gt;{formatTierThreshold(primaryTier.threshold)}
+                  {primaryTier.compactRatio
+                    ? ` ${primaryTier.compactRatio}`
+                    : ''}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
         </span>
       ) : null}
       <span className='plaza-card__lanes'>

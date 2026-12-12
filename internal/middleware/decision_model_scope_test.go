@@ -87,14 +87,14 @@ func TestOfficialDecisionVendorRestrictionsRemainEffective(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := model.CoreDB().Create(&model.Channel{Id: 101, Type: constant.ChannelTypeOpenAI, Key: "fixture-only", Status: common.ChannelStatusEnabled, Name: "decision-scope-fixture", Models: dto.OpenAIDecisionModel + "," + dto.OpenAIDecisionWireModel, Group: model.ChannelLaneDirect}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Channel{Id: 101, Type: constant.ChannelTypeOpenAI, Key: "fixture-only", Status: common.ChannelStatusEnabled, Name: "decision-scope-fixture", Models: dto.OpenAIDecisionModel + "," + dto.OpenAIDecisionWireModel, Group: model.ChannelLaneStable}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{dto.OpenAIDecisionModel, dto.OpenAIDecisionWireModel} {
 		if err := model.CoreDB().Create(&model.Model{ModelName: name, VendorID: 1, Status: 1, NameRule: model.NameRuleExact, LifecycleStatus: model.ModelLifecycleActive}).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: name, ChannelId: 101, Enabled: true}).Error; err != nil {
+		if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneStable, Model: name, ChannelId: 101, Enabled: true, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}

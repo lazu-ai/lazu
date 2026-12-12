@@ -14,6 +14,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/setting"
 	"gorm.io/gorm"
 )
 
@@ -30,7 +31,7 @@ func setupModelOpsControllerTestDB(t *testing.T) *gorm.DB {
 	common.UsingSQLite = true
 	common.UsingPostgreSQL = false
 	if err := db.AutoMigrate(
-		&model.Channel{}, &model.Ability{}, &model.ProviderCostPrice{},
+		&model.Channel{}, &model.Ability{}, &model.ProviderCostPrice{}, &model.Option{}, &model.AdminAuditLog{},
 		&model.ChannelProbeResult{}, &model.ChannelProbeBudget{}, &model.ChannelProbeClaim{},
 		&model.RouteHealthHourly{}, &model.RouteHealthRollupState{},
 	); err != nil {
@@ -50,39 +51,73 @@ func setupModelOpsControllerTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-func TestModelOpsModelsWithoutStablePoolRequiresEnabledAbilityAndChannel(t *testing.T) {
+func TestModelOpsModelsWithoutStablePoolRequiresAChannelThatCanReceiveTraffic(t *testing.T) {
 	db := setupModelOpsControllerTestDB(t)
 	channels := []model.Channel{
-		{Id: 1, PublicID: "ready-source", Key: "test", Name: "ready", Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Group: model.ChannelLaneDirect},
-		{Id: 2, PublicID: "disabled-source", Key: "test", Name: "disabled", Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusManuallyDisabled, Group: model.ChannelLaneDirect},
+		{Id: 1, PublicID: "ready-source", Key: "test", Name: "ready", Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Group: model.ChannelLaneStable},
+		{Id: 2, PublicID: "disabled-source", Key: "test", Name: "disabled", Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusManuallyDisabled, Group: model.ChannelLaneStable},
 	}
 	if err := db.Create(&channels).Error; err != nil {
 		t.Fatalf("create channels: %v", err)
 	}
 	abilities := []model.Ability{
-		{Group: model.ChannelLaneDirect, Model: "ready-model", ChannelId: 1, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "disabled-model", ChannelId: 2, Enabled: true},
-		{Group: model.ChannelLaneAgent, Model: "agent-lane-only-model", ChannelId: 1, Enabled: true},
-		{Group: model.ChannelLaneDirect, Model: "ability-off-model", ChannelId: 1, Enabled: false},
+		{Group: model.ChannelLaneStable, Model: "ready-model", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "disabled-model", ChannelId: 2, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneAgent, Model: "agent-lane-only-model", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "ability-off-model", ChannelId: 1, Enabled: false, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "stopped-model", ChannelId: 1, Enabled: true},
+		{Group: model.ChannelLaneStable, Model: "observing-model", ChannelId: 1, Enabled: true, Weight: 10, Role: model.AbilityRoleInventory},
+		{Group: model.ChannelLaneStable, Model: "backup-model", ChannelId: 1, Enabled: true, Weight: 10, Role: model.AbilityRoleBackup},
 	}
 	if err := db.Create(&abilities).Error; err != nil {
 		t.Fatalf("create abilities: %v", err)
 	}
 
-	missing, err := modelOpsModelsWithoutStablePool([]string{"ready-model", "disabled-model", "agent-lane-only-model", "ability-off-model"})
+	missing, err := modelOpsModelsWithoutStablePool([]string{"ready-model", "disabled-model", "agent-lane-only-model", "ability-off-model", "stopped-model", "observing-model", "backup-model"})
 	if err != nil {
 		t.Fatalf("check stable pools: %v", err)
 	}
-	want := []string{"ability-off-model", "agent-lane-only-model", "disabled-model"}
+	want := []string{"ability-off-model", "agent-lane-only-model", "disabled-model", "observing-model", "stopped-model"}
 	if !reflect.DeepEqual(missing, want) {
 		t.Fatalf("expected missing stable pools %#v, got %#v", want, missing)
 	}
-	cheapMissing, err := modelOpsModelsWithoutLanePool([]string{"agent-lane-only-model", "ready-model"}, model.ChannelLaneAgent)
+	agentMissing, err := modelOpsModelsWithoutLanePool([]string{"agent-lane-only-model", "ready-model"}, model.ChannelLaneAgent)
 	if err != nil {
 		t.Fatalf("check agent-lane pools: %v", err)
 	}
-	if !reflect.DeepEqual(cheapMissing, []string{"ready-model"}) {
-		t.Fatalf("expected only the direct-only model to lack an agent-lane pool, got %#v", cheapMissing)
+	if !reflect.DeepEqual(agentMissing, []string{"ready-model"}) {
+		t.Fatalf("expected only the Stable-only model to lack an agent-lane pool, got %#v", agentMissing)
+	}
+}
+
+func TestAgentMissingSourceFilterUsesTheRoutingPool(t *testing.T) {
+	db := setupModelOpsControllerTestDB(t)
+	if err := db.AutoMigrate(&model.Model{}, &model.ModelSellPrice{}); err != nil {
+		t.Fatal(err)
+	}
+	channel := model.Channel{Id: 1, PublicID: "filter-source", Key: "test", Status: common.ChannelStatusEnabled}
+	if err := db.Create(&channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	routes := []model.Ability{
+		{Group: model.ChannelLaneAgent, Model: "listed-agent-backup", ChannelId: 1, Enabled: true, Weight: 10, Role: model.AbilityRoleBackup},
+		{Group: model.ChannelLaneAgent, Model: "listed-agent-stopped", ChannelId: 1, Enabled: true},
+	}
+	input := 1.0
+	for _, route := range routes {
+		if err := db.Create(&model.Model{ModelName: route.Model}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&model.ModelSellPrice{ModelName: route.Model, ChannelGroup: model.ChannelLaneAgent, Active: true, InputPerMtok: &input}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Create(&routes).Error; err != nil {
+		t.Fatal(err)
+	}
+	rows, total, err := model.SearchModelsWithFilters("", "", "", "agentMissingSource", 0, 10, "")
+	if err != nil || total != 1 || len(rows) != 1 || rows[0].ModelName != "listed-agent-stopped" {
+		t.Fatalf("expected only the stopped Agent model, got %d rows, %d total and %v", len(rows), total, err)
 	}
 }
 
@@ -181,8 +216,8 @@ func TestBatchUpdateModelOpsPoolWeightIsAtomic(t *testing.T) {
 
 	// One unknown route in the set must roll the whole batch back.
 	recorder := call(`{"channel_id":"41","weight":0,"routes":[
-		{"lane":"cheap","model":"deepseek-v4-pro"},
-		{"lane":"cheap","model":"not-served-here"}
+		{"lane":"agent","model":"deepseek-v4-pro"},
+		{"lane":"agent","model":"not-served-here"}
 	]}`)
 	if recorder.Code == http.StatusOK &&
 		!strings.Contains(recorder.Body.String(), `"success":false`) {
@@ -194,8 +229,8 @@ func TestBatchUpdateModelOpsPoolWeightIsAtomic(t *testing.T) {
 
 	// A batch naming only real routes applies to all of them.
 	recorder = call(`{"channel_id":"41","weight":0,"routes":[
-		{"lane":"cheap","model":"deepseek-v4-pro"},
-		{"lane":"cheap","model":"glm-5.3"}
+		{"lane":"agent","model":"deepseek-v4-pro"},
+		{"lane":"agent","model":"glm-5.3"}
 	]}`)
 	if recorder.Code != http.StatusOK ||
 		!strings.Contains(recorder.Body.String(), `"success":true`) {
@@ -287,5 +322,52 @@ func TestUpdateChannelStatusByIdStopsWholeMultiKeyChannel(t *testing.T) {
 	}
 	if len(channel.ChannelInfo.MultiKeyStatusList) != 0 {
 		t.Fatalf("whole-channel pause must not masquerade as a per-key update: %+v", channel.ChannelInfo.MultiKeyStatusList)
+	}
+}
+
+func TestLaneRepriceFailureLeavesOldRatioAndSameRatioRetryRepairs(t *testing.T) {
+	db := setupModelsErrorTestDB(t)
+	initial := setting.ChannelLanes2JSONString()
+	t.Cleanup(func() { _ = setting.UpdateChannelLanesByJSONString(initial) })
+	if err := model.UpdateOption("ChannelLanes", initial); err != nil {
+		t.Fatal(err)
+	}
+	const name = "lane-reprice-fixture"
+	if err := db.Create(&model.Model{ModelName: name, OfficialInputPrice: 2 / 1e6, OfficialOutputPrice: 4 / 1e6}).Error; err != nil {
+		t.Fatal(err)
+	}
+	price := 1.0
+	if err := db.Create(&model.ModelSellPrice{ModelName: name, ChannelGroup: model.ChannelLaneStable, PricingVersion: 1, Active: true,
+		FollowOfficial: true, InputPerMtok: &price}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("CREATE TRIGGER reject_reprice BEFORE INSERT ON model_sell_prices BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END").Error; err != nil {
+		t.Fatal(err)
+	}
+	save := func(ratio float64) *httptest.ResponseRecorder {
+		return callModelsHandler(SaveChannelLane, handlerCall{method: http.MethodPut, target: "/api/model_ops/lanes/stable",
+			params: gin.Params{{Key: "slug", Value: "stable"}}, body: fmt.Sprintf(`{"name":"Stable","price_ratio":%g}`, ratio)})
+	}
+	before := setting.LanePriceRatio(model.ChannelLaneStable)
+	failure := save(75)
+	if failure.Code != http.StatusInternalServerError || setting.LanePriceRatio(model.ChannelLaneStable) != before {
+		t.Fatalf("failure changed ratio: status=%d, ratio=%g", failure.Code, setting.LanePriceRatio(model.ChannelLaneStable))
+	}
+	var option model.Option
+	if err := db.Where("key = ?", "ChannelLanes").First(&option).Error; err != nil || option.Value != initial {
+		t.Fatalf("failed price write changed stored lane option: %v, %q", err, option.Value)
+	}
+	if err := db.Exec("DROP TRIGGER reject_reprice").Error; err != nil {
+		t.Fatal(err)
+	}
+	// A row already out of sync from an older save also gets repaired.
+	same := save(before)
+	if same.Code != http.StatusOK {
+		t.Fatalf("same-ratio save = %d: %s", same.Code, same.Body)
+	}
+	var stored model.ModelSellPrice
+	if err := db.Where("model_name = ? AND active = ?", name, true).First(&stored).Error; err != nil ||
+		stored.InputPerMtok == nil || math.Abs(*stored.InputPerMtok-2*before/100) > 1e-9 || stored.PricingVersion == 1 {
+		t.Fatalf("same-ratio retry left stale price: %+v, err = %v", stored, err)
 	}
 }

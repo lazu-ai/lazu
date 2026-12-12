@@ -4,7 +4,7 @@ import { PendingValue } from '../../components/ui/pending';
 import { useDelayedReveal } from '../../hooks/common/useDelayedReveal';
 import {
   useModelOpsModelCountQuery,
-  useModelOpsSourcesQuery,
+  useModelOpsSourceCountQuery,
 } from '../../hooks/models/useModelOpsQuery';
 import type { TFunction } from 'i18next';
 
@@ -16,7 +16,7 @@ const ns = 'page.console.modelOps';
  * a page under 账户.
  */
 export default function ModelOpsNav({ t }: { t: TFunction }) {
-  const sourcesQuery = useModelOpsSourcesQuery('', 48);
+  const sourcesQuery = useModelOpsSourceCountQuery();
   const modelsQuery = useModelOpsModelCountQuery(true);
   const upstreamPending = pendingRows(useUpstreamCheck()).total;
   const revealPending = useDelayedReveal(
@@ -24,7 +24,7 @@ export default function ModelOpsNav({ t }: { t: TFunction }) {
   );
   const items = [
     {
-      count: sourcesQuery.data?.items?.length,
+      count: sourcesQuery.data,
       failed: sourcesQuery.isError,
       label: t(`${ns}.nav.channels`, { defaultValue: '渠道' }),
       pending: sourcesQuery.isPending,

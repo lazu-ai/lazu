@@ -247,12 +247,34 @@ func GetUserWalletLedger(c *gin.Context) {
 		}
 		payerID = pc.Project.OwnerUserID
 	}
-	ledger, err := model.GetUserWalletLedgerRange(payerID, start, end, location)
+	ledger, err := model.GetUserWalletLedgerRangeContext(c.Request.Context(), payerID, start, end, location)
 	if err != nil {
 		httperr.Write(c, err)
 		return
 	}
 	common.ApiSuccess(c, ledger)
+}
+
+const maxWalletEventsRange = 367 * 24 * time.Hour
+
+// GetUserWalletEvents returns the signed-in user's non-payment balance
+// movements (platform adjustments, bonuses, reversed payments) for a bounded
+// half-open Unix timestamp range, so the wallet can list them beside payments.
+func GetUserWalletEvents(c *gin.Context) {
+	startTimestamp, startErr := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
+	endTimestamp, endErr := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
+	start := time.Unix(startTimestamp, 0).UTC()
+	end := time.Unix(endTimestamp, 0).UTC()
+	if startErr != nil || endErr != nil || startTimestamp <= 0 || endTimestamp <= 0 || !end.After(start) || end.Sub(start) > maxWalletEventsRange {
+		httperr.Code(c, types.ErrorCodeWalletLedgerRangeInvalid)
+		return
+	}
+	events, err := model.ListUserWalletEvents(c.GetInt("id"), start, end)
+	if err != nil {
+		httperr.Write(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"items": events})
 }
 
 // GetAllTopUps returns all topup records for admins
@@ -302,6 +324,6 @@ func AdminCompleteTopUp(c *gin.Context) {
 		httperr.Write(c, err)
 		return
 	}
-	service.NotifyBalanceChange(userId, quotaAdded, service.BalanceReasonAdminTopUp)
+	service.NotifyBalanceChange(userId, quotaAdded, service.BalanceReasonAdminTopUp, "")
 	common.ApiSuccess(c, nil)
 }

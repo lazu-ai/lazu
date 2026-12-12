@@ -139,13 +139,23 @@ func mergePublicChannelHealthLane(rows []channelHealthLaneView) channelHealthLan
 				view = &channelHealthBucketView{Index: bucket.Index, StartAt: bucket.StartAt, Source: channelHealthSourceNone, Tone: "none"}
 				buckets[key] = view
 			}
-			// A lane's history is its worst measured live source, not a sum
-			// of the winning sources' counts or an averaged color. Reuse the
-			// same verdict ordering as the original lane fold.
+			// Preserve the customer-outcome priority across routes sharing a
+			// public lane, using the same fold as its constituent lanes.
 			mergeChannelHealthBucketVerdict(view, channelHealthCellVerdict{
 				source: bucket.Source, requestCount: bucket.RequestCount,
 				errorCount: bucket.ErrorCount, rate: bucket.SuccessRate, tone: bucket.Tone,
-			}, 0)
+			})
+		}
+	}
+	merged.RequestCount, merged.ErrorCount, merged.ProbeCount, merged.ProbeErrorCount = 0, 0, 0, 0
+	for _, bucket := range buckets {
+		if bucket.Source == channelHealthSourceTraffic {
+			merged.RequestCount += bucket.RequestCount
+			merged.ErrorCount += bucket.ErrorCount
+		}
+		if bucket.Source == channelHealthSourceProbe {
+			merged.ProbeCount += bucket.RequestCount
+			merged.ProbeErrorCount += bucket.ErrorCount
 		}
 	}
 	merged.Status = channelHealthLaneStatus(statuses)

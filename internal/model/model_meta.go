@@ -283,19 +283,19 @@ func EnrichModelSellPrices(models []*Model) {
 	sellPriceLanesByModel := GetActiveModelSellPriceLaneMap()
 	sellPriceByModel := make(map[string]ModelSellPrice, len(sellPriceLanesByModel))
 	for modelName, rows := range sellPriceLanesByModel {
-		var cheap *ModelSellPrice
+		var agent *ModelSellPrice
 		for _, row := range rows {
-			if row.ChannelGroup == ChannelLaneDirect {
+			if row.ChannelGroup == ChannelLaneStable {
 				sellPriceByModel[modelName] = row
 				break
 			}
 			if row.ChannelGroup == ChannelLaneAgent {
 				copy := row
-				cheap = &copy
+				agent = &copy
 			}
 		}
-		if _, hasDirect := sellPriceByModel[modelName]; !hasDirect && cheap != nil {
-			sellPriceByModel[modelName] = *cheap
+		if _, hasStable := sellPriceByModel[modelName]; !hasStable && agent != nil {
+			sellPriceByModel[modelName] = *agent
 		}
 	}
 	for _, item := range models {
@@ -441,22 +441,18 @@ func SearchModelsWithFilters(keyword string, vendor string, status string, tier 
 				OR model_ops_prices.request_usd IS NOT NULL
 				OR model_ops_prices.second_usd IS NOT NULL)
 	)`
-	directPriceExists := strings.Replace(priceExists, "AND model_ops_prices.active = ?", "AND model_ops_prices.channel_group = 'direct' AND model_ops_prices.active = ?", 1)
-	agentPriceExists := strings.Replace(priceExists, "AND model_ops_prices.active = ?", "AND model_ops_prices.channel_group = 'cheap' AND model_ops_prices.active = ?", 1)
+	stablePriceExists := strings.Replace(priceExists, "AND model_ops_prices.active = ?", "AND model_ops_prices.channel_group = 'stable' AND model_ops_prices.active = ?", 1)
+	agentPriceExists := strings.Replace(priceExists, "AND model_ops_prices.active = ?", "AND model_ops_prices.channel_group = 'agent' AND model_ops_prices.active = ?", 1)
 	switch strings.TrimSpace(tier) {
 	case "unpriced":
 		db = db.Where("NOT "+priceExists, true)
 	case "atRisk":
-		db = db.Where("NOT "+directPriceExists, true)
-	case "cheapMissingSource":
-		abilityGroup := "model_ops_abilities." + abilityGroupCol()
-		db = db.Where(agentPriceExists, true).
-			Where(`NOT EXISTS (
-				SELECT 1 FROM abilities model_ops_abilities
-				WHERE model_ops_abilities.model = models.model_name
-					AND model_ops_abilities.enabled = ?
-					AND `+abilityGroup+` = ?
-			)`, true, ChannelLaneAgent)
+		db = db.Where("NOT "+stablePriceExists, true)
+	case "agentMissingSource", "cheapMissingSource":
+		routableAgent := routableAbilityRowsWithChannels().Select("1").
+			Where("(abilities.model = models.model_name OR abilities.model = "+pricingOwner+")").
+			Where("abilities."+abilityGroupCol()+" = ?", ChannelLaneAgent)
+		db = db.Where(agentPriceExists, true).Where("NOT EXISTS (?)", routableAgent)
 	}
 	var total int64
 	if err := db.Count(&total).Error; err != nil {

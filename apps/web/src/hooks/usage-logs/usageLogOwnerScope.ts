@@ -18,7 +18,9 @@ const LOG_TYPES = new Set(['0', '1', '2', '3', '4', '5']);
  *  silently shows everything. */
 export const getUsageLogOwnerScope = (search: string): UsageLogOwnerScope => {
   const params = new URLSearchParams(search);
-  const logType = params.get('type') || '';
+  /* 退款 is part of 失败 now; older links asked for it on its own. */
+  const rawType = params.get('type') || '';
+  const logType = rawType === '6' ? '5' : rawType;
   return {
     key: params.get('key') || '',
     logType: LOG_TYPES.has(logType) ? logType : '',

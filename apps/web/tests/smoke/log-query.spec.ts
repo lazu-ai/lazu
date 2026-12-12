@@ -11,7 +11,7 @@ test('usage log route renders with mocked query results', async ({ page }) => {
     );
   });
   await expectRouteReady(page, '/console/usage?tab=logs');
-  await expect(page.getByRole('columnheader', { name: '输入' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: '用量' })).toBeVisible();
   await app.expectNoUnexpectedErrors();
 });
 
@@ -161,7 +161,7 @@ test('usage user ranking carries active group and channel filters', async ({
     .poll(() =>
       aggregateQueries.some(
         (query) =>
-          query.get('group') === 'direct' && query.get('channel') === '1',
+          query.get('group') === 'stable' && query.get('channel') === '1',
       ),
     )
     .toBe(true);
@@ -566,10 +566,12 @@ test('清除全部 takes away everything 筛选 counts, scope and view included'
     (await keyRow.locator('> span').boundingBox())!.y + 8,
   );
   await expect(pop).not.toContainText('只列出');
-  expect(await left(keyPicker)).toBeCloseTo(
-    await left(pop.locator('#log-model-name')),
-    0,
-  );
+  const modelInput = pop.locator('#log-model-name');
+  await expect
+    .poll(async () =>
+      Math.abs((await left(keyPicker)) - (await left(modelInput))),
+    )
+    .toBeLessThan(0.5);
   await pop.getByRole('button', { name: '清除全部', exact: true }).click();
   await expect(page).not.toHaveURL(/scope=self/);
   await expect(count).toHaveCount(0);

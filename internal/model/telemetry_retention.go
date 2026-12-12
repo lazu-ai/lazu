@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 
@@ -83,11 +84,39 @@ func expireRequestLogDetailsTableTx(tx *gorm.DB, table string, cutoff time.Time)
 	}
 	// New media carriers keep only temporary diagnostic metadata. Expiry
 	// removes its marker too, so a delayed patch or snapshot cannot revive it.
-	result := tx.Model(&Log{}).Table(table).
-		Where("(request_ts IS NULL OR request_ts < ?) AND created_at < ? AND (type <> ? OR ("+provisionalLogTargetSQL("other")+"))",
-			logRequestTSCeiling(cutoff.Unix()), cutoff.Unix(), LogTypeUnknown).
-		Updates(updates)
-	return result.RowsAffected, result.Error
+	const expiryBatchSize = 2000
+	predicate := "(request_ts IS NULL OR request_ts < ?) AND created_at < ? AND (type <> ? OR (" + provisionalLogTargetSQL("other") + "))"
+	args := []any{logRequestTSCeiling(cutoff.Unix()), cutoff.Unix(), LogTypeUnknown}
+	// A TID query operates on one heap. Reading one bounded set from a
+	// leaf keeps large expiry passes from holding every affected row lock
+	// at once or scanning the parent again to reach each batch.
+	var tables []string
+	if err := tx.Raw(`SELECT c.relname FROM pg_partition_tree(to_regclass(?)) p
+		JOIN pg_class c ON c.oid = p.relid WHERE p.isleaf`, table).Scan(&tables).Error; err != nil {
+		return 0, err
+	}
+	if len(tables) == 0 {
+		tables = []string{table}
+	}
+	var affected int64
+	for _, child := range tables {
+		if month, err := time.Parse("200601", strings.TrimPrefix(child, table+"_")); err == nil && month.UnixMilli() >= logRequestTSCeiling(cutoff.Unix()) {
+			continue
+		}
+		for {
+			page := tx.Session(&gorm.Session{}).Table(child).Select("ctid").Where(predicate, args...).Limit(expiryBatchSize)
+			result := tx.Session(&gorm.Session{}).Model(&Log{}).Table(child).
+				Where("ctid = ANY(ARRAY(?))", page).Where(predicate, args...).Updates(updates)
+			affected += result.RowsAffected
+			if result.Error != nil {
+				return affected, result.Error
+			}
+			if result.RowsAffected < expiryBatchSize {
+				break
+			}
+		}
+	}
+	return affected, nil
 }
 
 func expireTelemetryFactsTx(tx *gorm.DB, now time.Time, logRetentionDays int) error {
@@ -133,8 +162,18 @@ func expireTelemetryFactsTx(tx *gorm.DB, now time.Time, logRetentionDays int) er
 				return err
 			}
 		}
-		if err := tx.Table(fact.legacyTable).Where(fact.legacyTime+" < ?", cutoff).Delete(map[string]interface{}{}).Error; err != nil {
-			return err
+		const legacyBatchSize = 5000
+		for {
+			page := tx.Session(&gorm.Session{}).Table(fact.legacyTable).Select("ctid").
+				Where(fact.legacyTime+" < ?", cutoff).Limit(legacyBatchSize)
+			result := tx.Session(&gorm.Session{}).Table(fact.legacyTable).
+				Where("ctid = ANY(ARRAY(?))", page).Delete(map[string]interface{}{})
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected < legacyBatchSize {
+				break
+			}
 		}
 	}
 	if days := effectiveTelemetryLogRetentionDays(logRetentionDays); days > 0 {

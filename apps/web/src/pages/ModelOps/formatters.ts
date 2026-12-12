@@ -40,13 +40,11 @@ export const bucketTone = (successRate: number | null): HealthTone => {
   return 'bad';
 };
 
-export const laneToKey = (lane: ModelOpsLane): LaneKey =>
-  lane === 'cheap' ? 'agent' : 'stable';
+export const laneToKey = (lane: ModelOpsLane): LaneKey => lane;
 
-export const keyToLane = (key: LaneKey): ModelOpsLane =>
-  key === 'agent' ? 'cheap' : 'direct';
+export const keyToLane = (key: LaneKey): ModelOpsLane => key;
 
-export const LANE_ORDER: ModelOpsLane[] = ['direct', 'cheap'];
+export const LANE_ORDER: ModelOpsLane[] = ['stable', 'agent'];
 
 /** Display order. 未分类 leads because it is the state that needs action. */
 export const SOURCE_TYPES: ModelOpsSourceType[] = [
@@ -164,9 +162,7 @@ export const poolCostBasis = (entries: ModelOpsPoolEntry[] | undefined) => {
       if (!entry.enabled || entry.channel_status !== 1) return;
       const value = entry[field];
       if (value === null || value === undefined) return;
-      // Match getRandomSatisfiedChannel exactly: it smooths every source by
-      // +10 before the weighted random pick, including zero-weight sources.
-      const weight = Math.max(0, entry.weight) + 10;
+      const weight = Math.max(0, entry.weight);
       weightSum += weight;
       valueSum += value * weight;
     });
@@ -207,8 +203,8 @@ export const grossMargin = (
 /** Index sell prices by model and lane.
  *
  *  The lane is read as written, not folded onto 稳定. Lanes are a registry an
- *  operator adds to now, and the old `=== 'cheap' ? 'cheap' : 'direct'` shape
- *  filed every other lane's row under `direct` — so a third lane's price could
+ *  operator adds to now, and the old `=== 'agent' ? 'agent' : 'stable'` shape
+ *  filed every other lane's row under `stable` — so a third lane's price could
  *  be displayed as the stable price, and become the baseline a stable-price
  *  edit starts from. A lane this page does not render is simply absent. */
 export const indexSellPrices = (rows: SellPriceRow[]) => {
@@ -221,16 +217,20 @@ export const indexSellPrices = (rows: SellPriceRow[]) => {
   return map;
 };
 
-/** Lane slug → the name set in 线路设置. Empty until the registry loads. */
+/** Lane names configured by an operator, keyed by slug. */
 export type LaneNames = Record<string, string>;
 
 export const laneNamesOf = (
   lanes: readonly { name?: string; slug: string }[],
 ): LaneNames =>
   Object.fromEntries(
-    lanes
-      .filter((lane) => lane.name?.trim())
-      .map((lane) => [lane.slug, String(lane.name).trim()]),
+    lanes.flatMap(({ name, slug }) => {
+      const label = name?.trim();
+      const isDefault =
+        (slug === 'stable' && label === '稳定') ||
+        (slug === 'agent' && label === 'Agent 专线');
+      return label && !isDefault ? [[slug, label]] : [];
+    }),
   );
 
 /* A registry name that already says "lane" (Agent 专线) is used as it is;
@@ -245,10 +245,10 @@ export function laneTitle(slug: string, names: LaneNames, t: TFunction) {
       ? name
       : t(`${ns}.price.laneName`, { defaultValue: '{{name}}线路', name });
   }
-  if (slug === 'direct') {
+  if (slug === 'stable') {
     return t(`${ns}.price.stableLane`, { defaultValue: '稳定线路' });
   }
-  if (slug === 'cheap') {
+  if (slug === 'agent') {
     return t(`${ns}.price.agentLane`, { defaultValue: 'Agent 专线' });
   }
   return t(`${ns}.price.laneName`, {
@@ -260,40 +260,52 @@ export function laneTitle(slug: string, names: LaneNames, t: TFunction) {
 /** A lane as a row label reads it: the registry name alone. */
 export function laneShortName(slug: string, names: LaneNames, t: TFunction) {
   if (names[slug]) return names[slug];
-  if (slug === 'direct')
+  if (slug === 'stable')
     return t(`${ns}.tier.stable`, { defaultValue: '稳定' });
-  if (slug === 'cheap') return t(`${ns}.tier.cheap`, { defaultValue: 'Agent' });
+  if (slug === 'agent') return t(`${ns}.tier.agent`, { defaultValue: 'Agent' });
   return slug;
 }
 
-/* The router adds 10 to every weight before its weighted pick (ability.go and
-   relay/router/priority.go), so a primary's real share of traffic is
-   (weight + 10) over the sum of (weight + 10). The console shows and edits
-   that share, never the raw weight. */
-const ROUTER_WEIGHT_FLOOR = 10;
+export const routeEnabled = (entry: ModelOpsPoolEntry) =>
+  entry.enabled && entry.channel_status === 1;
+
+// Channel status 3 is the automatic health bypass. An operator's switch
+// and an automatically bypassed channel are shown as separate states.
+export const routeManuallyDisabled = (entry: ModelOpsPoolEntry) =>
+  !routeEnabled(entry) && entry.channel_status !== 3;
+
+export const routeObserving = (entry: ModelOpsPoolEntry) =>
+  entry.role === 'inventory' ||
+  Boolean(entry.observation && !entry.observation.ready);
+
+export const routeServes = (entry: ModelOpsPoolEntry) =>
+  routeEnabled(entry) && !routeObserving(entry) && entry.weight > 0;
+
+export const routeHealthFailing = (entry: ModelOpsPoolEntry) =>
+  entry.channel_status === 3 ||
+  (routeServes(entry) &&
+    healthTone(entry.health, entry.channel_status) === 'bad');
+
+// Zero-weight peers remain editable so operators can resume them.
+export const editablePrimary = (entry: ModelOpsPoolEntry) =>
+  routeEnabled(entry) &&
+  !routeObserving(entry) &&
+  (entry.role || 'primary') === 'primary';
 
 type Weighted = { weight: number };
 
-/** A primary's share of its lane's traffic, 0..1. */
+/** A primary's share of the eligible primary pool. */
 export const primaryShare = (primaries: Weighted[], entry: Weighted) => {
   const total = primaries.reduce(
-    (sum, item) => sum + Math.max(0, item.weight) + ROUTER_WEIGHT_FLOOR,
+    (sum, item) => sum + Math.max(0, item.weight),
     0,
   );
-  return total > 0
-    ? (Math.max(0, entry.weight) + ROUTER_WEIGHT_FLOOR) / total
-    : 0;
+  return total > 0 ? Math.max(0, entry.weight) / total : 0;
 };
 
-/** Weights that make the router split traffic by these percentages. */
-export const weightsForShares = (percents: number[]): number[] => {
-  const shares = percents.map((value) => Math.max(1, value));
-  const smallest = Math.min(...shares);
-  const scale = Math.max(1, ROUTER_WEIGHT_FLOOR / smallest);
-  return shares.map((value) =>
-    Math.max(0, Math.round(value * scale) - ROUTER_WEIGHT_FLOOR),
-  );
-};
+/** Positive shares retain two decimal places; zero never enters the draw. */
+export const weightsForShares = (percents: number[]): number[] =>
+  percents.map((value) => Math.max(0, Math.round(value * 100)));
 
 /** Even percentages that add up to 100. */
 export const evenShares = (count: number): number[] => {

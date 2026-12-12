@@ -281,9 +281,9 @@ func TestRetryBackoffStopsWhenCanceled(t *testing.T) {
 
 // The agent lane may retry, but only against the channel the customer's price
 // was quoted from: switching would bill them for a channel they did not pick.
-func TestCheapLaneRetriesWithoutSwitchingChannels(t *testing.T) {
+func TestAgentLaneRetriesWithoutSwitchingChannels(t *testing.T) {
 	for _, status := range []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusUnauthorized} {
-		for _, lane := range []string{"cheap", "direct"} {
+		for _, lane := range []string{"agent", "stable"} {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
 			c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
 			common.SetContextKey(c, constant.ContextKeyUsingGroup, lane)
@@ -295,7 +295,7 @@ func TestCheapLaneRetriesWithoutSwitchingChannels(t *testing.T) {
 			if !plan.Retry {
 				t.Fatalf("lane=%s status=%d planned no retry", lane, status)
 			}
-			if wantSame := lane == "cheap"; (plan.Pick == pickSameChannel) != wantSame {
+			if wantSame := lane == "agent"; (plan.Pick == pickSameChannel) != wantSame {
 				t.Fatalf("lane=%s status=%d pick=%v", lane, status, plan.Pick)
 			}
 		}
@@ -304,22 +304,22 @@ func TestCheapLaneRetriesWithoutSwitchingChannels(t *testing.T) {
 
 // A channel-level failure on the agent lane has nowhere to go: the same channel
 // would reject the retry identically and no other channel may serve the lane.
-func TestCheapLaneStopsOnChannelError(t *testing.T) {
+func TestAgentLaneStopsOnChannelError(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
-	common.SetContextKey(c, constant.ContextKeyUsingGroup, "cheap")
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, "agent")
 	err := types.NewErrorWithStatusCode(errors.New("bad key"), types.ErrorCodeChannelInvalidKey, http.StatusUnauthorized)
 	if plan := planRelayRetry(c, err, 0, 0, 0); plan.Retry {
 		t.Fatalf("agent lane retried a channel-level failure: %+v", plan)
 	}
 }
 
-// Once the switch budget is spent, a direct-lane request keeps retrying in
+// Once the switch budget is spent, a stable-lane request keeps retrying in
 // place rather than giving up while attempts remain.
-func TestDirectLaneFallsBackToSameChannelAfterSwitch(t *testing.T) {
+func TestStableLaneFallsBackToSameChannelAfterSwitch(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
-	common.SetContextKey(c, constant.ContextKeyUsingGroup, "direct")
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, "stable")
 	err := types.NewErrorWithStatusCode(errors.New("upstream failed"), types.ErrorCodeUpstreamError, http.StatusServiceUnavailable)
 	plan := planRelayRetry(c, err, 1, 0, relayMaxChannelSwitches)
 	if !plan.Retry || plan.Pick != pickSameChannel {
@@ -331,7 +331,7 @@ func TestDirectLaneFallsBackToSameChannelAfterSwitch(t *testing.T) {
 func TestRetryStopsWhenFirstByteBudgetIsSpent(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
-	common.SetContextKey(c, constant.ContextKeyUsingGroup, "direct")
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, "stable")
 	err := types.NewErrorWithStatusCode(errors.New("overloaded"), types.ErrorCodeUpstreamOverloaded, http.StatusServiceUnavailable)
 	if plan := planRelayRetry(c, err, 1, relayFirstByteBudget-time.Millisecond, 0); plan.Retry {
 		t.Fatalf("retried past the first-byte budget: %+v", plan)
@@ -358,7 +358,7 @@ func TestStreamStartDeadlineIsTheFirstByteBudget(t *testing.T) {
 func TestRetryAfterBeyondWindowStopsRetrying(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
-	common.SetContextKey(c, constant.ContextKeyUsingGroup, "direct")
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, "stable")
 	common.SetContextKey(c, constant.ContextKeyUpstreamRetryAfter, int(relayMaxRetryAfter/time.Second)+5)
 	err := types.NewErrorWithStatusCode(errors.New("slow down"), types.ErrorCodeUpstreamRateLimited, http.StatusTooManyRequests)
 	if plan := planRelayRetry(c, err, 0, 0, 0); plan.Retry {
@@ -410,21 +410,21 @@ func TestPreflightSwitchObeysLaneAndBudget(t *testing.T) {
 		t.Fatalf("refused switch still mutated state: used=%d pick=%v", used, pick)
 	}
 
-	// Direct lane: one switch, debited, and not a second.
+	// Stable lane: one switch, debited, and not a second.
 	used, pick = 0, pickSameChannel
-	if !planSwitchOnly(newCtx(model.ChannelLaneDirect), err, 0, 0, &used, &pick) {
-		t.Fatal("direct lane refused its first switch")
+	if !planSwitchOnly(newCtx(model.ChannelLaneStable), err, 0, 0, &used, &pick) {
+		t.Fatal("stable lane refused its first switch")
 	}
 	if used != 1 || pick != pickDifferentChannelOnly {
 		t.Fatalf("switch not accounted: used=%d pick=%v", used, pick)
 	}
-	if planSwitchOnly(newCtx(model.ChannelLaneDirect), err, 1, 0, &used, &pick) {
+	if planSwitchOnly(newCtx(model.ChannelLaneStable), err, 1, 0, &used, &pick) {
 		t.Fatal("switch budget exceeded")
 	}
 
 	// And the first-byte budget still applies.
 	used, pick = 0, pickSameChannel
-	if planSwitchOnly(newCtx(model.ChannelLaneDirect), err, 0, relayFirstByteBudget, &used, &pick) {
+	if planSwitchOnly(newCtx(model.ChannelLaneStable), err, 0, relayFirstByteBudget, &used, &pick) {
 		t.Fatal("pre-flight switch ignored the first-byte budget")
 	}
 }
@@ -495,10 +495,10 @@ func TestDecisionRetrySwitchesOnChannelAccountFailures(t *testing.T) {
 		{types.ErrorCodeUpstreamError, http.StatusBadGateway},
 	} {
 		err := types.NewErrorWithStatusCode(errors.New("upstream refused"), tc.code, tc.status)
-		if plan := planRelayRetry(newContext("direct"), err, 0, 0, 0); !plan.Retry || plan.Pick != pickDifferentChannelOnly {
+		if plan := planRelayRetry(newContext("stable"), err, 0, 0, 0); !plan.Retry || plan.Pick != pickDifferentChannelOnly {
 			t.Fatalf("%s: plan = %+v, want a switch to another channel", tc.code, plan)
 		}
-		if plan := planRelayRetry(newContext("direct"), err, 1, 0, 1); plan.Retry {
+		if plan := planRelayRetry(newContext("stable"), err, 1, 0, 1); plan.Retry {
 			t.Fatalf("%s: retried a second time: %+v", tc.code, plan)
 		}
 		if plan := planRelayRetry(newContext(model.ChannelLaneAgent), err, 0, 0, 0); plan.Retry {
@@ -507,15 +507,15 @@ func TestDecisionRetrySwitchesOnChannelAccountFailures(t *testing.T) {
 	}
 	// The error the decision handler really returns for a provider 402.
 	upstream := &http.Response{StatusCode: http.StatusPaymentRequired, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"payment required"}}`))}
-	real402 := service.RelayErrorHandler(newContext("direct"), upstream, false)
+	real402 := service.RelayErrorHandler(newContext("stable"), upstream, false)
 	if real402.GetErrorCode() != types.ErrorCodeUpstreamBillingFailed || types.IsSkipRetryError(real402) {
 		t.Fatalf("provider 402 mapped to %s (skip retry %v)", real402.GetErrorCode(), types.IsSkipRetryError(real402))
 	}
-	if plan := planRelayRetry(newContext("direct"), real402, 0, 0, 0); !plan.Retry || plan.Pick != pickDifferentChannelOnly {
+	if plan := planRelayRetry(newContext("stable"), real402, 0, 0, 0); !plan.Retry || plan.Pick != pickDifferentChannelOnly {
 		t.Fatalf("provider 402: plan = %+v, want a switch to another channel", plan)
 	}
 	bad := types.NewErrorWithStatusCode(errors.New("bad body"), types.ErrorCodeInvalidRequest, http.StatusBadRequest)
-	if plan := planRelayRetry(newContext("direct"), bad, 0, 0, 0); plan.Retry {
+	if plan := planRelayRetry(newContext("stable"), bad, 0, 0, 0); plan.Retry {
 		t.Fatalf("client error was retried: %+v", plan)
 	}
 }

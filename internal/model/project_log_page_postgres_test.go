@@ -46,6 +46,7 @@ func projectLogPagePostgresFixture(t *testing.T) (*gorm.DB, ProjectLogAccess, in
 }
 
 func TestPostgresProjectLogPagesPreserveScopeFiltersAndCount(t *testing.T) {
+	t.Setenv("LAZU_LOG_PARTITION_PRUNING", "true")
 	db, owner, start, end := projectLogPagePostgresFixture(t)
 	row := func(id, project, actor int, at int64) Log {
 		return Log{Id: id, PublicID: fmt.Sprintf("log_page_%d", id), RequestID: fmt.Sprintf("request-page-%d", id), RequestTS: at * 1000, CreatedAt: at,

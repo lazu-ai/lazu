@@ -38,11 +38,11 @@ func TestDistributeSuppressedDecisionsCapturesSettlementTelemetry(t *testing.T) 
 			defer func() {
 				metrics.Default, common.RelayEventQueueEnabled = oldMetrics, oldQueue
 			}()
-			channel := &model.Channel{Id: 7491, Type: constant.ChannelTypeOpenAI, Key: "synthetic-upstream-key", Status: common.ChannelStatusEnabled, Name: "decision-capture", Models: modelName, Group: model.ChannelLaneDirect}
+			channel := &model.Channel{Id: 7491, Type: constant.ChannelTypeOpenAI, Key: "synthetic-upstream-key", Status: common.ChannelStatusEnabled, Name: "decision-capture", Models: modelName, Group: model.ChannelLaneStable}
 			if err := model.CoreDB().Create(channel).Error; err != nil {
 				t.Fatal(err)
 			}
-			if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: modelName, ChannelId: channel.Id, Enabled: true}).Error; err != nil {
+			if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneStable, Model: modelName, ChannelId: channel.Id, Enabled: true, Weight: 10}).Error; err != nil {
 				t.Fatal(err)
 			}
 			if err := (&model.Model{ModelName: modelName, Status: 1, LifecycleStatus: model.ModelLifecycleActive}).Insert(); err != nil {
@@ -82,7 +82,7 @@ func TestDistributeSuppressedDecisionsCapturesSettlementTelemetry(t *testing.T) 
 					t.Fatal(err)
 				}
 				defer db.Callback().Create().Remove(callback)
-				model.RecordConsumeLog(c, 1, model.RecordConsumeLogParams{ModelName: modelName, PromptTokens: 171, CompletionTokens: 3, AmountMicrousd: 21, ChannelId: channel.Id, TokenId: 1, Group: model.ChannelLaneDirect})
+				model.RecordConsumeLog(c, 1, model.RecordConsumeLogParams{ModelName: modelName, PromptTokens: 171, CompletionTokens: 3, AmountMicrousd: 21, ChannelId: channel.Id, TokenId: 1, Group: model.ChannelLaneStable})
 				envelope, complete, err := model.BuildRelayResultEnvelope(c)
 				if err != nil || !complete {
 					t.Errorf("settlement must capture consume plus routing before the manual defer: complete=%v err=%v", complete, err)
@@ -157,11 +157,11 @@ func TestDistributeSuppressedOtherRoutesKeepManualCapturePolicy(t *testing.T) {
 			cleanup := setupDistributorTestDB(t)
 			defer cleanup()
 			const modelName = "capture-boundary-model"
-			channel := &model.Channel{Id: 7492, Type: constant.ChannelTypeOpenAI, Key: "synthetic-upstream-key", Status: common.ChannelStatusEnabled, Name: "capture-boundary", Models: modelName, Group: model.ChannelLaneDirect}
+			channel := &model.Channel{Id: 7492, Type: constant.ChannelTypeOpenAI, Key: "synthetic-upstream-key", Status: common.ChannelStatusEnabled, Name: "capture-boundary", Models: modelName, Group: model.ChannelLaneStable}
 			if err := model.CoreDB().Create(channel).Error; err != nil {
 				t.Fatal(err)
 			}
-			if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: modelName, ChannelId: channel.Id, Enabled: true}).Error; err != nil {
+			if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneStable, Model: modelName, ChannelId: channel.Id, Enabled: true, Weight: 10}).Error; err != nil {
 				t.Fatal(err)
 			}
 			if err := (&model.Model{ModelName: modelName, Status: 1, LifecycleStatus: model.ModelLifecycleActive}).Insert(); err != nil {

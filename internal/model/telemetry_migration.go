@@ -187,15 +187,23 @@ func MaintainTelemetryPartitions(ctx context.Context, now time.Time, logRetentio
 	if db == nil || db.Dialector.Name() != "postgres" {
 		return nil
 	}
-	// Retention sweeps whole partitions once a day; their duration is not a
-	// regression to page anyone about.
-	return db.WithContext(WithSlowQueryExpected(ctx)).Transaction(func(tx *gorm.DB) error {
-		if err := expireTelemetryFactsTx(tx, now, logRetentionDays); err != nil {
+	// Commit each retention statement before taking any partition DDL locks.
+	// A partial run is safe to repeat because expiry only clears aged data.
+	db = db.WithContext(WithSlowQueryExpected(ctx))
+	if err := expireTelemetryFactsTx(db, now, logRetentionDays); err != nil {
+		return err
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SET LOCAL lock_timeout = '250ms'").Error; err != nil {
 			return err
 		}
 		for _, spec := range telemetryPartitionSpecs {
 			for offset := 0; offset <= 2; offset++ {
-				if err := ensureTelemetryPartitionTx(tx, spec.table, monthStart(now).AddDate(0, offset, 0)); err != nil {
+				at := monthStart(now).AddDate(0, offset, 0)
+				if tx.Migrator().HasTable(spec.table + "_" + at.Format("200601")) {
+					continue
+				}
+				if err := ensureTelemetryPartitionTx(tx, spec.table, at); err != nil {
 					return err
 				}
 			}
@@ -232,6 +240,17 @@ func MaintainTelemetryPartitions(ctx context.Context, now time.Time, logRetentio
 						query += " WHERE type <> 0 OR NULLIF(routing_decision_json,'') IS NOT NULL OR NULLIF(routing_outcome_json,'') IS NOT NULL OR rd_id IS NOT NULL OR ro_request_id IS NOT NULL"
 					}
 					var retained bool
+					if err := tx.Raw(query + " LIMIT 1)").Scan(&retained).Error; err != nil {
+						return err
+					}
+					if retained {
+						continue
+					}
+					// Admission can still write to an old partition. Lock
+					// the empty candidate and recheck before dropping it.
+					if err := tx.Exec("LOCK TABLE " + name + " IN ACCESS EXCLUSIVE MODE NOWAIT").Error; err != nil {
+						return err
+					}
 					if err := tx.Raw(query + " LIMIT 1)").Scan(&retained).Error; err != nil {
 						return err
 					}
@@ -472,6 +491,9 @@ func refreshTelemetryAbilityProjectionTx(ctx context.Context, tx *gorm.DB) error
 }
 
 func migrateTelemetrySchema(db *gorm.DB) error {
+	if err := renameAgentSessionRequestColumn(db); err != nil {
+		return err
+	}
 	models := telemetrySchemaModels()
 	filtered := make([]interface{}, 0, len(models))
 	for _, row := range models {

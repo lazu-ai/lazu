@@ -624,7 +624,7 @@ type RouteHealthPopulation struct {
 	// Aliases maps a routed model name to the catalog name it is ranked under.
 	Aliases map[string]string
 	// PublicModels, when non-nil, ranks only these catalog names, with every
-	// lane but cheap pooled as direct — the customer-facing lanes.
+	// lane but Agent pooled as Stable — the customer-facing lanes.
 	PublicModels []string
 	// Excluded are further routes a lane does not count, such as an idle
 	// standby.
@@ -686,7 +686,7 @@ func (w RouteHealthWindow) Percentiles(population RouteHealthPopulation) []Chann
 				continue
 			}
 			if lane != ChannelLaneAgent {
-				lane = ChannelLaneDirect
+				lane = ChannelLaneStable
 			}
 		}
 		key := ChannelHealthLaneKey(name, lane)

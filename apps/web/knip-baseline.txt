@@ -70,7 +70,6 @@ exports src/pages/ModelOps/pricePlans.ts laneInputPrice
 exports src/pages/ModelOps/pricePlans.ts officialPerMtok
 exports src/pages/ModelOps/pricePlans.ts parsePct
 exports src/pages/ModelOps/pricePlans.ts previewLane
-exports src/pages/ModelOps/ratioPricing.ts officialPerMtok
 exports src/pages/ModelOps/ratioPricing.ts readVideoPricingText
 exports src/pages/ModelOps/sellPrices.ts emptyLane
 exports src/pages/Organizations/account-model.ts LOW_BALANCE_MICROUSD

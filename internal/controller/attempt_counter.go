@@ -93,6 +93,67 @@ func RecordAttempt(scope string, subject string, window time.Duration) (int64, t
 	return current.count, time.Until(current.expiresAt)
 }
 
+var tryConsumeAttemptScript = redis.NewScript(`
+local current = tonumber(redis.call("GET", KEYS[1]) or "0")
+local limit = tonumber(ARGV[1])
+local ttl_ms = tonumber(ARGV[2])
+if current >= limit then
+  local rem = redis.call("PTTL", KEYS[1])
+  if rem < 0 then
+    redis.call("PEXPIRE", KEYS[1], ttl_ms)
+    rem = ttl_ms
+  end
+  return {0, rem}
+end
+local next = redis.call("INCR", KEYS[1])
+if next == 1 then
+  redis.call("PEXPIRE", KEYS[1], ttl_ms)
+  return {1, ttl_ms}
+end
+local rem = redis.call("PTTL", KEYS[1])
+if rem < 0 then
+  redis.call("PEXPIRE", KEYS[1], ttl_ms)
+  rem = ttl_ms
+end
+return {1, rem}
+`)
+
+// TryConsumeAttempt atomically checks whether subject is under limit in the
+// fixed window and increments the counter if allowed.
+func TryConsumeAttempt(scope string, subject string, limit int64, window time.Duration) (bool, time.Duration) {
+	if limit <= 0 {
+		return false, window
+	}
+	key := attemptKey(scope, subject)
+	if common.RedisEnabled && common.RDB != nil {
+		ctx := context.Background()
+		res, err := tryConsumeAttemptScript.Run(ctx, common.RDB, []string{key}, limit, window.Milliseconds()).Int64Slice()
+		if err == nil && len(res) == 2 {
+			return res[0] == 1, time.Duration(max(res[1], 0)) * time.Millisecond
+		}
+	}
+	attemptMutex.Lock()
+	defer attemptMutex.Unlock()
+	now := time.Now()
+	current, ok := attemptStore[key]
+	if !ok || now.After(current.expiresAt) {
+		current = attemptWindow{expiresAt: now.Add(window)}
+		if len(attemptStore) > 10000 {
+			for k, v := range attemptStore {
+				if now.After(v.expiresAt) {
+					delete(attemptStore, k)
+				}
+			}
+		}
+	}
+	if current.count >= limit {
+		return false, max(time.Until(current.expiresAt), 0)
+	}
+	current.count++
+	attemptStore[key] = current
+	return true, max(time.Until(current.expiresAt), 0)
+}
+
 // ClearAttempts forgets the subject's attempts, e.g. after a successful login.
 func ClearAttempts(scope string, subject string) {
 	key := attemptKey(scope, subject)

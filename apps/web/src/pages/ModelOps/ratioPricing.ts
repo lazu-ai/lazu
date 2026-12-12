@@ -1,5 +1,6 @@
 import {
   billingModeOf,
+  contextTierFields,
   editedFields,
   parseOptionalNumber,
   toLane,
@@ -81,6 +82,20 @@ const officialField: Record<PinKey, keyof OfficialPrice> = {
   output: 'output',
 };
 
+export const CONTEXT_PRICE_FIELDS = {
+  context_tier_input_per_mtok: 'pricing.input',
+  context_tier_output_per_mtok: 'pricing.output',
+  context_tier_cache_read_per_mtok: 'pricing.cacheRead',
+  context_tier_cache_write_5m_per_mtok: 'pricing.cacheWrite5m',
+  context_tier_cache_write_30m_per_mtok: 'page.console.log.m3.cacheWrite30m',
+  context_tier_cache_write_1h_per_mtok: 'pricing.cacheWrite1h',
+  context_tier_cache_write_12h_per_mtok: 'page.console.log.m3.cacheWrite12h',
+} as const;
+type ContextPriceKey = keyof typeof CONTEXT_PRICE_FIELDS;
+export const contextPriceKeys = Object.keys(
+  CONTEXT_PRICE_FIELDS,
+) as ContextPriceKey[];
+
 export type LaneDraft = {
   imagePricing?: ImagePricing;
   /** Video price JSON as typed; '' = none. Parsed on save. */
@@ -92,8 +107,10 @@ export type LaneDraft = {
   /** False until the lane has a price row or the operator opens it. */
   exists: boolean;
   input: string;
-  /** A tier pinned through the API stays pinned; the dialog cannot pin one. */
+  /** In follow mode this pins the tier, including an explicit disabled tier. */
   keepTierPin: boolean;
+  contextThreshold: string;
+  contextPrices: Partial<Record<ContextPriceKey, string>>;
   mode: 'fixed' | 'follow';
   output: string;
   peakHours: string;
@@ -141,7 +158,13 @@ export const draftFromRow = (
     cacheWrite5m: text(row?.cache_write_5m_per_mtok),
     exists: Boolean(row),
     input: text(row?.input_per_mtok),
-    keepTierPin: Boolean(row?.follow_official && pinned.has('context_tier')),
+    keepTierPin: row?.follow_official
+      ? pinned.has('context_tier')
+      : Boolean(row?.context_tier_threshold),
+    contextThreshold: text(row?.context_tier_threshold || ''),
+    contextPrices: Object.fromEntries(
+      contextPriceKeys.map((key) => [key, text(row?.[key])]),
+    ),
     mode: row
       ? row.follow_official
         ? 'follow'
@@ -246,6 +269,24 @@ export const validateDraft = (draft: LaneDraft): DraftProblem => {
     const parsed = parseOptionalNumber(raw);
     return parsed.valid && (parsed.value == null || parsed.value >= 0);
   };
+  if (
+    draft.keepTierPin &&
+    (draft.mode === 'follow' || draft.billingMode === 'per_token')
+  ) {
+    const threshold = draft.contextThreshold.trim();
+    const prices = contextPriceKeys.map(
+      (key) => draft.contextPrices[key] ?? '',
+    );
+    if (
+      threshold !== '' &&
+      (!/^\d+$/.test(threshold) ||
+        !Number.isSafeInteger(Number(threshold)) ||
+        Number(threshold) <= 0 ||
+        prices.every((price) => price.trim() === '') ||
+        !prices.every(nonNegative))
+    )
+      return 'price';
+  }
   if (draft.mode === 'follow') {
     if (draft.ratio.trim() !== '') {
       const ratio = parseOptionalNumber(draft.ratio);
@@ -288,6 +329,18 @@ export const validateDraft = (draft: LaneDraft): DraftProblem => {
   return null;
 };
 
+const editedContextTier = (draft: LaneDraft): LanePrice => ({
+  context_tier_threshold: draft.keepTierPin
+    ? numberOrNull(draft.contextThreshold)
+    : null,
+  ...Object.fromEntries(
+    contextPriceKeys.map((key) => [
+      key,
+      numberOrNull(draft.contextPrices[key] ?? ''),
+    ]),
+  ),
+});
+
 /** The sell-price row the save sends for one lane. The row is replaced
  *  wholesale, so everything this dialog does not edit (audio, image, the
  *  long-context tier of a fixed price) is carried over from `current`. */
@@ -307,6 +360,9 @@ export const lanePayload = (
     const pinned = PIN_KEYS.filter((key) => draft.pins[key] !== undefined);
     const payload: Record<string, unknown> = {
       ...base,
+      ...(draft.keepTierPin
+        ? contextTierFields(editedContextTier(draft), 'per_token')
+        : {}),
       follow_official: true,
       pinned_fields: [
         ...pinned,
@@ -330,6 +386,7 @@ export const lanePayload = (
   }
   const value: LanePrice = {
     ...(current ? toLane(current) : {}),
+    ...editedContextTier(draft),
     cache_read_per_mtok: numberOrNull(draft.cacheRead),
     cache_write_5m_per_mtok: numberOrNull(draft.cacheWrite5m),
     cache_write_1h_per_mtok: numberOrNull(draft.cacheWrite1h),

@@ -259,6 +259,15 @@ func (e *LazuError) detailMap() map[string]any {
 	return detailsFromArgs(e.templateArgs)
 }
 
+// DetailString returns a string entry from the error's detail map, or "".
+func (e *LazuError) DetailString(key string) string {
+	if e == nil || key == "" {
+		return ""
+	}
+	v, _ := e.detailMap()[key].(string)
+	return v
+}
+
 // Wire resolves the error's public face: code, type, number, message and
 // the status a client should receive. The runtime StatusCode keeps driving
 // retry and breaker decisions; only the written response uses this.

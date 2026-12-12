@@ -55,7 +55,7 @@ func TestInitDBLoadsPricingSnapshotForAPIProcess(t *testing.T) {
 	inputPrice := 1.25
 	if err := seedDB.Create(&ModelSellPrice{
 		ModelName:      "api-snapshot-model",
-		ChannelGroup:   ChannelLaneDirect,
+		ChannelGroup:   ChannelLaneStable,
 		InputPerMtok:   &inputPrice,
 		Active:         true,
 		PricingVersion: 1,
@@ -84,7 +84,7 @@ func TestInitDBLoadsPricingSnapshotForAPIProcess(t *testing.T) {
 	if err := InitDB(); err != nil {
 		t.Fatalf("InitDB failed for API process: %v", err)
 	}
-	price, ok := getSnapshotActiveModelSellPrice("api-snapshot-model", ChannelLaneDirect)
+	price, ok := getSnapshotActiveModelSellPrice("api-snapshot-model", ChannelLaneStable)
 	if !ok || price.InputPerMtok == nil || *price.InputPerMtok != inputPrice {
 		t.Fatalf("expected API process pricing snapshot to load seeded price, got=%+v ok=%v", price, ok)
 	}
@@ -227,7 +227,7 @@ func TestMigrateDBOmitsRemovedAuditTables(t *testing.T) {
 	common.LogSqlType = common.DatabaseTypeSQLite
 	initCol()
 
-	if err := migrateDB(); err != nil {
+	if err := runSchemaMigrations(db, schemaVersionPrimary, migrateDB); err != nil {
 		t.Fatalf("migrateDB failed: %v", err)
 	}
 	if db.Migrator().HasTable(&Log{}) {

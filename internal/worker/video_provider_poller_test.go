@@ -90,7 +90,7 @@ func TestPermanentVideoProviderPollErrorFailsJobImmediately(t *testing.T) {
 	accepted := http.StatusAccepted
 	if err := db.Create(&model.RoutingOutcome{
 		RequestID: "req-video-rejected", DecisionID: 402, ChannelID: &channelID,
-		FinalGroup: model.ChannelLaneDirect, StatusCode: &accepted,
+		FinalGroup: model.ChannelLaneStable, StatusCode: &accepted,
 		OutcomeAt: time.Now().UTC().Add(-time.Minute),
 	}).Error; err != nil {
 		t.Fatalf("seed accepted routing outcome: %v", err)

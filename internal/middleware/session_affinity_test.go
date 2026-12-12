@@ -87,7 +87,7 @@ func newAffinityFixture(t *testing.T, role int) *affinityFixture {
 	if err := model.CoreDB().Create(f.user).Error; err != nil {
 		t.Fatal(err)
 	}
-	f.token = &model.Token{Id: 6201, UserId: f.user.Id, Key: strings.Repeat("a", 48), Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: 100, Group: model.ChannelLaneDirect}
+	f.token = &model.Token{Id: 6201, UserId: f.user.Id, Key: strings.Repeat("a", 48), Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: 100, Group: model.ChannelLaneStable}
 	if err := f.token.Insert(); err != nil {
 		t.Fatal(err)
 	}
@@ -121,11 +121,11 @@ func newAffinityFixture(t *testing.T, role int) *affinityFixture {
 
 func createAffinityTestChannel(t *testing.T, id int, priority int64, key string) *model.Channel {
 	t.Helper()
-	channel := &model.Channel{Id: id, Type: constant.ChannelTypeOpenAI, Key: key, Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("affinity-%d", id), Models: affinityTestModel, Group: model.ChannelLaneDirect, Priority: common.GetPointer(priority)}
+	channel := &model.Channel{Id: id, Type: constant.ChannelTypeOpenAI, Key: key, Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("affinity-%d", id), Models: affinityTestModel, Group: model.ChannelLaneStable, Priority: common.GetPointer(priority)}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneDirect, Model: affinityTestModel, ChannelId: id, Enabled: true, Priority: common.GetPointer(priority)}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneStable, Model: affinityTestModel, ChannelId: id, Enabled: true, Priority: common.GetPointer(priority), Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	return channel
@@ -178,7 +178,7 @@ func (f *affinityFixture) key(session string) string {
 
 func (f *affinityFixture) seed(t *testing.T, session string, channel *model.Channel) {
 	t.Helper()
-	record := relayrouter.AffinityRecord{ChannelID: channel.Id, Group: model.ChannelLaneDirect, KeyHash: relayrouter.AffinityKeyHash(plainKey(channel))}
+	record := relayrouter.AffinityRecord{ChannelID: channel.Id, Group: model.ChannelLaneStable, KeyHash: relayrouter.AffinityKeyHash(plainKey(channel))}
 	if err := f.store.inner.Set(context.Background(), f.key(session), record, time.Hour); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func (f *affinityFixture) seed(t *testing.T, session string, channel *model.Chan
 func (f *affinityFixture) wantRecord(t *testing.T, session string, channel *model.Channel) {
 	t.Helper()
 	record, ok := f.store.record(t, f.key(session))
-	if !ok || record.ChannelID != channel.Id || record.Group != model.ChannelLaneDirect || record.KeyHash != relayrouter.AffinityKeyHash(plainKey(channel)) {
+	if !ok || record.ChannelID != channel.Id || record.Group != model.ChannelLaneStable || record.KeyHash != relayrouter.AffinityKeyHash(plainKey(channel)) {
 		t.Fatalf("record = %+v (found %v), want channel %d", record, ok, channel.Id)
 	}
 }
@@ -342,7 +342,7 @@ func TestSessionAffinityPinsUpstreamKey(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
-	record := relayrouter.AffinityRecord{ChannelID: f.low.Id, Group: model.ChannelLaneDirect, KeyIndex: 2, KeyHash: relayrouter.AffinityKeyHash(keys[2])}
+	record := relayrouter.AffinityRecord{ChannelID: f.low.Id, Group: model.ChannelLaneStable, KeyIndex: 2, KeyHash: relayrouter.AffinityKeyHash(keys[2])}
 	if err := f.store.inner.Set(context.Background(), f.key("sess-key"), record, time.Hour); err != nil {
 		t.Fatal(err)
 	}

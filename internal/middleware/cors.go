@@ -43,6 +43,7 @@ func CORS() gin.HandlerFunc {
 			"Sunset",
 			"X-Lazu-Cost-Usd",
 			"X-Lazu-Error",
+			"X-Lazu-Export-Limit",
 			EffortAppliedHeader,
 			"X-Lazu-Lane",
 			"X-Lazu-Lane-Fallback",

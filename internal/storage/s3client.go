@@ -6,12 +6,14 @@ import (
 	"io"
 	"mime"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
 type s3Storage struct {
@@ -84,11 +86,61 @@ func (s *s3Storage) PutFromFile(ctx context.Context, key string, filePath string
 		return err
 	}
 	defer f.Close()
-	_, err = s.client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket: aws.String(s.bucket),
-		Key:    aws.String(key),
-		Body:   f,
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	contentType := mime.TypeByExtension(filepath.Ext(key))
+	if info.Size() > 4<<30 {
+		return s.putMultipartFile(ctx, key, f, info.Size(), contentType)
+	}
+	input := &s3.PutObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key), Body: f}
+	if contentType != "" {
+		input.ContentType = aws.String(contentType)
+	}
+	_, err = s.client.PutObject(ctx, input)
+	return err
+}
+
+// Upload large on-disk backups in sequential parts. Only the completed
+// object is visible to a restore or to backup freshness checks.
+func (s *s3Storage) putMultipartFile(ctx context.Context, key string, file *os.File, size int64, contentType string) error {
+	bucket, object := aws.String(s.bucket), aws.String(key)
+	upload, err := s.client.CreateMultipartUpload(ctx, &s3.CreateMultipartUploadInput{
+		Bucket: bucket, Key: object, ContentType: aws.String(contentType),
 	})
+	if err != nil {
+		return err
+	}
+	completed := false
+	defer func() {
+		if !completed {
+			cleanup, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			_, _ = s.client.AbortMultipartUpload(cleanup, &s3.AbortMultipartUploadInput{
+				Bucket: bucket, Key: object, UploadId: upload.UploadId,
+			})
+		}
+	}()
+	partSize := max(int64(64<<20), (size+9999)/10000)
+	parts := make([]s3types.CompletedPart, 0, (size+partSize-1)/partSize)
+	for offset := int64(0); offset < size; offset += partSize {
+		length := min(partSize, size-offset)
+		number := aws.Int32(int32(len(parts) + 1))
+		part, err := s.client.UploadPart(ctx, &s3.UploadPartInput{
+			Bucket: bucket, Key: object, UploadId: upload.UploadId, PartNumber: number,
+			ContentLength: aws.Int64(length), Body: io.NewSectionReader(file, offset, length),
+		})
+		if err != nil {
+			return err
+		}
+		parts = append(parts, s3types.CompletedPart{PartNumber: number, ETag: part.ETag})
+	}
+	_, err = s.client.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{
+		Bucket: bucket, Key: object, UploadId: upload.UploadId,
+		MultipartUpload: &s3types.CompletedMultipartUpload{Parts: parts},
+	})
+	completed = err == nil
 	return err
 }
 
@@ -127,7 +179,11 @@ func (s *s3Storage) PresignGet(ctx context.Context, key string, ttl time.Duratio
 		Key:    aws.String(key),
 	}
 	if filename != "" {
-		input.ResponseContentDisposition = aws.String(mime.FormatMediaType("inline", map[string]string{"filename": filename}))
+		disposition := "attachment"
+		if isSafeInlineContentType(contentType) {
+			disposition = "inline"
+		}
+		input.ResponseContentDisposition = aws.String(mime.FormatMediaType(disposition, map[string]string{"filename": filename}))
 	}
 	if contentType != "" {
 		input.ResponseContentType = aws.String(contentType)
@@ -137,6 +193,19 @@ func (s *s3Storage) PresignGet(ctx context.Context, key string, ttl time.Duratio
 		return "", err
 	}
 	return out.URL, nil
+}
+
+func isSafeInlineContentType(contentType string) bool {
+	mediaType := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
+	if strings.HasPrefix(mediaType, "video/") || strings.HasPrefix(mediaType, "audio/") {
+		return true
+	}
+	switch mediaType {
+	case "image/png", "image/jpeg", "image/webp", "image/gif":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *s3Storage) Head(ctx context.Context, key string) (ObjectMeta, error) {

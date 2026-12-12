@@ -15,6 +15,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/types"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 func GetOptions(c *gin.Context) {
@@ -93,6 +94,14 @@ func UpdateOption(c *gin.Context) {
 		option.Value = fmt.Sprintf("%v", option.Value)
 	}
 	switch option.Key {
+	case "ChannelLanes":
+		// Lane settings and their dependent prices are saved together by Model Ops.
+		if _, err := setting.ParseChannelLaneRegistry(option.Value.(string)); err != nil {
+			httperr.Write(c, settingFormatInvalid(option.Key, err))
+		} else {
+			httperr.Invalid(c, "key")
+		}
+		return
 	case "EmailDomainRestrictionEnabled":
 		if option.Value == "true" && len(common.EmailDomainWhitelist) == 0 {
 			httperr.Write(c, settingInvalid(option.Key, settingRuleRequiresValues))
@@ -152,7 +161,11 @@ func UpdateOption(c *gin.Context) {
 	oldValue := model.GetOptionValue(option.Key)
 	// model.UpdateOption fails only when a structured option (lanes and
 	// similar JSON settings) cannot be parsed.
-	if err := model.UpdateOption(option.Key, value); err != nil {
+	if err := model.UpdateOption(option.Key, value, func(tx *gorm.DB, before string) error {
+		oldValue = before
+		return model.WriteAdminAuditLogTx(tx, c, "settings.update", "option", option.Key, option.Key,
+			gin.H{option.Key: before}, gin.H{option.Key: value})
+	}); err != nil {
 		httperr.Write(c, settingFormatInvalid(option.Key, err))
 		return
 	}
@@ -163,7 +176,6 @@ func UpdateOption(c *gin.Context) {
 		}
 	}
 	model.WriteOptionAuditLog(c, option.Key, oldValue, value)
-	model.WriteAdminAuditLog(c, "settings.update", "option", option.Key, option.Key, gin.H{option.Key: oldValue}, gin.H{option.Key: value})
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
