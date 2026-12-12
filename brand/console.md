@@ -176,8 +176,10 @@ Rare full-page states get `StatusPage`; frequent in-card states get the empty sl
 
 - Read-only platform-admin ledger backed by CoreDB (`admin_audit_logs` + `token_audit_logs`), separated from TelemetryDB API request logs.
 - **Head:** page title left (no underline tabs); refresh icon, `导出 CSV` and the `24 小时 / 7 天 / 30 天 / 90 天` segmented range right.
-- **Toolbar:** single row with search input (`280px`) and four inline prefix dropdowns (`分类` with live counts and trailing `✓`, `目标`, `操作人`, `结果`), plus a right-aligned `CoreDB · 只读保留 365 天` caption.
-- **Table & inline diff well:** six flat columns (`时间 | 操作人 | 动作与摘要 | 目标对象 | 来源 IP | 结果`) using neutral `8M1` badges and `5.5px` status dots; clicking a row expands an inline `--lazu-surface-inset` two-column ledger well (neutral `Before → After` field diff table + 2×2 request/attribution facts with copyable Audit ID and target deep-link). Phones render stacked cards with inline expansion.
+- **Toolbar:** the category segment with live counts on the left (`全部 / 管理操作 / 密钥与安全 / 系统事件`); search (`280px`) and three inline prefix dropdowns (`目标`, `操作人`, `结果`) on the right.
+- **Result vs kind:** `结果` says only whether the act went through (`成功` as muted text, `拦截` as a danger badge). Sensitive and warning are kinds of act, shown as a tag beside the action and found through the category, never as a result.
+- **Table:** six flat columns (`时间 | 操作人 | 动作 | 目标对象 | 来源 | 结果`) using neutral `8M1` badges and `5.5px` status dots, grouped under day headings (`今天 · 12月11日`). The actor's second line appears only when it adds something (system job, unauthenticated, admin), never `Root` under root. A change shows its first field under the action (`weight 20 → 30 +2`). System events show `内部` instead of their placeholder address. Three or more of the same act by the same person on the same kind of target, no more than ten minutes apart, fold into one row (`× 3`, time span, `等 N 个`) that opens to its rows.
+- **Inline well:** `--lazu-surface-inset`, one column. A change shows its `Before → After` table, then one line of facts (`来源 · 动作代码 · 目标 ID · 审计编号` with copy), then the User-Agent and a link to the record itself (the session, the channel, the account) where it has a page. A read event (a session viewed, a key revealed, a failed login) has no fields and shows the facts alone, never an empty table. Phones render stacked cards with the same day headings, runs and well.
 
 ---
 

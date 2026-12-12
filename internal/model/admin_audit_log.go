@@ -713,7 +713,7 @@ func matchesAuditStatusFilter(itemStatus string, filterStatus string) bool {
 	case "", "all":
 		return true
 	case "ok":
-		return itemStatus == AuditStatusOK
+		return itemStatus == AuditStatusOK || itemStatus == AuditStatusSensitive || itemStatus == AuditStatusWarning
 	case "warn", "warning", "sensitive":
 		return itemStatus == AuditStatusWarning || itemStatus == AuditStatusSensitive
 	case "blocked", "danger", "failed":

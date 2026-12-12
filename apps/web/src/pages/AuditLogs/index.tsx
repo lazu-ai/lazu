@@ -6,14 +6,20 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useDebouncedCallback } from 'use-debounce';
 import {
   auditActionSummary,
+  auditActionTag,
+  auditDiffPreview,
+  auditSourceIsInternal,
   auditStatusMeta,
   auditTargetDestination,
   auditTargetTypeLabel,
+  buildAuditDisplayRows,
   buildTargetTypeOptions,
   formatActorOptionLabel,
   formatAuditActor,
+  formatAuditClock,
+  formatAuditDayLabel,
   formatAuditFullTime,
-  formatAuditShortTime,
+  type AuditDisplayRow,
 } from './audit-format';
 import {
   exportAuditLogsCSV,
@@ -44,20 +50,19 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 const RANGE_PRESETS: readonly AuditRangePreset[] = ['24h', '7d', '30d', '90d'];
 
-const STATUS_VALUES: readonly AuditStatus[] = [
-  'ok',
-  'warning',
-  'sensitive',
-  'blocked',
-];
+// The result says only whether the act went through. Sensitive and warning
+// are kinds of act, shown as a tag beside it and found through the category.
+const STATUS_VALUES: readonly AuditStatus[] = ['ok', 'blocked'];
 
 function diffAfterTone(diff: AuditDiffField, status: AuditStatus): string {
   if (diff.masked) return 'audit-mono audit-diff-mask';
   if (status === 'blocked') return 'audit-mono audit-tone--danger';
-  if (status === 'warning') return 'audit-mono audit-tone--warn';
   return 'audit-mono audit-diff-new';
 }
 
+/** The expanded row. A change shows its fields first and the facts under
+ *  them; a read (a session viewed, a key revealed, a failed login) has no
+ *  fields, so it shows the facts alone instead of an empty table. */
 function AuditExpandedWell({
   item,
   onCopyId,
@@ -66,18 +71,12 @@ function AuditExpandedWell({
   onCopyId: (auditId: string) => void;
 }) {
   const { t } = useTranslation();
-  const actor = formatAuditActor(item, t);
   const destination = auditTargetDestination(item, t);
+  const internal = auditSourceIsInternal(item);
 
   return (
     <div className='audit-well'>
-      <div className='audit-well__col'>
-        <div className='audit-well__head'>
-          <span className='audit-well__title'>
-            {t('page.console.audit.well.diffTitle')}
-          </span>
-          <span className='audit-well__id'>{item.audit_id}</span>
-        </div>
+      {item.diffs.length > 0 ? (
         <div className='audit-diff-wrap'>
           <table className='audit-diff-table'>
             <thead>
@@ -94,113 +93,102 @@ function AuditExpandedWell({
               </tr>
             </thead>
             <tbody>
-              {item.diffs.length > 0 ? (
-                item.diffs.map((diff) => (
-                  <tr key={`${item.audit_id}-${diff.field}`}>
-                    <td className='audit-mono'>{diff.field}</td>
-                    <td>
-                      <span
-                        className={
-                          diff.before === '—' || !diff.before
-                            ? 'audit-mono audit-tone--muted'
-                            : 'audit-mono audit-diff-old'
-                        }
-                      >
-                        {diff.before || '—'}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={diffAfterTone(diff, item.status)}>
-                        {diff.after || '—'}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={3} className='audit-diff-empty'>
-                    {t('page.console.audit.well.noDiff')}
+              {item.diffs.map((diff) => (
+                <tr key={`${item.audit_id}-${diff.field}`}>
+                  <td className='audit-mono'>{diff.field}</td>
+                  <td>
+                    <span
+                      className={
+                        diff.before === '—' || !diff.before
+                          ? 'audit-mono audit-tone--muted'
+                          : 'audit-mono audit-diff-old'
+                      }
+                    >
+                      {diff.before || '—'}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={diffAfterTone(diff, item.status)}>
+                      {diff.after || '—'}
+                    </span>
                   </td>
                 </tr>
-              )}
+              ))}
             </tbody>
           </table>
         </div>
+      ) : null}
+
+      <div className='audit-facts'>
+        <div className='audit-fact'>
+          <div className='audit-fact-k'>
+            {t('page.console.audit.well.source')}
+          </div>
+          <div className='audit-fact-v audit-mono'>
+            {internal
+              ? t('page.console.audit.source.internal')
+              : item.source_ip || '—'}
+          </div>
+        </div>
+        <div className='audit-fact'>
+          <div className='audit-fact-k'>
+            {t('page.console.audit.well.actionCode')}
+          </div>
+          <div className='audit-fact-v audit-mono'>{item.action}</div>
+        </div>
+        <div className='audit-fact'>
+          <div className='audit-fact-k'>
+            {t('page.console.audit.well.targetId')}
+          </div>
+          <div className='audit-fact-v audit-mono'>{item.target_id || '—'}</div>
+        </div>
+        <div className='audit-fact'>
+          <div className='audit-fact-k'>
+            {t('page.console.audit.well.auditId')}
+          </div>
+          <div className='audit-fact-v audit-mono audit-fact-id'>
+            <span>{item.audit_id}</span>
+            <button
+              type='button'
+              data-owns-chrome
+              className='audit-copy-btn'
+              aria-label={t('page.console.audit.well.copyAuditId')}
+              onClick={(event) => {
+                event.stopPropagation();
+                onCopyId(item.audit_id);
+              }}
+            >
+              <Copy size={12} aria-hidden='true' />
+            </button>
+          </div>
+        </div>
       </div>
 
-      <div className='audit-well__col'>
-        <div className='audit-well__head'>
-          <span className='audit-well__title'>
-            {t('page.console.audit.well.factsTitle')}
+      {item.user_agent || destination ? (
+        <div className='audit-well__foot'>
+          <span
+            className='audit-well__ua audit-mono'
+            title={
+              item.user_agent
+                ? `${t('page.console.audit.well.userAgent')}: ${item.user_agent}`
+                : undefined
+            }
+          >
+            {item.user_agent}
           </span>
           {destination ? (
             <Link className='audit-link-u' to={destination.to}>
-              {t('page.console.audit.well.goToTarget', {
-                target: destination.label,
-              })}{' '}
-              →
+              {destination.label} →
             </Link>
           ) : null}
         </div>
-        <div className='audit-facts'>
-          <div>
-            <div className='audit-fact-k'>
-              {t('page.console.audit.well.actor')}
-            </div>
-            <div className='audit-fact-v'>
-              {actor.name} · {actor.role}
-            </div>
-          </div>
-          <div>
-            <div className='audit-fact-k'>
-              {t('page.console.audit.well.route')}
-            </div>
-            <div className='audit-fact-v audit-mono'>{item.route || '—'}</div>
-          </div>
-          <div>
-            <div className='audit-fact-k'>
-              {t('page.console.audit.well.targetId')}
-            </div>
-            <div className='audit-fact-v audit-mono'>
-              {item.target_id || '—'}
-            </div>
-          </div>
-          <div>
-            <div className='audit-fact-k'>
-              {t('page.console.audit.well.auditId')}
-            </div>
-            <div className='audit-fact-v audit-mono audit-fact-id'>
-              <span>{item.audit_id}</span>
-              <button
-                type='button'
-                data-owns-chrome
-                className='audit-copy-btn'
-                aria-label={t('page.console.audit.well.copyAuditId')}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onCopyId(item.audit_id);
-                }}
-              >
-                <Copy size={12} aria-hidden='true' />
-              </button>
-            </div>
-          </div>
-          <div className='audit-fact-span'>
-            <div className='audit-fact-k'>
-              {t('page.console.audit.well.userAgent')}
-            </div>
-            <div className='audit-fact-v audit-fact-v--ua audit-mono'>
-              {item.user_agent || '—'}
-            </div>
-          </div>
-        </div>
-      </div>
+      ) : null}
     </div>
   );
 }
 
 export default function AuditLogsPage() {
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [openAuditId, setOpenAuditId] = useState<string>('');
   const [exporting, setExporting] = useState(false);
@@ -283,39 +271,48 @@ export default function AuditLogsPage() {
     }));
   }, [actor, facets.actors, t]);
 
+  // Ordered as people ask: what admins changed, what touched secrets, what
+  // the system did on its own.
   const categoryOptions = useMemo(
     () => [
       {
         count: counts.all,
-        label: t('page.console.audit.category.allLong'),
-        shortLabel: t('page.console.audit.filter.all'),
+        label: t('page.console.audit.filter.all'),
         value: 'all' as AuditCategory,
       },
       {
         count: counts.admin,
         label: t('page.console.audit.category.admin'),
-        shortLabel: t('page.console.audit.category.admin'),
         value: 'admin' as AuditCategory,
-      },
-      {
-        count: counts.system,
-        label: t('page.console.audit.category.system'),
-        shortLabel: t('page.console.audit.category.system'),
-        value: 'system' as AuditCategory,
       },
       {
         count: counts.security,
         label: t('page.console.audit.category.security'),
-        shortLabel: t('page.console.audit.category.security'),
         value: 'security' as AuditCategory,
+      },
+      {
+        count: counts.system,
+        label: t('page.console.audit.category.system'),
+        value: 'system' as AuditCategory,
       },
     ],
     [counts.admin, counts.all, counts.security, counts.system, t],
   );
 
-  const activeCategory =
-    categoryOptions.find((option) => option.value === category) ??
-    categoryOptions[0];
+  const displayRows = useMemo(() => buildAuditDisplayRows(items), [items]);
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const toggleGroup = (key: string) => {
+    setOpenGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+  const dayLabel = (date: Date) =>
+    formatAuditDayLabel(date, t, i18n.resolvedLanguage || i18n.language);
 
   const activeTargetLabel = targetType
     ? auditTargetTypeLabel(targetType, t)
@@ -445,6 +442,343 @@ export default function AuditLogsPage() {
     </div>
   );
 
+  const renderResult = (blocked: boolean) =>
+    blocked ? (
+      <span className='audit-badge'>
+        <span className='audit-dot audit-dot--danger' aria-hidden='true' />
+        <span className='audit-tone--danger'>
+          {t('page.console.audit.status.blocked')}
+        </span>
+      </span>
+    ) : (
+      <span className='audit-result-ok'>
+        {t('page.console.audit.status.ok')}
+      </span>
+    );
+
+  const renderActionTag = (status: AuditStatus) => {
+    const tag = auditActionTag(status, t);
+    if (!tag) return null;
+    return (
+      <span className='audit-badge'>
+        <span className='audit-dot audit-dot--warn' aria-hidden='true' />
+        <span className='audit-tone--warn'>{tag.label}</span>
+      </span>
+    );
+  };
+
+  const renderSource = (item: AuditLogItem) =>
+    auditSourceIsInternal(item) ? (
+      <span className='audit-tone--muted'>
+        {t('page.console.audit.source.internal')}
+      </span>
+    ) : (
+      <span className='audit-ip' title={item.source_ip || undefined}>
+        {item.source_ip || '—'}
+      </span>
+    );
+
+  const renderTarget = (item: AuditLogItem) => (
+    <span className='audit-target'>
+      <span className='audit-badge'>
+        {auditTargetTypeLabel(item.target_type, t)}
+      </span>
+      <span
+        className='audit-target__name'
+        title={item.target_name || item.target_id}
+      >
+        {item.target_name || item.target_id || '—'}
+      </span>
+    </span>
+  );
+
+  const renderDiffPreview = (item: AuditLogItem) => {
+    const preview = auditDiffPreview(item.diffs);
+    if (!preview) return null;
+    return (
+      <span className='audit-action__note audit-mono'>
+        {preview.text}
+        {preview.more > 0 ? ` +${preview.more}` : null}
+      </span>
+    );
+  };
+
+  // A run's facts: its time span, whether its targets or sources differ,
+  // and whether any of it was blocked.
+  const summarizeRun = (run: AuditLogItem[]) => {
+    const newest = run[0];
+    const oldest = run[run.length - 1];
+    const targets = new Set(
+      run.map((item) => item.target_name || item.target_id),
+    );
+    const sources = new Set(
+      run.map((item) =>
+        auditSourceIsInternal(item) ? 'internal' : item.source_ip,
+      ),
+    );
+    return {
+      blocked: run.some((item) => item.status === 'blocked'),
+      head: newest,
+      otherTargets: targets.size - 1,
+      sameSource: sources.size === 1,
+      span: `${formatAuditClock(oldest.created_at).slice(0, 5)}–${formatAuditClock(newest.created_at).slice(0, 5)}`,
+    };
+  };
+
+  const renderItemRows = (item: AuditLogItem, nested = false) => {
+    const open = openAuditId === item.audit_id;
+    const actorInfo = formatAuditActor(item, t);
+    return (
+      <React.Fragment key={item.audit_id}>
+        <tr
+          className='audit-row'
+          data-open={open ? 'true' : undefined}
+          data-nested={nested ? 'true' : undefined}
+          onClick={() => toggleRow(item.audit_id)}
+        >
+          <td>
+            <button
+              type='button'
+              data-owns-chrome
+              className='audit-row-trigger'
+              aria-expanded={open}
+              title={formatAuditFullTime(item.created_at)}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleRow(item.audit_id);
+              }}
+            >
+              <span className='audit-caret' aria-hidden='true'>
+                {open ? '▾' : '▸'}
+              </span>
+              <span>{formatAuditClock(item.created_at)}</span>
+            </button>
+          </td>
+          <td>
+            <div className='audit-actor'>
+              <span className='audit-actor__name'>{actorInfo.name}</span>
+              {actorInfo.role ? (
+                <span className='audit-actor__role'>{actorInfo.role}</span>
+              ) : null}
+            </div>
+          </td>
+          <td>
+            <div className='audit-action'>
+              <span className='audit-action__line'>
+                <span className='audit-action__title'>
+                  {auditActionSummary(item, t)}
+                </span>
+                {renderActionTag(item.status)}
+              </span>
+              {renderDiffPreview(item)}
+            </div>
+          </td>
+          <td>{renderTarget(item)}</td>
+          <td>{renderSource(item)}</td>
+          <td>{renderResult(item.status === 'blocked')}</td>
+        </tr>
+        {open ? (
+          <tr className='audit-well-row'>
+            <td colSpan={6}>
+              <AuditExpandedWell item={item} onCopyId={handleCopyId} />
+            </td>
+          </tr>
+        ) : null}
+      </React.Fragment>
+    );
+  };
+
+  const renderDisplayRow = (row: AuditDisplayRow) => {
+    if (row.kind === 'day') {
+      return (
+        <tr key={row.key} className='audit-day-row'>
+          <td colSpan={6}>{dayLabel(row.date)}</td>
+        </tr>
+      );
+    }
+    if (row.kind === 'item') return renderItemRows(row.item);
+    const open = openGroups.has(row.key);
+    const run = summarizeRun(row.items);
+    const actorInfo = formatAuditActor(run.head, t);
+    return (
+      <React.Fragment key={row.key}>
+        <tr
+          className='audit-row'
+          data-open={open ? 'true' : undefined}
+          onClick={() => toggleGroup(row.key)}
+        >
+          <td>
+            <button
+              type='button'
+              data-owns-chrome
+              className='audit-row-trigger'
+              aria-expanded={open}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleGroup(row.key);
+              }}
+            >
+              <span className='audit-caret' aria-hidden='true'>
+                {open ? '▾' : '▸'}
+              </span>
+              <span>{run.span}</span>
+            </button>
+          </td>
+          <td>
+            <div className='audit-actor'>
+              <span className='audit-actor__name'>{actorInfo.name}</span>
+              {actorInfo.role ? (
+                <span className='audit-actor__role'>{actorInfo.role}</span>
+              ) : null}
+            </div>
+          </td>
+          <td>
+            <div className='audit-action'>
+              <span className='audit-action__line'>
+                <span className='audit-action__title'>
+                  {auditActionSummary(run.head, t)}
+                </span>
+                <span className='audit-badge audit-mono'>
+                  × {row.items.length}
+                </span>
+                {renderActionTag(run.head.status)}
+              </span>
+              <span className='audit-action__note'>
+                {t('page.console.audit.group.summary', {
+                  count: row.items.length,
+                })}
+              </span>
+            </div>
+          </td>
+          <td>
+            <div className='audit-target-cell'>
+              {renderTarget(run.head)}
+              {run.otherTargets > 0 ? (
+                <span className='audit-action__note'>
+                  {t('page.console.audit.group.moreTargets', {
+                    count: run.otherTargets,
+                  })}
+                </span>
+              ) : null}
+            </div>
+          </td>
+          <td>
+            {run.sameSource ? (
+              renderSource(run.head)
+            ) : (
+              <span className='audit-tone--muted'>
+                {t('page.console.audit.source.multiple')}
+              </span>
+            )}
+          </td>
+          <td>{renderResult(run.blocked)}</td>
+        </tr>
+        {open ? row.items.map((item) => renderItemRows(item, true)) : null}
+      </React.Fragment>
+    );
+  };
+
+  const renderMobileCard = (item: AuditLogItem) => {
+    const open = openAuditId === item.audit_id;
+    const actorInfo = formatAuditActor(item, t);
+    return (
+      <div className='audit-pcard' key={`mobile-${item.audit_id}`}>
+        <button
+          type='button'
+          data-owns-chrome
+          className='audit-pcard__head'
+          aria-expanded={open}
+          onClick={() => toggleRow(item.audit_id)}
+        >
+          <span className='audit-pcard__top'>
+            <span className='audit-pcard__time'>
+              {open ? '▾ ' : '▸ '}
+              {formatAuditClock(item.created_at)}
+            </span>
+            {item.status === 'blocked' ? renderResult(true) : null}
+          </span>
+          <span className='audit-action__line'>
+            <span className='audit-action__title'>
+              {auditActionSummary(item, t)}
+            </span>
+            {renderActionTag(item.status)}
+          </span>
+          {renderDiffPreview(item)}
+          <span className='audit-pcard__meta'>
+            <span>{actorInfo.name}</span>
+            <span>·</span>
+            {renderTarget(item)}
+          </span>
+        </button>
+        {open ? (
+          <div className='audit-pcard__well'>
+            <AuditExpandedWell item={item} onCopyId={handleCopyId} />
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  const renderMobileRow = (row: AuditDisplayRow) => {
+    if (row.kind === 'day') {
+      return (
+        <div key={row.key} className='audit-mobile-day'>
+          {dayLabel(row.date)}
+        </div>
+      );
+    }
+    if (row.kind === 'item') return renderMobileCard(row.item);
+    const open = openGroups.has(row.key);
+    const run = summarizeRun(row.items);
+    const actorInfo = formatAuditActor(run.head, t);
+    return (
+      <div className='audit-pgroup' key={`mobile-${row.key}`}>
+        <div className='audit-pcard'>
+          <button
+            type='button'
+            data-owns-chrome
+            className='audit-pcard__head'
+            aria-expanded={open}
+            onClick={() => toggleGroup(row.key)}
+          >
+            <span className='audit-pcard__top'>
+              <span className='audit-pcard__time'>
+                {open ? '▾ ' : '▸ '}
+                {run.span}
+              </span>
+              {run.blocked ? renderResult(true) : null}
+            </span>
+            <span className='audit-action__line'>
+              <span className='audit-action__title'>
+                {auditActionSummary(run.head, t)}
+              </span>
+              <span className='audit-badge audit-mono'>
+                × {row.items.length}
+              </span>
+            </span>
+            <span className='audit-pcard__meta'>
+              <span>{actorInfo.name}</span>
+              <span>·</span>
+              {renderTarget(run.head)}
+              {run.otherTargets > 0 ? (
+                <span>
+                  {t('page.console.audit.group.moreTargets', {
+                    count: run.otherTargets,
+                  })}
+                </span>
+              ) : null}
+            </span>
+          </button>
+        </div>
+        {open ? (
+          <div className='audit-pgroup__items'>
+            {row.items.map((item) => renderMobileCard(item))}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
   return (
     <ConsolePage
       appearance='review'
@@ -503,7 +837,34 @@ export default function AuditLogsPage() {
       }
     >
       <div className='audit-toolbar'>
-        <div className='audit-toolbar__left'>
+        <div
+          className='audit-category-seg'
+          role='group'
+          aria-label={t('page.console.audit.filter.categoryAria')}
+        >
+          {categoryOptions.map((option) => (
+            <button
+              key={option.value}
+              type='button'
+              data-owns-chrome
+              className='audit-category-seg__btn'
+              data-active={category === option.value ? 'true' : undefined}
+              aria-pressed={category === option.value}
+              onClick={() =>
+                patchParams({
+                  category: option.value === 'all' ? null : option.value,
+                })
+              }
+            >
+              <span>{option.label}</span>
+              <span className='audit-category-seg__count'>
+                {option.count.toLocaleString('en-US')}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className='audit-toolbar__filters'>
           <div className='audit-search-wrap'>
             <Input
               aria-label={t('page.console.audit.filter.searchLabel')}
@@ -522,35 +883,6 @@ export default function AuditLogsPage() {
               }}
             />
           </div>
-
-          <Select
-            aria-label={t('page.console.audit.filter.categoryAria')}
-            className='audit-dd-trigger'
-            contentClassName='audit-dd-menu'
-            value={category}
-            onValueChange={(value) =>
-              patchParams({ category: value === 'all' ? null : value })
-            }
-            triggerContent={
-              <span className='audit-dd-trigger__copy'>
-                <span className='audit-dd-trigger__prefix'>
-                  {t('page.console.audit.filter.categoryPrefix')}
-                </span>
-                <span>{activeCategory.shortLabel}</span>
-              </span>
-            }
-          >
-            {categoryOptions.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                <span className='audit-dd-item-row'>
-                  <span>{option.label}</span>
-                  <span className='audit-dd-item-count'>
-                    {option.count.toLocaleString('en-US')}
-                  </span>
-                </span>
-              </SelectItem>
-            ))}
-          </Select>
 
           <Select
             aria-label={t('page.console.audit.filter.targetAria')}
@@ -644,12 +976,6 @@ export default function AuditLogsPage() {
             </button>
           ) : null}
         </div>
-
-        <div className='audit-toolbar__right'>
-          <span className='audit-retention-note'>
-            {t('page.console.audit.retentionNote')}
-          </span>
-        </div>
       </div>
 
       {/* Desktop flat audit table card */}
@@ -706,113 +1032,7 @@ export default function AuditLogsPage() {
                         </td>
                       </tr>
                     ))
-                  : items.map((item) => {
-                      const open = openAuditId === item.audit_id;
-                      const actorInfo = formatAuditActor(item, t);
-                      const statusMeta = auditStatusMeta(item.status, t);
-                      const targetLabel = auditTargetTypeLabel(
-                        item.target_type,
-                        t,
-                      );
-                      const summary = auditActionSummary(item, t);
-                      return (
-                        <React.Fragment key={item.audit_id}>
-                          <tr
-                            className='audit-row'
-                            data-open={open ? 'true' : undefined}
-                            onClick={() => toggleRow(item.audit_id)}
-                          >
-                            <td>
-                              <button
-                                type='button'
-                                data-owns-chrome
-                                className='audit-row-trigger'
-                                aria-expanded={open}
-                                title={formatAuditFullTime(item.created_at)}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  toggleRow(item.audit_id);
-                                }}
-                              >
-                                <span
-                                  className='audit-caret'
-                                  aria-hidden='true'
-                                >
-                                  {open ? '▾' : '▸'}
-                                </span>
-                                <span>
-                                  {formatAuditShortTime(item.created_at)}
-                                </span>
-                              </button>
-                            </td>
-                            <td>
-                              <div className='audit-actor'>
-                                <span className='audit-actor__name'>
-                                  {actorInfo.name}
-                                </span>
-                                <span className='audit-actor__role'>
-                                  {actorInfo.role}
-                                </span>
-                              </div>
-                            </td>
-                            <td>
-                              <div className='audit-action'>
-                                <span className='audit-action__title'>
-                                  {summary}
-                                </span>
-                                <span className='audit-action__slug'>
-                                  {item.action}
-                                </span>
-                              </div>
-                            </td>
-                            <td>
-                              <div className='audit-target'>
-                                <span className='audit-badge'>
-                                  {targetLabel}
-                                </span>
-                                <span
-                                  className='audit-target__name'
-                                  title={item.target_name || item.target_id}
-                                >
-                                  {item.target_name || item.target_id || '—'}
-                                </span>
-                              </div>
-                            </td>
-                            <td>
-                              <span
-                                className='audit-ip'
-                                title={item.source_ip || undefined}
-                              >
-                                {item.source_ip || '—'}
-                              </span>
-                            </td>
-                            <td>
-                              <span className='audit-badge'>
-                                <span
-                                  className={`audit-dot audit-dot--${statusMeta.dotTone}`}
-                                  aria-hidden='true'
-                                />
-                                <span
-                                  className={`audit-tone--${statusMeta.textTone}`}
-                                >
-                                  {statusMeta.label}
-                                </span>
-                              </span>
-                            </td>
-                          </tr>
-                          {open ? (
-                            <tr className='audit-well-row'>
-                              <td colSpan={6}>
-                                <AuditExpandedWell
-                                  item={item}
-                                  onCopyId={handleCopyId}
-                                />
-                              </td>
-                            </tr>
-                          ) : null}
-                        </React.Fragment>
-                      );
-                    })}
+                  : displayRows.map(renderDisplayRow)}
               </tbody>
             </table>
           </div>
@@ -856,55 +1076,7 @@ export default function AuditLogsPage() {
             <PendingValue chars={24} />
           </div>
         ) : (
-          items.map((item) => {
-            const open = openAuditId === item.audit_id;
-            const actorInfo = formatAuditActor(item, t);
-            const statusMeta = auditStatusMeta(item.status, t);
-            const targetLabel = auditTargetTypeLabel(item.target_type, t);
-            const summary = auditActionSummary(item, t);
-            return (
-              <div className='audit-pcard' key={`mobile-${item.audit_id}`}>
-                <button
-                  type='button'
-                  data-owns-chrome
-                  className='audit-pcard__head'
-                  aria-expanded={open}
-                  onClick={() => toggleRow(item.audit_id)}
-                >
-                  <span className='audit-pcard__top'>
-                    <span className='audit-pcard__time'>
-                      {open ? '▾ ' : '▸ '}
-                      {formatAuditShortTime(item.created_at)}
-                    </span>
-                    <span className='audit-badge'>
-                      <span
-                        className={`audit-dot audit-dot--${statusMeta.dotTone}`}
-                        aria-hidden='true'
-                      />
-                      <span className={`audit-tone--${statusMeta.textTone}`}>
-                        {statusMeta.label}
-                      </span>
-                    </span>
-                  </span>
-                  <span className='audit-action__title'>{summary}</span>
-                  <span className='audit-action__slug'>{item.action}</span>
-                  <span className='audit-pcard__meta'>
-                    <span>{actorInfo.name}</span>
-                    <span>·</span>
-                    <span className='audit-badge'>{targetLabel}</span>
-                    <span className='audit-mono'>
-                      {item.target_name || item.target_id || '—'}
-                    </span>
-                  </span>
-                </button>
-                {open ? (
-                  <div className='audit-pcard__well'>
-                    <AuditExpandedWell item={item} onCopyId={handleCopyId} />
-                  </div>
-                ) : null}
-              </div>
-            );
-          })
+          displayRows.map(renderMobileRow)
         )}
         {total > 0 ? (
           <div className='audit-foot audit-mobile-foot'>

@@ -167,6 +167,15 @@ func TestListAuditLogsUnifiesAdminSystemAndSecurityEvents(t *testing.T) {
 		t.Fatalf("unexpected blocked filter result: %+v err=%v", blockedRes, err)
 	}
 
+	okRes, err := ListAuditLogs(context.Background(), AuditLogListQuery{Status: AuditStatusOK, Page: 1, PageSize: 20})
+	if err != nil || okRes.Total != 4 {
+		t.Fatalf("success filter should include normal, sensitive and warning actions: total=%d err=%v", okRes.Total, err)
+	}
+	exported, _, err := ExportAuditLogs(context.Background(), AuditLogListQuery{Status: AuditStatusOK}, 100)
+	if err != nil || len(exported) != 4 {
+		t.Fatalf("success CSV filter differs: count=%d err=%v", len(exported), err)
+	}
+
 	csvBytes, err := BuildAuditLogsCSV(res.Items)
 	if err != nil {
 		t.Fatalf("BuildAuditLogsCSV: %v", err)
@@ -227,5 +236,19 @@ func TestAuditQueriesIncludeEarlierMatchesAndReportTruncation(t *testing.T) {
 		if err != nil || len(items) != limit || truncated != (limit == 1) || items[0].AuditID != "aud_next_match" {
 			t.Fatalf("export limit=%d: %+v, truncated=%t, err=%v", limit, items, truncated, err)
 		}
+	}
+}
+
+func TestSuccessfulAuditFilterIncludesCompletedSensitiveAndWarningActs(t *testing.T) {
+	for _, action := range []string{"pricing.sell_price.upsert", "session.view", "channel.key.reveal", "system.channel.auto_bypass"} {
+		if !matchesAuditStatusFilter(classifyAuditStatus(action), "ok") {
+			t.Fatalf("successful action %s excluded", action)
+		}
+	}
+	if matchesAuditStatusFilter(classifyAuditStatus("auth.login.failed"), "ok") {
+		t.Fatal("blocked login included in success filter")
+	}
+	if !matchesAuditStatusFilter(AuditStatusSensitive, "sensitive") || !matchesAuditStatusFilter(AuditStatusWarning, "warning") {
+		t.Fatal("legacy sensitivity filters changed")
 	}
 }
