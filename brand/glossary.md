@@ -57,6 +57,7 @@
 | Rate-limited fallback | **限流转备用** *(窄列 `转备用`)* | **限流轉備用** *(窄列 `轉備用`)* | **Rate-limited fallback** *(short `Fallback`)* | **予備へ切替** | 并发、RPM 或 TPM 达限时在路由前直接切至备用渠道，不计入故障率。 |
 | Shared limit group | **共享限流组** | **共用限流群組** | **Shared limit group** | **共有制限グループ** | 同一上游额度池下共用并发、RPM 与 TPM 上限的渠道组名。 |
 | Recovery buffer | **恢复缓冲** | **恢復緩衝** | **Recovery buffer** | **復帰マージン** | 配额调速回落防抖余量；禁用 `回落滞回`。 |
+| Redundancy degraded | **冗余受损** | **備援能力下降** | **Redundancy degraded** | **冗長性低下** | 管理员可见；备用渠道连续探测失败，或主渠道故障而由备用承接。不会改变客户线路状态。 |
 
 ### 1.5 Console navigation & settings tabs（控制台导航与设置分组）
 

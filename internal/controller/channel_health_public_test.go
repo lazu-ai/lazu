@@ -121,7 +121,7 @@ func TestChannelHealthPublicPercentilesSurviveSnapshotAndMemberProjection(t *tes
 	}
 }
 
-func TestMergePublicChannelHealthRowsUsesTotalsAndWorstSlice(t *testing.T) {
+func TestMergePublicChannelHealthRowsUsesCustomerOutcomes(t *testing.T) {
 	start := time.Date(2026, 9, 27, 0, 0, 0, 0, time.UTC)
 	rows := []channelHealthLaneView{
 		{
@@ -171,15 +171,15 @@ func TestMergePublicChannelHealthRowsUsesTotalsAndWorstSlice(t *testing.T) {
 			t.Fatalf("%s = %v, want %v", name, got, want)
 		}
 	}
-	assertFigure("availability", row.SuccessRate, 99.0/109)
+	assertFigure("availability", row.SuccessRate, 99.0/100)
 	assertFigure("throughput", row.OutputTPS, 400000.0/3000)
 	assertFigure("mean", row.AvgLatencyMs, 66000.0/54)
 	assertFigure("interruption", row.InterruptionRate, 10.0/90)
 	if row.TTFTP50Ms != nil || row.TTFTP95Ms != nil || row.InputPerMtok != nil {
 		t.Fatal("pooled lane must not inherit a route's percentile or price")
 	}
-	if len(row.Buckets) != 2 || row.Buckets[0].Tone != "bad" || row.Buckets[0].Source != channelHealthSourceProbe {
-		t.Fatalf("history lost the worse observed route: %+v", row.Buckets)
+	if len(row.Buckets) != 2 || row.Buckets[0].Tone != "ok" || row.Buckets[0].Source != channelHealthSourceTraffic {
+		t.Fatalf("history lost the customer outcomes: %+v", row.Buckets)
 	}
 	if summary := summarizeChannelHealth(got); summary.LaneCount != 1 || summary.DegradedCount != 1 {
 		t.Fatalf("summary exposes hidden routes: %+v", summary)
