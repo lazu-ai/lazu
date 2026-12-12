@@ -346,16 +346,16 @@ func channelHealthDB() *gorm.DB {
 // population. Counting ordinary 4xx responses as successes would inflate a
 // broken route's availability; counting them as failures would punish the
 // route for malformed requests. Either way they are not channel evidence.
-const ChannelHealthEvidenceExpr = `COALESCE(o.health_eligible, (
+var ChannelHealthEvidenceExpr = `(COALESCE(o.error_code, '') NOT IN (` + channelHealthCallerFaultSQLCodes() + `) AND COALESCE(o.health_eligible, (
 			COALESCE(o.status_code, 0) < 400
 			OR COALESCE(o.status_code, 0) = 429
 			OR COALESCE(o.status_code, 0) >= 500
-		))`
+		)))`
 
 // channelHealthPopulationExpr additionally requires request-time lane
 // provenance. Admin reliability can still use ChannelHealthEvidenceExpr for
 // legacy outcomes because it does not split by lane; lane health cannot.
-const channelHealthPopulationExpr = `(` + ChannelHealthEvidenceExpr + `
+var channelHealthPopulationExpr = `(` + ChannelHealthEvidenceExpr + `
 			AND COALESCE(o.final_group, '') <> '')`
 
 // ChannelHealthFailureExpr classifies an eligible request as a CHANNEL failure.
@@ -498,7 +498,7 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 			kindExpr = "CASE WHEN o.fact = 'attempt' THEN '" + RouteHealthKindAttempt + "' ELSE '" + ChannelHealthKindTraffic + "' END"
 		}
 		if routingFactsAreViews(db) {
-			windowed, sourceArgs := channelHealthWindowSourcePostgres(from, to, hasAttempts)
+			windowed, sourceArgs := channelHealthWindowSourcePostgres(from, to, hasAttempts, ChannelHealthEvidenceExpr)
 			source = "(" + windowed + ") AS o"
 			decisionJoin = ""
 			modelExpr = "COALESCE(NULLIF(o.decision_resolved_model, ''), NULLIF(o.decision_requested_model, ''), 'unknown')"
@@ -561,7 +561,7 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 		CASE WHEN COALESCE(p.ttft_ms, 0) > 0 THEN 1 ELSE 0 END AS streamed
 	FROM channel_probe_result AS p
 	WHERE p.probed_at >= ? AND p.probed_at < ? AND p.skipped = ?
-		AND COALESCE(p.modality, '') <> ?`, ChannelHealthKindProbe, decoded, channelHealthSampledDurationModalities))
+		AND COALESCE(p.modality, '') <> ? AND %[4]s`, ChannelHealthKindProbe, decoded, channelHealthSampledDurationModalities, channelHealthProbeEvidenceExpr("p")))
 		args = append(args, from, to, false, ChannelProbeModalityVideoLiveness)
 	}
 	if len(branches) == 0 {
@@ -834,7 +834,7 @@ func channelHealthScan(db *gorm.DB, query string, dest interface{}, args ...inte
 // decision lives elsewhere (pre-cutover history, attempts) are resolved by id.
 // Resolving every outcome by id was a self-join of logs that cost 1.1 s of a
 // 1.75 s seven-day read on 2026-10-14.
-func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool) (string, []interface{}) {
+func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, population string) (string, []interface{}) {
 	outcomes, args := healthEventPartitions("logs", "ro_outcome_at", from, to)
 	args = append(args, from, to)
 	attempts := ""
@@ -845,7 +845,7 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool) (st
 				provider_attempted,health_eligible,health_failed,total_duration_ms,
 				NULL::bigint,NULL::bigint,NULL::boolean,NULL::bigint,NULL::boolean,NULL::bigint,NULL::bigint,NULL::bigint,
 				'attempt'::text,FALSE,NULL::text,NULL::text
-			FROM (` + attemptSource + `) routing_attempt_outcome WHERE ` + strings.ReplaceAll(ChannelHealthEvidenceExpr, "o.", "routing_attempt_outcome.")
+			FROM (` + attemptSource + `) routing_attempt_outcome WHERE ` + strings.ReplaceAll(population, "o.", "routing_attempt_outcome.")
 		args = append(args, attemptArgs...)
 	}
 	query := `WITH health_outcomes AS MATERIALIZED (
@@ -863,14 +863,14 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool) (st
 			snap.rd_id IS NOT DISTINCT FROM snap.ro_decision_id AS decision_on_row,
 			snap.rd_resolved_model AS row_resolved_model, snap.rd_requested_model AS row_requested_model
 		FROM (` + outcomes + `) snap
-		WHERE snap.ro_request_id IS NOT NULL AND ` + strings.ReplaceAll(ChannelHealthEvidenceExpr, "o.", "snap.ro_") + `
+		WHERE snap.ro_request_id IS NOT NULL AND ` + strings.ReplaceAll(population, "o.", "snap.ro_") + `
 		UNION ALL
 		SELECT old.request_id,old.outcome_at,old.decision_id,old.channel_id,old.final_group,old.status_code,
 			old.error_code,old.error_type,old.provider_attempted,old.health_eligible,old.health_failed,
 			old.total_duration_ms,old.ttft_ms,old.actual_output_tokens,old.was_streaming,old.actual_input_tokens,
 			old.stream_aborted,old.max_stall_ms,old.answer_ttft_ms,old.reasoning_tokens,'outcome'::text,
 			FALSE,NULL::text,NULL::text
-		FROM routing_outcome_legacy old WHERE old.outcome_at >= ? AND old.outcome_at < ? AND ` + strings.ReplaceAll(ChannelHealthEvidenceExpr, "o.", "old.") + `
+		FROM routing_outcome_legacy old WHERE old.outcome_at >= ? AND old.outcome_at < ? AND ` + strings.ReplaceAll(population, "o.", "old.") + `
 			AND NOT EXISTS (SELECT 1 FROM logs newer WHERE newer.request_id=old.request_id
 				AND newer.ro_request_id IS NOT NULL OFFSET 0)` + attempts + `
 	), health_decision_keys AS MATERIALIZED (

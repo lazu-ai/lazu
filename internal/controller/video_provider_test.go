@@ -152,7 +152,7 @@ func TestMergeVideoProviderExtraFieldsPreservesSafeExtensions(t *testing.T) {
 			"reference_media":              json.RawMessage(`{"url":"https://example.com/reference.png"}`),
 			"prompt":                       json.RawMessage(`"must not replace"`),
 			precreatedMediaJobIDRequestKey: json.RawMessage(`"mjob_internal"`),
-			"final_group":                  json.RawMessage(`"cheap"`),
+			"final_group":                  json.RawMessage(`"agent"`),
 		},
 	)
 	if err != nil {

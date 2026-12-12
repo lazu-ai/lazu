@@ -228,7 +228,7 @@ func TestQuoteModelUsageAppliesPricePlanOnlyToPlanMembers(t *testing.T) {
 	t.Cleanup(model.InvalidatePricePlanCache)
 
 	rows := []interface{}{
-		// Official $5 in / $20 out; the direct lane already sells at 4 / 16.
+		// Official $5 in / $20 out; the stable lane already sells at 4 / 16.
 		&model.Model{ModelName: "plan-model", Status: 1, OfficialInputPrice: 5 / 1e6, OfficialOutputPrice: 20 / 1e6},
 		&model.ModelSellPrice{ModelName: "plan-model", ChannelGroup: model.ChannelLaneStable, Active: true, PricingVersion: 1,
 			InputPerMtok: float(4), OutputPerMtok: float(16)},
@@ -280,15 +280,15 @@ func TestQuoteModelUsageAppliesPricePlanOnlyToPlanMembers(t *testing.T) {
 		t.Fatalf("a plan must never charge above the lane price, got total=%d discount=%+v", shallow.TotalMicrousd, shallow.Discount)
 	}
 
-	// The plan covers the direct lane only.
+	// The plan covers the stable lane only.
 	if err := db.Create(&model.ModelSellPrice{ModelName: "plan-model", ChannelGroup: model.ChannelLaneAgent, Active: true, PricingVersion: 1,
 		InputPerMtok: float(2), OutputPerMtok: float(8)}).Error; err != nil {
 		t.Fatal(err)
 	}
 	model.RefreshPricing()
-	cheap := QuoteModelUsage(&relaycommon.RelayInfo{UserId: 2, UsingGroup: model.ChannelLaneAgent, PricePlanID: plan.ID}, "plan-model", usage, nil)
-	if cheap.TotalMicrousd != 2_800_000 || cheap.Discount.Plan != nil {
-		t.Fatalf("a direct-only plan must not touch agent-lane requests, got total=%d discount=%+v", cheap.TotalMicrousd, cheap.Discount)
+	agent := QuoteModelUsage(&relaycommon.RelayInfo{UserId: 2, UsingGroup: model.ChannelLaneAgent, PricePlanID: plan.ID}, "plan-model", usage, nil)
+	if agent.TotalMicrousd != 2_800_000 || agent.Discount.Plan != nil {
+		t.Fatalf("a stable-only plan must not touch agent-lane requests, got total=%d discount=%+v", agent.TotalMicrousd, agent.Discount)
 	}
 }
 

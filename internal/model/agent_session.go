@@ -109,17 +109,8 @@ type AgentSessionModel struct {
 	OfficialMicrousd int64  `json:"official_microusd" gorm:"not null;default:0"`
 	ComparedMicrousd int64  `json:"compared_microusd" gorm:"not null;default:0"`
 	StableRequests   int64  `json:"stable_requests" gorm:"not null;default:0"`
-	AgentRequests    int64  `json:"agent_requests" gorm:"column:eco_requests;not null;default:0"`
+	AgentRequests    int64  `json:"agent_requests" gorm:"not null;default:0"`
 	FallbackRequests int64  `json:"fallback_requests" gorm:"not null;default:0"`
-}
-
-// MarshalJSON keeps the old response field while existing clients upgrade.
-func (session AgentSessionModel) MarshalJSON() ([]byte, error) {
-	type fields AgentSessionModel
-	return json.Marshal(struct {
-		fields
-		LegacyAgentRequests int64 `json:"eco_requests"`
-	}{fields(session), session.AgentRequests})
 }
 
 func (AgentSessionModel) TableName() string { return "agent_session_models" }
@@ -148,7 +139,7 @@ func sessionPreview(text string) string {
 // Lanes a request ran on, as the 请求 table names them.
 const (
 	sessionLaneStable   = "stable"
-	sessionLaneEco      = "agent"
+	sessionLaneAgent    = "agent"
 	sessionLaneFallback = "fallback"
 )
 
@@ -159,9 +150,9 @@ func sessionLogLane(log *Log) string {
 	if strings.TrimSpace(log.Group) == "" {
 		return ""
 	}
-	switch canonicalStoredLane(strings.ToLower(strings.TrimSpace(log.Group))) {
+	switch strings.ToLower(strings.TrimSpace(log.Group)) {
 	case ChannelLaneAgent:
-		return sessionLaneEco
+		return sessionLaneAgent
 	case ChannelLaneStable:
 		var other struct {
 			LaneRequested string `json:"lane_requested"`

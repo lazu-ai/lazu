@@ -1489,6 +1489,7 @@ func RecordMediaJobFailureLog(jobID uint, now time.Time) {
 			"media_job_id":  job.PublicID,
 			"kind":          job.Kind,
 			"refunded":      true,
+			"hold_microusd": int64(MediaJobHoldAmount(job)),
 			"error_code":    job.ErrorCode,
 			"error_message": job.ErrorMessage,
 		}),

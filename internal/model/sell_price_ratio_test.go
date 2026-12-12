@@ -17,7 +17,7 @@ func TestDeriveFollowingSellPriceScalesOfficialAndKeepsTheRest(t *testing.T) {
 		ContextTier:       &ContextTierPrice{Threshold: 200_000, InputPerMtok: ratioFloat(6), OutputPerMtok: ratioFloat(22.5)},
 	}
 	row := ModelSellPrice{
-		ModelName: "claude-sonnet-5-5", ChannelGroup: "cheap", FollowOfficial: true, PriceRatio: ratioFloat(50),
+		ModelName: "claude-sonnet-5-5", ChannelGroup: "agent", FollowOfficial: true, PriceRatio: ratioFloat(50),
 		InputPerMtok: ratioFloat(9), OutputPerMtok: ratioFloat(9),
 		CacheWrite1hPerMtok: ratioFloat(6), ImageOutputPerMtok: ratioFloat(40), RequestUSD: ratioFloat(0.04),
 		PeakHoursUTC: "1-4", PeakMultiplier: ratioFloat(2),
@@ -56,7 +56,7 @@ func TestDeriveFollowingSellPriceKeepsPinnedFieldsAndUsesTheLaneRatio(t *testing
 	official := ModelOfficialPrice{InputPerToken: 0.4, OutputPerToken: 3.2, CacheReadPerMtok: 0.04,
 		ContextTier: &ContextTierPrice{Threshold: 272_000, InputPerMtok: ratioFloat(0.8)}}
 	row := ModelSellPrice{
-		ModelName: "gpt-6-luna", ChannelGroup: "cheap", FollowOfficial: true,
+		ModelName: "gpt-6-luna", ChannelGroup: "agent", FollowOfficial: true,
 		PinnedFields: "output, context_tier, nonsense",
 		InputPerMtok: ratioFloat(1), OutputPerMtok: ratioFloat(2),
 		CacheWrite5mPerMtok: ratioFloat(0.5),
@@ -98,9 +98,9 @@ func TestRecomputeFollowingSellPricesRepricesOnlyFollowingRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := []ModelSellPrice{
-		{ModelName: "follows", ChannelGroup: "direct", Active: true, PricingVersion: 1, FollowOfficial: true,
+		{ModelName: "follows", ChannelGroup: "stable", Active: true, PricingVersion: 1, FollowOfficial: true,
 			InputPerMtok: ratioFloat(1), OutputPerMtok: ratioFloat(4), ImageOutputPerMtok: ratioFloat(30)},
-		{ModelName: "fixed", ChannelGroup: "direct", Active: true, PricingVersion: 2,
+		{ModelName: "fixed", ChannelGroup: "stable", Active: true, PricingVersion: 2,
 			InputPerMtok: ratioFloat(1), OutputPerMtok: ratioFloat(4)},
 	}
 	if err := db.Create(&rows).Error; err != nil {
@@ -140,7 +140,7 @@ func TestRecomputeFollowingSellPricesRepricesOnlyFollowingRows(t *testing.T) {
 func TestDeriveFollowingSellPriceKeepsTheOneHourWriteInStep(t *testing.T) {
 	official := ModelOfficialPrice{InputPerToken: 5, OutputPerToken: 25, CacheWritePerMtok: 6.25}
 	row := ModelSellPrice{
-		ModelName: "claude-opus-5", ChannelGroup: "cheap", FollowOfficial: true, PriceRatio: ratioFloat(50),
+		ModelName: "claude-opus-5", ChannelGroup: "agent", FollowOfficial: true, PriceRatio: ratioFloat(50),
 		InputPerMtok: ratioFloat(5), OutputPerMtok: ratioFloat(25),
 		CacheWrite5mPerMtok: ratioFloat(6.25), CacheWrite1hPerMtok: ratioFloat(10),
 	}

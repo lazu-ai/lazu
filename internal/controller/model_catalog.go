@@ -18,7 +18,6 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	textgenruntime "github.com/lazu-ai/lazu/internal/protocol/textgen/runtime"
-	"github.com/lazu-ai/lazu/internal/relay/metrics"
 	"github.com/lazu-ai/lazu/internal/types"
 	usagepkg "github.com/lazu-ai/lazu/internal/usage"
 	"github.com/lazu-ai/lazu/pkg/billing"
@@ -2147,139 +2146,9 @@ func loadCatalogMetadataByModel(modelNames []string) map[string]model.ModelMetad
 	return result
 }
 
-type catalogHealthChannel struct {
-	Model        string
-	ChannelID    int
-	Status       int
-	ResponseTime int
-}
-
+// The public status page and model catalog share the customer-outcome lanes.
 func loadCatalogHealthByModel(modelNames []string) map[string]dto.ModelCatalogHealth {
-	result := make(map[string]dto.ModelCatalogHealth, len(modelNames))
-	if len(modelNames) == 0 {
-		return result
-	}
-	for _, modelName := range modelNames {
-		result[modelName] = dto.ModelCatalogHealth{
-			Status:         "unavailable",
-			ObservedWindow: "runtime",
-		}
-	}
-	if model.CoreDB() == nil || !model.CoreDB().Migrator().HasTable(&model.Ability{}) || !model.CoreDB().Migrator().HasTable(&model.Channel{}) {
-		return result
-	}
-
-	var rows []catalogHealthChannel
-	if err := model.CoreDB().Table("abilities").
-		Select("abilities.model as model, channels.id as channel_id, channels.status as status, channels.response_time as response_time").
-		Joins("JOIN channels ON channels.id = abilities.channel_id").
-		Where("abilities.model IN ? AND abilities.enabled = ?", modelNames, true).
-		Scan(&rows).Error; err != nil {
-		return result
-	}
-
-	byModel := make(map[string][]catalogHealthChannel, len(modelNames))
-	seenByModel := make(map[string]map[int]struct{}, len(modelNames))
-	for _, row := range rows {
-		if _, ok := seenByModel[row.Model]; !ok {
-			seenByModel[row.Model] = make(map[int]struct{})
-		}
-		if _, ok := seenByModel[row.Model][row.ChannelID]; ok {
-			continue
-		}
-		seenByModel[row.Model][row.ChannelID] = struct{}{}
-		byModel[row.Model] = append(byModel[row.Model], row)
-	}
-	for _, modelName := range modelNames {
-		result[modelName] = buildCatalogHealth(byModel[modelName])
-	}
-	return result
-}
-
-func buildCatalogHealth(rows []catalogHealthChannel) dto.ModelCatalogHealth {
-	health := dto.ModelCatalogHealth{
-		Status:         "unavailable",
-		ObservedWindow: "runtime",
-	}
-	if len(rows) == 0 {
-		return health
-	}
-
-	latencies := make([]int, 0, len(rows))
-	availabilitySum := 0.0
-	availabilitySeen := 0
-	availableCount := 0
-	degradedCount := 0
-
-	for _, row := range rows {
-		if row.Status != common.ChannelStatusEnabled {
-			availabilitySum += 0
-			availabilitySeen++
-			continue
-		}
-
-		snapshot := metrics.Default.Snapshot(row.ChannelID)
-		channelAvailable := !snapshot.InCooldown() && snapshot.BreakerState != metrics.Open
-		if snapshot.ErrorWindowSize > 0 && snapshot.ErrorRate >= 1 {
-			channelAvailable = false
-		}
-		if channelAvailable {
-			availableCount++
-		}
-		if snapshot.InCooldown() || snapshot.BreakerState != metrics.Closed || snapshot.ErrorRate >= 0.2 {
-			degradedCount++
-		}
-
-		availability := 1.0
-		if snapshot.ErrorWindowSize > 0 {
-			availability = 1 - snapshot.ErrorRate
-			if availability < 0 {
-				availability = 0
-			}
-		}
-		availabilitySum += availability
-		availabilitySeen++
-
-		if snapshot.SamplesCount > 0 && snapshot.AvgLatencyMs > 0 {
-			latencies = append(latencies, int(snapshot.AvgLatencyMs+0.5))
-		} else if row.ResponseTime > 0 {
-			latencies = append(latencies, row.ResponseTime)
-		}
-	}
-
-	if availabilitySeen > 0 {
-		health.Availability = float64Ptr(availabilitySum / float64(availabilitySeen))
-	}
-	if len(latencies) > 0 {
-		sort.Ints(latencies)
-		health.LatencyP50Ms = intValuePtr(percentileInt(latencies, 0.50))
-		health.LatencyP95Ms = intValuePtr(percentileInt(latencies, 0.95))
-	}
-	if availableCount > 0 {
-		if degradedCount > 0 || availableCount < len(rows) {
-			health.Status = "degraded"
-		} else {
-			health.Status = "available"
-		}
-	}
-	return health
-}
-
-func percentileInt(values []int, percentile float64) int {
-	if len(values) == 0 {
-		return 0
-	}
-	if percentile <= 0 {
-		return values[0]
-	}
-	index := int(float64(len(values))*percentile+0.999999) - 1
-	if index < 0 {
-		index = 0
-	}
-	if index >= len(values) {
-		index = len(values) - 1
-	}
-	return values[index]
+	return summarizeCatalogLaneHealth(modelNames, loadCatalogHealthByLane(modelNames))
 }
 
 func intValuePtr(value int) *int {

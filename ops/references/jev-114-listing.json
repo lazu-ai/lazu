@@ -41,7 +41,7 @@
     "status": 2,
     "base_url": "https://api.typesafe.ai",
     "models": "jev-1.14",
-    "group": "direct",
+    "group": "stable",
     "test_model": "jev-1.14",
     "model_mapping": "{\"jev-1.14\":\"jev-1.14.0\"}",
     "setting": "{\"decision_dialect\":\"typesafe\",\"decision_timeout_ms\":5000}"

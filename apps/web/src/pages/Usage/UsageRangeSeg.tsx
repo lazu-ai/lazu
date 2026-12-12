@@ -101,29 +101,3 @@ export function UsageRangeSeg({
     </span>
   );
 }
-
-/** 「自定义日期 · 未设置」: the calendar as a row of its own, for the sheet. */
-export function UsageRangeCalendarRow() {
-  const { t } = useTranslation();
-  const { range, setPicker } = useUsageRange();
-  const custom = range.preset === 'custom';
-  return (
-    <div className='usage-range-row'>
-      <span>{t('page.console.usage.range.custom')}</span>
-      <span className='usage-range usage-range--row'>
-        <InteractiveTimePicker
-          align='start'
-          compact
-          compactLabel={
-            <span className='usage-range__custom'>
-              {custom ? range.label : t('page.console.usage.range.unset')}
-            </span>
-          }
-          onChange={setPicker}
-          presets={CALENDAR_PRESET_IDS}
-          value={range.picker}
-        />
-      </span>
-    </div>
-  );
-}

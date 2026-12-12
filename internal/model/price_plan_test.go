@@ -107,8 +107,8 @@ func TestResolvePlanDiscountWithoutDefaultOnlyCoversNamedModels(t *testing.T) {
 func TestResolvePlanDiscountHonoursLaneScope(t *testing.T) {
 	withPricePlanTestDB(t, t.Name(), nil)
 	pct := 15.0
-	direct := savePricePlanForTest(t, PricePlan{Name: "direct", DefaultPct: &pct, Lanes: PricePlanLanesStable})
-	cheap := savePricePlanForTest(t, PricePlan{Name: "cheap", DefaultPct: &pct, Lanes: PricePlanLanesAgent})
+	stable := savePricePlanForTest(t, PricePlan{Name: "stable", DefaultPct: &pct, Lanes: PricePlanLanesStable})
+	agent := savePricePlanForTest(t, PricePlan{Name: "agent", DefaultPct: &pct, Lanes: PricePlanLanesAgent})
 	all := savePricePlanForTest(t, PricePlan{Name: "all", DefaultPct: &pct, Lanes: PricePlanLanesAll})
 	unset := savePricePlanForTest(t, PricePlan{Name: "unset", DefaultPct: &pct})
 
@@ -117,13 +117,13 @@ func TestResolvePlanDiscountHonoursLaneScope(t *testing.T) {
 		lane string
 		want bool
 	}{
-		{direct, ChannelLaneStable, true},
-		{direct, ChannelLaneAgent, false},
-		{cheap, ChannelLaneStable, false},
-		{cheap, ChannelLaneAgent, true},
+		{stable, ChannelLaneStable, true},
+		{stable, ChannelLaneAgent, false},
+		{agent, ChannelLaneStable, false},
+		{agent, ChannelLaneAgent, true},
 		{all, ChannelLaneStable, true},
 		{all, ChannelLaneAgent, true},
-		// An unset scope saves as direct.
+		// An unset scope saves as stable.
 		{unset, ChannelLaneStable, true},
 		{unset, ChannelLaneAgent, false},
 	}
@@ -213,7 +213,7 @@ func TestPlanModelZeroExcludesVendorAndDefault(t *testing.T) {
 	withPricePlanTestDB(t, t.Name(), map[string]int{"excluded-model": 7})
 	pct := 30.0
 	id := savePricePlanForTest(t, PricePlan{Name: "exceptions", DefaultPct: &pct}, PricePlanRule{Kind: PricePlanRuleVendor, VendorID: 7, Pct: 40}, PricePlanRule{Kind: PricePlanRuleModel, ModelName: "excluded-model", Pct: 0})
-	discount, ok := ResolvePlanDiscount(id, "direct", "excluded-model")
+	discount, ok := ResolvePlanDiscount(id, "stable", "excluded-model")
 	if !ok || !discount.Pct.IsZero() || discount.Rule != PricePlanRuleModel {
 		t.Fatalf("exclusion fell through: %+v", discount)
 	}

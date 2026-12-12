@@ -43,7 +43,7 @@ func (f *fakeRouter) Select(ctx context.Context, req *relayrouter.RequestContext
 				Id:    1,
 				Type:  constant.ChannelTypeOpenAI,
 				Name:  "fake-ch",
-				Group: "direct",
+				Group: "stable",
 			},
 		}, nil
 	}
@@ -104,8 +104,8 @@ func iterateFallback(t *testing.T, router *fakeRouter, primary string, fallback 
 	reqCtx := &relayrouter.RequestContext{
 		RequestedModel:  primary,
 		ResolvedModel:   primary,
-		CandidateGroups: []string{"direct"},
-		DefaultGroup:    "direct",
+		CandidateGroups: []string{"stable"},
+		DefaultGroup:    "stable",
 	}
 	for _, m := range modelsToTry {
 		reqCtx.ResolvedModel = m

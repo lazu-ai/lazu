@@ -144,18 +144,18 @@ func TestSelectByAffinityRejectsUnavailableChannel(t *testing.T) {
 func TestSelectByAffinityRespectsLanes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	defer setupRouterTestDB(t)()
-	direct := createAffinityChannel(t, 9621, "stable", 0, common.ChannelStatusEnabled)
+	stable := createAffinityChannel(t, 9621, "stable", 0, common.ChannelStatusEnabled)
 
-	if decision, reason := SelectByAffinity(affinityRequest("agent"), AffinityRecord{ChannelID: direct.Id, Group: "stable"}); decision != nil || reason != AffinitySkipLaneChanged {
+	if decision, reason := SelectByAffinity(affinityRequest("agent"), AffinityRecord{ChannelID: stable.Id, Group: "stable"}); decision != nil || reason != AffinitySkipLaneChanged {
 		t.Fatalf("lane the request may not use: decision=%+v reason=%s", decision, reason)
 	}
 	// Recorded on the fallback lane while the preferred lane had nothing.
-	if decision, reason := SelectByAffinity(affinityRequest("premium", "stable"), AffinityRecord{ChannelID: direct.Id, Group: "stable"}); decision == nil {
+	if decision, reason := SelectByAffinity(affinityRequest("premium", "stable"), AffinityRecord{ChannelID: stable.Id, Group: "stable"}); decision == nil {
 		t.Fatalf("fallback lane with an empty preferred lane: %s", reason)
 	}
 	// Once the preferred lane has a candidate again, the session returns to it.
 	createAffinityChannel(t, 9622, "premium", 0, common.ChannelStatusEnabled)
-	if decision, reason := SelectByAffinity(affinityRequest("premium", "stable"), AffinityRecord{ChannelID: direct.Id, Group: "stable"}); decision != nil || reason != AffinitySkipPreferredLane {
+	if decision, reason := SelectByAffinity(affinityRequest("premium", "stable"), AffinityRecord{ChannelID: stable.Id, Group: "stable"}); decision != nil || reason != AffinitySkipPreferredLane {
 		t.Fatalf("preferred lane available: decision=%+v reason=%s", decision, reason)
 	}
 }

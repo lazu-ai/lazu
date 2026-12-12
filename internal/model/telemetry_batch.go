@@ -318,7 +318,7 @@ func recordSessionBatchTx(tx *gorm.DB, logs []Log) error {
 				if err := addTelemetryCounters(telemetryDelta{&item.StableRequests, 1}); err != nil {
 					return err
 				}
-			case sessionLaneEco:
+			case sessionLaneAgent:
 				if err := addTelemetryCounters(telemetryDelta{&item.AgentRequests, 1}); err != nil {
 					return err
 				}
@@ -350,7 +350,7 @@ func recordSessionBatchTx(tx *gorm.DB, logs []Log) error {
 		}
 	}
 	if modelRows := sortedBatch(models); len(modelRows) > 0 {
-		if err := batchUpsert(tx, &modelRows, "agent_session_models", []string{"session_pk", "model_name"}, []string{"request_count", "tokens", "amount_microusd", "official_microusd", "compared_microusd", "stable_requests", "eco_requests", "fallback_requests"}, nil); err != nil {
+		if err := batchUpsert(tx, &modelRows, "agent_session_models", []string{"session_pk", "model_name"}, []string{"request_count", "tokens", "amount_microusd", "official_microusd", "compared_microusd", "stable_requests", "agent_requests", "fallback_requests"}, nil); err != nil {
 			return err
 		}
 	}

@@ -1,6 +1,8 @@
 package model
 
 import (
+	"regexp"
+
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
@@ -67,6 +69,7 @@ func (m safePostgresMigrator) HasColumn(value interface{}, field string) bool {
 }
 
 func (m safePostgresMigrator) MigrateColumn(value interface{}, field *schema.Field, columnType gorm.ColumnType) error {
+	columnType = emptyDefaultColumn{columnType}
 	if unique, ok := columnType.Unique(); ok && unique && !field.Unique {
 		// The existing database object is already unique. Preserve it instead
 		// of letting GORM issue DROP CONSTRAINT for a name it did not create.
@@ -75,4 +78,26 @@ func (m safePostgresMigrator) MigrateColumn(value interface{}, field *schema.Fie
 		return m.Migrator.MigrateColumn(value, &fieldCopy, columnType)
 	}
 	return m.Migrator.MigrateColumn(value, field, columnType)
+}
+
+// emptyStringDefault is how PostgreSQL reports DEFAULT ”: ”::character varying.
+var emptyStringDefault = regexp.MustCompile(`^''::[a-z ]+$`)
+
+// emptyDefaultColumn reports an empty string default as GORM parses the
+// model's default:” tag. The v1.5.2 driver strips the cast from 'x'::type
+// but not from ”::type, so GORM saw every such column as changed and
+// re-altered its type on each migration, rebuilding the indexes on it.
+type emptyDefaultColumn struct {
+	reportedColumn
+}
+
+// reportedColumn names the embedded column apart from its ColumnType method.
+type reportedColumn = gorm.ColumnType
+
+func (c emptyDefaultColumn) DefaultValue() (string, bool) {
+	value, ok := c.reportedColumn.DefaultValue()
+	if ok && emptyStringDefault.MatchString(value) {
+		return "", true
+	}
+	return value, ok
 }

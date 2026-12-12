@@ -42,6 +42,32 @@ func foldHealthForTest(input channelHealthFoldInput) []channelHealthLaneView {
 	if input.bucketSeconds == 0 {
 		input.bucketSeconds = 3600
 	}
+	// Evidence fixtures need the bucket population used by production for
+	// availability. Spread probes across hourly slots; traffic occupies slot 0.
+	if input.buckets == nil {
+		for _, row := range input.evidence {
+			if row.Kind == model.RouteHealthKindAttempt {
+				continue
+			}
+			if row.Kind == model.ChannelHealthKindTraffic {
+				input.buckets = append(input.buckets, model.ChannelHealthBucketRow{ModelName: row.ModelName, Lane: row.Lane, ChannelId: row.ChannelId, Kind: row.Kind, RequestCount: row.RequestCount, ErrorCount: row.ErrorCount})
+			} else {
+				for n := int64(0); n < row.RequestCount; n++ {
+					errors := int64(0)
+					if n < row.ErrorCount {
+						errors = 1
+					}
+					input.buckets = append(input.buckets, model.ChannelHealthBucketRow{ModelName: row.ModelName, Lane: row.Lane, ChannelId: row.ChannelId, Kind: row.Kind, BucketIndex: int(n) % input.slices(), RequestCount: 1, ErrorCount: errors})
+				}
+			}
+		}
+	}
+	if input.coarseBuckets == nil {
+		for _, row := range input.buckets {
+			row.BucketIndex /= channelHealthCoarseFactor
+			input.coarseBuckets = append(input.coarseBuckets, row)
+		}
+	}
 	return foldChannelHealth(input)
 }
 
@@ -105,10 +131,10 @@ func TestFoldChannelHealthProbeOnlyLaneReportsProbeFigures(t *testing.T) {
 	}
 }
 
-// Traffic and probes are counted together for availability and speed, but the
-// lane's P95 is the customers' own whenever there are any: a short probe reply
+// Customer outcomes decide availability where present. The lane's P95
+// remains the customers' own whenever there are any: a short probe reply
 // would otherwise pull a long-answer lane's tail latency down.
-func TestFoldChannelHealthMixesSamplesButKeepsTrafficP95(t *testing.T) {
+func TestFoldChannelHealthPrefersTrafficBucketsAndKeepsTrafficP95(t *testing.T) {
 	traffic := healthEvidence("gpt-6-astra", model.ChannelLaneAgent, 83, model.ChannelHealthKindTraffic, 96, 1)
 	traffic.DurationCount = 95
 	traffic.InterruptedCount, traffic.StreamedCount = 2, 40
@@ -125,10 +151,10 @@ func TestFoldChannelHealthMixesSamplesButKeepsTrafficP95(t *testing.T) {
 		}},
 	})
 	row := findLane(t, rows, "gpt-6-astra", "agent")
-	if row.SuccessRate == nil || *row.SuccessRate != 0.98 {
-		t.Fatalf("success rate = %v, want 98/100 over both kinds", row.SuccessRate)
+	if row.SuccessRate == nil || *row.SuccessRate != 1-1.0/99 {
+		t.Fatalf("success rate = %v, want traffic plus three probe-only buckets", row.SuccessRate)
 	}
-	if row.RequestCount != 96 || row.ErrorCount != 1 || row.ProbeCount != 4 || row.ProbeErrorCount != 1 {
+	if row.RequestCount != 96 || row.ErrorCount != 1 || row.ProbeCount != 3 || row.ProbeErrorCount != 0 {
 		t.Fatalf("counts = %+v", row)
 	}
 	if row.P95LatencyMs == nil || *row.P95LatencyMs != 42000 {
@@ -241,7 +267,7 @@ func TestFoldChannelHealthFallbackKeepsLaneOperational(t *testing.T) {
 		},
 	})
 	row := findLane(t, rows, "claude-opus-5", "stable")
-	if row.Status != publicStatusOperational || !row.FallbackActive {
+	if row.Status != publicStatusOperational || !row.FallbackActive || !row.RedundancyDegraded {
 		t.Fatalf("status = %s fallback = %t, want operational on the standby", row.Status, row.FallbackActive)
 	}
 }
@@ -269,7 +295,7 @@ func TestFoldChannelHealthRowsFollowTheCatalog(t *testing.T) {
 
 // A channel that served a lane earlier in the window and has since been
 // deleted is history: shown to the operator, counted nowhere.
-func TestFoldChannelHealthIgnoresRemovedSourcesInMetrics(t *testing.T) {
+func TestFoldChannelHealthKeepsRemovedCustomerOutcomes(t *testing.T) {
 	rows := foldHealthForTest(channelHealthFoldInput{
 		grid: []model.ChannelHealthLaneCell{
 			healthGridCell("gpt-6-astra", model.ChannelLaneAgent, 83, "poolhost", model.AbilityRolePrimary),
@@ -279,13 +305,15 @@ func TestFoldChannelHealthIgnoresRemovedSourcesInMetrics(t *testing.T) {
 			healthEvidence("gpt-6-astra", model.ChannelLaneAgent, 37, model.ChannelHealthKindTraffic, 8, 8),
 		},
 		buckets: []model.ChannelHealthBucketRow{
+			{ModelName: "gpt-6-astra", Lane: model.ChannelLaneAgent, ChannelId: 83, BucketIndex: 23,
+				Kind: model.ChannelHealthKindTraffic, RequestCount: 100},
 			{ModelName: "gpt-6-astra", Lane: model.ChannelLaneAgent, ChannelId: 37, BucketIndex: 23,
 				Kind: model.ChannelHealthKindTraffic, RequestCount: 8, ErrorCount: 8},
 		},
 	})
 	row := findLane(t, rows, "gpt-6-astra", "agent")
-	if row.SuccessRate == nil || *row.SuccessRate != 1 || row.RequestCount != 100 {
-		t.Fatalf("lane = rate %v / %d requests, want 100%% over the live source only", row.SuccessRate, row.RequestCount)
+	if row.SuccessRate == nil || *row.SuccessRate != 1-8.0/108 || row.RequestCount != 108 {
+		t.Fatalf("lane = rate %v / %d requests, want every customer outcome", row.SuccessRate, row.RequestCount)
 	}
 	if row.Status != publicStatusOperational {
 		t.Fatalf("status = %s, want operational", row.Status)
@@ -298,8 +326,8 @@ func TestFoldChannelHealthIgnoresRemovedSourcesInMetrics(t *testing.T) {
 			t.Fatalf("removed source = %+v, want disabled", source)
 		}
 	}
-	if row.Buckets[23].Tone != "none" {
-		t.Fatalf("bucket = %+v, want the removed channel's failures off the wall", row.Buckets[23])
+	if row.Buckets[23].Tone != "warn" || row.Buckets[23].ErrorCount != 8 {
+		t.Fatalf("bucket = %+v, want historical customer failures retained", row.Buckets[23])
 	}
 }
 
@@ -323,8 +351,8 @@ func TestFoldChannelHealthMarksUnprobeableRoutes(t *testing.T) {
 	}
 }
 
-// A slice that holds both a customer request and a probe counts both.
-func TestFoldChannelHealthBucketsSumBothKinds(t *testing.T) {
+// A customer outcome owns its slice even when a synthetic probe failed.
+func TestFoldChannelHealthBucketsPreferCustomerOutcomes(t *testing.T) {
 	rows := foldHealthForTest(channelHealthFoldInput{
 		grid: []model.ChannelHealthLaneCell{
 			healthGridCell("m", model.ChannelLaneStable, 1, "a", model.AbilityRolePrimary),
@@ -340,8 +368,8 @@ func TestFoldChannelHealthBucketsSumBothKinds(t *testing.T) {
 	})
 	row := findLane(t, rows, "m", "stable")
 	mixed := row.Buckets[5]
-	if mixed.Source != channelHealthSourceTraffic || mixed.RequestCount != 2 || mixed.ErrorCount != 1 {
-		t.Fatalf("mixed bucket = %+v, want both samples", mixed)
+	if mixed.Source != channelHealthSourceTraffic || mixed.RequestCount != 1 || mixed.ErrorCount != 0 {
+		t.Fatalf("mixed bucket = %+v, want the customer outcome", mixed)
 	}
 	if probeOnly := row.Buckets[9]; probeOnly.Source != channelHealthSourceProbe || probeOnly.Tone != "ok" {
 		t.Fatalf("probe bucket = %+v, want an ok probe cell", probeOnly)
@@ -563,6 +591,7 @@ func TestFoldChannelHealthKeysRowsByCatalogName(t *testing.T) {
 			healthEvidence("gpt-4o-gizmo-xyz", model.ChannelLaneStable, 2, model.ChannelHealthKindProbe, 5, 0),
 		},
 		buckets: []model.ChannelHealthBucketRow{
+			{ModelName: "gpt-4o-gizmo-abc", Lane: model.ChannelLaneStable, ChannelId: 1, Kind: model.ChannelHealthKindTraffic, RequestCount: 10},
 			{ModelName: "gpt-4o-gizmo-xyz", Lane: model.ChannelLaneStable, ChannelId: 2, BucketIndex: 3,
 				Kind: model.ChannelHealthKindProbe, RequestCount: 1},
 		},
@@ -571,7 +600,7 @@ func TestFoldChannelHealthKeysRowsByCatalogName(t *testing.T) {
 		t.Fatalf("rows = %+v, want one row under the catalog name", rows)
 	}
 	row := rows[0]
-	if row.RequestCount != 10 || row.ProbeCount != 5 || row.ChannelCount != 2 {
+	if row.RequestCount != 10 || row.ProbeCount != 1 || row.ChannelCount != 2 {
 		t.Fatalf("row = %+v, want both variants folded in", row)
 	}
 	if row.Buckets[3].Source != channelHealthSourceProbe {
@@ -650,6 +679,8 @@ func TestFoldChannelHealthLeavesParkedRoutesOutOfLaneFigures(t *testing.T) {
 			healthEvidence("m", model.ChannelLaneStable, 4, model.ChannelHealthKindTraffic, 10, 1),
 		},
 		buckets: []model.ChannelHealthBucketRow{
+			{ModelName: "m", Lane: model.ChannelLaneStable, ChannelId: 1, Kind: model.ChannelHealthKindTraffic, RequestCount: 100},
+			{ModelName: "m", Lane: model.ChannelLaneStable, ChannelId: 4, Kind: model.ChannelHealthKindTraffic, RequestCount: 10, ErrorCount: 1},
 			{ModelName: "m", Lane: model.ChannelLaneStable, ChannelId: 3, BucketIndex: 20,
 				Kind: model.ChannelHealthKindProbe, RequestCount: 1, ErrorCount: 1},
 		},

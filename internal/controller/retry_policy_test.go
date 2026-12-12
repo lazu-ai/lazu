@@ -281,7 +281,7 @@ func TestRetryBackoffStopsWhenCanceled(t *testing.T) {
 
 // The agent lane may retry, but only against the channel the customer's price
 // was quoted from: switching would bill them for a channel they did not pick.
-func TestCheapLaneRetriesWithoutSwitchingChannels(t *testing.T) {
+func TestAgentLaneRetriesWithoutSwitchingChannels(t *testing.T) {
 	for _, status := range []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusUnauthorized} {
 		for _, lane := range []string{"agent", "stable"} {
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -304,7 +304,7 @@ func TestCheapLaneRetriesWithoutSwitchingChannels(t *testing.T) {
 
 // A channel-level failure on the agent lane has nowhere to go: the same channel
 // would reject the retry identically and no other channel may serve the lane.
-func TestCheapLaneStopsOnChannelError(t *testing.T) {
+func TestAgentLaneStopsOnChannelError(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
 	common.SetContextKey(c, constant.ContextKeyUsingGroup, "agent")
@@ -314,9 +314,9 @@ func TestCheapLaneStopsOnChannelError(t *testing.T) {
 	}
 }
 
-// Once the switch budget is spent, a direct-lane request keeps retrying in
+// Once the switch budget is spent, a stable-lane request keeps retrying in
 // place rather than giving up while attempts remain.
-func TestDirectLaneFallsBackToSameChannelAfterSwitch(t *testing.T) {
+func TestStableLaneFallsBackToSameChannelAfterSwitch(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
 	common.SetContextKey(c, constant.ContextKeyUsingGroup, "stable")
@@ -410,10 +410,10 @@ func TestPreflightSwitchObeysLaneAndBudget(t *testing.T) {
 		t.Fatalf("refused switch still mutated state: used=%d pick=%v", used, pick)
 	}
 
-	// Direct lane: one switch, debited, and not a second.
+	// Stable lane: one switch, debited, and not a second.
 	used, pick = 0, pickSameChannel
 	if !planSwitchOnly(newCtx(model.ChannelLaneStable), err, 0, 0, &used, &pick) {
-		t.Fatal("direct lane refused its first switch")
+		t.Fatal("stable lane refused its first switch")
 	}
 	if used != 1 || pick != pickDifferentChannelOnly {
 		t.Fatalf("switch not accounted: used=%d pick=%v", used, pick)

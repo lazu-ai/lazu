@@ -224,7 +224,7 @@ func putRole(role string) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPut, "/api/channel_health/route_role", strings.NewReader(
-		`{"channel_id":"ch-relay","lane":"cheap","model":"gpt-6-sol","role":"`+role+`"}`))
+		`{"channel_id":"ch-relay","lane":"agent","model":"gpt-6-sol","role":"`+role+`"}`))
 	c.Request.Header.Set("Content-Type", "application/json")
 	UpdateChannelHealthRouteRole(c)
 	return recorder

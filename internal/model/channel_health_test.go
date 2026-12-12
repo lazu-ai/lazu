@@ -362,7 +362,7 @@ func TestChannelHealthUsesStampedFinalGroup(t *testing.T) {
 		t.Fatalf("seed channel: %v", err)
 	}
 	if err := db.Create(&RoutingDecision{
-		ID: 44, RequestID: "eco-request", DecisionAt: now.Add(-time.Minute),
+		ID: 44, RequestID: "agent-request", DecisionAt: now.Add(-time.Minute),
 		RequestedModel: "lane-model", ResolvedModel: "lane-model",
 		StrategyName: "test", IsPrimary: true,
 	}).Error; err != nil {
@@ -371,7 +371,7 @@ func TestChannelHealthUsesStampedFinalGroup(t *testing.T) {
 	status := 200
 	channelID := 44
 	if err := db.Create(&RoutingOutcome{
-		RequestID: "eco-request", OutcomeAt: now.Add(-time.Minute), DecisionID: 44,
+		RequestID: "agent-request", OutcomeAt: now.Add(-time.Minute), DecisionID: 44,
 		ChannelID: &channelID, FinalGroup: ChannelLaneAgent, StatusCode: &status,
 	}).Error; err != nil {
 		t.Fatalf("seed outcome: %v", err)
@@ -382,7 +382,7 @@ func TestChannelHealthUsesStampedFinalGroup(t *testing.T) {
 		t.Fatalf("query traffic: %v", err)
 	}
 	if len(rows) != 1 || rows[0].Lane != ChannelLaneAgent {
-		t.Fatalf("traffic rows = %+v, want request-time agent lane despite direct channel group", rows)
+		t.Fatalf("traffic rows = %+v, want request-time agent lane despite stable channel group", rows)
 	}
 }
 
@@ -410,7 +410,7 @@ func TestChannelHealthExcludesLegacyOutcomesWithoutStampedLane(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatalf("seed legacy outcome: %v", err)
 	}
-	// RoutingOutcome's write hook stamps new rows as direct. Reset this one
+	// RoutingOutcome's write hook stamps new rows as stable. Reset this one
 	// without hooks to reproduce a row that predates the final_group column.
 	if err := db.Model(&RoutingOutcome{}).
 		Where("request_id = ?", "legacy-request").
@@ -500,7 +500,7 @@ func TestChannelHealthQueriesExecute(t *testing.T) {
 	}
 	row := traffic[0]
 	if row.ModelName != "gpt-5.2" || row.Lane != ChannelLaneStable {
-		t.Errorf("row identity = %s/%s, want gpt-5.2/direct", row.ModelName, row.Lane)
+		t.Errorf("row identity = %s/%s, want gpt-5.2/stable", row.ModelName, row.Lane)
 	}
 	if row.RequestCount != 3 || row.ErrorCount != 0 {
 		t.Errorf("counts = %d/%d, want 3/0", row.RequestCount, row.ErrorCount)
@@ -1152,7 +1152,7 @@ func TestChannelHealthPublicPercentilesPoolSamplesBeforeRanking(t *testing.T) {
 			}
 		case ChannelLaneAgent:
 			if !healthFigureNear(row.TTFTP50Ms, 50) || !healthFigureNear(row.ProbeP50LatencyMs, 500) {
-				t.Fatalf("cheap mixed into stable: %+v", row)
+				t.Fatalf("agent mixed into stable: %+v", row)
 			}
 		default:
 			t.Fatalf("hidden lane survived public grouping: %+v", row)

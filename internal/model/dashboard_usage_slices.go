@@ -668,7 +668,7 @@ func usageSliceUserFilterRead(filters DashboardUsageLogFilters) usageSliceRead {
 				tx = tx.Where("logs.username = ?", username)
 			}
 			if group != "" {
-				tx = tx.Where(`logs."group" IN ?`, historicalLaneSlugs(group))
+				tx = tx.Where(`logs."group" = ?`, NormalizeChannelLane(group))
 			}
 			if filters.ChannelID > 0 {
 				tx = tx.Where("logs.channel_id = ?", filters.ChannelID)
@@ -682,7 +682,7 @@ func usageSliceUserFilterRead(filters DashboardUsageLogFilters) usageSliceRead {
 				tx = tx.Where("username = ?", truncateString(username, usageSliceTextLimit))
 			}
 			if group != "" {
-				tx = tx.Where("log_group IN ?", historicalLaneSlugs(truncateString(group, usageSliceShortLimit)))
+				tx = tx.Where("log_group = ?", NormalizeChannelLane(truncateString(group, usageSliceShortLimit)))
 			}
 			if filters.ChannelID > 0 {
 				tx = tx.Where("channel_id = ?", filters.ChannelID)

@@ -76,7 +76,7 @@ func TestListAuditLogsUnifiesAdminSystemAndSecurityEvents(t *testing.T) {
 			ActorRole:     common.RoleRootUser,
 			Action:        "pricing.sell_price.upsert",
 			TargetType:    "pricing_sell_price",
-			TargetID:      "claude-sonnet-4-6:direct",
+			TargetID:      "claude-sonnet-4-6:stable",
 			TargetName:    "claude-sonnet-4-6",
 			DiffSummary:   AdminAuditDiffJSON(map[string]any{"discount": 100}, map[string]any{"discount": 90}),
 			SourceIP:      "198.51.100.42",
@@ -103,7 +103,7 @@ func TestListAuditLogsUnifiesAdminSystemAndSecurityEvents(t *testing.T) {
 			Action:        "channel.key.reveal",
 			TargetType:    "channel",
 			TargetID:      "chn_1",
-			TargetName:    "Anthropic Direct #03",
+			TargetName:    "Anthropic Stable #03",
 			DiffSummary:   AdminAuditDiffJSON(map[string]any{"api_key": "old"}, map[string]any{"api_key": "new"}),
 			SourceIP:      "203.0.113.18",
 			CreatedAt:     now.Add(-4 * time.Minute),
@@ -190,7 +190,7 @@ func TestGetAllLogsExcludesNonRequestTypesByDefault(t *testing.T) {
 	if err := db.Create(&seed).Error; err != nil {
 		t.Fatalf("seed logs: %v", err)
 	}
-	rows, total, _, err := GetAllLogs(LogTypeUnknown, 0, 0, "", "", 0, "", 0, 20, 0, "")
+	rows, total, _, err := GetAllLogs(LogTypeUnknown, 0, 0, "", "", 0, "", 0, 20, 0, "", ResolvedLogMatch{})
 	if err != nil {
 		t.Fatalf("GetAllLogs: %v", err)
 	}

@@ -5,15 +5,21 @@ description: "What changed in the Lazu API, the model catalog and these docs, ne
 
 # Changelog
 
+## 2026-12-11 — One name per lane
+
+- `stable` and `agent` are now the only lane names. A write that sends any other lane name is refused with a validation error instead of being read as one of the two lanes.
+- `/api/pricing` names lanes `stable` and `agent` in `lanes[].channel_group` and `price_plan.lanes`, as the model catalog does.
+- Usage, log and health records written before the rename carry the current names too, so filters by lane cover them.
+
 ## 2026-12-06 — Lane names, model lists and scheduled changes
 
-- The two lanes are named `stable` and `agent` everywhere you write one: API key lane settings (`group`, `vendor_groups`, `model_lanes`), price plans and channel settings accept them. The older names keep working and mean the same lanes: `direct` is stable, `cheap` and `eco` are agent. A custom lane can no longer use these names.
-- The catalog now returns the same canonical name in both `lanes[].key` and `lanes[].lane`. API key settings return canonical names too. The legacy `/api/pricing` feed preserves its original values.
+- The two lanes are named `stable` and `agent` everywhere you write one: API key lane settings (`group`, `vendor_groups`, `model_lanes`), price plans and channel settings accept them. A custom lane can no longer use these names.
+- The catalog now returns the same canonical name in both `lanes[].key` and `lanes[].lane`. API key settings return canonical names too. `/api/pricing` kept its earlier values until 2026-12-11.
 - The model catalog also adds `official_pricing` (the maker's own list price, USD per million tokens), `vendor_id` with a `vendors` list, `video_capabilities` for video models, and `lanes[].client_only` when a lane serves only Codex or Claude Code. A list price stored per token is now shown per million on the model pages instead of being left out.
-- Model pages and `/models.md` name the agent lane `agent` (it was `eco`), and the console reads models from the model catalog.
+- Model pages and `/models.md` name the agent lane `agent`, and the console reads models from the model catalog.
 - Scheduled for 2027-03-06: `/v1/models` with an API key lists only the models that key can call, as the Anthropic format already does. Read `/models.json` for the full public list.
 - Deprecated, removal on or after 2027-03-06: `GET /api/v1/models/info` (use `/models.json`) and `GET /api/user/models` (use `/api/user/models/catalog`). Both answer with `Deprecation` and `Sunset` headers until then.
-- `/api/pricing` stays as it is for existing integrations; new integrations read `/models.json`.
+- New integrations read `/models.json`.
 - The `/v1/models` docs now describe the catalog shape it returns.
 
 ## 2026-11-24 — Email verification across API replicas

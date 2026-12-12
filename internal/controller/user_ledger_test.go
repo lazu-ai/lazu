@@ -66,7 +66,7 @@ func TestGetUserTokensProjectsSafeFieldsOnly(t *testing.T) {
 		KeyPrefix: "sk-abc", KeySuffix: "wxyz", Status: 1,
 		RemainQuota: 1000, UnlimitedQuota: false, RPMLimit: 30, TPMLimit: 9000,
 		ModelLimits: "gpt-4o", AllowIps: &allow, LastUsedAt: 42, UsedQuota: 7,
-		Group: "direct", CreatedTime: 10, ExpiredTime: -1,
+		Group: "stable", CreatedTime: 10, ExpiredTime: -1,
 	}
 	if err := db.Create(&token).Error; err != nil {
 		t.Fatalf("seed token: %v", err)

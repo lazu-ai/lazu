@@ -51,6 +51,8 @@ type ProjectLogFilter struct {
 	Rejected                                 bool
 	EffortClamped                            bool
 	RequestOnly                              bool
+	// Match narrows by typed patterns, resolved against the viewer's names.
+	Match ResolvedLogMatch
 }
 
 func ProjectLogsQuery(access ProjectLogAccess, filter ProjectLogFilter) *gorm.DB {
@@ -58,7 +60,7 @@ func ProjectLogsQuery(access ProjectLogAccess, filter ProjectLogFilter) *gorm.DB
 	if filter.Rejected {
 		query = query.Where("logs.type = ?", LogTypeError)
 	} else if filter.Type != LogTypeUnknown {
-		query = query.Where("logs.type = ?", filter.Type)
+		query = logTypeCondition(query, filter.Type)
 	} else if filter.RequestOnly {
 		query = query.Where("logs.type IN ?", usageRequestLogTypes)
 	}
@@ -78,7 +80,7 @@ func ProjectLogsQuery(access ProjectLogAccess, filter ProjectLogFilter) *gorm.DB
 		query = query.Where("logs.token_name = ?", filter.TokenName)
 	}
 	if filter.Group != "" {
-		query = query.Where("logs."+logGroupCol+" IN ?", historicalLaneSlugs(filter.Group))
+		query = query.Where("logs."+logGroupCol+" = ?", NormalizeChannelLane(filter.Group))
 	}
 	if filter.Reason != "" {
 		query = query.Where("COALESCE(NULLIF(logs.rejection_reason,''),'unknown') = ?", filter.Reason)
@@ -86,6 +88,7 @@ func ProjectLogsQuery(access ProjectLogAccess, filter ProjectLogFilter) *gorm.DB
 	if filter.Keyword != "" {
 		query = query.Where("(logs.request_id = ? OR logs.content LIKE ?)", filter.Keyword, filter.Keyword+"%")
 	}
+	query = ApplyLogMatch(query, filter.Match)
 	return logDatePartitions(query, filter.Start, filter.End)
 }
 
