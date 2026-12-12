@@ -16,7 +16,7 @@ import type { KeyboardEvent } from 'react';
 
 type Dim = 'user' | 'model' | 'key' | 'channel';
 
-/* A prefix narrows the box to one kind: u:hzx, m:cs, k:ci, c:47. */
+/* A prefix narrows the box to one kind: u:ali, m:cs, k:ci, c:47. */
 const PREFIX: Record<string, Dim> = {
   u: 'user',
   m: 'model',
