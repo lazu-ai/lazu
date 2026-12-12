@@ -105,8 +105,6 @@ test('usage user view ranks accounts and drills back into the detail view', asyn
   });
   await expectRouteReady(page, '/console/usage?tab=logs');
 
-  // 请求记录 / 用户消费 is chosen in the 筛选 popover, under 范围.
-  await page.getByRole('button', { name: /^筛选/ }).click();
   await page.getByRole('button', { name: '用户消费', exact: true }).click();
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/view=users/);
@@ -120,7 +118,7 @@ test('usage user view ranks accounts and drills back into the detail view', asyn
     .first()
     .click();
   await expect(page).not.toHaveURL(/view=users/);
-  await expect(page.getByText('用户：grace')).toBeVisible();
+  await expect(page.locator('.logv2-search__chip')).toContainText('grace');
   await app.expectNoUnexpectedErrors();
 });
 
@@ -143,17 +141,11 @@ test('usage user ranking carries active group and channel filters', async ({
   });
   await expectRouteReady(page, '/console/usage?tab=logs');
 
-  await page.getByRole('button', { name: /^筛选/ }).click();
-  await page.locator('#log-channel').fill('1');
-  // The log's group is the lane; the 线路 switch in 筛选 sets it.
-  await page
-    .getByRole('group', { name: '线路' })
-    .getByRole('button', { name: '稳定', exact: true })
-    .click();
-  // Closing the popover applies what was typed.
-  await page.keyboard.press('Escape');
-  // 请求记录 / 用户消费 is chosen in the 筛选 popover, under 范围.
-  await page.getByRole('button', { name: /^筛选/ }).click();
+  // Typed channel matching and the lane dropdown feed the aggregate.
+  await page.locator('.logv2-search__input').fill('c:1');
+  await page.locator('.logv2-search__input').press('Enter');
+  await page.getByRole('button', { name: /^线路/ }).click();
+  await page.getByRole('option', { name: '稳定', exact: true }).click();
   await page.getByRole('button', { name: '用户消费', exact: true }).click();
   await page.keyboard.press('Escape');
 
@@ -161,7 +153,7 @@ test('usage user ranking carries active group and channel filters', async ({
     .poll(() =>
       aggregateQueries.some(
         (query) =>
-          query.get('group') === 'stable' && query.get('channel') === '1',
+          query.get('group') === 'stable' && query.get('channel_match') === '1',
       ),
     )
     .toBe(true);
@@ -510,11 +502,12 @@ test('an operator opens on the platform log until the address asks for self', as
   requestedLogPaths.length = 0;
   await page.goto('/console/usage?tab=logs&scope=self');
   await expect.poll(() => requestedLogPaths).toContain('/api/log/self/');
-  const chip = page.locator('.logv2-filter-chip');
-  await expect(chip).toContainText('仅我自己');
-  await chip.getByRole('button').click();
+  await expect(page.getByRole('button', { name: /^范围/ })).toContainText(
+    '仅我自己',
+  );
+  await page.getByRole('button', { name: /^范围/ }).click();
+  await page.getByRole('option', { name: '平台全局', exact: true }).click();
   await expect(page).not.toHaveURL(/scope=self/);
-  await expect(page.locator('.logv2-filter-chip')).toHaveCount(0);
 
   // 仅我自己 does not stick to the next visit.
   requestedLogPaths.length = 0;
@@ -523,57 +516,30 @@ test('an operator opens on the platform log until the address asks for self', as
   await app.expectNoUnexpectedErrors();
 });
 
-test('清除全部 takes away everything 筛选 counts, scope and view included', async ({
+test('search chip removal preserves independently chosen lane and user view', async ({
   page,
 }) => {
   const app = await setupMockedApp(page);
-  await expectRouteReady(page, '/console/usage?tab=logs');
-  const count = page.locator('.logv2-filter-count');
-  const chips = page.locator('.logv2-filter-chip');
-
-  await page.getByRole('button', { name: /^筛选/ }).click();
-  await page.locator('#log-model-name').fill('claude');
-  await page
-    .getByRole('group', { name: '线路' })
-    .getByRole('button', { name: '稳定', exact: true })
-    .click();
-  await page.getByRole('button', { name: '用户消费', exact: true }).click();
-  await page.keyboard.press('Escape');
-  await expect(chips).toHaveCount(3);
-  await expect(count).toHaveText('3');
-
-  await page
-    .locator('.logv2-filter-chips')
-    .getByRole('button', { name: '清除全部', exact: true })
-    .click();
-  await expect(chips).toHaveCount(0);
-  await expect(count).toHaveCount(0);
-  await expect(page).not.toHaveURL(/view=users/);
-
-  // 仅我自己 counts too, and the popover's 清除全部 applies at once.
-  await page.goto('/console/usage?tab=logs&scope=self');
-  await expect(count).toHaveText('1');
-  await page.getByRole('button', { name: /^筛选/ }).click();
-  const pop = page.locator('.logv2-filter-pop');
-  // Every row's control starts on the same line, the Key picker included.
-  const left = async (control) => (await control.boundingBox())!.x;
-  const keyRow = pop
-    .locator('.logv2-filter-pop__field')
-    .filter({ has: page.locator('> span', { hasText: /^Key$/ }) });
-  const keyPicker = keyRow.locator('.lazu-select-trigger');
-  // The picker sits beside its name, not under it.
-  expect((await keyPicker.boundingBox())!.y).toBeLessThan(
-    (await keyRow.locator('> span').boundingBox())!.y + 8,
+  await expectRouteReady(
+    page,
+    '/console/usage?tab=logs&model_name=claude&view=users',
   );
-  await expect(pop).not.toContainText('只列出');
-  const modelInput = pop.locator('#log-model-name');
-  await expect
-    .poll(async () =>
-      Math.abs((await left(keyPicker)) - (await left(modelInput))),
-    )
-    .toBeLessThan(0.5);
-  await pop.getByRole('button', { name: '清除全部', exact: true }).click();
-  await expect(page).not.toHaveURL(/scope=self/);
-  await expect(count).toHaveCount(0);
+  await page.getByRole('button', { name: /^线路/ }).click();
+  await page.getByRole('option', { name: '稳定', exact: true }).click();
+  const chip = page.locator('.logv2-search__chip');
+  await expect(chip).toContainText('claude');
+  await chip.getByRole('button').click();
+  await expect(chip).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^线路/ })).toContainText(
+    '稳定',
+  );
+  await expect(page).toHaveURL(/view=users/);
+  await page.getByRole('button', { name: '请求记录', exact: true }).click();
+  await expect(page).not.toHaveURL(/view=users/);
+  await page.getByRole('button', { name: /^线路/ }).click();
+  await page.getByRole('option', { name: '全部', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^线路/ })).not.toContainText(
+    '稳定',
+  );
   await app.expectNoUnexpectedErrors();
 });

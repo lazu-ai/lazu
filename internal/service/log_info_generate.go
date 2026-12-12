@@ -70,6 +70,9 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, c
 		if ttft := relayInfo.OutputTTFT(relayInfo.StartTime); ttft > 0 {
 			other["ttft_ms"] = ttft.Milliseconds()
 		}
+		if answer := relayInfo.AnswerTTFT(relayInfo.StartTime); answer > 0 {
+			other["answer_ttft_ms"] = answer.Milliseconds()
+		}
 		if relayInfo.MaxStallMs > 0 {
 			other["max_stall_ms"] = relayInfo.MaxStallMs
 		}
