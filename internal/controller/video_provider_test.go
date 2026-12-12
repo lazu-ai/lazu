@@ -44,6 +44,9 @@ func TestVideoProviderQuotaCooldownAfter429(t *testing.T) {
 	if !videoProviderSubmissionRetrySafe(err) {
 		t.Fatalf("video rate limit lost fallback eligibility: %v", err)
 	}
+	if !c.GetBool(string(constant.ContextKeyAnyProviderAttempted)) {
+		t.Fatal("provider refusal must count as a dispatch in the request log")
+	}
 	_, err = service.CheckChannelCapacity(c.Request.Context(), id, settings, nil, 1)
 	var capacity *service.ChannelCapacityError
 	if !errors.As(err, &capacity) || capacity.Trigger != service.CapacityUpstream429 {

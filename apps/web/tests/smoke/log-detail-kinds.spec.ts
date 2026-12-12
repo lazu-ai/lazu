@@ -268,6 +268,28 @@ const rows = [
       admin_info: { use_channel: ['34', '93', '12'] },
     }),
   },
+  {
+    id: 12,
+    type: 5,
+    created_at: now - 700,
+    username: 'henry',
+    model_name: 'gemini-3.8-flash',
+    group: 'stable',
+    token_name: 'cron',
+    request_id: 'req_client_canceled',
+    channel_name: 'Channel C',
+    amount_microusd: 0,
+    content: '',
+    other: JSON.stringify({
+      client_cancelled: true,
+      duration_ms: 10700,
+      status_code: 499,
+      error_code: 'client_canceled',
+      usage_unavailable: true,
+      any_provider_attempted: true,
+      upstream_ttfb_ms: 3010,
+    }),
+  },
 ];
 
 const tasks = {
@@ -433,5 +455,17 @@ test('generation tasks and failures show a summary and the next step', async ({
   ({ detail } = await open(page, 10));
   await expect(detail).toContainText('2 次');
   await expect(detail.locator('.logv2-d__attemptlist li')).toHaveCount(3);
+
+  // A client that hung up after dispatch: neutral, never "not sent".
+  ({ detail } = await open(page, 11));
+  await expect(detail).toContainText('客户端已断开');
+  await expect(detail).not.toContainText('未发出');
+  await expect(detail.locator('[data-tone="bad"]')).toHaveCount(0);
+  const note = page
+    .locator('.logv2-desktop-master tbody tr:not(.logv2-detail-row)')
+    .nth(11)
+    .locator('.logv2-modelcell__note');
+  await expect(note).toContainText('499 客户端已断开');
+  await expect(note).not.toHaveClass(/logv2-modelcell__note--bad/);
   await app.expectNoUnexpectedErrors();
 });
