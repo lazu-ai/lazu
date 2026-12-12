@@ -9,6 +9,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/types"
 
@@ -27,8 +28,7 @@ const (
 	relayMaxRetries = 3
 
 	// relayMaxChannelSwitches is how many of those retries may land on a
-	// different channel. The agent lane gets none of these, because another
-	// agent-lane channel can carry a different price than the one the customer chose.
+	// different channel. Agent retries require an explicit same-lane backup.
 	relayMaxChannelSwitches = 1
 
 	// relayFirstByteBudget caps the total time a request may spend retrying
@@ -224,18 +224,17 @@ func planRelayRetry(c *gin.Context, err *types.LazuError, attempt int, elapsed t
 
 	plan := relayRetryPlan{Retry: true, Pick: pickSameChannel}
 
-	// A different channel fails independently of this one, so it is the better
-	// next attempt whenever the lane allows it. The agent lane allows none:
-	// another agent-lane channel may carry a different price, and switching silently
-	// would bill the customer for something they did not choose. Once the switch
-	// budget is spent, the remaining retries stay in place.
 	agentLane := common.GetContextKeyString(c, constant.ContextKeyUsingGroup) == model.ChannelLaneAgent
 	switch {
+	case agentLane && common.GetContextKeyBool(c, constant.ContextKeyProtocolStreamSettle):
+		return relayRetryPlan{}
+	case agentLane && channelSwitchesUsed < relayMaxChannelSwitches && agentBackupAllowed(c, err):
+		plan.Pick = pickDifferentChannelOnly
 	case agentLane:
 		if types.IsChannelError(err) {
 			// Nothing else may serve this lane, and the channel itself is the
 			// problem, so another send cannot help.
-			return relayRetryPlan{Reason: "the agent lane does not switch channels"}
+			return relayRetryPlan{Reason: "no eligible agent retry"}
 		}
 	case channelSwitchesUsed < relayMaxChannelSwitches:
 		plan.Pick = pickDifferentChannel
@@ -446,4 +445,60 @@ func planSwitchOnly(
 	*channelSwitchesUsed++
 	*pick = pickDifferentChannelOnly
 	return true
+}
+
+// Only replay self-contained turns after a capacity rejection. An opaque
+// history item or a hosted tool can depend on state at the first upstream.
+func agentBackupAllowed(c *gin.Context, err *types.LazuError) bool {
+	switch err.GetErrorCode() {
+	case types.ErrorCodeUpstreamOverloaded, types.ErrorCodeUpstreamCapacity, types.ErrorCodeUpstreamRateLimited:
+	default:
+		return false
+	}
+	if !relayRetryBackoffApplies(err) {
+		return false
+	}
+	parsed, _ := common.GetContextKeyType[*textgen.ParsedRequest](c, constant.ContextKeyTextgenParsed)
+	if parsed == nil || parsed.Semantic == nil || len(parsed.Semantic.Conversation) == 0 {
+		return false
+	}
+	switch parsed.Client.Family {
+	case textgen.ProtocolOpenAIChat:
+	case textgen.ProtocolOpenAIResponses:
+		if !parsed.Semantic.Lifecycle.Store.Set {
+			return false
+		}
+	default:
+		return false
+	}
+	for _, feature := range []textgen.FeatureID{
+		textgen.FeaturePreviousResponse, textgen.FeatureConversation, textgen.FeaturePromptTemplate,
+
+		textgen.FeatureHostedToolNativeOnly, textgen.FeatureHostedWebSearch, textgen.FeatureUnknownField,
+		textgen.FeatureInputFile, textgen.FeatureInputImage, textgen.FeatureInputAudio, textgen.FeatureIncludeUnsupported,
+	} {
+		if parsed.Features.Has(feature) {
+			return false
+		}
+	}
+	// An isolated tool result needs the upstream to remember its call.
+	pending := make(map[string]bool)
+	for _, item := range parsed.Semantic.Conversation {
+		switch item.Kind {
+		case textgen.InputMessage:
+		case textgen.InputFunctionCall:
+			if item.CallID == "" || pending[item.CallID] || len(item.Opaque) > 0 {
+				return false
+			}
+			pending[item.CallID] = true
+		case textgen.InputFunctionResult:
+			if !pending[item.CallID] {
+				return false
+			}
+			delete(pending, item.CallID)
+		default:
+			return false
+		}
+	}
+	return !parsed.Semantic.Lifecycle.Store.Value && len(pending) == 0
 }
