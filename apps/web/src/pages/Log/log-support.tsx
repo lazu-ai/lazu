@@ -305,27 +305,38 @@ const compactTokenFormat = new Intl.NumberFormat('en', {
 const shortTokens = (value: unknown) =>
   compactTokenFormat.format(Number(value) || 0);
 
-/** Output tokens per second. A streamed answer counts from the first token;
- *  a non-streamed one has no first token, so it counts over the whole
- *  duration, and only from one second up: below that the figure is noise.
- *  0 when there is no measured time or output. */
-export const outputSpeed = (record: LogRecord) => {
-  if (Number(record.type) !== 2 || isMediaLog(record)) return 0;
+/** Output tokens per second, and whether it was taken over the whole
+ *  duration. A streamed answer counts the visible tokens (output less
+ *  reasoning, which the model produces before the first token) over the time
+ *  after the first token. When that window is under a second, or there is no
+ *  first token or no visible output, the figure would measure the last burst
+ *  rather than the model, so it falls back to all output over the whole
+ *  duration, which needs at least one second. A non-streamed answer always
+ *  takes the whole duration. 0 when there is no measured time or output. */
+const outputSpeedOf = (
+  record: LogRecord,
+): { overTotal: boolean; speed: number } => {
+  const none = { overTotal: false, speed: 0 };
+  if (Number(record.type) !== 2 || isMediaLog(record)) return none;
   const duration = recordedSeconds(record) ?? 0;
   const output = Number(record.completion_tokens) || 0;
-  if (output <= 0) return 0;
-  let generation = duration;
+  if (output <= 0 || duration <= 0) return none;
+  const round = (raw: number) =>
+    raw >= 1 ? Math.round(raw) : Math.max(0.1, Math.round(raw * 10) / 10);
   if (record.is_stream) {
-    const firstMs = firstTokenMsOf(record.otherParsed);
-    if (firstMs <= 0 || firstMs / 1000 >= duration) return 0;
-    generation = duration - firstMs / 1000;
-  } else if (duration < 1) {
-    return 0;
+    const first = firstTokenMsOf(record.otherParsed) / 1000;
+    const visible =
+      output - (Number(record.otherParsed?.reasoning_tokens) || 0);
+    const window = duration - first;
+    if (first > 0 && window >= 1 && visible > 0) {
+      return { overTotal: false, speed: round(visible / window) };
+    }
   }
-  if (generation <= 0) return 0;
-  const raw = output / generation;
-  return raw >= 1 ? Math.round(raw) : Math.max(0.1, Math.round(raw * 10) / 10);
+  if (duration < 1) return none;
+  return { overTotal: true, speed: round(output / duration) };
 };
+
+export const outputSpeed = (record: LogRecord) => outputSpeedOf(record).speed;
 
 const retryCount = (record: LogRecord) => {
   const useChannel = record.otherParsed?.admin_info?.use_channel;
@@ -1181,7 +1192,7 @@ export function LogDetailPanel({
   const isStream = Boolean(record.is_stream);
   const hasFirstToken = isStream && firstTokenMs > 0;
   const streamed = hasFirstToken && firstTokenMs / 1000 <= (duration ?? 0);
-  const speed = outputSpeed(record);
+  const { overTotal, speed } = outputSpeedOf(record);
   const retries = retryCount(record);
 
   const effortClamped =
@@ -1502,9 +1513,9 @@ export function LogDetailPanel({
           <DetailMini
             label={t(`${D}.speed`, { defaultValue: '输出速度' })}
             sub={
-              isStream
-                ? undefined
-                : t(`${D}.overTotal`, { defaultValue: '按总用时' })
+              overTotal
+                ? t(`${D}.overTotal`, { defaultValue: '按总用时' })
+                : undefined
             }
             value={`${speed.toLocaleString()} tok/s`}
           />

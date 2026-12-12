@@ -29,16 +29,7 @@ const makeRecord = (overrides: Partial<LogRecord> = {}): LogRecord => ({
 });
 
 describe('outputSpeed', () => {
-  it('computes tok/s for sub-second generation the same way as >= 1s', () => {
-    expect(outputSpeed(makeRecord())).toBe(410);
-    expect(
-      outputSpeed(
-        makeRecord({
-          completion_tokens: 69,
-          otherParsed: { duration_ms: 3672, ttft_ms: 3171 },
-        }),
-      ),
-    ).toBe(138);
+  it('counts visible tokens after the first token when that window is a second or more', () => {
     expect(
       outputSpeed(
         makeRecord({
@@ -47,6 +38,44 @@ describe('outputSpeed', () => {
         }),
       ),
     ).toBe(116);
+    // Reasoning happens before the first token: 4862 - 506 over 84.4 s.
+    expect(
+      outputSpeed(
+        makeRecord({
+          completion_tokens: 4862,
+          otherParsed: {
+            duration_ms: 100000,
+            reasoning_tokens: 506,
+            ttft_ms: 15600,
+          },
+        }),
+      ),
+    ).toBe(52);
+  });
+
+  it('falls back to the whole duration when the window after the first token is under a second', () => {
+    // 281 tokens landing 0.7 s after the first one is a burst, not a speed.
+    expect(outputSpeed(makeRecord())).toBe(29);
+    expect(
+      outputSpeed(
+        makeRecord({
+          completion_tokens: 354,
+          otherParsed: {
+            duration_ms: 11500,
+            reasoning_tokens: 187,
+            ttft_ms: 11200,
+          },
+        }),
+      ),
+    ).toBe(31);
+    expect(
+      outputSpeed(
+        makeRecord({
+          completion_tokens: 5,
+          otherParsed: { duration_ms: 1495, ttft_ms: 1495 },
+        }),
+      ),
+    ).toBe(3);
   });
 
   it('preserves sub-1 tok/s speeds with one decimal instead of rounding to 0', () => {
@@ -68,12 +97,12 @@ describe('outputSpeed', () => {
     ).toBe(0.1);
   });
 
-  it('returns 0 when generation time is not positive or not a consume log', () => {
+  it('returns 0 without a second of measured time, output, or a consume log', () => {
     expect(
       outputSpeed(
         makeRecord({
           completion_tokens: 5,
-          otherParsed: { duration_ms: 1495, ttft_ms: 1495 },
+          otherParsed: { duration_ms: 800, ttft_ms: 700 },
         }),
       ),
     ).toBe(0);
@@ -144,10 +173,7 @@ describe('LogDetailPanel', () => {
     expect(html).toContain('left:99.0%;width:1.0%');
   });
 
-  it('renders sub-second output speed and completion-only token counts', () => {
-    const speedHtml = renderPanel(makeRecord());
-    expect(speedHtml).toContain('410 tok/s');
-
+  it('renders completion-only token counts', () => {
     const tokensHtml = renderPanel(
       makeRecord({
         prompt_tokens: 0,
@@ -179,6 +205,20 @@ describe('LogDetailPanel', () => {
     expect(html).toContain('29 tok/s');
     expect(html).toContain('按总用时');
     expect(html).not.toContain('首字');
+  });
+
+  it('labels a streamed speed taken over the total time, and not one taken after the first token', () => {
+    const burst = renderPanel(makeRecord());
+    expect(burst).toContain('29 tok/s');
+    expect(burst).toContain('按总用时');
+    const steady = renderPanel(
+      makeRecord({
+        completion_tokens: 413,
+        otherParsed: { duration_ms: 12517, ttft_ms: 8949 },
+      }),
+    );
+    expect(steady).toContain('116 tok/s');
+    expect(steady).not.toContain('按总用时');
   });
 
   it('leads a failure with its code and reason and offers the Key budget', () => {
