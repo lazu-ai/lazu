@@ -224,7 +224,7 @@ SELECT i,'log_plan_'||i, (?::bigint + i %% 86400) * 1000, ?::bigint + i %% 86400
 		for i, query := range []*gorm.DB{
 			projectLogPageQuery(ProjectLogsQuery(dense, month), 0, 5),
 			projectLogPageQuery(ProjectLogsQuery(medium, month), 0, 5),
-			newestLogPage(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, ""), 0, 5),
+			newestLogPage(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, "", ResolvedLogMatch{}), 0, 5),
 		} {
 			if read := logRowsRead(explainLogPage(t, db, query)); read > 64 {
 				t.Fatalf("pruned page %d with active late row read %.0f rows", i, read)
