@@ -26,7 +26,7 @@ const tieredModels = [
     output_per_mtok: 0.5,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 0.1,
         output_per_mtok: 0.5,
@@ -53,7 +53,7 @@ const tieredModels = [
     output_per_mtok: 10,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 2,
         output_per_mtok: 10,
@@ -79,7 +79,7 @@ const tieredModels = [
     output_per_mtok: 20,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 4,
         output_per_mtok: 20,
@@ -92,7 +92,7 @@ const tieredModels = [
         },
       },
       {
-        channel_group: 'cheap',
+        channel_group: 'agent',
         available: true,
         input_per_mtok: 1.72,
         output_per_mtok: 8.6,
@@ -116,7 +116,7 @@ const tieredModels = [
     output_per_mtok: 12,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 2,
         output_per_mtok: 12,
@@ -143,7 +143,7 @@ const tieredModels = [
     output_per_mtok: 10,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 2,
         output_per_mtok: 10,
@@ -157,7 +157,7 @@ const tieredModels = [
         },
       },
       {
-        channel_group: 'cheap',
+        channel_group: 'agent',
         available: true,
         input_per_mtok: 0.36,
         output_per_mtok: 1.8,
@@ -181,7 +181,7 @@ const tieredModels = [
     output_per_mtok: 20,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 4,
         output_per_mtok: 20,
@@ -473,7 +473,7 @@ test('plaza cards, connect modal, and overview stay within horizontal bounds on 
       output_per_mtok: 40,
       lanes: [
         {
-          channel_group: 'direct',
+          channel_group: 'stable',
           available: true,
           input_per_mtok: 8,
           output_per_mtok: 40,

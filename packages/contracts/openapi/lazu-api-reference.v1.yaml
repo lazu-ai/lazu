@@ -1933,7 +1933,7 @@ paths:
                   group:
                     {
                       type: string,
-                      description: "The lane assigned to the key. Writes also accept the legacy direct, cheap and eco aliases.",
+                      description: "The lane assigned to the key: `stable` or `agent`.",
                     }
                   remain_quota:
                     {
@@ -1954,7 +1954,7 @@ paths:
                     type: object
                     additionalProperties:
                       { type: string, examples: [stable, agent] }
-                    description: "Per-author lane preference. An author without a preference uses the stable lane. Writes also accept the legacy aliases."
+                    description: "Per-author lane preference, `stable` or `agent`. An author without a preference uses the stable lane."
               example:
                 id: 42
                 name: "production-bot"
@@ -1978,7 +1978,7 @@ paths:
                 has_topped_up: true
                 vendor_groups:
                   {
-                    "vendor_pub_openai": "direct",
+                    "vendor_pub_openai": "stable",
                     "vendor_pub_anthropic": "agent",
                   }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -3005,10 +3005,10 @@ components:
       properties:
         channel_group:
           type: string
-          description: Stored lane slug. `direct` is the stable lane; `cheap` is the agent lane. This endpoint is kept as it is for existing readers; new integrations read `lanes[].lane` from the catalog.
+          description: The lane, `stable` or `agent`, as the model catalog names it.
           enum:
-            - direct
-            - cheap
+            - stable
+            - agent
         input_per_mtok:
           type: number
           format: double

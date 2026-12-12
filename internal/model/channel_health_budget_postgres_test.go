@@ -29,7 +29,7 @@ func TestPostgresChannelHealthLastOutcomesCompatibility(t *testing.T) {
 	}
 	since := time.Date(2026, 10, 8, 12, 0, 0, 123456000, time.UTC)
 	baseOutcome := func() map[string]interface{} {
-		return map[string]interface{}{"request_id": "json-rid", "outcome_at": since.Add(time.Minute), "decision_id": 31, "channel_id": 7, "final_group": "direct", "status_code": 200}
+		return map[string]interface{}{"request_id": "json-rid", "outcome_at": since.Add(time.Minute), "decision_id": 31, "channel_id": 7, "final_group": "stable", "status_code": 200}
 	}
 	baseDecision := func() map[string]interface{} {
 		return map[string]interface{}{"id": 31, "request_id": "decision-json-rid", "decision_at": since.AddDate(-1, 0, 0), "requested_model": "requested", "resolved_model": "resolved"}
@@ -115,7 +115,7 @@ func TestPostgresChannelHealthLastOutcomesCompatibility(t *testing.T) {
 					if tt.attempt {
 						table = "routing_attempt_outcome"
 					}
-					columns, values := "request_id,outcome_at,decision_id,channel_id,final_group,status_code", "'json-rid',?,31,7,'direct',200"
+					columns, values := "request_id,outcome_at,decision_id,channel_id,final_group,status_code", "'json-rid',?,31,7,'stable',200"
 					if tt.attempt {
 						columns += ",request_ts,attempt_index"
 						values += ",0,1"
@@ -248,18 +248,18 @@ func TestPostgresChannelHealthSnapshotQueryParity(t *testing.T) {
 	since := time.Date(2026, 10, 1, 17, 13, 54, 0, time.UTC)
 	for _, sql := range []string{
 		`INSERT INTO telemetry_channels (id,name,status) VALUES (7,'fixture',1)`,
-		`INSERT INTO telemetry_abilities ("group",model,channel_id,enabled,role) VALUES ('direct','resolved',7,true,'primary')`,
+		`INSERT INTO telemetry_abilities ("group",model,channel_id,enabled,role) VALUES ('stable','resolved',7,true,'primary')`,
 		`INSERT INTO routing_decision_legacy (id,request_id,decision_at,is_primary,strategy_name,requested_model,resolved_model) VALUES (31,'legacy-decision','2025-01-01',true,'baseline','requested','resolved')`,
-		`INSERT INTO routing_outcome_legacy (request_id,outcome_at,decision_id,channel_id,final_group,status_code,total_duration_ms,ttft_ms,answer_ttft_ms,actual_output_tokens,actual_input_tokens,was_streaming) VALUES ('legacy-ok','2026-10-08',31,7,'direct',200,2000,400,450,100,250,true),('legacy-error','2026-10-07',31,7,'direct',500,1000,NULL,NULL,NULL,NULL,false),('legacy-shadow','2026-10-06',31,7,'direct',200,1200,250,250,100,200,true)`,
-		`INSERT INTO routing_attempt_outcome (request_ts,request_id,attempt_index,outcome_at,decision_id,channel_id,final_group,status_code,total_duration_ms) VALUES (0,'retry',0,'2026-10-08',31,7,'direct',500,1234)`,
-		`INSERT INTO channel_probe_result (request_ts,id,model_name,lane,channel_id,probed_at,success,latency_ms,ttft_ms,answer_ttft_ms,output_tokens,skipped) VALUES (0,1,'resolved','direct',7,'2026-10-08',true,1500,200,200,100,false)`,
+		`INSERT INTO routing_outcome_legacy (request_id,outcome_at,decision_id,channel_id,final_group,status_code,total_duration_ms,ttft_ms,answer_ttft_ms,actual_output_tokens,actual_input_tokens,was_streaming) VALUES ('legacy-ok','2026-10-08',31,7,'stable',200,2000,400,450,100,250,true),('legacy-error','2026-10-07',31,7,'stable',500,1000,NULL,NULL,NULL,NULL,false),('legacy-shadow','2026-10-06',31,7,'stable',200,1200,250,250,100,200,true)`,
+		`INSERT INTO routing_attempt_outcome (request_ts,request_id,attempt_index,outcome_at,decision_id,channel_id,final_group,status_code,total_duration_ms) VALUES (0,'retry',0,'2026-10-08',31,7,'stable',500,1234)`,
+		`INSERT INTO channel_probe_result (request_ts,id,model_name,lane,channel_id,probed_at,success,latency_ms,ttft_ms,answer_ttft_ms,output_tokens,skipped) VALUES (0,1,'resolved','stable',7,'2026-10-08',true,1500,200,200,100,false)`,
 	} {
 		if err := db.Exec(sql).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	routingQuerySnapshot(t, db, "legacy-shadow", 0, nil, map[string]interface{}{"request_id": "different-json-id", "outcome_at": since.Add(-time.Hour), "decision_id": 31, "channel_id": 7, "final_group": "direct", "status_code": 200})
-	routingQuerySnapshot(t, db, "json-current", since.AddDate(-3, 0, 0).UnixMilli(), map[string]interface{}{"id": 45, "request_id": "json-decision", "decision_at": since.AddDate(-2, 0, 0), "resolved_model": "resolved"}, map[string]interface{}{"request_id": "json-outcome", "outcome_at": since.Add(time.Hour), "decision_id": 45, "channel_id": 7, "final_group": "direct", "status_code": 200, "actual_output_tokens": 50, "actual_input_tokens": 125, "total_duration_ms": 1300, "ttft_ms": 150, "answer_ttft_ms": 150, "was_streaming": true})
+	routingQuerySnapshot(t, db, "legacy-shadow", 0, nil, map[string]interface{}{"request_id": "different-json-id", "outcome_at": since.Add(-time.Hour), "decision_id": 31, "channel_id": 7, "final_group": "stable", "status_code": 200})
+	routingQuerySnapshot(t, db, "json-current", since.AddDate(-3, 0, 0).UnixMilli(), map[string]interface{}{"id": 45, "request_id": "json-decision", "decision_at": since.AddDate(-2, 0, 0), "resolved_model": "resolved"}, map[string]interface{}{"request_id": "json-outcome", "outcome_at": since.Add(time.Hour), "decision_id": 45, "channel_id": 7, "final_group": "stable", "status_code": 200, "actual_output_tokens": 50, "actual_input_tokens": 125, "total_duration_ms": 1300, "ttft_ms": 150, "answer_ttft_ms": 150, "was_streaming": true})
 	oldStore := db.Session(&gorm.Session{NewDB: true})
 	oldStore.Dialector = canonicalHealthPostgresDialect{db.Dialector}
 	checks := []struct {
@@ -277,7 +277,7 @@ func TestPostgresChannelHealthSnapshotQueryParity(t *testing.T) {
 			return QueryChannelHealthPublicPercentilesWithAliases(since, map[string]string{"resolved": "public-model"}, []string{"public-model"})
 		}},
 		{"excluded-route", func() (interface{}, error) {
-			return QueryChannelHealthPercentilesWithAliases(since, nil, ChannelHealthRouteRef{ModelName: "resolved", Lane: "direct", ChannelId: 7})
+			return QueryChannelHealthPercentilesWithAliases(since, nil, ChannelHealthRouteRef{ModelName: "resolved", Lane: "stable", ChannelId: 7})
 		}},
 		{"last-probes", func() (interface{}, error) { return QueryChannelHealthLastProbesContext(context.Background(), since) }},
 	}

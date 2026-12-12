@@ -8,11 +8,7 @@ export const canonicalLane = (value?: string | null): string => {
     case '':
     case 'default':
     case 'auto':
-    case 'direct':
       return 'stable';
-    case 'cheap':
-    case 'eco':
-      return 'agent';
     default:
       return lane;
   }

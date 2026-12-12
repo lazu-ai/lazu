@@ -28,7 +28,7 @@ import (
 // four-layer concept model (厂牌 → 模型 → 对外档位 → 来源池):
 //
 //   - 模型 tab: for each model, which tiers are on sale at what price, and which
-//     sources back each tier. Tiers are `Channel.Group` lanes (direct = 稳定,
+//     sources back each tier. Tiers are `Channel.Group` lanes (stable = 稳定,
 //     agent = Agent 专线) and the pool is the `Ability` rows for (lane, model).
 //   - 来源 tab: for each channel, what it costs, what it serves, and how stable it
 //     has been. Stability is aggregated live out of `routing_outcome`.

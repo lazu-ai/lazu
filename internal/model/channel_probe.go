@@ -347,8 +347,8 @@ func LoadChannelProbeLastAttempt(modelName string, lane string, channelID int, s
 	var row ChannelProbeLastAttempt
 	if err := TelemetryDB().Model(&ChannelProbeResult{}).
 		Select("MAX(probed_at) AS probed_at").
-		Where("model_name = ? AND lane IN ? AND channel_id = ? AND probed_at >= ?",
-			modelName, historicalLaneSlugs(lane), channelID, since).
+		Where("model_name = ? AND lane = ? AND channel_id = ? AND probed_at >= ?",
+			modelName, NormalizeChannelLane(lane), channelID, since).
 		Scan(&row).Error; err != nil {
 		return time.Time{}, false, err
 	}

@@ -131,7 +131,7 @@ func TestQueryAdminHealthRowsAggregatesByChannelAndModelChannel(t *testing.T) {
 	if err := db.Exec("CREATE TABLE channels (id integer primary key, name text)").Error; err != nil {
 		t.Fatalf("create channels table: %v", err)
 	}
-	if err := db.Exec("INSERT INTO channels (id, name) VALUES (?, ?), (?, ?)", 11, "direct", 12, "backup").Error; err != nil {
+	if err := db.Exec("INSERT INTO channels (id, name) VALUES (?, ?), (?, ?)", 11, "stable", 12, "backup").Error; err != nil {
 		t.Fatalf("seed channels: %v", err)
 	}
 	decisions := []model.RoutingDecision{
@@ -157,14 +157,14 @@ func TestQueryAdminHealthRowsAggregatesByChannelAndModelChannel(t *testing.T) {
 	}
 	statusOK := 200
 	statusFail := 503
-	channelDirect := 11
+	channelStable := 11
 	channelBackup := 12
 	outcomes := []model.RoutingOutcome{
 		{
 			RequestID:       "request-a-1",
 			OutcomeAt:       now.Add(time.Second),
 			DecisionID:      1,
-			ChannelID:       &channelDirect,
+			ChannelID:       &channelStable,
 			StatusCode:      &statusOK,
 			TotalDurationMs: intPtr(100),
 		},
@@ -172,7 +172,7 @@ func TestQueryAdminHealthRowsAggregatesByChannelAndModelChannel(t *testing.T) {
 			RequestID:       "request-a-2",
 			OutcomeAt:       now.Add(2 * time.Second),
 			DecisionID:      1,
-			ChannelID:       &channelDirect,
+			ChannelID:       &channelStable,
 			StatusCode:      &statusFail,
 			TotalDurationMs: intPtr(500),
 		},
@@ -180,7 +180,7 @@ func TestQueryAdminHealthRowsAggregatesByChannelAndModelChannel(t *testing.T) {
 			RequestID:       "request-b-1",
 			OutcomeAt:       now.Add(3 * time.Second),
 			DecisionID:      2,
-			ChannelID:       &channelDirect,
+			ChannelID:       &channelStable,
 			StatusCode:      &statusOK,
 			TotalDurationMs: intPtr(300),
 		},
@@ -198,7 +198,7 @@ func TestQueryAdminHealthRowsAggregatesByChannelAndModelChannel(t *testing.T) {
 	}
 	if err := db.Create(&model.RoutingAttemptOutcome{
 		RequestID: "request-a-3", AttemptIndex: 0, OutcomeAt: now.Add(3500 * time.Millisecond),
-		DecisionID: 1, ChannelID: channelDirect, FinalGroup: model.ChannelLaneStable,
+		DecisionID: 1, ChannelID: channelStable, FinalGroup: model.ChannelLaneStable,
 		StatusCode: statusFail, ErrorCode: "upstream_error", TotalDurationMs: 900,
 	}).Error; err != nil {
 		t.Fatalf("create retried routing attempt: %v", err)
@@ -211,30 +211,30 @@ func TestQueryAdminHealthRowsAggregatesByChannelAndModelChannel(t *testing.T) {
 	if len(channelRows) != 2 {
 		t.Fatalf("expected two channel rows, got %#v", channelRows)
 	}
-	if channelRows[0].ChannelID == nil || *channelRows[0].ChannelID != channelDirect || channelRows[0].ChannelName != "direct" {
-		t.Fatalf("expected direct channel first, got %#v", channelRows[0])
+	if channelRows[0].ChannelID == nil || *channelRows[0].ChannelID != channelStable || channelRows[0].ChannelName != "stable" {
+		t.Fatalf("expected stable channel first, got %#v", channelRows[0])
 	}
 	if channelRows[0].RequestCount != 4 || channelRows[0].ErrorCount != 2 || channelRows[0].P95LatencyMs != 900 {
-		t.Fatalf("unexpected direct channel aggregate: %#v", channelRows[0])
+		t.Fatalf("unexpected stable channel aggregate: %#v", channelRows[0])
 	}
 
 	modelChannelRows, err := queryAdminHealthRows(now.Add(-time.Hour), "model_channel")
 	if err != nil {
 		t.Fatalf("query model-channel health rows: %v", err)
 	}
-	var deepseekDirect *adminHealthRow
+	var deepseekStable *adminHealthRow
 	for index := range modelChannelRows {
 		row := &modelChannelRows[index]
-		if row.ModelName == "deepseek-v4-flash" && row.ChannelID != nil && *row.ChannelID == channelDirect {
-			deepseekDirect = row
+		if row.ModelName == "deepseek-v4-flash" && row.ChannelID != nil && *row.ChannelID == channelStable {
+			deepseekStable = row
 			break
 		}
 	}
-	if deepseekDirect == nil {
-		t.Fatalf("expected deepseek/direct aggregate, got %#v", modelChannelRows)
+	if deepseekStable == nil {
+		t.Fatalf("expected deepseek/stable aggregate, got %#v", modelChannelRows)
 	}
-	if deepseekDirect.RequestCount != 3 || deepseekDirect.ErrorCount != 2 || deepseekDirect.P95LatencyMs != 900 {
-		t.Fatalf("unexpected deepseek/direct aggregate: %#v", *deepseekDirect)
+	if deepseekStable.RequestCount != 3 || deepseekStable.ErrorCount != 2 || deepseekStable.P95LatencyMs != 900 {
+		t.Fatalf("unexpected deepseek/stable aggregate: %#v", *deepseekStable)
 	}
 }
 

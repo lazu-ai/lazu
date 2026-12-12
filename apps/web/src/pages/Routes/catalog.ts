@@ -443,10 +443,7 @@ export const resolveLanes = (model: CatalogModel): Lane[] => {
       return {
         ...lane,
         key,
-        your_price:
-          lane.your_price ??
-          model.your_prices_by_group?.[key] ??
-          model.your_prices_by_group?.[key === 'agent' ? 'cheap' : 'direct'],
+        your_price: lane.your_price ?? model.your_prices_by_group?.[key],
       };
     });
   }

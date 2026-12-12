@@ -216,8 +216,8 @@ func TestBatchUpdateModelOpsPoolWeightIsAtomic(t *testing.T) {
 
 	// One unknown route in the set must roll the whole batch back.
 	recorder := call(`{"channel_id":"41","weight":0,"routes":[
-		{"lane":"cheap","model":"deepseek-v4-pro"},
-		{"lane":"cheap","model":"not-served-here"}
+		{"lane":"agent","model":"deepseek-v4-pro"},
+		{"lane":"agent","model":"not-served-here"}
 	]}`)
 	if recorder.Code == http.StatusOK &&
 		!strings.Contains(recorder.Body.String(), `"success":false`) {
@@ -229,8 +229,8 @@ func TestBatchUpdateModelOpsPoolWeightIsAtomic(t *testing.T) {
 
 	// A batch naming only real routes applies to all of them.
 	recorder = call(`{"channel_id":"41","weight":0,"routes":[
-		{"lane":"cheap","model":"deepseek-v4-pro"},
-		{"lane":"cheap","model":"glm-5.3"}
+		{"lane":"agent","model":"deepseek-v4-pro"},
+		{"lane":"agent","model":"glm-5.3"}
 	]}`)
 	if recorder.Code != http.StatusOK ||
 		!strings.Contains(recorder.Body.String(), `"success":true`) {

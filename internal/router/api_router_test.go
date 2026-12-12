@@ -216,19 +216,19 @@ func TestSetApiRouter_UserModelCatalogUsesPublishedLanesForSessionTiers(t *testi
 		{
 			Id:     4201,
 			Type:   constant.ChannelTypeOpenAI,
-			Key:    "session-direct-upstream",
+			Key:    "session-stable-upstream",
 			Status: common.ChannelStatusEnabled,
-			Name:   "session-direct-channel",
-			Models: "session-direct,session-shared",
+			Name:   "session-stable-channel",
+			Models: "session-stable,session-shared",
 			Group:  model.ChannelLaneStable,
 		},
 		{
 			Id:     4202,
 			Type:   constant.ChannelTypeOpenAI,
-			Key:    "session-cheap-upstream",
+			Key:    "session-agent-upstream",
 			Status: common.ChannelStatusEnabled,
 			Name:   "session-agent-lane-channel",
-			Models: "session-cheap,session-shared",
+			Models: "session-agent,session-shared",
 			Group:  model.ChannelLaneAgent,
 		},
 	}
@@ -237,9 +237,9 @@ func TestSetApiRouter_UserModelCatalogUsesPublishedLanesForSessionTiers(t *testi
 	}
 
 	abilities := []model.Ability{
-		{Group: model.ChannelLaneStable, Model: "session-direct", ChannelId: 4201, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "session-stable", ChannelId: 4201, Enabled: true, Weight: 10},
 		{Group: model.ChannelLaneStable, Model: "session-shared", ChannelId: 4201, Enabled: true, Weight: 10},
-		{Group: model.ChannelLaneAgent, Model: "session-cheap", ChannelId: 4202, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneAgent, Model: "session-agent", ChannelId: 4202, Enabled: true, Weight: 10},
 		{Group: model.ChannelLaneAgent, Model: "session-shared", ChannelId: 4202, Enabled: true, Weight: 10},
 	}
 	if err := model.CoreDB().Create(&abilities).Error; err != nil {
@@ -247,8 +247,8 @@ func TestSetApiRouter_UserModelCatalogUsesPublishedLanesForSessionTiers(t *testi
 	}
 
 	models := []model.Model{
-		{ModelName: "session-direct", Status: 1, LifecycleStatus: model.ModelLifecycleActive},
-		{ModelName: "session-cheap", Status: 1, LifecycleStatus: model.ModelLifecycleActive},
+		{ModelName: "session-stable", Status: 1, LifecycleStatus: model.ModelLifecycleActive},
+		{ModelName: "session-agent", Status: 1, LifecycleStatus: model.ModelLifecycleActive},
 		{ModelName: "session-shared", Status: 1, LifecycleStatus: model.ModelLifecycleActive},
 	}
 	if err := model.CoreDB().Create(&models).Error; err != nil {
@@ -313,7 +313,7 @@ func TestSetApiRouter_UserModelCatalogUsesPublishedLanesForSessionTiers(t *testi
 					t.Fatalf("expected %s to be accessible, got %+v", item.ID, item.Accessible)
 				}
 			}
-			want := []string{"session-cheap", "session-direct", "session-shared"}
+			want := []string{"session-agent", "session-shared", "session-stable"}
 			if len(got) != len(want) {
 				t.Fatalf("expected session catalog %v, got %v", want, got)
 			}
@@ -447,7 +447,7 @@ func TestSetApiRouter_ModelCatalogFiltersUnavailableAndVendorLimitedModels(t *te
 	}
 }
 
-func TestSetApiRouter_ModelCatalogExcludesCheapLaneWithoutVendorGroups(t *testing.T) {
+func TestSetApiRouter_ModelCatalogExcludesAgentLaneWithoutVendorGroups(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cleanup := setupModelCatalogRouteTestDB(t)
 	defer cleanup()
@@ -556,7 +556,7 @@ func TestSetApiRouter_ModelCatalogExcludesCheapLaneWithoutVendorGroups(t *testin
 	}
 
 	if len(payload.Data) != 1 {
-		t.Fatalf("expected only direct-lane model, got %+v", payload.Data)
+		t.Fatalf("expected only stable-lane model, got %+v", payload.Data)
 	}
 	if payload.Data[0].ID != "base-model" {
 		t.Fatalf("expected catalog to exclude agent-lane model without vendor group, got %+v", payload.Data)

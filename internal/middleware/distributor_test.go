@@ -219,7 +219,7 @@ func TestDistributePersistsPinnedChannelRoutingOutcome(t *testing.T) {
 		t.Fatalf("expected status 200, got %d body=%s", w.Code, w.Body.String())
 	}
 	if got := w.Header().Get("X-Lazu-Lane"); got != model.ChannelLaneStable {
-		t.Fatalf("pinned route lane header = %q, want direct", got)
+		t.Fatalf("pinned route lane header = %q, want stable", got)
 	}
 	var decision model.RoutingDecision
 	if err := model.CoreDB().Where("request_id = ?", "req-pinned-channel-health").First(&decision).Error; err != nil {
@@ -1040,7 +1040,7 @@ func TestDistribute_PreservesBodyWhenModelComesFromGeminiPath(t *testing.T) {
 	}
 }
 
-func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
+func TestDistributeAgentLaneNeverFallsBack(t *testing.T) {
 	for _, tc := range []struct {
 		name              string
 		priced, available bool
@@ -1059,7 +1059,7 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 				t.Fatalf("failed to insert vendor: %v", err)
 			}
 			modelMeta := &model.Model{
-				ModelName: "gpt-cheap-fallback",
+				ModelName: "gpt-agent-fallback",
 				VendorID:  vendor.Id,
 				Status:    1,
 				NameRule:  model.NameRuleExact,
@@ -1098,8 +1098,8 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 				Type:   constant.ChannelTypeOpenAI,
 				Key:    "upstream-key",
 				Status: common.ChannelStatusEnabled,
-				Name:   "direct-only-channel",
-				Models: "gpt-cheap-fallback",
+				Name:   "stable-only-channel",
+				Models: "gpt-agent-fallback",
 				Group:  model.ChannelLaneStable,
 			}
 			if err := model.CoreDB().Create(channel).Error; err != nil {
@@ -1107,7 +1107,7 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 			}
 			if err := model.CoreDB().Create(&model.Ability{
 				Group:     model.ChannelLaneStable,
-				Model:     "gpt-cheap-fallback",
+				Model:     "gpt-agent-fallback",
 				ChannelId: channel.Id,
 				Enabled:   true, Weight: 10,
 			}).Error; err != nil {
@@ -1124,14 +1124,14 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 				}
 			}
 			if tc.available {
-				cheap := *channel
-				cheap.Id = 4502
-				cheap.PublicID = ""
-				cheap.Group = model.ChannelLaneAgent
-				if err := model.CoreDB().Create(&cheap).Error; err != nil {
+				agent := *channel
+				agent.Id = 4502
+				agent.PublicID = ""
+				agent.Group = model.ChannelLaneAgent
+				if err := model.CoreDB().Create(&agent).Error; err != nil {
 					t.Fatal(err)
 				}
-				if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneAgent, Model: modelMeta.ModelName, ChannelId: cheap.Id, Enabled: true, Weight: 10}).Error; err != nil {
+				if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneAgent, Model: modelMeta.ModelName, ChannelId: agent.Id, Enabled: true, Weight: 10}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -1141,7 +1141,7 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 			engine.Use(func(c *gin.Context) {
 				c.Set(common.RequestIdKey, "req-agent-lane-fallback")
 				c.Next()
-				if got := common.GetContextKeyString(c, constant.ContextKeyOriginalModel); got != "gpt-cheap-fallback" {
+				if got := common.GetContextKeyString(c, constant.ContextKeyOriginalModel); got != "gpt-agent-fallback" {
 					t.Errorf("early rejection lost model: %q", got)
 				}
 			})
@@ -1153,7 +1153,7 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 			})
 
 			body, err := json.Marshal(gin.H{
-				"model":    "gpt-cheap-fallback",
+				"model":    "gpt-agent-fallback",
 				"messages": []gin.H{{"role": "user", "content": "hello"}},
 			})
 			if err != nil {
@@ -1170,7 +1170,7 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 					t.Fatalf("expected agent-lane route, got %d %s", w.Code, w.Body.String())
 				}
 				if got := w.Header().Get("X-Lazu-Lane"); got != model.ChannelLaneAgent {
-					t.Fatalf("agent-lane route lane header = %q, want cheap", got)
+					t.Fatalf("agent-lane route lane header = %q, want agent", got)
 				}
 				return
 			}
@@ -1178,7 +1178,7 @@ func TestDistributeCheapLaneNeverFallsBack(t *testing.T) {
 				t.Fatalf("expected status 404, got %d, body=%s", w.Code, w.Body.String())
 			}
 			if got := w.Header().Get("X-Lazu-Lane-Fallback"); got != "" {
-				t.Fatalf("cheap must not fall back, got %q", got)
+				t.Fatalf("agent must not fall back, got %q", got)
 			}
 			if !strings.Contains(w.Body.String(), "preferred_lane_unavailable") {
 				t.Fatalf("expected explicit agent lane error, got %s", w.Body.String())
@@ -1248,7 +1248,7 @@ func TestOutcomeSeparatesAnyAttemptFromFinalAttemptAndPreservesZeroReasoning(t *
 	}
 }
 
-func TestCheapUnavailableClassification(t *testing.T) {
+func TestAgentUnavailableClassification(t *testing.T) {
 	cleanup := setupDistributorTestDB(t)
 	defer cleanup()
 	for _, tc := range []struct {
@@ -1295,7 +1295,7 @@ func TestSetLaneFallbackHeaderRecordsRequestedLaneForTheLog(t *testing.T) {
 	}
 }
 
-func TestCheapUnavailableCachedClassificationDoesNotQueryCore(t *testing.T) {
+func TestAgentUnavailableCachedClassificationDoesNotQueryCore(t *testing.T) {
 	cleanup := setupDistributorTestDB(t)
 	defer cleanup()
 	common.MemoryCacheEnabled = true
@@ -1306,7 +1306,7 @@ func TestCheapUnavailableCachedClassificationDoesNotQueryCore(t *testing.T) {
 	}
 	model.InitChannelCache()
 	queries := 0
-	model.CoreDB().Callback().Query().Before("gorm:query").Register("test:cheap_no_core", func(tx *gorm.DB) { queries++; tx.AddError(fmt.Errorf("unexpected warm cheap rejection SQL")) })
+	model.CoreDB().Callback().Query().Before("gorm:query").Register("test:cheap_no_core", func(tx *gorm.DB) { queries++; tx.AddError(fmt.Errorf("unexpected warm agent rejection SQL")) })
 	for _, tc := range []struct {
 		name         string
 		missingPrice bool
