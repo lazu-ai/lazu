@@ -270,31 +270,6 @@
   padding: 0;
   min-height: 46px;
 }
-.console-page-shell.console-review .logv2-filters__row {
-  gap: 12px;
-}
-.console-page-shell.console-review .logv2-chip-field {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  border-radius: 0;
-  gap: 10px;
-}
-.console-page-shell.console-review
-  .logv2-chip-field
-  :is(input, .lazu-select-trigger, .lazu-date-trigger) {
-  min-height: var(--lazu-control-height-lg);
-  font-size: var(--lazu-row-label);
-  padding: 0 12px;
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-control);
-  background: var(--lazu-surface);
-}
-.console-page-shell.console-review .logv2-chip-field--search {
-  max-width: 400px;
-  min-width: 220px;
-  margin-left: 0;
-}
 .console-page-shell.console-review .console-compact-stats {
   padding: 4px 0;
   margin: 0 0 12px;

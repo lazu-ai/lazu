@@ -1,20 +1,11 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  RefreshCw,
-  Settings,
-  X,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Settings, X } from 'lucide-react';
 import React, {
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { LogHistogram } from './log-histogram';
@@ -27,7 +18,6 @@ import {
   LogDetailPanel,
   NUMERIC_LOG_COLUMNS,
   PhoneLogCard,
-  UsageLogFilters as UsageLogFiltersPanel,
   downloadUsageLogs,
   readBlobDownloadError,
   requestIdentity,
@@ -36,6 +26,7 @@ import {
   type LogRecord,
   type UsageRequestRecord,
 } from './log-support';
+import { LogToolbar } from './LogToolbar';
 import { SK } from './sessions/session-format';
 import SessionsView from './sessions/SessionsView';
 import { FilteredEmpty, LogsOnboarding } from './usage-empty';
@@ -72,7 +63,6 @@ import {
   useUsageLogsQuery,
   useUsageUserAggregateQuery,
 } from '../../hooks/usage-logs/useUsageLogsQuery';
-import { UsageHeadSlotContext } from '../Usage/headSlot';
 import './log-table.css';
 import type { ConsoleColumnMeta } from '../../components/ui/table-tools';
 import type { UsageProjectScope } from '../../hooks/usage-logs/usageProjectScope';
@@ -169,7 +159,6 @@ const Token = () => {
   const { t } = logs;
   const { range, setPreset } = useUsageRange();
   const { availableScopes, setActiveScope } = useConsoleScope();
-  const headSlot = useContext(UsageHeadSlotContext);
   const platformScope = availableScopes.find(
     (scope) => scope.plane === 'platform',
   );
@@ -460,10 +449,12 @@ const Token = () => {
   const widerPreset =
     /* Phones offer three presets, so 90 天 is not one to switch to. */
     (
-      { '24h': '7d', '7d': '30d', '30d': narrow ? undefined : '90d' } as Record<
-        string,
-        UsageRangePreset | undefined
-      >
+      {
+        '1h': '24h',
+        '24h': '7d',
+        '7d': '30d',
+        '30d': narrow ? undefined : '90d',
+      } as Record<string, UsageRangePreset | undefined>
     )[range.preset];
   const listError = logs.listError ? (
     <ErrorState
@@ -533,78 +524,7 @@ const Token = () => {
     }
   };
 
-  /* The operator's scope switch rides in the 筛选 popover; when it is set to
-     仅我自己 a chip says so above the table and drops back to 平台全局. */
-  const scopeSwitch =
-    platformScope && customerScope ? (
-      <span className='logv2-seg'>
-        <button
-          data-owns-chrome
-          type='button'
-          aria-pressed={logs.isAdminUser}
-          className='logv2-seg__button'
-          data-active={logs.isAdminUser ? 'true' : undefined}
-          onClick={() => selectLogScope('platform')}
-        >
-          {t('page.console.log.scope.platform', {
-            defaultValue: '平台全局',
-          })}
-        </button>
-        <button
-          data-owns-chrome
-          type='button'
-          aria-pressed={!logs.isAdminUser}
-          className='logv2-seg__button'
-          data-active={!logs.isAdminUser ? 'true' : undefined}
-          onClick={() => selectLogScope('self')}
-        >
-          {t('page.console.log.scope.self', {
-            defaultValue: '仅我自己',
-          })}
-        </button>
-      </span>
-    ) : null;
-  const scopeChip =
-    platformScope && customerScope && !logs.isAdminUser ? (
-      <span className='logv2-filter-chip'>
-        {t('page.console.log.filter.chipScope', {
-          defaultValue: '范围：{{value}}',
-          value: t('page.console.log.scope.self', { defaultValue: '仅我自己' }),
-        })}
-        <button
-          type='button'
-          aria-label={t('page.console.log.scope.platform', {
-            defaultValue: '平台全局',
-          })}
-          onClick={() => selectLogScope('platform')}
-        >
-          <X aria-hidden='true' size={12} />
-        </button>
-      </span>
-    ) : null;
-  /* 用户消费 is chosen inside 筛选 too, so a chip says it is on. */
-  const viewChip = showingUsers ? (
-    <span className='logv2-filter-chip'>
-      {t('page.console.log.filter.chipView', {
-        defaultValue: '视图：{{value}}',
-        value: t('page.console.log.view.users'),
-      })}
-      <button
-        type='button'
-        aria-label={t('page.console.log.view.detail')}
-        onClick={() => setUsersView(false)}
-      >
-        <X aria-hidden='true' size={12} />
-      </button>
-    </span>
-  ) : null;
-  /* 清除全部 puts both back. The two never show together: 仅我自己 is not
-     the platform view, and only the platform view has 用户消费. */
-  const resetLogView = () => {
-    if (scopeChip) selectLogScope('platform');
-    else if (viewChip) setUsersView(false);
-  };
-
+  /* 刷新 sits at the right end of the table's toolbar. */
   /* The head carries 刷新 beside 筛选 and the range; 列 and 导出 sit in the
      table's own gear menu. */
   const refreshCurrent = showingBudgets
@@ -612,22 +532,6 @@ const Token = () => {
     : showingUsers
       ? () => void userAggregateQuery.refetch()
       : logs.refresh;
-  const headTools = headSlot
-    ? createPortal(
-        <Button
-          aria-label={t('page.console.log.action.refresh', {
-            defaultValue: '刷新',
-          })}
-          className='usage-head-refresh'
-          size='sm'
-          variant='ghost'
-          onClick={() => refreshCurrent()}
-        >
-          <RefreshCw aria-hidden='true' size={15} />
-        </Button>,
-        headSlot,
-      )
-    : null;
   /* 页底: the count, then what the range cost. The stat answers spend for
      the whole range; under a 失败 or other non-consume filter the rows cost
      nothing, so the spend is left out. */
@@ -690,7 +594,6 @@ const Token = () => {
 
   return (
     <>
-      {headTools}
       <ConsoleTableFrame
         showRefresh={false}
         className='usage-log-page'
@@ -753,383 +656,373 @@ const Token = () => {
                 tokenName={scopeTokenName}
                 userName={scopeUserName}
               />
-              <UsageLogFiltersPanel
-                headSlot={headSlot}
-                logs={logs}
-                scope={scopeSwitch}
-                viewNarrowed={(scopeChip ? 1 : 0) + (viewChip ? 1 : 0)}
-                onResetView={resetLogView}
-                scopeChip={
-                  scopeChip || viewChip ? (
-                    <>
-                      {scopeChip}
-                      {viewChip}
-                    </>
-                  ) : null
-                }
-                viewSwitcher={
-                  logs.isAdminUser && viewMode === 'requests' ? (
-                    <span className='logv2-seg'>
-                      <button
-                        data-owns-chrome
-                        type='button'
-                        aria-pressed={!showingUsers}
-                        className='logv2-seg__button'
-                        data-active={showingUsers ? undefined : 'true'}
-                        onClick={() => setUsersView(false)}
-                      >
-                        {t('page.console.log.view.detail', {
-                          defaultValue: '明细',
-                        })}
-                      </button>
-                      <button
-                        data-owns-chrome
-                        type='button'
-                        aria-pressed={showingUsers}
-                        className='logv2-seg__button'
-                        data-active={showingUsers ? 'true' : undefined}
-                        onClick={() => setUsersView(true)}
-                      >
-                        {t('page.console.log.view.users', {
-                          defaultValue: '用户',
-                        })}
-                      </button>
-                    </span>
-                  ) : null
-                }
-              />
             </>
           )
         }
       >
         {showingBudgets ? (
           <BudgetGuardPanel query={budgetQuery} t={t} />
-        ) : showingUsers ? (
-          <UsageUserRanking
-            loading={userAggregateQuery.isLoading}
-            onDrill={drillIntoUser}
-            peakMicrousd={userRowsPeakMicrousd}
-            rows={userRows}
-            t={t}
-            totalMicrousd={userRowsTotalMicrousd}
-          />
-        ) : firstRun ? (
+        ) : firstRun && !showingUsers ? (
           <LogsOnboarding />
         ) : (
-          <div className='usage-investigation'>
-            <div className='usage-investigation__master'>
-              {selectedRequest && !selectionOnPage ? (
-                <div
-                  aria-label='Selected request receipt'
-                  className='logv2-card logv2-receipt logv2-receipt--offpage'
-                  ref={(node) => {
-                    if (node && requestRevealVersion !== revealedRef.current) {
-                      revealedRef.current = requestRevealVersion;
-                      node.focus({ preventScroll: true });
-                    }
-                  }}
-                  tabIndex={-1}
-                >
-                  <LogDetailPanel
-                    record={selectedRequest}
-                    standalone
-                    t={t}
-                    copyText={logs.copyText}
-                    isAdminUser={logs.isAdminUser}
-                  />
-                </div>
-              ) : null}
-              <div className='logv2-card logv2-desktop-master'>
-                <LogHistogram
-                  loading={logs.statLoading}
-                  preset={range.preset}
-                  range={range}
-                  stat={logs.stat}
-                />
-                {/* While the page is in flight the table holds a page's
+          <div className='logv2-datacard'>
+            <LogToolbar
+              isFetching={
+                showingUsers ? userAggregateQuery.isFetching : logs.isFetching
+              }
+              logs={logs}
+              onRefresh={refreshCurrent}
+              onScope={selectLogScope}
+              onView={setUsersView}
+              scopeChoice={Boolean(platformScope && customerScope)}
+              showingUsers={showingUsers}
+              showView={logs.isAdminUser && viewMode === 'requests'}
+            />
+            {showingUsers ? (
+              <UsageUserRanking
+                loading={userAggregateQuery.isLoading}
+                onDrill={drillIntoUser}
+                peakMicrousd={userRowsPeakMicrousd}
+                rows={userRows}
+                t={t}
+                totalMicrousd={userRowsTotalMicrousd}
+              />
+            ) : (
+              <div className='usage-investigation'>
+                <div className='usage-investigation__master'>
+                  {selectedRequest && !selectionOnPage ? (
+                    <div
+                      aria-label='Selected request receipt'
+                      className='logv2-card logv2-receipt logv2-receipt--offpage'
+                      ref={(node) => {
+                        if (
+                          node &&
+                          requestRevealVersion !== revealedRef.current
+                        ) {
+                          revealedRef.current = requestRevealVersion;
+                          node.focus({ preventScroll: true });
+                        }
+                      }}
+                      tabIndex={-1}
+                    >
+                      <LogDetailPanel
+                        record={selectedRequest}
+                        standalone
+                        t={t}
+                        copyText={logs.copyText}
+                        isAdminUser={logs.isAdminUser}
+                      />
+                    </div>
+                  ) : null}
+                  <div className='logv2-card logv2-desktop-master'>
+                    <LogHistogram
+                      loading={logs.statLoading}
+                      preset={range.preset}
+                      range={range}
+                      stat={logs.stat}
+                    />
+                    {/* While the page is in flight the table holds a page's
                     worth of height, so the pager under it holds still. Once
                     the answer is here the table is as tall as its rows. */}
-                <div
-                  className='logv2-scroll'
-                  style={
-                    {
-                      '--logv2-page-rows': logs.isLoading
-                        ? Math.min(logs.pageSize || 10, 10)
-                        : 0,
-                    } as React.CSSProperties
-                  }
-                >
-                  <table className='logv2-table'>
-                    <thead>
-                      <tr>
-                        {columnVisibility.visibleColumns.map((column) => (
-                          <th
-                            key={column.id}
-                            className={
-                              NUMERIC_LOG_COLUMNS.has(column.id)
-                                ? 'logv2-num'
-                                : undefined
-                            }
-                          >
-                            {column.label}
-                          </th>
-                        ))}
-                        <th className='logv2-gear'>{gearMenu}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {logs.isLoading ? (
-                        /* One "加载中…" row, and everything under the table —
-                           the pager, the investigation panel — sat a few
-                           dozen pixels from the top and was thrown down when
-                           the rows arrived (measured: 0.17 layout shift, the
-                           worst in the console). The outline is the page the
-                           query is about to return, at its height. */
-                        Array.from({
-                          length: Math.min(logs.pageSize || 10, 10),
-                        }).map((_unused, rowIndex) => (
-                          <tr aria-hidden='true' key={`pending-${rowIndex}`}>
+                    <div
+                      className='logv2-scroll'
+                      style={
+                        {
+                          '--logv2-page-rows': logs.isLoading
+                            ? Math.min(logs.pageSize || 10, 10)
+                            : 0,
+                        } as React.CSSProperties
+                      }
+                    >
+                      <table className='logv2-table'>
+                        <thead>
+                          <tr>
                             {columnVisibility.visibleColumns.map((column) => (
-                              <td
+                              <th
+                                key={column.id}
                                 className={
                                   NUMERIC_LOG_COLUMNS.has(column.id)
                                     ? 'logv2-num'
                                     : undefined
                                 }
-                                key={column.id}
                               >
-                                <PendingValue chars={6} />
-                              </td>
+                                {column.label}
+                              </th>
                             ))}
-                            <td />
+                            <th className='logv2-gear'>{gearMenu}</th>
                           </tr>
-                        ))
-                      ) : logs.usageLogs.length === 0 ? (
-                        <tr data-empty>
-                          <td
-                            colSpan={columnVisibility.visibleColumns.length + 1}
-                          >
-                            {listEmpty}
-                          </td>
-                        </tr>
-                      ) : (
-                        logs.usageLogs.flatMap((record) => {
-                          const isOpen = Boolean(
-                            selectedRequestId &&
-                            requestIdentity(record) === selectedRequestId,
-                          );
-                          return [
-                            <tr
-                              key={record.key}
-                              className='logv2-row'
-                              data-selected={isOpen ? 'true' : undefined}
-                              onClick={() => selectRequest(record)}
-                            >
-                              {columnVisibility.visibleColumns.map((column) => (
-                                <td
-                                  key={column.id}
-                                  className={
-                                    NUMERIC_LOG_COLUMNS.has(column.id)
-                                      ? 'logv2-num'
-                                      : undefined
-                                  }
-                                >
-                                  {renderLogCell(
-                                    column.id,
-                                    record,
-                                    cellContext,
-                                  )}
-                                </td>
-                              ))}
-                              <td />
-                            </tr>,
-                            isOpen ? (
+                        </thead>
+                        <tbody>
+                          {logs.isLoading ? (
+                            /* One "加载中…" row, and everything under the table —
+                           the pager, the investigation panel — sat a few
+                           dozen pixels from the top and was thrown down when
+                           the rows arrived (measured: 0.17 layout shift, the
+                           worst in the console). The outline is the page the
+                           query is about to return, at its height. */
+                            Array.from({
+                              length: Math.min(logs.pageSize || 10, 10),
+                            }).map((_unused, rowIndex) => (
                               <tr
-                                className='logv2-detail-row'
-                                key={`${record.key}-detail`}
+                                aria-hidden='true'
+                                key={`pending-${rowIndex}`}
                               >
-                                <td
-                                  colSpan={
-                                    columnVisibility.visibleColumns.length + 1
-                                  }
+                                {columnVisibility.visibleColumns.map(
+                                  (column) => (
+                                    <td
+                                      className={
+                                        NUMERIC_LOG_COLUMNS.has(column.id)
+                                          ? 'logv2-num'
+                                          : undefined
+                                      }
+                                      key={column.id}
+                                    >
+                                      <PendingValue chars={6} />
+                                    </td>
+                                  ),
+                                )}
+                                <td />
+                              </tr>
+                            ))
+                          ) : logs.usageLogs.length === 0 ? (
+                            <tr data-empty>
+                              <td
+                                colSpan={
+                                  columnVisibility.visibleColumns.length + 1
+                                }
+                              >
+                                {listEmpty}
+                              </td>
+                            </tr>
+                          ) : (
+                            logs.usageLogs.flatMap((record) => {
+                              const isOpen = Boolean(
+                                selectedRequestId &&
+                                requestIdentity(record) === selectedRequestId,
+                              );
+                              return [
+                                <tr
+                                  key={record.key}
+                                  className='logv2-row'
+                                  data-selected={isOpen ? 'true' : undefined}
+                                  onClick={() => selectRequest(record)}
                                 >
-                                  {/* Focus moves here on open so the detail is
+                                  {columnVisibility.visibleColumns.map(
+                                    (column) => (
+                                      <td
+                                        key={column.id}
+                                        className={
+                                          NUMERIC_LOG_COLUMNS.has(column.id)
+                                            ? 'logv2-num'
+                                            : undefined
+                                        }
+                                      >
+                                        {renderLogCell(
+                                          column.id,
+                                          record,
+                                          cellContext,
+                                        )}
+                                      </td>
+                                    ),
+                                  )}
+                                  <td />
+                                </tr>,
+                                isOpen ? (
+                                  <tr
+                                    className='logv2-detail-row'
+                                    key={`${record.key}-detail`}
+                                  >
+                                    <td
+                                      colSpan={
+                                        columnVisibility.visibleColumns.length +
+                                        1
+                                      }
+                                    >
+                                      {/* Focus moves here on open so the detail is
                                       announced and keyboard-reachable, but with
                                       preventScroll: the reader keeps their
                                       place in the list. */}
-                                  <div
-                                    aria-label='Selected request receipt'
-                                    className='logv2-receipt'
-                                    ref={(node) => {
-                                      if (
-                                        node &&
-                                        requestRevealVersion !==
-                                          revealedRef.current
-                                      ) {
-                                        revealedRef.current =
-                                          requestRevealVersion;
-                                        node.focus({ preventScroll: true });
-                                      }
-                                    }}
-                                    tabIndex={-1}
-                                  >
-                                    <LogDetailPanel
-                                      record={record}
-                                      t={t}
-                                      copyText={logs.copyText}
-                                      isAdminUser={logs.isAdminUser}
-                                    />
-                                  </div>
-                                </td>
-                              </tr>
-                            ) : null,
-                          ];
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-                {logs.total > logs.pageSize || logs.page > 1 ? (
-                  <div className='logv2-foot'>
-                    <span className='logv2-foot__summary'>{footSummary}</span>
-                    <Pagination
-                      currentPage={logs.page}
-                      pageSize={logs.pageSize}
-                      total={logs.total}
-                      totalAtLeast={logs.totalAtLeast}
-                      hasNextPage={logs.usageLogs.length >= logs.pageSize}
-                      showTotal={false}
-                      showSizeChanger
-                      sizeChangerLast
-                      pageSizeOpts={DEFAULT_PAGE_SIZE_OPTIONS}
-                      onPageChange={logs.setPage}
-                      onPageSizeChange={logs.setPageSize}
-                    />
-                  </div>
-                ) : null}
-              </div>
-              <div className='logv2-mobile-master'>
-                {/* The card list gets the same disclosure as the table: the
-                    detail belongs to one row and opens under it, on either
-                    layout. */}
-                <div className='logv2-card'>
-                  <LogHistogram
-                    loading={logs.statLoading}
-                    preset={range.preset}
-                    range={range}
-                    stat={logs.stat}
-                  />
-                </div>
-                {logs.isLoading ? (
-                  <div aria-hidden='true' className='logv2-pcards'>
-                    {Array.from({ length: 4 }, (_, index) => (
-                      <span className='logv2-pcard' key={index}>
-                        <PendingValue chars={24} />
-                        <PendingValue chars={18} />
-                        <PendingValue chars={14} />
-                      </span>
-                    ))}
-                  </div>
-                ) : logs.usageLogs.length === 0 ? (
-                  listEmpty
-                ) : (
-                  <div className='logv2-pcards'>
-                    {logs.usageLogs.map((record: LogRecord) => (
-                      <PhoneLogCard
-                        ctx={cellContext}
-                        key={String(record.key)}
-                        record={record}
-                      />
-                    ))}
-                  </div>
-                )}
-                {narrow && selectedRequest ? (
-                  <Modal
-                    body={
-                      <div className='logv2-receipt logv2-psheet'>
-                        <LogDetailPanel
-                          record={selectedRequest}
-                          t={t}
-                          copyText={logs.copyText}
-                          isAdminUser={logs.isAdminUser}
+                                      <div
+                                        aria-label='Selected request receipt'
+                                        className='logv2-receipt'
+                                        ref={(node) => {
+                                          if (
+                                            node &&
+                                            requestRevealVersion !==
+                                              revealedRef.current
+                                          ) {
+                                            revealedRef.current =
+                                              requestRevealVersion;
+                                            node.focus({ preventScroll: true });
+                                          }
+                                        }}
+                                        tabIndex={-1}
+                                      >
+                                        <LogDetailPanel
+                                          record={record}
+                                          t={t}
+                                          copyText={logs.copyText}
+                                          isAdminUser={logs.isAdminUser}
+                                        />
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ) : null,
+                              ];
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                    {logs.total > logs.pageSize || logs.page > 1 ? (
+                      <div className='logv2-foot'>
+                        <span className='logv2-foot__summary'>
+                          {footSummary}
+                        </span>
+                        <Pagination
+                          currentPage={logs.page}
+                          pageSize={logs.pageSize}
+                          total={logs.total}
+                          totalAtLeast={logs.totalAtLeast}
+                          hasNextPage={logs.usageLogs.length >= logs.pageSize}
+                          showTotal={false}
+                          showSizeChanger
+                          sizeChangerLast
+                          pageSizeOpts={DEFAULT_PAGE_SIZE_OPTIONS}
+                          onPageChange={logs.setPage}
+                          onPageSizeChange={logs.setPageSize}
                         />
                       </div>
-                    }
-                    closeLabel={t('common.close')}
-                    description={[
-                      selectedRequest.timestamp2string,
-                      selectedRequest.token_name,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                    footer={
-                      selectedRequestId ? (
-                        <div className='logv2-psheet__foot'>
-                          <span>
-                            <span>Request ID</span>
-                            <b>{selectedRequestId}</b>
-                          </span>
-                          <Button
-                            onClick={() => logs.copyText(selectedRequestId)}
-                            type='button'
-                            variant='primary'
-                          >
-                            <Copy aria-hidden='true' size={15} />
-                            {t('page.console.log.phone.copyId', {
-                              defaultValue: '复制 Request ID',
-                            })}
-                          </Button>
-                        </div>
-                      ) : null
-                    }
-                    onOpenChange={(open) => {
-                      if (!open) selectRequest(selectedRequest);
-                    }}
-                    open
-                    sheet='full'
-                    title={renderLogCell(
-                      LOG_COLUMN_KEYS.MODEL,
-                      selectedRequest,
-                      cellContext,
-                    )}
-                  />
-                ) : null}
-                {logs.total > logs.pageSize || logs.page > 1 ? (
-                  <div className='logv2-foot logv2-mobile-foot'>
-                    <span className='logv2-foot__summary'>{footSummary}</span>
-                    {/* A phone has room for one page at a time: step back or
-                        on, with the page you are on between. */}
-                    <nav
-                      className='logv2-mpager'
-                      aria-label={t('legacy.i18n.pagination.88b6b4f79a')}
-                    >
-                      <button
-                        type='button'
-                        disabled={logs.page <= 1}
-                        onClick={() => logs.setPage(logs.page - 1)}
-                        aria-label={t('legacy.i18n.previous_page.b41561d807')}
-                      >
-                        <ChevronLeft aria-hidden='true' size={16} />
-                      </button>
-                      <span>
-                        {t('page.console.log.footer.page', {
-                          defaultValue: '第 {{page}} 页',
-                          page: logs.page,
-                        })}
-                      </span>
-                      <button
-                        type='button'
-                        disabled={!hasNextLogPage}
-                        onClick={() => logs.setPage(logs.page + 1)}
-                        aria-label={t('legacy.i18n.next_page.67a246a344')}
-                      >
-                        <ChevronRight aria-hidden='true' size={16} />
-                      </button>
-                    </nav>
+                    ) : null}
                   </div>
-                ) : null}
+                  <div className='logv2-mobile-master'>
+                    {/* The card list gets the same disclosure as the table: the
+                    detail belongs to one row and opens under it, on either
+                    layout. */}
+                    <div className='logv2-card'>
+                      <LogHistogram
+                        loading={logs.statLoading}
+                        preset={range.preset}
+                        range={range}
+                        stat={logs.stat}
+                      />
+                    </div>
+                    {logs.isLoading ? (
+                      <div aria-hidden='true' className='logv2-pcards'>
+                        {Array.from({ length: 4 }, (_, index) => (
+                          <span className='logv2-pcard' key={index}>
+                            <PendingValue chars={24} />
+                            <PendingValue chars={18} />
+                            <PendingValue chars={14} />
+                          </span>
+                        ))}
+                      </div>
+                    ) : logs.usageLogs.length === 0 ? (
+                      listEmpty
+                    ) : (
+                      <div className='logv2-pcards'>
+                        {logs.usageLogs.map((record: LogRecord) => (
+                          <PhoneLogCard
+                            ctx={cellContext}
+                            key={String(record.key)}
+                            record={record}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    {narrow && selectedRequest ? (
+                      <Modal
+                        body={
+                          <div className='logv2-receipt logv2-psheet'>
+                            <LogDetailPanel
+                              record={selectedRequest}
+                              t={t}
+                              copyText={logs.copyText}
+                              isAdminUser={logs.isAdminUser}
+                            />
+                          </div>
+                        }
+                        closeLabel={t('common.close')}
+                        description={[
+                          selectedRequest.timestamp2string,
+                          selectedRequest.token_name,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                        footer={
+                          selectedRequestId ? (
+                            <div className='logv2-psheet__foot'>
+                              <span>
+                                <span>Request ID</span>
+                                <b>{selectedRequestId}</b>
+                              </span>
+                              <Button
+                                onClick={() => logs.copyText(selectedRequestId)}
+                                type='button'
+                                variant='primary'
+                              >
+                                <Copy aria-hidden='true' size={15} />
+                                {t('page.console.log.phone.copyId', {
+                                  defaultValue: '复制 Request ID',
+                                })}
+                              </Button>
+                            </div>
+                          ) : null
+                        }
+                        onOpenChange={(open) => {
+                          if (!open) selectRequest(selectedRequest);
+                        }}
+                        open
+                        sheet='full'
+                        title={renderLogCell(
+                          LOG_COLUMN_KEYS.MODEL,
+                          selectedRequest,
+                          cellContext,
+                        )}
+                      />
+                    ) : null}
+                    {logs.total > logs.pageSize || logs.page > 1 ? (
+                      <div className='logv2-foot logv2-mobile-foot'>
+                        <span className='logv2-foot__summary'>
+                          {footSummary}
+                        </span>
+                        {/* A phone has room for one page at a time: step back or
+                        on, with the page you are on between. */}
+                        <nav
+                          className='logv2-mpager'
+                          aria-label={t('legacy.i18n.pagination.88b6b4f79a')}
+                        >
+                          <button
+                            type='button'
+                            disabled={logs.page <= 1}
+                            onClick={() => logs.setPage(logs.page - 1)}
+                            aria-label={t(
+                              'legacy.i18n.previous_page.b41561d807',
+                            )}
+                          >
+                            <ChevronLeft aria-hidden='true' size={16} />
+                          </button>
+                          <span>
+                            {t('page.console.log.footer.page', {
+                              defaultValue: '第 {{page}} 页',
+                              page: logs.page,
+                            })}
+                          </span>
+                          <button
+                            type='button'
+                            disabled={!hasNextLogPage}
+                            onClick={() => logs.setPage(logs.page + 1)}
+                            aria-label={t('legacy.i18n.next_page.67a246a344')}
+                          >
+                            <ChevronRight aria-hidden='true' size={16} />
+                          </button>
+                        </nav>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
       </ConsoleTableFrame>

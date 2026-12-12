@@ -27,27 +27,6 @@
   padding: 0;
 }
 
-.logv2-filters {
-  display: grid;
-  gap: 10px;
-  width: 100%;
-}
-
-.logv2-filters__row {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.logv2-chip-field--search {
-  min-width: 200px;
-}
-
-.logv2-chip-field--search input {
-  width: 100%;
-}
-
 .logv2-card {
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border);
@@ -450,27 +429,9 @@
   margin-bottom: 12px;
   padding: 16px 18px;
 }
-
-.usage-log-page .logv2-filters__row {
-  gap: 12px;
-}
 .usage-log-page .console-compact-stats {
   padding: 12px 0;
   margin-bottom: 12px;
-}
-
-.usage-page--log-first .logv2-filters {
-  width: 100%;
-}
-.usage-page--log-first .logv2-filters__row {
-  gap: 10px;
-  align-items: center;
-}
-.usage-page--log-first .logv2-chip-field--search {
-  margin-left: 0;
-  flex: 1 1 180px;
-  min-width: 160px;
-  max-width: 300px;
 }
 
 .usage-page--log-first .console-compact-stats {
@@ -854,17 +815,6 @@
 
 /* Time, lane, type, more, search and the two actions share one line at
    console width; the search box is the part that gives way. */
-.usage-log-page .logv2-filters__row {
-  gap: 10px;
-}
-
-.console-page-shell.usage-log-page
-  .logv2-filters__row
-  .logv2-chip-field--search {
-  flex: 1 1 160px;
-  max-width: 300px;
-  min-width: 140px;
-}
 
 /* One line per request. Long Key and channel names end in an ellipsis
    instead of tripling the row height. */
@@ -961,10 +911,6 @@
   display: none;
 }
 
-.logv2-filters__view {
-  margin-left: auto;
-}
-
 .logv2-filter-count {
   align-items: center;
   background: var(--lazu-evidence);
@@ -979,162 +925,12 @@
   padding: 0 5px;
 }
 
-.logv2-filter-pop {
-  display: grid;
-  gap: 14px 10px;
-  grid-template-columns: max-content minmax(0, 1fr);
-  padding: 16px;
-  width: min(416px, calc(100vw - 24px));
-}
-
-.logv2-filter-pop > * {
-  grid-column: 1 / -1;
-}
-
 /* In the popover each condition is one row: its name, then the control.
    The rows share the popover's columns, so the name column is as wide as
    the longest name in the current language. */
-.logv2-filter-pop > .logv2-filter-pop__field {
-  align-items: center;
-  column-gap: 10px;
-  grid-template-columns: subgrid;
-}
-
-.logv2-filter-pop > .logv2-filter-pop__field > .logv2-seg {
-  justify-self: start;
-}
-
-.logv2-filter-pop > .logv2-filter-pop__field > .logv2-filter-pop__label {
-  font-size: 12.5px;
-  font-weight: 400;
-  letter-spacing: 0;
-}
-
-.logv2-filter-pop__rule {
-  border: 0;
-  border-top: 1px solid var(--lazu-border);
-  margin: 0;
-}
-
-.logv2-filter-pop__field {
-  display: grid;
-  gap: 6px;
-}
-
-.logv2-filter-pop__label {
-  color: var(--lazu-text-muted);
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-}
-
-.logv2-filter-pop__foot {
-  align-items: center;
-  display: flex;
-  justify-content: space-between;
-}
-
-.logv2-filter-pop__hint {
-  align-items: center;
-  border-top: 1px solid var(--lazu-border);
-  color: var(--lazu-text-muted);
-  display: flex;
-  font-size: 11.5px;
-  gap: 8px;
-  justify-content: space-between;
-  padding-top: 10px;
-}
-
-.logv2-filter-pop__hint-link {
-  border-bottom: 1px solid var(--lazu-link-underline);
-  color: var(--lazu-ink);
-  font-weight: 500;
-  padding-bottom: 1px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.logv2-filter-pop__hint-link:hover {
-  border-bottom-color: var(--lazu-ink);
-}
 
 /* The phone filter sheet (UsageLogFilters, SessionsView): one section per
    condition, buttons instead of menus, each change applied at once. */
-.logv2-sheet {
-  display: grid;
-  gap: 20px;
-}
-
-.logv2-sheet__section {
-  display: grid;
-  gap: 8px;
-}
-
-.logv2-sheet__section > h3 {
-  margin: 0;
-}
-
-.logv2-sheet .logv2-seg {
-  justify-self: start;
-}
-
-.logv2-sheet__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.logv2-sheet__chip {
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  border-radius: 10px;
-  color: var(--lazu-ink);
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  min-height: 36px;
-  padding: 0 14px;
-}
-
-.logv2-sheet__chip[aria-checked='true'] {
-  background: var(--lazu-evidence-soft);
-  border-color: color-mix(in srgb, var(--lazu-evidence) 35%, transparent);
-  color: var(--lazu-evidence);
-  font-weight: 550;
-}
-
-.logv2-sheet__options {
-  border: 1px solid var(--lazu-border);
-  border-radius: 12px;
-  display: grid;
-  overflow: hidden;
-}
-
-.logv2-sheet__option {
-  align-items: center;
-  background: var(--lazu-surface);
-  border: 0;
-  border-top: 1px solid var(--lazu-border);
-  color: var(--lazu-ink);
-  cursor: pointer;
-  display: flex;
-  font: inherit;
-  font-size: 13px;
-  justify-content: space-between;
-  min-height: 44px;
-  padding: 0 14px;
-  text-align: left;
-}
-
-.logv2-sheet__option:first-child {
-  border-top: 0;
-}
-
-.logv2-sheet__option[aria-checked='true']::after {
-  color: var(--lazu-evidence);
-  content: '✓';
-  font-weight: 600;
-}
 
 .logv2-filter-chips {
   align-items: center;
@@ -1143,55 +939,10 @@
   gap: 8px;
 }
 
-.logv2-filter-chip {
-  align-items: center;
-  background: var(--lazu-surface-muted);
-  border-radius: 8px;
-  color: var(--lazu-ink);
-  display: inline-flex;
-  font-size: 12.5px;
-  gap: 4px;
-  height: 28px;
-  padding: 0 4px 0 10px;
-}
-
-.logv2-filter-chip button {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 5px;
-  color: var(--lazu-text-muted);
-  cursor: pointer;
-  display: inline-flex;
-  height: 20px;
-  justify-content: center;
-  padding: 0;
-  width: 20px;
-}
-
-.logv2-filter-chip button:hover {
-  background: var(--lazu-surface-selected);
-  color: var(--lazu-ink);
-}
-
-.logv2-filter-clear {
-  background: transparent;
-  border: 0;
-  color: var(--lazu-evidence);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12.5px;
-  padding: 0 4px;
-}
-
 /* On a phone the range and the 筛选 button share the first line and the
    search takes the next; the page head's 列 / 导出 stay on the desktop:
    cards have no columns to pick and a CSV is not something a phone opens. */
 @media (max-width: 767px) {
-  .logv2-filters__row > .lazu-button {
-    margin-left: auto;
-  }
-
   .usage-head-tools {
     align-items: center;
     display: flex;
@@ -1806,4 +1557,680 @@
    text face; the mono face spaces CJK too wide. */
 .logv2-cjk {
   font-family: var(--lazu-font-sans);
+}
+
+/* ── Data card toolbar (search, dropdowns, view, time, refresh) ──────────
+   One row inside the card, above the histogram and the table. */
+.logv2-datacard {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-surface);
+  box-shadow: var(--lazu-shadow-panel);
+  min-width: 0;
+}
+
+.logv2-datacard .logv2-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.logv2-toolbar {
+  align-items: center;
+  border-bottom: 1px solid var(--lazu-border);
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.logv2-toolbar__rest {
+  display: contents;
+}
+
+.logv2-toolbar__drops {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.logv2-toolbar__spacer {
+  flex: 1 1 0;
+}
+
+.logv2-toolbar .logv2-seg__button {
+  font-size: 13px;
+  font-weight: 400;
+  padding: 5px 11px;
+  white-space: nowrap;
+}
+
+.logv2-toolbar .logv2-seg__button[data-active='true'] {
+  font-weight: 600;
+}
+
+.logv2-toolbar__refresh {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--lazu-radius-control);
+  color: var(--lazu-ink-body);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 36px;
+  justify-content: center;
+  width: 36px;
+}
+
+.logv2-toolbar__refresh:hover {
+  background: var(--lazu-surface-hover);
+}
+
+.logv2-toolbar__refresh[data-busy] svg {
+  animation: logv2-spin 0.9s linear infinite;
+}
+
+@keyframes logv2-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.logv2-tbtn {
+  align-items: center;
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-strong);
+  border-radius: var(--lazu-radius-control);
+  color: var(--lazu-ink);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 14px;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.logv2-tbtn:hover,
+.logv2-tbtn[data-open] {
+  background: var(--lazu-surface-selected);
+}
+
+.logv2-tbtn__name {
+  color: var(--lazu-text-muted);
+}
+
+.logv2-mono {
+  font-family: var(--lazu-font-mono);
+}
+
+.lazu-popover-content.logv2-menu {
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 12px;
+  box-shadow: var(--lazu-shadow-overlay);
+  padding: 6px;
+  width: 180px;
+}
+
+.logv2-menu__opt,
+.logv2-search__opt,
+.logv2-range__preset {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--lazu-radius-control);
+  box-sizing: border-box;
+  color: var(--lazu-ink-body);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 13px;
+  gap: 10px;
+  min-height: 36px;
+  padding: 8px 10px;
+  text-align: left;
+  width: 100%;
+}
+
+.logv2-menu__opt > span:first-child,
+.logv2-range__preset > span:first-child {
+  color: var(--lazu-ink);
+  flex: 1;
+}
+
+.logv2-menu__opt:hover,
+.logv2-menu__opt[data-active],
+.logv2-search__opt[data-active],
+.logv2-range__preset:hover,
+.logv2-range__preset[data-active] {
+  background: var(--lazu-surface-selected);
+}
+
+.logv2-menu__mark {
+  color: var(--lazu-ink);
+  width: 14px;
+}
+
+/* Search box */
+.logv2-search {
+  flex: 1 1 320px;
+  min-width: 200px;
+  position: relative;
+}
+
+.logv2-search__box {
+  align-items: center;
+  border: 1px solid var(--lazu-border-strong);
+  border-radius: var(--lazu-radius-control);
+  box-sizing: border-box;
+  cursor: text;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 36px;
+  padding: 3px 6px 3px 10px;
+}
+
+.logv2-search__box[data-focused] {
+  border-color: var(--lazu-action);
+  box-shadow: 0 0 0 3px var(--lazu-focus-ring);
+}
+
+.logv2-search__icon {
+  color: var(--lazu-text-muted);
+  flex: none;
+}
+
+.logv2-search__chip {
+  align-items: center;
+  background: var(--lazu-surface-selected);
+  border-radius: 6px;
+  color: var(--lazu-ink);
+  display: inline-flex;
+  font-size: 13px;
+  gap: 4px;
+  height: 28px;
+  padding: 0 2px 0 8px;
+  white-space: nowrap;
+}
+
+.logv2-search__chip[data-armed] {
+  background: var(--lazu-border-control);
+  box-shadow: inset 0 0 0 1px var(--lazu-action);
+}
+
+.logv2-search__chip-dim {
+  color: var(--lazu-text-muted);
+}
+
+.logv2-search__chip button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--lazu-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 24px;
+  justify-content: center;
+  width: 24px;
+}
+
+.logv2-search__chip button:hover {
+  color: var(--lazu-ink);
+}
+
+.logv2-search__input {
+  background: transparent;
+  border: 0;
+  color: var(--lazu-ink);
+  flex: 1;
+  font: inherit;
+  font-size: 16px;
+  min-width: 80px;
+  outline: 0;
+}
+
+.logv2-search__input::placeholder {
+  color: var(--lazu-text-faint);
+}
+
+.logv2-search__kbd {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 5px;
+  color: var(--lazu-text-muted);
+  display: inline-block;
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 5px;
+}
+
+.logv2-search__kbd[data-hidden] {
+  visibility: hidden;
+}
+
+.logv2-search__pop {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 12px;
+  box-shadow: var(--lazu-shadow-overlay);
+  box-sizing: border-box;
+  left: 0;
+  padding: 6px;
+  position: absolute;
+  top: calc(100% + 6px);
+  width: min(460px, 100%);
+  z-index: 30;
+}
+
+.logv2-search__group {
+  border-top: 1px solid var(--lazu-border);
+  color: var(--lazu-text-muted);
+  display: flex;
+  font-size: 12px;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding: 10px 10px 4px;
+}
+
+.logv2-search__num {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+}
+
+.logv2-search__any {
+  color: var(--lazu-ink);
+  flex: 1;
+}
+
+.logv2-search__name {
+  flex: 1;
+  font-family: var(--lazu-font-mono);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logv2-search__name b {
+  color: var(--lazu-ink);
+  font-weight: 600;
+}
+
+.logv2-search__none {
+  color: var(--lazu-text-muted);
+  font-size: 13px;
+  padding: 10px;
+}
+
+.logv2-search__keys {
+  border-top: 1px solid var(--lazu-border);
+  color: var(--lazu-text-muted);
+  display: flex;
+  font-size: 12px;
+  gap: 14px;
+  margin-top: 4px;
+  padding: 8px 10px 4px;
+}
+
+/* Time panel */
+.lazu-popover-content.logv2-range {
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 12px;
+  box-shadow: var(--lazu-shadow-overlay);
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 32px);
+  padding: 0;
+  width: 720px;
+}
+
+.logv2-range__body {
+  display: flex;
+}
+
+.logv2-range__presets {
+  border-right: 1px solid var(--lazu-border);
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  width: 148px;
+}
+
+.logv2-range__preset {
+  min-height: 32px;
+  padding: 6px 10px;
+}
+
+.logv2-range__preset > span:last-child {
+  color: var(--lazu-ink);
+  width: 12px;
+}
+
+.logv2-range__months {
+  display: flex;
+  flex: 1;
+  gap: 20px;
+  padding: 14px 16px 10px;
+}
+
+.logv2-range__month {
+  flex: 1;
+}
+
+.logv2-range__mhead {
+  align-items: center;
+  display: flex;
+  font-size: 13px;
+  font-weight: 600;
+  height: 28px;
+  margin-bottom: 6px;
+}
+
+.logv2-range__mhead > span {
+  flex: 1;
+  text-align: center;
+}
+
+.logv2-range__nav {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--lazu-ink-body);
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+.logv2-range__nav[data-hidden] {
+  visibility: hidden;
+}
+
+.logv2-range__nav:hover {
+  background: var(--lazu-surface-hover);
+}
+
+.logv2-range__grid {
+  display: grid;
+  font-size: 13px;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 2px;
+  text-align: center;
+}
+
+.logv2-range__dow {
+  color: var(--lazu-text-faint);
+  font-size: 12px;
+  line-height: 26px;
+}
+
+.logv2-range__cellwrap[data-band] {
+  background: var(--lazu-surface-selected);
+}
+
+.logv2-range__cellwrap[data-first] {
+  border-radius: 8px 0 0 8px;
+}
+
+.logv2-range__cellwrap[data-last] {
+  border-radius: 0 8px 8px 0;
+}
+
+.logv2-range__cell {
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--lazu-ink);
+  cursor: pointer;
+  font-family: var(--lazu-font-mono);
+  font-size: 13px;
+  height: 32px;
+  width: 32px;
+}
+
+.logv2-range__cell:hover:not(:disabled):not([data-endpoint]) {
+  background: var(--lazu-border-control);
+}
+
+.logv2-range__cell[data-before] {
+  color: var(--lazu-text-faint);
+}
+
+.logv2-range__cell[data-today] {
+  box-shadow: inset 0 0 0 1px var(--lazu-border-strong);
+}
+
+.logv2-range__cell[data-hover] {
+  background: var(--lazu-border-control);
+}
+
+.logv2-range__cell[data-endpoint] {
+  background: var(--lazu-action);
+  color: var(--lazu-on-action);
+}
+
+.logv2-range__cell:disabled {
+  color: var(--lazu-text-faint);
+  cursor: default;
+  opacity: 0.5;
+}
+
+.logv2-range__foot {
+  align-items: center;
+  border-top: 1px solid var(--lazu-border);
+  display: flex;
+  font-size: 13px;
+  gap: 8px;
+  padding: 10px 16px 0;
+}
+
+.logv2-range__lbl {
+  color: var(--lazu-text-muted);
+}
+
+.logv2-range__input {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-strong);
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-size: 14px;
+  height: 34px;
+  outline: 0;
+  padding: 0 8px;
+  width: 176px;
+}
+
+.logv2-range__input:focus {
+  border-color: var(--lazu-action);
+  box-shadow: 0 0 0 3px var(--lazu-focus-ring);
+}
+
+.logv2-range__input[data-error] {
+  border-color: var(--lazu-danger);
+  box-shadow: 0 0 0 3px var(--lazu-danger-soft);
+}
+
+.logv2-range__arrow {
+  color: var(--lazu-text-faint);
+}
+
+.logv2-range__tz {
+  color: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+}
+
+.logv2-range__spacer {
+  flex: 1;
+}
+
+.logv2-range__cancel,
+.logv2-range__apply {
+  border: 0;
+  border-radius: var(--lazu-radius-control);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  height: 32px;
+}
+
+.logv2-range__cancel {
+  background: var(--lazu-surface-muted);
+  color: var(--lazu-ink);
+  padding: 0 12px;
+}
+
+.logv2-range__apply {
+  background: var(--lazu-action);
+  color: var(--lazu-on-action);
+  padding: 0 14px;
+}
+
+.logv2-range__apply:disabled {
+  cursor: default;
+  opacity: 0.3;
+}
+
+.logv2-range__note {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  min-height: 18px;
+  padding: 6px 16px 10px 52px;
+}
+
+.logv2-range__note[data-error] {
+  color: var(--lazu-danger);
+}
+
+/* Cost cell of a failed row */
+.logv2-uncharged {
+  color: var(--lazu-text-faint);
+}
+
+.logv2-refund {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.logv2-refund__tag {
+  background: var(--lazu-surface-selected);
+  border-radius: 6px;
+  color: var(--lazu-ink-body);
+  font-size: 12px;
+  padding: 2px 7px;
+}
+
+.logv2-refund__amount {
+  color: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
+}
+
+/* Phones: the search takes the whole screen while typing, the rest of the
+   toolbar scrolls sideways, and the time panel is a bottom sheet. */
+@media (max-width: 767px) {
+  .logv2-toolbar {
+    flex-wrap: wrap;
+    padding: 12px;
+  }
+
+  .logv2-search {
+    flex: 1 1 100%;
+  }
+
+  .logv2-toolbar__rest {
+    display: flex;
+    gap: 8px;
+    margin: 0 -12px;
+    overflow-x: auto;
+    padding: 0 12px;
+    scrollbar-width: none;
+    width: calc(100% + 24px);
+  }
+
+  .logv2-toolbar__spacer {
+    display: none;
+  }
+
+  .logv2-search[data-focused] {
+    background: var(--lazu-surface);
+    inset: 0;
+    overflow-y: auto;
+    padding: max(12px, env(safe-area-inset-top)) 12px 12px;
+    position: fixed;
+    z-index: 60;
+  }
+
+  .logv2-search[data-focused] .logv2-search__pop {
+    border: 0;
+    box-shadow: none;
+    padding: 6px 0;
+    position: static;
+    width: 100%;
+  }
+
+  .logv2-search__kbd,
+  .logv2-search__keys {
+    display: none;
+  }
+
+  .logv2-range--sheet .logv2-range__body {
+    flex-direction: column;
+  }
+
+  .logv2-range--sheet .logv2-range__presets {
+    border-bottom: 1px solid var(--lazu-border);
+    border-right: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    width: auto;
+  }
+
+  .logv2-range--sheet .logv2-range__preset {
+    width: auto;
+  }
+
+  .logv2-range--sheet .logv2-range__months {
+    flex-direction: column;
+    padding: 12px 0;
+  }
+
+  .logv2-range--sheet .logv2-range__cell {
+    height: 40px;
+    width: 40px;
+  }
+
+  .logv2-range--sheet .logv2-range__foot {
+    flex-wrap: wrap;
+    padding: 12px 0 0;
+  }
+
+  .logv2-range--sheet .logv2-range__input {
+    flex: 1 1 40%;
+    font-size: 16px;
+    width: auto;
+  }
+
+  .logv2-range--sheet .logv2-range__arrow,
+  .logv2-range--sheet .logv2-range__spacer {
+    display: none;
+  }
+
+  .logv2-range--sheet .logv2-range__note {
+    padding: 6px 0 0;
+  }
 }
