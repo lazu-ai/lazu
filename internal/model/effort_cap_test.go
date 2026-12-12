@@ -31,6 +31,7 @@ func TestClampEffortPerVendor(t *testing.T) {
 		{"gpt-6-sol", "ultra", "max", "max", true},
 		{"claude-opus-5", "max", "medium", "medium", true},
 		{"claude-opus-5", "high", "minimal", "none", true},
+		{"gemini-4-neon", "max", "xhigh", "xhigh", true},
 		{"gemini-3-pro", "high", "medium", "low", true},
 		{"deepseek-v4-pro", "high", "medium", "low", true},
 		{"deepseek-v4-pro", "max", "xhigh", "high", true},
@@ -76,5 +77,16 @@ func TestChatToolsNeedReasoningOffHonoursCatalogAndFallback(t *testing.T) {
 	}
 	if !ChatToolsNeedReasoningOff("gpt-6.3-luna") {
 		t.Fatal("catalog entry with none must disable reasoning for Chat tools")
+	}
+}
+
+func TestGeminiXHighHonoursCatalogOverFamilyFallback(t *testing.T) {
+	defer setCatalogReasoningOptions(nil)
+	setCatalogReasoningOptions(map[string]ModelReasoningOptions{
+		"gemini-4-restricted": {Efforts: []string{"low", "high"}},
+		"gemini-custom":       {Efforts: []string{"low", "xhigh"}},
+	})
+	if SnapEffort("gemini-4-restricted", "xhigh") != "high" || SnapEffort("gemini-custom", "xhigh") != "xhigh" {
+		t.Fatal("catalog must override the Gemini family fallback")
 	}
 }

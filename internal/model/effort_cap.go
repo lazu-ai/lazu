@@ -96,6 +96,8 @@ func effortFamily(modelName string) []string {
 		return []string{"low", "medium", "high", "max"}
 	case strings.HasPrefix(m, "claude"):
 		return []string{"low", "medium", "high", "xhigh", "max"}
+	case strings.HasPrefix(m, "gemini-4"):
+		return []string{"low", "medium", "high", "xhigh"}
 	case strings.HasPrefix(m, "gemini-3-pro"):
 		return []string{"low", "high"}
 	case strings.HasPrefix(m, "gemini-3.1-pro"):
