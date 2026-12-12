@@ -315,21 +315,19 @@ const otherNumber = (other: UsageLogOther, key: keyof UsageLogOther) => {
 
 export const LOG_COLUMN_KEYS = {
   CHANNEL: 'channel',
-  COMPLETION: 'completion',
   COST: 'cost',
   DETAILS: 'details',
+  DURATION: 'duration',
   GROUP: 'group',
   IP: 'ip',
   MODEL: 'model',
-  PROMPT: 'prompt',
   REASON: 'reason',
   RETRY: 'retry',
   SESSION: 'session',
-  SPEED: 'speed',
   TIME: 'time',
   TOKEN: 'token',
   TYPE: 'type',
-  USE_TIME: 'use_time',
+  USAGE: 'usage',
   USERNAME: 'username',
 } as const;
 

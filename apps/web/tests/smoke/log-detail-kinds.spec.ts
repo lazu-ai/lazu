@@ -1,0 +1,437 @@
+// @ts-nocheck
+import { expect, test } from '@playwright/test';
+import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
+
+/* One row per kind of request the log shows: text (streamed, not streamed,
+   under a second, embedding, retried), generation tasks and failures. Each
+   detail shows only the cards it has values for. */
+const now = Math.floor(Date.now() / 1000);
+const quote = (items) => JSON.stringify({ line_items: items });
+
+const rows = [
+  {
+    id: 1,
+    type: 2,
+    created_at: now - 60,
+    username: 'alice',
+    model_name: 'gpt-6.1-sol',
+    group: 'stable',
+    token_name: 'test',
+    request_id: 'req_stream',
+    channel_name: 'Channel A',
+    is_stream: true,
+    prompt_tokens: 104800,
+    completion_tokens: 412,
+    amount_microusd: 20200,
+    line_items: quote([
+      {
+        dimension: 'cache_read',
+        quantity: 102500,
+        unit_microusd: 100000,
+        amount_microusd: 10250,
+      },
+      {
+        dimension: 'input',
+        quantity: 2300,
+        unit_microusd: 1250000,
+        amount_microusd: 2875,
+      },
+      {
+        dimension: 'output',
+        quantity: 412,
+        unit_microusd: 10000000,
+        amount_microusd: 4120,
+      },
+    ]),
+    other: JSON.stringify({
+      duration_ms: 10300,
+      ttft_ms: 2800,
+      status_code: 200,
+      finish_reason: 'stop',
+      request_path: '/v1/responses',
+      upstream_model_name: 'gpt-6.1-sol',
+      admin_info: { use_channel: ['34'] },
+    }),
+  },
+  {
+    id: 2,
+    type: 2,
+    created_at: now - 120,
+    username: 'bob',
+    model_name: 'gpt-6.2-sol',
+    group: 'stable',
+    token_name: 'prod',
+    request_id: 'req_plain',
+    channel_name: 'Channel A',
+    is_stream: false,
+    prompt_tokens: 3200,
+    completion_tokens: 486,
+    amount_microusd: 6100,
+    other: JSON.stringify({
+      duration_ms: 4600,
+      status_code: 200,
+      finish_reason: 'stop',
+      request_path: '/v1/chat/completions',
+      admin_info: { use_channel: ['34'] },
+    }),
+  },
+  {
+    id: 3,
+    type: 2,
+    created_at: now - 180,
+    username: 'carol',
+    model_name: 'decision-1',
+    group: 'stable',
+    token_name: 'ci',
+    request_id: 'req_decision',
+    channel_name: 'Channel D',
+    is_stream: false,
+    prompt_tokens: 571,
+    completion_tokens: 20,
+    amount_microusd: 29,
+    other: JSON.stringify({
+      duration_ms: 82,
+      status_code: 200,
+      request_path: '/v1/decisions',
+      admin_info: { use_channel: ['88'] },
+    }),
+  },
+  {
+    id: 4,
+    type: 2,
+    created_at: now - 240,
+    username: 'bob',
+    model_name: 'embed-1',
+    group: 'stable',
+    token_name: 'prod',
+    request_id: 'req_embed',
+    channel_name: 'Channel E',
+    is_stream: false,
+    prompt_tokens: 212,
+    completion_tokens: 0,
+    amount_microusd: 4,
+    other: JSON.stringify({
+      duration_ms: 900,
+      status_code: 200,
+      request_path: '/v1/embeddings',
+      admin_info: { use_channel: ['101'] },
+    }),
+  },
+  {
+    id: 5,
+    type: 2,
+    created_at: now - 300,
+    username: 'bob',
+    model_name: 'embed-1',
+    group: 'stable',
+    token_name: 'prod',
+    request_id: 'req_retried',
+    channel_name: 'Channel E',
+    is_stream: false,
+    prompt_tokens: 1800,
+    completion_tokens: 0,
+    amount_microusd: 37,
+    other: JSON.stringify({
+      duration_ms: 1800,
+      status_code: 200,
+      request_path: '/v1/embeddings',
+      admin_info: { use_channel: ['101', '104'] },
+    }),
+  },
+  {
+    id: 6,
+    type: 2,
+    created_at: now - 72,
+    username: 'dan',
+    model_name: 'video-1',
+    group: 'stable',
+    token_name: 'media',
+    request_id: 'req_video_pending',
+    amount_microusd: 0,
+    other: JSON.stringify({
+      media_job_id: 'mjob_pending',
+      kind: 'video',
+      pending: true,
+      hold_microusd: 400000,
+    }),
+  },
+  {
+    id: 7,
+    type: 2,
+    created_at: now - 3600,
+    username: 'dan',
+    model_name: 'video-1',
+    group: 'stable',
+    token_name: 'media',
+    request_id: 'req_video_done',
+    channel_name: 'Channel V',
+    amount_microusd: 400000,
+    line_items: quote([
+      {
+        dimension: 'second',
+        quantity: 5,
+        unit_microusd: 80000,
+        amount_microusd: 400000,
+      },
+    ]),
+    other: JSON.stringify({
+      media_job_id: 'mjob_done',
+      kind: 'video',
+      duration_ms: 190000,
+      admin_info: { use_channel: ['120'] },
+    }),
+  },
+  {
+    id: 8,
+    type: 2,
+    created_at: now - 7200,
+    username: 'erin',
+    model_name: 'image-1',
+    group: 'stable',
+    token_name: 'images',
+    request_id: 'req_image_api',
+    channel_name: 'Channel A',
+    is_stream: false,
+    prompt_tokens: 1100,
+    completion_tokens: 439,
+    amount_microusd: 21500,
+    other: JSON.stringify({
+      duration_ms: 19300,
+      status_code: 200,
+      request_path: '/v1/images/edits',
+      admin_info: { use_channel: ['34'] },
+    }),
+  },
+  {
+    id: 9,
+    type: 5,
+    created_at: now - 400,
+    username: 'frank',
+    model_name: 'gpt-6-luna',
+    group: 'stable',
+    token_name: 'budgeted',
+    request_id: 'req_key_budget',
+    amount_microusd: 0,
+    content: 'key budget exceeded',
+    other: JSON.stringify({
+      duration_ms: 4,
+      status_code: 429,
+      error_code: 'key_budget_exceeded',
+      usage_unavailable: true,
+      request_path: '/v1/chat/completions',
+      any_provider_attempted: false,
+    }),
+  },
+  {
+    id: 10,
+    type: 5,
+    created_at: now - 500,
+    username: 'grace',
+    model_name: 'gpt-6.1-sol',
+    group: 'stable',
+    token_name: 'batch',
+    request_id: 'req_timeout',
+    channel_name: 'Channel A',
+    prompt_tokens: 152000,
+    amount_microusd: 0,
+    content: 'upstream did not respond within 90s',
+    other: JSON.stringify({
+      duration_ms: 90000,
+      status_code: 504,
+      error_code: 'upstream_timeout',
+      usage_unavailable: true,
+      any_provider_attempted: true,
+      channel_id: 34,
+      request_path: '/v1/responses',
+      admin_info: { use_channel: ['34'] },
+    }),
+  },
+  {
+    id: 11,
+    type: 5,
+    created_at: now - 600,
+    username: 'alice',
+    model_name: 'gpt-6.1-sol',
+    group: 'stable',
+    token_name: 'test',
+    request_id: 'req_retry_failed',
+    channel_name: 'Channel B',
+    amount_microusd: 0,
+    content: 'rate limited',
+    other: JSON.stringify({
+      duration_ms: 6400,
+      status_code: 429,
+      error_code: 'upstream_rate_limited',
+      usage_unavailable: true,
+      any_provider_attempted: true,
+      request_path: '/v1/responses',
+      admin_info: { use_channel: ['34', '93', '12'] },
+    }),
+  },
+];
+
+const tasks = {
+  mjob_pending: {
+    id: 'mjob_pending',
+    kind: 'video',
+    model: 'video-1',
+    status: 'running',
+    created_at: now - 72,
+    started_at: now - 70,
+    spec: { seconds: 5, resolution: '768p', aspect_ratio: '16:9', audio: true },
+    hold_microusd: 400000,
+    charge_microusd: 0,
+    refund_microusd: 0,
+  },
+  mjob_done: {
+    id: 'mjob_done',
+    kind: 'video',
+    model: 'video-1',
+    status: 'succeeded',
+    created_at: now - 3600,
+    started_at: now - 3600,
+    completed_at: now - 3600 + 190,
+    spec: { seconds: 5, resolution: '768p', aspect_ratio: '16:9', audio: true },
+    hold_microusd: 400000,
+    charge_microusd: 400000,
+    refund_microusd: 0,
+  },
+};
+
+const setup = (page) =>
+  setupMockedApp(page, {
+    payloadFor: (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname === '/api/log/') {
+        return {
+          data: { items: rows, page: 1, page_size: 20, total: rows.length },
+          message: '',
+          success: true,
+        };
+      }
+      if (parsed.pathname === '/api/log/tasks') {
+        const task = tasks[parsed.searchParams.get('q') || ''];
+        return {
+          data: { items: task ? [task] : [], page: 1, page_size: 10, total: 1 },
+          message: '',
+          success: true,
+        };
+      }
+      return undefined;
+    },
+  });
+
+const open = async (page, index) => {
+  const row = page
+    .locator('.logv2-desktop-master tbody tr:not(.logv2-detail-row)')
+    .nth(index);
+  await row.click();
+  await expect(row).toHaveAttribute('data-selected', 'true');
+  const detail = page.locator('.logv2-detail-row .logv2-d');
+  await expect(detail).toHaveCount(1);
+  if (process.env.LOG_SCREENSHOT_DIR) {
+    await page.waitForTimeout(300);
+    const box = await row.boundingBox();
+    const dbox = await detail.boundingBox();
+    await page.screenshot({
+      path: `${process.env.LOG_SCREENSHOT_DIR}/${rows[index].request_id}.png`,
+      clip: {
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        height: dbox.y + dbox.height - box.y + 24,
+      },
+    });
+  }
+  return { detail, row };
+};
+
+test.use({ viewport: { width: 1600, height: 1400 } });
+
+test('the list merges usage, shows duration with speed and never shows a dash', async ({
+  page,
+}) => {
+  const app = await setup(page);
+  await expectRouteReady(page, '/console/usage?tab=logs');
+  const table = page.locator('.logv2-desktop-master tbody');
+  await expect(table.locator('tr').first()).toContainText('104.8K → 412');
+  await expect(table.locator('tr').first()).toContainText('10.3s · 55 tok/s');
+  await expect(table.locator('tr').nth(1)).toContainText('4.6s · 106 tok/s');
+  await expect(table.locator('tr').nth(2)).toContainText('82ms');
+  await expect(table.locator('tr').nth(8)).toContainText('429 Key 预算用完');
+  await expect(table.locator('tr').nth(8)).toContainText('未发出');
+  await expect(table.locator('tr').nth(9)).toContainText('≈152K');
+  if (process.env.LOG_SCREENSHOT_DIR) {
+    await page
+      .locator('.logv2-desktop-master')
+      .screenshot({ path: `${process.env.LOG_SCREENSHOT_DIR}/list.png` });
+  }
+  await app.expectNoUnexpectedErrors();
+});
+
+test('text requests show only the cards they have', async ({ page }) => {
+  const app = await setup(page);
+  await expectRouteReady(page, '/console/usage?tab=logs');
+
+  let { detail } = await open(page, 0);
+  await expect(detail.locator('.logv2-d__mini')).toHaveCount(6);
+  await expect(detail).toContainText('首字');
+  await expect(detail).toContainText('缓存读取 102.5K');
+  await expect(detail).toContainText('结束原因');
+
+  ({ detail } = await open(page, 1));
+  await expect(detail.locator('.logv2-d__mini')).toHaveCount(5);
+  await expect(detail).toContainText('按总用时');
+  await expect(detail).not.toContainText('首字');
+
+  ({ detail } = await open(page, 2));
+  await expect(detail.locator('.logv2-d__mini')).toHaveCount(4);
+  await expect(detail).not.toContainText('输出速度');
+
+  ({ detail } = await open(page, 3));
+  await expect(detail.locator('.logv2-d__mini')).toHaveCount(4);
+  await expect(detail).not.toContainText('未命中缓存');
+  await expect(detail).not.toContainText('→');
+
+  ({ detail } = await open(page, 4));
+  await expect(detail).toContainText('第 2 次成功');
+  await expect(detail).toContainText('渠道 104');
+  await app.expectNoUnexpectedErrors();
+});
+
+test('generation tasks and failures show a summary and the next step', async ({
+  page,
+}) => {
+  const app = await setup(page);
+  await expectRouteReady(page, '/console/usage?tab=logs');
+
+  let { detail } = await open(page, 5);
+  await expect(detail).toContainText('执行中');
+  await expect(detail).toContainText('预扣');
+  await expect(detail).toContainText('在生成任务里查看');
+
+  ({ detail } = await open(page, 6));
+  await expect(detail).toContainText('完成');
+  await expect(detail).toContainText('768p');
+  await expect(detail).toContainText('3 分 10 秒');
+
+  ({ detail } = await open(page, 7));
+  await expect(detail).toContainText('完成');
+  await expect(detail).toContainText('1.1K → 439');
+  await expect(detail).not.toContainText('在生成任务里查看');
+
+  ({ detail } = await open(page, 8));
+  await expect(detail).toContainText('Key 预算用完，请求未发出');
+  await expect(
+    detail.getByRole('link', { name: '调整 Key 预算' }),
+  ).toBeVisible();
+
+  ({ detail } = await open(page, 9));
+  await expect(detail).toContainText('504');
+  await expect(detail).toContainText('本地估算');
+
+  ({ detail } = await open(page, 10));
+  await expect(detail).toContainText('2 次');
+  await expect(detail.locator('.logv2-d__attemptlist li')).toHaveCount(3);
+  await app.expectNoUnexpectedErrors();
+});
