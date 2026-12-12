@@ -599,6 +599,9 @@ func TestAgentBackupRequiresPortableTurn(t *testing.T) {
 		want   bool
 	}{
 		{"chat", textgen.ProtocolOpenAIChat, `{"model":"m","messages":[{"role":"user","content":"hi"}]}`, true},
+		{"chat tools", textgen.ProtocolOpenAIChat, `{"model":"m","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`, false},
+		{"chat history", textgen.ProtocolOpenAIChat, `{"model":"m","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"type":"function","id":"call_a","function":{"name":"lookup","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call_a","content":"42"}]}`, true},
+		{"responses tools", textgen.ProtocolOpenAIResponses, `{"model":"m","input":"hi","store":false,"tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}]}`, true},
 		{"inline", textgen.ProtocolOpenAIResponses, `{"model":"m","input":"hi","store":false}`, true},
 		{"stored", textgen.ProtocolOpenAIResponses, `{"model":"m","input":"hi","store":true}`, false},
 		{"default", textgen.ProtocolOpenAIResponses, `{"model":"m","input":"hi"}`, false},

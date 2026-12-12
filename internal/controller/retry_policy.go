@@ -464,6 +464,12 @@ func agentBackupAllowed(c *gin.Context, err *types.LazuError) bool {
 	}
 	switch parsed.Client.Family {
 	case textgen.ProtocolOpenAIChat:
+		// Native Chat support alone does not establish that the backup
+		// accepts tool definitions with the model's reasoning settings.
+		// Completed inline tool history can still be replayed.
+		if len(parsed.Semantic.Tools) > 0 {
+			return false
+		}
 	case textgen.ProtocolOpenAIResponses:
 		if !parsed.Semantic.Lifecycle.Store.Set {
 			return false
@@ -473,7 +479,6 @@ func agentBackupAllowed(c *gin.Context, err *types.LazuError) bool {
 	}
 	for _, feature := range []textgen.FeatureID{
 		textgen.FeaturePreviousResponse, textgen.FeatureConversation, textgen.FeaturePromptTemplate,
-
 		textgen.FeatureHostedToolNativeOnly, textgen.FeatureHostedWebSearch, textgen.FeatureUnknownField,
 		textgen.FeatureInputFile, textgen.FeatureInputImage, textgen.FeatureInputAudio, textgen.FeatureIncludeUnsupported,
 	} {
