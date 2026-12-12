@@ -332,22 +332,32 @@ const isMediaLog = (record: LogRecord | null) => {
   );
 };
 
+const failureCode = (record: LogRecord) =>
+  String(
+    record.otherParsed?.error_code ||
+      record.reason ||
+      record.otherParsed?.error_type ||
+      '',
+  );
+
+const isClientCancel = (record: LogRecord) =>
+  Number(record.type) === 5 &&
+  ['client_canceled', 'downstream_write_failed'].includes(failureCode(record));
+
 /** A failed request refused before it reached any upstream. */
 const failedBeforeUpstream = (record: LogRecord) => {
   if (Number(record.type) !== 5) return false;
   const other = record.otherParsed;
+  if (typeof other?.any_provider_attempted === 'boolean')
+    return !other.any_provider_attempted;
+  // Older disconnect and async job receipts didn't record dispatch.
+  if (isClientCancel(record) || other?.media_job_id) return false;
   return !(
-    other?.any_provider_attempted === true ||
     Number(other?.channel_id) > 0 ||
     (Array.isArray(other?.admin_info?.use_channel) &&
       other.admin_info.use_channel.length > 0)
   );
 };
-
-const failureCode = (record: LogRecord) =>
-  String(
-    record.otherParsed?.error_code || record.otherParsed?.error_type || '',
-  );
 
 /** A failure in a few words: "Key 预算用完". */
 const failureLabel = (record: LogRecord, t: TFunction) => {
@@ -414,6 +424,9 @@ const isPendingMediaLog = (record: LogRecord | null) =>
 
 function LogStatus({ record, t }: { record: LogRecord; t: TFunction }) {
   const type = Number(record.type);
+  if (isClientCancel(record)) {
+    return <span className='logv2-status'>{failureLabel(record, t)}</span>;
+  }
   if (isPendingMediaLog(record)) {
     return (
       <span className='logv2-status logv2-status--pending'>
@@ -546,11 +559,14 @@ export function renderLogCell(
   }
   if (columnId === LOG_COLUMN_KEYS.REASON) {
     const reason = typeof record.reason === 'string' ? record.reason : '';
+    if (type === 5 && !isProjectRejection(reason)) {
+      return <span className='logv2-soft'>{failureLabel(record, t)}</span>;
+    }
     if (!reason) return EMPTY_CELL;
     return <ReasonChip code={reason} compact />;
   }
   if (columnId === LOG_COLUMN_KEYS.MODEL) {
-    if (!record.model_name) return EMPTY_CELL;
+    if (!record.model_name && type !== 5) return EMPTY_CELL;
     // The upstream model is operator information; customers see the model
     // they asked for and the lane it ran on.
     const upstream = isAdminUser
@@ -564,10 +580,10 @@ export function renderLogCell(
           title={
             upstream && upstream !== record.model_name
               ? t('page.console.log.upstreamModel', { model: upstream })
-              : String(record.model_name)
+              : record.model_name
           }
         >
-          {String(record.model_name)}
+          {record.model_name || EMPTY_CELL}
         </span>
         {lane ? <LaneChip lane={lane} t={t} /> : null}
         {isPendingMediaLog(record) ? (
@@ -576,7 +592,9 @@ export function renderLogCell(
             {t('page.console.log.status.pending')}
           </span>
         ) : type === 5 ? (
-          <span className='logv2-modelcell__note logv2-modelcell__note--bad'>
+          <span
+            className={`logv2-modelcell__note${isClientCancel(record) ? '' : ' logv2-modelcell__note--bad'}`}
+          >
             {' · '}
             {[
               Number(record.otherParsed?.status_code) || '',
@@ -1343,12 +1361,18 @@ export function LogDetailPanel({
 
   let minis: ReactNode;
   if (isFailed) {
+    const canceled = isClientCancel(record);
     minis = (
       <>
         <DetailMini
           label={t(`${D}.taskStatus`, { defaultValue: '状态' })}
-          tone='bad'
-          value={statusCode || t('page.console.log.status.failed')}
+          tone={canceled ? 'muted' : 'bad'}
+          value={
+            statusCode ||
+            (canceled
+              ? failureLabel(record, t)
+              : t('page.console.log.status.failed'))
+          }
         />
         <DetailMini
           label={t('page.console.log.column.reason')}
@@ -1529,7 +1553,7 @@ export function LogDetailPanel({
         <h4 className='logv2-d__h'>
           {t(`${D}.attempts`, { defaultValue: '尝试' })}
         </h4>
-        <AttemptList failed={isFailed} trail={trail} t={t} />
+        <AttemptList record={record} trail={trail} t={t} />
         {total > 0 ? (
           <span className='logv2-d__total'>
             {t(`${D}.total`, {
@@ -1639,7 +1663,9 @@ export function LogDetailPanel({
       </Link>
     ) : null;
   const upstreamText =
-    isFailed && !notSent && record.content ? String(record.content) : '';
+    isFailed && !notSent && !mediaJobId && record.content
+      ? String(record.content)
+      : '';
 
   return (
     <div className='logv2-d'>
@@ -1666,7 +1692,7 @@ export function LogDetailPanel({
 
       {compact && isAdminUser && isFailed && trail && trail.length > 1 ? (
         <div className='logv2-d__attempts'>
-          <AttemptList failed trail={trail} t={t} />
+          <AttemptList record={record} trail={trail} t={t} />
         </div>
       ) : null}
 
@@ -1841,11 +1867,11 @@ export function LogDetailPanel({
 
 /** Each channel the request went through, in order, and how it ended. */
 function AttemptList({
-  failed,
+  record,
   trail,
   t,
 }: {
-  failed: boolean;
+  record: LogRecord;
   trail: string[];
   t: TFunction;
 }) {
@@ -1853,7 +1879,9 @@ function AttemptList({
   return (
     <ol className='logv2-d__attemptlist'>
       {trail.map((channel, index) => {
-        const ok = !failed && index === trail.length - 1;
+        const last = index === trail.length - 1;
+        const canceled = last && isClientCancel(record);
+        const failed = !last || (Number(record.type) === 5 && !canceled);
         return (
           <li key={`${channel}-${index}`}>
             <span className='logv2-d__k'>
@@ -1865,10 +1893,12 @@ function AttemptList({
             <span>
               {t(`${D}.channelN`, { defaultValue: '渠道 {{id}}', id: channel })}
             </span>
-            <span data-tone={ok ? undefined : 'bad'}>
-              {ok
-                ? t('page.console.log.status.ok')
-                : t('page.console.log.status.failed')}
+            <span data-tone={failed ? 'bad' : undefined}>
+              {canceled
+                ? failureLabel(record, t)
+                : failed
+                  ? t('page.console.log.status.failed')
+                  : t('page.console.log.status.ok')}
             </span>
           </li>
         );
@@ -1929,10 +1959,12 @@ export function PhoneLogCard({
   const tokens = <LogUsage record={record} t={t} />;
   const reason = typeof record.reason === 'string' ? record.reason : '';
   const foot =
-    type === 5 ? (
+    type === 5 && !isClientCancel(record) ? (
       [
         t('page.console.log.phone.notCharged', { defaultValue: '未扣费' }),
-        reason ? <ReasonChip code={reason} compact key='r' /> : null,
+        isProjectRejection(reason) ? (
+          <ReasonChip code={reason} compact key='r' />
+        ) : null,
       ]
     ) : (
       <LogDuration record={record} t={t} />

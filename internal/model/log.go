@@ -450,6 +450,9 @@ func (event *relayResultEvent) captureMissingErrorLog(c *gin.Context) {
 	row.ModelName, row.Group, row.ChannelName = o.ModelName, o.FinalGroup, o.ChannelName
 	row.CreatedAt, row.RejectionReason = o.OutcomeAt.Unix(), o.ErrorCode
 	other := map[string]any{"status_code": *o.StatusCode, "error_code": o.ErrorCode, "usage_unavailable": true}
+	if o.ProviderAttempted != nil {
+		other["any_provider_attempted"] = *o.ProviderAttempted
+	}
 	if o.TotalDurationMs != nil {
 		row.UseTime = *o.TotalDurationMs / 1000
 		other["duration_ms"] = *o.TotalDurationMs
@@ -480,6 +483,9 @@ func RecordErrorLog(c *gin.Context, userId int, channelId int, modelName string,
 
 	if other == nil {
 		other = make(map[string]interface{})
+	}
+	if _, ok := other["any_provider_attempted"]; !ok {
+		other["any_provider_attempted"] = common.GetContextKeyBool(c, constant.ContextKeyAnyProviderAttempted)
 	}
 	stampRequestFacts(c, other)
 	other["usage_unavailable"] = true

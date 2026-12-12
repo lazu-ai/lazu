@@ -48,7 +48,10 @@ import {
   useColumnVisibility,
 } from '../../components/ui/table-tools';
 import { useConsoleScope } from '../../context/ConsoleScope';
-import { rejectionLabelKey } from '../../features/projects/rejections';
+import {
+  isProjectRejection,
+  rejectionLabelKey,
+} from '../../features/projects/rejections';
 import { asMicroUSD, formatMoney } from '../../helpers/money';
 import { showError } from '../../helpers/utils';
 import { useIsMobile } from '../../hooks/common/useIsMobile';
@@ -92,7 +95,7 @@ function ProjectScopeChips({
   tokenName?: string;
   userName?: string;
 }) {
-  /* The reason labels live in the `projects` namespace, not this page's. */
+  /* Project rules have their own copy. Other reasons use the request log. */
   const { t } = useTranslation(['projects', 'translation'], {
     nsMode: 'fallback',
   });
@@ -104,7 +107,12 @@ function ProjectScopeChips({
     chips.push({
       key: 'reason',
       label: t('page.console.log.scope.reason', {
-        reason: t(rejectionLabelKey(scope.reason)),
+        reason: isProjectRejection(scope.reason)
+          ? t(rejectionLabelKey(scope.reason))
+          : t(`page.console.log.fail.${scope.reason}`, {
+              defaultValue: t(rejectionLabelKey(scope.reason)),
+              nsSeparator: false,
+            }),
       }),
     });
   if (scope.user_id)

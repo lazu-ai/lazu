@@ -148,6 +148,7 @@ func submitVideoProvider(c *gin.Context, prepared *preparedVideoProviderRequest)
 		return nil, fmt.Errorf("video provider request is not prepared")
 	}
 	common.SetContextKey(c, constant.ContextKeyProviderAttempted, true)
+	common.SetContextKey(c, constant.ContextKeyAnyProviderAttempted, true)
 	ctx := context.Background()
 	if c != nil && c.Request != nil {
 		ctx = c.Request.Context()

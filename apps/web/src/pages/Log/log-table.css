@@ -1477,8 +1477,15 @@
   min-width: 0;
 }
 
+/* A long failure note moves under the model instead of squeezing its name. */
 .logv2-pcard__line .logv2-modelcell {
+  flex-wrap: wrap;
   min-width: 0;
+  row-gap: 4px;
+}
+
+.logv2-pcard__line .logv2-modelcell__note {
+  white-space: nowrap;
 }
 
 .logv2-pcard__cost {

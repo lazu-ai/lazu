@@ -1698,6 +1698,7 @@ func TestFailedMediaJobLeavesAnErrorRowInTheUsageLog(t *testing.T) {
 	job, err := CreateMediaJob(CreateMediaJobInput{
 		UserID: 1, ModelName: "seedance-2.5", Kind: MediaJobKindVideo,
 		RequestID: "req-video-failed", Now: now.Add(-time.Minute),
+		RequestSnapshot: JSONValue(`{"_provider_execution":true}`),
 	})
 	if err != nil {
 		t.Fatalf("create media job: %v", err)
@@ -1717,6 +1718,9 @@ func TestFailedMediaJobLeavesAnErrorRowInTheUsageLog(t *testing.T) {
 		t.Fatalf("want one log row, got %d: %+v", len(logs), logs)
 	}
 	row := logs[0]
+	if !strings.Contains(row.Other, `"any_provider_attempted":true`) {
+		t.Fatalf("lost provider execution on failed job: %s", row.Other)
+	}
 	if row.Type != LogTypeError || row.AmountMicrousd != 0 || row.RejectionReason != "video_provider_failed" ||
 		row.ModelName != "seedance-2.5" || !strings.Contains(row.Other, `"refunded":true`) || !strings.Contains(row.Other, job.PublicID) {
 		t.Fatalf("unexpected failure log: %+v", row)

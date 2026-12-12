@@ -152,7 +152,10 @@ export function LogToolbar({
             options={[
               { label: t('legacy.i18n.all.778fc8f994'), value: '0' },
               { label: t('page.console.log.status.ok'), value: '2' },
-              { label: t('page.console.log.status.failed'), value: '5' },
+              {
+                label: t('page.console.log.status.failedOrDisconnected'),
+                value: '5',
+              },
             ]}
             value={status}
           />

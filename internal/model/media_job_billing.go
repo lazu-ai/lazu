@@ -1485,13 +1485,14 @@ func RecordMediaJobFailureLog(jobID uint, now time.Time) {
 		SessionID:       job.SessionID,
 		AgentID:         job.AgentID,
 		Other: common.MapToJsonStr(map[string]any{
-			"source":        mediaJobSource(job),
-			"media_job_id":  job.PublicID,
-			"kind":          job.Kind,
-			"refunded":      true,
-			"hold_microusd": int64(MediaJobHoldAmount(job)),
-			"error_code":    job.ErrorCode,
-			"error_message": job.ErrorMessage,
+			"source":                 mediaJobSource(job),
+			"media_job_id":           job.PublicID,
+			"kind":                   job.Kind,
+			"refunded":               true,
+			"any_provider_attempted": MediaJobProviderExecuted(job),
+			"hold_microusd":          int64(MediaJobHoldAmount(job)),
+			"error_code":             job.ErrorCode,
+			"error_message":          job.ErrorMessage,
 		}),
 	}
 	if err := TelemetryDB().Transaction(func(tx *gorm.DB) error {

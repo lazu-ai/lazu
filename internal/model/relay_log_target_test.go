@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/constant"
 	"gorm.io/gorm"
 )
 
@@ -180,6 +181,42 @@ func TestNativeRedisTargetDiagnosticsRetryBeforeCapturedFacts(t *testing.T) {
 	}
 	if dead, err := client.XLen(ctx, stream+":dead").Result(); err != nil || dead != 0 {
 		t.Fatalf("a valid late fact generated a dead letter: dead=%d err=%v", dead, err)
+	}
+}
+
+func TestMissingErrorReceiptProviderAttempt(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Set(common.RequestIdKey, "canceled")
+	status, channelID := 499, 104
+	for _, attempted := range []bool{true, false} {
+		event := relayResultEvent{RoutingOutcome: &RoutingOutcome{
+			RequestID: "canceled", StatusCode: &status, ErrorCode: "client_canceled",
+			ChannelID: &channelID, ProviderAttempted: &attempted,
+		}}
+		event.captureMissingErrorLog(c)
+		if event.ConsumeLog == nil {
+			t.Fatal("missing fallback")
+		}
+		other, err := common.StrToMap(event.ConsumeLog.Other)
+		if err != nil || other["any_provider_attempted"] != attempted {
+			t.Fatalf("attempted=%t: other=%v err=%v", attempted, other, err)
+		}
+		if _, ok := other["channel_id"]; ok {
+			t.Fatal("channel id exposed in error metadata")
+		}
+	}
+}
+
+func TestRecordErrorLogCapturesProviderAttempt(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/v1/videos", nil)
+	c.Set(common.RequestIdKey, "submission")
+	MarkRelayResultFlushExpected(c)
+	common.SetContextKey(c, constant.ContextKeyAnyProviderAttempted, true)
+	RecordErrorLog(c, 0, 0, "video", "", "refused", 0, 0, false, "", nil)
+	row := c.MustGet(relayResultConsumeLogContextKey).(relayConsumeLogEvent)
+	if !strings.Contains(row.Other, `"any_provider_attempted":true`) {
+		t.Fatalf("lost dispatch on control-plane error: %s", row.Other)
 	}
 }
 

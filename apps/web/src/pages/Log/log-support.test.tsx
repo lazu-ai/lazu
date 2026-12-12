@@ -2,11 +2,21 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import { LogDetailPanel, outputSpeed, type LogRecord } from './log-support';
+import {
+  LogDetailPanel,
+  PhoneLogCard,
+  outputSpeed,
+  renderLogCell,
+  type LogRecord,
+} from './log-support';
+import en from '../../i18n/locales/en.json';
 import type { TFunction } from 'i18next';
 
+const labels: Record<string, string> = en.translation;
 const stubT = ((key: string, options?: { defaultValue?: string }) =>
-  options?.defaultValue ?? key) as unknown as TFunction;
+  key.startsWith('page.console.log.fail.')
+    ? labels[key]
+    : (options?.defaultValue ?? key)) as unknown as TFunction;
 
 const makeRecord = (overrides: Partial<LogRecord> = {}): LogRecord => ({
   type: 2,
@@ -168,14 +178,14 @@ describe('outputSpeed', () => {
 });
 
 describe('LogDetailPanel', () => {
-  const renderPanel = (record: LogRecord) =>
+  const renderPanel = (record: LogRecord, isAdminUser = false) =>
     renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
           <LogDetailPanel
             copyText={() => {}}
             hideSession
-            isAdminUser={false}
+            isAdminUser={isAdminUser}
             record={record}
             t={stubT}
           />
@@ -250,6 +260,91 @@ describe('LogDetailPanel', () => {
     expect(steady).not.toContain('按总用时');
   });
 
+  const ctx = {
+    copyText: () => {},
+    isAdminUser: true,
+    onOpen: () => {},
+    showUserInfo: () => {},
+    t: stubT,
+  };
+  const cell = (column: string, record: LogRecord) =>
+    renderToStaticMarkup(<>{renderLogCell(column, record, ctx)}</>);
+
+  it.each([
+    ['client_canceled', 499],
+    ['downstream_write_failed', 502],
+  ] as const)(
+    'shows %s as a neutral disconnect across the row, detail and phone',
+    (code, status) => {
+      const record = makeRecord({
+        type: 5,
+        reason: code,
+        channel_name: 'Primary',
+        amount_microusd: 0,
+        otherParsed: {
+          status_code: status,
+          error_code: code,
+          any_provider_attempted: true,
+        },
+      });
+      const detail = renderPanel(record);
+      for (const html of [
+        cell('model', record),
+        cell('type', record),
+        cell('reason', record),
+        renderToStaticMarkup(<PhoneLogCard ctx={ctx} record={record} />),
+        detail,
+      ]) {
+        expect(html).toContain('Client disconnected');
+        expect(html).not.toMatch(/--bad|data-tone="bad"|未发出|pj-rsn/);
+      }
+      expect(detail).toContain(`data-tone="muted">${status}`);
+      expect(cell('channel', record)).toContain('Primary');
+    },
+  );
+
+  it('shows a validation failure even when the request had no model', () => {
+    const html = cell(
+      'model',
+      makeRecord({
+        type: 5,
+        model_name: '',
+        otherParsed: { status_code: 400, error_code: 'model_name_required' },
+      }),
+    );
+    expect(html).toContain('400 Model required');
+    expect(html).toContain('logv2-modelcell__note--bad');
+  });
+
+  it('distinguishes missing dispatch evidence from a confirmed pre-dispatch cancel', () => {
+    const record = makeRecord({
+      type: 5,
+      channel_name: 'Primary',
+      otherParsed: { error_code: 'client_canceled', status_code: 499 },
+    });
+    expect(renderPanel(record)).not.toContain('未发出');
+    expect(cell('channel', record)).toContain('Primary');
+    record.otherParsed.any_provider_attempted = false;
+    expect(renderPanel(record)).toContain('，请求未发出');
+    expect(cell('channel', record)).toContain('未发出');
+  });
+
+  it('keeps earlier failed attempts red when the client disconnects on retry', () => {
+    const html = renderPanel(
+      makeRecord({
+        type: 5,
+        otherParsed: {
+          error_code: 'client_canceled',
+          status_code: 499,
+          admin_info: { use_channel: ['1', '2'] },
+        },
+      }),
+      true,
+    );
+    expect(html).toContain('data-tone="bad">page.console.log.status.failed');
+    expect(html).toContain('<span>Client disconnected</span>');
+  });
+
   it('leads a failure with its code and reason and offers the Key budget', () => {
     const html = renderPanel(
       makeRecord({
@@ -267,6 +362,7 @@ describe('LogDetailPanel', () => {
       }),
     );
     expect(html).toContain('429');
+    expect(html).toContain('data-tone="bad">429');
     expect(html).toContain('，请求未发出');
     expect(html).toContain('4ms');
     expect(html).toContain('href="/console/token"');
