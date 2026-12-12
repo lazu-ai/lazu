@@ -3410,7 +3410,6 @@
     "page.console.usage.range.spanHours": "{{hours}} hours",
     "page.console.usage.range.start": "Start",
     "page.console.usage.range.title": "Time",
-    "page.console.usage.range.unset": "Not set",
     "page.console.usage.status.failed": "Failed",
     "page.console.usage.status.label": "Status",
     "page.console.usage.status.ok": "Succeeded",

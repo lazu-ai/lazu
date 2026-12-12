@@ -3410,7 +3410,6 @@
     "page.console.usage.range.spanHours": "共 {{hours}} 小時",
     "page.console.usage.range.start": "開始",
     "page.console.usage.range.title": "時間",
-    "page.console.usage.range.unset": "未設定",
     "page.console.usage.status.failed": "失敗",
     "page.console.usage.status.label": "狀態",
     "page.console.usage.status.ok": "成功",

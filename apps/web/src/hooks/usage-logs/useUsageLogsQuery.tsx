@@ -55,7 +55,7 @@ export type UsageLogFilters = {
 
 /** What the search box suggests: names with traffic in the range. */
 export type UsageLogFacet = { count: number; id: string; name: string };
-export type UsageLogFacets = {
+type UsageLogFacets = {
   channels: UsageLogFacet[] | null;
   keys: UsageLogFacet[] | null;
   models: UsageLogFacet[] | null;

@@ -46,29 +46,3 @@
 .usage-range__custom {
   font-variant-numeric: tabular-nums;
 }
-
-.usage-range-row {
-  align-items: center;
-  display: flex;
-  font-size: 13px;
-  justify-content: space-between;
-  min-height: 40px;
-}
-
-.usage-range--row {
-  background: none;
-  padding: 0;
-}
-
-.usage-range--row .dashv3-tp-btn--compact,
-.usage-range--row .dashv3-tp-btn--compact[data-accent] {
-  background: none;
-  box-shadow: none;
-  color: var(--lazu-text-muted);
-  font-weight: 500;
-  padding: 8px 0 8px 12px;
-}
-
-.usage-range--row .dashv3-tp-btn--compact[data-accent] {
-  color: var(--lazu-evidence);
-}

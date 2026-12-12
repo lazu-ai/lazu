@@ -48,7 +48,7 @@ export function logMatchScore(query: string, candidate: string) {
   return Math.trunc(total / parts.length);
 }
 
-export type MatchSegment = { text: string; hit: boolean };
+type MatchSegment = { text: string; hit: boolean };
 
 /** candidate split into runs, with the letters the query matched marked. */
 export function logMatchSegments(
