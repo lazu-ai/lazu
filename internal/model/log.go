@@ -395,6 +395,71 @@ func RecordTopupLog(userId int, content string, callerIp string, paymentMethod s
 	}
 }
 
+// Capture authenticated display fields before the request context goes away.
+// Neither token secrets nor a synchronous database lookup belong in a fallback.
+func requestErrorLog(c *gin.Context) *Log {
+	return &Log{
+		Type: LogTypeError, CreatedAt: common.GetTimestamp(), RequestID: c.GetString(common.RequestIdKey),
+		UserId: c.GetInt("id"), Username: c.GetString("username"),
+		TokenId: c.GetInt("token_id"), TokenName: c.GetString("token_name"),
+		ProjectID:   common.GetContextKeyInt(c, constant.ContextKeyProjectID),
+		PayerUserID: common.GetContextKeyInt(c, constant.ContextKeyPayerUserID),
+		IsStream:    common.GetContextKeyBool(c, constant.ContextKeyIsStream),
+		// Every request records the caller's real address, resolved through
+		// the trusted proxy chain; c.ClientIP() alone is the proxy peer.
+		Ip:                  common.GetRealClientIP(c),
+		SessionID:           common.GetContextKeyString(c, constant.ContextKeySessionID),
+		SessionSource:       common.GetContextKeyString(c, constant.ContextKeySessionSource),
+		ThreadID:            common.GetContextKeyString(c, constant.ContextKeyThreadID),
+		ParentThreadID:      common.GetContextKeyString(c, constant.ContextKeyParentThreadID),
+		RequestKind:         common.GetContextKeyString(c, constant.ContextKeyRequestKind),
+		SessionFirstMessage: common.GetContextKeyString(c, constant.ContextKeySessionFirstMessage),
+		AgentID:             common.GetContextKeyString(c, constant.ContextKeyAgentID),
+		ClientFramework:     common.GetContextKeyString(c, constant.ContextKeyClientFramework),
+		ClientVersion:       common.GetContextKeyString(c, constant.ContextKeyClientVersion),
+		ClientCountry:       common.GetContextKeyString(c, constant.ContextKeyClientCountry),
+		RequestHost:         RequestHostOf(c),
+	}
+}
+
+func (event *relayResultEvent) captureMissingErrorLog(c *gin.Context) {
+	o := event.RoutingOutcome
+	if event.ConsumeLog != nil || o == nil || o.StatusCode == nil || *o.StatusCode < 400 {
+		return
+	}
+	row := requestErrorLog(c)
+	if row.RequestID != o.RequestID || (o.UserID != nil && row.UserId != 0 && row.UserId != *o.UserID) {
+		return
+	}
+	if o.UserID != nil {
+		row.UserId = *o.UserID
+	}
+	if o.ProjectID != nil {
+		row.ProjectID = *o.ProjectID
+	}
+	if o.ChannelID != nil {
+		row.ChannelId = *o.ChannelID
+	}
+	if o.WasStreaming != nil {
+		row.IsStream = *o.WasStreaming
+	}
+	if d := event.RoutingDecision; row.TokenId == 0 && d != nil && d.RequestID == row.RequestID &&
+		d.UserID != nil && *d.UserID == row.UserId && d.TokenID != nil {
+		row.TokenId = *d.TokenID
+	}
+	row.ModelName, row.Group, row.ChannelName = o.ModelName, o.FinalGroup, o.ChannelName
+	row.CreatedAt, row.RejectionReason = o.OutcomeAt.Unix(), o.ErrorCode
+	other := map[string]any{"status_code": *o.StatusCode, "error_code": o.ErrorCode, "usage_unavailable": true}
+	if o.TotalDurationMs != nil {
+		row.UseTime = *o.TotalDurationMs / 1000
+		other["duration_ms"] = *o.TotalDurationMs
+	}
+	stampRequestFacts(c, other)
+	row.Other = common.MapToJsonStr(other)
+	snapshot := newRelayConsumeLogEvent(row)
+	event.ConsumeLog = &snapshot
+}
+
 func RecordErrorLog(c *gin.Context, userId int, channelId int, modelName string, tokenName string, content string, tokenId int, useTimeSeconds int,
 	isStream bool, group string, other map[string]interface{}) {
 	projectID := common.GetContextKeyInt(c, constant.ContextKeyProjectID)
@@ -436,41 +501,12 @@ func RecordErrorLog(c *gin.Context, userId int, channelId int, modelName string,
 		}
 	}
 	otherStr := common.MapToJsonStr(other)
-	log := &Log{
-		ProjectID:        projectID,
-		PayerUserID:      common.GetContextKeyInt(c, constant.ContextKeyPayerUserID),
-		RejectionReason:  reason,
-		UserId:           userId,
-		RequestID:        c.GetString(common.RequestIdKey),
-		Username:         username,
-		CreatedAt:        common.GetTimestamp(),
-		Type:             LogTypeError,
-		Content:          content,
-		PromptTokens:     0,
-		CompletionTokens: 0,
-		TokenName:        tokenName,
-		ModelName:        modelName,
-		ChannelId:        channelId,
-		TokenId:          tokenId,
-		UseTime:          useTimeSeconds,
-		IsStream:         isStream,
-		Group:            group,
-		// Every request records the caller's real address, resolved through
-		// the trusted proxy chain; c.ClientIP() alone is the proxy peer.
-		Ip:                  common.GetRealClientIP(c),
-		SessionID:           common.GetContextKeyString(c, constant.ContextKeySessionID),
-		SessionSource:       common.GetContextKeyString(c, constant.ContextKeySessionSource),
-		ThreadID:            common.GetContextKeyString(c, constant.ContextKeyThreadID),
-		ParentThreadID:      common.GetContextKeyString(c, constant.ContextKeyParentThreadID),
-		RequestKind:         common.GetContextKeyString(c, constant.ContextKeyRequestKind),
-		SessionFirstMessage: common.GetContextKeyString(c, constant.ContextKeySessionFirstMessage),
-		AgentID:             common.GetContextKeyString(c, constant.ContextKeyAgentID),
-		ClientFramework:     common.GetContextKeyString(c, constant.ContextKeyClientFramework),
-		ClientVersion:       common.GetContextKeyString(c, constant.ContextKeyClientVersion),
-		ClientCountry:       common.GetContextKeyString(c, constant.ContextKeyClientCountry),
-		RequestHost:         RequestHostOf(c),
-		Other:               otherStr,
-	}
+	log := requestErrorLog(c)
+	log.UserId, log.Username = userId, username
+	log.TokenId, log.TokenName = tokenId, tokenName
+	log.RejectionReason, log.Content, log.Other = reason, content, otherStr
+	log.ModelName, log.ChannelId, log.Group = modelName, channelId, group
+	log.UseTime, log.IsStream = useTimeSeconds, isStream
 	if queueConsumeLogForRelayResult(c, log) {
 		return
 	}
@@ -724,6 +760,7 @@ func FlushRelayResultEvent(c *gin.Context, outcome *RoutingOutcome) bool {
 	if published, _ := c.Get(relayResultPublishedContextKey); published == true {
 		return true
 	}
+	event.captureMissingErrorLog(c)
 	if event.ConsumeLog == nil && event.RoutingOutcome == nil {
 		return false
 	}

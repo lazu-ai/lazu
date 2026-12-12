@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -179,5 +180,53 @@ func TestNativeRedisTargetDiagnosticsRetryBeforeCapturedFacts(t *testing.T) {
 	}
 	if dead, err := client.XLen(ctx, stream+":dead").Result(); err != nil || dead != 0 {
 		t.Fatalf("a valid late fact generated a dead letter: dead=%d err=%v", dead, err)
+	}
+}
+
+func TestMissingErrorReceiptCapturesIdentity(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+	c.Set(common.RequestIdKey, "canceled")
+	c.Set("id", 42)
+	c.Set("username", "alice")
+	c.Set("token_name", "batch")
+	c.Set("token_key", "private-value")
+	c.Set("request_kind", "main")
+	uid, tid, status := 42, 51, 499
+	event := relayResultEvent{
+		RoutingDecision: &RoutingDecision{RequestID: "canceled", UserID: &uid, TokenID: &tid},
+		RoutingOutcome:  &RoutingOutcome{RequestID: "canceled", OutcomeAt: time.Now(), UserID: &uid, StatusCode: &status, ErrorCode: "client_canceled"},
+	}
+	event.captureMissingErrorLog(c)
+	if event.ConsumeLog == nil {
+		t.Fatal("missing fallback")
+	}
+	body, err := json.Marshal(event)
+	if err != nil || strings.Contains(string(body), "private-value") {
+		t.Fatal("invalid or unsafe receipt")
+	}
+	var stored relayResultEvent
+	if err = json.Unmarshal(body, &stored); err != nil {
+		t.Fatal(err)
+	}
+	r := stored.ConsumeLog.toLog()
+	if r.UserId != uid || r.TokenId != tid || r.Username != "alice" || r.TokenName != "batch" || r.Type != LogTypeError || r.RejectionReason != "client_canceled" || r.RequestKind != "main" {
+		t.Fatalf("missing identity %+v", r)
+	}
+	c.Set("token_id", 88)
+	event.captureMissingErrorLog(c)
+	if event.ConsumeLog.TokenID != tid {
+		t.Fatal("overwrote existing receipt")
+	}
+	event.ConsumeLog = nil
+	event.captureMissingErrorLog(c)
+	if event.ConsumeLog.TokenID != 88 {
+		t.Fatal("lost authenticated key")
+	}
+	event.ConsumeLog = nil
+	status = 200
+	event.captureMissingErrorLog(c)
+	if event.ConsumeLog != nil {
+		t.Fatal("overwrote successful outcome")
 	}
 }

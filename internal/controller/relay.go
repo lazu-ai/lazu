@@ -2,11 +2,13 @@ package controller
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"github.com/lazu-ai/lazu/internal/httperr"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -214,20 +216,21 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 	}()
 
-	// Retries are bounded by the first-byte budget, not just the attempt count:
-	// a provider that takes half a minute to report overload must not multiply
-	// that latency by the retry count before the client hears anything. The
-	// budget is checked between attempts, and a streamed attempt is also cut
-	// off inside it: without that, one provider that queues the request and
-	// answers 429 minutes later holds the client for as long as RELAY_TIMEOUT
-	// allows. A non-streamed attempt is not, because its headers arrive only
-	// with the whole answer.
+	// Non-streaming clients can legitimately wait longer than the stream
+	// startup budget. All of their attempts share one absolute deadline.
 	relayStartedAt := time.Now()
 	relayInfo.StreamStartDeadline = relayStreamStartDeadline(relayInfo.IsStream, relayStartedAt)
+	if !relayInfo.IsStream && relayFormat != types.RelayFormatOpenAIRealtime {
+		original := c.Request
+		ctx, cancel := context.WithTimeout(original.Context(), time.Duration(common.NormalizeRelayTimeoutSeconds(common.RelayTimeout))*time.Second)
+		c.Request = original.WithContext(ctx)
+		defer func() { c.Request = original; cancel() }()
+	}
 	pick := pickSameChannel
 	channelSwitchesUsed := 0
 	attemptsMade := 0
-	var capacityChannel *model.Channel
+	var capacityChannel, alternate *model.Channel
+	var independentSwitch bool
 	var capacitySkipped []service.QuotaFallbackSource
 
 	maxRetries := relayMaxRetries
@@ -263,6 +266,14 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 		channel := capacityChannel
 		capacityChannel = nil
+		if alternate != nil {
+			channel, alternate = alternate, nil
+			if c.Request.Context().Err() != nil || middleware.SetupContextForSelectedChannel(c, channel, originalModel) != nil {
+				break
+			}
+			middleware.MoveRelayChannelMetrics(c, channel.Id)
+			c.Writer.Header().Del("Retry-After")
+		}
 		if channel == nil {
 			var err *types.LazuError
 			channel, err = getChannel(c, group, originalModel, i, pick)
@@ -357,6 +368,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 		var capacityErr *service.ChannelCapacityError
 		if errors.As(lazuErr.Err, &capacityErr) && !common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
+			if independentSwitch {
+				// Do not let a dispatch race route back into the cooling pool.
+				break
+			}
 			used := c.GetStringSlice("use_channel")
 			c.Set("use_channel", used[:len(used)-1])
 			middleware.MoveRelayChannelMetrics(c, 0)
@@ -378,6 +393,15 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		// for a request that may still succeed; operators still get the log
 		// line, the auto-ban check and the health signal either way.
 		plan := planRelayRetry(c, lazuErr, i, time.Since(relayStartedAt), channelSwitchesUsed)
+		if plan.Independent {
+			alternate = independentRetryChannel(c, group, originalModel, channel)
+			if alternate == nil {
+				// Re-plan in place with the original delay and retry budget.
+				plan = planRelayRetry(c, lazuErr, i, time.Since(relayStartedAt), relayMaxChannelSwitches)
+			} else {
+				independentSwitch = true
+			}
+		}
 		if plan.Reason != "" {
 			logger.LogWarn(c, "skip retry: "+plan.Reason)
 		}
@@ -566,6 +590,36 @@ func addUsedChannel(c *gin.Context, channelId int) {
 // channel the distributor already selected; a retry follows pick. Re-running the
 // channel setup on a same-channel retry also advances a multi-key channel to its
 // next key, so the retry does not replay a key the provider just rejected.
+func independentRetryChannel(c *gin.Context, group, modelName string, failed *model.Channel) *model.Channel {
+	excluded := map[int]struct{}{failed.Id: {}}
+	for {
+		candidate, _, err := relayrouter.SelectProtocolCompatibleChannel(c, group, modelName, excluded)
+		if err != nil || candidate == nil {
+			return nil
+		}
+		if _, seen := excluded[candidate.Id]; seen {
+			return nil
+		}
+		if independentUpstream(failed, candidate) && middleware.CapacityFallbackProviderAllowed(c, modelName, candidate) &&
+			!model.RouteIsRetreating(modelName, group, candidate.Id, time.Now()) {
+			return candidate
+		}
+		excluded[candidate.Id] = struct{}{}
+	}
+}
+
+func independentUpstream(a, b *model.Channel) bool {
+	if a.Id == b.Id {
+		return false
+	}
+	if pool := a.GetSetting().SharedLimitGroup; pool != "" && pool == b.GetSetting().SharedLimitGroup {
+		return false
+	}
+	left, e1 := url.Parse(a.GetBaseURL())
+	right, e2 := url.Parse(b.GetBaseURL())
+	return e1 == nil && e2 == nil && left.Host != "" && right.Host != "" && !strings.EqualFold(left.Host, right.Host)
+}
+
 func getChannel(c *gin.Context, group, originalModel string, retryCount int, pick channelPickMode) (*model.Channel, *types.LazuError) {
 	if retryCount == 0 {
 		channel, err := model.CacheGetChannel(c.GetInt("channel_id"))

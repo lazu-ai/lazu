@@ -333,7 +333,7 @@ func TestRetryStopsWhenFirstByteBudgetIsSpent(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
 	common.SetContextKey(c, constant.ContextKeyUsingGroup, "stable")
 	err := types.NewErrorWithStatusCode(errors.New("overloaded"), types.ErrorCodeUpstreamOverloaded, http.StatusServiceUnavailable)
-	if plan := planRelayRetry(c, err, 1, relayFirstByteBudget-time.Millisecond, 0); plan.Retry {
+	if plan := planRelayRetry(c, err, 1, relayFirstByteBudget, 0); plan.Retry {
 		t.Fatalf("retried past the first-byte budget: %+v", plan)
 	}
 	if plan := planRelayRetry(c, err, 1, 0, 0); !plan.Retry {
@@ -353,22 +353,49 @@ func TestStreamStartDeadlineIsTheFirstByteBudget(t *testing.T) {
 	}
 }
 
-// A provider asking for a longer pause than a retry is worth ends the sequence
-// instead of parking the caller on a dead request.
-func TestRetryAfterBeyondWindowStopsRetrying(t *testing.T) {
+func TestRetryAfterIsScopedToFailedUpstream(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
 	common.SetContextKey(c, constant.ContextKeyUsingGroup, "stable")
-	common.SetContextKey(c, constant.ContextKeyUpstreamRetryAfter, int(relayMaxRetryAfter/time.Second)+5)
-	err := types.NewErrorWithStatusCode(errors.New("slow down"), types.ErrorCodeUpstreamRateLimited, http.StatusTooManyRequests)
-	if plan := planRelayRetry(c, err, 0, 0, 0); plan.Retry {
-		t.Fatalf("honored an out-of-range Retry-After: %+v", plan)
+	common.SetContextKey(c, constant.ContextKeyUpstreamRetryAfter, 336)
+	err := types.NewErrorWithStatusCode(errors.New("busy"), types.ErrorCodeUpstreamOverloaded, http.StatusBadGateway)
+	check := func(elapsed time.Duration, switches int, want bool) {
+		t.Helper()
+		plan := planRelayRetry(c, err, 0, elapsed, switches)
+		if plan.Retry != want || want && (!plan.Independent || plan.Delay != 0 || plan.Pick != pickDifferentChannelOnly) {
+			t.Fatalf("unexpected plan %+v", plan)
+		}
 	}
-
+	check(0, 0, true)
+	check(0, 1, false)
+	common.SetContextKey(c, constant.ContextKeyIsStream, true)
+	check(120*time.Second, 0, false)
+	common.SetContextKey(c, constant.ContextKeyIsStream, false)
+	check(120*time.Second, 0, true)
+	check(time.Duration(common.NormalizeRelayTimeoutSeconds(common.RelayTimeout))*time.Second, 0, false)
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, "agent")
+	check(0, 0, false)
 	common.SetContextKey(c, constant.ContextKeyUpstreamRetryAfter, 3)
-	plan := planRelayRetry(c, err, 0, 0, 0)
-	if !plan.Retry || plan.Delay < 2*time.Second || plan.Delay > 4*time.Second {
-		t.Fatalf("ignored an in-range Retry-After: %+v", plan)
+	if plan := planRelayRetry(c, err, 0, 0, 0); !plan.Retry || plan.Delay != 3*time.Second || plan.Pick != pickSameChannel {
+		t.Fatalf("agent did not honor delay %+v", plan)
+	}
+}
+
+func TestIndependentUpstream(t *testing.T) {
+	a, b := "https://one.example/api", "https://two.example/api"
+	x, y := &model.Channel{Id: 1, BaseURL: &a}, &model.Channel{Id: 2, BaseURL: &b}
+	if !independentUpstream(x, y) {
+		t.Fatal("distinct origins refused")
+	}
+	group := `{"shared_limit_group":"shared"}`
+	x.Setting, y.Setting = &group, &group
+	if independentUpstream(x, y) {
+		t.Fatal("same pool allowed")
+	}
+	y.Setting = nil
+	b = "https://ONE.example/v1"
+	if independentUpstream(x, y) {
+		t.Fatal("same origin allowed")
 	}
 }
 
@@ -517,5 +544,48 @@ func TestDecisionRetrySwitchesOnChannelAccountFailures(t *testing.T) {
 	bad := types.NewErrorWithStatusCode(errors.New("bad body"), types.ErrorCodeInvalidRequest, http.StatusBadRequest)
 	if plan := planRelayRetry(newContext("stable"), bad, 0, 0, 0); plan.Retry {
 		t.Fatalf("client error was retried: %+v", plan)
+	}
+}
+
+func TestOverloadSelectsIndependentBackup(t *testing.T) {
+	defer setupModelCatalogTestDB(t)()
+	previous := common.MemoryCacheEnabled
+	common.MemoryCacheEnabled = false
+	defer func() { common.MemoryCacheEnabled = previous }()
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, "stable")
+	common.SetContextKey(c, constant.ContextKeyUpstreamRetryAfter, 336)
+	err := types.NewErrorWithStatusCode(errors.New("overload"), types.ErrorCodeUpstreamRateLimited, 429)
+	if plan := planRelayRetry(c, err, 0, 0, 0); !plan.Independent || plan.Delay != 0 {
+		t.Fatalf("plan %+v", plan)
+	}
+	db := model.CoreDB()
+	var failed *model.Channel
+	for i, host := range []string{"https://one.example", "https://one.example/v1", "https://two.example"} {
+		ch := &model.Channel{Id: i + 1, Name: host, BaseURL: &host, Status: common.ChannelStatusEnabled, Type: constant.ChannelTypeOpenAI}
+		if err := db.Create(ch).Error; err != nil {
+			t.Fatal(err)
+		}
+		role := model.AbilityRolePrimary
+		if i == 2 {
+			role = model.AbilityRoleBackup
+		}
+		if err := db.Create(&model.Ability{Group: "stable", Model: "test-model", ChannelId: ch.Id, Enabled: true, Weight: 1, Role: role}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			failed = ch
+		}
+		if i == 1 && independentRetryChannel(c, "stable", "test-model", failed) != nil {
+			t.Fatal("selected same upstream")
+		}
+	}
+	if alt := independentRetryChannel(c, "stable", "test-model", failed); alt == nil || alt.Id != 3 {
+		t.Fatal("independent backup not selected")
+	}
+	c.Writer.WriteHeaderNow()
+	if planRelayRetry(c, err, 0, 0, 0).Retry {
+		t.Fatal("retried after committing response")
 	}
 }

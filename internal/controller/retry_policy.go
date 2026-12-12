@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"fmt"
 	"math/rand"
 	"net/http"
 	"time"
@@ -28,9 +27,7 @@ const (
 	relayMaxRetries = 3
 
 	// relayMaxChannelSwitches is how many of those retries may land on a
-	// different channel. Only a channel-level failure (rejected key, disabled
-	// channel, model withdrawn) earns a switch; a busy or flaky provider is
-	// retried in place. The agent lane gets none of these, because another
+	// different channel. The agent lane gets none of these, because another
 	// agent-lane channel can carry a different price than the one the customer chose.
 	relayMaxChannelSwitches = 1
 
@@ -47,7 +44,7 @@ const (
 
 	// relayMaxRetryAfter bounds how long an upstream may push us out via
 	// Retry-After. A longer hint is the provider saying it has no capacity for
-	// this request, so retrying is worse than failing fast.
+	// this request, so only an independent upstream may take over.
 	relayMaxRetryAfter = 10 * time.Second
 
 	// relayRetryBaseDelay is the wait before the first retry; each later retry
@@ -96,15 +93,14 @@ func applyRelayRetryJitter(delay time.Duration) time.Duration {
 // relayRetryDelay resolves the wait before the next attempt. A Retry-After hint
 // from the upstream wins over the local schedule because the provider knows its
 // own recovery window; ok is false when that hint asks for longer than a retry
-// is worth, which ends the retry sequence.
+// is worth, which rules out retrying that upstream.
 func relayRetryDelay(attempt int, retryAfter time.Duration) (delay time.Duration, ok bool) {
 	if retryAfter > 0 {
 		if retryAfter > relayMaxRetryAfter {
 			return 0, false
 		}
-		// An explicit provider hint is already a deliberate spacing; jitter it
-		// too so a shared limit does not release every waiter at once.
-		return applyRelayRetryJitter(retryAfter), true
+		// A negative jitter would retry before the provider permits it.
+		return retryAfter, true
 	}
 	return applyRelayRetryJitter(relayRetryBackoff(attempt)), true
 }
@@ -198,10 +194,11 @@ const (
 // against which channel, and after how long. Reason explains a refusal, for the
 // operator log.
 type relayRetryPlan struct {
-	Retry  bool
-	Pick   channelPickMode
-	Delay  time.Duration
-	Reason string
+	Retry       bool
+	Pick        channelPickMode
+	Delay       time.Duration
+	Reason      string
+	Independent bool // Never send before Retry-After to the same origin or shared pool.
 }
 
 // planRelayRetry resolves everything about the next attempt in one place, so the
@@ -221,7 +218,7 @@ func planRelayRetry(c *gin.Context, err *types.LazuError, attempt int, elapsed t
 		}
 		return relayRetryPlan{}
 	}
-	if !shouldRetry(c, err, relayMaxRetries-attempt) {
+	if c.Writer.Written() || !shouldRetry(c, err, relayMaxRetries-attempt) {
 		return relayRetryPlan{}
 	}
 
@@ -249,16 +246,37 @@ func planRelayRetry(c *gin.Context, err *types.LazuError, attempt int, elapsed t
 		return relayRetryPlan{Reason: "no channel switches left for a channel-level failure"}
 	}
 
+	// A late, explicit capacity rejection is safe to fail over even when a
+	// full non-streaming response took longer than the stream startup budget.
+	// Never extend the replay window for an ambiguous transport failure.
+	limit := relayFirstByteBudget
+	hint := upstreamRetryAfter(c)
+	capacity := err.StatusCode == http.StatusTooManyRequests || err.StatusCode == http.StatusServiceUnavailable ||
+		err.GetErrorCode() == types.ErrorCodeUpstreamOverloaded || err.GetErrorCode() == types.ErrorCodeUpstreamCapacity ||
+		err.GetErrorCode() == types.ErrorCodeUpstreamRateLimited
+	if stream, known := common.GetContextKeyType[bool](c, constant.ContextKeyIsStream); known && !stream {
+		total := time.Duration(common.NormalizeRelayTimeoutSeconds(common.RelayTimeout)) * time.Second
+		if total < limit || (capacity && plan.Pick != pickSameChannel) {
+			limit = total
+		}
+	}
+	if elapsed >= limit {
+		return relayRetryPlan{Reason: "retry budget exhausted"}
+	}
+	if plan.Pick != pickSameChannel && relayRetryBackoffApplies(err) && (hint > 0 || capacity) {
+		plan.Independent = true
+		plan.Pick = pickDifferentChannelOnly
+		return plan
+	}
 	if relayRetryBackoffApplies(err) {
-		delay, ok := relayRetryDelay(attempt, upstreamRetryAfter(c))
+		delay, ok := relayRetryDelay(attempt, hint)
 		if !ok {
 			return relayRetryPlan{Reason: "upstream Retry-After exceeds the retry window"}
 		}
 		plan.Delay = delay
 	}
-
-	if !relayRetryWithinBudget(elapsed, plan.Delay) {
-		return relayRetryPlan{Reason: fmt.Sprintf("first-byte budget %s exhausted after %s", relayFirstByteBudget, elapsed.Round(time.Millisecond))}
+	if elapsed+plan.Delay >= limit {
+		return relayRetryPlan{Reason: "retry budget exhausted"}
 	}
 	return plan
 }
