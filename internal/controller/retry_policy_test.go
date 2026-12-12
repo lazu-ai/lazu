@@ -15,6 +15,8 @@ import (
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/protocol/textgen"
+	textgenruntime "github.com/lazu-ai/lazu/internal/protocol/textgen/runtime"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
@@ -279,8 +281,7 @@ func TestRetryBackoffStopsWhenCanceled(t *testing.T) {
 	}
 }
 
-// The agent lane may retry, but only against the channel the customer's price
-// was quoted from: switching would bill them for a channel they did not pick.
+// An unparsed Agent request has no proof of portable history.
 func TestAgentLaneRetriesWithoutSwitchingChannels(t *testing.T) {
 	for _, status := range []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusUnauthorized} {
 		for _, lane := range []string{"agent", "stable"} {
@@ -587,5 +588,60 @@ func TestOverloadSelectsIndependentBackup(t *testing.T) {
 	c.Writer.WriteHeaderNow()
 	if planRelayRetry(c, err, 0, 0, 0).Retry {
 		t.Fatal("retried after committing response")
+	}
+}
+
+func TestAgentBackupRequiresPortableTurn(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		family textgen.ProtocolFamily
+		body   string
+		want   bool
+	}{
+		{"chat", textgen.ProtocolOpenAIChat, `{"model":"m","messages":[{"role":"user","content":"hi"}]}`, true},
+		{"inline", textgen.ProtocolOpenAIResponses, `{"model":"m","input":"hi","store":false}`, true},
+		{"stored", textgen.ProtocolOpenAIResponses, `{"model":"m","input":"hi","store":true}`, false},
+		{"default", textgen.ProtocolOpenAIResponses, `{"model":"m","input":"hi"}`, false},
+		{"previous", textgen.ProtocolOpenAIResponses, `{"model":"m","input":"hi","previous_response_id":"resp_1","store":false}`, false},
+		{"conversation", textgen.ProtocolOpenAIResponses, `{"model":"m","input":"hi","conversation":"conv_1","store":false}`, false},
+		{"hosted", textgen.ProtocolOpenAIResponses, `{"model":"m","input":"hi","tools":[{"type":"web_search"}],"store":false}`, false},
+		{"orphan", textgen.ProtocolOpenAIResponses, `{"model":"m","input":[{"type":"function_call_output","call_id":"call_a","output":"42"}],"store":false}`, false},
+		{"reference", textgen.ProtocolOpenAIResponses, `{"model":"m","input":[{"type":"item_reference","id":"msg_1"}],"store":false}`, false},
+		{"reasoning", textgen.ProtocolOpenAIResponses, `{"model":"m","input":[{"type":"reasoning","encrypted_content":"sealed","summary":[]}],"store":false}`, false},
+		{"messages", textgen.ProtocolAnthropic, `{"model":"m","messages":[{"role":"user","content":"hi"}],"max_tokens":10}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parsed, e := textgenruntime.Parse(tc.family, []byte(tc.body))
+			if e != nil {
+				t.Fatal(e)
+			}
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
+			common.SetContextKey(c, constant.ContextKeyTextgenParsed, parsed)
+			common.SetContextKey(c, constant.ContextKeyUsingGroup, model.ChannelLaneAgent)
+			common.SetContextKey(c, constant.ContextKeyUpstreamRetryAfter, 327)
+			common.SetContextKey(c, constant.ContextKeyIsStream, false)
+			busy := types.NewErrorWithStatusCode(errors.New("busy"), types.ErrorCodeUpstreamOverloaded, 502)
+			plan := planRelayRetry(c, busy, 0, 120*time.Second, 0)
+			if plan.Retry != tc.want || plan.Independent != tc.want {
+				t.Fatalf("unexpected plan %+v", plan)
+			}
+			if planRelayRetry(c, busy, 0, 0, 1).Retry {
+				t.Fatal("switched twice")
+			}
+			unknown := types.NewErrorWithStatusCode(errors.New("unknown"), types.ErrorCodeBadResponseBody, 503)
+			if planRelayRetry(c, unknown, 0, 0, 0).Independent {
+				t.Fatal("replayed ambiguous error")
+			}
+			common.SetContextKey(c, constant.ContextKeyProtocolStreamSettle, true)
+			if planRelayRetry(c, busy, 0, 0, 0).Retry {
+				t.Fatal("replayed settled turn")
+			}
+			common.SetContextKey(c, constant.ContextKeyProtocolStreamSettle, false)
+			c.Writer.WriteHeaderNow()
+			if planRelayRetry(c, busy, 0, 0, 0).Retry {
+				t.Fatal("replayed committed turn")
+			}
+		})
 	}
 }
