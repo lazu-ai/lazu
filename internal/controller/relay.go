@@ -586,14 +586,14 @@ func addUsedChannel(c *gin.Context, channelId int) {
 	c.Set("use_channel", useChannel)
 }
 
-// getChannel resolves the channel for one attempt. The first attempt uses the
-// channel the distributor already selected; a retry follows pick. Re-running the
-// channel setup on a same-channel retry also advances a multi-key channel to its
-// next key, so the retry does not replay a key the provider just rejected.
 func independentRetryChannel(c *gin.Context, group, modelName string, failed *model.Channel) *model.Channel {
 	excluded := map[int]struct{}{failed.Id: {}}
+	selectChannel := relayrouter.SelectProtocolCompatibleChannel
+	if group == model.ChannelLaneAgent {
+		selectChannel = relayrouter.SelectAgentBackup
+	}
 	for {
-		candidate, _, err := relayrouter.SelectProtocolCompatibleChannel(c, group, modelName, excluded)
+		candidate, _, err := selectChannel(c, group, modelName, excluded)
 		if err != nil || candidate == nil {
 			return nil
 		}
@@ -620,6 +620,10 @@ func independentUpstream(a, b *model.Channel) bool {
 	return e1 == nil && e2 == nil && left.Host != "" && right.Host != "" && !strings.EqualFold(left.Host, right.Host)
 }
 
+// getChannel resolves the channel for one attempt. The first attempt uses the
+// channel the distributor already selected; a retry follows pick. Re-running the
+// channel setup on a same-channel retry also advances a multi-key channel to its
+// next key, so the retry does not replay a key the provider just rejected.
 func getChannel(c *gin.Context, group, originalModel string, retryCount int, pick channelPickMode) (*model.Channel, *types.LazuError) {
 	if retryCount == 0 {
 		channel, err := model.CacheGetChannel(c.GetInt("channel_id"))

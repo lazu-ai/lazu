@@ -316,3 +316,29 @@ func TestProtocolRoutingRanksDegradedPlansBelowLosslessOnes(t *testing.T) {
 		t.Fatalf("selected channel=%v, want the degraded channel %d when it is the only one", channel, degraded.Id)
 	}
 }
+
+func TestExactAgentBackup(t *testing.T) {
+	route := model.RoutingCandidate{Channel: &model.Channel{}, Model: "m", Group: model.ChannelLaneAgent, Role: model.AbilityRoleBackup}
+	if !exactAgentBackup(route, "m") {
+		t.Fatal("backup rejected")
+	}
+	for _, change := range []func(*model.RoutingCandidate){
+		func(r *model.RoutingCandidate) { r.Role = model.AbilityRolePrimary },
+		func(r *model.RoutingCandidate) { r.Group = model.ChannelLaneStable },
+		func(r *model.RoutingCandidate) { r.Model = "alternate" },
+		func(r *model.RoutingCandidate) {
+			mapping := `{"m":"alternate"}`
+			r.Channel = &model.Channel{ModelMapping: &mapping}
+		},
+		func(r *model.RoutingCandidate) {
+			patch := `{"input":"replacement"}`
+			r.Channel = &model.Channel{ParamOverride: &patch}
+		},
+	} {
+		other := route
+		change(&other)
+		if exactAgentBackup(other, "m") {
+			t.Errorf("unsafe route accepted: %+v", other)
+		}
+	}
+}

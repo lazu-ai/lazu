@@ -28,10 +28,15 @@ import (
 // called the attempt a success, wrote a zero-token "$0 consumption" row, never
 // signalled channel health, and could not retry because the response had already
 // started. The customer saw a stalled turn and a $0 line they could not explain.
-//
-// The agent lane must not switch channels — another agent-lane channel can carry a
-// different price — so the recovery has to happen on the same channel.
 func TestAgentLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
+	runAgentRecovery(t, false)
+}
+
+func TestAgentLaneRecoversOnExplicitBackup(t *testing.T) {
+	runAgentRecovery(t, true)
+}
+
+func runAgentRecovery(t *testing.T, backup bool) {
 	gin.SetMode(gin.TestMode)
 	cleanup := setupModelCatalogRouteTestDB(t)
 	defer cleanup()
@@ -52,9 +57,22 @@ func TestAgentLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var calls atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var calls, backupCalls atomic.Int32
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		attempt := calls.Add(1)
+		if backup && attempt == 1 {
+			w.Header().Set("Retry-After", "327")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadGateway)
+			io.WriteString(w, `{"error":{"code":"server_is_overloaded","message":"servers are currently overloaded","type":"service_unavailable_error"}}`)
+			return
+		}
+		if backup {
+			payload, _ := io.ReadAll(r.Body)
+			if !bytes.Contains(payload, []byte("history_marker")) || !bytes.Contains(payload, []byte("tool_marker")) {
+				t.Errorf("missing history: %s", payload)
+			}
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
 		if attempt == 1 {
@@ -65,7 +83,8 @@ func TestAgentLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 		}
 		io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"recovered\"}\n\n")
 		io.WriteString(w, "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_fixture\",\"usage\":{\"input_tokens\":40,\"output_tokens\":6}}}\n\n")
-	}))
+	})
+	upstream := httptest.NewServer(handler)
 	defer upstream.Close()
 	allowLocalRelayUpstream(t, upstream.URL)
 
@@ -95,6 +114,25 @@ func TestAgentLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 	if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneAgent, Model: "agent-stream-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
+	wantChannel := channel.Id
+	if backup {
+		other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			backupCalls.Add(1)
+			handler(w, r)
+		}))
+		defer other.Close()
+		allowLocalRelayUpstream(t, other.URL)
+		alt := channel
+		alt.PublicID, alt.Key = "", "backup-key"
+		alt.Id, alt.BaseURL, alt.Name = 995, &other.URL, "explicit-backup"
+		wantChannel = alt.Id
+		if err := model.CoreDB().Create(&alt).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := model.CoreDB().Create(&model.Ability{ChannelId: alt.Id, Group: alt.Group, Model: alt.Models, Enabled: true, Priority: &priority, Weight: 10, Role: model.AbilityRoleBackup}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := model.CoreDB().Create(&model.Model{ModelName: "agent-stream-fixture", Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +150,7 @@ func TestAgentLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 
 	body, err := json.Marshal(map[string]any{
 		"model":  "agent-stream-fixture",
-		"input":  []json.RawMessage{json.RawMessage(`{"role":"user","content":"hello"}`)},
+		"input":  json.RawMessage(`[{"role":"user","content":"history_marker"},{"type":"function_call","name":"lookup","call_id":"call_a","arguments":"{}"},{"type":"function_call_output","call_id":"call_a","output":"tool_marker"}]`),
 		"stream": true,
 		"store":  false,
 	})
@@ -120,6 +158,7 @@ func TestAgentLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 		t.Fatal(err)
 	}
 	req, _ := http.NewRequest(http.MethodPost, gateway.URL+"/v1/responses", bytes.NewReader(body))
+	req.Header.Set("X-Session-Id", fmt.Sprintf("agent-recovery-%d", time.Now().UnixNano()))
 	req.Header.Set("Authorization", "Bearer sk-"+key.Key)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := gateway.Client().Do(req)
@@ -150,8 +189,7 @@ func TestAgentLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 		t.Fatalf("X-Lazu-Retries = %q, want \"1\"", got)
 	}
 
-	// The retry stays on the channel whose price the customer was quoted, and
-	// the failure that caused it is visible to channel health — before the
+	// The failure that caused it is visible to channel health — before the
 	// first-event hold it was invisible, because the attempt looked successful.
 	var attempts []model.RoutingAttemptOutcome
 	if err := model.CoreDB().Find(&attempts).Error; err != nil {
@@ -191,11 +229,30 @@ func TestAgentLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 	if len(consume) != 1 {
 		t.Fatalf("consume rows = %d, want 1: %s", len(consume), formatLogRows(consume))
 	}
-	if consume[0].PromptTokens != 40 || consume[0].CompletionTokens != 6 {
+	if resp.Header.Get("Retry-After") != "" {
+		t.Fatal("leaked upstream cooldown")
+	}
+	if consume[0].ChannelId != wantChannel || consume[0].AmountMicrousd != 100 || consume[0].PromptTokens != 40 || consume[0].CompletionTokens != 6 {
 		t.Fatalf("billed the wrong usage: %s", formatLogRows(consume))
 	}
 	if len(errors) != 0 {
 		t.Fatalf("a request that recovered left error rows for the customer: %s", formatLogRows(errors))
+	}
+	if backup {
+		follow := req.Clone(req.Context())
+		follow.Body, err = req.GetBody()
+		if err != nil {
+			t.Fatal(err)
+		}
+		next, err := gateway.Client().Do(follow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, next.Body)
+		next.Body.Close()
+		if next.StatusCode != 200 || calls.Load() != 3 || backupCalls.Load() != 2 {
+			t.Fatalf("next turn lost affinity: status=%d attempts=%d backup=%d", next.StatusCode, calls.Load(), backupCalls.Load())
+		}
 	}
 }
 

@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -91,7 +92,7 @@ func (r *PriorityRouter) Select(ctx context.Context, req *RequestContext) (*Deci
 // per-attempt planner used by the relay controller before applying the legacy
 // priority+weight preference. This keeps incompatible dialects out of the
 // random draw in the first place. Retries cannot be relied on to correct a bad
-// draw: a request gets at most one channel switch, and the agent lane gets none.
+// draw: a request gets at most one channel switch.
 func SelectProtocolCompatibleChannel(c *gin.Context, group, modelName string, excluded map[int]struct{}) (*model.Channel, string, error) {
 	return selectProtocolCompatibleChannel(c, group, modelName, excluded, preferredChannelIntentsFromContext(c))
 }
@@ -110,6 +111,20 @@ func preferredChannelIntentsFromContext(c *gin.Context) []string {
 }
 
 func selectProtocolCompatibleChannel(c *gin.Context, group, modelName string, excluded map[int]struct{}, preferredIntents []string) (*model.Channel, string, error) {
+	return selectCompatibleRoute(c, group, modelName, excluded, preferredIntents, false)
+}
+
+// SelectAgentBackup keeps a replay on the exact model and lane that set the
+// customer price. Only routes explicitly marked as backups may take over.
+func SelectAgentBackup(c *gin.Context, group, modelName string, excluded map[int]struct{}) (*model.Channel, string, error) {
+	price, ok := model.GetActiveModelSellPrice(modelName, group)
+	if group != model.ChannelLaneAgent || !ok || price.ModelName != modelName || price.ChannelGroup != group {
+		return nil, group, &NoChannelError{Group: group, Model: modelName}
+	}
+	return selectCompatibleRoute(c, group, modelName, excluded, preferredChannelIntentsFromContext(c), true)
+}
+
+func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map[int]struct{}, preferredIntents []string, agentBackup bool) (*model.Channel, string, error) {
 	var parsed *textgen.ParsedRequest
 	if c != nil {
 		parsed, _ = common.GetContextKeyType[*textgen.ParsedRequest](c, constant.ContextKeyTextgenParsed)
@@ -132,6 +147,9 @@ func selectProtocolCompatibleChannel(c *gin.Context, group, modelName string, ex
 			continue
 		}
 		if _, skip := excluded[channel.Id]; skip {
+			continue
+		}
+		if agentBackup && (parsed == nil || isDecision || !exactAgentBackup(candidate, modelName)) {
 			continue
 		}
 		if isDecision {
@@ -157,6 +175,8 @@ func selectProtocolCompatibleChannel(c *gin.Context, group, modelName string, ex
 			continue
 		}
 		switch {
+		case agentBackup && (!plan.Native || plan.Degraded()):
+			continue
 		case plan.Degraded():
 			degradedCompatible = append(degradedCompatible, candidate)
 		case plan.Native:
@@ -273,4 +293,25 @@ type NoChannelError struct {
 
 func (e *NoChannelError) Error() string {
 	return "no routing channel available"
+}
+
+func exactAgentBackup(route model.RoutingCandidate, modelName string) bool {
+	if route.Role != model.AbilityRoleBackup || route.Group != model.ChannelLaneAgent || route.Model != modelName || route.Channel == nil {
+		return false
+	}
+	// Native wire overrides can rewrite the model or replace the history
+	// after the protocol planner has approved it.
+	if len(route.Channel.GetParamOverride()) != 0 || route.Channel.GetOtherSettings().ResponsesSingleUserText {
+		return false
+	}
+	if raw := route.Channel.GetModelMapping(); raw != "" {
+		var mapping map[string]string
+		if json.Unmarshal([]byte(raw), &mapping) != nil {
+			return false
+		}
+		if target := mapping[modelName]; target != "" && target != modelName {
+			return false
+		}
+	}
+	return true
 }
