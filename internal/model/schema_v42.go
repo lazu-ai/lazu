@@ -105,6 +105,19 @@ func PrefillSchema42(ctx context.Context, telemetry *gorm.DB) error {
 	if err := renameRetiredTelemetryLanes(db, retiredLanePass{online: true}); err != nil {
 		return err
 	}
+	// The planner still counts the old names until autovacuum catches up,
+	// and would scan every row for them in the stopped step.
+	for _, target := range retiredLaneColumns {
+		relations, err := retiredLaneRelations(db, target.table)
+		if err != nil {
+			return err
+		}
+		for _, relation := range relations {
+			if err := db.Exec("ANALYZE " + relation).Error; err != nil {
+				return fmt.Errorf("schema 42: analyze %s: %w", relation, err)
+			}
+		}
+	}
 	// Keep the first finished prefill's start: the earliest bound is safe.
 	return db.Clauses(clause.OnConflict{DoNothing: true}).
 		Create(&SchemaVersion{Scope: retiredLanesPrefilled, Version: 1, AppliedAt: started}).Error
