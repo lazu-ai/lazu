@@ -876,7 +876,7 @@
     "page.console.log.detail.toggle": "Details for the request at {{time}}",
     "page.console.log.detail.unknownChannel": "Unknown channel",
     "page.console.log.detail.webSearch": "Web search",
-    "page.console.log.fail.address_not_enabled": "Address not enabled",
+    "page.console.log.fail.address_not_enabled": "API address not enabled",
     "page.console.log.fail.api_connection_error": "Could not reach the model",
     "page.console.log.fail.bad_request_body": "Bad request body",
     "page.console.log.fail.bad_response": "Invalid model response",

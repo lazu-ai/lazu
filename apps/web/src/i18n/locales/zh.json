@@ -876,7 +876,7 @@
     "page.console.log.detail.toggle": "查看 {{time}} 这条请求的详情",
     "page.console.log.detail.unknownChannel": "未知渠道",
     "page.console.log.detail.webSearch": "联网搜索",
-    "page.console.log.fail.address_not_enabled": "此地址未启用",
+    "page.console.log.fail.address_not_enabled": "API 地址未启用",
     "page.console.log.fail.api_connection_error": "连不上模型",
     "page.console.log.fail.bad_request_body": "请求格式不对",
     "page.console.log.fail.bad_response": "模型响应异常",

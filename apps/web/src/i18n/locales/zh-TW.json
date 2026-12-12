@@ -876,7 +876,7 @@
     "page.console.log.detail.toggle": "查看 {{time}} 這筆請求的詳情",
     "page.console.log.detail.unknownChannel": "未知渠道",
     "page.console.log.detail.webSearch": "聯網搜尋",
-    "page.console.log.fail.address_not_enabled": "尚未啟用此位址",
+    "page.console.log.fail.address_not_enabled": "尚未啟用此 API 位址",
     "page.console.log.fail.api_connection_error": "無法連線至模型",
     "page.console.log.fail.bad_request_body": "請求格式不正確",
     "page.console.log.fail.bad_response": "模型回應異常",

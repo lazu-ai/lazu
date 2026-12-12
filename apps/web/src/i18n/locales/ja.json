@@ -876,7 +876,7 @@
     "page.console.log.detail.toggle": "{{time}} のリクエストの詳細",
     "page.console.log.detail.unknownChannel": "不明なチャネル",
     "page.console.log.detail.webSearch": "Web 検索",
-    "page.console.log.fail.address_not_enabled": "このアドレスは利用できません",
+    "page.console.log.fail.address_not_enabled": "この API アドレスは利用できません",
     "page.console.log.fail.api_connection_error": "モデルに接続できません",
     "page.console.log.fail.bad_request_body": "リクエスト形式が不正",
     "page.console.log.fail.bad_response": "モデルの応答が不正です",
