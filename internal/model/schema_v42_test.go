@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -34,6 +35,53 @@ func TestPostgresSchema42RenamesRetiredLanes(t *testing.T) {
 		}
 		return migrateSchema42Telemetry(telemetry)
 	})
+}
+
+// After a finished prefill the stopped step matches exact names through the
+// lane indexes; it still renames what the previous release wrote since.
+func TestPostgresSchema42StoppedStepAfterPrefill(t *testing.T) {
+	_, telemetry := postgresTelemetryFixture(t)
+	now := time.Now().UTC()
+	retired := "direct"
+	if err := telemetry.Create(&Log{RequestID: "before", Group: "cheap", CreatedAt: now.Unix()}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := PrefillSchema42(context.Background(), telemetry); err != nil {
+		t.Fatal(err)
+	}
+	var prefilled SchemaVersion
+	if err := telemetry.Where("scope = ?", retiredLanesPrefilled).First(&prefilled).Error; err != nil {
+		t.Fatalf("prefill left no record: %v", err)
+	}
+	if prefilled.AppliedAt.Before(now.Add(-time.Minute)) || prefilled.AppliedAt.After(time.Now().UTC()) {
+		t.Fatalf("prefill record time = %s, want its start", prefilled.AppliedAt)
+	}
+	late := []Log{
+		{RequestID: "after", Group: "eco", CreatedAt: now.Unix() + 1},
+		{RequestID: "outcome", Group: "stable", CreatedAt: now.Unix() + 2, RoutingOutcome: LogRoutingOutcome{FinalGroup: &retired, OutcomeAt: &now}},
+	}
+	if err := telemetry.Create(&late).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateSchema42Telemetry(telemetry); err != nil {
+		t.Fatal(err)
+	}
+	var rows []Log
+	if err := telemetry.Order("request_id").Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, row := range rows {
+		final := ""
+		if row.RoutingOutcome.FinalGroup != nil {
+			final = *row.RoutingOutcome.FinalGroup
+		}
+		got[row.RequestID] = row.Group + "/" + final
+	}
+	want := map[string]string{"after": "agent/", "before": "agent/", "outcome": "stable/stable"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("logs = %v, want %v", got, want)
+	}
 }
 
 func checkSchema42(t *testing.T, core, telemetry *gorm.DB, migrateTelemetry func() error) {

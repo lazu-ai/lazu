@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // Schema 42 finishes the lane rename schema 41 began. Schema 41 moved the
@@ -24,7 +26,13 @@ import (
 const (
 	retiredLaneNamesCore      = "retired_lane_names_core_v42"
 	retiredLaneNamesTelemetry = "retired_lane_names_telemetry_v42"
-	retiredLaneBatch          = 10000
+	// retiredLanesPrefilled records a finished prefill; its applied_at is
+	// when that prefill started.
+	retiredLanesPrefilled = "retired_lane_names_prefill_v42"
+	retiredLaneBatch      = 10000
+	// retiredLanePrefillMargin reaches back from the prefill's start for
+	// rows written late, as a routing outcome is.
+	retiredLanePrefillMargin = 24 * time.Hour
 )
 
 // retiredLaneSQL lists the stored names schema 42 rewrites.
@@ -57,15 +65,29 @@ func canonicalLaneSQL(column string) string {
 // retiredLaneColumns are the Telemetry columns whose rows carry a lane and
 // whose keys do not include it, so each row can be renamed in place. A
 // table's columns are renamed in one pass, so no row is written twice.
+// since names, for a lane column no index serves, the indexed time column
+// that bounds the stopped step after a prefill.
 var retiredLaneColumns = []struct {
 	table   string
 	columns []string
+	since   map[string]string
 }{
-	{"logs", []string{"group", "ro_final_group"}},
-	{"routing_attempt_outcome", []string{"final_group"}},
-	{"routing_outcome_legacy", []string{"final_group"}},
-	{"routing_outcome", []string{"final_group"}},
-	{"channel_probe_result", []string{"lane"}},
+	{"logs", []string{"group", "ro_final_group"}, map[string]string{"ro_final_group": "ro_outcome_at"}},
+	{"routing_attempt_outcome", []string{"final_group"}, nil},
+	{"routing_outcome_legacy", []string{"final_group"}, nil},
+	{"routing_outcome", []string{"final_group"}, nil},
+	{"channel_probe_result", []string{"lane"}, nil},
+}
+
+// retiredLanePass says how renameRetiredLaneColumns finds its rows.
+type retiredLanePass struct {
+	// online walks each partition in short batches.
+	online bool
+	// prefilledAt, when set, is the start of a finished prefill: every row
+	// written before it is already renamed and the previous release writes
+	// only the current names, so the stopped step matches exact names
+	// through the lane indexes instead of scanning every row.
+	prefilledAt *time.Time
 }
 
 // PrefillSchema42 renames the Telemetry records online, a batch at a time,
@@ -75,13 +97,34 @@ func PrefillSchema42(ctx context.Context, telemetry *gorm.DB) error {
 	if telemetry == nil || telemetry.Dialector.Name() != "postgres" {
 		return errors.New("schema 42 prefill needs the PostgreSQL Telemetry database")
 	}
-	return renameRetiredTelemetryLanes(schema33Session(ctx, telemetry), true)
+	db := schema33Session(ctx, telemetry)
+	started := time.Now().UTC()
+	if err := db.AutoMigrate(&SchemaVersion{}); err != nil {
+		return err
+	}
+	if err := renameRetiredTelemetryLanes(db, retiredLanePass{online: true}); err != nil {
+		return err
+	}
+	// Keep the first finished prefill's start: the earliest bound is safe.
+	return db.Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&SchemaVersion{Scope: retiredLanesPrefilled, Version: 1, AppliedAt: started}).Error
 }
 
 // migrateSchema42Telemetry is the stopped-writer step.
 func migrateSchema42Telemetry(db *gorm.DB) error {
 	return runOneTimeMigration(db, retiredLaneNamesTelemetry, func() error {
-		return renameRetiredTelemetryLanes(schema33Session(context.Background(), db), false)
+		session := schema33Session(context.Background(), db)
+		pass := retiredLanePass{}
+		var prefilled SchemaVersion
+		err := session.Where("scope = ?", retiredLanesPrefilled).First(&prefilled).Error
+		switch {
+		case err == nil:
+			bound := prefilled.AppliedAt.Add(-retiredLanePrefillMargin)
+			pass.prefilledAt = &bound
+		case !errors.Is(err, gorm.ErrRecordNotFound):
+			return err
+		}
+		return renameRetiredTelemetryLanes(session, pass)
 	})
 }
 
@@ -122,9 +165,9 @@ func renameAgentSessionRequestColumn(db *gorm.DB) error {
 	return db.Exec("ALTER TABLE agent_session_models DROP COLUMN eco_requests").Error
 }
 
-func renameRetiredTelemetryLanes(db *gorm.DB, online bool) error {
+func renameRetiredTelemetryLanes(db *gorm.DB, pass retiredLanePass) error {
 	for _, target := range retiredLaneColumns {
-		if err := renameRetiredLaneColumns(db, target.table, target.columns, online); err != nil {
+		if err := renameRetiredLaneColumns(db, target.table, target.columns, target.since, pass); err != nil {
 			return fmt.Errorf("schema 42: %s: %w", target.table, err)
 		}
 	}
@@ -147,27 +190,37 @@ func renameRetiredTelemetryLanes(db *gorm.DB, online bool) error {
 // renameRetiredLaneColumns renames the lane values in a table's columns.
 // Online it walks each PostgreSQL partition in short batches; offline it is
 // one statement per partition.
-func renameRetiredLaneColumns(db *gorm.DB, table string, columns []string, online bool) error {
+func renameRetiredLaneColumns(db *gorm.DB, table string, columns []string, since map[string]string, pass retiredLanePass) error {
 	relations, err := retiredLaneRelations(db, table)
 	if err != nil || len(relations) == 0 {
 		return err
 	}
 	var sets, matches []string
+	var args []interface{}
 	for _, column := range columns {
 		if !db.Migrator().HasColumn(table, column) {
 			continue
 		}
 		quoted := `"` + column + `"`
 		sets = append(sets, fmt.Sprintf("%s = CASE WHEN %s THEN %s ELSE %s END", quoted, retiredLaneMatch(quoted), retiredLaneTarget(quoted), quoted))
-		matches = append(matches, retiredLaneMatch(quoted))
+		if pass.prefilledAt == nil {
+			matches = append(matches, retiredLaneMatch(quoted))
+			continue
+		}
+		match := quoted + " IN " + retiredLaneSQL
+		if at := since[column]; at != "" {
+			match = fmt.Sprintf(`(%s AND "%s" >= ?)`, match, at)
+			args = append(args, *pass.prefilledAt)
+		}
+		matches = append(matches, match)
 	}
 	if len(sets) == 0 {
 		return nil
 	}
 	set, match := strings.Join(sets, ", "), "("+strings.Join(matches, " OR ")+")"
 	for _, relation := range relations {
-		if !online || db.Dialector.Name() != "postgres" {
-			if err := db.Exec(fmt.Sprintf(`UPDATE %s SET %s WHERE %s`, relation, set, match)).Error; err != nil {
+		if !pass.online || db.Dialector.Name() != "postgres" {
+			if err := db.Exec(fmt.Sprintf(`UPDATE %s SET %s WHERE %s`, relation, set, match), args...).Error; err != nil {
 				return err
 			}
 			continue
