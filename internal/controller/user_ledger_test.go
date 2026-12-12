@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	gormsqlite "github.com/glebarez/sqlite"
@@ -65,7 +66,7 @@ func TestGetUserTokensProjectsSafeFieldsOnly(t *testing.T) {
 		KeyPrefix: "sk-abc", KeySuffix: "wxyz", Status: 1,
 		RemainQuota: 1000, UnlimitedQuota: false, RPMLimit: 30, TPMLimit: 9000,
 		ModelLimits: "gpt-4o", AllowIps: &allow, LastUsedAt: 42, UsedQuota: 7,
-		Group: "direct", CreatedTime: 10, ExpiredTime: -1,
+		Group: "stable", CreatedTime: 10, ExpiredTime: -1,
 	}
 	if err := db.Create(&token).Error; err != nil {
 		t.Fatalf("seed token: %v", err)
@@ -348,5 +349,62 @@ func TestGetUserAccountSummaryToppedUpShowsAccountRateLimit(t *testing.T) {
 	// A topped-up account runs at the paid default, with its own RPM override winning.
 	if limit := parsed.Data.RateLimit; limit.RPM != 42 || limit.RPMOverride != 42 || limit.TPM != setting.RateLimitDefaultTPM {
 		t.Fatalf("topped-up account should display 42 RPM / default TPM, got %#v", limit)
+	}
+}
+
+func TestAdjustUserQuotaShowsOnlyCustomerNoteInWalletEvents(t *testing.T) {
+	db := setupUserLedgerControllerDB(t)
+	user := model.User{Username: "wallet-note", Password: "password", Role: common.RoleCommonUser, Status: common.UserStatusEnabled}
+	if err := db.Create(&user).Error; err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	engine.Use(func(c *gin.Context) {
+		c.Set("role", common.RoleRootUser)
+		c.Set("id", 1)
+		c.Set("username", "operator")
+	})
+	engine.POST("/user/:id/quota/adjust", AdjustUserQuota)
+	recorder := httptest.NewRecorder()
+	body := `{"delta_microusd":50000000,"reason":"internal ticket #77","customer_note":"  补偿 12 月 3 日服务中断  "}`
+	req := httptest.NewRequest(http.MethodPost, "/user/"+strconv.Itoa(user.Id)+"/quota/adjust", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(recorder, req)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("adjust status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+
+	self := gin.New()
+	self.Use(func(c *gin.Context) { c.Set("id", user.Id) })
+	self.GET("/wallet/events", GetUserWalletEvents)
+	// A day on either side: SQLite compares the stored local-time text, so a
+	// tight window would depend on the test machine's zone.
+	now := time.Now().Unix()
+	recorder = httptest.NewRecorder()
+	self.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/wallet/events?start_timestamp="+strconv.FormatInt(now-86400, 10)+"&end_timestamp="+strconv.FormatInt(now+86400, 10), nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("events status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	got := recorder.Body.String()
+	if strings.Contains(got, "internal ticket") || strings.Contains(got, "operator") {
+		t.Fatalf("wallet events leaked the internal reason or operator: %s", got)
+	}
+	var parsed struct {
+		Data struct {
+			Items []model.WalletEvent `json:"items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode: %v (%s)", err, got)
+	}
+	if len(parsed.Data.Items) != 1 || parsed.Data.Items[0].Note != "补偿 12 月 3 日服务中断" || parsed.Data.Items[0].DeltaMicrousd != 50_000_000 || parsed.Data.Items[0].Kind != model.WalletLedgerKindAdjustment {
+		t.Fatalf("unexpected events: %#v", parsed.Data.Items)
+	}
+
+	recorder = httptest.NewRecorder()
+	self.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/wallet/events?start_timestamp="+strconv.FormatInt(now-400*86400, 10)+"&end_timestamp="+strconv.FormatInt(now, 10), nil))
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("over-long range status=%d, want 400", recorder.Code)
 	}
 }

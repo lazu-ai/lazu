@@ -920,8 +920,8 @@ func dimensionQuantity(fact usagepkg.Fact, name string) int {
 
 // GetAllLogs is one page of the administrator's log list. Its total is
 // exact up to LogCountExactLimit; atLeast says it stopped counting there.
-func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, userID int, tokenName string, startIdx int, num int, channel int, group string) (logs []*Log, total int64, atLeast bool, err error) {
-	tx := allLogsQuery(logType, startTimestamp, endTimestamp, modelName, username, userID, tokenName, channel, group)
+func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, userID int, tokenName string, startIdx int, num int, channel int, group string, match ResolvedLogMatch) (logs []*Log, total int64, atLeast bool, err error) {
+	tx := allLogsQuery(logType, startTimestamp, endTimestamp, modelName, username, userID, tokenName, channel, group, match)
 	total, atLeast, err = countLogsCapped(tx)
 	if err != nil {
 		return nil, 0, false, err
@@ -957,6 +957,30 @@ type logDatePartitionWindow struct {
 	end      int64
 }
 
+// hasLateLogsInWindow reports whether any log row with created_at in [start, end]
+// falls outside the +/-24h admission-time envelope covered by the ordinary
+// partition range. With logs_late_created installed, PostgreSQL satisfies this
+// probe via an Index-Only Scan without touching the heap. Skipping the UNION ALL
+// exception branch when no late rows exist avoids PostgreSQL misestimating the
+// cross-column inequality on the active month partition and scanning it twice.
+func hasLateLogsInWindow(query *gorm.DB, start, end int64) bool {
+	if query == nil || query.DryRun {
+		return true
+	}
+	probe := query.Session(&gorm.Session{NewDB: true}).Table("logs").Select("1").Where(logDateExceptionSQL)
+	if start > 0 {
+		probe = probe.Where("created_at >= ?", start)
+	}
+	if end > 0 {
+		probe = probe.Where("created_at <= ?", end)
+	}
+	var marker int
+	if err := probe.Limit(1).Scan(&marker).Error; err != nil {
+		return true
+	}
+	return marker == 1
+}
+
 func logDatePartitions(query *gorm.DB, start, end int64) *gorm.DB {
 	if !routingFactsAreViews(TelemetryDB()) || !logPartitionPruningEnabled() || (start <= 0 && end <= 0) {
 		return query
@@ -965,14 +989,22 @@ func logDatePartitions(query *gorm.DB, start, end int64) *gorm.DB {
 		return query
 	}
 	bounds := make([]string, 0, 2)
+	qualifiedBounds := make([]string, 0, 2)
 	args := make([]any, 0, 2)
 	if start > 0 {
+		floor := logRequestTSFloor(start)
 		bounds = append(bounds, "request_ts >= ?")
-		args = append(args, logRequestTSFloor(start))
+		qualifiedBounds = append(qualifiedBounds, "logs.request_ts >= ?")
+		args = append(args, floor)
 	}
 	if end > 0 {
+		ceiling := logRequestTSCeiling(end)
 		bounds = append(bounds, "request_ts <= ?")
-		args = append(args, logRequestTSCeiling(end))
+		qualifiedBounds = append(qualifiedBounds, "logs.request_ts <= ?")
+		args = append(args, ceiling)
+	}
+	if !hasLateLogsInWindow(query, start, end) {
+		return query.Where(strings.Join(qualifiedBounds, " AND "), args...)
 	}
 	window := logDatePartitionWindow{ordinary: strings.Join(bounds, " AND "), args: args, start: start, end: end}
 	source := query.Session(&gorm.Session{NewDB: true}).Raw(
@@ -1017,13 +1049,8 @@ func newestLogPage(query *gorm.DB, offset, limit int) *gorm.DB {
 	return orderLogsNewestFirst(page).Offset(offset).Limit(limit)
 }
 
-func allLogsQuery(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, userID int, tokenName string, channel int, group string) *gorm.DB {
-	var tx *gorm.DB
-	if logType == LogTypeUnknown {
-		tx = TelemetryDB().Where("logs.type IN ?", usageRequestLogTypes)
-	} else {
-		tx = TelemetryDB().Where("logs.type = ?", logType)
-	}
+func allLogsQuery(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, userID int, tokenName string, channel int, group string, match ResolvedLogMatch) *gorm.DB {
+	tx := ApplyLogMatch(logTypeCondition(TelemetryDB(), logType), match)
 
 	if modelName != "" {
 		tx = tx.Where("logs.model_name like ?", modelName)
@@ -1046,21 +1073,9 @@ func allLogsQuery(logType int, startTimestamp int64, endTimestamp int64, modelNa
 		tx = tx.Where("logs.channel_id = ?", channel)
 	}
 	if group != "" {
-		tx = tx.Where("logs."+logGroupCol+" IN ?", historicalLaneSlugs(group))
+		tx = tx.Where("logs."+logGroupCol+" = ?", NormalizeChannelLane(group))
 	}
 	return logDatePartitions(tx.Model(&Log{}), startTimestamp, endTimestamp)
-}
-
-// historicalLaneSlugs lets current filters include immutable pre-migration records.
-func historicalLaneSlugs(group string) []string {
-	switch NormalizeChannelLane(group) {
-	case ChannelLaneStable:
-		return []string{ChannelLaneStable, "direct"}
-	case ChannelLaneAgent:
-		return []string{ChannelLaneAgent, "cheap", "eco"}
-	default:
-		return []string{group}
-	}
 }
 
 // resolveLogChannelNames fills each admin log row's channel name.

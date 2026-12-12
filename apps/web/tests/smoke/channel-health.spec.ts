@@ -354,18 +354,18 @@ test('each lane states its own figures on its own line', async ({ page }) => {
   await openModelView(page);
 
   const stable = laneRow(page, 'claude-sonnet-5', '稳定');
-  const eco = laneRow(page, 'claude-sonnet-5', 'Agent');
+  const agentRow = laneRow(page, 'claude-sonnet-5', 'Agent');
 
   // 0.4% of streams cut off is below notice, so the stable lane names no
   // rate at all rather than a reassuring zero-ish figure.
   await expect(stable.locator('.chealth-lane__figures')).toHaveText(
     '首字 420ms · p95 1.10s · 42 tok/s',
   );
-  await expect(eco.locator('.chealth-lane__status')).toHaveText('降级');
-  await expect(eco.locator('.chealth-lane__uptime')).toHaveText('97.8%');
+  await expect(agentRow.locator('.chealth-lane__status')).toHaveText('降级');
+  await expect(agentRow.locator('.chealth-lane__uptime')).toHaveText('97.8%');
   // A lane whose streams break often says so in its own colour.
   await expect(
-    eco.locator('.chealth-lane__figures .chealth-tone--warn'),
+    agentRow.locator('.chealth-lane__figures .chealth-tone--warn'),
   ).toContainText('截断 3%');
 
   await app.expectNoUnexpectedErrors();

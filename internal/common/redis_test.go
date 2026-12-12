@@ -59,7 +59,7 @@ func TestRedisHashObjectData(t *testing.T) {
 		Id:       42,
 		Enabled:  true,
 		Models:   []string{"gpt-5.4-mini", "gemini-3.5-flash"},
-		Groups:   map[string]string{"openai": "direct"},
+		Groups:   map[string]string{"openai": "stable"},
 		Metadata: json.RawMessage(`{"scope":"smoke"}`),
 	})
 	if err != nil {
@@ -69,7 +69,7 @@ func TestRedisHashObjectData(t *testing.T) {
 		t.Fatalf("unexpected hash data: %#v", data)
 	}
 	if data["Models"] != `["gpt-5.4-mini","gemini-3.5-flash"]` ||
-		data["Groups"] != `{"openai":"direct"}` ||
+		data["Groups"] != `{"openai":"stable"}` ||
 		data["Metadata"] != `{"scope":"smoke"}` {
 		t.Fatalf("collection fields were not serialized as JSON: %#v", data)
 	}
@@ -86,7 +86,7 @@ func TestRedisHashObjectData(t *testing.T) {
 	}
 	if decoded.Id != 42 || !decoded.Enabled ||
 		!reflect.DeepEqual(decoded.Models, []string{"gpt-5.4-mini", "gemini-3.5-flash"}) ||
-		!reflect.DeepEqual(decoded.Groups, map[string]string{"openai": "direct"}) ||
+		!reflect.DeepEqual(decoded.Groups, map[string]string{"openai": "stable"}) ||
 		string(decoded.Metadata) != `{"scope":"smoke"}` {
 		t.Fatalf("collection fields did not round-trip: %#v", decoded)
 	}
@@ -136,7 +136,7 @@ func TestRedisHSetObjIfAbsentIntegration(t *testing.T) {
 			RemainQuota: 100,
 			UsedQuota:   10,
 			Models:      []string{"gpt-5.4-mini"},
-			Groups:      map[string]string{"openai": "direct"},
+			Groups:      map[string]string{"openai": "stable"},
 			Metadata:    json.RawMessage(`{"scope":"smoke"}`),
 		},
 		time.Minute,
@@ -171,7 +171,7 @@ func TestRedisHSetObjIfAbsentIntegration(t *testing.T) {
 	}
 	if decoded.RemainQuota != 100 || decoded.UsedQuota != 10 ||
 		!reflect.DeepEqual(decoded.Models, []string{"gpt-5.4-mini"}) ||
-		!reflect.DeepEqual(decoded.Groups, map[string]string{"openai": "direct"}) ||
+		!reflect.DeepEqual(decoded.Groups, map[string]string{"openai": "stable"}) ||
 		string(decoded.Metadata) != `{"scope":"smoke"}` {
 		t.Fatalf("cached object did not round-trip: %#v", decoded)
 	}

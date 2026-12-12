@@ -1,6 +1,10 @@
 package types
 
-import "net/http"
+import (
+	"net/http"
+	"sort"
+	"strings"
+)
 
 // ChannelHealthVerdict converts a completed relay result into the two facts
 // persisted for channel-health aggregation. Keeping this decision in Go means
@@ -14,17 +18,7 @@ func ChannelHealthVerdict(statusCode int, errorCode ErrorCode, providerAttempted
 		return false, false
 	}
 	if errorCode != "" {
-		// Protocol conversion happens inside the gateway after the provider has
-		// responded. It is useful request evidence, but says nothing about the
-		// channel's reliability and must never feed the breaker window.
-		if errorCode == ErrorCodeConvertRequestFailed {
-			return false, false
-		}
-		switch GetFallbackCategory(errorCode) {
-		case FallbackContentPolicy, FallbackContextWindow:
-			return false, false
-		}
-		if errorCode == ErrorCodeClientCanceled || errorCode == ErrorCodeDownstreamWriteFailed {
+		if IsChannelHealthCallerFault(errorCode) {
 			return false, false
 		}
 		// Invalid credentials are channel configuration evidence even though
@@ -63,4 +57,78 @@ func ChannelHealthVerdict(statusCode int, errorCode ErrorCode, providerAttempted
 	default:
 		return false, false
 	}
+}
+
+// IsChannelHealthCallerFault is shared by live verdicts and historical readers.
+// Provider credentials and billing are operator faults despite their 4xx status.
+func IsChannelHealthCallerFault(code ErrorCode) bool {
+	switch code {
+	case "", ErrorCodeChannelInvalidKey, ErrorCodeUpstreamBillingFailed:
+		return false
+	case ErrorCodeDownstreamWriteFailed:
+		return true
+	}
+	category := GetFallbackCategory(code)
+	status := StatusForCode(code, 0)
+	return category == FallbackContentPolicy || category == FallbackContextWindow ||
+		(status >= 400 && status < 500 && status != http.StatusTooManyRequests)
+}
+
+func ChannelHealthCallerFaultCodes() []ErrorCode {
+	catalogMu.RLock()
+	codes := make([]ErrorCode, 0, len(Catalog))
+	for code := range Catalog {
+		codes = append(codes, code)
+	}
+	catalogMu.RUnlock()
+	result := codes[:0]
+	for _, code := range codes {
+		if IsChannelHealthCallerFault(code) {
+			result = append(result, code)
+		}
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i] < result[j] })
+	return result
+}
+
+// Probe diagnostics may append an upstream status or interpolate details. Match
+// the catalog's stable prefix, never a provider's status alone.
+func ChannelHealthCallerFaultProbePrefixes() []string {
+	seen := map[string]bool{}
+	for _, code := range ChannelHealthCallerFaultCodes() {
+		message := CatalogMessage(code, nil)
+		spec, _ := lookupSpec(code)
+		if index := strings.Index(spec.Template, "{"); index > 0 && len(strings.TrimSpace(spec.Template[:index])) >= 16 {
+			message = spec.Template[:index]
+		}
+		if message = strings.ToLower(strings.TrimSpace(message)); message != "" {
+			seen[message] = true
+		}
+	}
+	result := make([]string, 0, len(seen))
+	for prefix := range seen {
+		result = append(result, prefix)
+	}
+	sort.Strings(result)
+	return result
+}
+
+// These phrases cover historical unnormalized content-policy diagnostics.
+func ChannelHealthCallerFaultProbePhrases() []string {
+	return []string{"blocked by the model's safety filter", "maximum context length", "context length exceeded", "protocol unsupported", "unsupported protocol"}
+}
+
+func IsChannelHealthCallerFaultProbe(message string) bool {
+	message = strings.ToLower(strings.TrimSpace(message))
+	for _, prefix := range ChannelHealthCallerFaultProbePrefixes() {
+		if strings.HasPrefix(message, prefix) {
+			return true
+		}
+	}
+	for _, phrase := range ChannelHealthCallerFaultProbePhrases() {
+		if strings.Contains(message, phrase) {
+			return true
+		}
+	}
+	return false
 }

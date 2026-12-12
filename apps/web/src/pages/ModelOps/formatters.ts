@@ -204,7 +204,7 @@ export const grossMargin = (
  *
  *  The lane is read as written, not folded onto 稳定. Lanes are a registry an
  *  operator adds to now, and the old `=== 'agent' ? 'agent' : 'stable'` shape
- *  filed every other lane's row under `direct` — so a third lane's price could
+ *  filed every other lane's row under `stable` — so a third lane's price could
  *  be displayed as the stable price, and become the baseline a stable-price
  *  edit starts from. A lane this page does not render is simply absent. */
 export const indexSellPrices = (rows: SellPriceRow[]) => {

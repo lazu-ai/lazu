@@ -22,8 +22,10 @@ export function CapacityFields({ form, disabled }: FieldsProps) {
   const numberField = (
     name:
       | 'max_rps'
+      | 'max_rpm'
       | 'max_in_flight'
       | 'shared_max_rps'
+      | 'shared_max_rpm'
       | 'shared_max_in_flight',
     label: string,
     shared = false,
@@ -55,34 +57,36 @@ export function CapacityFields({ form, disabled }: FieldsProps) {
   };
   return (
     <div className='mo-form__grid'>
+      {numberField('max_in_flight', '并发上限')}
+      {numberField('max_rpm', 'RPM 上限')}
       {numberField('max_rps', '每秒请求数')}
-      {numberField('max_in_flight', '上游并发请求数')}
       <Field className='mo-form__wide'>
         <FieldLabel
           code='shared_limit_group'
           hint={t(`${ns}.decision.groupHint`, {
-            defaultValue: '同一上游账户的渠道填同名，共用下面两项',
+            defaultValue: '同一上游额度的渠道填同名，共用下面限流项',
           })}
           htmlFor='shared-limit-group'
           text={t(`${ns}.field.shared_limit_group`, {
-            defaultValue: '共享容量组',
+            defaultValue: '共享限流组',
           })}
           tip={t(`${ns}.decision.capacityHelp`, {
             defaultValue:
-              'Channels using the same upstream account share a group. 0 leaves a limit unset; the smallest positive shared limit applies.',
+              'Channels using the same upstream pool share a limit group. 0 leaves a limit unset; the smallest positive shared limit applies.',
           })}
         />
         <Input
           disabled={disabled}
           id='shared-limit-group'
           placeholder={t(`${ns}.placeholder.shared_limit_group`, {
-            defaultValue: '例如 main-account',
+            defaultValue: '例如 main-pool',
           })}
           {...form.register('shared_limit_group')}
         />
       </Field>
+      {numberField('shared_max_in_flight', '共享并发上限', true)}
+      {numberField('shared_max_rpm', '共享 RPM 上限', true)}
       {numberField('shared_max_rps', '共享每秒请求数', true)}
-      {numberField('shared_max_in_flight', '共享并发请求数', true)}
     </div>
   );
 }

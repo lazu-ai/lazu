@@ -1346,6 +1346,113 @@ type AccountLedgerEvent struct {
 	CreatedAt     time.Time
 }
 
+// WalletEvent is one non-payment balance movement shown to the account
+// owner: a platform adjustment, a bonus, or a reversed payment. Request
+// spend and request refunds stay in the usage views, and payments come from
+// the top-up records, so neither is repeated here. Ref IDs, operator names
+// and internal reasons never leave the backend; Note is only the sentence an
+// operator wrote for the customer.
+type WalletEvent struct {
+	ID            string           `json:"id"`
+	Kind          string           `json:"kind"`
+	Source        string           `json:"source,omitempty"`
+	DeltaMicrousd billing.MicroUSD `json:"delta_microusd"`
+	Note          string           `json:"note,omitempty"`
+	ReversedAt    int64            `json:"reversed_top_up_time,omitempty"`
+	CreatedAt     int64            `json:"created_at"`
+}
+
+// WalletEventCustomerNoteKey is the ledger metadata key holding the sentence
+// an operator wrote for the account owner on a balance adjustment.
+const WalletEventCustomerNoteKey = "customer_note"
+
+const maxWalletEvents = 100
+
+// ListUserWalletEvents returns the account owner's non-payment balance
+// movements in [start, end), newest first, at most 100.
+func ListUserWalletEvents(userID int, start, end time.Time) ([]WalletEvent, error) {
+	events := make([]WalletEvent, 0)
+	if userID <= 0 || CoreDB() == nil || !CoreDB().Migrator().HasTable(&WalletLedger{}) {
+		return events, nil
+	}
+	var rows []WalletLedger
+	if err := CoreDB().Model(&WalletLedger{}).
+		Select("id", "delta_microusd", "kind", "ref_type", "metadata", "created_at").
+		Where("user_id = ?", userID).
+		Where("ref_type IS NULL OR ref_type <> ?", openingBalanceRefType).
+		Where("kind <> 'spend'").
+		Where("kind IN ?", []string{WalletLedgerKindBonus, WalletLedgerKindAdjustment, WalletLedgerKindPaymentReversal}).
+		Where("created_at >= ? AND created_at < ?", start.UTC(), end.UTC()).
+		Order("created_at DESC").Order("id DESC").Limit(maxWalletEvents).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	reversed := make(map[string]int64)
+	for _, row := range rows {
+		meta := ledgerMetadataMap(row.Metadata)
+		event := WalletEvent{
+			ID:            fmt.Sprintf("wallet:%d", row.ID),
+			Kind:          row.Kind,
+			DeltaMicrousd: row.DeltaMicrousd,
+			CreatedAt:     row.CreatedAt.Unix(),
+		}
+		switch row.Kind {
+		case WalletLedgerKindBonus:
+			switch row.RefType {
+			case "user_signup":
+				event.Source = "signup"
+			case "topup":
+				event.Source = "topup"
+			case "affiliate_transfer":
+				event.Source = "referral"
+			}
+		case WalletLedgerKindAdjustment:
+			if note, _ := meta[WalletEventCustomerNoteKey].(string); strings.TrimSpace(note) != "" {
+				event.Note = strings.TrimSpace(note)
+			}
+		case WalletLedgerKindPaymentReversal:
+			if id, _ := meta["top_up_id"].(string); id != "" {
+				reversed[id] = 0
+				event.Source = id
+			}
+		}
+		events = append(events, event)
+	}
+	if len(reversed) > 0 && CoreDB().Migrator().HasTable(&TopUp{}) {
+		ids := make([]string, 0, len(reversed))
+		for id := range reversed {
+			ids = append(ids, id)
+		}
+		var topups []TopUp
+		if err := CoreDB().Model(&TopUp{}).Select("public_id", "create_time", "complete_time").
+			Where("user_id = ? AND public_id IN ?", userID, ids).Find(&topups).Error; err != nil {
+			return nil, err
+		}
+		for _, topup := range topups {
+			when := topup.CompleteTime
+			if when <= 0 {
+				when = topup.CreateTime
+			}
+			reversed[topup.PublicID] = when
+		}
+	}
+	for i := range events {
+		if events[i].Kind == WalletLedgerKindPaymentReversal {
+			events[i].ReversedAt = reversed[events[i].Source]
+			events[i].Source = ""
+		}
+	}
+	return events, nil
+}
+
+func ledgerMetadataMap(metadata string) map[string]any {
+	payload := map[string]any{}
+	if strings.TrimSpace(metadata) != "" {
+		_ = json.Unmarshal([]byte(metadata), &payload)
+	}
+	return payload
+}
+
 func ledgerMetadataActorUsername(metadata string) string {
 	if strings.TrimSpace(metadata) == "" {
 		return ""

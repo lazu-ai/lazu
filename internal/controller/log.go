@@ -3,6 +3,7 @@ package controller
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/httperr"
@@ -25,9 +26,15 @@ func GetAllLogs(c *gin.Context) {
 	userID, _ := strconv.Atoi(c.Query("user_id"))
 	tokenName := c.Query("token_name")
 	modelName := c.Query("model_name")
-	channel, _ := strconv.Atoi(c.Query("channel"))
+	pattern := logMatchFromQuery(c)
+	channel := logChannelParam(c, &pattern)
 	group := c.Query("group")
-	logs, total, atLeast, err := model.GetAllLogs(logType, startTimestamp, endTimestamp, modelName, username, userID, tokenName, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), channel, group)
+	match, err := model.ResolveAdminLogMatchContext(c.Request.Context(), pattern, startTimestamp, endTimestamp)
+	if err != nil {
+		logFailure(c, err)
+		return
+	}
+	logs, total, atLeast, err := model.GetAllLogs(logType, startTimestamp, endTimestamp, modelName, username, userID, tokenName, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), channel, group, match)
 	if err != nil {
 		logFailure(c, err)
 		return
@@ -45,7 +52,12 @@ func GetUserLogs(c *gin.Context) {
 		return
 	}
 	page := common.GetPageQuery(c)
-	logs, total, atLeast, err := model.ListProjectLogsCappedContext(c.Request.Context(), access, projectLogFilter(c), page.GetStartIdx(), page.GetPageSize())
+	filter, err := resolvedProjectLogFilter(c, access)
+	if err != nil {
+		logFailure(c, err)
+		return
+	}
+	logs, total, atLeast, err := model.ListProjectLogsCappedContext(c.Request.Context(), access, filter, page.GetStartIdx(), page.GetPageSize())
 	if err != nil {
 		logFailure(c, err)
 		return
@@ -98,9 +110,15 @@ func GetLogsStat(c *gin.Context) {
 	start, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	end, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
 	userID, _ := strconv.Atoi(c.Query("user_id"))
-	channel, _ := strconv.Atoi(c.Query("channel"))
+	pattern := logMatchFromQuery(c)
+	channel := logChannelParam(c, &pattern)
+	match, err := model.ResolveAdminLogMatchContext(c.Request.Context(), pattern, start, end)
+	if err != nil {
+		logFailure(c, err)
+		return
+	}
 	stat, err := model.AdminLogsRangeStatContext(c.Request.Context(), model.AdminLogFilter{Start: start, End: end, ModelName: c.Query("model_name"), Username: c.Query("username"),
-		TokenName: c.Query("token_name"), Group: c.Query("group"), UserID: userID, Channel: channel})
+		TokenName: c.Query("token_name"), Group: c.Query("group"), UserID: userID, Channel: channel, Match: match})
 	if err != nil {
 		logFailure(c, err)
 		return
@@ -113,12 +131,81 @@ func GetLogsSelfStat(c *gin.Context) {
 	if !ok {
 		return
 	}
-	stat, err := model.ProjectLogsRangeStatContext(c.Request.Context(), access, projectLogFilter(c))
+	filter, err := resolvedProjectLogFilter(c, access)
+	if err != nil {
+		logFailure(c, err)
+		return
+	}
+	stat, err := model.ProjectLogsRangeStatContext(c.Request.Context(), access, filter)
 	if err != nil {
 		logFailure(c, err)
 		return
 	}
 	common.ApiSuccess(c, stat)
+}
+
+// logMatchFromQuery reads the search box's typed patterns: q matches any of
+// user, model, Key and channel; the others one dimension each.
+func logMatchFromQuery(c *gin.Context) model.LogMatch {
+	return model.LogMatch{
+		Any:     c.Query("q"),
+		User:    c.Query("user_match"),
+		Model:   c.Query("model_match"),
+		Key:     c.Query("token_match"),
+		Channel: c.Query("channel_match"),
+	}
+}
+
+// logChannelParam reads channel as an id ("47" or "#47"). Anything else is a
+// pattern for the channel's name, not a filter to drop.
+func logChannelParam(c *gin.Context, pattern *model.LogMatch) int {
+	raw := strings.TrimSpace(c.Query("channel"))
+	if raw == "" {
+		return 0
+	}
+	if id, err := strconv.Atoi(strings.TrimPrefix(raw, "#")); err == nil && id > 0 {
+		return id
+	}
+	if pattern.Channel == "" {
+		pattern.Channel = raw
+	}
+	return 0
+}
+
+// resolvedProjectLogFilter is projectLogFilter with its typed patterns
+// resolved against the viewer's own models and Keys.
+func resolvedProjectLogFilter(c *gin.Context, access model.ProjectLogAccess) (model.ProjectLogFilter, error) {
+	filter := projectLogFilter(c)
+	match, err := model.ResolveProjectLogMatchContext(c.Request.Context(), access, filter, logMatchFromQuery(c))
+	filter.Match = match
+	return filter, err
+}
+
+// GetLogFacets lists the users, models, Keys and channels with traffic in
+// the window, for the platform log's search suggestions.
+func GetLogFacets(c *gin.Context) {
+	start, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
+	end, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
+	facets, err := model.AdminLogFacetsContext(c.Request.Context(), start, end)
+	if err != nil {
+		logFailure(c, err)
+		return
+	}
+	common.ApiSuccess(c, facets)
+}
+
+// GetSelfLogFacets lists the models and Keys in the viewer's own log.
+func GetSelfLogFacets(c *gin.Context) {
+	access, ok := projectLogAccess(c)
+	if !ok {
+		return
+	}
+	facets, err := model.ProjectLogFacetsContext(c.Request.Context(), access, projectLogFilter(c))
+	if err != nil {
+		logFailure(c, err)
+		return
+	}
+	common.ApiSuccess(c, facets)
 }
 
 func DeleteHistoryLogs(c *gin.Context) {

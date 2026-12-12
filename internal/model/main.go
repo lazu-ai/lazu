@@ -435,6 +435,9 @@ func migrateDB() error {
 	if err = migrateRoutingConfig(coreDB); err != nil {
 		return err
 	}
+	if err = migrateSchema42Core(coreDB); err != nil {
+		return err
+	}
 
 	return coreDB.Exec("CREATE INDEX IF NOT EXISTS idx_wallet_ledgers_account_events ON wallet_ledgers (user_id, created_at DESC, id DESC) WHERE kind <> 'spend'").Error
 }
@@ -535,7 +538,10 @@ func migrateLOGDB() error {
 	if err := migrateSchema34Telemetry(telemetryDB); err != nil {
 		return err
 	}
-	return migrateSchema37Telemetry(telemetryDB)
+	if err := migrateSchema37Telemetry(telemetryDB); err != nil {
+		return err
+	}
+	return migrateSchema42Telemetry(telemetryDB)
 }
 
 var legacyMediaOptionKeys = []string{

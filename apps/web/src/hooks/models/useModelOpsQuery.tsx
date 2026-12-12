@@ -9,6 +9,7 @@ import {
   unwrap,
 } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
+import type { QuotaRuntimeSummary } from '../../pages/ModelOps/quotaPacing';
 import type { SellPriceRow } from '../../pages/ModelOps/sellPrices';
 import type { AxiosResponse } from 'axios';
 import type { TFunction } from 'i18next';
@@ -180,6 +181,7 @@ export type ModelOpsSource = {
   needs_classification: boolean;
   observation?: ModelOpsObservation;
   priority: number;
+  quota_runtime?: QuotaRuntimeSummary;
   response_time_ms: number;
   source_type: ModelOpsSourceType;
   status: number;
@@ -213,6 +215,7 @@ export type ModelOpsPoolEntry = {
   name: string;
   observation?: ModelOpsObservation;
   priority: number;
+  quota_runtime?: QuotaRuntimeSummary;
   response_time_ms: number;
   role?: ModelOpsRouteRole;
   source_type: ModelOpsSourceType;

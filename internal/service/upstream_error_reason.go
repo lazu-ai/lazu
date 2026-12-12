@@ -29,13 +29,23 @@ func safeUpstreamErrorReason(body []byte) upstreamErrorReason {
 	}
 	messages := []string{envelope.Message}
 	var nested struct {
+		Code    string `json:"code"`
 		Message string `json:"message"`
 		Error   struct {
+			Code    string `json:"code"`
 			Message string `json:"message"`
 		} `json:"error"`
 	}
 	if json.Unmarshal(envelope.Error, &nested) == nil {
 		messages = append(messages, nested.Message, nested.Error.Message)
+	}
+	if strings.EqualFold(nested.Code, "thinking_signature_invalid") ||
+		strings.EqualFold(nested.Error.Code, "thinking_signature_invalid") {
+		return upstreamErrorReason{
+			Message: "Upstream could not verify encrypted reasoning content; retry without prior encrypted reasoning items",
+			Field:   "input",
+			Feature: "reasoning.encrypted_content",
+		}
 	}
 	// Claude Code acts on three of Anthropic's messages by their words: it
 	// compacts on "prompt is too long", and resends without a field or beta
@@ -52,6 +62,20 @@ func safeUpstreamErrorReason(body []byte) upstreamErrorReason {
 	}
 	for _, message := range messages {
 		lower := strings.ToLower(message)
+		if isEncryptedReasoningContentRejected(lower) {
+			return upstreamErrorReason{
+				Message: "Upstream could not verify encrypted reasoning content; retry without prior encrypted reasoning items",
+				Field:   "input",
+				Feature: "reasoning.encrypted_content",
+			}
+		}
+		if isUnsupportedMinimalReasoningEffort(lower) {
+			return upstreamErrorReason{
+				Message: `Upstream does not support reasoning_effort "minimal"; use "low" or higher`,
+				Field:   "reasoning_effort",
+				Feature: "reasoning_effort.minimal",
+			}
+		}
 		rejected := strings.Contains(lower, "unexpected") || strings.Contains(lower, "not support") ||
 			strings.Contains(lower, "unsupported") || strings.Contains(lower, "invalid") ||
 			strings.Contains(lower, "not allowed") || strings.Contains(lower, "extraneous")
@@ -134,4 +158,28 @@ func ContextLengthMessage(upstream string) string {
 		return reason.Message
 	}
 	return "prompt is too long"
+}
+
+func isEncryptedReasoningContentRejected(lower string) bool {
+	if !strings.Contains(lower, "encrypted content") && !strings.Contains(lower, "encrypted_content") {
+		return false
+	}
+	return strings.Contains(lower, "could not be verified") ||
+		strings.Contains(lower, "could not be decrypted") ||
+		strings.Contains(lower, "invalid")
+}
+
+func isUnsupportedMinimalReasoningEffort(lower string) bool {
+	if strings.Contains(lower, `level "minimal" not supported`) ||
+		strings.Contains(lower, `level 'minimal' not supported`) ||
+		strings.Contains(lower, `level "minimal" is not supported`) ||
+		strings.Contains(lower, `level 'minimal' is not supported`) {
+		return true
+	}
+	if (strings.Contains(lower, "reasoning_effort") || strings.Contains(lower, "reasoning.effort") || strings.Contains(lower, "reasoning effort")) &&
+		(strings.Contains(lower, `"minimal"`) || strings.Contains(lower, `'minimal'`) || strings.Contains(lower, " minimal")) &&
+		(strings.Contains(lower, "not support") || strings.Contains(lower, "unsupported") || strings.Contains(lower, "invalid")) {
+		return true
+	}
+	return false
 }

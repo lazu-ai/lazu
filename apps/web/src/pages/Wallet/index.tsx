@@ -20,6 +20,7 @@ import {
   WalletRecords,
   WalletStop,
   WalletTopup,
+  type WalletEventRow,
   type WalletRow,
 } from './WalletView';
 import { Button } from '../../components/ui/button';
@@ -47,6 +48,7 @@ import { useIsMobile } from '../../hooks/common/useIsMobile';
 import { useSelfQuery } from '../../hooks/common/useSelfQuery';
 import { apiErrorHandler, errorMessage, unwrap } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
+import type { TFunction } from 'i18next';
 
 const ns = 'page.console.wallet';
 const topupNs = 'page.console.topup';
@@ -129,6 +131,50 @@ const normalizeTopupInfo = (
         : enableStripeTopUp
           ? [{ name: 'Stripe', status: 'available', type: 'stripe' }]
           : [],
+  };
+};
+
+type WalletEventItem = {
+  created_at?: number;
+  delta_microusd?: number;
+  id?: string;
+  kind?: string;
+  note?: string;
+  reversed_top_up_time?: number;
+  source?: string;
+};
+
+const EVENT_KINDS = ['adjustment', 'bonus', 'payment_reversal'] as const;
+
+/** One non-payment movement as the records table shows it: the operator's
+ *  note on an adjustment, where a bonus came from, which payment a reversal
+ *  took back. */
+export const walletEventRow = (
+  item: WalletEventItem,
+  t: TFunction,
+): WalletEventRow | null => {
+  const kind = EVENT_KINDS.find((value) => value === item.kind);
+  if (!kind || !item.id) return null;
+  let note = String(item.note || '').trim();
+  if (kind === 'bonus') {
+    const source = String(item.source || '');
+    note = ['signup', 'topup', 'referral'].includes(source)
+      ? t(`${ns}.view.bonus.${source}`)
+      : '';
+  }
+  if (kind === 'payment_reversal')
+    note = item.reversed_top_up_time
+      ? t(`${ns}.view.reversal.of`, {
+          day: new Date(item.reversed_top_up_time * 1000).getDate(),
+          month: new Date(item.reversed_top_up_time * 1000).getMonth() + 1,
+        })
+      : t(`${ns}.view.reversal.plain`);
+  return {
+    deltaUSD: microUSDToUSD(asMicroUSD(Number(item.delta_microusd || 0))),
+    id: item.id,
+    kind,
+    note,
+    when: Number(item.created_at || 0),
   };
 };
 
@@ -237,6 +283,28 @@ const WalletPage = () => {
       };
     },
   });
+  /* Adjustments, bonuses and reversals over the same year, listed beside
+     the payments. */
+  const events = useQuery({
+    queryKey: [
+      ...queryKeys.console.detail('wallet', 'events'),
+      'self',
+      recordsStart,
+    ],
+    queryFn: async () => {
+      const res = await API.get('/api/user/wallet/events', {
+        params: {
+          end_timestamp: Math.floor(Date.now() / 1000) + 60,
+          start_timestamp: recordsStart,
+        },
+        skipErrorHandler: true,
+      });
+      const data = unwrap<{ items?: unknown }>(res);
+      return (
+        Array.isArray(data?.items) ? data.items : []
+      ) as WalletEventItem[];
+    },
+  });
   const week = useWeekSpend();
   const statement = useStatement();
 
@@ -292,6 +360,9 @@ const WalletPage = () => {
   const rows = (records.data?.items ?? []).map((item) =>
     walletRowFromTopup(item, recordId),
   );
+  const eventRows = (events.data ?? [])
+    .map((item) => walletEventRow(item, t))
+    .filter((row): row is WalletEventRow => row !== null);
   const paidBefore = rows.some((row) => row.status === 'paid');
   const spent = balance !== null && balance <= 0 && paidBefore;
   const exporter = (
@@ -312,7 +383,7 @@ const WalletPage = () => {
           <PaymentAdminTools />
         </>
       ) : null}
-      {phone && rows.length ? exporter : null}
+      {phone && (rows.length || eventRows.length) ? exporter : null}
     </>
   );
 
@@ -418,8 +489,9 @@ const WalletPage = () => {
               t('page.console.wallet.bill.recordsError')
             : undefined
         }
+        events={eventRows}
         exporter={exporter}
-        loading={records.isPending}
+        loading={records.isPending || events.isPending}
         onRetry={() => void records.refetch()}
         phone={phone}
         rows={rows}

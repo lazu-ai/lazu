@@ -264,6 +264,25 @@ func auditStateMap(value any) map[string]any {
 }
 
 func maskAuditValue(key string, value any) any {
+	if key == "settings" {
+		if raw, ok := value.(string); ok {
+			return RedactChannelQuotaSettings(raw)
+		}
+	}
+	if key == "quota_pacing" {
+		if fields, ok := value.(map[string]any); ok {
+			configured := fields["status_token"] != nil && fields["status_token"] != ""
+			masked := make(map[string]any, len(fields))
+			for k, v := range fields {
+				if k != "status_token" && k != "clear_status_token" && k != "status_token_configured" {
+					masked[k] = maskAuditValue(k, v)
+				}
+			}
+			masked["status_token_configured"] = configured || fields["status_token_configured"] == true
+			return masked
+		}
+	}
+
 	if isSensitiveAuditKey(key) {
 		if isEmptyAuditValue(value) {
 			return value
@@ -694,7 +713,7 @@ func matchesAuditStatusFilter(itemStatus string, filterStatus string) bool {
 	case "", "all":
 		return true
 	case "ok":
-		return itemStatus == AuditStatusOK
+		return itemStatus == AuditStatusOK || itemStatus == AuditStatusSensitive || itemStatus == AuditStatusWarning
 	case "warn", "warning", "sensitive":
 		return itemStatus == AuditStatusWarning || itemStatus == AuditStatusSensitive
 	case "blocked", "danger", "failed":

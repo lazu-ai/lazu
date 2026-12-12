@@ -169,8 +169,8 @@ describe('lane discount mark', () => {
   });
 
   it('prints the agent lane as a share of the official price', () => {
-    const eco = { key: 'agent' as const, input_per_million: 2.3 };
-    expect(discountMarkOf(laneOfficialRatio(eco, model))).toEqual({
+    const agent = { key: 'agent' as const, input_per_million: 2.3 };
+    expect(discountMarkOf(laneOfficialRatio(agent, model))).toEqual({
       kind: 'off',
       off: 77,
       zhe: 2.3,

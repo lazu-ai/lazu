@@ -5,9 +5,10 @@
  * CSV. With the balance spent, a STOP notice sits above all three. Both
  * wallets (the account's and a project's) draw it; each brings its own data
  * and its own auto top-up control. */
-import { ArrowDown, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import {
   DropdownMenu,
@@ -437,7 +438,6 @@ function InvoiceCell({ row }: { row: WalletRow }) {
         rel='noreferrer'
         target='_blank'
       >
-        <ArrowDown aria-hidden='true' size={13} />
         <span className='wl-mono'>{invoice.number}</span>
       </a>
     );
@@ -488,8 +488,32 @@ export function WalletExport({
   );
 }
 
+/** A balance movement that is not a payment: a platform adjustment, a
+ *  bonus, or a reversed payment. */
+export type WalletEventRow = {
+  id: string;
+  kind: 'adjustment' | 'bonus' | 'payment_reversal';
+  /** Unix seconds. */
+  when: number;
+  /** Signed: what it added to or took from the balance. */
+  deltaUSD: number;
+  /** The sentence the row explains itself with; empty says nothing. */
+  note: string;
+};
+
+type RecordFilter = 'all' | 'topup' | 'other';
+
+type RecordLine =
+  | { type: 'topup'; row: WalletRow }
+  | { type: 'event'; row: WalletEventRow };
+
+const signed = (value: number) =>
+  `${value < 0 ? '−' : '+'}${usd(Math.abs(value))}`;
+
 type RecordsProps = {
   rows: WalletRow[];
+  /** Non-payment movements; given, the filter shows. */
+  events?: WalletEventRow[];
   /** The list could not be read; retry reads it again. */
   error?: string;
   exporter?: ReactNode;
@@ -499,8 +523,30 @@ type RecordsProps = {
   total: number;
 };
 
+function TopupDocs({ row }: { row: WalletRow }) {
+  if (row.actions) return <span className='wl-actions'>{row.actions}</span>;
+  if (!row.invoice && !row.receiptHref)
+    return <span className='wl-faint'>—</span>;
+  return (
+    <span className='wl-docs'>
+      {row.invoice ? <InvoiceCell row={row} /> : null}
+      {row.receiptHref ? (
+        <a
+          className='wl-doc'
+          href={row.receiptHref}
+          rel='noreferrer'
+          target='_blank'
+        >
+          Receipt ↗
+        </a>
+      ) : null}
+    </span>
+  );
+}
+
 export function WalletRecords({
   error,
+  events,
   exporter,
   loading,
   onRetry,
@@ -509,11 +555,59 @@ export function WalletRecords({
   total,
 }: RecordsProps) {
   const { t } = useTranslation();
+  const [filter, setFilter] = useState<RecordFilter>('all');
+  const kindLabel = (kind: WalletEventRow['kind']) => t(`${NS}.kind.${kind}`);
+  const eventStatus = (row: WalletEventRow) =>
+    t(row.deltaUSD < 0 ? `${NS}.status.debited` : `${NS}.status.paid`);
+
+  const lines: RecordLine[] = [
+    ...(filter === 'other'
+      ? []
+      : rows.map((row) => ({ row, type: 'topup' as const }))),
+    ...(events ?? [])
+      .filter((row) =>
+        filter === 'all'
+          ? true
+          : filter === 'topup'
+            ? row.kind === 'payment_reversal'
+            : row.kind !== 'payment_reversal',
+      )
+      .map((row) => ({ row, type: 'event' as const })),
+  ].sort((a, b) => b.row.when - a.row.when);
+  const reversals = (events ?? []).filter(
+    (row) => row.kind === 'payment_reversal',
+  ).length;
+  const shown =
+    filter === 'all'
+      ? total + (events?.length ?? 0)
+      : filter === 'topup'
+        ? total + reversals
+        : (events?.length ?? 0) - reversals;
+
   const count = loading ? (
     <PendingValue chars={5} />
   ) : (
-    t(`${NS}.count`, { n: total })
+    t(`${NS}.count`, { n: shown })
   );
+  const filters = events ? (
+    <span
+      aria-label={t(`${NS}.filter.label`)}
+      className='wl-seg wl-records__filter'
+      role='group'
+    >
+      {(['all', 'topup', 'other'] as const).map((key) => (
+        <button
+          aria-pressed={filter === key}
+          className='wl-seg__item'
+          key={key}
+          onClick={() => setFilter(key)}
+          type='button'
+        >
+          {t(`${NS}.filter.${key}`)}
+        </button>
+      ))}
+    </span>
+  ) : null;
   const body = error ? (
     <p className='wl-records__note'>
       {error}{' '}
@@ -527,7 +621,7 @@ export function WalletRecords({
     <p className='wl-records__note'>
       <PendingValue chars={18} />
     </p>
-  ) : !rows.length ? (
+  ) : !lines.length ? (
     <div className='wl-records__empty'>
       <strong>{t(`${NS}.empty`)}</strong>
     </div>
@@ -542,118 +636,147 @@ export function WalletRecords({
           </h2>
           <span className='wl-cap wl-mono'>{count}</span>
         </div>
+        {filters}
         {body ? <div className='wl-card'>{body}</div> : null}
-        {rows.map((row) => (
-          <article
-            className='wl-pcard'
-            data-highlight={row.highlight ? 'true' : undefined}
-            key={row.id}
-          >
-            <div className='wl-pcard__line'>
-              <b>{methodLabel(row.method, t)}</b>
-              <b
-                className='wl-mono'
-                data-muted={row.creditUSD === null || undefined}
-              >
-                {row.creditUSD === null
-                  ? usd(row.paidUSD)
-                  : `+${usd(row.creditUSD)}`}
-              </b>
-            </div>
-            <div className='wl-pcard__line wl-pcard__sub'>
-              <span className='wl-mono'>{stamp(row.when)}</span>
-              <StatusText row={row} />
-            </div>
-            {row.actions ? (
-              <div className='wl-pcard__actions'>{row.actions}</div>
-            ) : row.invoice || row.receiptHref ? (
-              <div className='wl-pcard__line wl-pcard__docs'>
-                <InvoiceCell row={row} />
-                {row.receiptHref ? (
-                  <a
-                    className='wl-doc'
-                    href={row.receiptHref}
-                    rel='noreferrer'
-                    target='_blank'
-                  >
-                    Receipt ↗
-                  </a>
-                ) : null}
+        {lines.map((line) =>
+          line.type === 'event' ? (
+            <article className='wl-pcard' key={line.row.id}>
+              <div className='wl-pcard__line'>
+                <Badge variant='neutral'>{kindLabel(line.row.kind)}</Badge>
+                <b className='wl-mono'>{signed(line.row.deltaUSD)}</b>
               </div>
-            ) : null}
-          </article>
-        ))}
+              <div className='wl-pcard__line wl-pcard__sub'>
+                <span className='wl-mono'>{stamp(line.row.when)}</span>
+                <span>{eventStatus(line.row)}</span>
+              </div>
+              {line.row.note ? (
+                <p className='wl-pcard__note'>{line.row.note}</p>
+              ) : null}
+            </article>
+          ) : (
+            <article
+              className='wl-pcard'
+              data-highlight={line.row.highlight ? 'true' : undefined}
+              key={line.row.id}
+            >
+              <div className='wl-pcard__line'>
+                <b>
+                  {t(`${NS}.kind.topup`)} · {methodLabel(line.row.method, t)}
+                </b>
+                <b
+                  className='wl-mono'
+                  data-muted={line.row.creditUSD === null || undefined}
+                >
+                  {line.row.creditUSD === null
+                    ? usd(line.row.paidUSD)
+                    : `+${usd(line.row.creditUSD)}`}
+                </b>
+              </div>
+              <div className='wl-pcard__line wl-pcard__sub'>
+                <span className='wl-mono'>{stamp(line.row.when)}</span>
+                <StatusText row={line.row} />
+              </div>
+              {line.row.actions ? (
+                <div className='wl-pcard__actions'>{line.row.actions}</div>
+              ) : line.row.invoice || line.row.receiptHref ? (
+                <div className='wl-pcard__line wl-pcard__docs'>
+                  <TopupDocs row={line.row} />
+                </div>
+              ) : null}
+            </article>
+          ),
+        )}
       </section>
     );
 
   return (
     <section aria-labelledby='wl-records-title' className='wl-card wl-records'>
       <div className='wl-records__head'>
-        <h2 className='wl-h2' id='wl-records-title'>
-          {t(`${NS}.records`)}
-        </h2>
+        <div className='wl-records__title'>
+          <h2 className='wl-h2' id='wl-records-title'>
+            {t(`${NS}.records`)}
+          </h2>
+          {filters}
+        </div>
         <div className='wl-records__tools'>
           <span className='wl-cap wl-mono'>{count}</span>
-          {rows.length ? exporter : null}
+          {lines.length ? exporter : null}
         </div>
       </div>
       {body ?? (
         <div className='wl-records__scroll'>
           <table className='wl-table'>
+            <colgroup>
+              {['time', 'type', 'amount', 'note', 'status', 'docs'].map(
+                (key) => (
+                  <col className={`wl-col wl-col--${key}`} key={key} />
+                ),
+              )}
+            </colgroup>
             <thead>
               <tr>
                 <th>{t(`${NS}.col.time`)}</th>
-                <th>{t(`${NS}.col.method`)}</th>
-                <th className='wl-r'>{t(`${NS}.col.paid`)}</th>
-                <th className='wl-r'>{t(`${NS}.col.credit`)}</th>
+                <th>{t(`${NS}.col.type`)}</th>
+                <th className='wl-r'>{t(`${NS}.col.amount`)}</th>
+                <th>{t(`${NS}.col.note`)}</th>
                 <th>{t(`${NS}.col.status`)}</th>
-                <th>Invoice</th>
-                <th className='wl-r'>Receipt</th>
+                <th className='wl-r'>{t(`${NS}.col.docs`)}</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr
-                  data-highlight={row.highlight ? 'true' : undefined}
-                  data-status={row.status}
-                  key={row.id}
-                >
-                  <td className='wl-mono wl-muted'>{stamp(row.when)}</td>
-                  <td className='wl-ink'>{methodLabel(row.method, t)}</td>
-                  <td className='wl-r wl-mono wl-ink'>{usd(row.paidUSD)}</td>
-                  <td className='wl-r wl-mono'>
-                    {row.creditUSD === null ? (
+              {lines.map((line) =>
+                line.type === 'event' ? (
+                  <tr data-kind={line.row.kind} key={line.row.id}>
+                    <td className='wl-mono wl-muted'>{stamp(line.row.when)}</td>
+                    <td>
+                      <Badge variant='neutral'>
+                        {kindLabel(line.row.kind)}
+                      </Badge>
+                    </td>
+                    <td className='wl-r wl-mono wl-amount'>
+                      {signed(line.row.deltaUSD)}
+                    </td>
+                    <td className='wl-note wl-ink'>
+                      {line.row.note || <span className='wl-faint'>—</span>}
+                    </td>
+                    <td>{eventStatus(line.row)}</td>
+                    <td className='wl-r'>
                       <span className='wl-faint'>—</span>
-                    ) : (
-                      `+${usd(row.creditUSD)}`
-                    )}
-                  </td>
-                  <td>
-                    <StatusText row={row} />
-                  </td>
-                  <td>
-                    {row.actions ? (
-                      <span className='wl-actions'>{row.actions}</span>
-                    ) : (
-                      <InvoiceCell row={row} />
-                    )}
-                  </td>
-                  <td className='wl-r'>
-                    {row.receiptHref ? (
-                      <a
-                        className='wl-doc'
-                        href={row.receiptHref}
-                        rel='noreferrer'
-                        target='_blank'
-                      >
-                        {t(`${NS}.view`)}
-                      </a>
-                    ) : (
-                      <span className='wl-faint'>—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                  </tr>
+                ) : (
+                  <tr
+                    data-highlight={line.row.highlight ? 'true' : undefined}
+                    data-kind='topup'
+                    data-status={line.row.status}
+                    key={line.row.id}
+                  >
+                    <td className='wl-mono wl-muted'>{stamp(line.row.when)}</td>
+                    <td className='wl-ink'>
+                      {t(`${NS}.kind.topup`)} ·{' '}
+                      {methodLabel(line.row.method, t)}
+                    </td>
+                    <td className='wl-r wl-mono wl-amount'>
+                      {line.row.creditUSD === null ? (
+                        <span className='wl-faint'>
+                          {usd(line.row.paidUSD)}
+                        </span>
+                      ) : (
+                        `+${usd(line.row.creditUSD)}`
+                      )}
+                    </td>
+                    <td className='wl-note wl-muted'>
+                      {t(`${NS}.paidNote`, { amount: usd(line.row.paidUSD) })}
+                    </td>
+                    <td>
+                      <StatusText row={line.row} />
+                    </td>
+                    <td className='wl-r'>
+                      <TopupDocs row={line.row} />
+                    </td>
+                  </tr>
+                ),
+              )}
             </tbody>
           </table>
         </div>

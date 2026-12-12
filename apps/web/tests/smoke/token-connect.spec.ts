@@ -19,7 +19,7 @@ const models = [
     output_per_mtok: 3.75,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 0.75,
         output_per_mtok: 3.75,
@@ -34,13 +34,13 @@ const models = [
     output_per_mtok: 25,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 5,
         output_per_mtok: 25,
       },
       {
-        channel_group: 'cheap',
+        channel_group: 'agent',
         available: true,
         input_per_mtok: 0.9,
         output_per_mtok: 4.5,
@@ -55,13 +55,13 @@ const models = [
     output_per_mtok: 50,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 10,
         output_per_mtok: 50,
       },
       {
-        channel_group: 'cheap',
+        channel_group: 'agent',
         available: true,
         client_only: 'codex',
         input_per_mtok: 1.8,
@@ -77,13 +77,13 @@ const models = [
     output_per_mtok: 1.2,
     lanes: [
       {
-        channel_group: 'direct',
+        channel_group: 'stable',
         available: true,
         input_per_mtok: 0.2,
         output_per_mtok: 1.2,
       },
       {
-        channel_group: 'cheap',
+        channel_group: 'agent',
         available: true,
         client_only: 'codex',
         input_per_mtok: 0.036,

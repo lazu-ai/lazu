@@ -31,7 +31,7 @@ import (
 //
 // The agent lane must not switch channels — another agent-lane channel can carry a
 // different price — so the recovery has to happen on the same channel.
-func TestCheapLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
+func TestAgentLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cleanup := setupModelCatalogRouteTestDB(t)
 	defer cleanup()
@@ -69,15 +69,15 @@ func TestCheapLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 	defer upstream.Close()
 	allowLocalRelayUpstream(t, upstream.URL)
 
-	if err := model.CoreDB().Create(&model.User{Id: 993, Username: "cheap-stream", Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Quota: billing.USD(1)}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.User{Id: 993, Username: "agent-stream", Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Quota: billing.USD(1)}).Error; err != nil {
 		t.Fatal(err)
 	}
 	// Pin the model to the agent lane the way the connect dialog does, so the
 	// request routes exactly like the customer's Codex key did.
 	key := &model.Token{
-		Id: 993, UserId: 993, Key: "cheap-stream-key", Group: model.ChannelLaneStable,
+		Id: 993, UserId: 993, Key: "agent-stream-key", Group: model.ChannelLaneStable,
 		Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1),
-		ModelLanes: model.TokenModelLaneMap{"cheap-stream-fixture": model.ChannelLaneAgent},
+		ModelLanes: model.TokenModelLaneMap{"agent-stream-fixture": model.ChannelLaneAgent},
 	}
 	if err := key.Insert(); err != nil {
 		t.Fatal(err)
@@ -85,21 +85,21 @@ func TestCheapLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 	priority, noBan := int64(10), 0
 	channel := model.Channel{
 		Id: 993, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled,
-		Name: "cheap-reverse", Models: "cheap-stream-fixture", Group: model.ChannelLaneAgent,
+		Name: "agent-reverse", Models: "agent-stream-fixture", Group: model.ChannelLaneAgent,
 		BaseURL: &upstream.URL, Priority: &priority, AutoBan: &noBan,
 		OtherSettings: `{"protocol_dialect":"openai"}`,
 	}
 	if err := model.CoreDB().Create(&channel).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneAgent, Model: "cheap-stream-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneAgent, Model: "agent-stream-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Model{ModelName: "cheap-stream-fixture", Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Model{ModelName: "agent-stream-fixture", Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {
 		t.Fatal(err)
 	}
 	inputPrice, outputPrice := 1.0, 10.0
-	if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: "cheap-stream-fixture", ChannelGroup: model.ChannelLaneAgent, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: "agent-stream-fixture", ChannelGroup: model.ChannelLaneAgent, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	model.RefreshPricing()
@@ -111,7 +111,7 @@ func TestCheapLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 	defer gateway.Close()
 
 	body, err := json.Marshal(map[string]any{
-		"model":  "cheap-stream-fixture",
+		"model":  "agent-stream-fixture",
 		"input":  []json.RawMessage{json.RawMessage(`{"role":"user","content":"hello"}`)},
 		"stream": true,
 		"store":  false,
@@ -201,7 +201,7 @@ func TestCheapLaneRetriesInBandStreamFailureOnSameChannel(t *testing.T) {
 
 // When every attempt fails the customer does get one error row — exactly one,
 // not one per attempt — and it speaks their language, not the operator's.
-func TestExhaustedCheapLaneWritesOneCustomerErrorRow(t *testing.T) {
+func TestExhaustedAgentLaneWritesOneCustomerErrorRow(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cleanup := setupModelCatalogRouteTestDB(t)
 	defer cleanup()
@@ -232,13 +232,13 @@ func TestExhaustedCheapLaneWritesOneCustomerErrorRow(t *testing.T) {
 	defer upstream.Close()
 	allowLocalRelayUpstream(t, upstream.URL)
 
-	if err := model.CoreDB().Create(&model.User{Id: 994, Username: "cheap-exhausted", Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Quota: billing.USD(1)}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.User{Id: 994, Username: "agent-exhausted", Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Quota: billing.USD(1)}).Error; err != nil {
 		t.Fatal(err)
 	}
 	key := &model.Token{
-		Id: 994, UserId: 994, Key: "cheap-exhausted-key", Group: model.ChannelLaneStable,
+		Id: 994, UserId: 994, Key: "agent-exhausted-key", Group: model.ChannelLaneStable,
 		Status: common.TokenStatusEnabled, ExpiredTime: -1, RemainQuota: billing.USD(1),
-		ModelLanes: model.TokenModelLaneMap{"cheap-exhausted-fixture": model.ChannelLaneAgent},
+		ModelLanes: model.TokenModelLaneMap{"agent-exhausted-fixture": model.ChannelLaneAgent},
 	}
 	if err := key.Insert(); err != nil {
 		t.Fatal(err)
@@ -246,21 +246,21 @@ func TestExhaustedCheapLaneWritesOneCustomerErrorRow(t *testing.T) {
 	priority, noBan := int64(10), 0
 	channel := model.Channel{
 		Id: 994, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled,
-		Name: "cheap-reverse", Models: "cheap-exhausted-fixture", Group: model.ChannelLaneAgent,
+		Name: "agent-reverse", Models: "agent-exhausted-fixture", Group: model.ChannelLaneAgent,
 		BaseURL: &upstream.URL, Priority: &priority, AutoBan: &noBan,
 		OtherSettings: `{"protocol_dialect":"openai"}`,
 	}
 	if err := model.CoreDB().Create(&channel).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneAgent, Model: "cheap-exhausted-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneAgent, Model: "agent-exhausted-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Model{ModelName: "cheap-exhausted-fixture", Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Model{ModelName: "agent-exhausted-fixture", Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {
 		t.Fatal(err)
 	}
 	inputPrice, outputPrice := 1.0, 10.0
-	if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: "cheap-exhausted-fixture", ChannelGroup: model.ChannelLaneAgent, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.ModelSellPrice{ModelName: "agent-exhausted-fixture", ChannelGroup: model.ChannelLaneAgent, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
 	model.RefreshPricing()
@@ -272,7 +272,7 @@ func TestExhaustedCheapLaneWritesOneCustomerErrorRow(t *testing.T) {
 	defer gateway.Close()
 
 	body, _ := json.Marshal(map[string]any{
-		"model":  "cheap-exhausted-fixture",
+		"model":  "agent-exhausted-fixture",
 		"input":  []json.RawMessage{json.RawMessage(`{"role":"user","content":"hello"}`)},
 		"stream": true,
 		"store":  false,

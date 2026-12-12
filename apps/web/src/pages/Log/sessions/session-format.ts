@@ -216,7 +216,6 @@ export type SessionLane = 'stable' | 'agent' | 'fallback';
 export const sessionLanes = (
   models: {
     agent_requests?: number;
-    eco_requests?: number;
     fallback_requests?: number;
     stable_requests?: number;
   }[],
@@ -224,7 +223,7 @@ export const sessionLanes = (
   const counts = { agent: 0, fallback: 0, stable: 0 };
   for (const model of models) {
     counts.stable += Number(model.stable_requests) || 0;
-    counts.agent += Number(model.agent_requests ?? model.eco_requests) || 0;
+    counts.agent += Number(model.agent_requests) || 0;
     counts.fallback += Number(model.fallback_requests) || 0;
   }
   return (['stable', 'agent', 'fallback'] as SessionLane[])

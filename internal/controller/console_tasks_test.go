@@ -203,7 +203,7 @@ func TestConsoleTaskReferenceURLsKeepWebLinksOnly(t *testing.T) {
 }
 
 func TestConsoleTaskRequestHidesRoutingLanes(t *testing.T) {
-	job := model.MediaJob{RequestSnapshot: model.JSONValue(`{"prompt":"x","channel_group":"direct","final_group":"direct","_billing_reserved_quota_microusd":1}`)}
+	job := model.MediaJob{RequestSnapshot: model.JSONValue(`{"prompt":"x","channel_group":"stable","final_group":"stable","_billing_reserved_quota_microusd":1}`)}
 	request := string(job.ToDTO(true).Request)
 	if request != `{"prompt":"x"}` {
 		t.Fatalf("public request = %s", request)

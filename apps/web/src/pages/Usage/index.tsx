@@ -97,10 +97,13 @@ export default function UsagePage() {
         actions={
           <div className='usage-head-tools'>
             <div className='usage-head-tools__slot' ref={setHeadSlot} />
-            <UsageRangeSeg
-              className='usage-seg usage-range--head'
-              compact={narrow}
-            />
+            {/* 调用 carries its time control in the table's toolbar. */}
+            {activeView === 'requests' ? null : (
+              <UsageRangeSeg
+                className='usage-seg usage-range--head'
+                compact={narrow}
+              />
+            )}
           </div>
         }
         tabs={

@@ -1058,6 +1058,10 @@ func adjustmentReason(requestData map[string]json.RawMessage) string {
 	return reason
 }
 
+// maxCustomerNoteRunes bounds the sentence an operator writes for the account
+// owner on a balance adjustment; the wallet shows it on one line.
+const maxCustomerNoteRunes = 120
+
 // AdjustUserQuota applies an operator-entered signed wallet movement. Unlike
 // the general user update endpoint, this accepts no absolute balance snapshot:
 // the model layer updates quota with a SQL delta and appends the matching
@@ -1071,6 +1075,7 @@ func AdjustUserQuota(c *gin.Context) {
 	var payload struct {
 		DeltaMicrousd billing.MicroUSD `json:"delta_microusd"`
 		Reason        string           `json:"reason"`
+		CustomerNote  string           `json:"customer_note"`
 	}
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		httperr.Invalid(c, "body")
@@ -1088,6 +1093,10 @@ func AdjustUserQuota(c *gin.Context) {
 	if runes := []rune(reason); len(runes) > 255 {
 		reason = string(runes[:255])
 	}
+	customerNote := strings.TrimSpace(payload.CustomerNote)
+	if runes := []rune(customerNote); len(runes) > maxCustomerNoteRunes {
+		customerNote = string(runes[:maxCustomerNoteRunes])
+	}
 
 	user, err := model.GetUserById(id, false)
 	if err != nil {
@@ -1100,6 +1109,14 @@ func AdjustUserQuota(c *gin.Context) {
 	}
 
 	refID := fmt.Sprintf("admin:%d:user:%d:adjust:%d", c.GetInt("id"), id, time.Now().UnixNano())
+	metadata := map[string]any{
+		"admin_id":       c.GetInt("id"),
+		"admin_username": c.GetString("username"),
+		"reason":         reason,
+	}
+	if customerNote != "" {
+		metadata[model.WalletEventCustomerNoteKey] = customerNote
+	}
 	err = model.AdjustUserQuotaWithLedger(model.AdjustUserQuotaWithLedgerInput{
 		UserID:         id,
 		DeltaQuota:     payload.DeltaMicrousd,
@@ -1107,16 +1124,16 @@ func AdjustUserQuota(c *gin.Context) {
 		RefType:        "admin_user_adjustment",
 		RefID:          refID,
 		PricingVersion: 1,
-		Metadata: map[string]any{
-			"admin_id":       c.GetInt("id"),
-			"admin_username": c.GetString("username"),
-			"reason":         reason,
-		},
+		Metadata:       metadata,
 	}, func(tx *gorm.DB) error {
-		return model.WriteAdminAuditLogTx(tx, c, "user.quota.adjust", "user", user.PublicID, user.Username, nil, gin.H{
+		after := gin.H{
 			"delta_microusd": payload.DeltaMicrousd,
 			"reason":         reason,
-		})
+		}
+		if customerNote != "" {
+			after[model.WalletEventCustomerNoteKey] = customerNote
+		}
+		return model.WriteAdminAuditLogTx(tx, c, "user.quota.adjust", "user", user.PublicID, user.Username, nil, after)
 	})
 	if err != nil {
 		httperr.Write(c, err)
@@ -1128,7 +1145,7 @@ func AdjustUserQuota(c *gin.Context) {
 		"admin_username": c.GetString("username"),
 	}
 	model.RecordLogWithAdminInfo(id, model.LogTypeManage, fmt.Sprintf("管理员调整用户余额 %s（原因：%s）", logger.LogQuota(payload.DeltaMicrousd), reason), adminInfo)
-	service.NotifyBalanceChange(id, payload.DeltaMicrousd, service.BalanceReasonAdminAdjust)
+	service.NotifyBalanceChange(id, payload.DeltaMicrousd, service.BalanceReasonAdminAdjust, customerNote)
 	common.ApiSuccess(c, gin.H{
 		"delta_microusd": payload.DeltaMicrousd,
 	})
@@ -1286,7 +1303,7 @@ func UpdateUser(c *gin.Context) {
 			logMessage = fmt.Sprintf("%s（原因：%s）", logMessage, reason)
 		}
 		model.RecordLogWithAdminInfo(originUser.Id, model.LogTypeManage, logMessage, adminInfo)
-		service.NotifyBalanceChange(updatedUser.Id, delta, service.BalanceReasonAdminAdjust)
+		service.NotifyBalanceChange(updatedUser.Id, delta, service.BalanceReasonAdminAdjust, "")
 	}
 	if originUser.Role != updatedUser.Role {
 		if err := model.InvalidateUserTokensCache(updatedUser.Id); err != nil {

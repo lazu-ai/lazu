@@ -825,7 +825,7 @@ describe('lane offers', () => {
         outputPerMtok: 4.6,
       },
     ]);
-    // The top-level catalog rate is the default cheap price for this model.
+    // The top-level catalog rate is the default agent-lane price for this model.
     cheapOnly.inputPerMtok = 0.92;
     cheapOnly.outputPerMtok = 4.6;
     expect(priceLabel(cheapOnly, 'stable')).toBe('');

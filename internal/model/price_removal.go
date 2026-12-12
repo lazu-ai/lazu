@@ -11,7 +11,7 @@ import (
 
 // ModelSellPriceRemovalBlocker reports why a model's price may not be deleted,
 // or nil when it is safe to remove. A requested lane restricts route and
-// discount dependencies to that lane. Catalog listing requires direct pricing.
+// discount dependencies to that lane. Catalog listing requires a stable-lane price.
 //
 // The error carries a catalog code naming what still holds the price, so the
 // console can tell the operator what to change first.

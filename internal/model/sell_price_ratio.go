@@ -247,14 +247,6 @@ func officialPriceFromModel(m Model) ModelOfficialPrice {
 	return price
 }
 
-// PrepareFollowingSellPrice fills a following row's derived fields before it
-// is saved, reading the official price of catalogName (the row's own model
-// name when empty). A model without an official list price has nothing to
-// follow.
-func PrepareFollowingSellPrice(db *gorm.DB, row ModelSellPrice, catalogName string) (ModelSellPrice, error) {
-	return prepareFollowingSellPrice(db, row, catalogName, SellPriceRatio(row))
-}
-
 func prepareFollowingSellPrice(db *gorm.DB, row ModelSellPrice, catalogName string, ratio float64) (ModelSellPrice, error) {
 	if !row.FollowOfficial {
 		row.PriceRatio = nil

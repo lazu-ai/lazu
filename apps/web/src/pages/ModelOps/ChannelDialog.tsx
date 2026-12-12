@@ -22,7 +22,17 @@ import {
   type ModelCostDraft,
   type ProviderCostRow,
 } from './channelCost';
+import {
+  ChannelQuotaPacingSection,
+  type ChannelLimitDraft,
+} from './ChannelQuotaPacingSection';
 import { indexSellPrices } from './formatters';
+import {
+  DEFAULT_QUOTA_PACING,
+  normalizeQuotaPacing,
+  serializeQuotaPacing,
+  type QuotaPacingConfig,
+} from './quotaPacing';
 import { Button } from '../../components/ui/button';
 import { Checkbox } from '../../components/ui/checkbox';
 import { Input } from '../../components/ui/input';
@@ -209,6 +219,13 @@ export default function ChannelDialog({
   const keyId = useId();
   const [percent, setPercent] = useState('');
   const [remark, setRemark] = useState('');
+  const [limits, setLimits] = useState<ChannelLimitDraft>({
+    max_in_flight: '',
+    max_rpm: '',
+    shared_limit_group: '',
+  });
+  const [quotaPacing, setQuotaPacing] =
+    useState<QuotaPacingConfig>(DEFAULT_QUOTA_PACING);
   const [rows, setRows] = useState<ModelRow[]>([]);
   const [search, setSearch] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -266,6 +283,19 @@ export default function ChannelDialog({
     setPercent(defaultPctText);
     if (defaultPctText) setBatchPct(defaultPctText);
     setRemark(String(loaded.remark || ''));
+    const group = String(loaded.shared_limit_group || '');
+    const effConc = group
+      ? Number(loaded.shared_max_in_flight) || Number(loaded.max_in_flight) || 0
+      : Number(loaded.max_in_flight) || 0;
+    const effRpm = group
+      ? Number(loaded.shared_max_rpm) || Number(loaded.max_rpm) || 0
+      : Number(loaded.max_rpm) || 0;
+    setLimits({
+      max_in_flight: effConc > 0 ? String(effConc) : '',
+      max_rpm: effRpm > 0 ? String(effRpm) : '',
+      shared_limit_group: group,
+    });
+    setQuotaPacing(normalizeQuotaPacing(settings.quota_pacing));
     setRows(
       (loaded.models || []).map((model) => {
         const previousCost = costRows.find((row) => row.model_name === model);
@@ -658,6 +688,16 @@ export default function ChannelDialog({
       const pct = parsePositive(percent);
       if (pct != null) settings.cost_multiplier = roundCost(pct / 100, 6);
       else delete settings.cost_multiplier;
+      const serializedPacing = serializeQuotaPacing(quotaPacing);
+      if (serializedPacing) settings.quota_pacing = serializedPacing;
+      else delete settings.quota_pacing;
+
+      const trimmedGroup = limits.shared_limit_group.trim();
+      const limConc = Math.max(
+        0,
+        Math.round(Number(limits.max_in_flight) || 0),
+      );
+      const limRpm = Math.max(0, Math.round(Number(limits.max_rpm) || 0));
 
       const enabled = finalRows.filter((row) => row.on);
       const costRows: ProviderCostRow[] = [];
@@ -688,12 +728,19 @@ export default function ChannelDialog({
         base_url: baseUrl,
         groups: [lane],
         key: key.trim(),
+        max_in_flight: trimmedGroup ? 0 : limConc,
+        max_rpm: trimmedGroup ? 0 : limRpm,
+        max_tpm: 0,
         model_mapping: JSON.stringify(mapping),
         models: enabled.map((row) => row.model),
         name: name.trim(),
         provider_cost_prices: JSON.stringify(costRows),
         remark: remark.trim(),
         settings: JSON.stringify(settings),
+        shared_limit_group: trimmedGroup,
+        shared_max_in_flight: trimmedGroup ? limConc : 0,
+        shared_max_rpm: trimmedGroup ? limRpm : 0,
+        shared_max_tpm: 0,
         source_type: kind,
         tag: tag.trim(),
         type,
@@ -907,6 +954,15 @@ export default function ChannelDialog({
                 />
               </label>
             </div>
+
+            <ChannelQuotaPacingSection
+              channelId={sourceId}
+              disabled={saving}
+              limits={limits}
+              pacing={quotaPacing}
+              onLimitsChange={setLimits}
+              onPacingChange={setQuotaPacing}
+            />
 
             <section className='cd-models-wrap'>
               <div className='cd-mbar'>

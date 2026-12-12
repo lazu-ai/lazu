@@ -11,7 +11,7 @@ test('usage log route renders with mocked query results', async ({ page }) => {
     );
   });
   await expectRouteReady(page, '/console/usage?tab=logs');
-  await expect(page.getByRole('columnheader', { name: '输入' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: '用量' })).toBeVisible();
   await app.expectNoUnexpectedErrors();
 });
 

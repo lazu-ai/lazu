@@ -262,12 +262,15 @@ export default function SessionsView({ admin, t }: Props) {
   /* The range is the one the usage tabs share; a preset goes to the server
      by name so its window matches the summary's own. */
   const { range: shared, setPreset } = useUsageRange();
+  /* 1 小时 has no server preset; it goes as a window like a custom range. */
+  const byWindow = shared.preset === 'custom' || shared.preset === '1h';
   const range: AgentSessionRange =
-    shared.preset === 'custom' ? '30d' : shared.preset;
-  const windowParams =
-    shared.preset === 'custom'
-      ? { endTimestamp: shared.end, startTimestamp: shared.start }
-      : {};
+    shared.preset === 'custom' || shared.preset === '1h'
+      ? '30d'
+      : shared.preset;
+  const windowParams = byWindow
+    ? { endTimestamp: shared.end, startTimestamp: shared.start }
+    : {};
   const narrow = useIsMobile();
   const headSlot = useContext(UsageHeadSlotContext);
   const [client, setClient] = useState('');

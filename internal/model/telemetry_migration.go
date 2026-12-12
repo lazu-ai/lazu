@@ -491,6 +491,9 @@ func refreshTelemetryAbilityProjectionTx(ctx context.Context, tx *gorm.DB) error
 }
 
 func migrateTelemetrySchema(db *gorm.DB) error {
+	if err := renameAgentSessionRequestColumn(db); err != nil {
+		return err
+	}
 	models := telemetrySchemaModels()
 	filtered := make([]interface{}, 0, len(models))
 	for _, row := range models {

@@ -18,6 +18,13 @@ import { emptyBuckets, ModelOpsBars } from './healthBars';
 import { measuredMargin } from './ModelLedger';
 import ModelOverview from './ModelOverview';
 import {
+  formatRuntimeRates,
+  hasConfiguredLimits,
+  pacingStateLabel,
+  pacingStateTone,
+} from './quotaPacing';
+import './quota-pacing.css';
+import {
   derivedPrice,
   effectiveRatio,
   CONTEXT_PRICE_FIELDS,
@@ -716,11 +723,79 @@ export default function ModelPricingPanel({
                           ) : (
                             <span className='md-route__role'>{role}</span>
                           )}
-                          <span className='md-route__name'>
-                            {source?.tag
-                              ? `${source.tag} · ${entry.name}`
-                              : entry.name}
-                          </span>
+                          <div className='md-route__name qp-route-name'>
+                            <span className='qp-route-name__title'>
+                              {source?.tag
+                                ? `${source.tag} · ${entry.name}`
+                                : entry.name}
+                            </span>
+                            {hasConfiguredLimits(
+                              entry.quota_runtime ?? source?.quota_runtime,
+                            ) ? (
+                              <span className='qp-route-meta'>
+                                {(entry.quota_runtime ?? source?.quota_runtime)
+                                  ?.pacing_enabled ? (
+                                  <span className='qp-badge'>
+                                    <span
+                                      className={`qp-dot qp-dot--${pacingStateTone((entry.quota_runtime ?? source?.quota_runtime)?.pacing_state)}`}
+                                    />
+                                    {pacingStateLabel(
+                                      (
+                                        entry.quota_runtime ??
+                                        source?.quota_runtime
+                                      )?.pacing_state,
+                                      t,
+                                    )}
+                                    {(
+                                      entry.quota_runtime ??
+                                      source?.quota_runtime
+                                    )?.used_percent != null
+                                      ? ` ${Math.round((entry.quota_runtime ?? source?.quota_runtime)?.used_percent ?? 0)}%`
+                                      : ''}
+                                  </span>
+                                ) : null}
+                                {(entry.quota_runtime ?? source?.quota_runtime)
+                                  ?.status_stale ? (
+                                  <span
+                                    className='qp-badge'
+                                    title={
+                                      (
+                                        entry.quota_runtime ??
+                                        source?.quota_runtime
+                                      )?.status_error || undefined
+                                    }
+                                  >
+                                    <span className='qp-dot qp-dot--bad' />
+                                    {t(`${ns}.supply.quota.statusStale`, {
+                                      defaultValue: '状态源失联',
+                                    })}
+                                  </span>
+                                ) : null}
+                                {(entry.quota_runtime ?? source?.quota_runtime)
+                                  ?.cooldown_until &&
+                                ((entry.quota_runtime ?? source?.quota_runtime)
+                                  ?.cooldown_until ?? 0) *
+                                  1000 >
+                                  Date.now() ? (
+                                  <span className='qp-badge'>
+                                    <span className='qp-dot qp-dot--warn' />
+                                    {t(`${ns}.supply.quota.cooldownShort`, {
+                                      defaultValue: '429 冷却',
+                                    })}
+                                  </span>
+                                ) : null}
+                                <span className='qp-mono qp-muted qp-route-rates'>
+                                  {formatRuntimeRates(
+                                    entry.quota_runtime ??
+                                      source?.quota_runtime,
+                                    t(`${ns}.supply.quota.unlimited`, {
+                                      defaultValue: '不限',
+                                    }),
+                                  )}
+                                </span>
+                              </span>
+                            ) : null}
+                          </div>
                           <span className='md-route__share'>
                             {editablePrimary(entry) && peers.length > 1 ? (
                               <>

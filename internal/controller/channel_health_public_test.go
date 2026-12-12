@@ -121,11 +121,11 @@ func TestChannelHealthPublicPercentilesSurviveSnapshotAndMemberProjection(t *tes
 	}
 }
 
-func TestMergePublicChannelHealthRowsUsesTotalsAndWorstSlice(t *testing.T) {
+func TestMergePublicChannelHealthRowsUsesCustomerOutcomes(t *testing.T) {
 	start := time.Date(2026, 9, 27, 0, 0, 0, 0, time.UTC)
 	rows := []channelHealthLaneView{
 		{
-			ModelName: "gpt-test", Kind: "llm", Lane: "stable", LaneSlug: "direct",
+			ModelName: "gpt-test", Kind: "llm", Lane: "stable", LaneSlug: "stable",
 			Status: publicStatusOperational, Source: channelHealthSourceTraffic,
 			RequestCount: 100, ErrorCount: 1, OutputTokens: 100, DecodeMs: 2000,
 			TTFTP50Ms: positiveChannelHealthFigure(100), TTFTP95Ms: positiveChannelHealthFigure(200),
@@ -171,15 +171,15 @@ func TestMergePublicChannelHealthRowsUsesTotalsAndWorstSlice(t *testing.T) {
 			t.Fatalf("%s = %v, want %v", name, got, want)
 		}
 	}
-	assertFigure("availability", row.SuccessRate, 99.0/109)
+	assertFigure("availability", row.SuccessRate, 99.0/100)
 	assertFigure("throughput", row.OutputTPS, 400000.0/3000)
 	assertFigure("mean", row.AvgLatencyMs, 66000.0/54)
 	assertFigure("interruption", row.InterruptionRate, 10.0/90)
 	if row.TTFTP50Ms != nil || row.TTFTP95Ms != nil || row.InputPerMtok != nil {
 		t.Fatal("pooled lane must not inherit a route's percentile or price")
 	}
-	if len(row.Buckets) != 2 || row.Buckets[0].Tone != "bad" || row.Buckets[0].Source != channelHealthSourceProbe {
-		t.Fatalf("history lost the worse observed route: %+v", row.Buckets)
+	if len(row.Buckets) != 2 || row.Buckets[0].Tone != "ok" || row.Buckets[0].Source != channelHealthSourceTraffic {
+		t.Fatalf("history lost the customer outcomes: %+v", row.Buckets)
 	}
 	if summary := summarizeChannelHealth(got); summary.LaneCount != 1 || summary.DegradedCount != 1 {
 		t.Fatalf("summary exposes hidden routes: %+v", summary)
@@ -240,11 +240,11 @@ func TestProjectChannelHealthMergesMemberLanesWithoutMutatingAdminSnapshot(t *te
 	}
 	model.RefreshPricing()
 	rows := []channelHealthLaneView{
-		{ModelName: "gpt-member", Kind: "llm", Lane: "stable", LaneSlug: "direct", Status: "operational", Source: "traffic", RequestCount: 100,
+		{ModelName: "gpt-member", Kind: "llm", Lane: "stable", LaneSlug: "stable", Status: "operational", Source: "traffic", RequestCount: 100,
 			Buckets:         []channelHealthBucketView{{Index: 0, Source: "blocked", Tone: "blocked"}},
 			AggregateTotals: &channelHealthAggregateTotals{Streamed: 80, Interrupted: 2}},
 		{ModelName: "gpt-member", Kind: "llm", Lane: "stable", LaneSlug: "turbo", Status: "outage", Source: "probe", ProbeCount: 5, ProbeErrorCount: 5},
-		{ModelName: "gpt-member", Kind: "llm", Lane: "eco", LaneSlug: "cheap", Status: "operational", Source: "probe", ProbeCount: 2,
+		{ModelName: "gpt-member", Kind: "llm", Lane: "agent", LaneSlug: "agent", Status: "operational", Source: "probe", ProbeCount: 2,
 			Buckets: []channelHealthBucketView{{Index: 0, Source: "blocked", Tone: "blocked"}}},
 		{ModelName: "not-accessible", Kind: "llm", Lane: "stable", Source: "traffic", RequestCount: 100},
 	}
@@ -255,7 +255,7 @@ func TestProjectChannelHealthMergesMemberLanesWithoutMutatingAdminSnapshot(t *te
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(member) != 2 || member[0].Lane != "stable" || member[1].Lane != "eco" {
+		if len(member) != 2 || member[0].Lane != "stable" || member[1].Lane != "agent" {
 			t.Fatalf("member rows = %+v", member)
 		}
 		if member[0].Status != "degraded" || len(member[0].Buckets) != 1 || member[0].Buckets[0].Tone != "none" {

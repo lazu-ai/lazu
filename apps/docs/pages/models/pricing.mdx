@@ -5,7 +5,7 @@ description: "How to choose a lane per API key, use the agent lane with tools su
 
 # Pricing and lanes
 
-Available lanes and prices are shown in the model catalog. A model may expose one or more available lanes. The lanes are named `stable` (stable lane) and `agent` (agent lane) everywhere you write one: API key settings, price plans and requests all accept these names. Older names are still accepted and mean the same lanes: `direct` for stable, `cheap` and `eco` for agent. The catalog now returns the same canonical name in both `lanes[].key` and `lanes[].lane`. API key settings return canonical names too. The legacy `/api/pricing` feed preserves its original values. Lane names do not by themselves certify a provider identity, compliance status, uptime or latency guarantee.
+Available lanes and prices are shown in the model catalog. A model may expose one or more available lanes. The lanes are named `stable` (stable lane) and `agent` (agent lane) everywhere you write one: API key settings, price plans and requests all accept these names. The catalog now returns the same canonical name in both `lanes[].key` and `lanes[].lane`. API key settings return canonical names too. `/api/pricing` uses the same names. Lane names do not by themselves certify a provider identity, compliance status, uptime or latency guarantee.
 
 ## Stable lane and agent lane
 

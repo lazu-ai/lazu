@@ -120,9 +120,9 @@ SELECT i,'log_plan_'||i, (?::bigint + i %% 86400) * 1000, ?::bigint + i %% 86400
 		// too few to find quickly in id order.
 		{"project-thousand-rows-month", projectLogPageQuery(ProjectLogsQuery(medium, month), 0, 5), 5},
 		{"project-request-id", orderLogsNewestFirst(ProjectLogsQuery(sparse, ProjectLogFilter{}).Where("logs.request_id = ?", "req-plan-sparse")).Limit(100), 1},
-		{"admin-unfiltered-month", orderLogsNewestFirst(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, "")).Limit(5), 5},
-		{"admin-sparse-user-month", orderLogsNewestFirst(allLogsQuery(0, month.Start, month.End, "", "", 1, "", 0, "")).Limit(5), 5},
-		{"admin-sparse-channel-month", orderLogsNewestFirst(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 1, "")).Limit(5), 5},
+		{"admin-unfiltered-month", orderLogsNewestFirst(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, "", ResolvedLogMatch{})).Limit(5), 5},
+		{"admin-sparse-user-month", orderLogsNewestFirst(allLogsQuery(0, month.Start, month.End, "", "", 1, "", 0, "", ResolvedLogMatch{})).Limit(5), 5},
+		{"admin-sparse-channel-month", orderLogsNewestFirst(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 1, "", ResolvedLogMatch{})).Limit(5), 5},
 		{"token-sparse-month", orderLogsNewestFirst(tokenConsumeLogsQuery(1, month.Start, month.End, TokenConsumeLogFilter{})).Limit(5), 5},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -143,7 +143,7 @@ SELECT i,'log_plan_'||i, (?::bigint + i %% 86400) * 1000, ?::bigint + i %% 86400
 	if err != nil || len(found) != 1 || found[0].Id != 20005 {
 		t.Fatalf("request id search: %d rows, %v", len(found), err)
 	}
-	admin, total, _, err := GetAllLogs(0, month.Start, month.End, "", "", 1, "", 0, 5, 0, "")
+	admin, total, _, err := GetAllLogs(0, month.Start, month.End, "", "", 1, "", 0, 5, 0, "", ResolvedLogMatch{})
 	if err != nil || total != 15 || len(admin) != 5 || admin[0].UserId != 1 {
 		t.Fatalf("admin user page: rows=%d total=%d err=%v", len(admin), total, err)
 	}
@@ -159,7 +159,7 @@ SELECT i,'log_plan_'||i, (?::bigint + i %% 86400) * 1000, ?::bigint + i %% 86400
 	if _, total, atLeast, err := ListProjectLogsCappedContext(context.Background(), sparse, days, 0, 5); err != nil || total != 30 || atLeast {
 		t.Fatalf("sparse project count: total=%d atLeast=%t err=%v", total, atLeast, err)
 	}
-	if _, total, atLeast, err := GetAllLogs(0, month.Start, month.End, "", "", 0, "", 0, 5, 0, ""); err != nil || total != int64(LogCountExactLimit) || !atLeast {
+	if _, total, atLeast, err := GetAllLogs(0, month.Start, month.End, "", "", 0, "", 0, 5, 0, "", ResolvedLogMatch{}); err != nil || total != int64(LogCountExactLimit) || !atLeast {
 		t.Fatalf("admin month count: total=%d atLeast=%t err=%v", total, atLeast, err)
 	}
 	t.Run("indexed-partition-window-keeps-page-sized-scans", func(t *testing.T) {
@@ -171,7 +171,7 @@ SELECT i,'log_plan_'||i, (?::bigint + i %% 86400) * 1000, ?::bigint + i %% 86400
 		for i, query := range []*gorm.DB{
 			projectLogPageQuery(ProjectLogsQuery(dense, month), 0, 5),
 			projectLogPageQuery(ProjectLogsQuery(medium, month), 0, 5),
-			newestLogPage(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, ""), 0, 5),
+			newestLogPage(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, "", ResolvedLogMatch{}), 0, 5),
 		} {
 			nodes := explainLogPage(t, db, query)
 			if read := logRowsRead(nodes); read > 64 {
@@ -179,6 +179,55 @@ SELECT i,'log_plan_'||i, (?::bigint + i %% 86400) * 1000, ?::bigint + i %% 86400
 					t.Log(node["Node Type"], node["Index Name"], node["Relation Name"], node["Actual Rows"], node["Filter"], node["Index Cond"])
 				}
 				t.Fatalf("pruned page %d read %.0f rows", i, read)
+			}
+		}
+
+		// When no late rows fall inside the window, logDatePartitions skips the
+		// UNION ALL exception branch so aggregations do not scan the active
+		// partition twice. A late row outside the window must not re-enable it.
+		if err := db.Exec(`INSERT INTO logs(id,public_id,request_ts,created_at,project_id,user_id,token_id,channel_id,type,amount_microusd,content)
+			VALUES (99001,'log_plan_old_late',0,?,43,9,9,3,2,500,'old-late')`, history).Error; err != nil {
+			t.Fatal(err)
+		}
+		payerQuery := logDatePartitions(
+			db.Table("logs").
+				Select("CASE WHEN payer_user_id > 0 THEN payer_user_id ELSE user_id END AS payer_user_id, COALESCE(SUM(amount_microusd), 0) AS spend, MIN(created_at) AS first_at, MAX(created_at) AS last_at").
+				Where("type = ? AND created_at >= ? AND created_at < ?", LogTypeConsume, days.Start, days.End),
+			days.Start, days.End,
+		).Group("CASE WHEN payer_user_id > 0 THEN payer_user_id ELSE user_id END").Having("SUM(amount_microusd) > 0")
+		for _, node := range explainLogPage(t, db, payerQuery) {
+			if nodeType, _ := node["Node Type"].(string); nodeType == "Subquery Scan" {
+				t.Fatalf("empty exception branch still produced a UNION ALL subquery scan: %+v", node)
+			}
+		}
+
+		// Once a late row enters the window, both page queries and aggregations
+		// switch back to the exception branch and return it.
+		if err := db.Exec(`INSERT INTO logs(id,public_id,request_ts,created_at,project_id,user_id,token_id,channel_id,type,amount_microusd,content)
+			VALUES (99002,'log_plan_in_window_late',0,?,42,77,77,1,2,1234,'late-in-window')`, start+10).Error; err != nil {
+			t.Fatal(err)
+		}
+		spend, err := PayerSpendBetween(context.Background(), time.Unix(days.Start, 0), time.Unix(days.End, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		foundLatePayer := false
+		for _, row := range spend {
+			if row.PayerUserID == 77 && row.Spend == 1234 {
+				foundLatePayer = true
+			}
+		}
+		if !foundLatePayer {
+			t.Fatalf("PayerSpendBetween missed late row in window: %+v", spend)
+		}
+		// Keep page queries bounded even when the exception branch is active.
+		for i, query := range []*gorm.DB{
+			projectLogPageQuery(ProjectLogsQuery(dense, month), 0, 5),
+			projectLogPageQuery(ProjectLogsQuery(medium, month), 0, 5),
+			newestLogPage(allLogsQuery(0, month.Start, month.End, "", "", 0, "", 0, "", ResolvedLogMatch{}), 0, 5),
+		} {
+			if read := logRowsRead(explainLogPage(t, db, query)); read > 64 {
+				t.Fatalf("pruned page %d with active late row read %.0f rows", i, read)
 			}
 		}
 	})

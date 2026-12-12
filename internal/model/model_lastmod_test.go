@@ -18,8 +18,8 @@ func TestModelsLastModified(t *testing.T) {
 		}
 	}
 	for _, row := range []*ModelSellPrice{
-		{ModelName: "a", ChannelGroup: "direct", PricingVersion: 1, UpdatedAt: early},
-		{ModelName: "a", ChannelGroup: "direct", PricingVersion: 2, Active: false, UpdatedAt: price},
+		{ModelName: "a", ChannelGroup: "stable", PricingVersion: 1, UpdatedAt: early},
+		{ModelName: "a", ChannelGroup: "stable", PricingVersion: 2, Active: false, UpdatedAt: price},
 	} {
 		if err := db.Create(row).Error; err != nil {
 			t.Fatal(err)

@@ -127,7 +127,7 @@ func TestUpstreamAccountWatchAlertsOncePerChannel(t *testing.T) {
 	}
 
 	db := upstreamWatchDB(t)
-	if err := db.Create(&model.Channel{Id: 65, Name: "Example Gemini", Group: "direct"}).Error; err != nil {
+	if err := db.Create(&model.Channel{Id: 65, Name: "Example Gemini", Group: "stable"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	setting := email_setting.GetEmailSetting()
@@ -175,7 +175,7 @@ func TestUpstreamAccountWatchAlertsOncePerChannel(t *testing.T) {
 	if key.Subject != "[Lazu ops] 上游渠道鉴权失败：渠道 #9" || !strings.Contains(key.Text, "近 15 分钟失败: 3 次") || !strings.Contains(key.Text, "上游状态码: 401") {
 		t.Fatalf("key alert = %+v", key)
 	}
-	if a.Subject != "[Lazu ops] 上游渠道计费失败：Example Gemini" || !strings.Contains(a.Text, "近 15 分钟失败: 3 次") || !strings.Contains(a.Text, "线路: direct") {
+	if a.Subject != "[Lazu ops] 上游渠道计费失败：Example Gemini" || !strings.Contains(a.Text, "近 15 分钟失败: 3 次") || !strings.Contains(a.Text, "线路: stable") {
 		t.Fatalf("alert = %+v", a)
 	}
 }

@@ -303,6 +303,7 @@ func getRoutingCandidatesFromDB(group string, modelName string) ([]RoutingCandid
 			Channel:  channel,
 			Priority: EffectiveRoutingPriority(priority, ability.Role),
 			Weight:   ability.Weight,
+			Role:     NormalizeAbilityRole(ability.Role),
 			Model:    ability.Model,
 		})
 	}
@@ -555,10 +556,6 @@ func (channel *Channel) UpdateAbilities(tx *gorm.DB) error {
 	}
 
 	return nil
-}
-
-func UpdateAbilityStatus(channelId int, status bool) error {
-	return CoreDB().Model(&Ability{}).Where("channel_id = ?", channelId).Select("enabled").Update("enabled", status).Error
 }
 
 var fixLock = sync.Mutex{}

@@ -303,7 +303,7 @@ const DOW_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 type Cell = { d: number; m: number; y: number; out: boolean; iso: number };
 
-function buildMonthCells(year: number, month: number): Cell[] {
+export function buildMonthCells(year: number, month: number): Cell[] {
   const first = new Date(year, month, 1);
   const last = new Date(year, month + 1, 0).getDate();
   const prevLast = new Date(year, month, 0).getDate();

@@ -61,15 +61,13 @@ func cloneChannelLanes(src []ChannelLane) []ChannelLane {
 	return out
 }
 
-// NormalizeLaneSlug accepts legacy builtin names at input boundaries while
-// preserving custom slugs. A missing lane defaults to the stable lane.
+// NormalizeLaneSlug trims and lowercases a lane slug. A missing lane
+// defaults to the stable lane.
 func NormalizeLaneSlug(slug string) string {
 	s := strings.ToLower(strings.TrimSpace(slug))
 	switch s {
-	case "", "default", "auto", "direct":
+	case "", "default", "auto":
 		return LaneSlugStable
-	case "cheap", "eco":
-		return LaneSlugAgent
 	default:
 		return s
 	}
@@ -147,14 +145,8 @@ func sanitizeChannelLanes(in []ChannelLane) ([]ChannelLane, error) {
 			lane.Builtin = true
 			lane.Enabled = true
 			lane.EverEnabled = true
-			// The agent lane was named 便宜 and then 优惠 before it was named
-			// for what it is; a registry still carrying an old default name or
-			// note takes the current one, while an operator's own name stays.
-			if lane.Name == lane.Slug || strings.EqualFold(lane.Name, "direct") && lane.Slug == LaneSlugStable || strings.EqualFold(lane.Name, "cheap") && lane.Slug == LaneSlugAgent || (lane.Slug == LaneSlugAgent && (lane.Name == "便宜" || lane.Name == "优惠")) {
+			if lane.Name == lane.Slug {
 				lane.Name = builtin.Name
-			}
-			if lane.Slug == LaneSlugAgent && lane.Note == "价格更低的一批来源" {
-				lane.Note = builtin.Note
 			}
 			if lane.PriceRatio <= 0 {
 				lane.PriceRatio = builtin.PriceRatio

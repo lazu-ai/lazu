@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"strconv"
 	"strings"
@@ -9,9 +10,11 @@ import (
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/httperr"
 	"github.com/lazu-ai/lazu/internal/logger"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/setting/operation_setting"
 	"github.com/lazu-ai/lazu/internal/types"
 
@@ -25,7 +28,7 @@ import (
 // four-layer concept model (厂牌 → 模型 → 对外档位 → 来源池):
 //
 //   - 模型 tab: for each model, which tiers are on sale at what price, and which
-//     sources back each tier. Tiers are `Channel.Group` lanes (direct = 稳定,
+//     sources back each tier. Tiers are `Channel.Group` lanes (stable = 稳定,
 //     agent = Agent 专线) and the pool is the `Ability` rows for (lane, model).
 //   - 来源 tab: for each channel, what it costs, what it serves, and how stable it
 //     has been. Stability is aggregated live out of `routing_outcome`.
@@ -69,9 +72,11 @@ type modelOpsHealth struct {
 }
 
 type modelOpsSource struct {
-	ID         string `json:"id"`
-	InternalID int    `json:"internal_id"`
-	Name       string `json:"name"`
+	QuotaRuntime *service.QuotaRuntime  `json:"quota_runtime,omitempty"`
+	QuotaPacing  *dto.QuotaPacingConfig `json:"quota_pacing,omitempty"`
+	ID           string                 `json:"id"`
+	InternalID   int                    `json:"internal_id"`
+	Name         string                 `json:"name"`
 	// Tag is the upstream this channel belongs to: the console groups
 	// channels by it. The router reads the same field as the provider alias.
 	Tag        string `json:"tag"`
@@ -134,26 +139,102 @@ type modelOpsSourceRules struct {
 }
 
 type modelOpsPoolEntry struct {
-	ChannelID         string         `json:"channel_id"`
-	ChannelInternalID int            `json:"channel_internal_id"`
-	Name              string         `json:"name"`
-	SourceType        string         `json:"source_type"`
-	Type              int            `json:"type"`
-	Lane              string         `json:"lane"`
-	Weight            int64          `json:"weight"`
-	Priority          int64          `json:"priority"`
-	Enabled           bool           `json:"enabled"`
-	ChannelStatus     int            `json:"channel_status"`
-	ResponseTime      int            `json:"response_time_ms"`
-	CostInputPerMtok  *float64       `json:"cost_input_per_mtok"`
-	CostOutputPerMtok *float64       `json:"cost_output_per_mtok"`
-	CostRequestUSD    *float64       `json:"cost_request_usd"`
-	CostSecondUSD     *float64       `json:"cost_second_usd"`
-	Health            modelOpsHealth `json:"health"`
+	QuotaRuntime      *service.QuotaRuntime  `json:"quota_runtime,omitempty"`
+	QuotaPacing       *dto.QuotaPacingConfig `json:"quota_pacing,omitempty"`
+	ChannelID         string                 `json:"channel_id"`
+	ChannelInternalID int                    `json:"channel_internal_id"`
+	Name              string                 `json:"name"`
+	SourceType        string                 `json:"source_type"`
+	Type              int                    `json:"type"`
+	Lane              string                 `json:"lane"`
+	Weight            int64                  `json:"weight"`
+	Priority          int64                  `json:"priority"`
+	Enabled           bool                   `json:"enabled"`
+	ChannelStatus     int                    `json:"channel_status"`
+	ResponseTime      int                    `json:"response_time_ms"`
+	CostInputPerMtok  *float64               `json:"cost_input_per_mtok"`
+	CostOutputPerMtok *float64               `json:"cost_output_per_mtok"`
+	CostRequestUSD    *float64               `json:"cost_request_usd"`
+	CostSecondUSD     *float64               `json:"cost_second_usd"`
+	Health            modelOpsHealth         `json:"health"`
 	// Role is what this source is for on this route: primary, backup, or
 	// inventory.
 	Role        string           `json:"role"`
 	Observation *observationView `json:"observation,omitempty"`
+}
+
+func GetModelOpsSourceQuotaMonitor(c *gin.Context) {
+	period := c.DefaultQuery("range", "24h")
+	switch period {
+	case "1h", "24h", "7d":
+	default:
+		httperr.Invalid(c, "range")
+		return
+	}
+	id, err := resolveChannelID(c.Param("id"))
+	if err != nil {
+		httperr.Write(c, err)
+		return
+	}
+	channel, err := model.GetChannelById(id, false)
+	if err != nil {
+		httperr.Write(c, err)
+		return
+	}
+	monitor, err := service.ChannelQuotaMonitor(c.Request.Context(), channel, period)
+	if err != nil {
+		httperr.Write(c, err)
+		return
+	}
+	common.ApiSuccess(c, monitor)
+}
+
+func TestModelOpsQuotaStatus(c *gin.Context) {
+	var req struct {
+		ChannelID           json.RawMessage `json:"channel_id"`
+		StatusURL           string          `json:"status_url"`
+		StatusToken         string          `json:"status_token"`
+		PacedThresholdPct   int             `json:"paced_threshold_pct"`
+		TrickleThresholdPct int             `json:"trickle_threshold_pct"`
+		PausedThresholdPct  int             `json:"paused_threshold_pct"`
+		RecoveryBufferPct   int             `json:"recovery_buffer_pct"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httperr.Invalid(c, "body")
+		return
+	}
+	cfg := dto.QuotaPacingConfig{
+		Enabled: true, Source: dto.QuotaSourceStatusURL, StatusURL: strings.TrimSpace(req.StatusURL), StatusToken: req.StatusToken,
+		PacedThresholdPct: req.PacedThresholdPct, TrickleThresholdPct: req.TrickleThresholdPct,
+		PausedThresholdPct: req.PausedThresholdPct, RecoveryBufferPct: req.RecoveryBufferPct,
+	}
+	if err := cfg.Validate(); err != nil {
+		httperr.Invalid(c, "quota_pacing", types.D{"reason": err.Error()})
+		return
+	}
+	if cfg.StatusToken == "" && len(req.ChannelID) > 0 {
+		identifier, err := rawIdentifier(req.ChannelID)
+		if err != nil {
+			httperr.Invalid(c, "channel_id")
+			return
+		}
+		if identifier != "" {
+			id, err := resolveChannelID(identifier)
+			if err != nil {
+				httperr.Write(c, err)
+				return
+			}
+			channel, err := model.GetChannelById(id, false)
+			if err != nil {
+				httperr.Write(c, err)
+				return
+			}
+			if stored := channel.GetOtherSettings().QuotaPacing; stored != nil {
+				cfg.StatusToken = stored.StatusToken
+			}
+		}
+	}
+	common.ApiSuccess(c, service.TestQuotaStatusConnection(c.Request.Context(), cfg))
 }
 
 func GetModelOpsSourceCount(c *gin.Context) {
@@ -241,6 +322,8 @@ func GetModelOpsSources(c *gin.Context) {
 		}
 	}
 
+	quotaCtx, cancelQuota := context.WithTimeout(c.Request.Context(), time.Second)
+	defer cancelQuota()
 	items := make([]modelOpsSource, 0, len(channels))
 	for _, channel := range channels {
 		cost := costs[channel.Id]
@@ -252,6 +335,8 @@ func GetModelOpsSources(c *gin.Context) {
 			sourceHealth = observation.probeHealth
 		}
 		items = append(items, modelOpsSource{
+			QuotaRuntime:        service.ChannelQuotaRuntime(quotaCtx, channel),
+			QuotaPacing:         channel.QuotaPacingView(),
 			ID:                  channel.PublicID,
 			InternalID:          channel.Id,
 			Name:                channel.Name,
@@ -345,6 +430,8 @@ func GetModelOpsPools(c *gin.Context) {
 	}
 
 	channelsByID := make(map[int]*model.Channel, len(channelIDs))
+	quotaByID := make(map[int]*service.QuotaRuntime, len(channelIDs))
+	quotaConfigByID := make(map[int]*dto.QuotaPacingConfig, len(channelIDs))
 	if len(channelIDs) > 0 {
 		var channels []*model.Channel
 		if err := model.CoreDB().Model(&model.Channel{}).
@@ -354,8 +441,12 @@ func GetModelOpsPools(c *gin.Context) {
 			httperr.Write(c, err)
 			return
 		}
+		quotaCtx, cancelQuota := context.WithTimeout(c.Request.Context(), time.Second)
+		defer cancelQuota()
 		for _, channel := range channels {
 			channelsByID[channel.Id] = channel
+			quotaByID[channel.Id] = service.ChannelQuotaRuntime(quotaCtx, channel)
+			quotaConfigByID[channel.Id] = channel.QuotaPacingView()
 		}
 	}
 
@@ -398,6 +489,8 @@ func GetModelOpsPools(c *gin.Context) {
 		}
 		cost := costs[modelOpsCostKey(ability.Model, ability.ChannelId)]
 		entry := modelOpsPoolEntry{
+			QuotaRuntime:      quotaByID[channel.Id],
+			QuotaPacing:       quotaConfigByID[channel.Id],
 			ChannelID:         channel.PublicID,
 			ChannelInternalID: channel.Id,
 			Name:              channel.Name,

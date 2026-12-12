@@ -276,6 +276,7 @@ func InitEnv() {
 	GitHubStarClientSecret = GetEnvOrDefaultString("GITHUB_STAR_CLIENT_SECRET", "")
 	GitHubStarRedirectURL = GetEnvOrDefaultString("GITHUB_STAR_REDIRECT_URL", "")
 	TrustedProxyCIDRs = GetEnvOrDefaultString("TRUSTED_PROXY_CIDRS", TrustedProxyCIDRs)
+	TrustCloudflareHeaders = GetEnvOrDefaultBool("TRUST_CLOUDFLARE_HEADERS", TrustCloudflareHeaders)
 	RelayTimeout = RelayTimeoutFromEnv()
 
 	// Initialize string variables with GetEnvOrDefaultString

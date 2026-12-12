@@ -61,9 +61,22 @@ export type ChannelHealthBucket = {
   tone: ChannelHealthTone;
 };
 
+export type ChannelHealthRejection = { error_code: string; count: number };
+export type ChannelHealthDegradedSource = {
+  channel_id: number;
+  channel_name: string;
+  role: ChannelHealthRole;
+  last_error?: string;
+  consecutive_failures: number;
+};
+
 /** One upstream channel serving a lane. Admin-only: users see lanes, not the
  *  vendors behind them. */
 export type ChannelHealthChannel = {
+  rejected_count?: number;
+  rejected_top?: ChannelHealthRejection[];
+  probe_consecutive_failures?: number;
+  last_error?: string;
   channel_id: number;
   channel_name: string;
   status: ChannelHealthStatus;
@@ -90,6 +103,10 @@ export type ChannelHealthChannel = {
 };
 
 export type ChannelHealthRow = {
+  rejected_count?: number;
+  rejected_top?: ChannelHealthRejection[];
+  redundancy_degraded?: boolean;
+  degraded_sources?: ChannelHealthDegradedSource[];
   model_name: string;
   /** The lab behind the model; rows arrive ordered by maker, newest first. */
   maker?: string;
@@ -252,21 +269,12 @@ export type ChannelHealthWindow = (typeof CHANNEL_HEALTH_WINDOWS)[number];
 const readChannelHealth = (
   response: AxiosResponse<unknown>,
 ): ChannelHealthPayload => {
-  type Response = ChannelHealthPayload & {
-    summary: ChannelHealthSummary & { eco_success_rate?: number };
-  };
-  const payload = unwrap<Response | null>(response);
+  const payload = unwrap<ChannelHealthPayload | null>(response);
   // A 200 without data is not an empty board; the page shows its own copy.
   if (!payload?.summary)
     throw new Error('channel health response carried no data');
-  const { eco_success_rate: legacyAgentSuccessRate, ...summary } =
-    payload.summary;
   return {
     ...payload,
-    summary: {
-      ...summary,
-      agent_success_rate: summary.agent_success_rate ?? legacyAgentSuccessRate,
-    },
     rows: (payload.rows || []).map((row) => ({
       ...row,
       lane: publicLane(row.lane),

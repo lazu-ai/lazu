@@ -214,11 +214,11 @@ func TestRouteHealthPercentilesLeaveOutAttemptsAndParkedRoutes(t *testing.T) {
 		return h.encode()
 	}
 	window := RouteHealthWindow{Rows: []RouteHealthHourly{
-		{Hour: 3600, ModelName: "m", Lane: "direct", ChannelID: 1, Kind: ChannelHealthKindTraffic, Samples: 2, DurationHist: encode(100, 100)},
-		{Hour: 3600, ModelName: "m", Lane: "direct", ChannelID: 1, Kind: RouteHealthKindAttempt, Samples: 5, DurationHist: encode(9000, 9000, 9000, 9000, 9000)},
-		{Hour: 3600, ModelName: "m", Lane: "direct", ChannelID: 2, Kind: ChannelHealthKindTraffic, Samples: 5, DurationHist: encode(9000, 9000, 9000, 9000, 9000)},
+		{Hour: 3600, ModelName: "m", Lane: "stable", ChannelID: 1, Kind: ChannelHealthKindTraffic, Samples: 2, DurationHist: encode(100, 100)},
+		{Hour: 3600, ModelName: "m", Lane: "stable", ChannelID: 1, Kind: RouteHealthKindAttempt, Samples: 5, DurationHist: encode(9000, 9000, 9000, 9000, 9000)},
+		{Hour: 3600, ModelName: "m", Lane: "stable", ChannelID: 2, Kind: ChannelHealthKindTraffic, Samples: 5, DurationHist: encode(9000, 9000, 9000, 9000, 9000)},
 	}}
-	rows := window.Percentiles(RouteHealthPopulation{Current: map[string]bool{ChannelHealthCellKey("m", "direct", 1): true}})
+	rows := window.Percentiles(RouteHealthPopulation{Current: map[string]bool{ChannelHealthCellKey("m", "stable", 1): true}})
 	if len(rows) != 1 || !healthFigureNear(rows[0].P95LatencyMs, 100) {
 		t.Fatalf("percentiles = %+v, want only channel 1's answers", rows)
 	}

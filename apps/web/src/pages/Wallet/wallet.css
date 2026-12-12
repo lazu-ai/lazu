@@ -418,6 +418,14 @@
   font-size: 15px;
 }
 
+.wl-records__title {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  min-width: 0;
+}
+
 .wl-records__tools {
   align-items: center;
   display: flex;
@@ -488,6 +496,43 @@
 .wl-table th:first-child,
 .wl-table td:first-child {
   padding-left: 14px;
+}
+
+.wl-col--time,
+.wl-col--type {
+  width: 15%;
+}
+
+.wl-col--amount {
+  width: 12%;
+}
+
+.wl-col--note {
+  width: 30%;
+}
+
+.wl-col--status {
+  width: 10%;
+}
+
+.wl-col--docs {
+  width: 18%;
+}
+
+.wl-table td.wl-amount {
+  color: var(--lazu-ink);
+  font-weight: 500;
+}
+
+.wl-table td.wl-note {
+  min-width: 220px;
+  white-space: normal;
+}
+
+.wl-docs {
+  display: inline-flex;
+  gap: 12px;
+  justify-content: flex-end;
 }
 
 .wl-table .wl-r {
@@ -582,6 +627,10 @@
   margin-top: 2px;
 }
 
+.wl-precords .wl-records__filter {
+  justify-self: start;
+}
+
 .wl-precords__head .wl-h2 {
   font-size: 14px;
 }
@@ -635,6 +684,12 @@
 .wl-pcard__actions {
   display: flex;
   gap: 16px;
+}
+
+.wl-pcard__note {
+  color: var(--lazu-ink-body);
+  font-size: 12.5px;
+  margin: 0;
 }
 
 .wl-pcard__docs .wl-doc {

@@ -123,7 +123,7 @@ func TestSearchModelsAppliesStatusAndTierFiltersBeforePagination(t *testing.T) {
 		t.Fatalf("at-risk search failed: %v", err)
 	}
 	if total != 3 || len(atRisk) != 3 {
-		t.Fatalf("expected models without an active direct price, total=%d rows=%#v", total, atRisk)
+		t.Fatalf("expected models without an active stable price, total=%d rows=%#v", total, atRisk)
 	}
 
 	unpriced, total, err := SearchModelsWithFilters("filter-model", "", "", "unpriced", 0, 10, "name_asc")

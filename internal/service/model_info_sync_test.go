@@ -728,7 +728,7 @@ func TestKeptTierReviewOnlySuppressesUnchangedProposal(t *testing.T) {
 
 func TestKeptReleaseIsNotRecreatedByDuplicateChannelDiscovery(t *testing.T) {
 	db := setupModelInfoTestDB(t, "kept_lab_channel_release")
-	if err := db.Create(&model.Ability{Model: "glm-5.3-flashx", ChannelId: 1, Group: "direct", Enabled: true, Weight: 10}).Error; err != nil {
+	if err := db.Create(&model.Ability{Model: "glm-5.3-flashx", ChannelId: 1, Group: "stable", Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 9, 28, 4, 0, 0, 0, time.UTC)
@@ -949,20 +949,20 @@ func TestSyncWithdrawsProposalsWhenUpstreamFactsDisappear(t *testing.T) {
 	}
 }
 
-func TestTierGapRequiresTheDirectLaneTier(t *testing.T) {
+func TestTierGapRequiresTheStableLaneTier(t *testing.T) {
 	db := setupModelInfoTestDB(t, "direct_tier_gap")
 	entry, _ := testCatalog().Lookup("gpt-6-sol", "openai", "")
-	direct := model.ModelSellPrice{ChannelGroup: model.ChannelLaneStable, InputPerMtok: float(2), OutputPerMtok: float(10)}
-	cheap := model.ModelSellPrice{ChannelGroup: model.ChannelLaneAgent, ContextTierThreshold: 100, ContextTierInputPerMtok: float(1), ContextTierOutputPerMtok: float(2)}
-	if gap, err := recordTierGap(db, "gpt-6-sol", "openai", entry, []model.ModelSellPrice{cheap, direct}, 1); err != nil || !gap {
-		t.Fatalf("agent tier hid direct gap: %v %v", gap, err)
+	stable := model.ModelSellPrice{ChannelGroup: model.ChannelLaneStable, InputPerMtok: float(2), OutputPerMtok: float(10)}
+	agent := model.ModelSellPrice{ChannelGroup: model.ChannelLaneAgent, ContextTierThreshold: 100, ContextTierInputPerMtok: float(1), ContextTierOutputPerMtok: float(2)}
+	if gap, err := recordTierGap(db, "gpt-6-sol", "openai", entry, []model.ModelSellPrice{agent, stable}, 1); err != nil || !gap {
+		t.Fatalf("agent tier hid stable gap: %v %v", gap, err)
 	}
-	direct.ContextTierThreshold, direct.ContextTierInputPerMtok, direct.ContextTierOutputPerMtok = 272000, float(4), float(15)
-	if gap, err := recordTierGap(db, "gpt-6-sol", "openai", entry, []model.ModelSellPrice{cheap, direct}, 2); err != nil || gap {
-		t.Fatalf("configured direct lane still flagged: %v %v", gap, err)
+	stable.ContextTierThreshold, stable.ContextTierInputPerMtok, stable.ContextTierOutputPerMtok = 272000, float(4), float(15)
+	if gap, err := recordTierGap(db, "gpt-6-sol", "openai", entry, []model.ModelSellPrice{agent, stable}, 2); err != nil || gap {
+		t.Fatalf("configured stable lane still flagged: %v %v", gap, err)
 	}
-	if gap, err := recordTierGap(db, "gpt-6-sol", "openai", entry, []model.ModelSellPrice{cheap}, 3); err != nil || gap {
-		t.Fatalf("absent direct lane flagged: %v %v", gap, err)
+	if gap, err := recordTierGap(db, "gpt-6-sol", "openai", entry, []model.ModelSellPrice{agent}, 3); err != nil || gap {
+		t.Fatalf("absent stable lane flagged: %v %v", gap, err)
 	}
 }
 
@@ -1143,7 +1143,7 @@ func TestSyncFollowsOfficialPriceIntoFollowingSellPrices(t *testing.T) {
 	if err := db.Create(&catalog).Error; err != nil {
 		t.Fatal(err)
 	}
-	sell := model.ModelSellPrice{ModelName: "gpt-follow", ChannelGroup: "direct", Active: true, PricingVersion: 1,
+	sell := model.ModelSellPrice{ModelName: "gpt-follow", ChannelGroup: "stable", Active: true, PricingVersion: 1,
 		FollowOfficial: true, InputPerMtok: float(2), OutputPerMtok: float(8)}
 	if err := db.Create(&sell).Error; err != nil {
 		t.Fatal(err)

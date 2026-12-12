@@ -44,7 +44,7 @@ func TestLogRoutingColumnsMirrorFacts(t *testing.T) {
 func TestRoutingColumnsFollowJSONPresence(t *testing.T) {
 	at := time.Date(2026, 10, 14, 8, 0, 0, 0, time.UTC)
 	status, failed := 503, true
-	outcome := &RoutingOutcome{RequestID: "req_1", OutcomeAt: at, DecisionID: 42, FinalGroup: "cheap", StatusCode: &status, HealthFailed: &failed}
+	outcome := &RoutingOutcome{RequestID: "req_1", OutcomeAt: at, DecisionID: 42, FinalGroup: "agent", StatusCode: &status, HealthFailed: &failed}
 	decision := &RoutingDecision{ID: 42, RequestID: "req_1", DecisionAt: at, IsPrimary: false, StrategyName: "baseline"}
 	var row Log
 	foldRelayRoutingIntoLog(&row, relayResultEvent{RoutingDecision: decision, RoutingOutcome: outcome})
@@ -80,7 +80,7 @@ func TestRoutingColumnsFollowJSONPresence(t *testing.T) {
 			}
 		}
 	}
-	if row.RoutingOutcome.FinalGroup == nil || *row.RoutingOutcome.FinalGroup != "cheap" {
+	if row.RoutingOutcome.FinalGroup == nil || *row.RoutingOutcome.FinalGroup != "agent" {
 		t.Fatal("outcome lane was not stamped")
 	}
 	if row.RoutingDecision.IsPrimary == nil || *row.RoutingDecision.IsPrimary {

@@ -17,6 +17,15 @@ func withTrustedProxyCIDRs(t *testing.T, cidrs string) {
 	})
 }
 
+func withTrustCloudflareHeaders(t *testing.T, enabled bool) {
+	t.Helper()
+	old := TrustCloudflareHeaders
+	TrustCloudflareHeaders = enabled
+	t.Cleanup(func() {
+		TrustCloudflareHeaders = old
+	})
+}
+
 func testClientIPContext(remoteAddr string, headers map[string]string) *gin.Context {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
@@ -44,6 +53,7 @@ func TestGetRealClientIPRejectsForwardHeadersFromUntrustedRemote(t *testing.T) {
 
 func TestGetRealClientIPTrustsReverseProxyHeadersFromLoopback(t *testing.T) {
 	withTrustedProxyCIDRs(t, "127.0.0.1/8,::1/128")
+	withTrustCloudflareHeaders(t, true)
 
 	c := testClientIPContext("127.0.0.1:12345", map[string]string{
 		"CF-Connecting-IP": "1.1.1.1",
@@ -52,6 +62,20 @@ func TestGetRealClientIPTrustsReverseProxyHeadersFromLoopback(t *testing.T) {
 
 	if got := GetRealClientIP(c); got != "1.1.1.1" {
 		t.Fatalf("expected Cloudflare client IP from trusted proxy, got %q", got)
+	}
+}
+
+func TestGetRealClientIPIgnoresCFConnectingIPByDefault(t *testing.T) {
+	withTrustedProxyCIDRs(t, "127.0.0.1/8,::1/128")
+	withTrustCloudflareHeaders(t, false)
+
+	c := testClientIPContext("127.0.0.1:12345", map[string]string{
+		"CF-Connecting-IP": "1.1.1.1",
+		"X-Real-IP":        "1.0.0.1",
+	})
+
+	if got := GetRealClientIP(c); got != "1.0.0.1" {
+		t.Fatalf("expected X-Real-IP when CF header trust is disabled, got %q", got)
 	}
 }
 
@@ -65,15 +89,16 @@ func TestGetRealClientIPRejectsForwardHeadersFromPrivateRemoteByDefault(t *testi
 	}
 }
 
-func TestGetRealClientIPUsesFirstPublicForwardedForHopFromConfiguredProxy(t *testing.T) {
+func TestGetRealClientIPUsesRightmostPublicForwardedForHopFromConfiguredProxy(t *testing.T) {
 	withTrustedProxyCIDRs(t, "10.0.0.0/24")
 
+	// 8.8.4.4 is client-spoofed on the left; 1.1.1.1 was appended by the proxy.
 	c := testClientIPContext("10.0.0.2:12345", map[string]string{
 		"X-Forwarded-For": "10.0.0.3, 8.8.4.4, 1.1.1.1",
 	})
 
-	if got := GetRealClientIP(c); got != "8.8.4.4" {
-		t.Fatalf("expected first public forwarded hop, got %q", got)
+	if got := GetRealClientIP(c); got != "1.1.1.1" {
+		t.Fatalf("expected rightmost untrusted forwarded hop, got %q", got)
 	}
 }
 

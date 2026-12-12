@@ -480,6 +480,9 @@ func RunChannelProbeSweep(ctx context.Context, now time.Time) (ChannelProbeSweep
 			// The dashboard caches aggregates for 30s; drop it so a freshly
 			// probed cell is visible immediately after a sweep.
 			InvalidateChannelHealthCache()
+			if err := evaluateChannelHealthStandbyAlerts(ctx, now); err != nil {
+				common.SysError("channel probe: standby evaluation failed: " + err.Error())
+			}
 		}
 	}()
 	if len(candidates) == 0 {
@@ -718,7 +721,7 @@ func channelProbeModality(endpointType string) string {
 // breaker. A skip says nothing about the upstream, so only real verdicts move
 // it; a success is what ends a retreat.
 func recordChannelProbeBreakerEvidence(modelName, lane string, channelID int, outcome model.ChannelProbeResult) {
-	if outcome.Skipped {
+	if outcome.Skipped || (!outcome.Success && types.IsChannelHealthCallerFaultProbe(outcome.ErrorMessage)) {
 		return
 	}
 	record := model.RecordRouteHealthEvidence
@@ -762,6 +765,10 @@ func finalizeChannelProbeResult(ctx context.Context, outcome model.ChannelProbeR
 		// testing localErr first would file every provider outage as "never
 		// reached the upstream" and quietly drop it.
 		outcome.ErrorMessage = testResult.lazuErr.Error()
+		if types.IsChannelHealthCallerFault(testResult.lazuErr.GetErrorCode()) {
+			outcome.ErrorMessage = types.CatalogMessage(testResult.lazuErr.GetErrorCode(), nil)
+			outcome.Skipped = true
+		}
 		if testResult.streamed && testResult.ttftMs > 0 {
 			// The reply had started when it broke. The first-token time is
 			// kept so the lane can count this as an interruption; the health
@@ -810,6 +817,9 @@ func finalizeChannelProbeResult(ctx context.Context, outcome model.ChannelProbeR
 			outcome.AnswerTTFTMs = testResult.answerTtftMs
 			outcome.ReasoningTokens = testResult.reasoningTokens
 		}
+	}
+	if !outcome.Success && types.IsChannelHealthCallerFaultProbe(outcome.ErrorMessage) {
+		outcome.Skipped = true
 	}
 	return outcome
 }

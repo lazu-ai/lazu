@@ -1,8 +1,13 @@
 package dto
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
+	"net/url"
 	"regexp"
+	"strings"
+	"time"
 )
 
 type ChannelSettings struct {
@@ -10,6 +15,10 @@ type ChannelSettings struct {
 	CFAccountID       string `json:"cf_account_id,omitempty"`
 	DecisionTimeoutMS int    `json:"decision_timeout_ms,omitempty"`
 	MaxRPS            int    `json:"max_rps,omitempty"`
+	MaxRPM            int    `json:"max_rpm,omitempty"`
+	MaxTPM            int    `json:"max_tpm,omitempty"`
+	SharedMaxRPM      int    `json:"shared_max_rpm,omitempty"`
+	SharedMaxTPM      int    `json:"shared_max_tpm,omitempty"`
 	MaxInFlight       int    `json:"max_in_flight,omitempty"`
 	SharedLimitGroup  string `json:"shared_limit_group,omitempty"`
 	SharedMaxRPS      int    `json:"shared_max_rps,omitempty"`
@@ -20,13 +29,14 @@ type ChannelSettings struct {
 }
 
 func (s ChannelSettings) ValidateDecisionSettings() error {
-	if s.MaxRPS < 0 || s.MaxInFlight < 0 || s.SharedMaxRPS < 0 || s.SharedMaxInFlight < 0 {
+	if s.MaxRPS < 0 || s.MaxInFlight < 0 || s.SharedMaxRPS < 0 || s.SharedMaxInFlight < 0 ||
+		s.MaxRPM < 0 || s.MaxTPM < 0 || s.SharedMaxRPM < 0 || s.SharedMaxTPM < 0 {
 		return fmt.Errorf("channel capacity limits must be nonnegative")
 	}
 	if len(s.SharedLimitGroup) > 100 {
 		return fmt.Errorf("shared limit group is too long")
 	}
-	if s.SharedLimitGroup == "" && (s.SharedMaxRPS > 0 || s.SharedMaxInFlight > 0) {
+	if strings.TrimSpace(s.SharedLimitGroup) == "" && (s.SharedMaxRPS > 0 || s.SharedMaxInFlight > 0 || s.SharedMaxRPM > 0 || s.SharedMaxTPM > 0) {
 		return fmt.Errorf("shared limits require a group")
 	}
 	if s.DecisionTimeoutMS < 0 || s.DecisionTimeoutMS > 10000 {
@@ -45,6 +55,7 @@ func (s ChannelSettings) ValidateDecisionSettings() error {
 }
 
 type ChannelOtherSettings struct {
+	QuotaPacing *QuotaPacingConfig `json:"quota_pacing,omitempty"`
 	// CostMultiplier prices this source's upstream cost as the official list
 	// price times the multiplier (0.3 = bought at 30% of list) whenever the
 	// source has no cost row of its own for a model. 0 means unset (1.0).
@@ -308,4 +319,155 @@ func (s *ChannelOtherSettings) GetCapabilities() *ChannelCapabilities {
 		return nil
 	}
 	return s.Capabilities
+}
+
+const (
+	QuotaSourceStatusURL      = "status_url"
+	QuotaSourceResponseHeader = "response_header"
+	QuotaSourceBudgetWindow   = "budget_window"
+)
+
+type QuotaPacingConfig struct {
+	Enabled               bool    `json:"enabled,omitempty"`
+	Source                string  `json:"source,omitempty"`
+	SyncUpstreamLimits    bool    `json:"sync_upstream_limits,omitempty"`
+	StatusURL             string  `json:"status_url,omitempty"`
+	StatusToken           string  `json:"status_token,omitempty"`
+	StatusTokenConfigured bool    `json:"status_token_configured,omitempty"`
+	ClearStatusToken      bool    `json:"clear_status_token,omitempty"`
+	PollIntervalSeconds   int     `json:"poll_interval_seconds,omitempty"`
+	HeaderUsedPercent     string  `json:"header_used_percent,omitempty"`
+	HeaderResetAt         string  `json:"header_reset_at,omitempty"`
+	BudgetWindowDays      int     `json:"budget_window_days,omitempty"`
+	BudgetLimitUSD        float64 `json:"budget_limit_usd,omitempty"`
+	PacedThresholdPct     int     `json:"paced_threshold_pct,omitempty"`
+	TrickleThresholdPct   int     `json:"trickle_threshold_pct,omitempty"`
+	PausedThresholdPct    int     `json:"paused_threshold_pct,omitempty"`
+	RecoveryBufferPct     int     `json:"recovery_buffer_pct,omitempty"`
+	PacedSharePct         int     `json:"paced_share_pct,omitempty"`
+	PacedRatePct          int     `json:"paced_rate_pct,omitempty"`
+	TrickleSharePct       int     `json:"trickle_share_pct,omitempty"`
+	TrickleMaxInFlight    int     `json:"trickle_max_in_flight,omitempty"`
+	TrickleMaxRPM         int     `json:"trickle_max_rpm,omitempty"`
+	TrickleMinIntervalSec int     `json:"trickle_min_interval_sec,omitempty"`
+	TrickleTPMScalePct    int     `json:"trickle_tpm_scale_pct,omitempty"`
+	SkipWhenThrottled     bool    `json:"skip_when_throttled,omitempty"`
+
+	recoveryBufferSet  bool
+	trickleIntervalSet bool
+}
+
+func (c *QuotaPacingConfig) UnmarshalJSON(raw []byte) error {
+	type config QuotaPacingConfig
+	value := struct {
+		*config
+		RecoveryBuffer  *int `json:"recovery_buffer_pct"`
+		TrickleInterval *int `json:"trickle_min_interval_sec"`
+	}{config: (*config)(c)}
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return err
+	}
+	c.recoveryBufferSet = value.RecoveryBuffer != nil
+	c.trickleIntervalSet = value.TrickleInterval != nil
+	if c.trickleIntervalSet {
+		c.TrickleMinIntervalSec = *value.TrickleInterval
+	}
+	if c.recoveryBufferSet {
+		c.RecoveryBufferPct = *value.RecoveryBuffer
+	}
+	return nil
+}
+
+func (c QuotaPacingConfig) MarshalJSON() ([]byte, error) {
+	type config QuotaPacingConfig
+	value := struct {
+		config
+		RecoveryBuffer  *int `json:"recovery_buffer_pct,omitempty"`
+		TrickleInterval *int `json:"trickle_min_interval_sec,omitempty"`
+	}{config: config(c)}
+	if c.recoveryBufferSet || c.RecoveryBufferPct != 0 {
+		value.RecoveryBuffer = &c.RecoveryBufferPct
+	}
+	if c.trickleIntervalSet || c.TrickleMinIntervalSec != 0 {
+		value.TrickleInterval = &c.TrickleMinIntervalSec
+	}
+	return json.Marshal(value)
+}
+
+func (c QuotaPacingConfig) WithDefaults() QuotaPacingConfig {
+	for _, pair := range []struct {
+		value    *int
+		fallback int
+	}{
+		{&c.PollIntervalSeconds, 30},
+		{&c.BudgetWindowDays, 7},
+		{&c.PacedThresholdPct, 60}, {&c.TrickleThresholdPct, 90}, {&c.PausedThresholdPct, 99},
+		{&c.PacedSharePct, 15}, {&c.PacedRatePct, 50}, {&c.TrickleSharePct, 3},
+		{&c.TrickleMaxInFlight, 1}, {&c.TrickleMaxRPM, 3},
+		{&c.TrickleTPMScalePct, 20},
+	} {
+		if *pair.value == 0 {
+			*pair.value = pair.fallback
+		}
+	}
+	if c.RecoveryBufferPct == 0 && !c.recoveryBufferSet {
+		c.RecoveryBufferPct = 5
+	}
+	if c.TrickleMinIntervalSec == 0 && !c.trickleIntervalSet {
+		c.TrickleMinIntervalSec = 20
+	}
+	if c.Source == "" {
+		c.Source = QuotaSourceStatusURL
+	}
+	if c.HeaderUsedPercent == "" {
+		c.HeaderUsedPercent = "X-Quota-Used-Percent"
+	}
+	if c.HeaderResetAt == "" {
+		c.HeaderResetAt = "X-Quota-Reset-At"
+	}
+	return c
+}
+
+func (c QuotaPacingConfig) Validate() error {
+	if !c.Enabled {
+		return nil
+	}
+	c = c.WithDefaults()
+	if c.PacedThresholdPct <= 0 || c.PacedThresholdPct >= c.TrickleThresholdPct ||
+		c.TrickleThresholdPct >= c.PausedThresholdPct || c.PausedThresholdPct > 100 {
+		return fmt.Errorf("quota pacing thresholds must increase from above 0 to at most 100")
+	}
+	if c.RecoveryBufferPct < 0 || c.RecoveryBufferPct > 25 {
+		return fmt.Errorf("recovery_buffer_pct must be between 0 and 25")
+	}
+	if c.PollIntervalSeconds < 10 || c.PollIntervalSeconds > 300 {
+		return fmt.Errorf("poll_interval_seconds must be between 10 and 300")
+	}
+	if c.BudgetWindowDays < 1 || c.BudgetWindowDays > 90 {
+		return fmt.Errorf("budget_window_days must be between 1 and 90")
+	}
+	for _, pct := range []int{c.PacedSharePct, c.PacedRatePct, c.TrickleSharePct, c.TrickleTPMScalePct} {
+		if pct < 1 || pct > 100 {
+			return fmt.Errorf("quota pacing shares and rates must be between 1 and 100")
+		}
+	}
+	if c.TrickleMaxInFlight < 0 || c.TrickleMaxRPM < 0 || c.TrickleMinIntervalSec < 0 ||
+		int64(c.TrickleMinIntervalSec) > math.MaxInt64/int64(time.Second) {
+		return fmt.Errorf("invalid quota pacing trickle limit")
+	}
+	switch c.Source {
+	case QuotaSourceStatusURL:
+		u, err := url.Parse(c.StatusURL)
+		if err != nil || u.Hostname() == "" || u.User != nil || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
+			return fmt.Errorf("quota pacing requires an HTTP or HTTPS status_url")
+		}
+	case QuotaSourceResponseHeader:
+	case QuotaSourceBudgetWindow:
+		if c.BudgetLimitUSD <= 0 || math.IsInf(c.BudgetLimitUSD, 0) || math.IsNaN(c.BudgetLimitUSD) {
+			return fmt.Errorf("budget_limit_usd must be positive and finite")
+		}
+	default:
+		return fmt.Errorf("unsupported quota pacing source")
+	}
+	return nil
 }

@@ -527,7 +527,10 @@ func BuildAdminDashboardUserRowsContext(ctx context.Context, filters DashboardUs
 	username := strings.TrimSpace(filters.Username)
 	group := strings.TrimSpace(filters.Group)
 	window := normalizeDashboardUsageWindow(startTimestamp, endTimestamp)
-	if usageSlicesAvailable() {
+	// The slices hold users by channel and lane only; a model, Key or typed
+	// match has to be read from the log.
+	narrowedByRow := strings.TrimSpace(filters.ModelName) != "" || strings.TrimSpace(filters.TokenName) != "" || filters.Match.Active()
+	if usageSlicesAvailable() && !narrowedByRow {
 		return buildAdminDashboardUserRowsFromSlicesContext(ctx, filters, window)
 	}
 	userNameExpr := "COALESCE(NULLIF(logs.username, ''), 'unknown')"
@@ -541,11 +544,18 @@ func BuildAdminDashboardUserRowsContext(ctx context.Context, filters DashboardUs
 		limit = 1
 	}
 	if group != "" {
-		tx = tx.Where("logs."+logGroupCol+" IN ?", historicalLaneSlugs(group))
+		tx = tx.Where("logs."+logGroupCol+" = ?", NormalizeChannelLane(group))
 	}
 	if filters.ChannelID > 0 {
 		tx = tx.Where("logs.channel_id = ?", filters.ChannelID)
 	}
+	if model := strings.TrimSpace(filters.ModelName); model != "" {
+		tx = tx.Where("logs.model_name = ?", model)
+	}
+	if token := strings.TrimSpace(filters.TokenName); token != "" {
+		tx = tx.Where("logs.token_name = ?", token)
+	}
+	tx = ApplyLogMatch(tx, filters.Match)
 	groupExpr := "logs.user_id, " + userNameExpr
 	if filters.UserID > 0 {
 		// Historical rows keep the username that existed when the request was
@@ -807,6 +817,7 @@ type DashboardUsageLogFilters struct {
 	TokenName string
 	UserID    int
 	Username  string
+	Match     ResolvedLogMatch
 }
 
 func ListDashboardUsageLogsContext(ctx context.Context, userID int, role int, window DashboardUsageWindow, filters DashboardUsageLogFilters, limit int) ([]Log, error) {
@@ -822,7 +833,7 @@ func ListDashboardUsageLogsContext(ctx context.Context, userID int, role int, wi
 		}
 	}
 	tx := allLogsQuery(filters.LogType, window.StartTimestamp, window.EndTimestamp, filters.ModelName, filters.Username,
-		filters.UserID, filters.TokenName, filters.ChannelID, filters.Group).WithContext(ctx)
+		filters.UserID, filters.TokenName, filters.ChannelID, filters.Group, filters.Match).WithContext(ctx)
 	return readUsageLogExport(tx, limit)
 }
 

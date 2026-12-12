@@ -227,6 +227,8 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	pick := pickSameChannel
 	channelSwitchesUsed := 0
 	attemptsMade := 0
+	var capacityChannel *model.Channel
+	var capacitySkipped []service.QuotaFallbackSource
 
 	maxRetries := relayMaxRetries
 	if relayFormat == types.RelayFormatDecisions {
@@ -259,11 +261,16 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			// never reach the client.
 			c.Header("X-Lazu-Retries", strconv.Itoa(i))
 		}
-		channel, err := getChannel(c, group, originalModel, i, pick)
-		if err != nil {
-			logger.LogError(c, err.Error())
-			lazuErr = relayErrorAfterRetrySelectionFailure(lazuErr, err, i)
-			break
+		channel := capacityChannel
+		capacityChannel = nil
+		if channel == nil {
+			var err *types.LazuError
+			channel, err = getChannel(c, group, originalModel, i, pick)
+			if err != nil {
+				logger.LogError(c, err.Error())
+				lazuErr = relayErrorAfterRetrySelectionFailure(lazuErr, err, i)
+				break
+			}
 		}
 
 		if parsed, ok := common.GetContextKeyType[*textgen.ParsedRequest](c, constant.ContextKeyTextgenParsed); ok && parsed != nil {
@@ -347,6 +354,20 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		if lazuErr == nil {
 			return
+		}
+		var capacityErr *service.ChannelCapacityError
+		if errors.As(lazuErr.Err, &capacityErr) && !common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
+			used := c.GetStringSlice("use_channel")
+			c.Set("use_channel", used[:len(used)-1])
+			middleware.MoveRelayChannelMetrics(c, 0)
+			capacityChannel = selectDispatchCapacityFallback(c, group, originalModel, channel, capacityErr, &capacitySkipped)
+			if capacityChannel == nil {
+				break
+			}
+			middleware.MoveRelayChannelMetrics(c, capacityChannel.Id)
+			c.Writer.Header().Del("Retry-After")
+			i--
+			continue
 		}
 		if relayInfo.ProtocolPlan != nil && !relayInfo.ProtocolPlan.Native && lazuErr.GetErrorCode() == types.ErrorCodeConvertRequestFailed {
 			common.IncrementHotPathCounter(common.HotPathCounterProtocolConversionFailed)
@@ -569,16 +590,7 @@ func getChannel(c *gin.Context, group, originalModel string, retryCount int, pic
 			excluded[id] = struct{}{}
 		}
 	}
-	var channel *model.Channel
-	var selectGroup string
-	var err error
-	if parsed, ok := common.GetContextKeyType[*textgen.ParsedRequest](c, constant.ContextKeyTextgenParsed); (ok && parsed != nil) || c.Request.URL.Path == "/v1/decisions" {
-		channel, selectGroup, err = relayrouter.SelectProtocolCompatibleChannel(c, group, originalModel, excluded)
-	} else {
-		// Preserve the legacy retry-index semantics for video, image, audio,
-		// embeddings, Claude and Gemini routes that do not use textgen IR.
-		channel, selectGroup, err = model.CacheGetRandomSatisfiedChannel(c, group, originalModel, retryCount)
-	}
+	channel, selectGroup, err := relayrouter.SelectProtocolCompatibleChannel(c, group, originalModel, excluded)
 	if err != nil || channel == nil {
 		// No alternative is free. Unless the failure was the channel's own
 		// (a rejected key, a withdrawn model — which the same channel would
@@ -597,6 +609,42 @@ func getChannel(c *gin.Context, group, originalModel string, retryCount int, pic
 		return nil, lazuErr
 	}
 	return channel, nil
+}
+
+// A dispatch rejection is a local race after the router peeked. A new
+// candidate is still part of the same provider attempt and lane.
+func selectDispatchCapacityFallback(c *gin.Context, group, modelName string, previous *model.Channel, rejection *service.ChannelCapacityError, skipped *[]service.QuotaFallbackSource) *model.Channel {
+	if _, pinned := c.Get("specific_channel_id"); pinned {
+		return nil
+	}
+	*skipped = append(*skipped, service.QuotaFallbackSource{
+		ChannelID: previous.Id, SharedLimitGroup: previous.GetSetting().SharedLimitGroup, Trigger: rejection.Trigger,
+	})
+	excluded := make(map[int]struct{}, len(*skipped))
+	for _, source := range *skipped {
+		excluded[source.ChannelID] = struct{}{}
+	}
+	for _, used := range c.GetStringSlice("use_channel") {
+		if id, err := strconv.Atoi(used); err == nil {
+			excluded[id] = struct{}{}
+		}
+	}
+	for {
+		channel, _, err := relayrouter.SelectProtocolCompatibleChannel(c, group, modelName, excluded)
+		if err != nil || channel == nil {
+			return nil
+		}
+		if !middleware.CapacityFallbackProviderAllowed(c, modelName, channel) {
+			excluded[channel.Id] = struct{}{}
+			continue
+		}
+		if middleware.SetupContextForSelectedChannel(c, channel, modelName) != nil {
+			excluded[channel.Id] = struct{}{}
+			continue
+		}
+		service.RecordQuotaFallbacks((*skipped)[len(*skipped)-1:], modelName, group, channel)
+		return channel
+	}
 }
 
 // sameChannelForRetry re-selects the channel the request is already on. The
