@@ -25,10 +25,10 @@ root=S(os.environ['ROOT_USERNAME'],os.environ['ROOT_PASSWORD'])
 for k,v in {'performance_setting.monitor_enabled':'false','fetch_setting.allow_private_ip':'true','fetch_setting.allowed_ports':json.dumps(['80','443',str(urllib.parse.urlparse(os.environ.get('LAZU_BENCH_UPSTREAM_URL','http://127.0.0.1:10062')).port)])}.items():
     root.api('/api/option/',{'key':k,'value':v},'PUT')
 vend=root.api('/api/vendors/',{'name':'MockAI','status':1,'description':'perf'})
-row={'type':1,'name':'Mock OpenAI','models':'gpt-mock','group':'direct','source_type':'official','status':1,'priority':30,'weight':10,'auto_ban':0,'base_url':os.environ.get('LAZU_BENCH_UPSTREAM_URL','http://127.0.0.1:10062'),'setting':'{}','settings':json.dumps({'observe_new_routes':False,'protocol_dialect':'openai','capabilities':{'supports_responses':True}}),'key':'mock-key'}
+row={'type':1,'name':'Mock OpenAI','models':'gpt-mock','group':'stable','source_type':'official','status':1,'priority':30,'weight':10,'auto_ban':0,'base_url':os.environ.get('LAZU_BENCH_UPSTREAM_URL','http://127.0.0.1:10062'),'setting':'{}','settings':json.dumps({'observe_new_routes':False,'protocol_dialect':'openai','capabilities':{'supports_responses':True}}),'key':'mock-key'}
 root.api('/api/channel/',{'mode':'single','channel':row})
 root.api('/api/models/',{'model_name':'gpt-mock','vendor_id':vend.get('internal_id') if isinstance(vend,dict) else None,'description':'perf','status':1,'lifecycle_status':'active','name_rule':0,'source':'manual','sync_official':0,'official_input_price':1,'official_output_price':2,'modalities':{'input':['text'],'output':['text']}})
-root.api('/api/pricing/sell_prices',{'model_name':'gpt-mock','channel_group':'direct','input_per_mtok':1,'output_per_mtok':2,'active':True,'source':'manual'},'PUT')
+root.api('/api/pricing/sell_prices',{'model_name':'gpt-mock','channel_group':'stable','input_per_mtok':1,'output_per_mtok':2,'active':True,'source':'manual'},'PUT')
 if os.environ.get('LAZU_BENCH_MODE', 'streaming') == 'decisions':
     root.api('/api/option/', {'key': 'DecisionsEnabled', 'value': 'true'}, 'PUT')
     for name, dialect in (('jev-1.13', 'typesafe'), ('gpt-6-luna-decisions', 'openai')):
@@ -36,7 +36,7 @@ if os.environ.get('LAZU_BENCH_MODE', 'streaming') == 'decisions':
                      setting=json.dumps({'decision_dialect':dialect,'max_rps':10000,'max_in_flight':1000}))
         root.api('/api/channel/', {'mode':'single','channel':channel})
         root.api('/api/models/', {'model_name':name,'vendor_id':vend.get('internal_id') if isinstance(vend,dict) else None,'description':'synthetic decision fixture','status':1,'lifecycle_status':'active','name_rule':0,'source':'manual','sync_official':0,'official_input_price':1,'official_output_price':0,'modalities':{'input':['text'],'output':['text']}})
-        root.api('/api/pricing/sell_prices', {'model_name':name,'channel_group':'direct','input_per_mtok':1,'output_per_mtok':0,'active':True,'source':'manual'}, 'PUT')
+        root.api('/api/pricing/sell_prices', {'model_name':name,'channel_group':'stable','input_per_mtok':1,'output_per_mtok':0,'active':True,'source':'manual'}, 'PUT')
 keys=[]
 same_project=[]
 case_keys=[[] for _ in range(12)]

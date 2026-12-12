@@ -161,7 +161,7 @@ func migrateLaneRegistryOption(tx *gorm.DB) error {
 		if err := json.Unmarshal(entry["slug"], &slug); err != nil {
 			return fmt.Errorf("read ChannelLanes slug: %w", err)
 		}
-		name := NormalizeChannelLane(slug)
+		name := canonicalStoredLane(slug)
 		if seen[name] {
 			return fmt.Errorf("conflicting ChannelLanes entries for %q", name)
 		}
@@ -169,6 +169,19 @@ func migrateLaneRegistryOption(tx *gorm.DB) error {
 		if name != slug {
 			data, _ := json.Marshal(name)
 			entry["slug"] = data
+		}
+		// A builtin lane still carrying one of its earlier default names or
+		// notes takes the current default; an operator's own name stays.
+		var label, note string
+		_ = json.Unmarshal(entry["name"], &label)
+		_ = json.Unmarshal(entry["note"], &note)
+		switch {
+		case name == ChannelLaneStable && strings.EqualFold(label, "direct"),
+			name == ChannelLaneAgent && (strings.EqualFold(label, "cheap") || label == "便宜" || label == "优惠"):
+			delete(entry, "name")
+		}
+		if name == ChannelLaneAgent && note == "价格更低的一批来源" {
+			delete(entry, "note")
 		}
 	}
 	data, err := json.Marshal(entries)

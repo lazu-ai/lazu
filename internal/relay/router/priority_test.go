@@ -40,8 +40,8 @@ func TestProtocolRoutingPrefersNativeOverHigherPriorityBridge(t *testing.T) {
 	cleanup := setupRouterTestDB(t)
 	defer cleanup()
 
-	highPriorityBridge := &model.Channel{Id: 9301, Type: constant.ChannelTypeOpenAI, Key: "bridge", Status: common.ChannelStatusEnabled, Name: "chat-only", Models: "test-model", Group: "direct", Priority: common.GetPointer[int64](100), OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`}
-	lowerPriorityNative := &model.Channel{Id: 9302, Type: constant.ChannelTypeOpenAI, Key: "native", Status: common.ChannelStatusEnabled, Name: "responses-native", Models: "test-model", Group: "direct", Priority: common.GetPointer[int64](1), OtherSettings: `{"protocol_dialect":"openai"}`}
+	highPriorityBridge := &model.Channel{Id: 9301, Type: constant.ChannelTypeOpenAI, Key: "bridge", Status: common.ChannelStatusEnabled, Name: "chat-only", Models: "test-model", Group: "stable", Priority: common.GetPointer[int64](100), OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`}
+	lowerPriorityNative := &model.Channel{Id: 9302, Type: constant.ChannelTypeOpenAI, Key: "native", Status: common.ChannelStatusEnabled, Name: "responses-native", Models: "test-model", Group: "stable", Priority: common.GetPointer[int64](1), OtherSettings: `{"protocol_dialect":"openai"}`}
 	for _, channel := range []*model.Channel{highPriorityBridge, lowerPriorityNative} {
 		if err := model.CoreDB().Create(channel).Error; err != nil {
 			t.Fatalf("create channel: %v", err)
@@ -54,7 +54,7 @@ func TestProtocolRoutingPrefersNativeOverHigherPriorityBridge(t *testing.T) {
 	c, _ := gin.CreateTestContext(nil)
 	request := &textgen.Request{Model: textgen.ModelRef{Canonical: "test-model"}, Conversation: []textgen.InputItem{{Kind: textgen.InputMessage, Role: "user", Content: []textgen.ContentPart{{Kind: textgen.ContentText, Text: "hello"}}}}}
 	common.SetContextKey(c, constant.ContextKeyTextgenParsed, &textgen.ParsedRequest{Client: textgen.Protocol{Family: textgen.ProtocolOpenAIResponses, Dialect: "openai"}, Semantic: request})
-	channel, _, err := SelectProtocolCompatibleChannel(c, "direct", "test-model", nil)
+	channel, _, err := SelectProtocolCompatibleChannel(c, "stable", "test-model", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,8 +69,8 @@ func TestProtocolRoutingSkipsChannelBelowEstimatedInputContext(t *testing.T) {
 	defer cleanup()
 
 	channels := []*model.Channel{
-		{Id: 9401, Type: constant.ChannelTypeOpenAI, Key: "small", Status: common.ChannelStatusEnabled, Name: "small-context", Models: "test-model", Group: "direct", OtherSettings: `{"protocol_dialect":"openai","capabilities":{"context_window":4096}}`},
-		{Id: 9402, Type: constant.ChannelTypeOpenAI, Key: "large", Status: common.ChannelStatusEnabled, Name: "large-context", Models: "test-model", Group: "direct", OtherSettings: `{"protocol_dialect":"openai","capabilities":{"context_window":32768}}`},
+		{Id: 9401, Type: constant.ChannelTypeOpenAI, Key: "small", Status: common.ChannelStatusEnabled, Name: "small-context", Models: "test-model", Group: "stable", OtherSettings: `{"protocol_dialect":"openai","capabilities":{"context_window":4096}}`},
+		{Id: 9402, Type: constant.ChannelTypeOpenAI, Key: "large", Status: common.ChannelStatusEnabled, Name: "large-context", Models: "test-model", Group: "stable", OtherSettings: `{"protocol_dialect":"openai","capabilities":{"context_window":32768}}`},
 	}
 	for _, channel := range channels {
 		if err := model.CoreDB().Create(channel).Error; err != nil {
@@ -87,8 +87,8 @@ func TestProtocolRoutingSkipsChannelBelowEstimatedInputContext(t *testing.T) {
 	decision, err := (&PriorityRouter{}).Select(context.Background(), &RequestContext{
 		GinContext:      c,
 		ResolvedModel:   "test-model",
-		CandidateGroups: []string{"direct"},
-		DefaultGroup:    "direct",
+		CandidateGroups: []string{"stable"},
+		DefaultGroup:    "stable",
 		Features:        &Features{},
 	})
 	if err != nil {
@@ -115,14 +115,14 @@ func TestPriorityRouterSelectsExistingChannel(t *testing.T) {
 		Status:   common.ChannelStatusEnabled,
 		Name:     "baseline-channel",
 		Models:   "gpt-test",
-		Group:    "direct",
+		Group:    "stable",
 		Priority: common.GetPointer[int64](10),
 	}
 	if err := model.CoreDB().Create(channel).Error; err != nil {
 		t.Fatalf("failed to create channel: %v", err)
 	}
 	if err := model.CoreDB().Create(&model.Ability{
-		Group:     "direct",
+		Group:     "stable",
 		Model:     "gpt-test",
 		ChannelId: channel.Id,
 		Enabled:   true, Weight: 10,
@@ -133,8 +133,8 @@ func TestPriorityRouterSelectsExistingChannel(t *testing.T) {
 	r := &PriorityRouter{}
 	decision, err := r.Select(context.Background(), &RequestContext{
 		ResolvedModel:   "gpt-test",
-		CandidateGroups: []string{"direct"},
-		DefaultGroup:    "direct",
+		CandidateGroups: []string{"stable"},
+		DefaultGroup:    "stable",
 	})
 	if err != nil {
 		t.Fatalf("Select returned error: %v", err)
@@ -142,7 +142,7 @@ func TestPriorityRouterSelectsExistingChannel(t *testing.T) {
 	if decision.ChannelID != channel.Id {
 		t.Fatalf("channel=%d want=%d", decision.ChannelID, channel.Id)
 	}
-	if decision.Group != "direct" {
+	if decision.Group != "stable" {
 		t.Fatalf("group=%q", decision.Group)
 	}
 }
@@ -159,7 +159,7 @@ func TestPriorityRouterPrefersTaggedChannelForMultiImageOnly(t *testing.T) {
 		Status:        common.ChannelStatusEnabled,
 		Name:          "cloudflare",
 		Models:        "kimi-k2.6",
-		Group:         "direct",
+		Group:         "stable",
 		Priority:      common.GetPointer[int64](100),
 		OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`,
 	}
@@ -170,7 +170,7 @@ func TestPriorityRouterPrefersTaggedChannelForMultiImageOnly(t *testing.T) {
 		Status:        common.ChannelStatusEnabled,
 		Name:          "marketplace",
 		Models:        "kimi-k2.6",
-		Group:         "direct",
+		Group:         "stable",
 		Priority:      common.GetPointer[int64](10),
 		OtherSettings: `{"protocol_dialect":"openai_chat_compatible","capabilities":{"preferred_for":["multi_image"]}}`,
 	}
@@ -203,8 +203,8 @@ func TestPriorityRouterPrefersTaggedChannelForMultiImageOnly(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			decision, err := router.Select(context.Background(), &RequestContext{
-				GinContext: c, ResolvedModel: "kimi-k2.6", CandidateGroups: []string{"direct"},
-				DefaultGroup: "direct", Features: &Features{HasVision: test.imageCount > 0, VisionImageCount: test.imageCount},
+				GinContext: c, ResolvedModel: "kimi-k2.6", CandidateGroups: []string{"stable"},
+				DefaultGroup: "stable", Features: &Features{HasVision: test.imageCount > 0, VisionImageCount: test.imageCount},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -216,7 +216,7 @@ func TestPriorityRouterPrefersTaggedChannelForMultiImageOnly(t *testing.T) {
 	}
 
 	channel, _, err := selectProtocolCompatibleChannel(
-		c, "direct", "kimi-k2.6", map[int]struct{}{marketplace.Id: {}}, []string{routingIntentMultiImage},
+		c, "stable", "kimi-k2.6", map[int]struct{}{marketplace.Id: {}}, []string{routingIntentMultiImage},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -232,9 +232,9 @@ func TestProtocolRoutingRetryPreservesMultiImagePreference(t *testing.T) {
 	defer cleanup()
 
 	channels := []*model.Channel{
-		{Id: 9601, Type: constant.ChannelTypeOpenAI, Key: "preferred-1", Status: common.ChannelStatusEnabled, Name: "preferred-1", Models: "kimi-k2.6", Group: "direct", Priority: common.GetPointer[int64](10), OtherSettings: `{"protocol_dialect":"openai_chat_compatible","capabilities":{"preferred_for":["multi_image"]}}`},
-		{Id: 9602, Type: constant.ChannelTypeOpenAI, Key: "preferred-2", Status: common.ChannelStatusEnabled, Name: "preferred-2", Models: "kimi-k2.6", Group: "direct", Priority: common.GetPointer[int64](5), OtherSettings: `{"protocol_dialect":"openai_chat_compatible","capabilities":{"preferred_for":["multi_image"]}}`},
-		{Id: 9603, Type: constant.ChannelTypeOpenAI, Key: "default", Status: common.ChannelStatusEnabled, Name: "default", Models: "kimi-k2.6", Group: "direct", Priority: common.GetPointer[int64](100), OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`},
+		{Id: 9601, Type: constant.ChannelTypeOpenAI, Key: "preferred-1", Status: common.ChannelStatusEnabled, Name: "preferred-1", Models: "kimi-k2.6", Group: "stable", Priority: common.GetPointer[int64](10), OtherSettings: `{"protocol_dialect":"openai_chat_compatible","capabilities":{"preferred_for":["multi_image"]}}`},
+		{Id: 9602, Type: constant.ChannelTypeOpenAI, Key: "preferred-2", Status: common.ChannelStatusEnabled, Name: "preferred-2", Models: "kimi-k2.6", Group: "stable", Priority: common.GetPointer[int64](5), OtherSettings: `{"protocol_dialect":"openai_chat_compatible","capabilities":{"preferred_for":["multi_image"]}}`},
+		{Id: 9603, Type: constant.ChannelTypeOpenAI, Key: "default", Status: common.ChannelStatusEnabled, Name: "default", Models: "kimi-k2.6", Group: "stable", Priority: common.GetPointer[int64](100), OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`},
 	}
 	for _, channel := range channels {
 		if err := model.CoreDB().Create(channel).Error; err != nil {
@@ -266,7 +266,7 @@ func TestProtocolRoutingRetryPreservesMultiImagePreference(t *testing.T) {
 	})
 
 	channel, _, err := SelectProtocolCompatibleChannel(
-		c, "direct", "kimi-k2.6", map[int]struct{}{channels[0].Id: {}},
+		c, "stable", "kimi-k2.6", map[int]struct{}{channels[0].Id: {}},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -284,8 +284,8 @@ func TestProtocolRoutingRanksDegradedPlansBelowLosslessOnes(t *testing.T) {
 	cleanup := setupRouterTestDB(t)
 	defer cleanup()
 
-	degraded := &model.Channel{Id: 9311, Type: constant.ChannelTypeOpenAI, Key: "degraded", Status: common.ChannelStatusEnabled, Name: "no-schema", Models: "test-model", Group: "direct", Priority: common.GetPointer[int64](100), OtherSettings: `{"protocol_dialect":"openai_chat_compatible","capabilities":{"supports_json_schema":false}}`}
-	lossless := &model.Channel{Id: 9312, Type: constant.ChannelTypeOpenAI, Key: "lossless", Status: common.ChannelStatusEnabled, Name: "schema", Models: "test-model", Group: "direct", Priority: common.GetPointer[int64](1), OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`}
+	degraded := &model.Channel{Id: 9311, Type: constant.ChannelTypeOpenAI, Key: "degraded", Status: common.ChannelStatusEnabled, Name: "no-schema", Models: "test-model", Group: "stable", Priority: common.GetPointer[int64](100), OtherSettings: `{"protocol_dialect":"openai_chat_compatible","capabilities":{"supports_json_schema":false}}`}
+	lossless := &model.Channel{Id: 9312, Type: constant.ChannelTypeOpenAI, Key: "lossless", Status: common.ChannelStatusEnabled, Name: "schema", Models: "test-model", Group: "stable", Priority: common.GetPointer[int64](1), OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`}
 	for _, channel := range []*model.Channel{degraded, lossless} {
 		if err := model.CoreDB().Create(channel).Error; err != nil {
 			t.Fatalf("create channel: %v", err)
@@ -301,14 +301,14 @@ func TestProtocolRoutingRanksDegradedPlansBelowLosslessOnes(t *testing.T) {
 		Output:       textgen.OutputConstraint{Type: "json_schema", Name: "t", Schema: []byte(`{"type":"object"}`)},
 	}
 	common.SetContextKey(c, constant.ContextKeyTextgenParsed, &textgen.ParsedRequest{Client: textgen.Protocol{Family: textgen.ProtocolOpenAIChat, Dialect: "openai"}, Semantic: request})
-	channel, _, err := SelectProtocolCompatibleChannel(c, "direct", "test-model", nil)
+	channel, _, err := SelectProtocolCompatibleChannel(c, "stable", "test-model", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if channel == nil || channel.Id != lossless.Id {
 		t.Fatalf("selected channel=%v, want lossless channel %d", channel, lossless.Id)
 	}
-	channel, _, err = SelectProtocolCompatibleChannel(c, "direct", "test-model", map[int]struct{}{lossless.Id: {}})
+	channel, _, err = SelectProtocolCompatibleChannel(c, "stable", "test-model", map[int]struct{}{lossless.Id: {}})
 	if err != nil {
 		t.Fatal(err)
 	}

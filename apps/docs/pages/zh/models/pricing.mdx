@@ -5,7 +5,7 @@ description: "如何按 Key 和模型选择线路、查看 Agent 专线支持的
 
 # 价格与线路
 
-模型目录展示当前可用线路与价格，一个模型可能有一条或多条可用线路。线路统一叫 `stable`（稳定线）和 `agent`（Agent 专线）：API Key 设置、价格方案和请求都接受这两个名字。旧名仍然有效、含义不变：`direct` 即 stable，`cheap` 和 `eco` 即 agent。模型目录的 `lanes[].key` 和 `lanes[].lane` 统一返回同一个线路名。API Key 设置也返回统一名称。旧版 `/api/pricing` 保留原有值。线路名本身不构成上游身份、合规资质、可用率或延迟保证。
+模型目录展示当前可用线路与价格，一个模型可能有一条或多条可用线路。线路统一叫 `stable`（稳定线）和 `agent`（Agent 专线）：API Key 设置、价格方案和请求都接受这两个名字。模型目录的 `lanes[].key` 和 `lanes[].lane` 统一返回同一个线路名。API Key 设置也返回统一名称。`/api/pricing` 也用这两个名字。线路名本身不构成上游身份、合规资质、可用率或延迟保证。
 
 ## 稳定线路和 Agent 专线
 

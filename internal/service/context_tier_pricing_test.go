@@ -11,7 +11,7 @@ import (
 	"github.com/lazu-ai/lazu/pkg/billing"
 )
 
-// servedModel lists the model on a live direct source so the price cache
+// servedModel lists the model on a live stable source so the price cache
 // (built from enabled abilities) carries it.
 func servedModel(name string, channelID int) []interface{} {
 	return []interface{}{

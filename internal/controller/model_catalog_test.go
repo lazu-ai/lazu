@@ -134,19 +134,19 @@ func TestGetAccessibleModelNamesFiltersByRoutingGroup(t *testing.T) {
 		{
 			Id:     1,
 			Type:   constant.ChannelTypeOpenAI,
-			Key:    "direct-upstream",
+			Key:    "stable-upstream",
 			Status: common.ChannelStatusEnabled,
-			Name:   "direct-channel",
-			Models: "catalog-direct,catalog-shared",
+			Name:   "stable-channel",
+			Models: "catalog-stable,catalog-shared",
 			Group:  model.ChannelLaneStable,
 		},
 		{
 			Id:     2,
 			Type:   constant.ChannelTypeOpenAI,
-			Key:    "cheap-upstream",
+			Key:    "agent-upstream",
 			Status: common.ChannelStatusEnabled,
 			Name:   "agent-lane-channel",
-			Models: "catalog-cheap,catalog-shared",
+			Models: "catalog-agent,catalog-shared",
 			Group:  model.ChannelLaneAgent,
 		},
 	}
@@ -154,17 +154,17 @@ func TestGetAccessibleModelNamesFiltersByRoutingGroup(t *testing.T) {
 		t.Fatalf("failed to insert channels: %v", err)
 	}
 	abilities := []model.Ability{
-		{Group: model.ChannelLaneStable, Model: "catalog-direct", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "catalog-stable", ChannelId: 1, Enabled: true, Weight: 10},
 		{Group: model.ChannelLaneStable, Model: "catalog-shared", ChannelId: 1, Enabled: true, Weight: 10},
-		{Group: model.ChannelLaneAgent, Model: "catalog-cheap", ChannelId: 2, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneAgent, Model: "catalog-agent", ChannelId: 2, Enabled: true, Weight: 10},
 		{Group: model.ChannelLaneAgent, Model: "catalog-shared", ChannelId: 2, Enabled: true, Weight: 10},
 	}
 	if err := model.CoreDB().Create(&abilities).Error; err != nil {
 		t.Fatalf("failed to insert abilities: %v", err)
 	}
 	models := []model.Model{
-		{ModelName: "catalog-direct", Status: 1, NameRule: model.NameRuleExact},
-		{ModelName: "catalog-cheap", Status: 1, NameRule: model.NameRuleExact},
+		{ModelName: "catalog-stable", Status: 1, NameRule: model.NameRuleExact},
+		{ModelName: "catalog-agent", Status: 1, NameRule: model.NameRuleExact},
 		{ModelName: "catalog-shared", Status: 1, NameRule: model.NameRuleExact},
 	}
 	if err := model.CoreDB().Create(&models).Error; err != nil {
@@ -181,13 +181,13 @@ func TestGetAccessibleModelNamesFiltersByRoutingGroup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected catalog error: %v", err)
 	}
-	want := []string{"catalog-direct", "catalog-shared"}
+	want := []string{"catalog-shared", "catalog-stable"}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("expected direct group catalog %v, got %v", want, got)
+		t.Fatalf("expected stable group catalog %v, got %v", want, got)
 	}
 
 	got = getUserCatalogModelNames()
-	want = []string{"catalog-cheap", "catalog-direct", "catalog-shared"}
+	want = []string{"catalog-agent", "catalog-shared", "catalog-stable"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("expected user catalog to span published lanes %v, got %v", want, got)
 	}
@@ -204,7 +204,7 @@ func TestGetCatalogBaseGroupsKeepsExplicitLaneWithoutToken(t *testing.T) {
 	}
 	want := []string{model.ChannelLaneStable}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("expected explicit direct lane %v, got %v", want, got)
+		t.Fatalf("expected explicit stable lane %v, got %v", want, got)
 	}
 }
 
@@ -217,19 +217,19 @@ func TestCatalogProjectionGroupsScopesVendorLaneToCurrentModel(t *testing.T) {
 	if err := model.CoreDB().Create(&model.Vendor{Id: 901, PublicID: "vendor-a", Name: "Strict vendor"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Model{ModelName: "model-without-cheap-price", VendorID: 901, Status: 1, NameRule: model.NameRuleExact}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Model{ModelName: "model-without-agent-price", VendorID: 901, Status: 1, NameRule: model.NameRuleExact}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Channel{Id: 901, Type: constant.ChannelTypeOpenAI, Key: "upstream", Status: common.ChannelStatusEnabled, Name: "direct-only", Models: "model-without-cheap-price", Group: model.ChannelLaneStable}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Channel{Id: 901, Type: constant.ChannelTypeOpenAI, Key: "upstream", Status: common.ChannelStatusEnabled, Name: "stable-only", Models: "model-without-agent-price", Group: model.ChannelLaneStable}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneStable, Model: "model-without-cheap-price", ChannelId: 901, Enabled: true, Weight: 10}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Ability{Group: model.ChannelLaneStable, Model: "model-without-agent-price", ChannelId: 901, Enabled: true, Weight: 10}).Error; err != nil {
 		t.Fatal(err)
 	}
 	model.RefreshPricing()
 	vendorGroups := model.TokenVendorGroupMap{"vendor-a": "agent", "vendor-b": "premium"}
-	if got, want := catalogProjectionGroups(nil, vendorGroups, "model-without-cheap-price"), []string{}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("unpriced cheap preference must have no candidate lanes: groups=%v want=%v", got, want)
+	if got, want := catalogProjectionGroups(nil, vendorGroups, "model-without-agent-price"), []string{}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("unpriced agent preference must have no candidate lanes: groups=%v want=%v", got, want)
 	}
 	if got, want := catalogProjectionGroups(nil, vendorGroups, "unmapped-model"), []string{"stable"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("unmapped vendor inherited unrelated lanes: groups=%v want=%v", got, want)
@@ -305,7 +305,7 @@ func TestProjectProtocolEndpointsLeavesEmbeddingModelsWithoutChat(t *testing.T) 
 	}
 }
 
-func TestTextgenEndpointModesUsesFirstRoutableLaneBeforeDirectFallback(t *testing.T) {
+func TestTextgenEndpointModesUsesFirstRoutableLaneBeforeStableFallback(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cleanup := setupModelCatalogTestDB(t)
 	defer cleanup()
@@ -314,8 +314,8 @@ func TestTextgenEndpointModesUsesFirstRoutableLaneBeforeDirectFallback(t *testin
 	defer func() { common.MemoryCacheEnabled = previousMemoryCache }()
 
 	channels := []model.Channel{
-		{Id: 41, Type: constant.ChannelTypeOpenAI, Key: "cheap-chat", Status: common.ChannelStatusEnabled, Name: "cheap-chat", Models: "lane-mode-model", Group: model.ChannelLaneAgent, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`},
-		{Id: 42, Type: constant.ChannelTypeOpenAI, Key: "direct-openai", Status: common.ChannelStatusEnabled, Name: "direct-openai", Models: "lane-mode-model", Group: model.ChannelLaneStable, OtherSettings: `{"protocol_dialect":"openai"}`},
+		{Id: 41, Type: constant.ChannelTypeOpenAI, Key: "agent-chat", Status: common.ChannelStatusEnabled, Name: "agent-chat", Models: "lane-mode-model", Group: model.ChannelLaneAgent, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`},
+		{Id: 42, Type: constant.ChannelTypeOpenAI, Key: "stable-openai", Status: common.ChannelStatusEnabled, Name: "stable-openai", Models: "lane-mode-model", Group: model.ChannelLaneStable, OtherSettings: `{"protocol_dialect":"openai"}`},
 	}
 	if err := model.CoreDB().Create(&channels).Error; err != nil {
 		t.Fatalf("seed channels: %v", err)
@@ -330,17 +330,17 @@ func TestTextgenEndpointModesUsesFirstRoutableLaneBeforeDirectFallback(t *testin
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	modes := textgenEndpointModes(c, []string{model.ChannelLaneAgent, model.ChannelLaneStable}, "lane-mode-model")
 	if modes[constant.EndpointTypeOpenAI] != "native" || modes[constant.EndpointTypeOpenAIResponse] != "bridged" {
-		t.Fatalf("direct fallback overrode the selected agent lane: %+v", modes)
+		t.Fatalf("stable fallback overrode the selected agent lane: %+v", modes)
 	}
 }
 
-func TestGetAccessibleModelNamesIncludesVendorRoutedCheapLane(t *testing.T) {
+func TestGetAccessibleModelNamesIncludesVendorRoutedAgentLane(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cleanup := setupModelCatalogTestDB(t)
 	defer cleanup()
 
 	vendors := []model.Vendor{
-		{Id: 101, PublicID: "cheap-vendor", Name: "Cheap Vendor"},
+		{Id: 101, PublicID: "agent-vendor", Name: "Agent Vendor"},
 		{Id: 102, PublicID: "other-vendor", Name: "Other Vendor"},
 	}
 	if err := model.CoreDB().Create(&vendors).Error; err != nil {
@@ -350,19 +350,19 @@ func TestGetAccessibleModelNamesIncludesVendorRoutedCheapLane(t *testing.T) {
 		{
 			Id:     11,
 			Type:   constant.ChannelTypeOpenAI,
-			Key:    "direct-upstream",
+			Key:    "stable-upstream",
 			Status: common.ChannelStatusEnabled,
-			Name:   "direct-channel",
-			Models: "catalog-direct,catalog-vendor-direct",
+			Name:   "stable-channel",
+			Models: "catalog-stable,catalog-vendor-stable",
 			Group:  model.ChannelLaneStable,
 		},
 		{
 			Id:     12,
 			Type:   constant.ChannelTypeOpenAI,
-			Key:    "cheap-upstream",
+			Key:    "agent-upstream",
 			Status: common.ChannelStatusEnabled,
 			Name:   "agent-lane-channel",
-			Models: "catalog-vendor-cheap,catalog-other-cheap",
+			Models: "catalog-vendor-agent,catalog-other-agent",
 			Group:  model.ChannelLaneAgent,
 		},
 	}
@@ -370,19 +370,19 @@ func TestGetAccessibleModelNamesIncludesVendorRoutedCheapLane(t *testing.T) {
 		t.Fatalf("failed to insert channels: %v", err)
 	}
 	abilities := []model.Ability{
-		{Group: model.ChannelLaneStable, Model: "catalog-vendor-direct", ChannelId: 11, Enabled: true, Weight: 10},
-		{Group: model.ChannelLaneStable, Model: "catalog-direct", ChannelId: 11, Enabled: true, Weight: 10},
-		{Group: model.ChannelLaneAgent, Model: "catalog-vendor-cheap", ChannelId: 12, Enabled: true, Weight: 10},
-		{Group: model.ChannelLaneAgent, Model: "catalog-other-cheap", ChannelId: 12, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "catalog-vendor-stable", ChannelId: 11, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "catalog-stable", ChannelId: 11, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneAgent, Model: "catalog-vendor-agent", ChannelId: 12, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneAgent, Model: "catalog-other-agent", ChannelId: 12, Enabled: true, Weight: 10},
 	}
 	if err := model.CoreDB().Create(&abilities).Error; err != nil {
 		t.Fatalf("failed to insert abilities: %v", err)
 	}
 	models := []model.Model{
-		{ModelName: "catalog-vendor-direct", VendorID: 101, Status: 1, NameRule: model.NameRuleExact},
-		{ModelName: "catalog-direct", Status: 1, NameRule: model.NameRuleExact},
-		{ModelName: "catalog-vendor-cheap", VendorID: 101, Status: 1, NameRule: model.NameRuleExact},
-		{ModelName: "catalog-other-cheap", VendorID: 102, Status: 1, NameRule: model.NameRuleExact},
+		{ModelName: "catalog-vendor-stable", VendorID: 101, Status: 1, NameRule: model.NameRuleExact},
+		{ModelName: "catalog-stable", Status: 1, NameRule: model.NameRuleExact},
+		{ModelName: "catalog-vendor-agent", VendorID: 101, Status: 1, NameRule: model.NameRuleExact},
+		{ModelName: "catalog-other-agent", VendorID: 102, Status: 1, NameRule: model.NameRuleExact},
 	}
 	if err := model.CoreDB().Create(&models).Error; err != nil {
 		t.Fatalf("failed to insert model metadata: %v", err)
@@ -390,14 +390,14 @@ func TestGetAccessibleModelNamesIncludesVendorRoutedCheapLane(t *testing.T) {
 	price := 1.25
 	if err := model.CoreDB().Create(&[]model.ModelSellPrice{
 		{
-			ModelName:      "catalog-vendor-cheap",
+			ModelName:      "catalog-vendor-agent",
 			ChannelGroup:   model.ChannelLaneAgent,
 			InputPerMtok:   &price,
 			Active:         true,
 			PricingVersion: 1,
 		},
 		{
-			ModelName:      "catalog-other-cheap",
+			ModelName:      "catalog-other-agent",
 			ChannelGroup:   model.ChannelLaneAgent,
 			InputPerMtok:   &price,
 			Active:         true,
@@ -413,9 +413,9 @@ func TestGetAccessibleModelNamesIncludesVendorRoutedCheapLane(t *testing.T) {
 	common.SetContextKey(c, constant.ContextKeyUsingGroup, model.ChannelLaneStable)
 	common.SetContextKey(c, constant.ContextKeyTokenGroup, model.ChannelLaneStable)
 	common.SetContextKey(c, constant.ContextKeyTokenVendorGroups, model.TokenVendorGroupMap{
-		"cheap-vendor": model.ChannelLaneAgent,
+		"agent-vendor": model.ChannelLaneAgent,
 	})
-	if got, want := catalogProjectionGroups(getCatalogModelLanes(c), getCatalogVendorGroups(c), "catalog-vendor-cheap"), []string{model.ChannelLaneAgent}; !reflect.DeepEqual(got, want) {
+	if got, want := catalogProjectionGroups(getCatalogModelLanes(c), getCatalogVendorGroups(c), "catalog-vendor-agent"), []string{model.ChannelLaneAgent}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("catalog lane candidates=%v want=%v", got, want)
 	}
 
@@ -423,24 +423,24 @@ func TestGetAccessibleModelNamesIncludesVendorRoutedCheapLane(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected catalog error: %v", err)
 	}
-	want := []string{"catalog-direct", "catalog-other-cheap", "catalog-vendor-cheap"}
+	want := []string{"catalog-other-agent", "catalog-stable", "catalog-vendor-agent"}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("expected vendor-routed cheap catalog %v, got %v", want, got)
+		t.Fatalf("expected vendor-routed agent catalog %v, got %v", want, got)
 	}
 	common.SetContextKey(c, constant.ContextKeyTokenVendorGroups, model.TokenVendorGroupMap{})
 	got, err = getAccessibleModelNames(c)
 	if err != nil {
 		t.Fatalf("unexpected unpinned catalog error: %v", err)
 	}
-	want = []string{"catalog-direct", "catalog-other-cheap", "catalog-vendor-cheap", "catalog-vendor-direct"}
+	want = []string{"catalog-other-agent", "catalog-stable", "catalog-vendor-agent", "catalog-vendor-stable"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("expected unpinned catalog to include agent-lane-only models %v, got %v", want, got)
 	}
 
 	common.SetContextKey(c, constant.ContextKeyTokenSpecificChannelId, "11")
 	got, err = getEnabledCatalogModelNames(c)
-	if err != nil || !reflect.DeepEqual(got, []string{"catalog-direct", "catalog-vendor-direct"}) {
-		t.Fatalf("pinned direct catalog filtered by cheap preference: %v, %v", got, err)
+	if err != nil || !reflect.DeepEqual(got, []string{"catalog-stable", "catalog-vendor-stable"}) {
+		t.Fatalf("pinned stable catalog filtered by agent preference: %v, %v", got, err)
 	}
 }
 
@@ -594,8 +594,8 @@ func TestBuildCatalogPersonalizedLanePricesKeepsGroupsIndependent(t *testing.T) 
 		},
 	}, catalogPricingContext{})
 
-	assertFloatPtr(t, "direct input", got[model.ChannelLaneStable].InputPerMillion, 1)
-	assertFloatPtr(t, "cheap second", got[model.ChannelLaneAgent].Second, 0.02)
+	assertFloatPtr(t, "stable input", got[model.ChannelLaneStable].InputPerMillion, 1)
+	assertFloatPtr(t, "agent second", got[model.ChannelLaneAgent].Second, 0.02)
 	if got[model.ChannelLaneStable].BillingType != "per_token" ||
 		got[model.ChannelLaneAgent].BillingType != "per_second" {
 		t.Fatalf("expected independent lane billing modes, got %#v", got)
@@ -730,12 +730,12 @@ func TestBuildCatalogLanesUsesEnabledRoutingAndPreservesEveryPriceDimension(t *t
 		t.Fatalf("expected two lanes, got %+v", lanes)
 	}
 	if !lanes[0].Available || lanes[1].Available {
-		t.Fatalf("expected only direct lane to be available, got %+v", lanes)
+		t.Fatalf("expected only stable lane to be available, got %+v", lanes)
 	}
-	assertFloatPtr(t, "direct cache read", lanes[0].Pricing.CacheReadPerMillion, cacheRead)
-	assertFloatPtr(t, "direct cache write", lanes[0].Pricing.CacheWrite5mPerMillion, cacheWrite)
-	assertFloatPtr(t, "direct audio input", lanes[0].Pricing.AudioInput, audioInput)
-	assertFloatPtr(t, "cheap image output", lanes[1].Pricing.ImageOutput, imageOutput)
+	assertFloatPtr(t, "stable cache read", lanes[0].Pricing.CacheReadPerMillion, cacheRead)
+	assertFloatPtr(t, "stable cache write", lanes[0].Pricing.CacheWrite5mPerMillion, cacheWrite)
+	assertFloatPtr(t, "stable audio input", lanes[0].Pricing.AudioInput, audioInput)
+	assertFloatPtr(t, "agent image output", lanes[1].Pricing.ImageOutput, imageOutput)
 }
 
 func TestBuildCatalogLanesPublishesNoDataHealthWhileSnapshotWarms(t *testing.T) {
@@ -844,19 +844,19 @@ func TestCatalogProjectionGroupsPrefersModelPinOverVendorDefault(t *testing.T) {
 	}
 	model.RefreshPricing()
 
-	directVendor := model.TokenVendorGroupMap{"vendor-pin": model.ChannelLaneStable}
-	cheapVendor := model.TokenVendorGroupMap{"vendor-pin": model.ChannelLaneAgent}
-	pinCheap := model.TokenModelLaneMap{"pinned-lane-model": model.ChannelLaneAgent}
-	pinDirect := model.TokenModelLaneMap{"pinned-lane-model": model.ChannelLaneStable}
+	stableVendor := model.TokenVendorGroupMap{"vendor-pin": model.ChannelLaneStable}
+	agentVendor := model.TokenVendorGroupMap{"vendor-pin": model.ChannelLaneAgent}
+	pinAgent := model.TokenModelLaneMap{"pinned-lane-model": model.ChannelLaneAgent}
+	pinStable := model.TokenModelLaneMap{"pinned-lane-model": model.ChannelLaneStable}
 
-	if got, want := catalogProjectionGroups(pinCheap, directVendor, "pinned-lane-model"), []string{model.ChannelLaneAgent}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("a cheap pin must beat a direct vendor default: got=%v want=%v", got, want)
+	if got, want := catalogProjectionGroups(pinAgent, stableVendor, "pinned-lane-model"), []string{model.ChannelLaneAgent}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("a agent pin must beat a stable vendor default: got=%v want=%v", got, want)
 	}
-	if got, want := catalogProjectionGroups(pinDirect, cheapVendor, "pinned-lane-model"), []string{model.ChannelLaneStable}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("a direct pin must beat a cheap vendor default: got=%v want=%v", got, want)
+	if got, want := catalogProjectionGroups(pinStable, agentVendor, "pinned-lane-model"), []string{model.ChannelLaneStable}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("a stable pin must beat a agent vendor default: got=%v want=%v", got, want)
 	}
 	// A model nobody pinned still reads its vendor default.
-	if got, want := catalogProjectionGroups(pinDirect, cheapVendor, "unpinned-model"), []string{model.ChannelLaneStable}; !reflect.DeepEqual(got, want) {
+	if got, want := catalogProjectionGroups(pinStable, agentVendor, "unpinned-model"), []string{model.ChannelLaneStable}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("an unpinned model must follow its own vendor: got=%v want=%v", got, want)
 	}
 }

@@ -198,7 +198,7 @@ func TestResponsesStreamFirstEventHoldSurvivesKeepAlivePing(t *testing.T) {
 
 // An in-band failure the provider means permanently must not be dressed up as
 // a transient one: retrying replays a prompt that fails identically, and the
-// customer is told to wait or to pay for the direct lane for no reason.
+// customer is told to wait or to pay for the stable lane for no reason.
 func TestResponsesStreamFirstEventClassifiesNonTransientFailures(t *testing.T) {
 	service.InitTokenEncoders()
 	for _, tc := range []struct {

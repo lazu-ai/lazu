@@ -252,21 +252,12 @@ export type ChannelHealthWindow = (typeof CHANNEL_HEALTH_WINDOWS)[number];
 const readChannelHealth = (
   response: AxiosResponse<unknown>,
 ): ChannelHealthPayload => {
-  type Response = ChannelHealthPayload & {
-    summary: ChannelHealthSummary & { eco_success_rate?: number };
-  };
-  const payload = unwrap<Response | null>(response);
+  const payload = unwrap<ChannelHealthPayload | null>(response);
   // A 200 without data is not an empty board; the page shows its own copy.
   if (!payload?.summary)
     throw new Error('channel health response carried no data');
-  const { eco_success_rate: legacyAgentSuccessRate, ...summary } =
-    payload.summary;
   return {
     ...payload,
-    summary: {
-      ...summary,
-      agent_success_rate: summary.agent_success_rate ?? legacyAgentSuccessRate,
-    },
     rows: (payload.rows || []).map((row) => ({
       ...row,
       lane: publicLane(row.lane),

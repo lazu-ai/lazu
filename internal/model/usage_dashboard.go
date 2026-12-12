@@ -544,7 +544,7 @@ func BuildAdminDashboardUserRowsContext(ctx context.Context, filters DashboardUs
 		limit = 1
 	}
 	if group != "" {
-		tx = tx.Where("logs."+logGroupCol+" IN ?", historicalLaneSlugs(group))
+		tx = tx.Where("logs."+logGroupCol+" = ?", NormalizeChannelLane(group))
 	}
 	if filters.ChannelID > 0 {
 		tx = tx.Where("logs.channel_id = ?", filters.ChannelID)

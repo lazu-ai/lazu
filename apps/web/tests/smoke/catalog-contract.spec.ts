@@ -76,7 +76,7 @@ for (const peak of [false, true]) {
             pricing: dimensions,
           },
           {
-            key: 'eco',
+            key: 'agent',
             available: true,
             peak_hours_utc: '1-4',
             peak_multiplier: 3,

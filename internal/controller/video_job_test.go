@@ -495,12 +495,12 @@ func TestValidateEphemeralVideoJobAccessUsesStoredJobSession(t *testing.T) {
 }
 
 func TestMediaJobSnapshotMarksProviderExecution(t *testing.T) {
-	snapshot := mediaJobSnapshotWithProviderExecution(model.JSONValue(`{"final_group":"cheap"}`), true)
+	snapshot := mediaJobSnapshotWithProviderExecution(model.JSONValue(`{"final_group":"agent"}`), true)
 	var fields map[string]any
 	if err := common.Unmarshal(snapshot, &fields); err != nil {
 		t.Fatalf("decode provider execution snapshot: %v", err)
 	}
-	if fields["_provider_execution"] != true || fields["final_group"] != "cheap" {
+	if fields["_provider_execution"] != true || fields["final_group"] != "agent" {
 		t.Fatalf("provider execution snapshot lost routing context: %+v", fields)
 	}
 	sanitized := mediaJobSnapshotWithProviderExecution(model.JSONValue(`{"_provider_execution":true}`), false)

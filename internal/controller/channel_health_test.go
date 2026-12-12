@@ -181,7 +181,7 @@ func TestSummarizeCatalogLaneHealthKeepsUnknownEvidenceUnknown(t *testing.T) {
 func TestSummarizeCatalogLaneHealthKeepsSampledLatency(t *testing.T) {
 	fullAvailability := 1.0
 	noAvailability := 0.0
-	stableLatency, ecoLatency := 900, 1800
+	stableLatency, agentLatency := 900, 1800
 	lanes := map[string]map[string]dto.ModelCatalogHealth{
 		"mixed-model": {
 			"stable": {
@@ -190,7 +190,7 @@ func TestSummarizeCatalogLaneHealthKeepsSampledLatency(t *testing.T) {
 			},
 			"agent": {
 				Status: "unavailable", Availability: &noAvailability,
-				LatencyP95Ms: &ecoLatency, ObservedWindow: "sample",
+				LatencyP95Ms: &agentLatency, ObservedWindow: "sample",
 			},
 		},
 	}
@@ -245,7 +245,7 @@ func TestSummarizeChannelHealthSplitsLanes(t *testing.T) {
 		t.Errorf("stable rate = %v, want ~0.999", summary.StableSuccessRate)
 	}
 	if summary.AgentSuccessRate == nil || *summary.AgentSuccessRate > 0.98 {
-		t.Errorf("eco rate = %v, want ~0.97", summary.AgentSuccessRate)
+		t.Errorf("agent rate = %v, want ~0.97", summary.AgentSuccessRate)
 	}
 }
 
@@ -557,7 +557,7 @@ func TestProbeVideoRouteReadsTaskStatusWithoutGenerating(t *testing.T) {
 	}
 }
 
-func TestChannelHealthStableWireTransition(t *testing.T) {
+func TestChannelHealthAgentSuccessRateField(t *testing.T) {
 	rate := 0.97
 	payload, err := json.Marshal(channelHealthSummaryView{AgentSuccessRate: &rate})
 	if err != nil {
@@ -567,7 +567,7 @@ func TestChannelHealthStableWireTransition(t *testing.T) {
 	if err := json.Unmarshal(payload, &fields); err != nil {
 		t.Fatal(err)
 	}
-	if fields["agent_success_rate"] != rate || fields["eco_success_rate"] != rate {
-		t.Fatalf("agent success rate must match in both response fields: %s", payload)
+	if _, old := fields["eco_success_rate"]; old || fields["agent_success_rate"] != rate {
+		t.Fatalf("agent success rate must have one response field: %s", payload)
 	}
 }

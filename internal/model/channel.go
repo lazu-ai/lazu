@@ -23,9 +23,6 @@ import (
 const (
 	ChannelLaneStable = setting.LaneSlugStable
 	ChannelLaneAgent  = setting.LaneSlugAgent
-	// ChannelLaneDirect is kept for extensions built against the older name.
-	// Deprecated: use ChannelLaneStable.
-	ChannelLaneDirect = ChannelLaneStable
 )
 
 func NormalizeChannelLane(group string) string {

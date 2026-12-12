@@ -184,7 +184,7 @@ func recordSessionActivityTx(tx *gorm.DB, log *Log, failed bool) error {
 		switch sessionLogLane(log) {
 		case sessionLaneStable:
 			model.StableRequests = 1
-		case sessionLaneEco:
+		case sessionLaneAgent:
 			model.AgentRequests = 1
 		case sessionLaneFallback:
 			model.FallbackRequests = 1
@@ -199,7 +199,7 @@ func recordSessionActivityTx(tx *gorm.DB, log *Log, failed bool) error {
 				"official_microusd": addExpr(models+".official_microusd", official),
 				"compared_microusd": addExpr(models+".compared_microusd", compared),
 				"stable_requests":   addExpr(models+".stable_requests", model.StableRequests),
-				"eco_requests":      addExpr(models+".eco_requests", model.AgentRequests),
+				"agent_requests":    addExpr(models+".agent_requests", model.AgentRequests),
 				"fallback_requests": addExpr(models+".fallback_requests", model.FallbackRequests),
 			}),
 		}).Create(&model).Error; err != nil {

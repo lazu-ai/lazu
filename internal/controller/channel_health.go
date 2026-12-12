@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"sort"
 	"strings"
 	"sync"
@@ -333,15 +332,6 @@ type channelHealthSummaryView struct {
 	// Both are work queues for the operator rather than service status.
 	FallbackCount int `json:"fallback_count,omitempty"`
 	BlockedCount  int `json:"blocked_count,omitempty"`
-}
-
-// Keep the older response name available during upgrades of external readers.
-func (summary channelHealthSummaryView) MarshalJSON() ([]byte, error) {
-	type fields channelHealthSummaryView
-	return json.Marshal(struct {
-		fields
-		LegacyAgentSuccessRate *float64 `json:"eco_success_rate,omitempty"`
-	}{fields(summary), summary.AgentSuccessRate})
 }
 
 type channelHealthResponse struct {

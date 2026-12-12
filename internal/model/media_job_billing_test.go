@@ -838,21 +838,21 @@ func TestSettleMediaJobBillingChargesRequestPricedVideoWithDuration(t *testing.T
 func TestSettleMediaJobBillingUsesSnapshotFinalGroup(t *testing.T) {
 	db := setupMediaJobBillingTestDB(t)
 	job := seedPricedVideoMediaJob(t, db)
-	if err := db.Model(&Channel{}).Where("id = ?", *job.ChannelID).Update("group", "direct,cheap").Error; err != nil {
+	if err := db.Model(&Channel{}).Where("id = ?", *job.ChannelID).Update("group", "stable,agent").Error; err != nil {
 		t.Fatalf("failed to update channel group: %v", err)
 	}
-	cheapSecondUSD := 0.005
+	agentSecondUSD := 0.005
 	if err := db.Create(&ModelSellPrice{
 		ModelName:      job.ModelName,
 		ChannelGroup:   ChannelLaneAgent,
-		SecondUSD:      &cheapSecondUSD,
+		SecondUSD:      &agentSecondUSD,
 		Active:         true,
 		PricingVersion: 8,
 		Source:         "test",
 	}).Error; err != nil {
-		t.Fatalf("failed to create cheap sell price: %v", err)
+		t.Fatalf("failed to create agent sell price: %v", err)
 	}
-	job.RequestSnapshot = JSONValue([]byte(`{"prompt":"video","seconds":5,"size":"1280x720","final_group":"cheap"}`))
+	job.RequestSnapshot = JSONValue([]byte(`{"prompt":"video","seconds":5,"size":"1280x720","final_group":"agent"}`))
 	if err := db.Model(&MediaJob{}).Where("id = ?", job.ID).Update("request_snapshot", job.RequestSnapshot).Error; err != nil {
 		t.Fatalf("failed to update request snapshot: %v", err)
 	}
@@ -872,7 +872,7 @@ func TestSettleMediaJobBillingUsesSnapshotFinalGroup(t *testing.T) {
 		t.Fatalf("expected consume log: %v", err)
 	}
 	if log.Group != ChannelLaneAgent {
-		t.Fatalf("expected consume log group cheap, got %q", log.Group)
+		t.Fatalf("expected consume log group agent, got %q", log.Group)
 	}
 }
 
@@ -1750,8 +1750,8 @@ func TestMediaJobLogIsOneRowFromSubmitToSettlement(t *testing.T) {
 	if len(pending) != 1 || pending[0].Type != LogTypeConsume || pending[0].AmountMicrousd != 0 || !strings.Contains(pending[0].Other, `"pending":true`) {
 		t.Fatalf("pending row = %+v", pending)
 	}
-	recordMediaJobConsumeLog(done, MediaJobBillingResult{CustomerCharge: 491235, ChannelGroup: "direct"}, now.Add(3*time.Minute))
-	recordMediaJobConsumeLog(done, MediaJobBillingResult{CustomerCharge: 491235, ChannelGroup: "direct"}, now.Add(4*time.Minute))
+	recordMediaJobConsumeLog(done, MediaJobBillingResult{CustomerCharge: 491235, ChannelGroup: "stable"}, now.Add(3*time.Minute))
+	recordMediaJobConsumeLog(done, MediaJobBillingResult{CustomerCharge: 491235, ChannelGroup: "stable"}, now.Add(4*time.Minute))
 	settled := rowsFor("req-one-row-done")
 	if len(settled) != 1 || settled[0].Id != pending[0].Id || settled[0].AmountMicrousd != 491235 ||
 		strings.Contains(settled[0].Other, "pending") || settled[0].CreatedAt != now.Unix() {

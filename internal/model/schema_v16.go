@@ -79,7 +79,7 @@ func refoldAgentSessionStats(db *gorm.DB, logDB *gorm.DB, session AgentSession) 
 			switch sessionLogLane(log) {
 			case sessionLaneStable:
 				stats.stable++
-			case sessionLaneEco:
+			case sessionLaneAgent:
 				stats.agent++
 			case sessionLaneFallback:
 				stats.fallback++
@@ -94,7 +94,7 @@ func refoldAgentSessionStats(db *gorm.DB, logDB *gorm.DB, session AgentSession) 
 					"official_microusd": stats.official,
 					"compared_microusd": stats.compared,
 					"stable_requests":   stats.stable,
-					"eco_requests":      stats.agent,
+					"agent_requests":    stats.agent,
 					"fallback_requests": stats.fallback,
 				}).Error; err != nil {
 				return err

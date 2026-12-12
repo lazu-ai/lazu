@@ -59,7 +59,7 @@ func TestUpdateAbilitiesTrimsModelNames(t *testing.T) {
 	}
 	if len(rows) != 2 || rows[0].Model != "jina-embed" || rows[1].Model != "jina-reranker" ||
 		rows[0].Group != ChannelLaneStable || rows[1].Group != ChannelLaneStable {
-		t.Fatalf("abilities = %+v, want two trimmed direct-lane rows", rows)
+		t.Fatalf("abilities = %+v, want two trimmed stable-lane rows", rows)
 	}
 }
 

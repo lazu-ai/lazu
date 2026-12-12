@@ -216,7 +216,7 @@ func TestMarkMediaJobProviderFailedUpsertsMissingRoutingOutcome(t *testing.T) {
 	job, err := CreateMediaJob(CreateMediaJobInput{
 		UserID: 1, ModelName: "video-fast-terminal", Kind: MediaJobKindVideo,
 		ChannelID: &channelID, RequestID: "req-video-fast-terminal",
-		RequestSnapshot: JSONValue(`{"final_group":"cheap"}`), Now: now.Add(-time.Minute),
+		RequestSnapshot: JSONValue(`{"final_group":"agent"}`), Now: now.Add(-time.Minute),
 	})
 	if err != nil {
 		t.Fatalf("create media job: %v", err)
@@ -403,7 +403,7 @@ func setupMediaJobVerdictTestDB(t *testing.T) *gorm.DB {
 
 func seedAcceptedVideoJob(t *testing.T, db *gorm.DB, requestID string, channelID int, createdAt time.Time) MediaJob {
 	t.Helper()
-	return seedVideoJob(t, db, requestID, channelID, createdAt, `{"final_group":"direct","_provider_execution":true}`)
+	return seedVideoJob(t, db, requestID, channelID, createdAt, `{"final_group":"stable","_provider_execution":true}`)
 }
 
 func seedVideoJob(t *testing.T, db *gorm.DB, requestID string, channelID int, createdAt time.Time, snapshot string) MediaJob {
@@ -535,7 +535,7 @@ func TestImportedVideoJobNeverMovesTheBreaker(t *testing.T) {
 	if err := RecordRouteHealthEvidence("seedance-test", ChannelLaneStable, channelID, false, "upstream_error", created.Add(-time.Hour)); err != nil {
 		t.Fatalf("seed breaker failure: %v", err)
 	}
-	imported := `{"final_group":"direct"}`
+	imported := `{"final_group":"stable"}`
 
 	delivered := seedVideoJob(t, db, "req-import-ok", channelID, created, imported)
 	if err := RecordMediaJobProviderSuccess(delivered, created.Add(time.Minute)); err != nil {

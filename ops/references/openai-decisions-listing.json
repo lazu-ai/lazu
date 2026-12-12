@@ -50,7 +50,7 @@
     "status": 2,
     "base_url": "https://api.openai.com",
     "models": "gpt-6-luna-decisions",
-    "group": "direct",
+    "group": "stable",
     "test_model": "gpt-6-luna-decisions",
     "model_mapping": "{\"gpt-6-luna-decisions\":\"gpt-6-luna\"}",
     "setting": "{\"decision_dialect\":\"openai\",\"decision_timeout_ms\":5000,\"max_rps\":30,\"max_in_flight\":128,\"shared_limit_group\":\"openai-decisions\",\"shared_max_rps\":30,\"shared_max_in_flight\":128}"
@@ -71,7 +71,7 @@
   ],
   "sell_price": {
     "model_name": "gpt-6-luna-decisions",
-    "channel_group": "direct",
+    "channel_group": "stable",
     "input_per_mtok": 0.12,
     "output_per_mtok": 0,
     "cache_read_per_mtok": 0,

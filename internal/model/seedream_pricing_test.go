@@ -17,7 +17,7 @@ func TestSeedreamPricesAndUsageSurvivePersistence(t *testing.T) {
 	}
 	hi, layer, highLayer, ref := .09, .0225, .045, .003
 	p := &billing.ImagePrices{OutputUSD: .045, PixelThreshold: 2610000, HighResolutionOutputUSD: &hi, LayerUSD: &layer, HighResolutionLayerUSD: &highLayer, ReferenceUSD: &ref, FreeReferences: 1}
-	row := ModelSellPrice{ModelName: "seedream-5.0-pro", ChannelGroup: "direct", RequestUSD: &p.OutputUSD, ImagePricing: p, Active: true}
+	row := ModelSellPrice{ModelName: "seedream-5.0-pro", ChannelGroup: "stable", RequestUSD: &p.OutputUSD, ImagePricing: p, Active: true}
 	if err := UpsertActiveModelSellPrice(row); err != nil {
 		t.Fatal(err)
 	}

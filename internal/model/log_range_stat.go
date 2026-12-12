@@ -179,7 +179,7 @@ func AdminLogsRangeStatContext(ctx context.Context, filter AdminLogFilter) (LogR
 			tx = tx.Where("logs.channel_id = ?", filter.Channel)
 		}
 		if filter.Group != "" {
-			tx = tx.Where("logs."+logGroupCol+" IN ?", historicalLaneSlugs(filter.Group))
+			tx = tx.Where("logs."+logGroupCol+" = ?", NormalizeChannelLane(filter.Group))
 		}
 		tx = ApplyLogMatch(tx, filter.Match)
 		return logDatePartitions(tx, start, end)

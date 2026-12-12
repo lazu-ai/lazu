@@ -89,7 +89,7 @@ func TestSavingCheapTierKeepsDirectTierGap(t *testing.T) {
 	if err := db.Create(&gap).Error; err != nil {
 		t.Fatal(err)
 	}
-	for _, lane := range []string{"cheap", "direct"} {
+	for _, lane := range []string{"agent", "stable"} {
 		response := callModelsHandler(SaveModelOpsTierConfig, handlerCall{
 			method: http.MethodPut, target: "/api/model_ops/tier_config",
 			body:  fmt.Sprintf(`{"model":"tier-gap-model","tiers":[{"lane":%q,"price":{"input_per_mtok":2,"output_per_mtok":10,"context_tier_threshold":100,"context_tier_input_per_mtok":4}}]}`, lane),
@@ -102,7 +102,7 @@ func TestSavingCheapTierKeepsDirectTierGap(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := model.ModelInfoReviewPending
-		if lane == "direct" {
+		if lane == "stable" {
 			want = model.ModelInfoReviewResolved
 		}
 		if gap.Status != want {
