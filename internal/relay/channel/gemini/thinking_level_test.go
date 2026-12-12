@@ -65,6 +65,18 @@ func TestConvertOpenAIExtraBodyMapsNativeGeminiThinkingLevelXHigh(t *testing.T) 
 	}
 }
 
+func TestConvertOpenAIExtraBodyRejectsXHighOnOlderGemini(t *testing.T) {
+	for _, name := range []string{"gemini-2.5-pro", "gemini-3-pro", "models/gemini-3.7-flash"} {
+		t.Run(name, func(t *testing.T) {
+			request := dto.GeneralOpenAIRequest{Model: name, Messages: []dto.Message{{Role: "user", Content: "hi"}}, ExtraBody: json.RawMessage(`{"google":{"thinking_config":{"thinking_level":"xhigh"}}}`)}
+			_, err := convertChatRequest(t, request, &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: name}})
+			if err == nil || !strings.Contains(err.Error(), "xhigh is not supported") {
+				t.Fatalf("expected local unsupported-level error, got %v", err)
+			}
+		})
+	}
+}
+
 func TestConvertOpenAIExtraBodyRejectsInvalidGeminiThinkingLevel(t *testing.T) {
 	request := dto.GeneralOpenAIRequest{
 		Model:     "gemini-3.7-flash",

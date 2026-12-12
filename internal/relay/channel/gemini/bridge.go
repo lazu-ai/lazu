@@ -250,6 +250,9 @@ func safetySettings() []dto.GeminiChatSafetySettings {
 // default stands.
 func bridgedThinking(request *textgen.Request, info *relaycommon.RelayInfo) (*dto.GeminiThinkingConfig, error) {
 	if config, ok, err := extraBodyThinking(request); err != nil || ok {
+		if err == nil && config != nil && config.ThinkingLevel == "xhigh" && model.SnapEffort(info.UpstreamModelName, "xhigh") != "xhigh" {
+			return nil, errors.New("extra_body.google.thinking_config.thinking_level xhigh is not supported by this model")
+		}
 		return config, err
 	}
 	effort := strings.ToLower(strings.TrimSpace(request.Reasoning.Effort))
