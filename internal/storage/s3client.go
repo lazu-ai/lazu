@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -263,4 +264,28 @@ func (s *s3Storage) ListByPrefix(ctx context.Context, prefix string) ([]ObjectIn
 		token = page.NextContinuationToken
 	}
 	return out, nil
+}
+
+// CreateArchive never replaces an existing capture. Content-MD5 protects the
+// single PUT in transit. A signed HEAD ties retries to the original SHA-256.
+func (s *s3Storage) CreateArchive(ctx context.Context, key string, body io.ReadSeeker, size int64, digest, md5sum string) error {
+	bucket, object := aws.String(s.bucket), aws.String(key)
+	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: bucket, Key: object, Body: body, ContentLength: aws.Int64(size), ContentMD5: aws.String(md5sum),
+		IfNoneMatch: aws.String("*"), Metadata: map[string]string{"sha256": digest},
+	})
+	if err != nil {
+		var response interface{ HTTPStatusCode() int }
+		if !errors.As(err, &response) || response.HTTPStatusCode() != 412 {
+			return err
+		}
+	}
+	head, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: bucket, Key: object})
+	if err != nil {
+		return err
+	}
+	if head.ContentLength == nil || *head.ContentLength != size || head.Metadata["sha256"] != digest {
+		return fmt.Errorf("archive verification mismatch for %s", key)
+	}
+	return nil
 }

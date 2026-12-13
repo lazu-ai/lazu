@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
@@ -313,17 +315,17 @@ func appendModelLogEntry(entry ModelLogEntry) error {
 // RotatingLogWriter 是按日期轮转的日志写入器
 // 支持按日期自动切割，单文件大小限制
 type RotatingLogWriter struct {
-	baseDir      string
-	baseName     string
-	ext          string
-	maxFileSize  int64
-	enabledFunc  func() bool
-	mu           sync.Mutex
-	currentDate  string
-	currentIndex int
-	currentSize  int64
-	file         *os.File
-	lastSync     time.Time
+	baseDir     string
+	baseName    string
+	ext         string
+	maxFileSize int64
+	enabledFunc func() bool
+	mu          sync.Mutex
+	currentDate string
+
+	currentSize int64
+	file        *os.File
+	lastSync    time.Time
 }
 
 // NewRotatingLogWriter 创建新的轮转日志写入器
@@ -398,94 +400,58 @@ func (w *RotatingLogWriter) Append(data []byte) error {
 func (w *RotatingLogWriter) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	return w.closeLocked()
+}
 
+func (w *RotatingLogWriter) closeLocked() error {
 	if w.file == nil {
 		return nil
 	}
-
-	if err := w.file.Sync(); err != nil {
-		_ = w.file.Close()
-		w.file = nil
+	f := w.file
+	w.file = nil
+	err := f.Sync()
+	closeErr := f.Close()
+	if err != nil {
 		return err
 	}
-
-	err := w.file.Close()
-	w.file = nil
-	return err
+	return closeErr
 }
 
+// A new writer never resumes a previous path. A held lock means active, even
+// across midnight or a rolling restart. A crash releases it without a sweeper.
 func (w *RotatingLogWriter) ensureFile(date string, nextWriteLen int) error {
-	if w.file == nil || w.currentDate != date {
-		if err := w.rotate(date, 1); err != nil {
+	limit := w.maxFileSize
+	if limit <= 0 {
+		limit = maxModelLogFileSize
+	}
+	if w.file != nil && w.currentDate == date && w.currentSize+int64(nextWriteLen) <= limit {
+		return nil
+	}
+	if err := w.closeLocked(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(w.baseDir, 0755); err != nil {
+		return err
+	}
+	path := filepath.Join(w.baseDir, w.baseName+"-"+date+"-"+uuid.NewString()+w.ext)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	// A forced scan could have observed the empty file between create and lock.
+	ok, err := common.LockCapture(f)
+	if err != nil || !ok {
+		_ = f.Close()
+		if err != nil {
 			return err
 		}
+		return fmt.Errorf("capture already locked: %s", path)
 	}
-
-	maxSize := w.maxFileSize
-	if maxSize <= 0 {
-		maxSize = maxModelLogFileSize
-	}
-	if w.currentSize+int64(nextWriteLen) > maxSize {
-		return w.rotate(date, w.currentIndex+1)
-	}
-	return nil
-}
-
-func (w *RotatingLogWriter) rotate(date string, startIndex int) error {
-	if w.file != nil {
-		_ = w.file.Sync()
-		_ = w.file.Close()
-		w.file = nil
-	}
-
+	w.file = f
 	w.currentDate = date
-	w.currentIndex = startIndex
-
-	maxSize := w.maxFileSize
-	if maxSize <= 0 {
-		maxSize = maxModelLogFileSize
-	}
-
-	for {
-		path := w.filePath(date, w.currentIndex)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return err
-		}
-
-		file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-		if err != nil {
-			return err
-		}
-
-		info, err := file.Stat()
-		if err != nil {
-			_ = file.Close()
-			return err
-		}
-
-		if info.Size() >= maxSize {
-			_ = file.Close()
-			w.currentIndex++
-			continue
-		}
-
-		w.file = file
-		w.currentSize = info.Size()
-		w.lastSync = time.Now()
-		break
-	}
+	w.currentSize = 0
+	w.lastSync = time.Now()
 	return nil
-}
-
-func (w *RotatingLogWriter) filePath(date string, index int) string {
-	filename := fmt.Sprintf("%s-%s", w.baseName, date)
-	if index > 1 {
-		filename = fmt.Sprintf("%s-%s-%d", w.baseName, date, index)
-	}
-	if w.ext != "" {
-		filename += w.ext
-	}
-	return filepath.Join(w.baseDir, filename)
 }
 
 // RequestDurationMS shares the distributor clock with error receipts.
