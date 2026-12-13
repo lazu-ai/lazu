@@ -4,6 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/md5"
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"net/http"
@@ -190,7 +193,7 @@ func UploadDataFolderWithOptions(opts UploadOptions) (*UploadSummary, error) {
 		if err != nil {
 			return err
 		}
-		if info.IsDir() {
+		if !info.Mode().IsRegular() {
 			return nil
 		}
 		rel, err := filepath.Rel(dataDir, path)
@@ -214,10 +217,11 @@ func UploadDataFolderWithOptions(opts UploadOptions) (*UploadSummary, error) {
 		if strings.HasPrefix(relSlashed, "config/") {
 			return nil
 		}
-		// Treat all current-day rotating export shards as active. The writer
+		// Treat legacy current-day rotating export shards as active. The writer
 		// can reopen a lower suffix after restart, so the uploader must not
 		// infer the active shard from the highest suffix on disk.
-		if !opts.IncludeToday {
+		owned := isExportJSONL && ownedShard.MatchString(info.Name())
+		if !opts.IncludeToday && !owned {
 			if isExportJSONL && containsDate(relSlashed, now) {
 				if isCurrentRotatingDailyFile(path, now) {
 					return nil
@@ -243,6 +247,14 @@ func UploadDataFolderWithOptions(opts UploadOptions) (*UploadSummary, error) {
 		}
 
 		key := remoteKeyForUpload(relSlashed, isJSONL)
+		if isExportJSONL && (owned || strings.HasPrefix(key, "archive/requests/") || strings.HasPrefix(key, "archive/errors/")) {
+			remove := cfg.Upload.DeleteAfterVerify && !(opts.IncludeToday && containsToday(rel))
+			if err := archiveCapture(client, path, key, info, owned, remove, summary); err != nil {
+				summary.Failed[key] = err.Error()
+				common.SysError(fmt.Sprintf("archive %s: %v", key, err))
+			}
+			return nil
+		}
 		localSize := info.Size()
 
 		// Check if already exists in remote (unless ForceReupload is true).
@@ -609,4 +621,82 @@ func shouldSendUploadEmail(summary *UploadSummary, runErr error) bool {
 
 func shouldSendScheduledUploadEmail(summary *UploadSummary, runErr error, feishuConfigured bool) bool {
 	return !feishuConfigured || shouldSendUploadEmail(summary, runErr)
+}
+
+// Old names can be reused on restart. Only UUID shards have writers that
+// participate in the descriptor lock protocol.
+var ownedShard = regexp.MustCompile(`-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.jsonl$`)
+
+type archiveCreator interface {
+	CreateArchive(context.Context, string, io.ReadSeeker, int64, string, string) error
+}
+
+func archiveCapture(client storage.ObjectStorage, path, key string, info os.FileInfo, owned, remove bool, summary *UploadSummary) error {
+	if !info.Mode().IsRegular() || info.Size() == 0 {
+		return nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	locked, err := common.LockCapture(f)
+	if err != nil || !locked {
+		return err
+	}
+	current, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	unchanged := func(st os.FileInfo) bool {
+		return os.SameFile(info, st) && info.Size() == st.Size() && info.ModTime().Equal(st.ModTime())
+	}
+	if !unchanged(current) {
+		return fmt.Errorf("capture changed before upload")
+	}
+	creator, ok := client.(archiveCreator)
+	if !ok {
+		return fmt.Errorf("object storage does not support conditional archive creation")
+	}
+	sha, checksum := sha256.New(), md5.New()
+	counter := &lineCounter{}
+	n, err := io.Copy(io.MultiWriter(sha, checksum, counter), f)
+	if err != nil {
+		return err
+	}
+	if n != info.Size() {
+		return fmt.Errorf("capture size changed")
+	}
+	digest := fmt.Sprintf("%x", sha.Sum(nil))
+	if !owned {
+		key = strings.TrimSuffix(key, ".jsonl") + "." + digest + ".jsonl"
+	}
+	if _, err = f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	if err = creator.CreateArchive(ctx, key, f, n, digest, base64.StdEncoding.EncodeToString(checksum.Sum(nil))); err != nil {
+		return err
+	}
+	summary.Uploaded = append(summary.Uploaded, UploadedFile{Key: key, LocalPath: path, SizeBytes: n, IsJSONL: true, JSONLRecords: counter.n})
+	common.SysLog(fmt.Sprintf("uploaded: %s (%s, %d lines)", key, humanSize(n), counter.n))
+	if !remove {
+		return nil
+	}
+	after, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !unchanged(after) {
+		return fmt.Errorf("capture changed during upload")
+	}
+	return os.Remove(path)
+}
+
+type lineCounter struct{ n int64 }
+
+func (c *lineCounter) Write(b []byte) (int, error) {
+	c.n += int64(bytes.Count(b, []byte{10}))
+	return len(b), nil
 }

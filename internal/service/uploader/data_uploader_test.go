@@ -463,3 +463,65 @@ func TestScheduledPgDumpTargetsForSplitAndSharedStores(t *testing.T) {
 		t.Fatal("a shared PostgreSQL store must be backed up once")
 	}
 }
+
+func (f *fakeObjectStorage) CreateArchive(_ context.Context, key string, r io.ReadSeeker, size int64, digest, md5sum string) error {
+	if f.putErr != nil {
+		return f.putErr
+	}
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	if int64(len(b)) != size || len(digest) != 64 || md5sum == "" {
+		return errors.New("invalid digest or size")
+	}
+	if old, ok := f.uploaded[key]; ok && old != string(b) {
+		return errors.New("would overwrite")
+	}
+	f.uploaded[key] = string(b)
+	return nil
+}
+
+func TestCaptureOwnershipAndRecovery(t *testing.T) {
+	_, dir, fake := configureUploadShardTest(t, errors.New("offline"))
+	path := filepath.Join(dir, "requests-"+rotatingLogDate(time.Now())+"-abdea022-ace0-415a-90bd-09a3382173ed.jsonl")
+	writeOldFile(t, path, []byte("{}\n"))
+	active, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer active.Close()
+	if ok, err := common.LockCapture(active); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if s, err := UploadDataFolderWithOptions(UploadOptions{IncludeToday: true, IncludeRecent: true}); err != nil || len(s.Failed)+len(s.Uploaded) != 0 {
+		t.Fatal(s, err)
+	}
+	active.Close()
+	if s, err := UploadDataFolderOnce(); err != nil || len(s.Failed) != 1 {
+		t.Fatal(s, err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	fake.putErr = nil
+	if s, err := UploadDataFolderOnce(); err != nil || len(s.Uploaded) != 1 || s.Uploaded[0].JSONLRecords != 1 {
+		t.Fatal(s, err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+}
+
+func TestReusedLegacyPathSameSize(t *testing.T) {
+	_, dir, fake := configureUploadShardTest(t, nil)
+	for _, v := range []string{"1\n", "2\n", "1\n"} {
+		writeOldFile(t, filepath.Join(dir, "requests-2025-01-01.jsonl"), []byte(v))
+		if s, err := UploadDataFolderOnce(); err != nil || len(s.Uploaded) != 1 {
+			t.Fatal(err, s)
+		}
+	}
+	if len(fake.uploaded) != 2 {
+		t.Fatal(fake.uploaded)
+	}
+}

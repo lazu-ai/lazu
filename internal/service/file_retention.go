@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/lazu-ai/lazu/internal/common"
 )
 
@@ -170,7 +172,27 @@ func cleanupFilesByTargets(now time.Time, targets []fileRetentionTarget) fileRet
 				continue
 			}
 
-			if err := os.Remove(path); err != nil {
+			var f *os.File
+			if strings.HasSuffix(path, ".jsonl") {
+				f, err = os.Open(path)
+				if err != nil {
+					stats.failed++
+					continue
+				}
+				ok, err := common.LockCapture(f)
+				if err != nil || !ok {
+					_ = f.Close()
+					if err != nil {
+						stats.failed++
+					}
+					continue
+				}
+			}
+			err = os.Remove(path)
+			if f != nil {
+				_ = f.Close()
+			}
+			if err != nil {
 				stats.failed++
 				common.SysError(fmt.Sprintf("file retention: remove failed %s: %v", path, err))
 				continue
@@ -248,7 +270,7 @@ func parseRotatingDailyFilenameTime(baseName, prefix, ext string) (time.Time, bo
 		if indexPart == "" {
 			return time.Time{}, false
 		}
-		if _, err := strconv.Atoi(indexPart); err != nil {
+		if _, err := strconv.Atoi(indexPart); err != nil && (len(indexPart) != 36 || uuid.Validate(indexPart) != nil) {
 			return time.Time{}, false
 		}
 	}
