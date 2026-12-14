@@ -80,7 +80,7 @@ func TestSummaryFromDTOMapsDeepSeekCacheHitAndMiss(t *testing.T) {
 	}
 }
 
-func TestBillingUsageFromSummaryFallsBackUnknownCacheWriteToFiveMinuteBucket(t *testing.T) {
+func TestBillingUsageFromSummaryPreservesUnknownCacheWrite(t *testing.T) {
 	summary := Summary{
 		InputTokens:        50,
 		OutputTokens:       20,
@@ -91,8 +91,8 @@ func TestBillingUsageFromSummaryFallsBackUnknownCacheWriteToFiveMinuteBucket(t *
 	}
 
 	billingUsage := BillingUsageFromSummary(summary)
-	if billingUsage.CacheWrite5mTokens != 27 {
-		t.Fatalf("expected unknown cache write to use 5m bucket, got %d", billingUsage.CacheWrite5mTokens)
+	if billingUsage.CacheWrite5mTokens != 7 || billingUsage.CacheWriteDefaultTokens != 20 {
+		t.Fatalf("lost write duration: %+v", billingUsage)
 	}
 	if billingUsage.CacheWrite1hTokens != 3 {
 		t.Fatalf("expected 1h bucket=3, got %d", billingUsage.CacheWrite1hTokens)
@@ -525,7 +525,7 @@ func TestSummaryBillsAnthropicInputBesideItsCache(t *testing.T) {
 	anthropic.PromptTokensDetails.CachedTokens = 96_512
 	anthropic.PromptTokensDetails.CachedCreationTokens = 8_230
 	got := BillingUsageFromSummary(SummaryFromDTO(anthropic))
-	if got.InputTokens != 1_840 || got.CacheReadTokens != 96_512 || got.CacheWrite5mTokens != 8_230 {
+	if got.InputTokens != 1_840 || got.CacheReadTokens != 96_512 || got.CacheWriteDefaultTokens != 8_230 {
 		t.Fatalf("anthropic usage billed as %+v; want input 1840, cache read 96512, cache write 8230", got)
 	}
 

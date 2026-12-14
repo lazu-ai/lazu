@@ -26,8 +26,8 @@ func TestBuildClaudeBillingUsageUsesNonCachedInputTokens(t *testing.T) {
 	if got.CacheReadTokens != 300 {
 		t.Fatalf("expected cache read tokens 300, got %d", got.CacheReadTokens)
 	}
-	if got.CacheWrite5mTokens != 100 {
-		t.Fatalf("expected unknown cache write tokens to bill as 5m cache writes, got %d", got.CacheWrite5mTokens)
+	if got.CacheWriteDefaultTokens != 100 {
+		t.Fatalf("lost default write tokens: %+v", got)
 	}
 	if got.OutputTokens != 50 {
 		t.Fatalf("expected output tokens 50, got %d", got.OutputTokens)

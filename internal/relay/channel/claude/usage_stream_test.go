@@ -168,7 +168,7 @@ func TestClaudeStreamUsageBillsInputBesideCache(t *testing.T) {
 	FormatClaudeResponseInfo(RequestModeMessage, &end, nil, claudeInfo)
 
 	got := usagepkg.BillingUsageFromSummary(usagepkg.SummaryFromDTO(claudeInfo.Usage))
-	if got.InputTokens != 1_840 || got.CacheReadTokens != 96_512 || got.CacheWrite5mTokens != 8_230 || got.OutputTokens != 1_960 {
+	if got.InputTokens != 1_840 || got.CacheReadTokens != 96_512 || got.CacheWriteDefaultTokens != 8_230 || got.OutputTokens != 1_960 {
 		t.Fatalf("claude stream usage billed as %+v; want input 1840 beside cache read 96512 and write 8230", got)
 	}
 }

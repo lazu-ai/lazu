@@ -398,3 +398,29 @@ func TestCompareOfficialRefusesWhatItCannotCompare(t *testing.T) {
 		t.Fatal("a one-hour cache write has no list price to compare")
 	}
 }
+
+func TestDefaultWriteIsResolvedAfterTierSelection(t *testing.T) {
+	zero, short, long := MicroUSD(0), MicroUSD(2500000), MicroUSD(5000000)
+	u := Usage{CacheWriteDefaultTokens: 100, CacheWrite30mTokens: 20, CacheWrite12hTokens: 10}
+	if u.InputTokenTotal() != 130 {
+		t.Fatal("lost input")
+	}
+	sheet := PriceSheet{CacheWrite30mPerMtokMicrousd: &short, CacheWrite12hPerMtokMicrousd: &long}
+	q := Quote(u, sheet, nil)
+	if q.TotalMicrousd != 350 || len(q.LineItems) != 2 || q.LineItems[0].Quantity != 120 {
+		t.Fatalf("%+v", q)
+	}
+	sheet.CacheWrite5mPerMtokMicrousd = &zero
+	if q = Quote(u, sheet, nil); q.TotalMicrousd != 100 || len(q.MissingPriceDimensions) != 0 {
+		t.Fatalf("%+v", q)
+	}
+	sheet.CacheWrite5mPerMtokMicrousd = nil
+	u.CacheWrite5mTokens = 10
+	if q = Quote(u, sheet, nil); len(q.MissingPriceDimensions) != 1 || q.MissingPriceDimensions[0] != "cache_write_5m" {
+		t.Fatalf("%+v", q)
+	}
+	sheet.CacheWrite30mPerMtokMicrousd = nil
+	if q = Quote(Usage{CacheWriteDefaultTokens: 10}, sheet, nil); q.TotalMicrousd != 0 || len(q.MissingPriceDimensions) != 1 {
+		t.Fatalf("%+v", q)
+	}
+}

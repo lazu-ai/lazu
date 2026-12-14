@@ -6,20 +6,21 @@ const MicroUSDPerUSD int64 = 1_000_000
 const TokensPerMtok int64 = 1_000_000
 
 type Usage struct {
-	Images              *ImageUsage
-	InputTokens         int64
-	OutputTokens        int64
-	CacheReadTokens     int64
-	CacheWrite5mTokens  int64
-	CacheWrite1hTokens  int64
-	CacheWrite30mTokens int64
-	CacheWrite12hTokens int64
-	AudioInputTokens    int64
-	AudioOutputTokens   int64
-	ImageInputTokens    int64
-	ImageOutputTokens   int64
-	RequestCount        int64
-	Seconds             int64
+	Images                  *ImageUsage
+	InputTokens             int64
+	OutputTokens            int64
+	CacheReadTokens         int64
+	CacheWriteDefaultTokens int64 // duration omitted by the upstream
+	CacheWrite5mTokens      int64
+	CacheWrite1hTokens      int64
+	CacheWrite30mTokens     int64
+	CacheWrite12hTokens     int64
+	AudioInputTokens        int64
+	AudioOutputTokens       int64
+	ImageInputTokens        int64
+	ImageOutputTokens       int64
+	RequestCount            int64
+	Seconds                 int64
 	// Video prices a video generation; when set it replaces the flat Seconds
 	// line (see videoLines).
 	Video          *VideoUsage
@@ -180,7 +181,7 @@ type ContextTierApplied struct {
 // InputTokenTotal is every token the request sent: fresh text, cache reads
 // and writes, audio and image input. Context tiers are judged on it.
 func (u Usage) InputTokenTotal() int64 {
-	return u.InputTokens + u.CacheReadTokens + u.CacheWrite5mTokens + u.CacheWrite1hTokens + u.CacheWrite30mTokens + u.CacheWrite12hTokens +
+	return u.InputTokens + u.CacheReadTokens + u.CacheWriteDefaultTokens + u.CacheWrite5mTokens + u.CacheWrite1hTokens + u.CacheWrite30mTokens + u.CacheWrite12hTokens +
 		u.AudioInputTokens + u.ImageInputTokens
 }
 
@@ -225,6 +226,19 @@ func Quote(usage Usage, price PriceSheet, adjustments []Adjustment) QuoteResult 
 	addTokenLine("input", usage.InputTokens, price.InputPerMtokMicrousd)
 	addTokenLine("output", usage.OutputTokens, price.OutputPerMtokMicrousd)
 	addTokenLine("cache_read", usage.CacheReadTokens, price.CacheReadPerMtokMicrousd)
+	// Resolve only unlabelled writes. Prefer the historical 5m default
+	// (including explicit zero) or the short 30m rate on a 30m/12h sheet.
+	// Merge quantities before rounding. Explicit durations never change.
+	if n := usage.CacheWriteDefaultTokens; n > 0 {
+		switch {
+		case price.CacheWrite5mPerMtokMicrousd != nil:
+			usage.CacheWrite5mTokens += n
+		case price.CacheWrite30mPerMtokMicrousd != nil:
+			usage.CacheWrite30mTokens += n
+		default:
+			missingPriceDimensions = append(missingPriceDimensions, "cache_write")
+		}
+	}
 	addTokenLine("cache_write_5m", usage.CacheWrite5mTokens, price.CacheWrite5mPerMtokMicrousd)
 	addTokenLine("cache_write_1h", usage.CacheWrite1hTokens, price.CacheWrite1hPerMtokMicrousd)
 	addTokenLine("cache_write_30m", usage.CacheWrite30mTokens, price.CacheWrite30mPerMtokMicrousd)

@@ -37,29 +37,30 @@ type ProviderHint struct {
 }
 
 type Fact struct {
-	ImageUsage       *billing.ImageUsage   `json:"image_usage,omitempty"`
-	Version          int                   `json:"version"`
-	RequestID        string                `json:"request_id,omitempty"`
-	SessionID        string                `json:"session_id,omitempty"`
-	AgentID          string                `json:"agent_id,omitempty"`
-	Source           string                `json:"source,omitempty"`
-	UserID           int                   `json:"user_id,omitempty"`
-	TokenID          int                   `json:"token_id,omitempty"`
-	ChannelID        int                   `json:"channel_id,omitempty"`
-	ModelName        string                `json:"model_name,omitempty"`
-	ProviderFamily   string                `json:"provider_family,omitempty"`
-	Measurement      *dto.UsageMeasurement `json:"measurement,omitempty"`
-	PromptTokens     int                   `json:"prompt_tokens"`
-	CompletionTokens int                   `json:"completion_tokens"`
-	TotalTokens      int                   `json:"total_tokens"`
-	InputTokens      int                   `json:"input_tokens,omitempty"`
-	OutputTokens     int                   `json:"output_tokens,omitempty"`
-	Dimensions       []DimensionUsage      `json:"dimensions,omitempty"`
-	CustomerCostUSD  *float64              `json:"customer_cost_usd,omitempty"`
-	ProviderCostUSD  *float64              `json:"provider_cost_usd,omitempty"`
-	GrossMarginUSD   *float64              `json:"gross_margin_usd,omitempty"`
-	MediaUnits       *MediaUnits           `json:"media_units,omitempty"`
-	ProviderRawUsage map[string]any        `json:"provider_raw_usage,omitempty"`
+	ImageUsage            *billing.ImageUsage   `json:"image_usage,omitempty"`
+	Version               int                   `json:"version"`
+	RequestID             string                `json:"request_id,omitempty"`
+	SessionID             string                `json:"session_id,omitempty"`
+	AgentID               string                `json:"agent_id,omitempty"`
+	Source                string                `json:"source,omitempty"`
+	UserID                int                   `json:"user_id,omitempty"`
+	TokenID               int                   `json:"token_id,omitempty"`
+	ChannelID             int                   `json:"channel_id,omitempty"`
+	ModelName             string                `json:"model_name,omitempty"`
+	ProviderFamily        string                `json:"provider_family,omitempty"`
+	Measurement           *dto.UsageMeasurement `json:"measurement,omitempty"`
+	PromptTokens          int                   `json:"prompt_tokens"`
+	CompletionTokens      int                   `json:"completion_tokens"`
+	TotalTokens           int                   `json:"total_tokens"`
+	InputTokens           int                   `json:"input_tokens,omitempty"`
+	OutputTokens          int                   `json:"output_tokens,omitempty"`
+	Dimensions            []DimensionUsage      `json:"dimensions,omitempty"`
+	CustomerCostUSD       *float64              `json:"customer_cost_usd,omitempty"`
+	MissingCostDimensions []string              `json:"missing_cost_dimensions,omitempty"`
+	ProviderCostUSD       *float64              `json:"provider_cost_usd,omitempty"`
+	GrossMarginUSD        *float64              `json:"gross_margin_usd,omitempty"`
+	MediaUnits            *MediaUnits           `json:"media_units,omitempty"`
+	ProviderRawUsage      map[string]any        `json:"provider_raw_usage,omitempty"`
 }
 
 type MediaUnits struct {
@@ -240,19 +241,7 @@ func factFromProviderSeparatedCacheUsage(usage *dto.Usage, fields map[string]int
 	}
 	NormalizeDTOUsageFields(usage)
 	details := usage.PromptTokensDetails
-	cacheWrite5m := details.CachedCreation5mTokens
-	cacheWrite1h := details.CachedCreation1hTokens
-	cacheWriteTotal := details.CacheWriteTokens
-	if cacheWriteTotal == 0 {
-		cacheWriteTotal = details.CachedCreationTokens
-	}
-	if cacheWriteTotal == 0 {
-		cacheWriteTotal = cacheWrite5m + cacheWrite1h
-	}
-	cacheWriteUnknown := cacheWriteTotal - cacheWrite5m - cacheWrite1h
-	if cacheWriteUnknown < 0 {
-		cacheWriteUnknown = 0
-	}
+	writes := BillingUsageFromSummary(SummaryFromDTO(usage))
 	inputTokens := usage.PromptTokens - details.AudioTokens - details.ImageTokens
 	if inputTokens < 0 {
 		inputTokens = 0
@@ -278,9 +267,11 @@ func factFromProviderSeparatedCacheUsage(usage *dto.Usage, fields map[string]int
 	}
 	fact.addDimension(DimensionInput, int64(inputTokens), UnitToken)
 	fact.addDimension(DimensionCacheRead, int64(details.CachedTokens), UnitToken)
-	fact.addDimension(DimensionCacheWrite, int64(cacheWriteUnknown), UnitToken)
-	fact.addDimension(DimensionCacheWrite5m, int64(cacheWrite5m), UnitToken)
-	fact.addDimension(DimensionCacheWrite1h, int64(cacheWrite1h), UnitToken)
+	fact.addDimension(DimensionCacheWrite, writes.CacheWriteDefaultTokens, UnitToken)
+	fact.addDimension(DimensionCacheWrite5m, writes.CacheWrite5mTokens, UnitToken)
+	fact.addDimension(DimensionCacheWrite1h, writes.CacheWrite1hTokens, UnitToken)
+	fact.addDimension(DimensionCacheWrite30m, writes.CacheWrite30mTokens, UnitToken)
+	fact.addDimension(DimensionCacheWrite12h, writes.CacheWrite12hTokens, UnitToken)
 	fact.addDimension(DimensionCacheMiss, int64(details.CacheMissTokens), UnitToken)
 	fact.addDimension(DimensionAudioInput, int64(details.AudioTokens), UnitToken)
 	fact.addDimension(DimensionImageInput, int64(details.ImageTokens), UnitToken)

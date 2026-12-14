@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/lazu-ai/lazu/internal/dto"
 	usagepkg "github.com/lazu-ai/lazu/internal/usage"
@@ -59,5 +60,44 @@ func TestCacheLifetimePricePersistence(t *testing.T) {
 	}
 	if rows[0].CacheWrite12hPerMtok == nil || *rows[0].CacheWrite12hPerMtok != 4 || rows[0].ContextTierCacheWrite30mPerMtok == nil || *rows[0].ContextTierCacheWrite30mPerMtok != 4 {
 		t.Fatalf("lost cost prices: %+v", rows[0])
+	}
+}
+
+func TestOptionalAndIncompleteProcurement(t *testing.T) {
+	db := withPricingTestDB(t, t.Name())
+	params := RecordConsumeLogParams{ChannelId: 42, ModelName: "unit-optional"}
+	fact := usagepkg.Fact{Dimensions: []usagepkg.DimensionUsage{{Name: "input", Quantity: 100}, {Name: "cache_write", Quantity: 100}}}
+	if _, ok := resolveUpstreamCostUSDAt(params, fact, time.Now()); ok {
+		t.Fatal("invented absent cost")
+	}
+	row := ProviderCostPrice{ChannelID: 42, ModelName: params.ModelName, InputPerMtok: cachePrice(1), PricingVersion: 1}
+	if err := db.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := resolveUpstreamCostUSDAt(params, fact, time.Now()); ok {
+		t.Fatal("partial cost reported as complete")
+	}
+	row.CacheWrite30mPerMtok = cachePrice(0)
+	if err := db.Save(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if usd, ok := resolveUpstreamCostUSDAt(params, fact, time.Now()); !ok || usd != 0.0001 {
+		t.Fatalf("zero write price %v %v", usd, ok)
+	}
+	params.Other = map[string]interface{}{"provider_cost_usd": 0.25}
+	if usd, ok := resolveUpstreamCostUSDAt(params, fact, time.Now()); !ok || usd != 0.25 {
+		t.Fatal("lost receipt")
+	}
+}
+
+func TestSellCoverageLeavesOptionalCostsAlone(t *testing.T) {
+	p := Pricing{OfficialCacheWritePerMtok: 2.5, Capabilities: ModelCapabilities{SupportsVision: true, SupportsAudioInput: true}}
+	l := PricingLane{CacheWrite30mPerMtok: cachePrice(2.5), ImageInputPerMtok: cachePrice(0)}
+	if got := missingSellDimensions(p, l); len(got) != 1 || got[0] != "audio_input" {
+		t.Fatalf("%v", got)
+	}
+	l.RequestUSD = cachePrice(1)
+	if got := missingSellDimensions(p, l); len(got) != 0 {
+		t.Fatalf("%v", got)
 	}
 }
