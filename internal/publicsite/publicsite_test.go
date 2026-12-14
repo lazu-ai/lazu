@@ -360,3 +360,41 @@ func TestModelChartLegendUsesWindowAndQuantile(t *testing.T) {
 		}
 	}
 }
+
+func TestModelsIndexVendorOrderLogoAndFilterSlugs(t *testing.T) {
+	catalog := Catalog{
+		Models: []Model{
+			{ID: "claude-opus-5-5", Maker: "anthropic", ReleaseDate: "2026-11-01"},
+			{ID: "gemini-4-neon", Maker: "google", ReleaseDate: "2026-11-18"},
+			{ID: "gpt-6.3-astra", Maker: "openai", ReleaseDate: "2026-12-11"},
+			{ID: "qwen3.8-max", Maker: "alibaba", ReleaseDate: "2026-10-01"},
+			{ID: "BAAI/bge-m3", Maker: "baai", ReleaseDate: "2026-09-01"},
+			{ID: "custom-model", Maker: "", ReleaseDate: "2026-08-01"},
+		},
+	}
+	page := BuildModelsPage(catalog, "zh")
+	if len(page.Vendors) < 3 || page.Vendors[0].Slug != "openai" || page.Vendors[1].Slug != "google" || page.Vendors[2].Slug != "anthropic" {
+		t.Fatalf("unexpected default vendor order: %+v", page.Vendors)
+	}
+	if MakerLogo("baai") != "baai" {
+		t.Fatalf("MakerLogo(baai) = %q, want baai", MakerLogo("baai"))
+	}
+	body, err := RenderModelsIndex(catalog, "zh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(body)
+	for _, want := range []string{
+		`data-vendor-chip="alibaba"`,
+		`data-vendor="alibaba"`,
+		`data-vendor-chip="baai"`,
+		`lazu-logo--baai`,
+		`data-vendor="baai"`,
+		`data-vendor-chip="other"`,
+		`data-vendor="other"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("models index lacks %q", want)
+		}
+	}
+}

@@ -103,7 +103,7 @@
         </thead>
         <tbody data-rows>
           {{- range $page.Rows}}
-          <tr data-model-row data-search="{{.Search}}" data-kind="{{.Kind}}" data-vendor="{{.Logo}}" data-maker="{{.MakerName}}"
+          <tr data-model-row data-search="{{.Search}}" data-kind="{{.Kind}}" data-vendor="{{.MakerSlug}}" data-maker="{{.MakerName}}"
               data-f-modality="{{.Modalities}}" data-f-lane="{{.Lanes}}" data-f-caps="{{.Caps}}" data-f-ctx="{{.CtxBand}}" data-f-in-agent="{{.Agent.InBand}}" data-f-out-agent="{{.Agent.OutBand}}" data-f-tier-agent="{{.Agent.Tier}}" data-f-in-stable="{{.Stable.InBand}}" data-f-out-stable="{{.Stable.OutBand}}" data-f-tier-stable="{{.Stable.Tier}}"
               data-s-newest="{{.ReleasedSec}}" data-s-price-agent="{{.Agent.InSort}}" data-s-price-stable="{{.Stable.InSort}}" data-s-uptime-agent="{{.Agent.UptimeSort}}" data-s-uptime-stable="{{.Stable.UptimeSort}}" data-s-speed-agent="{{.Agent.TPSSort}}" data-s-speed-stable="{{.Stable.TPSSort}}" data-s-ttft-agent="{{.Agent.LatencySort}}" data-s-ttft-stable="{{.Stable.LatencySort}}">
             <td>
@@ -120,7 +120,7 @@
 
     <ol class="lazu-plaza__list" data-view-only="list" data-rows>
       {{- range $page.Rows}}
-      <li data-model-row data-search="{{.Search}}" data-kind="{{.Kind}}" data-vendor="{{.Logo}}"
+      <li data-model-row data-search="{{.Search}}" data-kind="{{.Kind}}" data-vendor="{{.MakerSlug}}"
           data-f-modality="{{.Modalities}}" data-f-lane="{{.Lanes}}" data-f-caps="{{.Caps}}" data-f-ctx="{{.CtxBand}}" data-f-in-agent="{{.Agent.InBand}}" data-f-out-agent="{{.Agent.OutBand}}" data-f-tier-agent="{{.Agent.Tier}}" data-f-in-stable="{{.Stable.InBand}}" data-f-out-stable="{{.Stable.OutBand}}" data-f-tier-stable="{{.Stable.Tier}}"
           data-s-newest="{{.ReleasedSec}}" data-s-price-agent="{{.Agent.InSort}}" data-s-price-stable="{{.Stable.InSort}}" data-s-uptime-agent="{{.Agent.UptimeSort}}" data-s-uptime-stable="{{.Stable.UptimeSort}}" data-s-speed-agent="{{.Agent.TPSSort}}" data-s-speed-stable="{{.Stable.TPSSort}}" data-s-ttft-agent="{{.Agent.LatencySort}}" data-s-ttft-stable="{{.Stable.LatencySort}}">
         <a class="lazu-plaza__item" href="{{.Href}}">

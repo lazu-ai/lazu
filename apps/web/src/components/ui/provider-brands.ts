@@ -6,6 +6,8 @@ import awsLogo from '../../brand/assets/providers/amazon-web-services.svg';
 import awsLogoSvg from '../../brand/assets/providers/amazon-web-services.svg?raw';
 import anthropicLogo from '../../brand/assets/providers/anthropic.svg';
 import anthropicLogoSvg from '../../brand/assets/providers/anthropic.svg?raw';
+import baaiLogo from '../../brand/assets/providers/baai.svg';
+import baaiLogoSvg from '../../brand/assets/providers/baai.svg?raw';
 import baichuanLogo from '../../brand/assets/providers/baichuan-ai.svg';
 import baiduLogo from '../../brand/assets/providers/baidu.svg';
 import blackForestLabsLogo from '../../brand/assets/providers/black-forest-labs.svg';
@@ -250,6 +252,14 @@ const PROVIDER_BRANDS: ProviderBrandDefinition[] = [
     companyName: 'StepFun',
     logoSrc: stepfunLogo,
     matches: /stepfun|\bstep(?:[-\s/:]|$)/i,
+  },
+  {
+    id: 'baai',
+    companyName: 'BAAI',
+    logoSrc: baaiLogo,
+    logoSvg: baaiLogoSvg,
+    monochrome: true,
+    matches: /\bbaai\b|\bbge(?:[-\s/:]|$)/i,
   },
   {
     id: 'baichuan-ai',

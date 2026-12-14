@@ -64,8 +64,8 @@ var knownModelMakers = []ModelMaker{
 }
 
 // defaultModelMakerOrder is the order the product ships with: the three
-// frontier labs, DeepSeek, then the Chinese labs, then xAI.
-var defaultModelMakerOrder = []string{"anthropic", "openai", "google", "deepseek", "moonshot", "zhipu", "alibaba", "minimax", "xai"}
+// frontier labs (OpenAI, Google, Anthropic), DeepSeek, then the Chinese labs, then xAI.
+var defaultModelMakerOrder = []string{"openai", "google", "anthropic", "deepseek", "moonshot", "zhipu", "alibaba", "minimax", "xai"}
 
 // ModelMakerOrderOptionKey stores the operator's ranked maker keys as a JSON
 // array. Makers it omits are "unranked" and read after it, by name.

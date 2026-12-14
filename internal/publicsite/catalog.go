@@ -229,7 +229,7 @@ var makerNamesLocal = map[string]map[string]string{
 }
 
 // Same order as apps/web/src/lib/model-makers.ts DEFAULT_MAKER_ORDER.
-var makerOrder = []string{"anthropic", "openai", "google", "deepseek", "moonshot", "zhipu", "alibaba", "minimax", "xai"}
+var makerOrder = []string{"openai", "google", "anthropic", "deepseek", "moonshot", "zhipu", "alibaba", "minimax", "xai"}
 
 // MakerSlug is the URL segment for a maker ("anthropic").
 func MakerSlug(maker string) string {

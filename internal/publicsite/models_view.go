@@ -244,6 +244,7 @@ var makerLogos = map[string]string{
 	"deepseek": "deepseek", "alibaba": "alibaba-cloud", "qwen": "alibaba-cloud",
 	"minimax": "minimax", "bytedance": "bytedance", "meta": "meta", "xai": "xai",
 	"mistral": "mistral-ai", "moonshot": "moonshot-ai", "zhipu": "zhipu-ai",
+	"baai": "baai",
 }
 
 // MakerLogo is the logo class suffix of a maker, "" for the neutral tile.
@@ -274,6 +275,7 @@ type ModelRow struct {
 	Name        string // "OpenAI: GPT-6.3 Astra"
 	ShortName   string // "GPT-6.3 Astra"
 	MakerName   string
+	MakerSlug   string
 	Logo        string
 	Kind        string
 	Description string
@@ -446,6 +448,7 @@ func buildRow(model Model, locale string, now time.Time) ModelRow {
 		Name:        maker + ": " + short,
 		ShortName:   short,
 		MakerName:   maker,
+		MakerSlug:   MakerSlug(model.Maker),
 		Logo:        MakerLogo(model.Maker),
 		Kind:        ModelKind(model),
 		Description: DescriptionOf(model, locale),

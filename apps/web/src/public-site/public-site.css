@@ -881,6 +881,9 @@ body.lazu-site {
 .lazu-logo--zhipu-ai {
   background-image: url('../brand/assets/providers/zhipu-ai.svg');
 }
+.lazu-logo--baai {
+  background-image: url('../brand/assets/providers/baai.svg');
+}
 
 /* Single-colour marks are drawn black; turn them white on charcoal. */
 :is([data-theme='dark'], html.dark)
@@ -888,7 +891,8 @@ body.lazu-site {
     .lazu-logo--openai,
     .lazu-logo--anthropic,
     .lazu-logo--xai,
-    .lazu-logo--moonshot-ai
+    .lazu-logo--moonshot-ai,
+    .lazu-logo--baai
   ) {
   filter: invert(1);
 }

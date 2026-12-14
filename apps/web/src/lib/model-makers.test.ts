@@ -27,6 +27,7 @@ describe('groupByMaker', () => {
       { id: 'MiniMax-M2.7' },
       { id: 'mystery-model' },
       { id: 'claude-sonnet-5' },
+      { id: 'gemini-4-neon' },
       { id: 'deepseek-v4-pro' },
       { id: 'gpt-5.5' },
     ];
@@ -34,8 +35,9 @@ describe('groupByMaker', () => {
       makerOf(row.maker, { id: row.id }),
     );
     expect(groups.map((group) => group.maker)).toEqual([
-      'anthropic',
       'openai',
+      'google',
+      'anthropic',
       'deepseek',
       'minimax',
       '',
@@ -70,5 +72,6 @@ describe('makerOf', () => {
     expect(makerOf(undefined, { id: 'qwen3.8-max' })).toBe('alibaba');
     expect(makerOf(undefined, { id: 'seed-2.0-pro' })).toBe('bytedance');
     expect(makerOf(undefined, { id: 'seed-2.1-turbo' })).toBe('bytedance');
+    expect(makerOf(undefined, { id: 'BAAI/bge-m3' })).toBe('baai');
   });
 });

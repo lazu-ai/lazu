@@ -55,11 +55,11 @@ func TestCompareModelOrderFollowsMakerThenNewestRelease(t *testing.T) {
 		got = append(got, row.Name)
 	}
 	want := []string{
-		"claude-opus-5-5", "claude-fable-5", "claude-undated",
 		// Same day: flagship (sol) before light (luna); mini before nano; a
 		// dated snapshot follows its alias.
 		"gpt-6-sol", "gpt-6-luna", "gpt-5.4-mini", "gpt-5.4-mini-2026-03-17", "gpt-5.4-nano",
 		"gemini-3.6-flash", "gemini-3.5-flash-lite",
+		"claude-opus-5-5", "claude-fable-5", "claude-undated",
 		"MiniMax-M2.7",
 		"unknown-model",
 	}
@@ -81,7 +81,7 @@ func TestModelMakerOrderOptionReranksAndKeepsUnrankedLast(t *testing.T) {
 		t.Fatalf("unranked makers must share the rank past the end")
 	}
 	applyModelMakerOrderOption("{broken")
-	if got := ModelMakerOrder(); got[0] != "anthropic" {
+	if got := ModelMakerOrder(); got[0] != "openai" {
 		t.Fatalf("an unreadable option must fall back to the shipped order, got %v", got)
 	}
 }
