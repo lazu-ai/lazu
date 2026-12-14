@@ -316,7 +316,7 @@ func VerifiedUnresolvedSettlementFailureIDs(ctx context.Context, db *gorm.DB) ([
 	}
 	var ids []uint
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		query, err := verifiedUnresolvedSettlementFailureQuery(tx)
+		query, err := verifiedUnresolvedSettlementFailureQuery(tx, nil)
 		if err != nil {
 			return err
 		}
@@ -325,9 +325,21 @@ func VerifiedUnresolvedSettlementFailureIDs(ctx context.Context, db *gorm.DB) ([
 	return ids, err
 }
 
-func verifiedUnresolvedSettlementFailureQuery(tx *gorm.DB) (*gorm.DB, error) {
+func verifiedUnresolvedSettlementFailureQuery(tx *gorm.DB, userID *int) (*gorm.DB, error) {
+	records := tx
+	if userID != nil {
+		// Check both owners so a changed user_id on either side cannot
+		// hide a broken commitment from the affected accounts.
+		retained := tx.Model(&LedgerLegacySettlementWaiver{}).Select("failure_id").Where("user_id = ?", *userID)
+		// Keep the union bounded by waivers even for accounts with many
+		// historical failures.
+		sources := tx.Table("settlement_failures AS s").Select("s.id").
+			Joins("JOIN ledger_legacy_settlement_waivers AS w ON w.failure_id = s.id").
+			Where("s.user_id = ?", *userID)
+		records = tx.Where("failure_id IN (? UNION ?)", retained, sources)
+	}
 	var waivers []LedgerLegacySettlementWaiver
-	if err := tx.Order("failure_id").Find(&waivers).Error; err != nil {
+	if err := records.Order("failure_id").Find(&waivers).Error; err != nil {
 		return nil, err
 	}
 	for _, row := range waivers {
@@ -352,7 +364,7 @@ func VerifiedUnresolvedSettlementFailureCount(ctx context.Context, db *gorm.DB, 
 	}
 	var count int64
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		query, err := verifiedUnresolvedSettlementFailureQuery(tx)
+		query, err := verifiedUnresolvedSettlementFailureQuery(tx, &userID)
 		if err != nil {
 			return err
 		}

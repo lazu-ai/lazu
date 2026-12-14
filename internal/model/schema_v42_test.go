@@ -240,3 +240,80 @@ func TestSchema42RenamesAgentSessionRequestColumn(t *testing.T) {
 		t.Fatalf("row = %+v, %v", row, err)
 	}
 }
+
+func TestSchema42WaiverIntegrity(t *testing.T) {
+	checkSchema42WaiverIntegrity(t, false)
+}
+
+func TestPostgresSchema42WaiverIntegrity(t *testing.T) {
+	checkSchema42WaiverIntegrity(t, true)
+}
+
+func checkSchema42WaiverIntegrity(t *testing.T, postgres bool) {
+	db := legacyWaiverFixture(t, postgres)
+	ctx := context.Background()
+	if err := db.AutoMigrate(&SchemaVersion{}); err != nil {
+		t.Fatal(err)
+	}
+	originals := []string{`{"group":"direct","name":"stable"}`, `{"group":"cheap"}`, `{"group":"eco"}`, `{"group":"direct"}`}
+	set := func(id int, metadata string) {
+		t.Helper()
+		if err := db.Model(&SettlementFailure{}).Where("id = ?", id).UpdateColumn("metadata", metadata).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, metadata := range originals {
+		legacyWaiverSource(t, db, uint(i+1))
+		set(i+1, metadata)
+	}
+	batch := legacyWaiverBatch(t, db, 1, 2, 3)
+	if _, err := ApplyLegacySettlementWaivers(ctx, db, batch); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateSchema42Core(db); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyLegacySettlementWaivers(ctx, db); err != nil {
+		t.Fatalf("upgrade changed a waived source: %v", err)
+	}
+	var ordinary SettlementFailure
+	if err := db.First(&ordinary, 4).Error; err != nil || ordinary.Metadata != `{"group":"stable"}` {
+		t.Fatalf("unprotected lane not migrated: %v", err)
+	}
+	// Reproduce a database that already ran the original schema 42.
+	for i, metadata := range originals[:3] {
+		set(i+1, renameRetiredLanesInJSONText(metadata))
+	}
+	if _, err := VerifyLegacySettlementWaivers(ctx, db); err == nil {
+		t.Fatal("expected the old migration to break verification")
+	}
+	set(3, `{"group":"agent","extra":true}`)
+	if err := restoreSchema42WaiverMetadata(db); err == nil {
+		t.Fatal("accepted unrelated metadata changes")
+	}
+	var first SettlementFailure
+	if err := db.First(&first, 1).Error; err != nil || first.Metadata != renameRetiredLanesInJSONText(originals[0]) {
+		t.Fatal("failed repair partially committed")
+	}
+	set(3, renameRetiredLanesInJSONText(originals[2]))
+	if err := db.Exec("UPDATE settlement_failures SET attempts = attempts + 1 WHERE id = 3").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := restoreSchema42WaiverMetadata(db); err == nil {
+		t.Fatal("metadata matched but modified source passed full verification")
+	}
+	if err := db.Exec("UPDATE settlement_failures SET attempts = attempts - 1 WHERE id = 3").Error; err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := restoreSchema42WaiverMetadata(db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := VerifyLegacySettlementWaivers(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := ApplyLegacySettlementWaivers(ctx, db, batch); err != nil || report.Existing != 3 {
+		t.Fatalf("original audit changed: %+v %v", report, err)
+	}
+}

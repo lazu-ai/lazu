@@ -50,6 +50,7 @@ type UsageTotals = {
   amount_microusd?: number;
   cache_hit_ratio?: number;
   error_count?: number;
+  outcome_count?: number;
   p95_latency_ms?: number;
   request_count?: number;
 };
@@ -1174,9 +1175,12 @@ export default function AccountDetail({
     ...days.map((day) => Number(day.amount_microusd || 0)),
   );
   const spend = Number(totals.amount_microusd || 0);
-  const requests = Number(totals.request_count || 0);
-  const errorRate = requests
-    ? `${((Number(totals.error_count || 0) / requests) * 100).toFixed(1)}%`
+  // Only outcomes include failed requests. Older usage data may only
+  // have consumption counts, which cannot provide an error rate.
+  const outcomes = totals.outcome_count;
+  const requests = outcomes ?? totals.request_count ?? 0;
+  const errorRate = outcomes
+    ? `${(((totals.error_count ?? 0) / outcomes) * 100).toFixed(1)}%`
     : '—';
   const models = usage.data?.by_model || [];
   const shownModels = models.slice(0, 3);
