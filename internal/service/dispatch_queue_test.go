@@ -788,3 +788,116 @@ func TestDispatchRetryBudgetIsSharedAcrossWorkers(t *testing.T) {
 		t.Fatalf("%d extra attempts", n.Load())
 	}
 }
+
+func TestDispatchRollingMinuteAndColdHistory(t *testing.T) {
+	client, key := dispatchRedis(t)
+	ctx := context.Background()
+	clock := func() int64 {
+		now, err := client.Time(ctx).Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return now.UnixMilli()
+	}
+	now := clock()
+	// Keep the seeded minute stable while making the claims below.
+	if remaining := 60000 - now%60000; remaining < 500 {
+		time.Sleep(time.Duration(remaining+1) * time.Millisecond)
+		now = clock()
+	}
+	minute := now / 60000
+	previous := minute - 1
+	history := quotaHourKey(key, previous/60)
+	if err := client.HSet(ctx, history, fmt.Sprintf("%d:h", previous), 2).Err(); err != nil {
+		t.Fatal(err)
+	}
+	pool := &setting.DispatchPool{Name: "pool", RollingRPM: true}
+	scope := channelLimitScope{key: key, pool: pool, inFlight: 4, rpm: 2}
+	hold := func(id string, soft int) (*ChannelReservation, error) {
+		return redisChannelAdmission(ctx, client, []channelLimitScope{scope}, id, time.Minute, 1, &dispatchAdmission{phase: "hold", softRPM: soft})
+	}
+	// A just-enabled group cannot treat an untracked minute as empty.
+	if _, err := hold("initial", 0); !dispatchRejected(err, CapacityRPM) {
+		t.Fatalf("untracked sends escaped the cap: %v", err)
+	}
+	pool.RollingRPM = false
+	original, err := hold("original", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original.Release()
+	pool.RollingRPM = true
+	// The first request in the previous minute has left the trailing
+	// window. The last request of that minute is still inside it.
+	if err := client.ZAdd(ctx, key+":rolling",
+		&redis.Z{Score: float64(previous * 60000), Member: "old"},
+		&redis.Z{Score: float64(minute*60000 - 1), Member: "recent"}).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = hold("soft", 50); !dispatchRejected(err, capacitySoft) {
+		t.Fatalf("soft threshold: %v", err)
+	}
+	pending, err := hold("cancel", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = hold("race", 0); !dispatchRejected(err, CapacityRPM) {
+		t.Fatalf("pending hold: %v", err)
+	}
+	pending.Release()
+	if client.ZCard(ctx, key+":rolling").Val() != 2 {
+		t.Fatal("canceled hold counted as sent")
+	}
+	send, err := hold("sent", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer send.Release()
+	if err = send.commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	send.Release()
+	if client.ZCard(ctx, key+":rolling").Val() != 3 || client.PTTL(ctx, key+":rolling").Val() <= time.Minute {
+		t.Fatal("rolling history must survive a release and expire after two buckets")
+	}
+	if _, err = hold("full", 0); !dispatchRejected(err, CapacityRPM) {
+		t.Fatalf("cross-minute burst: %v", err)
+	}
+	scope.rpm = 1
+	// After a decrease the next free minute slot follows the latest send,
+	// not the first send that is about to expire.
+	_, err = hold("shrink", 0)
+	var busy *ChannelCapacityError
+	if !errors.As(err, &busy) || busy.Trigger != CapacityRPM || busy.RetryAfter < 59*time.Second || busy.RetryAfter > time.Minute {
+		t.Fatalf("wrong retry under reduced capacity: %v", err)
+	}
+}
+
+func TestDispatchRollingShadowOnlyRecordsRealSends(t *testing.T) {
+	client, key := dispatchRedis(t)
+	ctx := context.Background()
+	real := channelLimitScope{key: key, track: true, trackRolling: true}
+	peek := real
+	peek.pool = &setting.DispatchPool{Name: "pool", RollingRPM: true}
+	peek.rpm = 1
+	check := func() error {
+		_, err := redisChannelAdmission(ctx, client, []channelLimitScope{peek}, "", time.Minute, 1, &dispatchAdmission{phase: "shadow"})
+		return err
+	}
+	if err := check(); err != nil || client.Exists(ctx, key+":rolling").Val() != 0 {
+		t.Fatal("shadow created a sample", err)
+	}
+	for i := 0; i < 2; i++ {
+		r, err := redisChannelAdmission(ctx, client, []channelLimitScope{real}, fmt.Sprint(i), time.Minute, 1)
+		if err != nil {
+			t.Fatal("shadow blocked a real send", err)
+		}
+		r.Release()
+		if err := check(); !dispatchRejected(err, CapacityRPM) {
+			t.Fatal("shadow missed a send", err)
+		}
+	}
+	if client.ZCard(ctx, key+":rolling").Val() != 2 {
+		t.Fatal("unexpected number of samples")
+	}
+}

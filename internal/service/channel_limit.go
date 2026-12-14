@@ -28,6 +28,7 @@ const (
 
 type channelLimitScope struct {
 	pool                  *setting.DispatchPool
+	trackRolling          bool
 	revision              int64
 	freshKey              string
 	freshUntil            int64
@@ -191,16 +192,18 @@ func channelCapacity(ctx context.Context, id int, setting dto.ChannelSettings, c
 	return buildCapacityPlan(ctx, id, setting, config, g, false), nil
 }
 
-func buildCapacityPlan(ctx context.Context, id int, setting dto.ChannelSettings, config *dto.QuotaPacingConfig, g sharedQuotaGroup, shadow bool) channelCapacityPlan {
-	scope := channelLimitScope{key: channelScope(id), rps: setting.MaxRPS, inFlight: setting.MaxInFlight, rpm: setting.MaxRPM}
-	plan := channelCapacityPlan{group: strings.TrimSpace(setting.SharedLimitGroup)}
+func buildCapacityPlan(ctx context.Context, id int, settings dto.ChannelSettings, config *dto.QuotaPacingConfig, g sharedQuotaGroup, shadow bool) channelCapacityPlan {
+	scope := channelLimitScope{key: channelScope(id), rps: settings.MaxRPS, inFlight: settings.MaxInFlight, rpm: settings.MaxRPM}
+	plan := channelCapacityPlan{group: strings.TrimSpace(settings.SharedLimitGroup)}
 	member := config
-	pool := activeDispatchPool(plan.group)
+	dispatch := setting.CurrentDispatch()
+	pool := dispatch.ActivePool(plan.group)
 	configScope := scope.key
 	members := []int{id}
 	var shared channelLimitScope
 	if plan.group != "" {
 		shared, configScope = g.limit, g.limit.key
+		shared.trackRolling = dispatch.TracksRollingRPM(plan.group)
 		if len(g.members) > 0 {
 			members = g.members
 		}

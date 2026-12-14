@@ -83,6 +83,8 @@
   "page.console.modelOps.dispatch.retry": "額外嘗試預算 %",
   "page.console.modelOps.dispatch.reviewHint": "僅列出已設定的路由。實際請求仍會檢查協定、健康狀態與即時容量。",
   "page.console.modelOps.dispatch.rollback": "還原版本 {{revision}}",
+  "page.console.modelOps.dispatch.rollingRPM": "同時限制過去 60 秒的請求數",
+  "page.console.modelOps.dispatch.rollingUsage": "過去 60 秒已用 {{count}} / {{limit}} 次。若未記錄送出時間，會從該分鐘結束起再計入 60 秒。",
   "page.console.modelOps.dispatch.rollout": "啟用比例 %",
   "page.console.modelOps.dispatch.scale": "可用容量 %",
   "page.console.modelOps.dispatch.scopeHint": "超出範圍的請求沿用原有路由。已儲存在上游的對話不會移轉。",

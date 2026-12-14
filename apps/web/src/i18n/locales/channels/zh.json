@@ -83,6 +83,8 @@
   "page.console.modelOps.dispatch.retry": "额外尝试预算 %",
   "page.console.modelOps.dispatch.reviewHint": "仅展示已配置的路由。实际请求还会检查协议、健康和实时容量。",
   "page.console.modelOps.dispatch.rollback": "恢复版本 {{revision}}",
+  "page.console.modelOps.dispatch.rollingRPM": "同时限制滚动 60 秒请求量",
+  "page.console.modelOps.dispatch.rollingUsage": "过去 60 秒已用 {{count}} / {{limit}} 次。未记录发送时刻的请求按所在分钟的最后一秒计算。",
   "page.console.modelOps.dispatch.rollout": "灰度比例 %",
   "page.console.modelOps.dispatch.scale": "可用容量 %",
   "page.console.modelOps.dispatch.scopeHint": "超出范围的请求沿用原有路由。上游已保存的会话不会迁移。",

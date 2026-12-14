@@ -83,6 +83,8 @@
   "page.console.modelOps.dispatch.retry": "再試行の上限 %",
   "page.console.modelOps.dispatch.reviewHint": "設定済みのルートを表示します。実行時にはプロトコル、稼働状況、空き容量も確認します。",
   "page.console.modelOps.dispatch.rollback": "リビジョン {{revision}} に戻す",
+  "page.console.modelOps.dispatch.rollingRPM": "直近 60 秒間のリクエスト数も制限する",
+  "page.console.modelOps.dispatch.rollingUsage": "直近 60 秒間のリクエスト数は {{count}} / {{limit}} 件です。送信時刻の記録がない場合は、その分の終了から 60 秒間集計に含めます。",
   "page.console.modelOps.dispatch.rollout": "適用割合 %",
   "page.console.modelOps.dispatch.scale": "使用可能な容量 %",
   "page.console.modelOps.dispatch.scopeHint": "対象外のリクエストには従来のルートを使用します。保存済みの会話は移行しません。",

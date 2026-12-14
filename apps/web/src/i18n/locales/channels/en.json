@@ -83,6 +83,8 @@
   "page.console.modelOps.dispatch.retry": "Retry budget %",
   "page.console.modelOps.dispatch.reviewHint": "Configured routes only. Protocol, health and capacity are checked at request time.",
   "page.console.modelOps.dispatch.rollback": "Restore revision {{revision}}",
+  "page.console.modelOps.dispatch.rollingRPM": "Also limit RPM over the last 60 seconds",
+  "page.console.modelOps.dispatch.rollingUsage": "Last 60 seconds · {{count}} / {{limit}} requests. Requests with no send time count through the following minute.",
   "page.console.modelOps.dispatch.rollout": "Rollout %",
   "page.console.modelOps.dispatch.scale": "Capacity %",
   "page.console.modelOps.dispatch.scopeHint": "Requests outside this scope keep their original routing. Stored conversations are never migrated.",

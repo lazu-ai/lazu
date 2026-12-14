@@ -14,6 +14,7 @@ for (const width of [1280, 390]) {
             channels: ['alpha'],
             max_in_flight: 8,
             max_rpm: 72,
+            rolling_rpm: true,
             adaptive: true,
           },
         ],
@@ -82,6 +83,7 @@ for (const width of [1280, 390]) {
                     probing: false,
                     limit: 8,
                     current_rpm: 32,
+                    rolling_rpm: 56,
                     rpm: 72,
                     queued: 0,
                     observed_at: 1700000000,
@@ -116,6 +118,9 @@ for (const width of [1280, 390]) {
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByText('33 / 3 / 1')).toBeVisible();
       await expect(dialog.getByText('4 / 8', { exact: true })).toBeVisible();
+      await expect(
+        dialog.getByText(/过去 60 秒已用 56 \/ 72 次/),
+      ).toBeVisible();
       const fits = async () =>
         expect(
           await dialog.evaluate(
@@ -131,7 +136,14 @@ for (const width of [1280, 390]) {
           path: process.env.DISPATCH_SCREENSHOTS + '/monitor-' + width + '.png',
         });
       await dialog.getByRole('button', { name: '共享组', exact: true }).click();
+      const rolling = dialog.getByRole('switch', {
+        name: '同时限制滚动 60 秒请求量',
+      });
+      await expect(rolling).toBeChecked();
+      await rolling.click();
       await dialog.getByLabel('并发硬上限').fill('6');
+      await rolling.scrollIntoViewIfNeeded();
+      await expect(rolling).not.toBeChecked();
       await fits();
       if (process.env.DISPATCH_SCREENSHOTS)
         await page.screenshot({
@@ -161,7 +173,7 @@ for (const width of [1280, 390]) {
       expect(JSON.parse(writes[0])).toEqual({
         ...cfg,
         revision: 9,
-        pools: [{ ...cfg.pools[0], max_in_flight: 6 }],
+        pools: [{ ...cfg.pools[0], max_in_flight: 6, rolling_rpm: false }],
         bindings: [
           {
             ...cfg.bindings[0],

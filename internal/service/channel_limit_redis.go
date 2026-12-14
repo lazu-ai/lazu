@@ -69,6 +69,7 @@ local guarded=ARGV[11]=='1'
 local values={}
 local queue=KEYS[scopes]
 local revision=tonumber(ARGV[13])
+local window=tonumber(ARGV[17])
 if revision>0 and (tonumber(redis.call('GET',ARGV[14])) or 0)>revision then return {8,1000} end
 -- Hold and commit both see newer zero, reduced and paused readings, even
 -- when a different instance observed the reduction during wallet admission.
@@ -126,7 +127,7 @@ end
 local probe=false
 local recovering=0
 for i=1,scopes do
- local offset=17+(i-1)*11
+ local offset=18+(i-1)*11
  local rate=tonumber(ARGV[offset])
  local cap=tonumber(ARGV[offset+1])
  local rpm=tonumber(ARGV[offset+2])
@@ -185,7 +186,28 @@ for i=1,scopes do
  if commit then flight=flight-1 end
  local hits=tonumber(redis.call('HGET',historyKey,minute..':h')) or 0
  if cap>0 and flight>=cap then return rejected(1,1000,i) end
- if rpm>0 and hits+held>=rpm then return rejected(2,60000-now%60000,i) end
+ local retry=60000-now%60000
+ if i==scopes and window==2 and rpm>0 then
+  -- The current minute is fully inside the last 60 seconds. Of the
+  -- previous minute, subtract only sends known to have aged out. This
+  -- remains conservative for the first minute after enabling tracking.
+  local prev=minute-1
+  local previous=tonumber(redis.call('HGET',base..':hour:'..math.floor(prev/60),prev..':h')) or 0
+  local recent=base..':rolling'
+  local cutoff=now-60000
+  hits=hits+math.max(0,previous-redis.call('ZCOUNT',recent,prev*60000,cutoff))
+  if hits+held>=rpm then
+   -- When capacity shrinks, several sends may need to expire. Select
+   -- the relevant send by rank, without an unbounded forward scan.
+   local missing=math.max(0,hits-redis.call('ZCOUNT',recent,'('..cutoff,'+inf'))
+   local rank=rpm-held-missing-1
+   if rank>=0 then
+    local at=redis.call('ZREVRANGE',recent,rank,rank,'WITHSCORES')[2]
+    if at then retry=math.max(1,tonumber(at)-cutoff) end
+   elseif held>=rpm then retry=1000 end
+  end
+ end
+ if rpm>0 and hits+held>=rpm then return rejected(2,retry,i) end
  if rate>0 and tokens-held<1 then return rejected(2,math.ceil((1+held-tokens)*1000/rate),i) end
  if interval>0 and held>0 then return rejected(4,interval,i) end
  if interval>0 and last and now-last<interval then return rejected(4,interval-(now-last),i) end
@@ -202,8 +224,8 @@ if ticket~='' and hold then
 end
 -- ZCOUNT already excludes expired claims. Bound housekeeping work even
 -- after many long streams disappear at the same time.
-local function pruneClaims(key)
- local stale=redis.call('ZRANGEBYSCORE',key,'-inf',now,'LIMIT',0,64)
+local function pruneClaims(key,before)
+ local stale=redis.call('ZRANGEBYSCORE',key,'-inf',before or now,'LIMIT',0,64)
  if #stale>0 then redis.call('ZREM',key,unpack(stale)) end
 end
 if probe then redis.call('HSET',probe..':adaptive','probe',ARGV[1]) end
@@ -223,6 +245,12 @@ for i=1,scopes do
   redis.call('HSET',v[4],'last',now)
   if v[2]>0 then redis.call('HSET',v[4],'tokens',v[1]-1,'updated',now) end
   redis.call('PEXPIRE',v[4],math.max(ttl,60000,v[7]))
+  if i==scopes and window>0 then
+   local recent=KEYS[i]..':rolling'
+   pruneClaims(recent,(minute-1)*60000-1)
+   redis.call('ZADD',recent,now,ARGV[1])
+   redis.call('PEXPIRE',recent,121000)
+  end
   redis.call('HINCRBY',v[6],minute..':h',1)
   redis.call('HINCRBY',v[6],minute..':t',estimate)
   redis.call('HINCRBY',v[6],'hits',1)
@@ -277,7 +305,15 @@ func redisChannelAdmission(ctx context.Context, client *redis.Client, scopes []c
 	if pool != nil && pool.CapacityPercent > 0 {
 		percent = pool.CapacityPercent
 	}
-	args := []interface{}{lease, ttl.Milliseconds(), estimate, scopes[0].cooldown, scopes[0].pacingRejected, opts.phase, ticketID, len(scopes), opts.softConcurrency, opts.softRPM, guarded, opts.modelScope, last.revision, setting.DispatchRevisionKey, percent, quotaStaleTolerance.Milliseconds()}
+	// Collect timestamps only for explicitly enabled groups. A shadow
+	// peek can model the limit without imposing it on the legacy path.
+	window := 0
+	if pool != nil && pool.RollingRPM {
+		window = 2
+	} else if last.trackRolling {
+		window = 1
+	}
+	args := []interface{}{lease, ttl.Milliseconds(), estimate, scopes[0].cooldown, scopes[0].pacingRejected, opts.phase, ticketID, len(scopes), opts.softConcurrency, opts.softRPM, guarded, opts.modelScope, last.revision, setting.DispatchRevisionKey, percent, quotaStaleTolerance.Milliseconds(), window}
 	for _, scope := range scopes {
 		keys = append(keys, scope.key)
 		burst, protection := 0, 0

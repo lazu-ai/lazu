@@ -19,13 +19,14 @@ const DispatchOption = "ChannelDispatch"
 const DispatchRevisionKey = "chlimit:{admission}:dispatch_revision"
 
 type DispatchConfig struct {
-	Revision    int64             `json:"revision"`
-	Pools       []DispatchPool    `json:"pools"`
-	Policies    []DispatchPolicy  `json:"policies"`
-	Bindings    []DispatchBinding `json:"bindings"`
-	byPool      map[string]*DispatchPool
-	activePools map[string]*DispatchPool
-	byBinding   map[[2]string]*DispatchRule
+	Revision     int64             `json:"revision"`
+	Pools        []DispatchPool    `json:"pools"`
+	Policies     []DispatchPolicy  `json:"policies"`
+	Bindings     []DispatchBinding `json:"bindings"`
+	byPool       map[string]*DispatchPool
+	activePools  map[string]*DispatchPool
+	rollingPools map[string]bool
+	byBinding    map[[2]string]*DispatchRule
 }
 
 type DispatchPool struct {
@@ -33,6 +34,7 @@ type DispatchPool struct {
 	Channels        []string `json:"channels"` // explicit public channel IDs
 	MaxInFlight     int      `json:"max_in_flight,omitempty"`
 	MaxRPM          int      `json:"max_rpm,omitempty"`
+	RollingRPM      bool     `json:"rolling_rpm,omitempty"`
 	MaxRPS          int      `json:"max_rps,omitempty"`
 	Burst           int      `json:"burst,omitempty"`
 	RequireFresh    bool     `json:"require_fresh,omitempty"`
@@ -159,6 +161,7 @@ func ParseDispatchConfig(raw string) (*DispatchConfig, error) {
 	}
 	cfg.byPool = make(map[string]*DispatchPool)
 	cfg.activePools = make(map[string]*DispatchPool)
+	cfg.rollingPools = make(map[string]bool)
 	cfg.byBinding = make(map[[2]string]*DispatchRule)
 	owners := make(map[string]string)
 	for i := range cfg.Pools {
@@ -212,14 +215,23 @@ func ParseDispatchConfig(raw string) (*DispatchConfig, error) {
 			b.Lane == LaneSlugAgent && len(p.Backups) > 0 {
 			return nil, fmt.Errorf("invalid dispatch binding at index %d", i)
 		}
-		if b.Mode == "active" {
-			for _, pool := range p.Preferred {
+		for _, pool := range p.Preferred {
+			if b.Mode == "active" {
 				cfg.activePools[pool] = cfg.byPool[pool]
+			}
+			if b.Mode != "off" && cfg.byPool[pool].RollingRPM {
+				cfg.rollingPools[pool] = true
 			}
 		}
 		cfg.byBinding[key] = &DispatchRule{Config: &cfg, Policy: p, Binding: b, Shadow: b.Mode == "shadow"}
 	}
 	return &cfg, nil
+}
+
+// TracksRollingRPM includes shadow groups so the real sends preceding an
+// activation have timestamps. A shadow decision never writes a sample.
+func (cfg *DispatchConfig) TracksRollingRPM(name string) bool {
+	return cfg != nil && cfg.rollingPools[name]
 }
 
 // ActivePool enforces shared hard limits on every consumer of an opted-in

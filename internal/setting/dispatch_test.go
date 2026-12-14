@@ -116,3 +116,15 @@ func TestDispatchSingleProjectRollout(t *testing.T) {
 		}
 	}
 }
+
+func TestRollingTrackingFollowsBindings(t *testing.T) {
+	for _, mode := range []string{"off", "shadow", "active"} {
+		cfg, err := ParseDispatchConfig(`{"revision":1,"pools":[{"name":"g","channels":["ch"],"max_in_flight":4,"max_rpm":24,"rolling_rpm":true}],"policies":[{"name":"p","preferred":["g"]}],"bindings":[{"model":"a","lane":"stable","policy":"p","mode":"` + mode + `","percent":100}]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.TracksRollingRPM("g") != (mode != "off") || (cfg.ActivePool("g") != nil) != (mode == "active") || cfg.TracksRollingRPM("other") {
+			t.Fatal("incorrect tracking or enforcement in", mode)
+		}
+	}
+}

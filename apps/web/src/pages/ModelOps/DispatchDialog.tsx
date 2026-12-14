@@ -27,6 +27,7 @@ type Pool = {
   channels: string[];
   max_in_flight?: number;
   max_rpm?: number;
+  rolling_rpm?: boolean;
   max_rps?: number;
   burst?: number;
   capacity_percent?: number;
@@ -82,6 +83,7 @@ type PoolStats = {
   probing: boolean;
   limit: number;
   current_rpm: number;
+  rolling_rpm: number;
   rpm: number;
   queued: number;
   paused: boolean;
@@ -271,6 +273,7 @@ function changes(
     channels: t(`${ns}.channels`),
     max_in_flight: t(`${ns}.maxFlight`),
     max_rpm: t(`${ns}.maxRPM`),
+    rolling_rpm: t(`${ns}.rollingRPM`),
     max_rps: t(`${ns}.maxRPS`),
     burst: t(`${ns}.burst`),
     capacity_percent: t(`${ns}.scale`),
@@ -438,6 +441,14 @@ function Monitor({
                 </div>
               ))}
             </dl>
+            {p.rolling_rpm && (
+              <p className='mo-sub'>
+                {t(`${ns}.rollingUsage`, {
+                  count: m.rolling_rpm,
+                  limit: m.rpm || (m.paused ? 0 : '—'),
+                })}
+              </p>
+            )}
             <p className='mo-sub'>
               {m.pool ? t(`${ns}.accounts`, { ...m.pool }) : t(`${ns}.legacy`)}
             </p>
@@ -960,6 +971,12 @@ export default function DispatchDialog({
                       }
                     >
                       {t(`${ns}.fresh`)}
+                    </Switch>
+                    <Switch
+                      checked={!!pool.rolling_rpm}
+                      onChange={(rolling_rpm) => updatePool({ rolling_rpm })}
+                    >
+                      {t(`${ns}.rollingRPM`)}
                     </Switch>
                     <Switch
                       checked={!!pool.adaptive}

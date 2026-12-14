@@ -108,6 +108,7 @@ type DispatchMetrics struct {
 
 	Queued     int64        `json:"queued"`
 	InFlight   int64        `json:"in_flight"`
+	RollingRPM int64        `json:"rolling_rpm"`
 	CurrentRPM int64        `json:"current_rpm"`
 	Limit      int          `json:"limit"`
 	RPM        int          `json:"rpm"`
@@ -126,6 +127,8 @@ type DispatchReport struct {
 
 type dispatchPoolCommands struct {
 	active, waiting, held *redis.IntCmd
+	previous              *redis.StringCmd
+	expired               *redis.IntCmd
 	peak                  *redis.StringCmd
 	rate                  *redis.StringStringMapCmd
 	rpm                   *redis.StringCmd
@@ -173,6 +176,11 @@ func DispatchReportFor(parent context.Context, cfg *setting.DispatchConfig) *Dis
 		entry.active = pipeline.ZCount(ctx, key+":leases", from, "+inf")
 		entry.waiting = pipeline.ZCount(ctx, key+":expires", from, "+inf")
 		entry.rpm = pipeline.HGet(ctx, quotaHourKey(key, now.Unix()/3600), fmt.Sprintf("%d:h", now.Unix()/60))
+		if cfg.TracksRollingRPM(p.Name) {
+			previous := now.Unix()/60 - 1
+			entry.previous = pipeline.HGet(ctx, quotaHourKey(key, previous/60), fmt.Sprintf("%d:h", previous))
+			entry.expired = pipeline.ZCount(ctx, key+":rolling", strconv.FormatInt(previous*60000, 10), strconv.FormatInt(now.UnixMilli()-60000, 10))
+		}
 		entry.state = pipeline.HGetAll(ctx, key+":adaptive")
 	}
 	for i := range cfg.Bindings {
@@ -212,6 +220,10 @@ func DispatchReportFor(parent context.Context, cfg *setting.DispatchConfig) *Dis
 		if record.Pool != nil {
 			pool.ObservedAt = min(pool.ObservedAt, record.Pool.ObservedAt)
 			pool.Stale = pool.Stale || !record.Pool.valid(now)
+		}
+		if entry.previous != nil {
+			previous, _ := entry.previous.Int64()
+			pool.RollingRPM = current + max(0, previous-entry.expired.Val())
 		}
 		pool.RPS = plan.scopes[1].rps
 		if entry.rate != nil && pool.RPS > 0 {
