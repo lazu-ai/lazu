@@ -298,7 +298,11 @@ body[theme-mode="dark"] {
 /* Lazu chart tokens (brand/BRAND.md §3.4).
    Neutral ramp for monochrome technical charts; categorical tokens
    (--lazu-chart-cat-*) strictly for multi-model distribution charts;
-   anomalies use --lazu-chart-anomaly. */
+   anomalies use --lazu-chart-anomaly.
+   Lane charts (palette D, 2026-12-13): Stable teal, Agent amber, then at
+   most two more coloured series (blue, violet); any further series is
+   --lazu-chart-lane-other drawn dashed. Validated for CVD with every pair
+   compared (dataviz validate_palette --pairs all), light and dark. */
 :root {
   --lazu-chart-series-1: #141414;
   --lazu-chart-series-2: #525252;
@@ -316,6 +320,12 @@ body[theme-mode="dark"] {
   --lazu-chart-cat-7: #7b42f6;
   --lazu-chart-cat-8: #ff8a3d;
   --lazu-chart-cat-other: #c7cbd1;
+
+  --lazu-chart-lane-stable: #00a888;
+  --lazu-chart-lane-agent: #d97706;
+  --lazu-chart-lane-3: #338ced;
+  --lazu-chart-lane-4: #6d28d9;
+  --lazu-chart-lane-other: #9a9a9a;
 
   --lazu-data-grid: #efefef;
   --lazu-data-area: rgb(17 17 17 / 6%);
@@ -340,6 +350,12 @@ body[theme-mode="dark"] {
   --lazu-chart-cat-7: #a78bfa;
   --lazu-chart-cat-8: #fb923c;
   --lazu-chart-cat-other: #52525b;
+
+  --lazu-chart-lane-stable: #0d9488;
+  --lazu-chart-lane-agent: #d97706;
+  --lazu-chart-lane-3: #2563eb;
+  --lazu-chart-lane-4: #9887ef;
+  --lazu-chart-lane-other: #77777c;
 
   --lazu-data-grid: #222225;
   --lazu-data-area: rgb(237 237 237 / 8%);
