@@ -103,6 +103,9 @@ func TestChannelHealthPublicPercentilesSurviveSnapshotAndMemberProjection(t *tes
 	// consumes the pooled rows before that redaction.
 	pooled := findLane(t, mergePublicChannelHealthRows(stored.rows), names[0], "stable")
 	catalog := catalogHealthFromLane(pooled)
+	if c := catalog.Chart72h; c == nil || c.BucketSeconds != 7200 || c.TTFTP50Ms == nil || *c.TTFTP50Ms != *llm.TTFTP50Ms || c.TTFTP95Ms == nil || *c.TTFTP95Ms != *llm.TTFTP95Ms || c.OutputTPS == nil || c.Availability == nil {
+		t.Fatalf("missing pooled chart summary: %+v", c)
+	}
 	if catalog.TTFTP50Ms == nil || catalog.TTFTP95Ms == nil || *catalog.TTFTP50Ms != *llm.TTFTP50Ms || *catalog.TTFTP95Ms != *llm.TTFTP95Ms {
 		t.Fatalf("missing catalog TTFT: %+v", catalog)
 	}
@@ -368,5 +371,20 @@ func TestChannelHealthLaneCountsTheAnswerAndUpstreamKeepsTheAttempt(t *testing.T
 	}
 	if lane.AggregateTotals == nil || lane.AggregateTotals.TrafficDurationCount != 1 {
 		t.Fatalf("lane latency population = %+v, want only the answer's duration", lane.AggregateTotals)
+	}
+}
+
+func TestChartSummaryUsesMeasuredCountsInLast72Hours(t *testing.T) {
+	for _, width := range []time.Duration{2 * time.Hour, 6 * time.Hour} {
+		buckets := emptyChannelHealthBuckets(time.Unix(0, 0), int64(width/time.Second), int(168*time.Hour/width))
+		start := len(buckets) - int(72*time.Hour/width)
+		buckets[start-1].RequestCount = 900
+		buckets[start].RequestCount = 99
+		buckets[start+1].RequestCount = 1
+		buckets[start+1].ErrorCount = 1
+		c := chartSummary(buckets, model.BucketPerformance{})
+		if c == nil || c.Availability == nil || *c.Availability != .99 {
+			t.Fatalf("%s: %+v", width, c)
+		}
 	}
 }

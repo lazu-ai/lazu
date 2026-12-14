@@ -882,3 +882,50 @@ test('platform issue shortcut promises the weekly status page it opens', async (
   expect(windows.length).toBeGreaterThan(0);
   expect(windows.every((window) => window === '7d')).toBe(true);
 });
+
+test('a secondary outage leaves primary metrics intact and charts switch percentiles', async ({
+  page,
+}) => {
+  await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url) => {
+      if (!url.includes('/api/channel_health')) return undefined;
+      const payload = structuredClone(mockedChannelHealth);
+      const [stable, agent] = payload.rows;
+      agent.status = 'outage';
+      stable.chart_72h = {
+        bucket_seconds: 7200,
+        ttft_p50_ms: 500,
+        ttft_p95_ms: 1800,
+        availability: 0.97,
+      };
+      Object.assign(stable.buckets[83], {
+        ttft_p50_ms: 500,
+        ttft_p95_ms: 1800,
+      });
+      payload.rows = [agent, stable];
+      return { success: true, data: payload };
+    },
+  });
+  await expectRouteReady(page, '/console/health');
+  const row = page.locator('.chealth-table tbody tr').first();
+  await expect(row).toContainText('99.90%');
+  await expect(row).toContainText('其他线路异常');
+  await expect(row).toContainText('数据来自稳定');
+  await expandHealthRows(page);
+  const charts = page.locator('.lane-charts').first();
+  await expect(charts).toContainText('97.0%');
+  await expect(charts).toContainText('P50 0.50s');
+  await charts.getByRole('button', { name: 'P95' }).click();
+  await expect(charts).toContainText('P95 1.80s');
+  await expect(charts).not.toContainText('0.50s');
+  await page.screenshot({ path: test.info().outputPath('health.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(row.getByText('数据来自稳定')).toBeVisible();
+  await expect
+    .poll(() =>
+      row.locator('.chealth-table__model').evaluate((el) => el.clientWidth),
+    )
+    .toBeGreaterThan(140);
+  await page.screenshot({ path: test.info().outputPath('health-phone.png') });
+});

@@ -801,14 +801,16 @@ export const StatusBoard = memo(function StatusBoard({
           ? 'danger'
           : 'neutral';
 
-  const chartLanes = (lanes: ChannelHealthRow[]): ChartLane[] =>
+  const chartLanes = (
+    lanes: ChannelHealthRow[],
+    section: ChannelHealthKindSection,
+  ): ChartLane[] =>
     lanes.map((row) => ({
-      key: publicLane(row.lane) === 'agent' ? 'agent' : 'stable',
+      key: row.lane_slug || row.lane,
       label: displayLane(row, laneLabel),
       buckets: row.buckets || [],
-      uptime: row.success_rate,
-      ttft: row.ttft_p50_ms,
-      tps: row.output_tps,
+      summary: row.chart_72h,
+      bucketSeconds: section.bucket_seconds,
     }));
 
   const renderRow = (
@@ -817,7 +819,9 @@ export const StatusBoard = memo(function StatusBoard({
   ) => {
     const key = `${section.kind}::${model.name}`;
     const expanded = open.has(key);
-    const first = model.lanes[0];
+    const first =
+      model.lanes.find((row) => (row.lane_slug || row.lane) === 'stable') ??
+      model.lanes[0];
     const offered = [...(modelLanes.get(key) ?? new Set<string>())];
     const llm = section.kind === 'llm';
     const brand = makerBrand(first?.maker, { id: model.name });
@@ -825,13 +829,12 @@ export const StatusBoard = memo(function StatusBoard({
       makerOf(first?.maker, { id: model.name }) || '',
       t,
     );
-    // The worst lane decides the row's word; a dot alone for "fine".
-    const worst = [...model.lanes].sort(
-      (a, b) =>
-        ['operational', 'unknown', 'degraded', 'outage'].indexOf(b.status) -
-        ['operational', 'unknown', 'degraded', 'outage'].indexOf(a.status),
-    )[0];
-    const status = worst?.status ?? 'unknown';
+    // Keep every number and the strip on the named primary lane.
+    const status = first.status;
+    const partial = model.lanes.some(
+      (row) =>
+        row !== first && (row.status === 'outage' || row.status === 'degraded'),
+    );
     const strip = (first?.buckets || []).slice(-84);
     const latency = llm ? first?.ttft_p50_ms : first?.latency_p50_ms;
     return (
@@ -864,6 +867,14 @@ export const StatusBoard = memo(function StatusBoard({
               <span title={model.name}>
                 {llm ? `${label}: ` : ''}
                 {prettyModelName(model.name)}
+                {offered.length > 1 && (
+                  <small className='chealth-table__source'>
+                    {t('page.console.channelHealth.metricsLane', {
+                      defaultValue: '数据来自{{lane}}',
+                      lane: displayLane(first, laneLabel),
+                    })}
+                  </small>
+                )}
               </span>
             </span>
           </td>
@@ -915,6 +926,15 @@ export const StatusBoard = memo(function StatusBoard({
                 }[status],
               })}
             </StatusDot>
+            {partial && (
+              <div>
+                <StatusDot tone='warning'>
+                  {t('page.console.channelHealth.partial', {
+                    defaultValue: '其他线路异常',
+                  })}
+                </StatusDot>
+              </div>
+            )}
           </td>
         </tr>
         {expanded ? (
@@ -935,7 +955,10 @@ export const StatusBoard = memo(function StatusBoard({
                   })}
                 </Link>
               </div>
-              <LaneCharts lanes={chartLanes(model.lanes)} textModel={llm} />
+              <LaneCharts
+                lanes={chartLanes(model.lanes, section)}
+                textModel={llm}
+              />
               <div className='chealth-table__lanes-detail'>
                 {renderCard(model, section)}
               </div>
@@ -999,7 +1022,7 @@ export const StatusBoard = memo(function StatusBoard({
               {sectionIndex === 0 ? legend : null}
             </div>
 
-            {/* S1 board 06: one row per model, its first lane's week as a
+            {/* S1 board 06: one row per model, its primary lane's week as a
                 strip; the row opens in place to the 72-hour charts and every
                 lane's own record. */}
             <div className='chealth-table'>

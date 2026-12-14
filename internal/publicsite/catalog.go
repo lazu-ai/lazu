@@ -64,6 +64,13 @@ type HealthBucket struct {
 }
 
 type Health struct {
+	Chart72h struct {
+		BucketSeconds int      `json:"bucket_seconds"`
+		Availability  *float64 `json:"availability,omitempty"`
+		TTFTP50Ms     *float64 `json:"ttft_p50_ms,omitempty"`
+		TTFTP95Ms     *float64 `json:"ttft_p95_ms,omitempty"`
+		OutputTPS     *float64 `json:"output_tps,omitempty"`
+	} `json:"chart_72h"`
 	Status       string   `json:"status,omitempty"`
 	Availability *float64 `json:"availability,omitempty"`
 	LatencyP95Ms float64  `json:"latency_p95_ms,omitempty"`

@@ -1,3 +1,5 @@
+@import '../styles/chart-lanes.css';
+
 /* Pages the API renders: /models, /models/<maker>/<id>, /blog (brand/public-web.md).
    Colours, type and radii come from the Yunmu tokens only. */
 
@@ -968,6 +970,10 @@ body.lazu-site {
   gap: 4px 12px;
 }
 
+.lazu-plaza__item-meta > [data-lane-show] {
+  display: contents;
+}
+
 .lazu-plaza__item-meta .lazu-dot {
   margin-right: 4px;
   vertical-align: 1px;
@@ -1327,14 +1333,6 @@ body.lazu-site {
   width: 8px;
 }
 
-.lazu-chart__key--stable {
-  background: var(--lazu-chart-lane-stable);
-}
-
-.lazu-chart__key--agent {
-  background: var(--lazu-chart-lane-agent);
-}
-
 .lazu-charts {
   display: grid;
   gap: 12px;
@@ -1381,14 +1379,8 @@ body.lazu-site {
   stroke-width: 1.5;
 }
 
-.lazu-chart__line--stable {
-  stroke: var(--lazu-chart-lane-stable);
-}
-
-.lazu-chart__line--agent {
-  stroke: var(--lazu-chart-lane-agent);
-}
-
+[data-perf='p50'] [data-quantile='p95'],
+[data-perf='p95'] [data-quantile='p50'],
 [data-perf='p50'] .lazu-chart__line--p95,
 [data-perf='p95'] .lazu-chart__line--p50 {
   display: none;

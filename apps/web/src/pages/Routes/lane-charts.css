@@ -1,3 +1,5 @@
+@import '../../styles/chart-lanes.css';
+
 /* 72-hour lane charts: Stable teal, Agent amber (brand/tokens/data-viz.css). */
 
 .lane-charts {
@@ -79,14 +81,6 @@
   stroke-width: 1.5;
 }
 
-.lane-chart__line--stable {
-  stroke: var(--lazu-chart-lane-stable);
-}
-
-.lane-chart__line--agent {
-  stroke: var(--lazu-chart-lane-agent);
-}
-
 .lane-chart__legend {
   display: flex;
   flex-direction: column;
@@ -120,14 +114,6 @@
   flex: none;
   height: 8px;
   width: 8px;
-}
-
-.lane-key--stable {
-  background: var(--lazu-chart-lane-stable);
-}
-
-.lane-key--agent {
-  background: var(--lazu-chart-lane-agent);
 }
 
 .lane-charts__empty {

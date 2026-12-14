@@ -170,3 +170,41 @@ for (const language of ['zh', 'en']) {
     });
   }
 }
+
+test('lane colors stay on their keys and additional series use dashed lines', async ({
+  page,
+}) => {
+  await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url: string) => {
+      if (!url.includes('/api/channel_health')) return undefined;
+      const [stable, agent] = mockedChannelHealth.rows;
+      const rows = [
+        agent,
+        ...['vertex', 'bedrock', 'anthropic', 'stable'].map((lane_slug) => ({
+          ...stable,
+          lane_slug,
+        })),
+      ];
+      return { success: true, data: { ...mockedChannelHealth, rows } };
+    },
+  });
+  await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
+  const paths = page
+    .locator('.lane-chart')
+    .first()
+    .locator('path[data-chart-lane]');
+  await expect(paths).toHaveCount(5);
+  const strokes = await paths.evaluateAll((nodes) =>
+    nodes.map((node) => getComputedStyle(node).stroke),
+  );
+  expect(new Set(strokes).size).toBe(5);
+  await expect(
+    page.locator('path[data-chart-lane="vertex"]').first(),
+  ).not.toHaveCSS('stroke-dasharray', 'none');
+  await expect(page.locator('path[data-chart-lane="agent"]').first()).toHaveCSS(
+    'stroke-dasharray',
+    'none',
+  );
+});

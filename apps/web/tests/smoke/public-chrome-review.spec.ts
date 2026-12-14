@@ -149,3 +149,37 @@ for (const width of [768, 900, 1100, 1280]) {
     expect(boxes[2]!.x + boxes[2]!.width).toBeLessThanOrEqual(width);
   });
 }
+
+test('catalog views share the active price facet and a full filter reset', async ({
+  page,
+}) => {
+  const head = readFileSync('dist/__chrome/head.html', 'utf8');
+  await page.route('**/models', (r) =>
+    r.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><head>${head}</head>
+ <body class="lazu-site"><main class="lazu-plaza" data-catalog data-lane="agent" data-view="list">
+ <button data-vendor-chip="a">Maker</button><button data-view-toggle="table">Table</button>
+ <button data-lane-toggle="stable">Stable</button><button data-catalog-reset>Reset</button>
+ <div data-facet="in"><input type="checkbox" data-facet-value="lt1"></div>
+ <table data-view-only="table"><tbody data-rows>
+ <tr data-model-row data-vendor="a" data-f-in-agent="lt1" data-f-in-stable="gt5"><td>A</td></tr>
+ <tr data-model-row data-vendor="b" data-f-in-agent="lt1" data-f-in-stable="lt1"><td>B</td></tr>
+ </tbody></table></main></body>`,
+    }),
+  );
+  await page.goto('/models');
+  await page.getByText('Maker').click();
+  await page.getByRole('checkbox').check();
+  await page.getByText('Table', { exact: true }).click();
+  const rows = page.locator('tr:visible');
+  await expect(rows).toHaveCount(1);
+  await page.getByText('Stable').click();
+  await expect(rows).toHaveCount(0);
+  await page.getByText('Reset').click();
+  await expect(rows).toHaveCount(2);
+  await expect(page.getByText('Maker')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});

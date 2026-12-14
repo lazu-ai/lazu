@@ -225,6 +225,7 @@ func mergePublicChannelHealthLane(rows []channelHealthLaneView) channelHealthLan
 	})
 	if pooled != nil && completeTotals {
 		attachBucketPerformance(merged.Buckets, pooled.Performance)
+		merged.Chart72h = chartSummary(merged.Buckets, pooled.Recent)
 	}
 	return merged
 }

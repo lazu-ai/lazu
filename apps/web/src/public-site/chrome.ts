@@ -289,7 +289,10 @@ const wireCatalogFilter = () => {
         (!vendor || row.dataset.vendor === vendor) &&
         (!query || (row.dataset.search || '').includes(query));
       facets.forEach((values, key) => {
-        const have = (row.getAttribute(`data-f-${key}`) || '').split(' ');
+        const field = ['in', 'out', 'tier'].includes(key)
+          ? `${key}-${root.dataset.lane}`
+          : key;
+        const have = (row.getAttribute(`data-f-${field}`) || '').split(' ');
         if (!values.some((value) => have.includes(value))) match = false;
       });
       row.hidden = !match;
@@ -327,6 +330,7 @@ const wireCatalogFilter = () => {
   };
   toggles('data-lane-toggle', (lane) => {
     root.dataset.lane = lane;
+    apply();
     sort();
   });
   toggles('data-view-toggle', (view) => {
@@ -335,6 +339,10 @@ const wireCatalogFilter = () => {
   root
     .querySelector<HTMLButtonElement>('[data-catalog-reset]')
     ?.addEventListener('click', () => {
+      kind = vendor = '';
+      if (input) input.value = '';
+      pressed(vendors, null);
+      pressed(tabs, root.querySelector('[data-kind-tab=""]'), 'aria-selected');
       checks.forEach((check) => {
         check.checked = false;
       });

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import './lane-charts.css';
 import { useTranslation } from 'react-i18next';
+import type { ChartSummary } from './catalog';
 
 /** One lane's measured history, newest bucket last. Shared by the model
  *  plaza and the health page so both draw the same three charts. */
 export type ChartLane = {
-  key: 'stable' | 'agent';
+  key: string;
   label: string;
   buckets: {
     source?: string;
@@ -14,9 +15,8 @@ export type ChartLane = {
     ttft_p95_ms?: number;
     output_tps?: number;
   }[];
-  uptime?: number;
-  ttft?: number;
-  tps?: number;
+  summary?: ChartSummary;
+  bucketSeconds?: number;
 };
 
 const WIDTH = 300;
@@ -24,8 +24,7 @@ const LEFT = 36;
 const RIGHT = 296;
 const TOP = 8;
 const BOTTOM = 100;
-/** 72 hours of two-hour buckets. */
-const BUCKETS = 36;
+const WINDOW_SECONDS = 72 * 3600;
 
 type Series = (number | undefined)[];
 
@@ -43,6 +42,7 @@ const pathOf = (values: Series, lo: number, hi: number) => {
     const x = LEFT + index * step;
     const y = BOTTOM - ((v - lo) / (hi - lo)) * (BOTTOM - TOP);
     d += `${pen ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+    if (!pen && values[index + 1] == null) d += 'h0.01';
     pen = true;
   });
   return d;
@@ -54,10 +54,17 @@ const yOf = (value: number, lo: number, hi: number) =>
 const seriesOf = (
   lane: ChartLane,
   pick: (bucket: ChartLane['buckets'][number]) => number | undefined,
-): Series =>
-  lane.buckets
-    .slice(-BUCKETS)
+): Series => {
+  const width = lane.bucketSeconds || 7200;
+  const stride = Math.max(
+    1,
+    Math.floor((lane.summary?.bucket_seconds || width) / width),
+  );
+  return lane.buckets
+    .slice(-Math.max(1, Math.floor(WINDOW_SECONDS / width)))
+    .filter((_, i, all) => (all.length - i - 1) % stride === 0)
     .map((bucket) => (bucket.source === 'none' ? undefined : pick(bucket)));
+};
 
 const extent = (series: Series[]) => {
   const values = series.flat().filter((v): v is number => v != null);
@@ -86,7 +93,13 @@ type Chart = {
   key: string;
   title: string;
   ticks: { y: number; label: string }[];
-  lines: { lane: ChartLane; d: string; alt?: string; avg: string }[];
+  lines: {
+    lane: ChartLane;
+    d: string;
+    alt?: string;
+    avg: string;
+    p95?: string;
+  }[];
 };
 
 const buildCharts = (
@@ -113,7 +126,7 @@ const buildCharts = (
       lines: lanes.map((lane, index) => ({
         lane,
         d: pathOf(uptime[index], floor, 100),
-        avg: formatUptime(lane.uptime),
+        avg: formatUptime(lane.summary?.availability),
       })),
     });
   }
@@ -134,7 +147,8 @@ const buildCharts = (
         lane,
         d: pathOf(p50[index], 0, top),
         alt: pathOf(p95[index], 0, top),
-        avg: formatSeconds(lane.ttft),
+        avg: formatSeconds(lane.summary?.ttft_p50_ms),
+        p95: formatSeconds(lane.summary?.ttft_p95_ms),
       })),
     });
   }
@@ -153,7 +167,7 @@ const buildCharts = (
       lines: lanes.map((lane, index) => ({
         lane,
         d: pathOf(tps[index], bottom, top),
-        avg: formatTps(lane.tps),
+        avg: formatTps(lane.summary?.output_tps),
       })),
     });
   }
@@ -207,7 +221,7 @@ export function LaneCharts({
               viewBox={`0 0 ${WIDTH} 112`}
             >
               {chart.ticks.map((tick) => (
-                <g key={tick.label}>
+                <g key={tick.y}>
                   <line
                     className='lane-chart__grid'
                     x1={LEFT}
@@ -221,10 +235,11 @@ export function LaneCharts({
                 </g>
               ))}
               {chart.lines.map((line) => {
-                const d = percentile === 'p95' && line.alt ? line.alt : line.d;
+                const d = percentile === 'p95' ? (line.alt ?? line.d) : line.d;
                 return d ? (
                   <path
-                    className={`lane-chart__line lane-chart__line--${line.lane.key}`}
+                    className='lane-chart__line'
+                    data-chart-lane={line.lane.key}
                     d={d}
                     key={line.lane.key}
                   />
@@ -236,12 +251,19 @@ export function LaneCharts({
                 <li key={line.lane.key}>
                   <span
                     aria-hidden='true'
-                    className={`lane-key lane-key--${line.lane.key}`}
+                    className='lane-key'
+                    data-chart-lane={line.lane.key}
                   />
                   <span>{line.lane.label}</span>
                   <span className='lane-chart__avg'>
-                    {t('page.console.charts.avg', { defaultValue: '平均' })}{' '}
-                    <b>{line.avg}</b>
+                    {chart.key === 'ttft'
+                      ? percentile.toUpperCase()
+                      : t('page.console.charts.avg', {
+                          defaultValue: '平均',
+                        })}{' '}
+                    <b>
+                      {percentile === 'p95' ? (line.p95 ?? line.avg) : line.avg}
+                    </b>
                   </span>
                 </li>
               ))}

@@ -1084,17 +1084,26 @@ export const chartLanesOf = (
 ): ChartLane[] =>
   resolveLanes(model)
     .filter((lane) => lane.available !== false && lane.health)
-    .map((lane) => ({
-      key: lane.key,
-      label:
-        lane.key === 'agent'
-          ? t('page.console.plaza.table.agent', { defaultValue: 'Agent 专线' })
-          : t('page.console.plaza.table.stable', { defaultValue: '稳定线路' }),
-      buckets: lane.health?.buckets || [],
-      uptime: lane.health?.availability,
-      ttft: lane.health?.ttft_p50_ms,
-      tps: lane.health?.output_tps,
-    }));
+    .map((lane) => {
+      // The catalog's public identifier is independent of the billing group.
+      const key = lane.lane || lane.key;
+      return {
+        key,
+        label:
+          key === 'agent'
+            ? t('page.console.plaza.table.agent', {
+                defaultValue: 'Agent 专线',
+              })
+            : key === 'stable'
+              ? t('page.console.plaza.table.stable', {
+                  defaultValue: '稳定线路',
+                })
+              : key,
+        buckets: lane.health?.buckets || [],
+        summary: lane.health?.chart_72h,
+        bucketSeconds: lane.health?.bucket_seconds,
+      };
+    });
 
 function CatalogTable({
   models,

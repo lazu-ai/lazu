@@ -618,6 +618,8 @@ func (w RouteHealthWindow) Buckets(since time.Time, bucketSeconds int64, bucketC
 
 // RouteHealthPopulation names which routes a lane's percentiles rank over.
 type RouteHealthPopulation struct {
+	// ChartSince is the first UTC hour of the 72-hour chart, aligned with the wall.
+	ChartSince int64
 	// BucketIndex optionally assigns a catalog model and UTC hour to its chart slice.
 	BucketIndex func(model string, hour int64) int
 	// Current holds the cell keys (ChannelHealthCellKey) of routes serving
@@ -659,7 +661,15 @@ func (w RouteHealthWindow) Percentiles(population RouteHealthPopulation) []Chann
 		ttft             routeHealthHistogram
 		tokens, decodeMs int64
 	}
+	figures := func(b *bucketStats) BucketPerformance {
+		result := BucketPerformance{TTFTP50Ms: b.ttft.quantile(.5), TTFTP95Ms: b.ttft.quantile(.95)}
+		if b.decodeMs > 0 && b.tokens > 0 {
+			result.OutputTPS = float64(b.tokens) * 1000 / float64(b.decodeMs)
+		}
+		return result
+	}
 	type laneHists struct {
+		recent                                      bucketStats
 		buckets                                     map[int]*bucketStats
 		trafficDuration, probeDuration, ttft, stall routeHealthHistogram
 	}
@@ -717,6 +727,11 @@ func (w RouteHealthWindow) Percentiles(population RouteHealthPopulation) []Chann
 		}
 		ttft := decodeRouteHealthHistogram(row.TTFTHist)
 		hists.ttft.merge(&ttft)
+		if population.ChartSince != 0 && row.Hour >= population.ChartSince {
+			hists.recent.ttft.merge(&ttft)
+			hists.recent.tokens += row.OutputTokens
+			hists.recent.decodeMs += row.DecodeMs
+		}
 		if population.BucketIndex != nil && (row.TTFTHist != "" || row.DecodeMs > 0) {
 			index := population.BucketIndex(name, row.Hour)
 			if hists.buckets == nil {
@@ -742,14 +757,11 @@ func (w RouteHealthWindow) Percentiles(population RouteHealthPopulation) []Chann
 		if len(hists.buckets) > 0 {
 			performance = make(map[int]BucketPerformance, len(hists.buckets))
 			for i, b := range hists.buckets {
-				figures := BucketPerformance{TTFTP50Ms: b.ttft.quantile(.5), TTFTP95Ms: b.ttft.quantile(.95)}
-				if b.decodeMs > 0 && b.tokens > 0 {
-					figures.OutputTPS = float64(b.tokens) * 1000 / float64(b.decodeMs)
-				}
-				performance[i] = figures
+				performance[i] = figures(b)
 			}
 		}
 		result = append(result, ChannelHealthPercentileRow{
+			Recent:            figures(&hists.recent),
 			Performance:       performance,
 			ModelName:         names[key][0],
 			Lane:              names[key][1],

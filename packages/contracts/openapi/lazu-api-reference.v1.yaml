@@ -2423,6 +2423,22 @@ components:
         output_tps:
           type: number
           format: double
+        chart_72h:
+          type: object
+          description: Pooled figures for the last 72 hours of chart buckets. For six-hour samples read every third catalog bucket, starting from the newest.
+          required: [bucket_seconds]
+          properties:
+            bucket_seconds:
+              type: integer
+              format: int64
+            availability:
+              type: number
+            ttft_p50_ms:
+              type: number
+            ttft_p95_ms:
+              type: number
+            output_tps:
+              type: number
         observed_window:
           type: string
           enum:

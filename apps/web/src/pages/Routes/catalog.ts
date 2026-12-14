@@ -16,10 +16,19 @@ export type LaneHealthBucket = {
   output_tps?: number;
 };
 
+export type ChartSummary = {
+  bucket_seconds: number;
+  availability?: number;
+  ttft_p50_ms?: number;
+  ttft_p95_ms?: number;
+  output_tps?: number;
+};
+
 export type Lane = {
   available?: boolean;
   discount_percent?: number;
   health?: {
+    chart_72h?: ChartSummary;
     availability?: number;
     bucket_seconds?: number;
     buckets?: LaneHealthBucket[];

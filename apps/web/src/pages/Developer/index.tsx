@@ -12,12 +12,16 @@ import {
   TabsList,
   TabsTrigger,
 } from '../../components/ui/tabs';
+import { getDocsQuickstartURL } from '../../helpers/brandUrls';
 import { useTokensQuery } from '../../hooks/tokens/useTokensQuery';
 import { laneOfficialRatio, resolveLanes } from '../Routes/catalog';
 import { catalogQueryOptions } from '../Routes/catalog-query';
-import { ConnectModal, connectBaseURL } from '../Token/connect/ConnectModal';
 import {
-  buildPicker,
+  ConnectModal,
+  connectBaseURL,
+  useConnectPicker,
+} from '../Token/connect/ConnectModal';
+import {
   defaultAliasModels,
   defaultLightModel,
   defaultModel,
@@ -57,7 +61,7 @@ const agentFormat = (tool: ConnectTool): ConnectFormat =>
    from the same builder as the API Keys connect dialog, so the two never
    disagree; a Key is only ever revealed inside that dialog, on a click. */
 export default function DeveloperPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const tokens = useTokensQuery();
   const catalog = useQuery(catalogQueryOptions('console'));
   const [surface, setSurface] = useState<Surface>('agents');
@@ -78,17 +82,14 @@ export default function DeveloperPage() {
         ? sdkFormat
         : 'curl';
 
-  const picker = useMemo(
-    () =>
-      tool
-        ? buildPicker({ facts: tokens.vendorOptions.models, toolId: tool.id })
-        : null,
-    [tokens.vendorOptions.models, tool],
-  );
-  const model = picker ? defaultModel(picker) : '';
-  const light = picker && model ? defaultLightModel(picker, model) : '';
-  const aliases =
-    picker && model ? defaultAliasModels(picker, model) : undefined;
+  const keys = tokens.tokens || [];
+  const selectedKey =
+    keys.find((record) => String(record.id) === keyId) ?? keys[0] ?? null;
+
+  const picker = useConnectPicker(tokens, selectedKey, tool?.id ?? toolId);
+  const model = defaultModel(picker);
+  const light = model ? defaultLightModel(picker, model) : '';
+  const aliases = model ? defaultAliasModels(picker, model) : undefined;
   const snippet =
     tool && format
       ? buildSnippet(
@@ -120,10 +121,6 @@ export default function DeveloperPage() {
       : undefined;
   }, [catalog.data, model]);
 
-  const keys = tokens.tokens || [];
-  const selectedKey =
-    keys.find((record) => String(record.id) === keyId) ?? keys[0] ?? null;
-
   const step = (
     index: number,
     title: React.ReactNode,
@@ -152,6 +149,12 @@ export default function DeveloperPage() {
               defaultValue: '网关地址与密钥',
             })}
           </b>
+          <a
+            className='dev-step__link'
+            href={getDocsQuickstartURL(i18n.language)}
+          >
+            {t('shell.docs.quickstart')}
+          </a>
         </div>
         <div className='dev-gateway__row'>
           <span className='dev-field'>

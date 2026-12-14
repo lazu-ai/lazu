@@ -1,9 +1,15 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildDeepLink, describeDeepLink } from './deepLinks';
 import { isLegacyKey, shortKeyLabel } from '../tokenKeyLabel';
 import { isLoopbackOrigin, isUsableOrigin } from './baseURL';
-import { buildSnippet, providerModels, snippetHidesKey } from './snippets';
+import {
+  chatExample,
+  buildSnippet,
+  providerModels,
+  snippetHidesKey,
+} from './snippets';
 import {
   CONNECT_TOOLS,
   defaultFormat,
@@ -26,6 +32,32 @@ const ctx = {
 };
 
 describe('connect tool catalog', () => {
+  it.each(['', 'zh/', 'zh-TW/', 'ja/'])(
+    'matches the %sQuickstart SDK and HTTP examples',
+    (locale) => {
+      const docs = readFileSync(
+        new URL(
+          `../../../../../docs/pages/${locale}quickstart.mdx`,
+          import.meta.url,
+        ),
+        'utf8',
+      );
+      expect(docs).toContain(chatExample('python'));
+      expect(docs).toContain(chatExample('typescript'));
+      const curl = buildSnippet(tool('openai-sdk'), 'curl', ctx, t);
+      for (const token of [
+        '/v1/chat/completions',
+        'Authorization: Bearer $LAZU_API_KEY',
+        'Content-Type: application/json',
+      ]) {
+        expect(docs).toContain(token);
+        expect(curl).toContain(token);
+      }
+      expect(curl).not.toContain(ctx.key);
+      expect(docs).toContain(`export LAZU_API_ORIGIN="${ctx.baseURL}"`);
+    },
+  );
+
   it('has unique ids and a format for every tool', () => {
     const ids = CONNECT_TOOLS.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);

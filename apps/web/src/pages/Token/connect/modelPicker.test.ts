@@ -271,6 +271,14 @@ describe('what the picker offers', () => {
     expect(forTool('cursor')).toContain('grok-5');
   });
 
+  it('does not put a responses-only model in a chat completions snippet', () => {
+    const facts = [
+      fact('responses-only', { endpointTypes: ['openai-response'] }),
+      fact('chat', { endpointTypes: ['openai'] }),
+    ];
+    expect(buildPicker({ facts, toolId: 'openai-sdk' }).all).toEqual(['chat']);
+  });
+
   it('names a protocol in the empty state for every tool', () => {
     const tool = (id: ConnectToolId) =>
       ({ id }) as unknown as Parameters<typeof toolEndpointLabel>[0];

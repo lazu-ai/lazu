@@ -91,6 +91,9 @@ func laneLabel(lane Lane, locale string) string {
 	if lane.Key == "agent" {
 		return T(locale, "lane.agent")
 	}
+	if lane.Key != "" && lane.Key != "stable" {
+		return lane.Key
+	}
 	return T(locale, "lane.stable")
 }
 
@@ -249,12 +252,14 @@ func MakerLogo(maker string) string { return makerLogos[MakerSlug(maker)] }
 // LaneCells is one lane's figures in a catalog row. A model without an
 // Agent lane shows its Stable figures under the Agent toggle too.
 type LaneCells struct {
-	Input      string
-	Output     string
-	Latency    string
-	Throughput string
-	Uptime     string
-	Tone       string // success | warning | danger | neutral
+	InBand, OutBand, Tier string
+	Label                 string
+	Input                 string
+	Output                string
+	Latency               string
+	Throughput            string
+	Uptime                string
+	Tone                  string // success | warning | danger | neutral
 
 	// Raw values for client-side sorting; -1 when unknown.
 	InSort      float64
@@ -286,10 +291,8 @@ type ModelRow struct {
 	Lanes      string
 	Caps       string
 	CtxBand    string
-	InBand     string
-	OutBand    string
-	Tier       bool
-	Search     string
+
+	Search string
 }
 
 type Tab struct {
@@ -299,9 +302,10 @@ type Tab struct {
 }
 
 type FacetOption struct {
-	Value string
-	Label string
-	Count int
+	StableCount int
+	Value       string
+	Label       string
+	Count       int
 }
 
 type Facet struct {
@@ -334,7 +338,7 @@ type ModelsPage struct {
 }
 
 func laneCells(lane Lane, model Model, locale string) LaneCells {
-	cells := LaneCells{Input: "—", Output: "—", Latency: "—", Throughput: "—", Uptime: "—", Tone: "neutral",
+	cells := LaneCells{Label: laneLabel(lane, locale), Input: "—", Output: "—", Latency: "—", Throughput: "—", Uptime: "—", Tone: "neutral",
 		InSort: -1, UptimeSort: -1, TPSSort: -1, LatencySort: -1}
 	list := LaneList(lane, model)
 	switch {
@@ -352,12 +356,17 @@ func laneCells(lane Lane, model Model, locale string) LaneCells {
 		if list.Input != nil {
 			cells.Input = MoneyShort(*list.Input)
 			cells.InSort = *list.Input
+			cells.InBand = band(*list.Input, []float64{1, 5}, []string{"lt1", "1to5", "gt5"})
 		}
 		if list.Output != nil {
 			cells.Output = MoneyShort(*list.Output)
+			cells.OutBand = band(*list.Output, []float64{5, 20}, []string{"lt5", "5to20", "gt20"})
 		}
 	}
 	health := lane.Health
+	if LaneTier(lane, model) != nil {
+		cells.Tier = "yes"
+	}
 	cells.Tone = statusDot(LaneStatus(health))
 	cells.Uptime = Uptime(health)
 	if !health.Measured() {
@@ -471,7 +480,7 @@ func buildRow(model Model, locale string, now time.Time) ModelRow {
 	row.Lanes = strings.Join(lanes, " ")
 	if stable != nil {
 		row.Stable = laneCells(*stable, model, locale)
-		row.Tier = LaneTier(*stable, model) != nil
+
 	}
 	row.Agent = row.Stable
 	if agent != nil {
@@ -493,14 +502,6 @@ func buildRow(model Model, locale string, now time.Time) ModelRow {
 	row.Caps = strings.Join(caps, " ")
 	if model.ContextLength > 0 && row.Context != "—" {
 		row.CtxBand = band(float64(model.ContextLength), []float64{128_000, 400_000, 1_000_000}, []string{"lt128k", "128k", "400k", "1m"})
-	}
-	if row.Stable.Input != "—" {
-		row.InBand = band(row.Stable.InSort, []float64{1, 5}, []string{"lt1", "1to5", "gt5"})
-	}
-	if stable != nil {
-		if list := LaneList(*stable, model); list.Output != nil && list.PerCall == nil && list.PerSecond == nil {
-			row.OutBand = band(*list.Output, []float64{5, 20}, []string{"lt5", "5to20", "gt20"})
-		}
 	}
 	row.Search = strings.ToLower(model.ID + " " + short + " " + maker + " " + model.Family)
 	return row
@@ -576,14 +577,22 @@ func BuildModelsPage(catalog Catalog, locale string) ModelsPage {
 	}
 	facet("caps", false, func(row ModelRow) string { return row.Caps }, "tools", "vision", "reasoning", "schema", "caching", "search")
 	facet("ctx", false, func(row ModelRow) string { return row.CtxBand }, "128k", "400k", "1m")
-	facet("in", false, func(row ModelRow) string { return row.InBand }, "lt1", "1to5", "gt5")
-	facet("out", false, func(row ModelRow) string { return row.OutBand }, "lt5", "5to20", "gt20")
-	facet("tier", false, func(row ModelRow) string {
-		if row.Tier {
-			return "yes"
+	laneFacet := func(key string, field func(LaneCells) string, values ...string) {
+		out := Facet{Key: key, Label: T(locale, "facet."+key)}
+		for _, value := range values {
+			a := countBy(page.Rows, func(r ModelRow) string { return field(r.Agent) }, value)
+			b := countBy(page.Rows, func(r ModelRow) string { return field(r.Stable) }, value)
+			if a+b > 0 {
+				out.Options = append(out.Options, FacetOption{Value: value, Label: T(locale, "facet."+key+"."+value), Count: a, StableCount: b})
+			}
 		}
-		return ""
-	}, "yes")
+		if len(out.Options) > 0 {
+			page.Facets = append(page.Facets, out)
+		}
+	}
+	laneFacet("in", func(c LaneCells) string { return c.InBand }, "lt1", "1to5", "gt5")
+	laneFacet("out", func(c LaneCells) string { return c.OutBand }, "lt5", "5to20", "gt20")
+	laneFacet("tier", func(c LaneCells) string { return c.Tier }, "yes")
 	return page
 }
 
@@ -1210,11 +1219,12 @@ type LaneSummary struct {
 // ChartLine is one lane's series in a chart, drawn as an SVG path whose gaps
 // are buckets without samples.
 type ChartLine struct {
-	Lane  string // stable | agent
+	Lane  string // public lane identifier
 	Label string
 	Path  string
 	Alt   string // the P95 path of the TTFT chart
 	Avg   string
+	P95   string
 }
 
 type ChartTick struct {
@@ -1256,16 +1266,28 @@ const (
 	chartRight   = 296.0
 	chartTop     = 8.0
 	chartBottom  = 100.0
-	chartBuckets = 36 // 72 hours of two-hour buckets
+	chartSeconds = 72 * 60 * 60
 )
 
 func lastBuckets(health *Health) []HealthBucket {
 	if health == nil {
 		return nil
 	}
-	buckets := health.Buckets
-	if len(buckets) > chartBuckets {
-		buckets = buckets[len(buckets)-chartBuckets:]
+	seconds := health.BucketSeconds
+	if seconds <= 0 {
+		seconds = 7200
+	}
+	count := max(1, chartSeconds/seconds)
+	stride := max(1, health.Chart72h.BucketSeconds/seconds)
+	// A coarse sample occupies the last slot of each group in the catalog.
+	// Preserve actual missing samples while skipping the padding slots.
+	buckets := health.Buckets[max(0, len(health.Buckets)-count):]
+	if stride > 1 {
+		samples := make([]HealthBucket, 0, len(buckets)/stride)
+		for i := stride - 1; i < len(buckets); i += stride {
+			samples = append(samples, buckets[i])
+		}
+		return samples
 	}
 	return buckets
 }
@@ -1290,6 +1312,10 @@ func chartPath(values []*float64, lo, hi float64) string {
 			fmt.Fprintf(&b, "L%.1f %.1f", x, y)
 		} else {
 			fmt.Fprintf(&b, "M%.1f %.1f", x, y)
+			// A round-capped segment draws an isolated measurement as a dot.
+			if index+1 == len(values) || values[index+1] == nil {
+				b.WriteString("h0.01")
+			}
 			pen = true
 		}
 	}
@@ -1373,7 +1399,7 @@ func buildCharts(model Model, locale string) []ChartView {
 			chart.Ticks = append(chart.Ticks, ChartTick{Y: tickY(tick, floor, 100), Label: strings.TrimSuffix(strings.TrimSuffix(fmt.Sprintf("%.1f", tick), "0"), ".") + "%"})
 		}
 		for _, lane := range lanes {
-			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneLabel(lane.lane, locale), Path: chartPath(lane.uptime, floor, 100), Avg: Uptime(lane.lane.Health)})
+			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneLabel(lane.lane, locale), Path: chartPath(lane.uptime, floor, 100), Avg: Uptime(&Health{Availability: lane.lane.Health.Chart72h.Availability})})
 		}
 		charts = append(charts, chart)
 	}
@@ -1391,11 +1417,15 @@ func buildCharts(model Model, locale string) []ChartView {
 		}
 		for _, lane := range lanes {
 			avg := "—"
-			if health := lane.lane.Health; health.TTFTP50Ms != nil && *health.TTFTP50Ms > 0 {
+			if health := lane.lane.Health.Chart72h; health.TTFTP50Ms != nil && *health.TTFTP50Ms > 0 {
 				avg = Seconds(*health.TTFTP50Ms)
 			}
+			p95 := "—"
+			if v := lane.lane.Health.Chart72h.TTFTP95Ms; v != nil && *v > 0 {
+				p95 = Seconds(*v)
+			}
 			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneLabel(lane.lane, locale),
-				Path: chartPath(lane.p50, 0, top), Alt: chartPath(lane.p95, 0, top), Avg: avg})
+				P95: p95, Path: chartPath(lane.p50, 0, top), Alt: chartPath(lane.p95, 0, top), Avg: avg})
 		}
 		charts = append(charts, chart)
 	}
@@ -1415,7 +1445,7 @@ func buildCharts(model Model, locale string) []ChartView {
 		}
 		for _, lane := range lanes {
 			avg := "—"
-			if tps := lane.lane.Health.OutputTPS; tps != nil && *tps > 0 {
+			if tps := lane.lane.Health.Chart72h.OutputTPS; tps != nil && *tps > 0 {
 				avg = fmt.Sprintf("%.0f tok/s", *tps)
 			}
 			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneLabel(lane.lane, locale), Path: chartPath(lane.speed, bottom, top), Avg: avg})

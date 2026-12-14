@@ -107,6 +107,7 @@ export type ChannelHealthChannel = {
 };
 
 export type ChannelHealthRow = {
+  chart_72h?: import('../../pages/Routes/catalog').ChartSummary;
   rejected_count?: number;
   rejected_top?: ChannelHealthRejection[];
   redundancy_degraded?: boolean;

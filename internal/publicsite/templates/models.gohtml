@@ -1,3 +1,6 @@
+{{define "laneMetrics"}}<span>{{.Label}} <span class="lazu-dot lazu-dot--{{.Tone}}" aria-hidden="true"></span>{{.Uptime}}</span>
+  {{- if ne .Latency "—"}}<span>{{t "col.ttft"}} {{.Latency}}</span>{{end}}
+  {{- if ne .Throughput "—"}}<span>{{.Throughput}}</span>{{end}}{{end}}
 {{define "cells"}}
 <td class="lazu-num" data-col="in"><span data-lane-show="agent">{{.Agent.Input}}</span><span data-lane-show="stable">{{.Stable.Input}}</span></td>
 <td class="lazu-num" data-col="out"><span data-lane-show="agent">{{.Agent.Output}}</span><span data-lane-show="stable">{{.Stable.Output}}</span></td>
@@ -26,7 +29,7 @@
           <input type="checkbox" data-facet-value="{{.Value}}" />
           <span class="lazu-check__box" aria-hidden="true"></span>
           <span>{{.Label}}</span>
-          <span class="lazu-check__count">{{.Count}}</span>
+          <span class="lazu-check__count">{{if or (eq $key "in") (eq $key "out") (eq $key "tier")}}<span data-lane-show="agent">{{.Count}}</span><span data-lane-show="stable">{{.StableCount}}</span>{{else}}{{.Count}}{{end}}</span>
         </label>
         {{- end}}
       </div>
@@ -72,7 +75,7 @@
       </div>
     </div>
 
-    <nav class="lazu-plaza__vendors" data-view-only="list" aria-label="{{t "models.all"}}">
+    <nav class="lazu-plaza__vendors" aria-label="{{t "models.all"}}">
       {{- range $page.Vendors}}
       <button type="button" class="lazu-vendor" data-vendor-chip="{{.Slug}}" aria-pressed="false">{{template "logo" .Logo}}{{.Name}}</button>
       {{- end}}
@@ -101,10 +104,11 @@
         <tbody data-rows>
           {{- range $page.Rows}}
           <tr data-model-row data-search="{{.Search}}" data-kind="{{.Kind}}" data-vendor="{{.Logo}}" data-maker="{{.MakerName}}"
-              data-f-modality="{{.Modalities}}" data-f-lane="{{.Lanes}}" data-f-caps="{{.Caps}}" data-f-ctx="{{.CtxBand}}" data-f-in="{{.InBand}}" data-f-out="{{.OutBand}}" data-f-tier="{{if .Tier}}yes{{end}}"
+              data-f-modality="{{.Modalities}}" data-f-lane="{{.Lanes}}" data-f-caps="{{.Caps}}" data-f-ctx="{{.CtxBand}}" data-f-in-agent="{{.Agent.InBand}}" data-f-out-agent="{{.Agent.OutBand}}" data-f-tier-agent="{{.Agent.Tier}}" data-f-in-stable="{{.Stable.InBand}}" data-f-out-stable="{{.Stable.OutBand}}" data-f-tier-stable="{{.Stable.Tier}}"
               data-s-newest="{{.ReleasedSec}}" data-s-price-agent="{{.Agent.InSort}}" data-s-price-stable="{{.Stable.InSort}}" data-s-uptime-agent="{{.Agent.UptimeSort}}" data-s-uptime-stable="{{.Stable.UptimeSort}}" data-s-speed-agent="{{.Agent.TPSSort}}" data-s-speed-stable="{{.Stable.TPSSort}}" data-s-ttft-agent="{{.Agent.LatencySort}}" data-s-ttft-stable="{{.Stable.LatencySort}}">
             <td>
               <a class="lazu-plaza__name" href="{{.Href}}">{{template "logo" .Logo}}<span class="lazu-plaza__link">{{.Name}}</span></a>
+              {{- if eq .Lanes "stable"}}<small data-lane-show="agent">{{.Stable.Label}}</small>{{else if eq .Lanes "agent"}}<small data-lane-show="stable">{{.Agent.Label}}</small>{{end}}
               {{- if .Save}}<span class="lazu-save" data-lane-show="agent">{{.Save}}</span>{{end}}
             </td>
             {{template "cells" .}}
@@ -117,7 +121,7 @@
     <ol class="lazu-plaza__list" data-view-only="list" data-rows>
       {{- range $page.Rows}}
       <li data-model-row data-search="{{.Search}}" data-kind="{{.Kind}}" data-vendor="{{.Logo}}"
-          data-f-modality="{{.Modalities}}" data-f-lane="{{.Lanes}}" data-f-caps="{{.Caps}}" data-f-ctx="{{.CtxBand}}" data-f-in="{{.InBand}}" data-f-out="{{.OutBand}}" data-f-tier="{{if .Tier}}yes{{end}}"
+          data-f-modality="{{.Modalities}}" data-f-lane="{{.Lanes}}" data-f-caps="{{.Caps}}" data-f-ctx="{{.CtxBand}}" data-f-in-agent="{{.Agent.InBand}}" data-f-out-agent="{{.Agent.OutBand}}" data-f-tier-agent="{{.Agent.Tier}}" data-f-in-stable="{{.Stable.InBand}}" data-f-out-stable="{{.Stable.OutBand}}" data-f-tier-stable="{{.Stable.Tier}}"
           data-s-newest="{{.ReleasedSec}}" data-s-price-agent="{{.Agent.InSort}}" data-s-price-stable="{{.Stable.InSort}}" data-s-uptime-agent="{{.Agent.UptimeSort}}" data-s-uptime-stable="{{.Stable.UptimeSort}}" data-s-speed-agent="{{.Agent.TPSSort}}" data-s-speed-stable="{{.Stable.TPSSort}}" data-s-ttft-agent="{{.Agent.LatencySort}}" data-s-ttft-stable="{{.Stable.LatencySort}}">
         <a class="lazu-plaza__item" href="{{.Href}}">
           <span class="lazu-plaza__item-logo">{{template "logo" .Logo}}</span>
@@ -132,15 +136,14 @@
             <span class="lazu-plaza__item-meta lazu-site-mono">
               <span>{{.MakerName}}</span>
               {{- if .ReleasedAt}}<span>{{.ReleasedAt}}</span>{{end}}
-              <span><span class="lazu-dot lazu-dot--{{.Stable.Tone}}" aria-hidden="true"></span>{{.Stable.Uptime}}</span>
-              {{- if ne .Stable.Latency "—"}}<span>{{t "col.ttft"}} {{.Stable.Latency}}</span>{{end}}
-              {{- if ne .Stable.Throughput "—"}}<span>{{.Stable.Throughput}}</span>{{end}}
+              <span data-lane-show="agent">{{template "laneMetrics" .Agent}}</span>
+              <span data-lane-show="stable">{{template "laneMetrics" .Stable}}</span>
             </span>
           </span>
           <span class="lazu-plaza__item-price">
             <span class="lazu-site-mono">{{if ne .Stable.Input "—"}}{{.Stable.Input}} / {{end}}{{.Stable.Output}}{{if ne .Stable.Input "—"}} <small>/M</small>{{end}}</span>
-            {{- if .Save}}
-            <span class="lazu-site-mono lazu-plaza__item-agent">{{t "lane.agent"}} {{if ne .Agent.Input "—"}}{{.Agent.Input}} / {{end}}{{.Agent.Output}} <span class="lazu-save">{{.Save}}</span></span>
+            {{- if and (ne .Agent.Label .Stable.Label) .Agent.Label}}
+            <span class="lazu-site-mono lazu-plaza__item-agent">{{t "lane.agent"}} {{if ne .Agent.Input "—"}}{{.Agent.Input}} / {{end}}{{.Agent.Output}} {{if .Save}}<span class="lazu-save">{{.Save}}</span>{{end}}</span>
             {{- end}}
           </span>
         </a>

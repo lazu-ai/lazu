@@ -184,8 +184,7 @@ const forbidden = [
       'lane colours are for lane charts and legends only (BRAND.md § 3.4 rule 5)',
     allowedFiles: new Set([
       'src/styles/brand.generated.css',
-      'src/pages/Routes/lane-charts.css',
-      'src/public-site/public-site.css',
+      'src/styles/chart-lanes.css',
     ]),
   },
   {

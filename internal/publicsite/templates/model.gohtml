@@ -7,13 +7,13 @@
     <text class="lazu-chart__tick" x="30" y="{{printf "%.1f" .Y}}" dy="3">{{.Label}}</text>
     {{- end}}
     {{- range .Lines}}
-    {{- if .Path}}<path class="lazu-chart__line lazu-chart__line--{{.Lane}}{{if .Alt}} lazu-chart__line--p50{{end}}" d="{{.Path}}"></path>{{end}}
-    {{- if .Alt}}<path class="lazu-chart__line lazu-chart__line--{{.Lane}} lazu-chart__line--p95" d="{{.Alt}}"></path>{{end}}
+    {{- if .Path}}<path data-chart-lane="{{.Lane}}" class="lazu-chart__line{{if $.HasAlt}} lazu-chart__line--p50{{end}}" d="{{.Path}}"></path>{{end}}
+    {{- if .Alt}}<path data-chart-lane="{{.Lane}}" class="lazu-chart__line lazu-chart__line--p95" d="{{.Alt}}"></path>{{end}}
     {{- end}}
   </svg>
   <ul class="lazu-chart__legend">
     {{- range .Lines}}
-    <li><span class="lazu-chart__key lazu-chart__key--{{.Lane}}" aria-hidden="true"></span><span>{{.Label}}</span><span class="lazu-chart__avg">{{t "perf.avg"}} <b class="lazu-site-mono">{{.Avg}}</b></span></li>
+    <li><span class="lazu-chart__key" data-chart-lane="{{.Lane}}" aria-hidden="true"></span><span>{{.Label}}</span><span class="lazu-chart__avg">{{if $.HasAlt}}<span data-quantile="p50">P50 <b class="lazu-site-mono">{{.Avg}}</b></span><span data-quantile="p95">P95 <b class="lazu-site-mono">{{.P95}}</b></span>{{else}}{{t "perf.avg"}} <b class="lazu-site-mono">{{.Avg}}</b>{{end}}</span></li>
     {{- end}}
   </ul>
 </figure>
@@ -97,7 +97,7 @@
             <tbody>
               {{- range $m.LaneRows}}
               <tr>
-                <td><span class="lazu-lanes__name"><span class="lazu-chart__key lazu-chart__key--{{.Key}}" aria-hidden="true"></span><b>{{.Label}}</b>{{if .Save}}<span class="lazu-save">{{.Save}}</span>{{end}}</span></td>
+                <td><span class="lazu-lanes__name"><span class="lazu-chart__key" data-chart-lane="{{.Key}}" aria-hidden="true"></span><b>{{.Label}}</b>{{if .Save}}<span class="lazu-save">{{.Save}}</span>{{end}}</span></td>
                 {{- if $m.PerToken}}
                 <td class="lazu-num">{{if .ListInput}}<s>{{.ListInput}}</s> {{end}}{{.Input}}</td>
                 <td class="lazu-num">{{if .ListOutput}}<s>{{.ListOutput}}</s> {{end}}{{.Output}}</td>
@@ -168,10 +168,12 @@
       <section class="lazu-detail__section" id="performance" data-perf="p50">
         <div class="lazu-detail__section-head">
           <h2>{{t "perf.title"}}</h2>
+          {{range $m.Charts}}{{if .HasAlt}}
           <div class="lazu-seg" role="group" aria-label="{{t "chart.ttft"}}">
             <button type="button" class="lazu-seg__item" data-perf-toggle="p50" aria-pressed="true">P50</button>
             <button type="button" class="lazu-seg__item" data-perf-toggle="p95" aria-pressed="false">P95</button>
           </div>
+          {{end}}{{end}}
         </div>
         <p class="lazu-model__note">{{t "perf.note"}}</p>
         <div class="lazu-charts">

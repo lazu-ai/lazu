@@ -165,6 +165,7 @@ func (s *channelHealthSourceView) sampleErrors() int64 {
 }
 
 type channelHealthLaneView struct {
+	Chart72h           *dto.ChartSummary             `json:"chart_72h,omitempty"`
 	RejectedCount      int64                         `json:"rejected_count,omitempty"`
 	RejectedTop        []channelHealthRejection      `json:"rejected_top,omitempty"`
 	RedundancyDegraded bool                          `json:"redundancy_degraded,omitempty"`
@@ -861,6 +862,9 @@ func buildChannelHealthSnapshotContext(ctx context.Context, window time.Duration
 		}
 	}
 	population := model.RouteHealthPopulation{Current: model.RouteHealthCurrentCells(grid), Aliases: aliases, Excluded: excluded}
+	if window >= 72*time.Hour {
+		population.ChartSince = since.Add(window - 72*time.Hour).Unix()
+	}
 	population.BucketIndex = func(name string, hour int64) int {
 		width := bucketSeconds
 		if channelHealthKindIsCoarse(channelHealthKindOf(input.kinds, name)) {
@@ -956,6 +960,7 @@ func channelHealthCurrentCells(grid []model.ChannelHealthLaneCell) map[string]bo
 }
 
 type channelHealthAccumulator struct {
+	recent      model.BucketPerformance
 	performance map[int]model.BucketPerformance
 	view        channelHealthLaneView
 	p50         float64
@@ -1204,6 +1209,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 		}
 		acc.p95 = row.P95LatencyMs
 		acc.probeP95 = row.ProbeP95LatencyMs
+		acc.recent = row.Recent
 		acc.performance = row.Performance
 		acc.ttftP50 = row.TTFTP50Ms
 		acc.ttftP95 = row.TTFTP95Ms
@@ -1404,6 +1410,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 			}
 		}
 		attachBucketPerformance(view.Buckets, acc.performance)
+		view.Chart72h = chartSummary(view.Buckets, acc.recent)
 		result = append(result, view)
 	}
 
@@ -2271,8 +2278,33 @@ func overlayCatalogHealthBreaker(
 	return health
 }
 
+// The wall counts all customer outcomes and current serving probes. Pool
+// counts, never rates. TTFT and speed come from the underlying hourly rows.
+func chartSummary(buckets []channelHealthBucketView, recent model.BucketPerformance) *dto.ChartSummary {
+	if len(buckets) < 2 {
+		return nil
+	}
+	width := buckets[1].StartAt.Sub(buckets[0].StartAt)
+	if width <= 0 || 72*time.Hour%width != 0 {
+		return nil
+	}
+	count := int(72 * time.Hour / width)
+	if count > len(buckets) {
+		return nil
+	}
+	var total, failed int64
+	for _, b := range buckets[len(buckets)-count:] {
+		total += b.RequestCount
+		failed += b.ErrorCount
+	}
+	return &dto.ChartSummary{BucketSeconds: int64(width / time.Second), Availability: successRate(total, failed),
+		TTFTP50Ms: positiveChannelHealthFigure(recent.TTFTP50Ms), TTFTP95Ms: positiveChannelHealthFigure(recent.TTFTP95Ms),
+		OutputTPS: positiveChannelHealthFigure(recent.OutputTPS)}
+}
+
 func catalogHealthFromLane(row channelHealthLaneView) dto.ModelCatalogHealth {
 	health := dto.ModelCatalogHealth{
+		Chart72h:  row.Chart72h,
 		TTFTP50Ms: row.TTFTP50Ms, TTFTP95Ms: row.TTFTP95Ms,
 		Status:         catalogHealthStatusFromPublic(row.Status),
 		ObservedWindow: catalogHealthObservedWindow(row.Source),

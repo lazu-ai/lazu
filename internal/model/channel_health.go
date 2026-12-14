@@ -65,6 +65,7 @@ type ChannelHealthEvidenceRow struct {
 // each channel report its own first row past the threshold, and neither the
 // max nor the mean of those is the lane's value.
 type ChannelHealthPercentileRow struct {
+	Recent      BucketPerformance         `json:"recent"`
 	Performance map[int]BucketPerformance `json:"performance,omitempty"`
 	ModelName   string
 	Lane        string

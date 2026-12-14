@@ -1,0 +1,35 @@
+/* Fixed public keys keep their colour when another series is hidden.
+   Unassigned lanes use the neutral dashed treatment. */
+[data-chart-lane] {
+  --series-color: var(--lazu-chart-lane-other);
+  --series-dash: 4 3;
+}
+
+[data-chart-lane='stable'] {
+  --series-color: var(--lazu-chart-lane-stable);
+  --series-dash: none;
+}
+
+[data-chart-lane='agent'] {
+  --series-color: var(--lazu-chart-lane-agent);
+  --series-dash: none;
+}
+
+[data-chart-lane='anthropic'] {
+  --series-color: var(--lazu-chart-lane-3);
+  --series-dash: none;
+}
+
+[data-chart-lane='bedrock'] {
+  --series-color: var(--lazu-chart-lane-4);
+  --series-dash: none;
+}
+
+path[data-chart-lane] {
+  stroke: var(--series-color);
+  stroke-dasharray: var(--series-dash);
+}
+
+span[data-chart-lane] {
+  background: var(--series-color);
+}

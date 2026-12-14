@@ -238,9 +238,18 @@ type ModelCatalogPricingContext struct {
 	DiscountFactor float64 `json:"discount_factor"`
 }
 
+type ChartSummary struct {
+	BucketSeconds int64    `json:"bucket_seconds"`
+	Availability  *float64 `json:"availability,omitempty"`
+	TTFTP50Ms     *float64 `json:"ttft_p50_ms,omitempty"`
+	TTFTP95Ms     *float64 `json:"ttft_p95_ms,omitempty"`
+	OutputTPS     *float64 `json:"output_tps,omitempty"`
+}
+
 type ModelCatalogHealth struct {
-	TTFTP50Ms *float64 `json:"ttft_p50_ms,omitempty"`
-	TTFTP95Ms *float64 `json:"ttft_p95_ms,omitempty"`
+	Chart72h  *ChartSummary `json:"chart_72h,omitempty"`
+	TTFTP50Ms *float64      `json:"ttft_p50_ms,omitempty"`
+	TTFTP95Ms *float64      `json:"ttft_p95_ms,omitempty"`
 
 	Status       string   `json:"status"`
 	LatencyP50Ms *int     `json:"latency_p50_ms,omitempty"`

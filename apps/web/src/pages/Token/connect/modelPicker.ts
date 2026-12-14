@@ -135,7 +135,7 @@ export const TOOL_REQUIRED_ENDPOINTS: Record<ConnectToolId, string[] | null> = {
   opencat: null,
   opencode: null,
   openclaw: null,
-  'openai-sdk': null,
+  'openai-sdk': ['openai'],
 };
 
 /** The vendor whose models a tool is built around; its models lead the list.

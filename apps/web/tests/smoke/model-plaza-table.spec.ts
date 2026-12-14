@@ -78,16 +78,42 @@ test('model table stays inside the page in dark and narrow layouts', async ({
 
   await page.setViewportSize({ height: 900, width: 430 });
   await expect(page.locator('.plaza-table tbody tr')).toHaveCount(4);
-  expect(
-    await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth <=
-        document.documentElement.clientWidth,
-    ),
-  ).toBe(true);
+  // The sidebar and the shell margin transition when crossing the breakpoint.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    )
+    .toBeLessThanOrEqual(0);
   await page.screenshot({
     fullPage: true,
     path: resolve(SCREENSHOT_DIR, 'models-dark-narrow.png'),
   });
   await app.expectNoUnexpectedErrors();
+});
+
+test('developer links to the localized guide and keeps SDK and HTTP on chat completions', async ({
+  page,
+}) => {
+  await setupMockedApp(page);
+  await expectRouteReady(page, '/console/developer');
+  await expect(page.locator('.dev-gateway__head a')).toHaveAttribute(
+    'href',
+    /\/zh\/quickstart$/,
+  );
+  await page.getByRole('tab', { name: 'SDK 接入' }).click();
+  await expect(page.locator('.dev-steps:visible')).toContainText(
+    'chat.completions.create',
+  );
+  await page.screenshot({ path: test.info().outputPath('developer.png') });
+  await page.getByRole('tab', { name: 'HTTP API' }).click();
+  await expect(page.locator('.dev-steps:visible')).toContainText(
+    '/v1/chat/completions',
+  );
+  await expect(page.locator('.dev-steps:visible')).toContainText(
+    '$LAZU_API_KEY',
+  );
 });

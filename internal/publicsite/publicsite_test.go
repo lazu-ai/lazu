@@ -127,7 +127,7 @@ func TestModelPageListsLongContextPrices(t *testing.T) {
 	}
 	marked := false
 	for _, row := range regexp.MustCompile(`<tr data-model-row[^>]*>`).FindAllString(string(indexHTML), -1) {
-		if strings.Contains(row, "claude-opus-5-5") && strings.Contains(row, `data-f-tier="yes"`) {
+		if strings.Contains(row, "claude-opus-5-5") && strings.Contains(row, `data-f-tier-stable="yes"`) {
 			marked = true
 		}
 	}
@@ -314,5 +314,49 @@ func TestBenchmarksShowFixedIndices(t *testing.T) {
 	}
 	if buildBench(Model{ID: "none"}, "en") != nil {
 		t.Error("a model without benchmarks renders a section")
+	}
+}
+
+func TestCatalogLaneMetricsAndFacetsFollowPrice(t *testing.T) {
+	model, _ := loadFixture(t).Find("claude-opus-5-5")
+	row := buildRow(model, "en", time.Now())
+	if row.Agent.InBand != "lt1" || row.Stable.InBand != "1to5" || row.Agent.OutBand != "lt5" || row.Stable.OutBand != "gt20" {
+		t.Fatalf("unexpected lane facets: %+v %+v", row.Agent, row.Stable)
+	}
+}
+
+func TestChartSkipsPaddingButKeepsGapsAndIsolatedSamples(t *testing.T) {
+	rate := .98
+	h := &Health{BucketSeconds: 7200, Buckets: make([]HealthBucket, 84)}
+	h.Chart72h.BucketSeconds = 21600
+	for _, i := range []int{47, 50, 53, 83} {
+		h.Buckets[i] = HealthBucket{Index: i, Source: "sample", SuccessRate: &rate}
+	}
+	samples := seriesOf(h, func(b HealthBucket) *float64 { return b.SuccessRate })
+	if len(samples) != 12 || samples[0] == nil || samples[1] == nil || samples[2] != nil {
+		t.Fatalf("bad sample positions: %+v", samples)
+	}
+	path := chartPath(samples, 0, 1)
+	if strings.Count(path, "L") != 1 || strings.Count(path, "M") != 2 || !strings.HasSuffix(path, "h0.01") {
+		t.Fatal(path)
+	}
+}
+
+func TestModelChartLegendUsesWindowAndQuantile(t *testing.T) {
+	catalog := loadFixture(t)
+	m, _ := catalog.Find("claude-opus-5-5")
+	mid, tail, week := 100., 500., 800.
+	h := &Health{TTFTP50Ms: &week, BucketSeconds: 7200, Buckets: []HealthBucket{{Source: "sample", TTFTP50Ms: &mid, TTFTP95Ms: &tail}}}
+	h.Chart72h.TTFTP50Ms = &mid
+	h.Chart72h.TTFTP95Ms = &tail
+	m.Lanes[0].Health = h
+	html, err := RenderModelPage(catalog, m, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`data-quantile="p50">P50 <b class="lazu-site-mono">0.10s`, `data-quantile="p95">P95 <b class="lazu-site-mono">0.50s`} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("missing %s", want)
+		}
 	}
 }

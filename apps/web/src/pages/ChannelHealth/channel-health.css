@@ -1028,6 +1028,12 @@
   gap: 8px;
 }
 
+.chealth-table__source {
+  display: block;
+  color: var(--lazu-text-muted);
+  font-size: var(--lazu-health-meta-text);
+}
+
 .chealth-table__lanes {
   gap: 4px;
 }
@@ -1128,6 +1134,52 @@
   .chealth-table__lanes-detail .chealth-mcard {
     border: 0;
     padding: 8px 4px;
+  }
+}
+
+/* In a narrow table, put the status below the model name so a second
+   verdict cannot squeeze the name into a column of single characters. */
+@container (max-width: 440px) {
+  .chealth-table table,
+  .chealth-table thead,
+  .chealth-table tbody,
+  .chealth-table__detail,
+  .chealth-table__detail > td {
+    display: block;
+  }
+
+  .chealth-table tr:not(.chealth-table__detail) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    padding-block: 8px;
+    border-bottom: 1px solid var(--lazu-border);
+  }
+
+  .chealth-table tbody > tr:not(.chealth-table__detail):hover,
+  .chealth-table tbody > tr.is-open {
+    background: var(--lazu-surface-selected);
+  }
+
+  .chealth-table tr:not(.chealth-table__detail) > * {
+    border: 0;
+    height: auto;
+  }
+
+  .chealth-table th:last-child {
+    display: none;
+  }
+
+  .chealth-table td:last-child.r {
+    grid-column: 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding-top: 4px;
+  }
+
+  .chealth-table__model {
+    display: flex;
   }
 }
 
