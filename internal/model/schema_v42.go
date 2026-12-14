@@ -494,6 +494,10 @@ func renameRetiredLanesInJSON(db *gorm.DB, table, column string) error {
 		ID   uint
 		Text string
 	}
+	// A waiver commits to the original bytes, including the lane spelling.
+	if table == "settlement_failures" {
+		db = db.Where("NOT EXISTS (SELECT 1 FROM ledger_legacy_settlement_waivers w WHERE w.failure_id = settlement_failures.id)").Session(&gorm.Session{})
+	}
 	var lastID uint
 	for {
 		var rows []row
@@ -517,4 +521,45 @@ func renameRetiredLanesInJSON(db *gorm.DB, table, column string) error {
 			}
 		}
 	}
+}
+
+// Schema 45 repairs already upgraded stores. Never re-sign an audit record.
+// Only the original compact settlement group field is recoverable. Require
+// the exact bytes, the forward migration and the complete waiver to agree.
+func restoreSchema42WaiverMetadata(db *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		return runOneTimeMigration(tx, "restore_waiver_metadata_v45", func() error {
+			var batch []LedgerLegacySettlementWaiver
+			return tx.FindInBatches(&batch, 100, func(_ *gorm.DB, _ int) error {
+				for _, waiver := range batch {
+					if err := restoreWaiverSource(tx, waiver); err != nil {
+						return err
+					}
+				}
+				return nil
+			}).Error
+		})
+	})
+}
+
+func restoreWaiverSource(tx *gorm.DB, waiver LedgerLegacySettlementWaiver) error {
+	var source SettlementFailure
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&source, waiver.FailureID).Error; err != nil {
+		return fmt.Errorf("load waiver source %d: %w", waiver.FailureID, err)
+	}
+	current := source.Metadata
+	if legacyWaiverStringHash(current) == waiver.MetadataSHA256 {
+		return nil
+	}
+	for _, old := range []string{"direct", "cheap", "eco"} {
+		original := strings.Replace(current, `"group":"`+laneOfRetired(old)+`"`, `"group":"`+old+`"`, 1)
+		if legacyWaiverStringHash(original) != waiver.MetadataSHA256 || renameRetiredLanesInJSONText(original) != current {
+			continue
+		}
+		if err := tx.Model(&source).UpdateColumn("metadata", original).Error; err != nil {
+			return err
+		}
+		return verifyLegacySettlementWaiver(tx, waiver)
+	}
+	return fmt.Errorf("waiver %d metadata does not match the schema 42 lane rename", waiver.FailureID)
 }

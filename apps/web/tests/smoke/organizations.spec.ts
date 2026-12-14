@@ -288,3 +288,38 @@ test('an account opens from the keyboard, not only by clicking its row', async (
   ).toBeVisible();
   await app.expectNoUnexpectedErrors();
 });
+
+for (const [name, totals, requests, rate] of [
+  [
+    'mixed',
+    { request_count: 6, outcome_count: 8, error_count: 2 },
+    '8',
+    '25.0%',
+  ],
+  [
+    'all failed',
+    { request_count: 0, outcome_count: 3, error_count: 3 },
+    '3',
+    '100.0%',
+  ],
+  ['no errors', { request_count: 4, outcome_count: 4 }, '4', '0.0%'],
+  ['missing outcomes', { request_count: 5 }, '5', '—'],
+]) {
+  test(`account reports the error rate across all outcomes (${name})`, async ({
+    page,
+  }) => {
+    const base = orgPayloadFor([]);
+    await setupMockedApp(page, {
+      consoleScope: 'platform:operations',
+      payloadFor: (url) =>
+        new URL(url).pathname === '/api/user/usr_grace/dashboard'
+          ? { success: true, data: { totals } }
+          : base(url),
+    });
+    await expectRouteReady(page, '/console/organizations');
+    await page.locator('.orgs__who-open').first().click();
+    const stats = page.locator('.acd-dialog .acd-stat__value');
+    await expect(stats.nth(1)).toHaveText(requests);
+    await expect(stats.nth(2)).toHaveText(rate);
+  });
+}

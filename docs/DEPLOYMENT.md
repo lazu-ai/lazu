@@ -504,6 +504,16 @@ Confirm both schema scopes have reached 39 before starting the newer release.
 Back up the databases before upgrading. For schema 16 onward, the direct-upgrade
 support window remains six months from each schema release.
 
+### Settlement waiver integrity (schema 45)
+
+Run the normal migration for both stores before starting the new binaries.
+Core preserves waived settlement snapshots during the schema 42 lane rename.
+For stores already upgraded, it restores the original group spelling only
+when the original metadata hash and full waiver verification agree. A failed
+repair rolls back the batch. Investigate the reported failure ID against
+the pre-upgrade backup and preserve the original audit hashes. The migration
+does not replay settlements or change balances.
+
 ### Route health summaries (schema 44)
 
 Run the normal migration for both stores before upgrading the API and worker.

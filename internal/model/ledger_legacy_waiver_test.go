@@ -284,3 +284,42 @@ func TestLegacySettlementWaiverCannotBeEvadedByChangingBothIdentities(t *testing
 		t.Fatalf("changed waived source was claimed: %t %v", claimed, err)
 	}
 }
+
+func TestAccountWaiverScope(t *testing.T) {
+	checkAccountWaiverScope(t, false)
+}
+
+func TestPostgresAccountWaiverScope(t *testing.T) {
+	checkAccountWaiverScope(t, true)
+}
+
+func checkAccountWaiverScope(t *testing.T, postgres bool) {
+	db := legacyWaiverFixture(t, postgres)
+	ctx := context.Background()
+	row := legacyWaiverSource(t, db, 1)
+	if _, err := ApplyLegacySettlementWaivers(ctx, db, legacyWaiverBatch(t, db, row.ID)); err != nil {
+		t.Fatal(err)
+	}
+	// A change in ownership must surface for both accounts, but must not
+	// prevent a third account from reading its own unresolved failures.
+	legacyWaiverSource(t, db, 2)
+	if err := db.Exec("UPDATE settlement_failures SET user_id = id + 100").Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int{row.UserID, 101} {
+		if _, err := VerifiedUnresolvedSettlementFailureCount(ctx, db, id); err == nil {
+			t.Fatalf("account %d missed changed source", id)
+		}
+	}
+	trace := &consoleBatchSQLCapture{Interface: db.Logger}
+	scoped := db.Session(&gorm.Session{Logger: trace})
+	if n, err := VerifiedUnresolvedSettlementFailureCount(ctx, scoped, 102); err != nil || n != 1 {
+		t.Fatalf("independent account: %d %v", n, err)
+	}
+	if len(trace.statements) != 2 {
+		t.Fatalf("expected only waiver lookup and failure count, got %d queries", len(trace.statements))
+	}
+	if _, err := VerifiedUnresolvedSettlementFailureIDs(ctx, db); err == nil {
+		t.Fatal("global audit missed changed source")
+	}
+}
