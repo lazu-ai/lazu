@@ -92,8 +92,18 @@ func TestOptionalAndIncompleteProcurement(t *testing.T) {
 
 func TestSellCoverageLeavesOptionalCostsAlone(t *testing.T) {
 	p := Pricing{OfficialCacheWritePerMtok: 2.5, Capabilities: ModelCapabilities{SupportsVision: true, SupportsAudioInput: true}}
-	l := PricingLane{CacheWrite30mPerMtok: cachePrice(2.5), ImageInputPerMtok: cachePrice(0)}
-	if got := missingSellDimensions(p, l); len(got) != 1 || got[0] != "audio_input" {
+	p.ModelName = "vision-model"
+	p.Capabilities.SupportsAudioOutput = true
+	l := PricingLane{ChannelGroup: "stable", CacheWrite30mPerMtok: cachePrice(2.5)}
+	p.Lanes = []PricingLane{l}
+	if got := catalogPriceGaps([]Pricing{p}); len(got) != 0 {
+		t.Fatalf("capability inferred separate price: %v", got)
+	}
+	p.OfficialCacheReadPerMtok = 1
+	if got := catalogPriceGaps([]Pricing{p}); len(got) != 1 || got[0] != "vision-model/stable cache_read" {
+		t.Fatalf("lost catalog diagnostic: %v", got)
+	}
+	if got := missingSellDimensions(p, l); len(got) != 1 || got[0] != "cache_read" {
 		t.Fatalf("%v", got)
 	}
 	l.RequestUSD = cachePrice(1)
