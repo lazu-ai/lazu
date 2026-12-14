@@ -529,19 +529,49 @@ func TestPostgresBusyHourBudget(t *testing.T) {
 // A snapshot can live on a different carrier. If the physical log has no
 // outcome, both the separate snapshot and unsuppressed history count.
 func TestPostgresSpendEdgeCarriers(t *testing.T) {
-	_, _, start, end := dashboardProjectionPostgresFixture(t)
-	read := usageSliceRead{logTypes: []int{LogTypeConsume}, withOutcome: true, raw: func(q *gorm.DB) *gorm.DB { return q.Where("logs.model_name <> ?", "excluded") }}
-	for _, window := range [][2]int64{{start, end + 1}, {start, start + 1}, {start + 17, start + 3617}} {
-		read.spendEdge = false
-		want, err := loadUsageSlicesContext(context.Background(), read, window[0], window[1])
+	db, _, start, end := dashboardProjectionPostgresFixture(t)
+	// Mix a dense run of current keys with the fixture's legacy and
+	// off-row outcomes. Include an unrelated snapshot inside the range,
+	// plus a second carrier for a selected key outside the time window.
+	prefix := strings.TrimSuffix(spendKeyAt(start+50), strings.Repeat("0", 16))
+	if err := db.Exec(`INSERT INTO logs(request_ts,public_id,request_id,created_at,type,model_name,channel_id,amount_microusd,
+		ro_request_id,ro_status_code,ro_total_duration_ms,ro_cached_input_tokens)
+		SELECT ?::bigint+i,'edge-'||i,?::text||lpad(i::text,16,'0'),?,2,
+			CASE WHEN i=10 THEN 'excluded' ELSE 'dense' END,7,3,
+			?::text||lpad(i::text,16,'0'),200,i,i%23 FROM generate_series(1,300) i`,
+		(start+50)*1000, prefix, start+50, prefix).Error; err != nil {
+		t.Fatal(err)
+	}
+	// One admission outside the range must still participate in the
+	// uniqueness check, even though the charge is inside the hour.
+	if err := db.Exec(`UPDATE logs SET request_id='old-id',ro_request_id='old-id' WHERE public_id='edge-2'`).Error; err != nil {
+		t.Fatal(err)
+	}
+	check := func(from, to int64, filter func(*gorm.DB) *gorm.DB) {
+		t.Helper()
+		read := usageSliceRead{logTypes: []int{LogTypeConsume}, withOutcome: true, raw: filter}
+		want, err := loadUsageSlicesContext(context.Background(), read, from, to)
 		if err != nil {
 			t.Fatal(err)
 		}
 		read.spendEdge = true
-		got, err := loadUsageSlicesContext(context.Background(), read, window[0], window[1])
+		got, err := loadUsageSlicesContext(context.Background(), read, from, to)
 		if err != nil {
 			t.Fatal(err)
 		}
 		requireSameUsage(t, want, got)
+	}
+	dense := func(q *gorm.DB) *gorm.DB { return q.Where("logs.model_name = ?", "dense") }
+	check(start, end+1, dense)
+	for i, key := range []string{"old-id", prefix + "0000000000000001"} {
+		if err := db.Exec(`INSERT INTO logs(request_ts,public_id,request_id,created_at,type,ro_request_id,ro_status_code,ro_total_duration_ms)
+			VALUES (?, ?, ?, ?, 2, ?, 500, 700)`, (start-172800)*1000+int64(i), fmt.Sprintf("extra-%d", i),
+			fmt.Sprintf("other-%d", i), start-172800, key).Error; err != nil {
+			t.Fatal(err)
+		}
+		check(start, end+1, dense)
+	}
+	for _, window := range [][2]int64{{start, end + 1}, {start, start + 1}, {start + 17, start + 3617}} {
+		check(window[0], window[1], func(q *gorm.DB) *gorm.DB { return q.Where("logs.model_name <> ?", "excluded") })
 	}
 }
