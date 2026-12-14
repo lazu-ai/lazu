@@ -5,6 +5,7 @@ import (
 	"math"
 	"reflect"
 	"sort"
+	"strconv"
 	"testing"
 	"time"
 
@@ -241,5 +242,199 @@ func TestChartWindowPoolsHourlySamples(t *testing.T) {
 	got := (RouteHealthWindow{Rows: rows}).Percentiles(RouteHealthPopulation{ChartSince: 7200})[0]
 	if got.Recent.TTFTP95Ms > 150 || got.Recent.TTFTP50Ms < 90 || got.Recent.OutputTPS != 50 || got.TTFTP50Ms < 9000 {
 		t.Fatalf("unexpected chart stats: %+v", got)
+	}
+}
+
+func TestPostgresIncrementalHealthDiagnostics(t *testing.T) {
+	db := routingQueryPostgresFixture(t)
+	if err := cacheValidatedSchemaVersion(db, schemaVersionLog); err != nil {
+		t.Fatal(err)
+	}
+	ctx := ChannelHealthAnalysisContext(context.Background())
+	now := time.Now().UTC().Truncate(time.Hour).Add(57 * time.Minute)
+	start := now.Truncate(time.Hour).Add(-3 * time.Hour)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if err := db.Exec(q, args...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("INSERT INTO telemetry_channels (id,name,status) VALUES (7,'example',1)")
+	exec("INSERT INTO routing_decision_legacy (id,request_id,decision_at,is_primary,strategy_name,requested_model,resolved_model) VALUES (31,'d',?,true,'baseline','m','m')", start)
+	for i, minute := range []int{5, 25, 65, 125, 185, 236} {
+		at := start.Add(time.Duration(minute) * time.Minute)
+		exec("INSERT INTO channel_probe_result (request_ts,id,model_name,lane,channel_id,probed_at,success,latency_ms,skipped,error_message) VALUES (0,?,'m','stable',7,?,?,200,false,'test')", i+1, at, i == 2)
+		exec("INSERT INTO routing_outcome_legacy (request_id,outcome_at,decision_id,channel_id,final_group,status_code,error_code) VALUES (?, ?,31,7,'stable',400,'bad_request_body')", strconv.Itoa(i), at)
+	}
+	from := start.Add(10 * time.Minute)
+	read := func() ([]ChannelHealthRejectedRow, []ChannelHealthProbeStreak) {
+		t.Helper()
+		rejected, err := QueryChannelHealthRejectedContext(ctx, from, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		probes, err := QueryChannelHealthProbeStreaksContext(ctx, from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rejected, probes
+	}
+	wantR, wantP := read()
+	if len(wantR) != 1 || wantR[0].Count != 5 || len(wantP) != 1 || wantP[0].ConsecutiveFailures != 3 {
+		t.Fatalf("raw %v %v", wantR, wantP)
+	}
+	state := RouteHealthRollupState{Name: routeHealthStateName, ThroughHour: start.Unix()}
+	if err := db.Create(&state).Error; err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO route_health_diagnostics(hour,checked) VALUES (?,0)", start.Add(-31*24*time.Hour).Unix())
+	for i := 0; i < 2; i++ {
+		if err := RefreshRouteHealthRollup(ctx, now.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		gotR, gotP := read()
+		if !reflect.DeepEqual(wantR, gotR) || !reflect.DeepEqual(wantP, gotP) {
+			t.Fatalf("diagnostics %v %v vs %v %v", gotR, gotP, wantR, wantP)
+		}
+	}
+	var count int64
+	if err := db.Model(&routeHealthDiagnostic{}).Where("hour < ?", now.Add(-30*24*time.Hour).Truncate(time.Hour).Unix()).Count(&count).Error; err != nil || count != 0 {
+		t.Fatalf("cleanup %d %v", count, err)
+	}
+	var stored []RouteHealthHourly
+	if err := db.Where("hour >= ?", start.Unix()).Find(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	sortRouteHealthRows(stored)
+	raw, err := ComputeRouteHealthHours(ctx, start, now)
+	if err != nil || len(raw) == 0 || !reflect.DeepEqual(stored, raw) {
+		t.Fatalf("hourly %v vs %v: %v", stored, raw, err)
+	}
+	exec("DELETE FROM route_health_diagnostics WHERE hour=?", start.Add(time.Hour).Unix())
+	gotR, gotP := read()
+	if !reflect.DeepEqual(wantR, gotR) || !reflect.DeepEqual(wantP, gotP) {
+		t.Fatal("gap changed evidence")
+	}
+	// A late success resets a streak even if its hour was already closed.
+	exec("INSERT INTO channel_probe_result (request_ts,id,model_name,lane,channel_id,probed_at,success,latency_ms,skipped) VALUES (0,42,'m','stable',7,?,true,200,false)", start.Add(160*time.Minute))
+	exec("UPDATE routing_outcome_legacy SET error_code='' WHERE request_id='3'")
+	if err := RefreshRouteHealthRollup(ctx, now.Add(6*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	gotR, gotP = read()
+	if len(gotR) != 1 || gotR[0].Count != 4 || len(gotP) != 1 || gotP[0].ConsecutiveFailures != 2 {
+		t.Fatalf("late facts: %v %v", gotR, gotP)
+	}
+	// Stop the worker and change a covered hour: readers must use raw evidence.
+	exec("UPDATE route_health_rollup_state SET refreshed_at_ms=0")
+	exec("UPDATE routing_outcome_legacy SET error_code='' WHERE request_id='4'")
+	gotR, _ = read()
+	if len(gotR) != 1 || gotR[0].Count != 3 {
+		t.Fatalf("stalled worker served stale rejections: %+v", gotR)
+	}
+
+}
+
+func TestHealthRepairCadence(t *testing.T) {
+	now := time.Now().UTC()
+	h := routeHealthHourOf(now)
+	seen := map[int64]int64{}
+	for i := int64(1); i < 48; i++ {
+		seen[h-i*3600] = now.UnixMilli()
+	}
+	seen[h-50*3600] = -1
+	for _, tc := range []struct {
+		after time.Duration
+		count int
+	}{{0, 1}, {5 * time.Minute, 2}, {15 * time.Minute, 3}, {23 * time.Hour, 3}, {24 * time.Hour, 4}} {
+		got := healthRepairs(h, now.Add(tc.after), seen)
+		if len(got) != tc.count || got[min(tc.count-1, 2)] != h-50*3600 {
+			t.Fatalf("%v: %v", tc, got)
+		}
+	}
+}
+
+// Both paths run on the same server and data. Use the median to tolerate
+// scheduler noise. A fast but incomplete answer must still fail.
+func TestPostgresHealthReadBudget(t *testing.T) {
+	db := routingQueryPostgresFixture(t)
+	if err := cacheValidatedSchemaVersion(db, schemaVersionLog); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	end := time.Now().UTC().Truncate(time.Hour)
+	start := end.Add(-24 * time.Hour)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if err := db.Exec(q, args...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("INSERT INTO channel_probe_result(request_ts,id,model_name,lane,channel_id,probed_at,success,skipped,error_message) SELECT 0,i,'m','stable',1+i%200,?::timestamptz-i*interval '800 milliseconds',i%31<>0,false,'timeout' FROM generate_series(1,100000) i", end)
+	exec("CREATE INDEX probe_time_budget ON channel_probe_result(probed_at)")
+	exec("ANALYZE channel_probe_result")
+	exec("INSERT INTO routing_decision_legacy (id,request_id,decision_at,is_primary,strategy_name,requested_model,resolved_model) VALUES (31,'d',?,true,'baseline','m','m')", start)
+	exec("INSERT INTO routing_outcome_legacy(request_id,outcome_at,decision_id,channel_id,final_group,status_code,error_code) SELECT i::text,?::timestamptz-i*interval '800 milliseconds',31,7,'stable',400,'bad_request_body' FROM generate_series(1,100000) i", end)
+	exec("CREATE INDEX outcome_time_budget ON routing_outcome_legacy(outcome_at)")
+	exec("ANALYZE routing_outcome_legacy")
+	exec("INSERT INTO route_health_rollup_state(name,through_hour,refreshed_at_ms) VALUES (?,?,?)", routeHealthStateName, end.Unix(), time.Now().UnixMilli())
+	for h := start; h.Before(end); h = h.Add(time.Hour) {
+		if err := storeDiagnostic(ctx, db, h.Unix(), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var raw, warm []time.Duration
+	for i := 0; i < 3; i++ {
+		a := time.Now()
+		rows, err := rawProbeStreaks(ctx, start, time.Time{})
+		if err != nil || len(rows) != 200 {
+			t.Fatalf("baseline %d %v", len(rows), err)
+		}
+		raw = append(raw, time.Since(a))
+		a = time.Now()
+		got, err := QueryChannelHealthProbeStreaksContext(ctx, start)
+		warm = append(warm, time.Since(a))
+		if err != nil || len(got) != len(rows) {
+			t.Fatalf("covered %d %v", len(got), err)
+		}
+		want := map[int]ChannelHealthProbeStreak{}
+		for _, r := range rows {
+			want[r.ChannelID] = r.ChannelHealthProbeStreak
+		}
+		for _, r := range got {
+			if want[r.ChannelID] != r {
+				t.Fatal(r)
+			}
+		}
+	}
+	for _, v := range [][]time.Duration{raw, warm} {
+		sort.Slice(v, func(i, j int) bool { return v[i] < v[j] })
+	}
+	t.Logf("100k probes raw=%v covered=%v", raw, warm)
+	if warm[1] > 500*time.Millisecond || warm[1]*2 > raw[1] {
+		t.Fatal("covered median exceeded budget")
+	}
+
+	raw, warm = nil, nil
+	for i := 0; i < 3; i++ {
+		a := time.Now()
+		rows, err := rawHealthRejected(ctx, start, end)
+		if err != nil || len(rows) != 1 || rows[0].Count != 100000 {
+			t.Fatalf("baseline %v %v", rows, err)
+		}
+		raw = append(raw, time.Since(a))
+		a = time.Now()
+		got, err := QueryChannelHealthRejectedContext(ctx, start, end)
+		warm = append(warm, time.Since(a))
+		if err != nil || !reflect.DeepEqual(got, rows) {
+			t.Fatalf("covered %v %v", got, err)
+		}
+	}
+	for _, v := range [][]time.Duration{raw, warm} {
+		sort.Slice(v, func(i, j int) bool { return v[i] < v[j] })
+	}
+	t.Logf("100k rejected raw=%v covered=%v", raw, warm)
+	if warm[1] > 500*time.Millisecond || warm[1]*2 > raw[1] {
+		t.Fatal("covered rejection median exceeded budget")
 	}
 }

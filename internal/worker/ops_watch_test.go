@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"github.com/lazu-ai/lazu/internal/model"
 	"testing"
 	"time"
 )
@@ -32,5 +33,21 @@ func TestTaskFailureCountResetsOnSuccess(t *testing.T) {
 	noteTaskResult(cancelled, task, context.Canceled)
 	if _, ok := taskFailures.Load(task.name); ok {
 		t.Fatal("shutdown is not a failing run")
+	}
+}
+
+func TestCostChange(t *testing.T) {
+	old := model.QueryCost{Calls: 10, Total: time.Second}
+	for _, tc := range []struct {
+		calls int
+		total time.Duration
+		want  string
+	}{{10, time.Second, "stable"}, {10, 3 * time.Second, "mean_doubled"}, {30, 3 * time.Second, "total_doubled"}} {
+		if got := costChange(model.QueryCost{Calls: tc.calls, Total: tc.total}, old); got != tc.want {
+			t.Fatal(got)
+		}
+	}
+	if costChange(old, model.QueryCost{}) != "unseen" {
+		t.Fatal("missing baseline")
 	}
 }

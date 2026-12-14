@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	// Version 44 adds rebuildable hourly diagnostic summaries in Telemetry.
 	// Version 43 adds the shared model benchmark snapshot in Core.
 	// Version 42 rewrites the lane names kept in records written before
 	// version 41 and renames agent_session_models.eco_requests to
@@ -80,7 +81,7 @@ const (
 	// Version 12 records the disputed and original charge amounts for proportional reversals.
 	// Version 11 adds payment reversal and dispute hold fields. Version 10
 	// retired startup seeders, so rollback across that floor remains unsafe.
-	SchemaVersionCurrent = 43
+	SchemaVersionCurrent = 44
 
 	schemaVersionPrimary = "primary"
 	schemaVersionLog     = "log"

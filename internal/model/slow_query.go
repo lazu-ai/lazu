@@ -3,6 +3,8 @@ package model
 import (
 	"context"
 	"errors"
+	"fmt"
+	"hash/fnv"
 	"regexp"
 	"sort"
 	"strings"
@@ -41,6 +43,59 @@ type slowQueryTracker struct {
 }
 
 var slowQueries = &slowQueryTracker{entries: map[string]*SlowQuery{}}
+
+// Keep template hashes only. Never interpolate arguments or retain query
+// text. Count sub-threshold work too, without changing the alert policy.
+type QueryCost struct {
+	ID          string
+	Calls       int
+	Total, Peak time.Duration
+}
+type costWindow struct {
+	sync.Mutex
+	shapes   map[uint64]*QueryCost
+	overflow int
+}
+
+var queryCosts costWindow
+
+func (w *costWindow) observe(sql string, elapsed time.Duration) {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(sql))
+	key := h.Sum64()
+	w.Lock()
+	defer w.Unlock()
+	if w.shapes == nil {
+		w.shapes = make(map[uint64]*QueryCost)
+	}
+	entry := w.shapes[key]
+	if entry == nil {
+		if len(w.shapes) >= 2048 {
+			w.overflow++
+			return
+		}
+		entry = &QueryCost{ID: fmt.Sprintf("%016x", key)}
+		w.shapes[key] = entry
+	}
+	entry.Calls++
+	entry.Total += elapsed
+	entry.Peak = max(entry.Peak, elapsed)
+}
+
+func (w *costWindow) drain() ([]QueryCost, int) {
+	w.Lock()
+	shapes, lost := w.shapes, w.overflow
+	w.shapes, w.overflow = nil, 0
+	w.Unlock()
+	rows := make([]QueryCost, 0, len(shapes))
+	for _, r := range shapes {
+		rows = append(rows, *r)
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Total > rows[j].Total })
+	return rows, lost
+}
+
+func DrainQueryCosts() ([]QueryCost, int) { return queryCosts.drain() }
 
 // slowQueryAlertThreshold is SLOW_SQL_ALERT_MS, one second by default.
 func slowQueryAlertThreshold() time.Duration {
@@ -148,6 +203,7 @@ func registerSlowQueryCallbacksAt(db *gorm.DB, threshold time.Duration) error {
 				limit = override
 			}
 		}
+		queryCosts.observe(tx.Statement.SQL.String(), elapsed)
 		if elapsed < limit || errors.Is(tx.Error, gorm.ErrRecordNotFound) {
 			return
 		}

@@ -30,7 +30,7 @@ var TelemetryTables = []string{
 	"agent_sessions", "agent_session_threads", "agent_session_models", "agent_session_messages",
 	"model_request_counters", "dashboard_usage_hourly_totals", "dashboard_usage_hourly_dimensions",
 	"dashboard_usage_daily_dimensions", "digest_usage_hours", "usage_data",
-	"dashboard_usage_hourly_slices", "channel_probe_result", "route_health_hourly", "route_health_rollup_state", "gateway_timing_daily", "mail_deliveries",
+	"dashboard_usage_hourly_slices", "channel_probe_result", "route_health_hourly", "route_health_rollup_state", "route_health_diagnostics", "gateway_timing_daily", "mail_deliveries",
 	"telemetry_event_receipts", "telemetry_channels", "telemetry_abilities",
 	"telemetry_financial_receipts",
 }
@@ -99,7 +99,7 @@ func telemetrySchemaModels() []interface{} {
 		&AgentSession{}, &AgentSessionThread{}, &AgentSessionModel{}, &AgentSessionMessage{},
 		&ModelRequestCounter{}, &DashboardUsageHourlyTotal{}, &DashboardUsageHourlyDimension{},
 		&DashboardUsageDailyDimension{}, &DigestUsageHour{}, &DashboardUsageHourlySlice{},
-		&ChannelProbeResult{}, &RouteHealthHourly{}, &RouteHealthRollupState{}, &GatewayTimingDaily{}, &MailDelivery{}, &TelemetryEventReceipt{}, &TelemetryChannel{}, &TelemetryAbility{},
+		&ChannelProbeResult{}, &RouteHealthHourly{}, &RouteHealthRollupState{}, &routeHealthDiagnostic{}, &GatewayTimingDaily{}, &MailDelivery{}, &TelemetryEventReceipt{}, &TelemetryChannel{}, &TelemetryAbility{},
 		&TelemetryFinancialReceipt{},
 	}, extensions.telemetryModels...)
 }

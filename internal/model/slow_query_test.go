@@ -91,3 +91,18 @@ func TestSlowQueryThresholdFollowsContextBudget(t *testing.T) {
 		t.Fatalf("a statement inside its own budget was reported: %+v", queries)
 	}
 }
+
+func TestCostWindow(t *testing.T) {
+	var w costWindow
+	for i := 0; i < 20; i++ {
+		w.observe("SELECT ?", 100*time.Millisecond)
+	}
+	w.observe("SELECT 'private'", time.Second)
+	rows, lost := w.drain()
+	if len(rows) != 2 || lost != 0 || rows[0].Total != 2*time.Second || rows[0].Calls != 20 || rows[0].Peak != 100*time.Millisecond || len(rows[1].ID) != 16 {
+		t.Fatal(rows, lost)
+	}
+	if rows, _ := w.drain(); len(rows) > 0 {
+		t.Fatal(rows)
+	}
+}

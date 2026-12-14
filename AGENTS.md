@@ -426,3 +426,14 @@ Credentials and startup configuration belong in environment variables or backend
 - Open new GitHub pull requests as ready for review by default. Do not create draft PRs unless the user explicitly asks for draft mode.
 - Work on a branch in its own worktree, created from `origin/main` after a fetch; the `main` checkout is for reading and pulling. When your pull request merges, fast-forward `main`, remove the worktree and force-delete the branch (pull requests are squash-merged, so `git branch -d` refuses). Pull before smoke-testing a release.
 - Do not commit real secrets, production credentials, private endpoints, or local databases.
+
+## Database change review
+
+Use the database checklist in the pull request template for any changed
+query or schedule. Check existing summaries first. Bound scans by indexed
+time and partition keys without losing late facts. Avoid repeated parsing
+of text or JSON across history. Compare a migration against repeated work.
+Keep analytics writes off synchronous request paths. Test native PostgreSQL
+with representative cardinality and skew, verify exact parity and publish
+before/after plans without private data. See TestPostgresHealthReadBudget
+for a same-run relative and absolute budget exercised by backend CI.

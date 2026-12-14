@@ -104,7 +104,16 @@ func persistRoutingSnapshot(requestID string, at time.Time, decision *RoutingDec
 		fields = append(fields, routingOutcomeLogColumns()...)
 		fields = append(fields, "channel_name")
 	}
-	return TelemetryDB().Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "request_ts"}, {Name: "public_id"}}, DoUpdates: clause.AssignmentColumns(fields)}).Create(&row).Error
+	err := TelemetryDB().Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "request_ts"}, {Name: "public_id"}}, DoUpdates: clause.AssignmentColumns(fields)}).Create(&row).Error
+	// A late asynchronous verdict can move evidence out of a closed
+	// submission hour. Only delayed snapshots need a repair hint.
+	if err == nil && outcome != nil && row.RequestTS > 0 && at.UnixMilli()-row.RequestTS >= (2*time.Hour).Milliseconds() {
+		hour := routeHealthHourOf(time.UnixMilli(row.RequestTS))
+		if e := TelemetryDB().Model(&routeHealthDiagnostic{}).Where("hour = ?", hour).Update("checked", -1).Error; e != nil {
+			common.SysError("health repair hint: " + e.Error())
+		}
+	}
+	return err
 }
 
 // PersistManualRoutingOutcome makes the submission verdict durable in the
