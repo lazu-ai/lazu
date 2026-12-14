@@ -1,3 +1,4 @@
+import DEFAULT_MAKER_ORDER from '../../../../internal/makerorder/default.json';
 import {
   resolveProviderBrand,
   type ProviderBrand,
@@ -83,20 +84,6 @@ export const makerBrand = (
   key && MAKER_BRAND_HINT[key]
     ? resolveProviderBrand({ name: MAKER_BRAND_HINT[key] })
     : resolveProviderBrand(fallback);
-
-/** The order the product ships with — the server's default ModelMakerOrder.
- *  Used only when a response carries no maker rank. */
-const DEFAULT_MAKER_ORDER = [
-  'openai',
-  'google',
-  'anthropic',
-  'deepseek',
-  'moonshot',
-  'zhipu',
-  'alibaba',
-  'minimax',
-  'xai',
-];
 
 const BRAND_TO_MAKER: Record<string, string> = {
   'alibaba-cloud': 'alibaba',

@@ -88,6 +88,10 @@ jobs:
                 docs=true
                 security=true
                 ;;
+              internal/makerorder/default.json)
+                backend=true
+                web=true
+                ;;
               brand/*)
                 web=true
                 docs=true

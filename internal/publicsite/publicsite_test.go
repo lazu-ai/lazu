@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lazu-ai/lazu/internal/makerorder"
 )
 
 func loadFixture(t *testing.T) Catalog {
@@ -372,9 +374,19 @@ func TestModelsIndexVendorOrderLogoAndFilterSlugs(t *testing.T) {
 			{ID: "custom-model", Maker: "", ReleaseDate: "2026-08-01"},
 		},
 	}
-	page := BuildModelsPage(catalog, "zh")
-	if len(page.Vendors) < 3 || page.Vendors[0].Slug != "openai" || page.Vendors[1].Slug != "google" || page.Vendors[2].Slug != "anthropic" {
-		t.Fatalf("unexpected default vendor order: %+v", page.Vendors)
+	keys := makerorder.Default()
+	var reversed Catalog
+	for i := len(keys) - 1; i >= 0; i-- {
+		reversed.Models = append(reversed.Models, Model{ID: keys[i], Maker: keys[i]})
+	}
+	page := BuildModelsPage(reversed, "zh")
+	if len(page.Vendors) != len(keys) {
+		t.Fatalf("unexpected vendors: %+v", page.Vendors)
+	}
+	for i, key := range keys {
+		if page.Vendors[i].Slug != key {
+			t.Fatalf("vendor %d = %q, want %q", i, page.Vendors[i].Slug, key)
+		}
 	}
 	if MakerLogo("baai") != "baai" {
 		t.Fatalf("MakerLogo(baai) = %q, want baai", MakerLogo("baai"))

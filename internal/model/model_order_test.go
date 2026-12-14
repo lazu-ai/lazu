@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/lazu-ai/lazu/internal/makerorder"
 	"github.com/lazu-ai/lazu/pkg/billing"
 	"github.com/tidwall/gjson"
 )
@@ -33,7 +34,7 @@ func TestResolveModelMakerReadsTheModelNameBeforeTheVendor(t *testing.T) {
 }
 
 func TestCompareModelOrderFollowsMakerThenNewestRelease(t *testing.T) {
-	applyModelMakerOrderOption("")
+	applyModelMakerOrderOption(`["openai","google","anthropic","minimax"]`)
 	defer applyModelMakerOrderOption("")
 	rows := []ModelOrderKey{
 		{Name: "MiniMax-M2.7", Maker: "minimax", ReleaseDate: "2026-03-18"},
@@ -68,6 +69,19 @@ func TestCompareModelOrderFollowsMakerThenNewestRelease(t *testing.T) {
 	}
 }
 
+func TestDefaultMakerOrder(t *testing.T) {
+	want := makerorder.Default()
+	if len(want) == 0 || !reflect.DeepEqual(want, NormalizeModelMakerOrder(want)) {
+		t.Fatalf("default.json must contain unique registered maker keys: %v", want)
+	}
+	applyModelMakerOrderOption("")
+	for rank, key := range want {
+		if got := ModelMakerRank(key); got != rank {
+			t.Fatalf("rank of %q = %d, want %d", key, got, rank)
+		}
+	}
+}
+
 func TestModelMakerOrderOptionReranksAndKeepsUnrankedLast(t *testing.T) {
 	applyModelMakerOrderOption(`["deepseek","anthropic","not-a-maker","deepseek"]`)
 	defer applyModelMakerOrderOption("")
@@ -81,7 +95,7 @@ func TestModelMakerOrderOptionReranksAndKeepsUnrankedLast(t *testing.T) {
 		t.Fatalf("unranked makers must share the rank past the end")
 	}
 	applyModelMakerOrderOption("{broken")
-	if got := ModelMakerOrder(); got[0] != "openai" {
+	if got := ModelMakerOrder(); !reflect.DeepEqual(got, makerorder.Default()) {
 		t.Fatalf("an unreadable option must fall back to the shipped order, got %v", got)
 	}
 }
