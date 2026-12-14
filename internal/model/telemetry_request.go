@@ -361,6 +361,7 @@ func persistRelayResultBatchTx(tx *gorm.DB, events []relayResultEvent, diagnosti
 
 func projectCommittedTelemetry(committed []Log) {
 	noteProjectBudgetRejections(committed)
+	reportMissingPrices(committed)
 	for i := range committed {
 		if committed[i].Type == LogTypeConsume {
 			StampUserRequestActivity(committed[i].UserId, committed[i].CreatedAt)

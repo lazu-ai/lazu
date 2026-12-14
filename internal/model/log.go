@@ -661,7 +661,13 @@ func enrichRequestUsageFact(c *gin.Context, userId int, params RecordConsumeLogP
 
 	customerCostUSD := float64(params.AmountMicrousd.Int64()) / float64(billing.MicroUSDPerUSD)
 	fact.CustomerCostUSD = float64Ptr(customerCostUSD)
-	if upstreamCostUSD, ok := resolveUpstreamCostUSDAt(params, fact, common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)); ok {
+	upstreamCostUSD, ok, missing := quoteUpstreamCost(params, fact, common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime))
+	fact.MissingCostDimensions = missing
+	if len(missing) > 0 {
+		fact.ProviderCostUSD = nil
+		fact.GrossMarginUSD = nil
+	}
+	if ok {
 		fact.ProviderCostUSD = float64Ptr(upstreamCostUSD)
 		fact.GrossMarginUSD = float64Ptr(customerCostUSD - upstreamCostUSD)
 	}
@@ -846,33 +852,40 @@ func attachRoutingOutcomeUsageSnapshot(c *gin.Context, params RecordConsumeLogPa
 			snapshot.GrossMarginUSD = snapshot.ChargedCostUSD - *usageFact.ProviderCostUSD
 		}
 		snapshot.HasGrossMargin = true
-	} else if upstreamCostUSD, ok := resolveUpstreamCostUSDAt(params, usageFact, common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)); ok {
-		snapshot.UpstreamCostUSD = upstreamCostUSD
-		snapshot.HasUpstreamCost = true
-		snapshot.GrossMarginUSD = snapshot.ChargedCostUSD - upstreamCostUSD
-		snapshot.HasGrossMargin = true
+	} else if len(usageFact.MissingCostDimensions) == 0 {
+		if upstreamCostUSD, ok := resolveUpstreamCostUSDAt(params, usageFact, common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)); ok {
+			snapshot.UpstreamCostUSD = upstreamCostUSD
+			snapshot.HasUpstreamCost = true
+			snapshot.GrossMarginUSD = snapshot.ChargedCostUSD - upstreamCostUSD
+			snapshot.HasGrossMargin = true
+		}
 	}
 	common.SetContextKey(c, constant.ContextKeyRoutingOutcomeUsage, snapshot)
 }
 
 func resolveUpstreamCostUSDAt(params RecordConsumeLogParams, usageFact usagepkg.Fact, at time.Time) (float64, bool) {
+	cost, ok, _ := quoteUpstreamCost(params, usageFact, at)
+	return cost, ok
+}
+
+func quoteUpstreamCost(params RecordConsumeLogParams, usageFact usagepkg.Fact, at time.Time) (float64, bool, []string) {
 	if at.IsZero() {
 		at = time.Now()
 	}
 	if providerCostUSD, ok := floatFromAny(params.Other["provider_cost_usd"]); ok && providerCostUSD >= 0 {
-		return providerCostUSD, true
+		return providerCostUSD, true, nil
 	}
 	price, ok := GetActiveProviderCostPrice(params.ModelName, params.ChannelId)
 	if !ok {
-		return 0, false
+		return 0, false, nil
 	}
 	usage := usageFactToBillingUsage(usageFact)
 	price, _ = price.ForInputTokens(usage.InputTokenTotal())
 	quote := billing.Quote(usage, price.ToBillingPriceSheetAt(at), nil)
-	if len(quote.LineItems) == 0 && quote.TotalMicrousd == 0 {
-		return 0, false
+	if len(quote.MissingPriceDimensions) > 0 || len(quote.LineItems) == 0 {
+		return 0, false, quote.MissingPriceDimensions
 	}
-	return float64(quote.TotalMicrousd.Int64()) / float64(billing.MicroUSDPerUSD), true
+	return float64(quote.TotalMicrousd.Int64()) / float64(billing.MicroUSDPerUSD), true, nil
 }
 
 func usageFactToBillingUsage(fact usagepkg.Fact) billing.Usage {
@@ -892,7 +905,9 @@ func usageFactToBillingUsage(fact usagepkg.Fact) billing.Usage {
 			usage.OutputTokens += dimension.Quantity
 		case usagepkg.DimensionCacheRead:
 			usage.CacheReadTokens += dimension.Quantity
-		case usagepkg.DimensionCacheWrite, usagepkg.DimensionCacheWrite5m:
+		case usagepkg.DimensionCacheWrite:
+			usage.CacheWriteDefaultTokens += dimension.Quantity
+		case usagepkg.DimensionCacheWrite5m:
 			usage.CacheWrite5mTokens += dimension.Quantity
 		case usagepkg.DimensionCacheWrite1h:
 			usage.CacheWrite1hTokens += dimension.Quantity

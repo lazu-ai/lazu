@@ -238,7 +238,7 @@ func TestResolveUpstreamCostUsesTheSourcesLongContextTier(t *testing.T) {
 	input, output, longInput, longOutput := 1.0, 2.0, 2.0, 3.0
 	if err := db.Create(&ProviderCostPrice{
 		ModelName: "gpt-test", Provider: "manual", ChannelID: 42, PricingVersion: 7,
-		InputPerMtok: &input, OutputPerMtok: &output,
+		InputPerMtok: &input, OutputPerMtok: &output, CacheReadPerMtok: cachePrice(0),
 		ContextTierThreshold: 1000, ContextTierInputPerMtok: &longInput, ContextTierOutputPerMtok: &longOutput,
 	}).Error; err != nil {
 		t.Fatalf("failed to create provider cost price: %v", err)
@@ -261,7 +261,7 @@ func TestResolveUpstreamCostUsesTheSourcesLongContextTier(t *testing.T) {
 		t.Fatalf("at threshold cost %.8f", got)
 	}
 	// Cache reads count toward the threshold: 900 fresh + 200 cached is long.
-	// No cache price is set, so only 900*2 + 1000*3 is billable.
+	// Cache reads are explicitly free, so only 900*2 + 1000*3 is billable.
 	if got := cost(900, 200); math.Abs(got-0.0048) > 0.0000001 {
 		t.Fatalf("long cost %.8f", got)
 	}

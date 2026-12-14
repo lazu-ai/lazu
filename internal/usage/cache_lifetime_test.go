@@ -66,3 +66,18 @@ func TestOpenAILifetimeMissingPriceIsNotShortCache(t *testing.T) {
 		t.Fatalf("must require 12h price: %+v", q)
 	}
 }
+
+func TestSeparateCachePreservesWriteDurations(t *testing.T) {
+	u := &dto.Usage{PromptTokens: 12, PromptExcludesCache: true}
+	u.PromptTokensDetails.CacheWriteTokens = 60
+	u.PromptTokensDetails.CacheWrite30mTokens = 20
+	u.PromptTokensDetails.CacheWrite12hTokens = 30
+	f := factFromProviderSeparatedCacheUsage(u, nil, ProviderFamilyOpenAI)
+	got := map[string]int64{}
+	for _, d := range f.Dimensions {
+		got[d.Name] += d.Quantity
+	}
+	if got[DimensionCacheWrite] != 10 || got[DimensionCacheWrite30m] != 20 || got[DimensionCacheWrite12h] != 30 || got[DimensionInput] != 12 {
+		t.Fatal(got)
+	}
+}

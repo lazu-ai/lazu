@@ -552,6 +552,13 @@ func updatePricingFromCore() error {
 	}
 	if !apiControlPlaneReader() {
 		_ = EnsureModelMetadataForNames(modelNames)
+		if common.RDB != nil {
+			for _, p := range pricingMap {
+				for _, lane := range p.Lanes {
+					queueMissingPrice("catalog", p.ModelName, lane.ChannelGroup, 0, missingSellDimensions(p, lane))
+				}
+			}
+		}
 	}
 	if CoreDB().Dialector.Name() == "postgres" {
 		if err := publishCatalogSnapshot(declaredEfforts, replacements, revision); err != nil {
@@ -905,4 +912,26 @@ func (pricing *Pricing) applyModelInfo(meta *Model, vendorName string, today str
 // OrderKey is the display-order key of a catalog row.
 func (pricing Pricing) OrderKey() ModelOrderKey {
 	return ModelOrderKey{Name: pricing.ModelName, Maker: pricing.Maker, ReleaseDate: pricing.ReleaseDate}
+}
+
+// A capability is a reason to check the sell sheet, not a reason to
+// assume a provider bills that dimension. Flat tariffs do not use tokens.
+func missingSellDimensions(p Pricing, l PricingLane) []string {
+	if l.RequestUSD != nil || l.SecondUSD != nil || l.ImagePricing != nil || !l.VideoPricing.IsEmpty() {
+		return nil
+	}
+	var missing []string
+	check := func(enabled bool, price *float64, name string) {
+		if enabled && price == nil {
+			missing = append(missing, name)
+		}
+	}
+	check(p.OfficialInputPrice > 0, l.InputPerMtok, "input")
+	check(p.OfficialOutputPrice > 0, l.OutputPerMtok, "output")
+	check(p.OfficialCacheReadPerMtok > 0, l.CacheReadPerMtok, "cache_read")
+	check(p.OfficialCacheWritePerMtok > 0 && l.CacheWrite30mPerMtok == nil, l.CacheWrite5mPerMtok, "cache_write")
+	check(p.Capabilities.SupportsVision, l.ImageInputPerMtok, "image_input")
+	check(p.Capabilities.SupportsAudioInput, l.AudioInputPerMtok, "audio_input")
+	check(p.Capabilities.SupportsAudioOutput, l.AudioOutputPerMtok, "audio_output")
+	return missing
 }

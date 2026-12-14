@@ -581,3 +581,62 @@ func reconcileLedgerBudgets(ctx context.Context, engine *ledger.Engine) error {
 	}
 	return nil
 }
+
+// Only inspect receipts that contain a missing-price marker, after commit.
+// A wholly unconfigured purchase price is allowed and emits no marker.
+func reportMissingPrices(logs []Log) {
+	for i := range logs {
+		l := &logs[i]
+		if l.Type != LogTypeConsume {
+			continue
+		}
+		if strings.Contains(l.LineItems, `"missing_price_dimensions"`) {
+			var q struct {
+				Missing []string `json:"missing_price_dimensions"`
+			}
+			if json.Unmarshal([]byte(l.LineItems), &q) == nil {
+				queueMissingPrice("sell", l.ModelName, l.Group, l.ChannelId, q.Missing)
+			}
+		}
+		if strings.Contains(l.UsageFact, `"missing_cost_dimensions"`) {
+			var f struct {
+				Missing []string `json:"missing_cost_dimensions"`
+			}
+			if json.Unmarshal([]byte(l.UsageFact), &f) == nil {
+				queueMissingPrice("cost", l.ModelName, l.Group, l.ChannelId, f.Missing)
+			}
+		}
+	}
+}
+
+// Do not block the telemetry writer on Redis or mail. Coalesce identical
+// pending notices and reuse the ledger monitor's distributed throttle.
+var priceNotices = make(chan LedgerAlert, 128)
+var pendingPriceNotices sync.Map
+var priceNoticeOnce sync.Once
+
+func queueMissingPrice(side, name, lane string, channel int, missing []string) {
+	if len(missing) == 0 || common.RDB == nil {
+		return
+	}
+	key := fmt.Sprintf("pricing:%s:%s:%s:%d:%s", side, name, lane, channel, strings.Join(missing, ","))
+	if _, loaded := pendingPriceNotices.LoadOrStore(key, true); loaded {
+		return
+	}
+	priceNoticeOnce.Do(func() {
+		common.SafeGo("price-notices", func() {
+			for notice := range priceNotices {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				notifyLedgerFinding(ctx, notice)
+				cancel()
+				pendingPriceNotices.Delete(notice.Key)
+			}
+		})
+	})
+	select {
+	case priceNotices <- LedgerAlert{Key: key, Message: fmt.Sprintf("请检查 %s %s 的 %s 价格，缺少 %s。", name, lane, side, strings.Join(missing, ", "))}:
+	default:
+		pendingPriceNotices.Delete(key)
+		common.SysError("pricing notice queue full: " + key)
+	}
+}

@@ -214,21 +214,20 @@ func BillingUsageFromSummary(summary Summary) billing.Usage {
 	cacheWrite5m := summary.CacheWrite5mTokens
 	cacheWrite1h := summary.CacheWrite1hTokens
 	cacheWriteUnknown := summary.CacheWriteTokens - cacheWrite5m - cacheWrite1h - summary.CacheWrite30mTokens - summary.CacheWrite12hTokens
-	if cacheWriteUnknown > 0 {
-		cacheWrite5m += cacheWriteUnknown
-	}
+
 	return billing.Usage{
-		InputTokens:         int64(summary.InputTokens),
-		OutputTokens:        int64(summary.OutputTokens),
-		CacheReadTokens:     int64(summary.CacheReadTokens),
-		CacheWrite5mTokens:  int64(cacheWrite5m),
-		CacheWrite1hTokens:  int64(cacheWrite1h),
-		CacheWrite30mTokens: int64(summary.CacheWrite30mTokens),
-		CacheWrite12hTokens: int64(summary.CacheWrite12hTokens),
-		AudioInputTokens:    int64(summary.AudioInputTokens),
-		AudioOutputTokens:   int64(summary.AudioOutputTokens),
-		ImageInputTokens:    int64(summary.ImageInputTokens),
-		ImageOutputTokens:   int64(summary.ImageOutputTokens),
+		InputTokens:             int64(summary.InputTokens),
+		OutputTokens:            int64(summary.OutputTokens),
+		CacheReadTokens:         int64(summary.CacheReadTokens),
+		CacheWriteDefaultTokens: int64(max(0, cacheWriteUnknown)),
+		CacheWrite5mTokens:      int64(cacheWrite5m),
+		CacheWrite1hTokens:      int64(cacheWrite1h),
+		CacheWrite30mTokens:     int64(summary.CacheWrite30mTokens),
+		CacheWrite12hTokens:     int64(summary.CacheWrite12hTokens),
+		AudioInputTokens:        int64(summary.AudioInputTokens),
+		AudioOutputTokens:       int64(summary.AudioOutputTokens),
+		ImageInputTokens:        int64(summary.ImageInputTokens),
+		ImageOutputTokens:       int64(summary.ImageOutputTokens),
 	}
 }
 

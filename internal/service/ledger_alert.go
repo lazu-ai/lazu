@@ -28,6 +28,8 @@ func ledgerAlertMail(notice model.LedgerAlertNotice) (string, common.Mail) {
 	drift := false
 	var title string
 	switch kind {
+	case "pricing":
+		title = "计费用量缺少价格"
 	case "budget":
 		title, drift = "预算 #"+id+" 两本账不一致", true
 	case "balance":
