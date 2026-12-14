@@ -277,6 +277,11 @@ func runVideoCanary(ctx context.Context, candidate VideoCanaryCandidate) videoCa
 			// is the canary's fault, not the route's; the operator sees why.
 			return skip("canary request refused: " + err.Error())
 		default:
+			if errors.Is(err, context.DeadlineExceeded) {
+				verdict.outcome.BreakerStatus = http.StatusGatewayTimeout
+			} else if submitErr != nil {
+				verdict.outcome.BreakerStatus = submitErr.StatusCode
+			}
 			verdict.outcome.ErrorMessage = err.Error()
 			verdict.outcome.LatencyMs = int(time.Since(started).Milliseconds())
 			return finish()
@@ -377,12 +382,17 @@ func recordVideoCanaryBreakerEvidence(candidate VideoCanaryCandidate, verdict vi
 	reason := verdict.outcome.ErrorMessage
 	if verdict.generation {
 		reason = model.RouteHealthGenerationReason(verdict.code)
+		if video.ClassifyFailure(verdict.code) == video.FailureRateLimited {
+			verdict.outcome.BreakerStatus = http.StatusTooManyRequests
+		} else if verdict.code == "video_generation_timeout" {
+			verdict.outcome.BreakerStatus = http.StatusGatewayTimeout
+		}
 	}
 	if !model.ShouldRecordRouteHealthEvidence(candidate.ModelName, candidate.Lane, candidate.ChannelId, verdict.outcome.Success) {
 		return
 	}
 	if err := model.RecordRouteHealthEvidence(
-		candidate.ModelName, candidate.Lane, candidate.ChannelId, verdict.outcome.Success, reason, verdict.outcome.ProbedAt,
+		candidate.ModelName, candidate.Lane, candidate.ChannelId, verdict.outcome.Success, verdict.outcome.BreakerStatus, reason, verdict.outcome.ProbedAt,
 	); err != nil {
 		common.SysLog("video canary: failed to record route health: " + err.Error())
 	}

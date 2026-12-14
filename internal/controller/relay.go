@@ -556,13 +556,14 @@ func recordRetriedRoutingAttempt(
 	if attemptModel == "" {
 		attemptModel = strings.TrimSpace(common.GetContextKeyString(c, constant.ContextKeyOriginalModel))
 	}
-	if healthEligible && attemptModel != "" &&
+	breakerStatus := model.RouteBreakerStatus(statusCode, string(lazuErr.GetErrorCode()))
+	if healthEligible && breakerStatus != http.StatusTooManyRequests && attemptModel != "" &&
 		model.ShouldRecordRouteHealthEvidence(attemptModel, finalGroup, channelID, !healthFailed) &&
 		(!healthFailed || model.ClaimRouteHealthFailure(c, attemptModel, finalGroup, channelID)) {
 		evidenceAt := now
 		common.SafeGo("route-breaker-attempt-evidence", func() {
 			if err := model.RecordRouteHealthEvidence(
-				attemptModel, finalGroup, channelID, !healthFailed,
+				attemptModel, finalGroup, channelID, !healthFailed, breakerStatus,
 				string(lazuErr.GetErrorCode()), evidenceAt,
 			); err != nil {
 				common.SysLog("failed to record retried attempt route health: " + err.Error())
@@ -843,6 +844,9 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		}
 		other["admin_info"] = adminInfo
 		other["will_retry"] = willRetry
+		if c.GetBool("channel_test") {
+			other["channel_test"] = true
+		}
 		// The console row is the customer's view of their own request, so it
 		// only describes a request that actually ended in failure. The file
 		// entry below is the operator's, and keeps every attempt — that per

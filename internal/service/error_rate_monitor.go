@@ -65,6 +65,12 @@ func (m *ErrorRateMonitor) RecordError(entry ErrorLogEntry) {
 		return
 	}
 
+	// Keep every attempt in the file log. Only a terminal customer failure
+	// can change the alert window, samples or cooldown.
+	if entry.Other["will_retry"] == true || entry.Other["channel_test"] == true {
+		return
+	}
+
 	now := time.Now()
 
 	m.mu.Lock()
@@ -163,7 +169,7 @@ func (m *ErrorRateMonitor) sendAlertEmail(errorCount int64, windowStart time.Tim
 		blocks = append(blocks, common.MailBlock{Table: table})
 	}
 	blocks = append(blocks, common.MailBlock{Primary: &common.MailAction{Label: "查看错误日志", URL: common.MailSiteURL("/console/usage")}})
-	title := fmt.Sprintf("%s 内 %d 个错误", window, errorCount)
+	title := fmt.Sprintf("%s 内 %d 个客户请求最终失败", window, errorCount)
 	if err := SendOpsMail(title, common.Mail{
 		Source: "ERROR RATE", Severity: "ALERT", Title: title,
 		Preheader: fmt.Sprintf("阈值 %d / %s", m.threshold, window), Blocks: blocks,

@@ -492,7 +492,7 @@ func recordMediaJobProviderVerdict(job MediaJob, verdict mediaJobProviderVerdict
 	healthEligible, healthFailed := types.ChannelHealthVerdict(
 		verdict.statusCode, types.ErrorCode(verdict.code), providerAttempted,
 	)
-	recordMediaJobBreakerEvidence(job, healthEligible, healthFailed, verdict.code, now)
+	recordMediaJobBreakerEvidence(job, healthEligible, healthFailed, verdict, now)
 
 	requestID := strings.TrimSpace(job.RequestID)
 	store := TelemetryDB()
@@ -553,7 +553,7 @@ func recordMediaJobProviderVerdict(job MediaJob, verdict mediaJobProviderVerdict
 // recordRouteBreakerEvidence: the same eligibility rule, the same writer.
 // Without it a video route could only ever accumulate submission failures,
 // and no success could end the streak.
-func recordMediaJobBreakerEvidence(job MediaJob, eligible bool, failed bool, reason string, now time.Time) {
+func recordMediaJobBreakerEvidence(job MediaJob, eligible bool, failed bool, verdict mediaJobProviderVerdict, now time.Time) {
 	if !eligible || job.ChannelID == nil || *job.ChannelID <= 0 || !MediaJobProviderExecuted(job) {
 		// An imported job's task id is the customer's to make up; polling it
 		// says nothing about the route, and must not trip or clear it.
@@ -564,7 +564,7 @@ func recordMediaJobBreakerEvidence(job MediaJob, eligible bool, failed bool, rea
 	if !ShouldRecordRouteHealthEvidence(modelName, lane, *job.ChannelID, !failed) {
 		return
 	}
-	if err := RecordRouteHealthEvidence(modelName, lane, *job.ChannelID, !failed, RouteHealthGenerationReason(reason), now); err != nil {
+	if err := RecordRouteHealthEvidence(modelName, lane, *job.ChannelID, !failed, RouteBreakerStatus(verdict.statusCode, verdict.code), RouteHealthGenerationReason(verdict.code), now); err != nil {
 		common.SysLog("media job: failed to record route health evidence: " + err.Error())
 	}
 }

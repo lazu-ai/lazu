@@ -36,7 +36,7 @@ func TestRecordRouteHealthEvidenceSkipsNoOpSuccess(t *testing.T) {
 	if ShouldRecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, true) {
 		t.Fatal("a success on an untroubled route has nothing to record")
 	}
-	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, true, "", now); err != nil {
+	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, true, 0, "", now); err != nil {
 		t.Fatalf("record success: %v", err)
 	}
 	var rows int64
@@ -50,14 +50,14 @@ func TestRecordRouteHealthEvidenceSkipsNoOpSuccess(t *testing.T) {
 	if !ShouldRecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, false) {
 		t.Fatal("a failure must always be recorded")
 	}
-	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, false, "boom",
+	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, false, 0, "boom",
 		now.Add(time.Second)); err != nil {
 		t.Fatalf("record failure: %v", err)
 	}
 	if !ShouldRecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, true) {
 		t.Fatal("a success must clear a route that already has failures against it")
 	}
-	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, true, "",
+	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, true, 0, "",
 		now.Add(2*time.Second)); err != nil {
 		t.Fatalf("record success: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestRecordRouteHealthEvidenceTripsOnlyAfterThreshold(t *testing.T) {
 	now := time.Now().UTC()
 
 	for attempt := 1; attempt < RouteHealthFailureThreshold; attempt++ {
-		if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, false, "upstream 500",
+		if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, false, 0, "upstream 500",
 			now.Add(time.Duration(attempt)*time.Second)); err != nil {
 			t.Fatalf("record failure: %v", err)
 		}
@@ -83,7 +83,7 @@ func TestRecordRouteHealthEvidenceTripsOnlyAfterThreshold(t *testing.T) {
 		}
 	}
 
-	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, false, "upstream 500",
+	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 3, false, 0, "upstream 500",
 		now.Add(time.Duration(RouteHealthFailureThreshold)*time.Second)); err != nil {
 		t.Fatalf("record failure: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestRecordRouteHealthEvidenceRecoversOnSuccess(t *testing.T) {
 	setupRouteHealthTestDB(t)
 	now := time.Now().UTC()
 	for attempt := 0; attempt < RouteHealthFailureThreshold; attempt++ {
-		if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 4, false, "boom",
+		if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 4, false, 0, "boom",
 			now.Add(time.Duration(attempt)*time.Second)); err != nil {
 			t.Fatalf("record failure: %v", err)
 		}
@@ -111,7 +111,7 @@ func TestRecordRouteHealthEvidenceRecoversOnSuccess(t *testing.T) {
 	if !RouteIsRetreating("gpt-5.2", ChannelLaneStable, 4, now) {
 		t.Fatal("expected a retreat before recovery")
 	}
-	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 4, true, "",
+	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 4, true, 0, "",
 		now.Add(time.Minute)); err != nil {
 		t.Fatalf("record success: %v", err)
 	}
@@ -132,13 +132,13 @@ func TestRecordRouteHealthEvidenceIgnoresOutOfOrderObservations(t *testing.T) {
 	setupRouteHealthTestDB(t)
 	now := time.Now().UTC()
 	for attempt := 0; attempt < RouteHealthFailureThreshold; attempt++ {
-		if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 5, false, "boom",
+		if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 5, false, 0, "boom",
 			now.Add(time.Duration(attempt)*time.Second)); err != nil {
 			t.Fatalf("record failure: %v", err)
 		}
 	}
 	// A request that started before the failures but finished after them.
-	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 5, true, "",
+	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 5, true, 0, "",
 		now.Add(-time.Hour)); err != nil {
 		t.Fatalf("record stale success: %v", err)
 	}
@@ -153,7 +153,7 @@ func TestDropRetreatingAbilitiesFailsOpen(t *testing.T) {
 	now := time.Now().UTC()
 	for _, channelID := range []int{7, 8} {
 		for attempt := 0; attempt < RouteHealthFailureThreshold; attempt++ {
-			if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, channelID, false, "boom",
+			if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, channelID, false, 0, "boom",
 				now.Add(time.Duration(attempt)*time.Second)); err != nil {
 				t.Fatalf("record failure: %v", err)
 			}
@@ -167,7 +167,7 @@ func TestDropRetreatingAbilitiesFailsOpen(t *testing.T) {
 		t.Fatalf("kept %d candidates, want both back when every route is in retreat", len(got))
 	}
 
-	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 8, true, "",
+	if err := RecordRouteHealthEvidence("gpt-5.2", ChannelLaneStable, 8, true, 0, "",
 		now.Add(time.Minute)); err != nil {
 		t.Fatalf("record success: %v", err)
 	}
@@ -241,7 +241,7 @@ func TestRouteHealthStatesLeaveWithTheirChannel(t *testing.T) {
 	}
 	for _, channelID := range []int{5, 37, 38} {
 		for i := 0; i < RouteHealthFailureThreshold; i++ {
-			if err := RecordRouteHealthEvidence("gpt-5.5", ChannelLaneAgent, channelID, false, "401", now.Add(time.Duration(i)*time.Second)); err != nil {
+			if err := RecordRouteHealthEvidence("gpt-5.5", ChannelLaneAgent, channelID, false, 0, "401", now.Add(time.Duration(i)*time.Second)); err != nil {
 				t.Fatalf("record failure: %v", err)
 			}
 		}
@@ -294,7 +294,7 @@ func TestRouteHealthRefreshLetsJobsClearTrippedRoutes(t *testing.T) {
 	if !ShouldRecordRouteHealthEvidence("seedance-2.5", ChannelLaneStable, 9, true) {
 		t.Fatal("a success on a tripped route must be recorded after the refresh")
 	}
-	if err := RecordRouteHealthEvidence("seedance-2.5", ChannelLaneStable, 9, true, "", at.Add(time.Minute)); err != nil {
+	if err := RecordRouteHealthEvidence("seedance-2.5", ChannelLaneStable, 9, true, 0, "", at.Add(time.Minute)); err != nil {
 		t.Fatalf("record success: %v", err)
 	}
 	var row RouteHealthState
@@ -314,7 +314,7 @@ func TestRouteReachabilityEvidenceClearsOnlyReachabilityStreaks(t *testing.T) {
 	at := time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)
 	trip := func(channelID int, reason string) {
 		for i := 0; i < RouteHealthFailureThreshold; i++ {
-			if err := RecordRouteHealthEvidence("seedance-2.5", ChannelLaneStable, channelID, false, reason, at.Add(time.Duration(i)*time.Second)); err != nil {
+			if err := RecordRouteHealthEvidence("seedance-2.5", ChannelLaneStable, channelID, false, 0, reason, at.Add(time.Duration(i)*time.Second)); err != nil {
 				t.Fatalf("trip route %d: %v", channelID, err)
 			}
 		}
@@ -330,7 +330,7 @@ func TestRouteReachabilityEvidenceClearsOnlyReachabilityStreaks(t *testing.T) {
 	trip(12, RouteHealthGenerationReason("InternalServiceError"))
 
 	for _, channelID := range []int{11, 12} {
-		if err := RecordRouteReachabilityEvidence("seedance-2.5", ChannelLaneStable, channelID, true, "", at.Add(time.Minute)); err != nil {
+		if err := RecordRouteReachabilityEvidence("seedance-2.5", ChannelLaneStable, channelID, true, 0, "", at.Add(time.Minute)); err != nil {
 			t.Fatalf("reachable check on %d: %v", channelID, err)
 		}
 	}
@@ -341,7 +341,7 @@ func TestRouteReachabilityEvidenceClearsOnlyReachabilityStreaks(t *testing.T) {
 		t.Fatalf("generation streak after a reachable check = %d, want it untouched", got)
 	}
 
-	if err := RecordRouteReachabilityEvidence("seedance-2.5", ChannelLaneStable, 12, false, "auth", at.Add(2*time.Minute)); err != nil {
+	if err := RecordRouteReachabilityEvidence("seedance-2.5", ChannelLaneStable, 12, false, 0, "auth", at.Add(2*time.Minute)); err != nil {
 		t.Fatalf("unreachable check: %v", err)
 	}
 	if got := failures(12); got != RouteHealthFailureThreshold+1 {
@@ -356,15 +356,15 @@ func TestGenerationStreakSurvivesALaterReachabilityFailure(t *testing.T) {
 	setupRouteHealthTestDB(t)
 	at := time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)
 	for i := 0; i < RouteHealthFailureThreshold; i++ {
-		if err := RecordRouteHealthEvidence("seedance-2.5", ChannelLaneStable, 21, false,
+		if err := RecordRouteHealthEvidence("seedance-2.5", ChannelLaneStable, 21, false, 0,
 			RouteHealthGenerationReason("InternalServiceError"), at.Add(time.Duration(i)*time.Second)); err != nil {
 			t.Fatalf("trip: %v", err)
 		}
 	}
-	if err := RecordRouteReachabilityEvidence("seedance-2.5", ChannelLaneStable, 21, false, "video status read failed: timeout", at.Add(time.Minute)); err != nil {
+	if err := RecordRouteReachabilityEvidence("seedance-2.5", ChannelLaneStable, 21, false, 504, "video status read failed: timeout", at.Add(time.Minute)); err != nil {
 		t.Fatalf("liveness failure: %v", err)
 	}
-	if err := RecordRouteReachabilityEvidence("seedance-2.5", ChannelLaneStable, 21, true, "", at.Add(2*time.Minute)); err != nil {
+	if err := RecordRouteReachabilityEvidence("seedance-2.5", ChannelLaneStable, 21, true, 0, "", at.Add(2*time.Minute)); err != nil {
 		t.Fatalf("liveness success: %v", err)
 	}
 	var row RouteHealthState
@@ -374,7 +374,7 @@ func TestGenerationStreakSurvivesALaterReachabilityFailure(t *testing.T) {
 	if row.ConsecutiveFailures != RouteHealthFailureThreshold+1 || !row.TrippedByGeneration() {
 		t.Fatalf("route after a reachable check = %+v, want the generation streak standing", row)
 	}
-	if err := RecordRouteHealthEvidence("seedance-2.5", ChannelLaneStable, 21, true, "", at.Add(3*time.Minute)); err != nil {
+	if err := RecordRouteHealthEvidence("seedance-2.5", ChannelLaneStable, 21, true, 0, "", at.Add(3*time.Minute)); err != nil {
 		t.Fatalf("generation success: %v", err)
 	}
 	if err := coreDB.First(&row, "channel_id = ?", 21).Error; err != nil {
@@ -382,5 +382,44 @@ func TestGenerationStreakSurvivesALaterReachabilityFailure(t *testing.T) {
 	}
 	if row.ConsecutiveFailures != 0 || row.Reason != "" {
 		t.Fatalf("a delivered video must end the streak: %+v", row)
+	}
+}
+
+func TestRouteBreakerFailurePolicy(t *testing.T) {
+	setupRouteHealthTestDB(t)
+	at := time.Now().UTC()
+	for i, tc := range []struct {
+		status int
+		code   string
+		want   time.Duration
+	}{
+		{429, "upstream_error", 0},
+		{200, "upstream_rate_limited", 0},
+		{500, "", time.Minute},
+		{503, "upstream_overloaded", time.Minute},
+		{200, "upstream_timeout", time.Minute},
+		{504, "", time.Minute},
+		{408, "", time.Minute},
+		{502, "upstream_billing_failed", 5 * time.Minute},
+		{502, "upstream_auth_failed", 5 * time.Minute},
+		{403, "channel_invalid_key", 5 * time.Minute},
+	} {
+		id := i + 1
+		status := RouteBreakerStatus(tc.status, tc.code)
+		for n := 0; n < RouteHealthFailureThreshold; n++ {
+			if err := RecordRouteHealthEvidence("test", ChannelLaneStable, id, false, status, tc.code, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if tc.want == 0 {
+			if ShouldRecordRouteHealthEvidence("test", ChannelLaneStable, id, true) {
+				t.Fatalf("%+v counted as a fault", tc)
+			}
+			continue
+		}
+		end := at.Add(tc.want)
+		if !RouteIsRetreating("test", ChannelLaneStable, id, end.Add(-time.Millisecond)) || RouteIsRetreating("test", ChannelLaneStable, id, end) {
+			t.Errorf("wrong retreat for %+v", tc)
+		}
 	}
 }

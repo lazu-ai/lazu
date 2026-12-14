@@ -119,6 +119,7 @@ func testChannelForLaneWithRequest(
 	tik := time.Now()
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	c.Set("channel_test", true)
 
 	testModel = strings.TrimSpace(testModel)
 	if testModel == "" {

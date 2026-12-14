@@ -27,11 +27,13 @@ import (
 // the page prefers real traffic for it; cache hits and truncation cannot be
 // observed on a fixed prompt at all and come from traffic only.
 type ChannelProbeResult struct {
-	RequestTS int64  `json:"-" gorm:"primaryKey;autoIncrement:false"`
-	Id        int64  `json:"id" gorm:"primaryKey"`
-	Lane      string `json:"lane" gorm:"type:varchar(64);index:idx_channel_probe_cell,priority:1"`
-	ModelName string `json:"model_name" gorm:"type:varchar(255);index:idx_channel_probe_cell,priority:2"`
-	ChannelId int    `json:"channel_id" gorm:"index:idx_channel_probe_cell,priority:3"`
+	// Used only when folding this live probe into the breaker.
+	BreakerStatus int    `json:"-" gorm:"-"`
+	RequestTS     int64  `json:"-" gorm:"primaryKey;autoIncrement:false"`
+	Id            int64  `json:"id" gorm:"primaryKey"`
+	Lane          string `json:"lane" gorm:"type:varchar(64);index:idx_channel_probe_cell,priority:1"`
+	ModelName     string `json:"model_name" gorm:"type:varchar(255);index:idx_channel_probe_cell,priority:2"`
+	ChannelId     int    `json:"channel_id" gorm:"index:idx_channel_probe_cell,priority:3"`
 	// ProbedAt drives both the recency check in the scheduler and the bucket
 	// placement in the health heatmap, so it carries its own index.
 	ProbedAt  time.Time `json:"probed_at" gorm:"index:idx_channel_probe_probed_at"`

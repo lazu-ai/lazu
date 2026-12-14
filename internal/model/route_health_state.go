@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/types"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -34,7 +36,7 @@ const (
 	// in a row is a pattern.
 	RouteHealthFailureThreshold = 3
 
-	// RouteHealthRetreatFor is how long a retreating route stays out of
+	// RouteHealthRetreatFor is the default time a route stays out of
 	// rotation before a probe is allowed to try it again. It is short on
 	// purpose: the cost of re-testing an upstream is one tiny request, while
 	// the cost of leaving capacity parked is paid by every user of the lane.
@@ -254,15 +256,40 @@ func setRouteHealthCacheEntry(key string, failures int, until *time.Time) {
 	routeHealthCache.Unlock()
 }
 
+// RouteBreakerStatus preserves upstream fault classes when the public response
+// masks credentials or billing as 502, or a stream has already committed 200.
+func RouteBreakerStatus(status int, code string) int {
+	if status == http.StatusTooManyRequests {
+		return status
+	}
+	switch types.ErrorCode(code) {
+	case types.ErrorCodeUpstreamRateLimited:
+		return http.StatusTooManyRequests
+	case types.ErrorCodeUpstreamBillingFailed:
+		return http.StatusPaymentRequired
+	case types.ErrorCodeUpstreamAuthFailed, types.ErrorCodeChannelInvalidKey:
+		return http.StatusUnauthorized
+	case types.ErrorCodeUpstreamOverloaded, types.ErrorCodeUpstreamError:
+		if status >= 200 && status < 300 {
+			return http.StatusBadGateway
+		}
+	case types.ErrorCodeUpstreamTimeout, types.ErrorCodeChannelResponseTimeExceeded:
+		return http.StatusGatewayTimeout
+	}
+	return status
+}
+
 // RecordRouteHealthEvidence folds one observation into a route's breaker.
 //
 // It is the single writer for both evidence sources — real relayed requests
 // and synthetic probes — because a breaker fed by only one of them would
 // either never trip on a quiet lane or never recover on a busy one.
 func RecordRouteHealthEvidence(
-	modelName string, lane string, channelID int, success bool, reason string, at time.Time,
+	modelName string, lane string, channelID int, success bool, status int, reason string, at time.Time,
 ) error {
-	if CoreDB() == nil || channelID <= 0 {
+	// Throttling remains visible in health metrics and retry telemetry, but
+	// neither trips the breaker nor clears an existing failure streak.
+	if status == http.StatusTooManyRequests || CoreDB() == nil || channelID <= 0 {
 		return nil
 	}
 	modelName = strings.TrimSpace(modelName)
@@ -324,7 +351,11 @@ func RecordRouteHealthEvidence(
 			row.ConsecutiveFailures++
 			if row.ConsecutiveFailures >= RouteHealthFailureThreshold {
 				row.State = RouteHealthStateRetreat
-				until := at.Add(RouteHealthRetreatFor)
+				duration := RouteHealthRetreatFor
+				if status == http.StatusRequestTimeout || (status >= 500 && status < 600) {
+					duration = time.Minute
+				}
+				until := at.Add(duration)
 				row.RetreatUntil = &until
 			}
 			// A streak that includes a failed generation stays one until a
@@ -393,10 +424,10 @@ func (s RouteHealthState) TrippedByGeneration() bool {
 // breaker. An unreachable provider counts like any failure. A reachable one
 // clears the route only when what tripped it was reachability too.
 func RecordRouteReachabilityEvidence(
-	modelName string, lane string, channelID int, reachable bool, reason string, at time.Time,
+	modelName string, lane string, channelID int, reachable bool, status int, reason string, at time.Time,
 ) error {
 	if !reachable {
-		return RecordRouteHealthEvidence(modelName, lane, channelID, false, reason, at)
+		return RecordRouteHealthEvidence(modelName, lane, channelID, false, status, reason, at)
 	}
 	if !ShouldRecordRouteHealthEvidence(modelName, lane, channelID, true) {
 		return nil
@@ -415,7 +446,7 @@ func RecordRouteReachabilityEvidence(
 	if isRouteHealthGenerationReason(row.Reason) {
 		return nil
 	}
-	return RecordRouteHealthEvidence(modelName, lane, channelID, true, "", at)
+	return RecordRouteHealthEvidence(modelName, lane, channelID, true, status, "", at)
 }
 
 func truncateRouteHealthReason(reason string) string {

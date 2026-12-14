@@ -14,6 +14,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/types"
 )
 
 func healthTime(t time.Time) model.ChannelHealthTime {
@@ -569,5 +570,15 @@ func TestChannelHealthAgentSuccessRateField(t *testing.T) {
 	}
 	if _, old := fields["eco_success_rate"]; old || fields["agent_success_rate"] != rate {
 		t.Fatalf("agent success rate must have one response field: %s", payload)
+	}
+}
+
+func TestProbeThrottleIsHealthEvidenceOnly(t *testing.T) {
+	result := finalizeChannelProbeResult(context.Background(), model.ChannelProbeResult{}, testResult{
+		providerAttempted: true,
+		lazuErr:           types.NewErrorWithStatusCode(context.DeadlineExceeded, types.ErrorCodeUpstreamRateLimited, http.StatusTooManyRequests),
+	})
+	if result.Skipped || result.Success || result.BreakerStatus != http.StatusTooManyRequests {
+		t.Fatalf("throttled probe = %+v", result)
 	}
 }

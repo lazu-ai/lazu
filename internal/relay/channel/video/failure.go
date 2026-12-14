@@ -16,7 +16,7 @@ const (
 	// withdrawn. It says nothing about the route.
 	FailureCaller
 	// FailureRateLimited is the provider's quota or rate limit. It counts
-	// against the route, as a 429 does on every other path.
+	// in health statistics without changing the breaker streak.
 	FailureRateLimited
 )
 
