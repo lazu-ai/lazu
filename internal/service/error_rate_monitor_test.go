@@ -56,3 +56,25 @@ func TestErrorRateMonitorBudgetFloodPreservesOperationalSamples(t *testing.T) {
 		t.Fatalf("budget flood affected alert state: count=%d samples=%v lastAlert=%v", m.errorCount, samples, m.lastAlertTime)
 	}
 }
+
+func TestErrorRateMonitorFinalRequestsOnly(t *testing.T) {
+	old := constant.ErrorLogEnabled
+	constant.ErrorLogEnabled = true
+	t.Cleanup(func() { constant.ErrorLogEnabled = old })
+	m := &ErrorRateMonitor{windowDuration: time.Hour, windowStart: time.Now(), threshold: 100, maxRecentErrors: 10}
+	attempt := ErrorLogEntry{ErrorCode: types.ErrorCodeUpstreamRateLimited, ProviderAttempted: true, ChannelId: 1, Other: map[string]interface{}{"will_retry": true}}
+	for i := 0; i < 101; i++ {
+		m.RecordError(attempt)
+	}
+	m.RecordError(ErrorLogEntry{Other: map[string]interface{}{"channel_test": true}})
+	if m.errorCount != 0 || len(m.getRecentErrorsCopy()) != 0 || !m.lastAlertTime.IsZero() {
+		t.Fatal("retry attempts or channel tests affected the alert window")
+	}
+	// A failed retry chain contributes only its last attempt, even for a 429.
+	m.RecordError(attempt)
+	m.RecordError(ErrorLogEntry{ErrorCode: types.ErrorCodeUpstreamRateLimited, ProviderAttempted: true, ChannelId: 2, Other: map[string]interface{}{"will_retry": false}})
+	samples := m.getRecentErrorsCopy()
+	if m.errorCount != 1 || len(samples) != 1 || samples[0].ChannelId != 2 {
+		t.Fatalf("count=%d samples=%v, want only the final channel", m.errorCount, samples)
+	}
+}

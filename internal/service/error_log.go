@@ -64,7 +64,8 @@ func RecordErrorLogToFile(entry ErrorLogEntry) {
 		return
 	}
 
-	// 记录到错误率监控
+	// Timestamp the failure once for both the alert sample and the file.
+	entry.Timestamp = nowBeijing().Format(time.RFC3339Nano)
 	GetErrorRateMonitor().RecordError(entry)
 
 	common.SafeGo("error-log-append", func() {
@@ -78,8 +79,6 @@ func appendErrorLogEntry(entry ErrorLogEntry) error {
 	if common.ErrorLogPath == "" {
 		return fmt.Errorf("error log path is empty")
 	}
-
-	entry.Timestamp = nowBeijing().Format(time.RFC3339Nano)
 
 	data, err := json.Marshal(entry)
 	if err != nil {

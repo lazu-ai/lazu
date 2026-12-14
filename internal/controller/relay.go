@@ -843,6 +843,9 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		}
 		other["admin_info"] = adminInfo
 		other["will_retry"] = willRetry
+		if c.GetBool("channel_test") {
+			other["channel_test"] = true
+		}
 		// The console row is the customer's view of their own request, so it
 		// only describes a request that actually ended in failure. The file
 		// entry below is the operator's, and keeps every attempt — that per
