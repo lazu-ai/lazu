@@ -504,6 +504,23 @@ Confirm both schema scopes have reached 39 before starting the newer release.
 Back up the databases before upgrading. For schema 16 onward, the direct-upgrade
 support window remains six months from each schema release.
 
+### Route health summaries (schema 44)
+
+Run the normal migration for both stores before upgrading the API and worker.
+PostgreSQL adds `route_health_diagnostics` in Telemetry. No manual backfill or
+new scheduler is needed. The minute worker fills missing diagnostic hours
+gradually. Read paths use raw data for gaps, partial hours and stale workers.
+
+The worker reuses a prefix of the open hour for up to five minutes and
+rebuilds the hour at close. It revisits the two preceding hours every five
+minutes and rotates through the last 47 closed hours, two per tick. Late
+corrections can take a repair pass to appear. A worker restart discards the
+in-memory prefix. Every half hour the worker expires health and diagnostic
+summaries older than 30 days. This does not change log or financial retention.
+Check `route_health_rollup_state.refreshed_at_ms` for freshness and worker
+errors for failed repairs. The log statistics strip uses covered usage slices
+when `DASHBOARD_ROLLUP_ENABLED` is on. Disable it to compare with raw reads.
+
 ## Changing Credentials
 
 1. Edit `.env` or `config/backend/config.yaml`.

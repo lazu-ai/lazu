@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -27,8 +28,8 @@ import (
 // job accepted with a 202 fails minutes later, and a provisional outcome is
 // replaced by the final one. Recomputing an hour is correct by construction;
 // an increment would need a compensating write at every place a verdict
-// changes. The rollup task refreshes the last three hours every minute and the
-// last two days every thirty minutes, which covers every late write we make.
+// changes. PostgreSQL rotates correction work across ticks and keeps a
+// short-lived prefix of the open hour. Other stores use the full pass.
 //
 // Readers never depend on that task being alive: hours it has not reached are
 // computed from raw facts at read time (LoadRouteHealthWindow). On 2026-10-10
@@ -248,6 +249,10 @@ func ComputeRouteHealthHours(ctx context.Context, from, to time.Time) ([]RouteHe
 	if !end.After(start) {
 		return []RouteHealthHourly{}, nil
 	}
+	return computeHealthInterval(db, start, end)
+}
+
+func computeHealthInterval(db *gorm.DB, start, end time.Time) ([]RouteHealthHourly, error) {
 	events, args, ok := channelHealthEventsCTE(db, start, end)
 	if !ok {
 		return []RouteHealthHourly{}, nil
@@ -357,11 +362,206 @@ func storeRouteHealthHours(ctx context.Context, db *gorm.DB, fromHour, toHour in
 	})
 }
 
-// RefreshRouteHealthRollup brings the hourly rows up to now: the last three
-// hours every call, the last two days when the previous deep pass is older
-// than thirty minutes, and everything since the last run after an outage
-// (bounded by retention). It is the rollup task's whole job and the schema
-// migration's backfill.
+func addHealthSamples(current, old RouteHealthHourly) RouteHealthHourly {
+	current.Samples += old.Samples
+	current.Failures += old.Failures
+	current.DurationSumMs += old.DurationSumMs
+	current.DurationCount += old.DurationCount
+	current.OutputTokens += old.OutputTokens
+	current.DecodeMs += old.DecodeMs
+	current.Interrupted += old.Interrupted
+	current.Streamed += old.Streamed
+	current.LastAtMs = max(current.LastAtMs, old.LastAtMs)
+	if current.ChannelName == "" {
+		current.ChannelName = old.ChannelName
+	}
+	for _, pair := range []struct {
+		dst *string
+		src string
+	}{
+		{&current.DurationHist, old.DurationHist},
+		{&current.TTFTHist, old.TTFTHist},
+		{&current.StallHist, old.StallHist},
+	} {
+		histogram := decodeRouteHealthHistogram(*pair.dst)
+		other := decodeRouteHealthHistogram(pair.src)
+		histogram.merge(&other)
+		*pair.dst = histogram.encode()
+	}
+	return current
+}
+
+// The worker only caches a closed prefix of this hour. Rebuild it every
+// five minutes so provisional media verdicts are corrected even before close.
+var openHealthPrefix struct {
+	sync.Mutex
+	db    *gorm.DB
+	until time.Time
+	rows  []RouteHealthHourly
+}
+
+func openHealthRows(ctx context.Context, db *gorm.DB, now time.Time) ([]RouteHealthHourly, error) {
+	start := now.Truncate(time.Hour)
+	split := now.Truncate(routeHealthStaleAfter)
+	end := start.Add(time.Hour)
+	if start.Equal(split) {
+		return boundedHealthInterval(ctx, db, start, end)
+	}
+	cache := &openHealthPrefix
+	cache.Lock()
+	defer cache.Unlock()
+	if cache.db != db || !cache.until.Equal(split) {
+		rows, err := boundedHealthInterval(ctx, db, start, split)
+		if err != nil {
+			return nil, err
+		}
+		cache.db, cache.until, cache.rows = db, split, rows
+	}
+	tail, err := boundedHealthInterval(ctx, db, split, end)
+	if err != nil {
+		return nil, err
+	}
+	return mergeHealthIntervals(cache.rows, tail), nil
+}
+
+func mergeHealthIntervals(prefix, tail []RouteHealthHourly) []RouteHealthHourly {
+	combined := make(map[routeHealthKey]RouteHealthHourly)
+	for _, part := range [][]RouteHealthHourly{prefix, tail} {
+		for _, row := range part {
+			key := routeHealthKey{hour: row.Hour, model: row.ModelName, lane: row.Lane, channel: row.ChannelID, kind: row.Kind}
+			if prev, ok := combined[key]; ok {
+				row = addHealthSamples(row, prev)
+			}
+			combined[key] = row
+		}
+	}
+	rows := make([]RouteHealthHourly, 0, len(combined))
+	for _, r := range combined {
+		rows = append(rows, r)
+	}
+	sortRouteHealthRows(rows)
+	return rows
+}
+
+// Split only a timed-out worker statement, never a cancelled job. Keep the
+// same per-statement timeout, exact half-open bounds and histogram buckets.
+func boundedHealthInterval(ctx context.Context, db *gorm.DB, a, b time.Time) ([]RouteHealthHourly, error) {
+	rows, err := computeHealthInterval(db.WithContext(ctx), a, b)
+	var pgErr interface{ SQLState() string }
+	timedOut := errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &pgErr) && pgErr.SQLState() == "57014" && strings.Contains(err.Error(), "statement timeout"))
+	if !timedOut || ctx.Err() != nil || b.Sub(a) <= 5*time.Minute {
+		return rows, err
+	}
+	mid := a.Add(b.Sub(a) / 2)
+	left, err := boundedHealthInterval(ctx, db, a, mid)
+	if err != nil {
+		return nil, err
+	}
+	right, err := boundedHealthInterval(ctx, db, mid, b)
+	if err != nil {
+		return nil, err
+	}
+	return mergeHealthIntervals(left, right), nil
+}
+
+// Close each missed hour before moving the watermark. After an outage a
+// completed hour is durable even if a later chunk exhausts the worker budget.
+func refreshHealthIncremental(ctx context.Context, db *gorm.DB, state RouteHealthRollupState, now time.Time, oldest int64) error {
+	current := routeHealthHourOf(now)
+	save := func() error {
+		return db.WithContext(ctx).Clauses(clause.OnConflict{UpdateAll: true}).Create(&state).Error
+	}
+	refresh := func(h int64) error {
+		a := time.Unix(h, 0).UTC()
+		rows, err := boundedHealthInterval(ctx, db, a, a.Add(time.Hour))
+		if err != nil {
+			return err
+		}
+		return storeRouteHealthHours(ctx, db, h, h+3600, rows)
+	}
+	for h := max(state.ThroughHour, oldest); h < current; h += 3600 {
+		if err := refresh(h); err != nil {
+			return err
+		}
+		if err := storeDiagnostic(ctx, db, h, now); err != nil {
+			return err
+		}
+		// ThroughHour must never point at an hour that hasn't been materialized.
+		if h > state.ThroughHour {
+			state.ThroughHour = h
+			if err := save(); err != nil {
+				return err
+			}
+		}
+	}
+	rows, err := openHealthRows(ctx, db, now)
+	if err != nil {
+		return err
+	}
+	if err = storeRouteHealthHours(ctx, db, current, current+3600, rows); err != nil {
+		return err
+	}
+	state.ThroughHour = current
+	state.RefreshedAtMs = now.UnixMilli()
+	if err = save(); err != nil {
+		return err
+	}
+
+	// Keep the historical repair window, spreading it across minutes. Prefer
+	// missing or least recently checked hours. Never publish partial coverage.
+	var checked []routeHealthDiagnostic
+	if err = db.WithContext(ctx).Select("hour", "checked").Where("hour >= ? AND hour < ?", oldest, current).Find(&checked).Error; err != nil {
+		return err
+	}
+	seen := make(map[int64]int64, len(checked))
+	for _, r := range checked {
+		seen[r.Hour] = r.Checked
+	}
+	var due []int64
+	for h := current - 3600; h > current-routeHealthDeepHours*3600; h -= 3600 {
+		due = append(due, h)
+	}
+	sort.SliceStable(due, func(i, j int) bool { return seen[due[i]] < seen[due[j]] })
+	// Recheck the previous two hours promptly for late media verdicts.
+	repairs := due[:2:2]
+	for h := current - 3600; h > current-routeHealthRecentHours*3600; h -= 3600 {
+		if seen[h] > 0 && now.UnixMilli()-seen[h] >= routeHealthStaleAfter.Milliseconds() && h != repairs[0] && h != repairs[1] {
+			repairs = append(repairs, h)
+		}
+	}
+	for _, h := range repairs {
+		if err = refresh(h); err != nil {
+			return err
+		}
+		if err = storeDiagnostic(ctx, db, h, now); err != nil {
+			return err
+		}
+	}
+	// Backfill older diagnostic hours gradually, most recent first.
+	budget := 4
+	for h := current - routeHealthDeepHours*3600; h >= oldest && budget > 0; h -= 3600 {
+		if seen[h] == 0 {
+			if err = storeDiagnostic(ctx, db, h, now); err != nil {
+				return err
+			}
+			budget--
+		}
+	}
+	if now.UnixMilli()-state.DeepRefreshedAtMs >= routeHealthDeepEvery.Milliseconds() {
+		if err = db.WithContext(ctx).Where("hour < ?", oldest).Delete(&RouteHealthHourly{}).Error; err != nil {
+			return err
+		}
+		if err = db.WithContext(ctx).Where("hour < ?", oldest).Delete(&routeHealthDiagnostic{}).Error; err != nil {
+			return err
+		}
+		state.DeepRefreshedAtMs = now.UnixMilli()
+		return save()
+	}
+	return nil
+}
+
+// RefreshRouteHealthRollup uses a full pass for bootstrap and embedded
+// stores. Once initialized, PostgreSQL distributes repairs across ticks.
 func RefreshRouteHealthRollup(ctx context.Context, now time.Time) error {
 	db := channelHealthDB()
 	if db == nil || !db.Migrator().HasTable(&RouteHealthHourly{}) {
@@ -373,6 +573,9 @@ func RefreshRouteHealthRollup(ctx context.Context, now time.Time) error {
 	}
 	nowHour := routeHealthHourOf(now)
 	oldest := nowHour - int64(routeHealthRetention/time.Second)
+	if found && routingFactsAreViews(db) {
+		return refreshHealthIncremental(ctx, db, state, now.UTC(), oldest)
+	}
 	from := nowHour - (routeHealthRecentHours-1)*3600
 	deep := !found || now.UnixMilli()-state.DeepRefreshedAtMs >= routeHealthDeepEvery.Milliseconds()
 	if deep {

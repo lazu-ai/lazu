@@ -3,6 +3,8 @@ package model
 import (
 	"context"
 	"fmt"
+	"sort"
+	"time"
 
 	"github.com/lazu-ai/lazu/pkg/billing"
 	"gorm.io/gorm"
@@ -39,14 +41,15 @@ type LogStatBucket struct {
 // [start, end]; zero bounds are open.
 type logStatQuery func(logType int, start, end int64) *gorm.DB
 
-func buildLogRangeStat(query logStatQuery, start, end int64) (LogRangeStat, error) {
-	stat := LogRangeStat{Series: []LogStatBucket{}}
-	var buckets []struct {
-		LogStatBucket
-		ErrorCount        int64
-		PromptTokens      int64
-		CachedInputTokens int64
-	}
+type logStatHour struct {
+	LogStatBucket
+	ErrorCount        int64
+	PromptTokens      int64
+	CachedInputTokens int64
+}
+
+func rawLogHours(query logStatQuery, start, end int64) ([]logStatHour, error) {
+	var buckets []logStatHour
 	hour := "logs.created_at - (logs.created_at % 3600)"
 	if err := query(LogTypeUnknown, start, end).Where("logs.type IN ?", []int{LogTypeConsume, LogTypeError}).
 		Select(hour+" AS bucket, "+
@@ -57,6 +60,69 @@ func buildLogRangeStat(query logStatQuery, start, end int64) (LogRangeStat, erro
 			"COALESCE(SUM(CASE WHEN logs.type = ? THEN logs.ro_cached_input_tokens ELSE 0 END),0) AS cached_input_tokens",
 			LogTypeConsume, LogTypeConsume, LogTypeError, LogTypeConsume, LogTypeConsume).
 		Group(hour).Order("bucket ASC").Scan(&buckets).Error; err != nil {
+		return nil, err
+	}
+	return buckets, nil
+}
+
+// scope is nil when the filter needs raw fields. The bounds on the log
+// API are inclusive. Only closed, fully covered hours can replace raw rows.
+func logStatHours(ctx context.Context, query logStatQuery, scope func(*gorm.DB) *gorm.DB, start, end int64, spendOnly bool) ([]logStatHour, error) {
+	raw := func(a, b int64) ([]logStatHour, error) {
+		if !spendOnly {
+			return rawLogHours(query, a, b)
+		}
+		var total billing.MicroUSD
+		err := query(LogTypeConsume, a, b).Select("COALESCE(SUM(logs.amount_microusd),0)").Scan(&total).Error
+		return []logStatHour{{LogStatBucket: LogStatBucket{AmountMicrousd: total}}}, err
+	}
+	now := time.Now()
+	if scope == nil || start <= 0 || end <= start || !usageSlicesAvailable() || dashboardHourPastLogRetention(time.Unix(start, 0), now) {
+		return raw(start, end)
+	}
+	first := dashboardRollupHour(start-1) + dashboardRollupHourSeconds
+	last := dashboardRollupHour(min(end, now.Unix()) + 1)
+	last = min(last, dashboardRollupHour(now.Unix()))
+	if first >= last {
+		return raw(start, end)
+	}
+	ok, err := dashboardRollupCoverageReadyContext(ctx, DashboardUsageWindow{StartTimestamp: first, EndTimestamp: last - 1})
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return raw(start, end)
+	}
+	var rows []logStatHour
+	tx := scope(TelemetryDB().WithContext(ctx).Model(&DashboardUsageHourlySlice{}))
+	err = tx.Where("bucket_hour >= ? AND bucket_hour < ?", first, last).Select(`bucket_hour AS bucket,
+ SUM(amount_microusd) FILTER(WHERE log_type=?) AS amount_microusd,
+ SUM(request_count) FILTER(WHERE log_type=?) AS request_count,
+ SUM(request_count) FILTER(WHERE log_type=?) AS error_count,
+ SUM(prompt_tokens) FILTER(WHERE log_type=?) AS prompt_tokens,
+ SUM(cached_input_tokens) FILTER(WHERE log_type=?) AS cached_input_tokens`,
+		LogTypeConsume, LogTypeConsume, LogTypeError, LogTypeConsume, LogTypeConsume).Group("bucket_hour").Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, bounds := range [][2]int64{{start, first - 1}, {last, end}} {
+		if bounds[0] > bounds[1] {
+			continue
+		}
+		edge, err := raw(bounds[0], bounds[1])
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, edge...)
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Bucket < rows[j].Bucket })
+	return rows, nil
+}
+
+func buildLogRangeStat(ctx context.Context, scope func(*gorm.DB) *gorm.DB, query logStatQuery, start, end int64) (LogRangeStat, error) {
+	stat := LogRangeStat{Series: []LogStatBucket{}}
+	buckets, err := logStatHours(ctx, query, scope, start, end, false)
+	if err != nil {
 		return stat, err
 	}
 	for _, bucket := range buckets {
@@ -77,8 +143,12 @@ func buildLogRangeStat(query logStatQuery, start, end int64) (LogRangeStat, erro
 			upper = start
 		}
 		var previous billing.MicroUSD
-		if err := query(LogTypeConsume, start-(upper-start)-1, start-1).Select("COALESCE(SUM(logs.amount_microusd),0)").Scan(&previous).Error; err != nil {
+		hours, err := logStatHours(ctx, query, scope, start-(upper-start)-1, start-1, true)
+		if err != nil {
 			return stat, err
+		}
+		for _, h := range hours {
+			previous += h.AmountMicrousd
 		}
 		stat.PreviousAmountMicrousd = &previous
 	}
@@ -131,7 +201,13 @@ func medianOf(query func() *gorm.DB, column string) (*float64, error) {
 // ProjectLogsRangeStatContext answers the strip for a project's log under
 // the same filters as the list.
 func ProjectLogsRangeStatContext(ctx context.Context, access ProjectLogAccess, filter ProjectLogFilter) (LogRangeStat, error) {
-	return buildLogRangeStat(func(logType int, start, end int64) *gorm.DB {
+	var scope func(*gorm.DB) *gorm.DB
+	if filter.Model == "" && filter.TokenName == "" && filter.Group == "" && filter.Reason == "" && filter.Keyword == "" && !filter.EffortClamped && !filter.Match.Active() {
+		scope = func(tx *gorm.DB) *gorm.DB {
+			return usageSliceProjectRead(access).slices(tx).Where("project_id = ?", access.Project.ID)
+		}
+	}
+	return buildLogRangeStat(ctx, scope, func(logType int, start, end int64) *gorm.DB {
 		f := filter
 		f.Type, f.Rejected, f.Start, f.End = logType, false, start, end
 		return ProjectLogsQuery(access, f).WithContext(ctx)
@@ -153,7 +229,16 @@ func AdminLogsRangeStat(filter AdminLogFilter) (LogRangeStat, error) {
 }
 
 func AdminLogsRangeStatContext(ctx context.Context, filter AdminLogFilter) (LogRangeStat, error) {
-	return buildLogRangeStat(func(logType int, start, end int64) *gorm.DB {
+	var scope func(*gorm.DB) *gorm.DB
+	if filter.ModelName == "" && filter.Username == "" && filter.TokenName == "" && filter.Group == "" && filter.Channel == 0 && !filter.Match.Active() {
+		scope = func(tx *gorm.DB) *gorm.DB {
+			if filter.UserID > 0 {
+				return tx.Where("user_id = ?", filter.UserID)
+			}
+			return tx
+		}
+	}
+	return buildLogRangeStat(ctx, scope, func(logType int, start, end int64) *gorm.DB {
 		tx := TelemetryDB().WithContext(ctx).Model(&Log{})
 		if logType != LogTypeUnknown {
 			tx = tx.Where("logs.type = ?", logType)

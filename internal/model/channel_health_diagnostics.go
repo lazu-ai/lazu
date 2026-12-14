@@ -38,10 +38,10 @@ type ChannelHealthRejectedRow struct {
 	Count     int64
 }
 
-// QueryChannelHealthRejectedContext is admin-only diagnostic evidence. It reads
+// rawHealthRejected is admin-only diagnostic evidence. It reads
 // typed outcome columns in an indexed time window, and never feeds availability.
 // Error details have no typed historical column, so no feature is inferred.
-func QueryChannelHealthRejectedContext(ctx context.Context, from, to time.Time) ([]ChannelHealthRejectedRow, error) {
+func rawHealthRejected(ctx context.Context, from, to time.Time) ([]ChannelHealthRejectedRow, error) {
 	db := channelHealthDB()
 	if db == nil {
 		return nil, ctx.Err()
@@ -81,9 +81,9 @@ type ChannelHealthProbeStreak struct {
 	LastError           string
 }
 
-// QueryChannelHealthProbeStreaksContext reads only valid channel evidence. A
+// rawProbeStreaks reads only valid channel evidence. A
 // caller rejection neither breaks a failure streak nor creates a new failure.
-func QueryChannelHealthProbeStreaksContext(ctx context.Context, since time.Time) ([]ChannelHealthProbeStreak, error) {
+func rawProbeStreaks(ctx context.Context, since, until time.Time) ([]probeSegment, error) {
 	db := channelHealthDB()
 	if db == nil {
 		return nil, ctx.Err()
@@ -94,9 +94,15 @@ func QueryChannelHealthProbeStreaksContext(ctx context.Context, since time.Time)
 	}
 	// Schema 42 stores only current lane names, so the column is the lane.
 	normalized := "COALESCE(NULLIF(LOWER(TRIM(COALESCE(p.lane, ''))), ''), '" + ChannelLaneStable + "')"
+	upper := ""
+	args := []any{since, ChannelProbeModalityVideoLiveness}
+	if !until.IsZero() {
+		upper = " AND p.probed_at < ?"
+		args = append(args, until)
+	}
 	query := `WITH probes AS (
  SELECT p.*, ` + normalized + ` AS health_lane
- FROM channel_probe_result p WHERE p.probed_at >= ? AND NOT p.skipped AND COALESCE(p.modality, '') <> ? AND ` + channelHealthProbeEvidenceExpr("p") + `
+ FROM channel_probe_result p WHERE p.probed_at >= ? AND NOT p.skipped AND COALESCE(p.modality, '') <> ? AND ` + channelHealthProbeEvidenceExpr("p") + upper + `
  ), ranked AS (
  SELECT p.model_name, p.health_lane AS lane, p.channel_id, p.success, p.error_message,
  ROW_NUMBER() OVER (PARTITION BY p.model_name,p.health_lane,p.channel_id ORDER BY p.probed_at DESC,p.id DESC) AS evidence_rank
@@ -104,11 +110,12 @@ func QueryChannelHealthProbeStreaksContext(ctx context.Context, since time.Time)
  ), first_success AS (
  SELECT model_name,lane,channel_id,MIN(CASE WHEN success THEN evidence_rank END) AS first_success FROM ranked GROUP BY 1,2,3
  ) SELECT r.model_name,r.lane,r.channel_id,
+ MAX(CASE WHEN r.success THEN 1 ELSE 0 END) AS has_success,
  SUM(CASE WHEN r.evidence_rank < COALESCE(s.first_success,2147483647) THEN 1 ELSE 0 END) AS consecutive_failures,
  MAX(CASE WHEN r.evidence_rank=1 THEN COALESCE(r.error_message,'') ELSE '' END) AS last_error
  FROM ranked r JOIN first_success s ON s.model_name=r.model_name AND s.lane=r.lane AND s.channel_id=r.channel_id GROUP BY 1,2,3`
-	var rows []ChannelHealthProbeStreak
-	if err := channelHealthScan(db, channelHealthQueryTables(db, query), &rows, since, ChannelProbeModalityVideoLiveness); err != nil {
+	var rows []probeSegment
+	if err := channelHealthScan(db, channelHealthQueryTables(db, query), &rows, args...); err != nil {
 		return nil, err
 	}
 	for i := range rows {

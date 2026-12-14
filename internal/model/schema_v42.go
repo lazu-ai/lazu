@@ -324,32 +324,7 @@ func mergeRouteHealthHours(current, old RouteHealthHourly, exists bool) RouteHea
 		old.Lane = laneOfRetired(old.Lane)
 		return old
 	}
-	current.Samples += old.Samples
-	current.Failures += old.Failures
-	current.DurationSumMs += old.DurationSumMs
-	current.DurationCount += old.DurationCount
-	current.OutputTokens += old.OutputTokens
-	current.DecodeMs += old.DecodeMs
-	current.Interrupted += old.Interrupted
-	current.Streamed += old.Streamed
-	current.LastAtMs = max(current.LastAtMs, old.LastAtMs)
-	if current.ChannelName == "" {
-		current.ChannelName = old.ChannelName
-	}
-	for _, pair := range []struct {
-		dst *string
-		src string
-	}{
-		{&current.DurationHist, old.DurationHist},
-		{&current.TTFTHist, old.TTFTHist},
-		{&current.StallHist, old.StallHist},
-	} {
-		histogram := decodeRouteHealthHistogram(*pair.dst)
-		other := decodeRouteHealthHistogram(pair.src)
-		histogram.merge(&other)
-		*pair.dst = histogram.encode()
-	}
-	return current
+	return addHealthSamples(current, old)
 }
 
 // renameRetiredUsageSliceLanes renames hourly usage slices; a slice whose
