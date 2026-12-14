@@ -19,6 +19,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/relay/metrics"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
 	"gorm.io/gorm"
 )
@@ -115,6 +116,25 @@ func setupDistributorTestDB(t *testing.T) func() {
 		if previousDB != nil {
 			model.RefreshPricing()
 		}
+	}
+}
+
+func TestDispatchRespectsProviderBeforeCredentialAuthorization(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	a := &model.Channel{Tag: common.GetPointer("provider-a")}
+	b := &model.Channel{Tag: common.GetPointer("provider-b")}
+	d := &service.Dispatch{Model: "test", Choices: []service.DispatchChoice{{Channel: a}, {Channel: b}}}
+	if provisionalDispatchChannel(c, d, a) != a {
+		t.Fatal("unrestricted preference changed")
+	}
+	cred := &model.EphemeralCredential{Providers: model.StringSlice{"provider-b"}}
+	common.SetContextKey(c, constant.ContextKeyEphemeralCredential, cred)
+	if provisionalDispatchChannel(c, d, a) != b || CapacityFallbackProviderAllowed(c, "test", a) {
+		t.Fatal("restricted provider selected")
+	}
+	cred.Providers = model.StringSlice{"provider-c"}
+	if CapacityFallbackProviderAllowed(c, "test", provisionalDispatchChannel(c, d, a)) {
+		t.Fatal("no valid candidate should authorize")
 	}
 }
 

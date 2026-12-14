@@ -11,6 +11,7 @@ import (
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/setting"
 )
 
 const channelRoutingSnapshotKey = "lazu:control:channels:v2"
@@ -143,7 +144,23 @@ func refreshOptionsFromRedis() error {
 	return nil
 }
 func publishOptionsSnapshot(options []*Option, revision int64) error {
-	return publishControlSnapshot(context.Background(), optionsSnapshotKey, options, revision)
+	ctx := context.Background()
+	for _, option := range options {
+		if option == nil || option.Key != setting.DispatchOption || common.RDB == nil {
+			continue
+		}
+		cfg, err := setting.ParseDispatchConfig(option.Value)
+		if err == nil {
+			// Delayed publishers cannot move the minimum revision back.
+			if err := common.RDB.Eval(ctx, `local n=tonumber(redis.call('GET',KEYS[1])) or 0
+if n<tonumber(ARGV[1]) then redis.call('SET',KEYS[1],ARGV[1]) end
+return 1`, []string{setting.DispatchRevisionKey}, cfg.Revision).Err(); err != nil {
+				return err
+			}
+		}
+		break
+	}
+	return publishControlSnapshot(ctx, optionsSnapshotKey, options, revision)
 }
 func syncOptionsOnce() error {
 	if apiControlPlaneReader() {

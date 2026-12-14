@@ -62,6 +62,11 @@ func routeBySessionAffinity(c *gin.Context, reqCtx *relayrouter.RequestContext) 
 	}
 	common.SetContextKey(c, constant.ContextKeySessionAffinityRecord, record)
 	common.SetContextKey(c, constant.ContextKeySessionAffinityChannel, record.ChannelID)
+	if rule := relayrouter.BoundDispatch(c, record.Group, reqCtx.ResolvedModel); rule != nil && !rule.Shadow {
+		// A previous response can prefer a pool, but cannot authorize it.
+		// Let the same eligibility filter handle first and subsequent turns.
+		return nil
+	}
 	decision, reason := relayrouter.SelectByAffinity(reqCtx, record)
 	if decision == nil {
 		common.SetContextKey(c, constant.ContextKeySessionAffinityResult, sessionAffinityRejected)

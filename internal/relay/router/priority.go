@@ -185,6 +185,24 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 			bridgedCompatible = append(bridgedCompatible, candidate)
 		}
 	}
+	if excluded == nil && !agentBackup {
+		if rule := BoundDispatch(c, group, modelName); rule != nil {
+			dispatch := dispatchChoices(c, rule, parsed, group, modelName, nativeCompatible, bridgedCompatible, preferredIntents)
+			if rule.Shadow {
+				service.SetDispatch(c, dispatch)
+			} else if len(dispatch.Choices) > 0 {
+				service.SetDispatch(c, dispatch)
+				// Provisional context only. Collect the actual decision
+				// after customer admission, before opening the upstream.
+				return dispatch.Choices[0].Channel, selectedGroup, nil
+			} else {
+				if lastPlanError != nil {
+					return nil, selectedGroup, fmt.Errorf("no protocol-compatible channel: %w", lastPlanError)
+				}
+				return nil, selectedGroup, nil
+			}
+		}
+	}
 	ctx := context.Background()
 	if c != nil && c.Request != nil {
 		ctx = c.Request.Context()
@@ -299,6 +317,10 @@ func exactAgentBackup(route model.RoutingCandidate, modelName string) bool {
 	if route.Role != model.AbilityRoleBackup || route.Group != model.ChannelLaneAgent || route.Model != modelName || route.Channel == nil {
 		return false
 	}
+	return exactDispatchModel(route, modelName)
+}
+
+func exactDispatchModel(route model.RoutingCandidate, modelName string) bool {
 	// Native wire overrides can rewrite the model or replace the history
 	// after the protocol planner has approved it.
 	if len(route.Channel.GetParamOverride()) != 0 || route.Channel.GetOtherSettings().ResponsesSingleUserText {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -14,6 +15,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/setting"
 )
 
 const (
@@ -25,12 +27,18 @@ const (
 )
 
 type channelLimitScope struct {
-	key                string
-	rps, inFlight, rpm int
-	intervalMS         int64
-	track              bool
-	cooldown           bool
-	pacingRejected     bool
+	pool                  *setting.DispatchPool
+	revision              int64
+	freshKey              string
+	freshUntil            int64
+	freshState            QuotaPacingState
+	freshFlight, freshRPM int
+	key                   string
+	rps, inFlight, rpm    int
+	intervalMS            int64
+	track                 bool
+	cooldown              bool
+	pacingRejected        bool
 }
 
 func (s channelLimitScope) active() bool {
@@ -77,8 +85,9 @@ type sharedQuotaGroup struct {
 
 var sharedLimitsCache struct {
 	sync.Mutex
-	until  time.Time
-	groups map[string]sharedQuotaGroup
+	until    time.Time
+	dispatch *setting.DispatchConfig
+	groups   map[string]sharedQuotaGroup
 }
 
 func InvalidateSharedChannelLimits() {
@@ -94,26 +103,30 @@ func sharedScope(group string) string {
 	return fmt.Sprintf("chlimit:{admission}:group:%x", sha256.Sum256([]byte(group)))
 }
 
-func sharedChannelLimit(ctx context.Context, name string, setting dto.ChannelSettings) (sharedQuotaGroup, error) {
+func sharedChannelLimit(ctx context.Context, name string, settings dto.ChannelSettings) (sharedQuotaGroup, error) {
 	result := sharedQuotaGroup{limit: channelLimitScope{
-		key: sharedScope(name), rps: setting.SharedMaxRPS, inFlight: setting.SharedMaxInFlight,
-		rpm: setting.SharedMaxRPM, track: true,
+		key: sharedScope(name), rps: settings.SharedMaxRPS, inFlight: settings.SharedMaxInFlight,
+		rpm: settings.SharedMaxRPM, track: true,
 	}}
 	if model.CoreDB() == nil {
 		return result, nil
 	}
 	sharedLimitsCache.Lock()
 	defer sharedLimitsCache.Unlock()
-	if time.Now().After(sharedLimitsCache.until) {
+	dispatch := setting.CurrentDispatch()
+	if time.Now().After(sharedLimitsCache.until) || sharedLimitsCache.dispatch != dispatch {
 		rows := model.CachedChannelSettings()
 		if rows == nil {
-			if err := model.CoreDB().WithContext(ctx).Select("id", "status", "setting", "settings").Find(&rows).Error; err != nil {
+			if err := model.CoreDB().WithContext(ctx).Select("id", "public_id", "status", "setting", "settings").Find(&rows).Error; err != nil {
 				return result, err
 			}
 		}
 		groups := make(map[string]sharedQuotaGroup)
 		for _, row := range rows {
-			s := row.GetSetting()
+			s, other, parseErr := row.ReadRoutingSettings()
+			if parseErr != nil {
+				continue
+			}
 			name := strings.TrimSpace(s.SharedLimitGroup)
 			if name == "" {
 				continue
@@ -123,14 +136,19 @@ func sharedChannelLimit(ctx context.Context, name string, setting dto.ChannelSet
 			g.limit.inFlight = minPositive(g.limit.inFlight, s.SharedMaxInFlight)
 			g.limit.rpm = minPositive(g.limit.rpm, s.SharedMaxRPM)
 			g.members = append(g.members, row.Id)
-			if row.Status == common.ChannelStatusEnabled && (g.owner == 0 || row.Id < g.owner) {
-				if cfg := row.GetOtherSettings().QuotaPacing; cfg != nil && cfg.Enabled {
+			// Only a designated provider may define the shared source. A
+			// sibling with a separate window can never redefine the pool.
+			p := dispatch.ActivePool(name)
+			eligible := p == nil || !p.RequireFresh || slices.Contains(p.Channels, row.PublicID)
+			if eligible && row.Status == common.ChannelStatusEnabled && (g.owner == 0 || row.Id < g.owner) {
+				if cfg := other.QuotaPacing; cfg != nil && cfg.Enabled {
 					g.config, g.owner = cfg, row.Id
 				}
 			}
 			groups[name] = g
 		}
 		sharedLimitsCache.groups = groups
+		sharedLimitsCache.dispatch = dispatch
 		sharedLimitsCache.until = time.Now().Add(5 * time.Second)
 	}
 	if g, ok := sharedLimitsCache.groups[name]; ok {
@@ -153,35 +171,56 @@ func minPositive(a, b int) int {
 }
 
 type channelCapacityPlan struct {
-	scopes []channelLimitScope
-	target quotaTarget
-	quota  quotaView
-	group  string
+	scopes     []channelLimitScope
+	target     quotaTarget
+	quota      quotaView
+	group      string
+	member     quotaTarget
+	memberView quotaView
 }
 
 func channelCapacity(ctx context.Context, id int, setting dto.ChannelSettings, config *dto.QuotaPacingConfig) (channelCapacityPlan, error) {
+	var g sharedQuotaGroup
+	if group := strings.TrimSpace(setting.SharedLimitGroup); group != "" {
+		var err error
+		g, err = sharedChannelLimit(ctx, group, setting)
+		if err != nil {
+			return channelCapacityPlan{}, err
+		}
+	}
+	return buildCapacityPlan(ctx, id, setting, config, g, false), nil
+}
+
+func buildCapacityPlan(ctx context.Context, id int, setting dto.ChannelSettings, config *dto.QuotaPacingConfig, g sharedQuotaGroup, shadow bool) channelCapacityPlan {
 	scope := channelLimitScope{key: channelScope(id), rps: setting.MaxRPS, inFlight: setting.MaxInFlight, rpm: setting.MaxRPM}
 	plan := channelCapacityPlan{group: strings.TrimSpace(setting.SharedLimitGroup)}
+	member := config
+	pool := activeDispatchPool(plan.group)
 	configScope := scope.key
 	members := []int{id}
 	var shared channelLimitScope
 	if plan.group != "" {
-		g, err := sharedChannelLimit(ctx, plan.group, setting)
-		if err != nil {
-			return plan, err
-		}
 		shared, configScope = g.limit, g.limit.key
 		if len(g.members) > 0 {
 			members = g.members
 		}
-		if g.config != nil {
+		if g.config != nil || pool != nil && pool.RequireFresh {
 			config = g.config
 		}
 		scope.track = true
 	}
 	plan.target = newQuotaTarget(configScope, members, config)
-	plan.quota = resolveQuota(ctx, plan.target)
-	scope.cooldown = scope.limited() || shared.limited() || plan.target.key != ""
+	if shadow {
+		// Read only already observed state. A shadow request cannot schedule
+		// upstream polls, refresh caches, consume quota or create leases.
+		quotaCache.Lock()
+		entry := quotaCache.entries[plan.target.key]
+		quotaCache.Unlock()
+		plan.quota = entry.view(plan.target.cfg, time.Now())
+	} else {
+		plan.quota = resolveQuota(ctx, plan.target)
+	}
+	scope.cooldown = pool != nil || scope.limited() || shared.limited() || plan.target.key != ""
 	scope.track = scope.active() || plan.target.key != ""
 	if plan.quota.paused(plan.target.cfg) {
 		plan.quota.State = QuotaPaused
@@ -202,7 +241,18 @@ func channelCapacity(ctx context.Context, id int, setting dto.ChannelSettings, c
 	if shared.key != "" {
 		plan.scopes = append(plan.scopes, shared)
 	}
-	return plan, nil
+	now := time.Now()
+	plan.guardPool(pool, now)
+	// A sibling channel can have its own independent status window in
+	// addition to the shared hard limits. It must never feed that window
+	// back into the group or count it as extra capacity.
+	if !shadow && pool != nil && pool.RequireFresh && member != nil && member.Enabled &&
+		member.WithDefaults().Source == dto.QuotaSourceStatusURL && member.StatusURL != plan.target.cfg.StatusURL {
+		plan.member = newQuotaTarget(scope.key, []int{id}, member)
+		plan.memberView = resolveQuota(ctx, plan.member)
+		plan.guardMember(time.Now())
+	}
+	return plan
 }
 
 // EstimateChannelInputTokens uses retained request bytes when a structured
@@ -236,16 +286,31 @@ func CheckChannelCapacity(ctx context.Context, id int, setting dto.ChannelSettin
 
 // ChannelReservation owns a dispatch lease and the minute charged at admission.
 type ChannelReservation struct {
-	release       func()
-	reconcile     func(int)
-	quota         quotaTarget
-	cooldownScope string
+	modelScope         string
+	responseStatus     int
+	rejectionConfirmed bool
+	commit             func(context.Context) error
+	feedback           *poolFeedback
+	recovering         bool
+	release            func()
+	reconcile          func(int)
+	quota              quotaTarget
+	cooldownScope      string
 }
 
 func (r *ChannelReservation) Release() {
 	if r != nil && r.release != nil {
 		r.release()
 	}
+}
+
+// Hold the exclusive recovery probe until its whole response has been
+// classified. Dispatch.Finish / Release always owns the final release.
+func (r *ChannelReservation) CloseResponse() {
+	if r != nil && r.commit != nil && r.recovering {
+		return
+	}
+	r.Release()
 }
 
 func (r *ChannelReservation) ReconcileTPM(actual int) {
@@ -259,7 +324,8 @@ func ReserveChannelCapacity(ctx context.Context, channelID int, setting dto.Chan
 	if err != nil {
 		return nil, err
 	}
-	if len(plan.scopes) == 0 {
+	unrestricted := len(plan.scopes) == 0
+	if unrestricted {
 		if channelID <= 0 {
 			return &ChannelReservation{}, nil
 		}
@@ -271,15 +337,30 @@ func ReserveChannelCapacity(ctx context.Context, channelID int, setting dto.Chan
 	if deadline, ok := ctx.Deadline(); ok {
 		ttl = max(time.Minute, time.Until(deadline)+time.Minute)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if client := quotaRedis(); unrestricted && client != nil {
+		if tracker := trackUnrestrictedChannel(client, plan.scopes, ttl, max(1, estimate)); tracker != nil {
+			return tracker, nil
+		}
+	}
 	reservation, err := channelAdmission(ctx, plan.scopes, common.GenerateRequestID(), ttl, max(1, estimate))
 	if err != nil {
 		return nil, err
 	}
 	reservation.quota = plan.target
+	if plan.member.key != "" {
+		reservation.quota = plan.member
+	}
 	if plan.scopes[0].cooldown {
 		reservation.cooldownScope = plan.scopes[0].key
 	}
 	return reservation, nil
+}
+
+func activeDispatchPool(group string) *setting.DispatchPool {
+	return setting.CurrentDispatch().ActivePool(group)
 }
 
 func channelAdmission(ctx context.Context, scopes []channelLimitScope, lease string, ttl time.Duration, estimate int) (*ChannelReservation, error) {
@@ -298,6 +379,9 @@ func channelAdmission(ctx context.Context, scopes []channelLimitScope, lease str
 		if err == nil || errors.As(err, &capacity) {
 			return reservation, err
 		}
+		if scopes[len(scopes)-1].pool != nil {
+			return nil, &ChannelCapacityError{Trigger: capacityUnavailable, RetryAfter: time.Second}
+		}
 		now := time.Now().Unix()
 		previous := channelRedisWarningAt.Load()
 		if now-previous >= 60 && channelRedisWarningAt.CompareAndSwap(previous, now) {
@@ -306,6 +390,9 @@ func channelAdmission(ctx context.Context, scopes []channelLimitScope, lease str
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+	}
+	if scopes[len(scopes)-1].pool != nil {
+		return nil, &ChannelCapacityError{Trigger: capacityUnavailable, RetryAfter: time.Second}
 	}
 	return channelLimits.admission(scopes, lease, ttl, estimate, time.Time{})
 }

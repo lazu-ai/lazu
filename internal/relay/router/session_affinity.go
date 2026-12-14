@@ -275,6 +275,28 @@ func SelectByAffinity(req *RequestContext, record AffinityRecord) (*Decision, st
 			return nil, "channel_capacity"
 		}
 	}
+	// A successful affinity lookup skips PriorityRouter. Reuse the same
+	// candidate list for observation without another lookup or admission.
+	if rule := BoundDispatch(req.GinContext, record.Group, req.ResolvedModel); rule != nil && rule.Shadow {
+		c := req.GinContext
+		parsed, _ := common.GetContextKeyType[*textgen.ParsedRequest](c, constant.ContextKeyTextgenParsed)
+		var native, bridged []model.RoutingCandidate
+		for _, route := range candidates {
+			if _, _, err := route.Channel.ReadRoutingSettings(); err != nil {
+				continue
+			}
+			plan, err := textgenruntime.PlanForChannel(parsed, route.Channel, req.ResolvedModel)
+			if err != nil || plan.Degraded() {
+				continue
+			}
+			if plan.Native {
+				native = append(native, route)
+			} else {
+				bridged = append(bridged, route)
+			}
+		}
+		service.SetDispatch(c, dispatchChoices(c, rule, parsed, record.Group, req.ResolvedModel, native, bridged, preferredChannelIntents(req.Features)))
+	}
 	return &Decision{
 		ChannelID:  candidate.Channel.Id,
 		Model:      req.ResolvedModel,

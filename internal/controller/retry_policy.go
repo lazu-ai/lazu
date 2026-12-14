@@ -228,7 +228,7 @@ func planRelayRetry(c *gin.Context, err *types.LazuError, attempt int, elapsed t
 	switch {
 	case agentLane && common.GetContextKeyBool(c, constant.ContextKeyProtocolStreamSettle):
 		return relayRetryPlan{}
-	case agentLane && channelSwitchesUsed < relayMaxChannelSwitches && agentBackupAllowed(c, err):
+	case agentLane && channelSwitchesUsed < relayMaxChannelSwitches && capacityReplayAllowed(c, err):
 		plan.Pick = pickDifferentChannelOnly
 	case agentLane:
 		if types.IsChannelError(err) {
@@ -449,7 +449,7 @@ func planSwitchOnly(
 
 // Only replay self-contained turns after a capacity rejection. An opaque
 // history item or a hosted tool can depend on state at the first upstream.
-func agentBackupAllowed(c *gin.Context, err *types.LazuError) bool {
+func capacityReplayAllowed(c *gin.Context, err *types.LazuError) bool {
 	switch err.GetErrorCode() {
 	case types.ErrorCodeUpstreamOverloaded, types.ErrorCodeUpstreamCapacity, types.ErrorCodeUpstreamRateLimited:
 	default:

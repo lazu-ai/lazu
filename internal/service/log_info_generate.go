@@ -141,6 +141,16 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, c
 	if affinity := sessionAffinityAdminInfo(ctx); affinity != nil {
 		adminInfo["session_affinity"] = affinity
 	}
+	if d := RequestDispatch(ctx); d.Active() {
+		timing := map[string]interface{}{
+			"revision": d.Rule.Config.Revision, "policy": d.Rule.Policy.Name,
+			"wait_ms": d.wait.Milliseconds(), "result": d.result,
+		}
+		if d.sent && relayInfo != nil && relayInfo.FirstOutputTime.After(d.sentAt) {
+			timing["attempt_ttft_ms"] = relayInfo.FirstOutputTime.Sub(d.sentAt).Milliseconds()
+		}
+		adminInfo["dispatch"] = timing
+	}
 	other["admin_info"] = adminInfo
 	appendRequestPath(ctx, relayInfo, other)
 	return other

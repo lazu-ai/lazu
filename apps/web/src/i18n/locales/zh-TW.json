@@ -1216,6 +1216,8 @@
     "page.console.makers.zhipu": "智譜",
     "page.console.membersPage.description": "點選成員卡查看詳情；額度是上限，不是轉帳。",
     "page.console.membersPage.empty.description": "組織成員額度需要組織實體 API。目前可在存取中心確認權限，或依 API Key 設定額度。",
+    "page.console.modelOps.dispatch.summary": "調度綁定 {{n}} 項",
+    "page.console.modelOps.dispatch.title": "調度策略",
     "page.console.modelOps.action.addModel": "新增模型",
     "page.console.modelOps.action.connectSource": "建立渠道",
     "page.console.modelOps.adjustments.description": "依使用者、廠商或單一模型給出的折扣。優先級高的先命中，時間窗到期自動失效。",

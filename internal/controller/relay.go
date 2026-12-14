@@ -8,7 +8,6 @@ import (
 	"github.com/lazu-ai/lazu/internal/httperr"
 	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -197,6 +196,34 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 	// common.SetContextKey(c, constant.ContextKeyTokenCountMeta, meta)
 
+	dispatch := service.RequestDispatch(c)
+	var dispatchStart time.Time
+	if dispatch != nil && dispatch.Rule.Shadow && dispatch.Model == relayInfo.OriginModelName && dispatch.Lane == relayInfo.UsingGroup {
+		dispatch.ObserveShadow(service.ChannelInputTokenEstimate(c), func(ch *model.Channel) bool {
+			return middleware.CapacityFallbackProviderAllowed(c, dispatch.Model, ch)
+		})
+	}
+	if dispatch.Active() {
+		dispatchStart = time.Now()
+		defer func() { dispatch.Finish(lazuErr == nil, relayInfo.StartTime, relayInfo.FirstOutputTime) }()
+		provisional := relayInfo.ChannelId
+		if lazuErr = admitDispatch(c, relayInfo, dispatch); lazuErr != nil {
+			return
+		}
+		if provisional != relayInfo.ChannelId || dispatch.Waited() {
+			// A queue can span a price update. Recheck the sell quote only,
+			// without repeating customer rate admission or wallet operations.
+			final, quoteErr := helper.PriceQuoteHelper(c, relayInfo, tokens, meta)
+			if quoteErr != nil {
+				lazuErr = types.NewError(quoteErr, types.ErrorCodePricingNotConfigured)
+				return
+			}
+			if final.PricingVersion != priceData.PricingVersion || final.QuotaToPreConsume != priceData.QuotaToPreConsume || final.FreeModel != priceData.FreeModel {
+				lazuErr = dispatchFailure(c, errors.New("quote changed during dispatch"))
+				return
+			}
+		}
+	}
 	if priceData.FreeModel && !model.GatewayLedgerEnabled() {
 		lazuErr = service.CheckProjectPaymentAdmission(relayInfo.ProjectID)
 		if lazuErr != nil {
@@ -219,10 +246,13 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	// Non-streaming clients can legitimately wait longer than the stream
 	// startup budget. All of their attempts share one absolute deadline.
 	relayStartedAt := time.Now()
+	if dispatch.Active() {
+		relayStartedAt = dispatchStart
+	}
 	relayInfo.StreamStartDeadline = relayStreamStartDeadline(relayInfo.IsStream, relayStartedAt)
 	if !relayInfo.IsStream && relayFormat != types.RelayFormatOpenAIRealtime {
 		original := c.Request
-		ctx, cancel := context.WithTimeout(original.Context(), time.Duration(common.NormalizeRelayTimeoutSeconds(common.RelayTimeout))*time.Second)
+		ctx, cancel := context.WithDeadline(original.Context(), relayStartedAt.Add(time.Duration(common.NormalizeRelayTimeoutSeconds(common.RelayTimeout))*time.Second))
 		c.Request = original.WithContext(ctx)
 		defer func() { c.Request = original; cancel() }()
 	}
@@ -323,7 +353,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			// lane's rules and the switch budget, which only planSwitchOnly
 			// knows — deciding here would let an agent-lane request move to a
 			// channel with a different price.
-			if !planSwitchOnly(c, lazuErr, i, time.Since(relayStartedAt), &channelSwitchesUsed, &pick) {
+			if dispatch.Active() || !planSwitchOnly(c, lazuErr, i, time.Since(relayStartedAt), &channelSwitchesUsed, &pick) {
 				break
 			}
 			continue
@@ -339,7 +369,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 				)
 				// The channel cannot serve this relay format at all; same rules
 				// as the unusable-channel-type case above.
-				if !planSwitchOnly(c, lazuErr, i, time.Since(relayStartedAt), &channelSwitchesUsed, &pick) {
+				if dispatch.Active() || !planSwitchOnly(c, lazuErr, i, time.Since(relayStartedAt), &channelSwitchesUsed, &pick) {
 					break
 				}
 				continue
@@ -367,6 +397,24 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			return
 		}
 		var capacityErr *service.ChannelCapacityError
+		if dispatch.Active() && !common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
+			// A lost or invalidated hold is a local outcome. Do not charge
+			// the selected route's health or run a second retry loop.
+			if errors.As(lazuErr.Err, &capacityErr) {
+				if i == 0 && !c.Writer.Written() && time.Since(relayStartedAt) < relayFirstByteBudget {
+					if alternate = dispatch.ReplaceUnsent(c); alternate != nil {
+						used := c.GetStringSlice("use_channel")
+						if len(used) > 0 {
+							c.Set("use_channel", used[:len(used)-1])
+						}
+						i--
+						continue
+					}
+				}
+				lazuErr = dispatchFailure(c, capacityErr)
+			}
+			break
+		}
 		if errors.As(lazuErr.Err, &capacityErr) && !common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
 			if independentSwitch {
 				// Do not let a dispatch race route back into the cooling pool.
@@ -392,8 +440,14 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		// about to be retried must not leave a customer-facing error row behind
 		// for a request that may still succeed; operators still get the log
 		// line, the auto-ban check and the health signal either way.
-		plan := planRelayRetry(c, lazuErr, i, time.Since(relayStartedAt), channelSwitchesUsed)
-		if plan.Independent {
+		var plan relayRetryPlan
+		if dispatch.Active() {
+			plan, alternate = dispatchRetry(c, dispatch, channel, lazuErr, i, time.Since(relayStartedAt))
+			independentSwitch = plan.Independent
+		} else {
+			plan = planRelayRetry(c, lazuErr, i, time.Since(relayStartedAt), channelSwitchesUsed)
+		}
+		if plan.Independent && !dispatch.Active() {
 			alternate = independentRetryChannel(c, group, originalModel, channel)
 			if alternate == nil {
 				// Re-plan in place with the original delay and retry budget.
@@ -409,6 +463,13 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), lazuErr, plan.Retry)
 
 		if !plan.Retry {
+			if dispatch.Active() && !c.Writer.Written() && lazuErr.StatusCode == http.StatusTooManyRequests {
+				seconds := common.GetContextKeyInt(c, constant.ContextKeyUpstreamRetryAfter)
+				if seconds <= 0 {
+					seconds = 15
+				}
+				c.Header("Retry-After", strconv.Itoa(seconds))
+			}
 			break
 		}
 		pick = plan.Pick
@@ -609,17 +670,7 @@ func independentRetryChannel(c *gin.Context, group, modelName string, failed *mo
 	}
 }
 
-func independentUpstream(a, b *model.Channel) bool {
-	if a.Id == b.Id {
-		return false
-	}
-	if pool := a.GetSetting().SharedLimitGroup; pool != "" && pool == b.GetSetting().SharedLimitGroup {
-		return false
-	}
-	left, e1 := url.Parse(a.GetBaseURL())
-	right, e2 := url.Parse(b.GetBaseURL())
-	return e1 == nil && e2 == nil && left.Host != "" && right.Host != "" && !strings.EqualFold(left.Host, right.Host)
-}
+func independentUpstream(a, b *model.Channel) bool { return a.IndependentUpstream(b) }
 
 // getChannel resolves the channel for one attempt. The first attempt uses the
 // channel the distributor already selected; a retry follows pick. Re-running the

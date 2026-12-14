@@ -417,6 +417,9 @@ func SetApiRouter(router *gin.Engine) {
 			modelOpsRoute.GET("/sources/:id/quota_monitor", controller.GetModelOpsSourceQuotaMonitor)
 			modelOpsRoute.POST("/sources/test_quota_status", controller.TestModelOpsQuotaStatus)
 			modelOpsRoute.POST("/sources/:id/remove_models", controller.RemoveModelOpsSourceModels)
+			modelOpsRoute.GET("/dispatch", controller.GetChannelDispatch)
+			modelOpsRoute.POST("/dispatch/preview", controller.SaveChannelDispatch)
+			modelOpsRoute.PUT("/dispatch", controller.SaveChannelDispatch)
 			// 档位 are edited from 模型运营, alongside the prices they carry.
 			modelOpsRoute.GET("/lanes", controller.GetChannelLanes)
 			modelOpsRoute.POST("/lanes", middleware.RootAuth(), controller.SaveChannelLane)

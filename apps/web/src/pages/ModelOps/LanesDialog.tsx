@@ -1,5 +1,6 @@
 import { Plus, SlidersVertical } from 'lucide-react';
 import { useState } from 'react';
+import { useDispatchSummary } from './DispatchDialog';
 import { laneNamesOf, laneShortName, laneTitle } from './formatters';
 import LaneForm from './LaneForm';
 import { Badge } from '../../components/ui/badge';
@@ -51,6 +52,7 @@ export default function LanesDialog({
   const [view, setView] = useState<View>({ kind: 'list' });
   const [ratios, setRatios] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const summary = useDispatchSummary(open && isRoot());
   const lanesQuery = useChannelLanesQuery();
   const mutations = useModelOpsDimensionMutations(t);
   const lanes = lanesQuery.data ?? [];
@@ -202,6 +204,13 @@ export default function LanesDialog({
                           ? ` · ${t(`${ns}.lanes.stopped`, { defaultValue: '已停用' })}`
                           : ''}
                       </span>
+                      {summary.data?.[lane.slug] ? (
+                        <span className='mo-sub'>
+                          {t('page.console.modelOps.dispatch.summary', {
+                            n: summary.data[lane.slug],
+                          })}
+                        </span>
+                      ) : null}
                     </span>
                     <span className='mo-lanedlg__ratio'>
                       <Input

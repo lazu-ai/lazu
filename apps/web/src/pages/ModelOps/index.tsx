@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, Plus, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import DispatchDialog from './DispatchDialog';
 import { laneNamesOf } from './formatters';
 import LanesDialog from './LanesDialog';
 import MakerOrderDialog from './MakerOrderDialog';
@@ -64,6 +65,7 @@ const WINDOW_HOURS = 48;
  * for a person.
  */
 export default function ModelOpsPage() {
+  const [dispatch, setDispatch] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -408,6 +410,11 @@ export default function ModelOpsPage() {
               <DropdownMenuItem onSelect={() => setLanesOpen(true)}>
                 {t(`${ns}.lanes.title`, { defaultValue: '线路' })}
               </DropdownMenuItem>
+              {canEditPrice && (
+                <DropdownMenuItem onSelect={() => setDispatch(true)}>
+                  {t('page.console.modelOps.dispatch.title')}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onSelect={() => setMakersOpen(true)}>
                 {t(`${ns}.makers.open`, { defaultValue: '厂商顺序' })}
               </DropdownMenuItem>
@@ -676,6 +683,9 @@ export default function ModelOpsPage() {
       ) : null}
 
       <MakerOrderDialog open={makersOpen} t={t} onOpenChange={setMakersOpen} />
+      {canEditPrice && dispatch && (
+        <DispatchDialog model='' onClose={() => setDispatch(false)} />
+      )}
       <LanesDialog open={lanesOpen} t={t} onOpenChange={setLanesOpen} />
       {syncOpen ? (
         <SyncDialog

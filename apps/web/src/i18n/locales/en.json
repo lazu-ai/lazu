@@ -1216,6 +1216,8 @@
     "page.console.makers.zhipu": "Zhipu",
     "page.console.membersPage.description": "Select a member card for details. A quota is a cap, not a transfer.",
     "page.console.membersPage.empty.description": "Organization member quotas require the organization API. For now, review access or set limits per API key.",
+    "page.console.modelOps.dispatch.summary": "{{n}} dispatch bindings",
+    "page.console.modelOps.dispatch.title": "Dispatch policies",
     "page.console.modelOps.action.addModel": "Add model",
     "page.console.modelOps.action.connectSource": "Add channel",
     "page.console.modelOps.adjustments.description": "Discounts by user, author, or a single model. Higher priority wins; a window expires on its own.",

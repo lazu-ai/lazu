@@ -27,6 +27,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/relay/metrics"
 	relayrouter "github.com/lazu-ai/lazu/internal/relay/router"
 	"github.com/lazu-ai/lazu/internal/service"
+	"github.com/lazu-ai/lazu/internal/setting"
 	"github.com/lazu-ai/lazu/internal/types"
 
 	"github.com/gin-gonic/gin"
@@ -277,11 +278,18 @@ func Distribute() func(c *gin.Context) {
 					if priceFallback {
 						setLaneFallbackHeader(c, desiredLane, model.ChannelLaneStable)
 					}
+					if setting.CurrentDispatch().Unavailable() && relayrouter.DispatchEndpoint(c) {
+						abortWithCodeStatus(c, http.StatusServiceUnavailable, types.ErrorCodeNoAvailableChannel, types.D{"model": resolvedModel})
+						return
+					}
 					setStructuredInputTokenEstimate(c, reqCtx, resolvedModel)
 					routeTimer := common.StartHotPathStage(common.HotPathStageRoutingSelect)
 					// A session's previous channel comes first when it is
 					// still one the router would accept; otherwise the router
 					// chooses. A Key pinned to a channel never gets here.
+					if service.RequestDispatch(c) != nil {
+						service.SetDispatch(c, nil)
+					}
 					d := routeBySessionAffinity(c, reqCtx)
 					var err error
 					if d == nil {
@@ -298,6 +306,10 @@ func Distribute() func(c *gin.Context) {
 						var unsupported *textgen.UnsupportedFeatureError
 						if errors.As(err, &unsupported) {
 							abortProtocolUnsupported(c, unsupported)
+							return
+						}
+						if rule := relayrouter.BoundDispatch(c, desiredLane, resolvedModel); rule != nil && !rule.Shadow {
+							abortWithCodeStatus(c, http.StatusServiceUnavailable, types.ErrorCodeNoAvailableChannel, types.D{"model": resolvedModel})
 							return
 						}
 						abortUnavailableAgentModel(c, resolvedModel, false)
@@ -359,13 +371,43 @@ func Distribute() func(c *gin.Context) {
 				} else if winningResolvedModel != "" {
 					modelRequest.Model = winningResolvedModel
 				}
+				if dispatch := service.RequestDispatch(c); dispatch.Active() {
+					channel = provisionalDispatchChannel(c, dispatch, channel)
+				}
 				if !authorizeEphemeralCredential(c, modelRequest.Model, selectedProviderForCredentialScope(modelRequest.Model, channel)) {
 					return
 				}
 				credentialAuthorized = true
-				if decisionID := relayrouter.WriteDecisionLog(reqCtx, decision); decisionID > 0 {
-					routingDecisionID = decisionID
-					c.Set("routing_decision_id", decisionID)
+				writeDecision := func() {
+					if decisionID := relayrouter.WriteDecisionLog(reqCtx, decision); decisionID > 0 {
+						routingDecisionID = decisionID
+						c.Set("routing_decision_id", decisionID)
+					}
+				}
+				if dispatch := service.RequestDispatch(c); dispatch.Active() {
+					if record, ok := common.GetContextKeyType[relayrouter.AffinityRecord](c, constant.ContextKeySessionAffinityRecord); ok && record.ChannelID == channel.Id && record.Group == finalGroup {
+						common.SetContextKey(c, constant.ContextKeySessionAffinityResult, sessionAffinityHit)
+					}
+					dispatch.Record = writeDecision
+					dispatch.Selected = func(winner *model.Channel, reason string) {
+						decision.ChannelID, decision.Channel, decision.Provider = winner.Id, winner, winner.GetTag()
+						decision.Reason = reason
+						decision.Score = float64(winner.GetPriority())
+						decision.Candidates = []relayrouter.Candidate{{ChannelID: winner.Id, Score: float64(winner.GetWeight())}}
+						decision.Meta["strategy_name"] = "dispatch"
+						decision.Meta["strategy_version"] = strconv.FormatInt(dispatch.Rule.Config.Revision, 10)
+						decision.Meta["policy"] = dispatch.Rule.Policy.Name
+						if record, ok := common.GetContextKeyType[relayrouter.AffinityRecord](c, constant.ContextKeySessionAffinityRecord); ok && record.ChannelID > 0 {
+							if record.ChannelID == winner.Id && record.Group == finalGroup {
+								common.SetContextKey(c, constant.ContextKeySessionAffinityResult, sessionAffinityHit)
+							} else {
+								common.SetContextKey(c, constant.ContextKeySessionAffinityResult, sessionAffinityRejected)
+								common.SetContextKey(c, constant.ContextKeySessionAffinityReason, "dispatch")
+							}
+						}
+					}
+				} else {
+					writeDecision()
 				}
 				common.SetContextKey(c, constant.ContextKeyUsingGroup, finalGroup)
 				c.Set("final_group", finalGroup)
@@ -680,6 +722,17 @@ func authorizeEphemeralCredential(c *gin.Context, modelName string, provider str
 	model.MarkEphemeralCredentialUsed(credential.ID, now)
 	model.RecordEphemeralCredentialAudit(audit)
 	return true
+}
+
+// Use the first permitted candidate for the initial authorization and
+// quote. If none match, let the standard credential check return its denial.
+func provisionalDispatchChannel(c *gin.Context, d *service.Dispatch, first *model.Channel) *model.Channel {
+	for _, choice := range d.Choices {
+		if CapacityFallbackProviderAllowed(c, d.Model, choice.Channel) {
+			return choice.Channel
+		}
+	}
+	return first
 }
 
 func selectedProviderForCredentialScope(modelName string, channel *model.Channel) string {

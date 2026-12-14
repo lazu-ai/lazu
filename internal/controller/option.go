@@ -25,7 +25,7 @@ func GetOptions(c *gin.Context) {
 		if strings.HasSuffix(k, "Token") || strings.HasSuffix(k, "Secret") || strings.HasSuffix(k, "Key") {
 			continue
 		}
-		if model.IsIgnoredLegacyOption(k) {
+		if k == setting.DispatchOption || k == previousDispatchOption || model.IsIgnoredLegacyOption(k) {
 			continue
 		}
 		options = append(options, &model.Option{
@@ -94,6 +94,9 @@ func UpdateOption(c *gin.Context) {
 		option.Value = fmt.Sprintf("%v", option.Value)
 	}
 	switch option.Key {
+	case setting.DispatchOption, previousDispatchOption:
+		httperr.Invalid(c, "key")
+		return
 	case "ChannelLanes":
 		// Lane settings and their dependent prices are saved together by Model Ops.
 		if _, err := setting.ParseChannelLaneRegistry(option.Value.(string)); err != nil {

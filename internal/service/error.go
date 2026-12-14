@@ -84,6 +84,10 @@ func RelayErrorHandler(c *gin.Context, resp *http.Response, _ bool) (lazuErr *ty
 
 	var errResponse dto.GeneralErrorResponse
 	err = common.Unmarshal(responseBody, &errResponse)
+	if d := RequestDispatch(c); d.Active() && d.sent && d.pending != nil && err == nil {
+		d.pending.rejectionConfirmed = d.pending.responseStatus == resp.StatusCode &&
+			explicitCapacityRejection(resp.StatusCode, responseBody, errResponse.Error)
+	}
 	if err == nil && errResponse.Error.Message != "" && isUpstreamOpenAICompatibleError(errResponse.Error.Type) {
 		// Preserve recognized protocol type, but not provider-controlled code,
 		// details, param, request_id or arbitrary echoed message text.
@@ -101,6 +105,38 @@ func RelayErrorHandler(c *gin.Context, resp *http.Response, _ bool) (lazuErr *ty
 			lazuErr.StatusCode, types.ErrOptionWithDetails(detail), types.ErrOptionWithErrorCode(code))
 	}
 	return
+}
+
+// A gateway status, a free-text message, or a partial body does not prove
+// non-execution. Accept only a complete, typed rejection envelope. Extra
+// result or usage fields make the outcome ambiguous.
+func explicitCapacityRejection(status int, body []byte, e types.OpenAIError) bool {
+	if e.Message == "" || e.Details != nil {
+		return false
+	}
+	var envelope map[string]any
+	if common.Unmarshal(body, &envelope) != nil || len(envelope) != 1 {
+		return false
+	}
+	inner, ok := envelope["error"].(map[string]any)
+	if !ok {
+		return false
+	}
+	for key := range inner {
+		switch key {
+		case "type", "code", "message", "param", "request_id":
+		default:
+			return false
+		}
+	}
+	code, _ := e.Code.(string)
+	switch status {
+	case http.StatusTooManyRequests:
+		return e.Type == types.ErrorTypeRateLimit && (code == "rate_limit_exceeded" || code == "concurrency_limit_exceeded")
+	case http.StatusServiceUnavailable, 529:
+		return e.Type == types.ErrorTypeOverloaded && (code == "overloaded" || code == "server_overloaded")
+	}
+	return false
 }
 
 func isUpstreamOpenAICompatibleError(errType string) bool {

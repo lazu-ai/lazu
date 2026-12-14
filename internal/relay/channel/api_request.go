@@ -459,12 +459,21 @@ func requestContext(c *gin.Context) context.Context {
 }
 
 func reserveRelayChannel(c *gin.Context, ctx context.Context, info *common.RelayInfo) (*service.ChannelReservation, error) {
-	reservation, err := service.ReserveChannelCapacity(ctx, info.ChannelId, info.ChannelSetting,
-		info.ChannelOtherSettings.QuotaPacing, service.ChannelInputTokenEstimate(c))
+	var reservation *service.ChannelReservation
+	var err error
+	if dispatch := service.RequestDispatch(c); dispatch.Active() {
+		reservation, err = dispatch.Commit(ctx, info.ChannelId)
+	} else {
+		reservation, err = service.ReserveChannelCapacity(ctx, info.ChannelId, info.ChannelSetting,
+			info.ChannelOtherSettings.QuotaPacing, service.ChannelInputTokenEstimate(c))
+	}
 	if err != nil {
 		var exhausted *service.ChannelCapacityError
 		if errors.As(err, &exhausted) {
-			seconds := int((exhausted.RetryAfter + time.Second - 1) / time.Second)
+			if !exhausted.IsTemporary() {
+				return nil, types.NewErrorWithStatusCode(err, types.ErrorCodeNoAvailableChannel, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
+			}
+			seconds := exhausted.RetryAfterSeconds()
 			common2.SetContextKey(c, appconstant.ContextKeyUpstreamRetryAfter, seconds)
 			if !c.Writer.Written() {
 				c.Header("Retry-After", fmt.Sprint(seconds))
@@ -597,7 +606,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	}
 	reservation.ObserveUpstreamResponse(resp.StatusCode, resp.Header)
 	resp.Body = &capacityReadCloser{ReadCloser: resp.Body, release: func() {
-		reservation.Release()
+		reservation.CloseResponse()
 		endAttempt()
 	}}
 

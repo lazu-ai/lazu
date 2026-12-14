@@ -12,6 +12,7 @@ import (
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/setting"
 	"github.com/lazu-ai/lazu/internal/types"
 
 	"github.com/gin-gonic/gin"
@@ -47,6 +48,30 @@ type RoutingCandidate struct {
 var group2model2channels map[string]map[string][]cachedAbility // enabled abilities
 var channelsIDM map[int]*Channel                               // all channels include disabled
 var channelSyncLock sync.RWMutex
+var channelsByPublicID map[string]*Channel
+
+// Include disabled channels when verifying that a backup still belongs to
+// an independent upstream after a channel edit. Never query SQL here.
+func (ch *Channel) IndependentDispatchBackup(rule *setting.DispatchRule) bool {
+	settings, _, err := ch.ReadRoutingSettings()
+	if err != nil || rule.Config.Pool(strings.TrimSpace(settings.SharedLimitGroup)) != nil {
+		return false
+	}
+	if !common.MemoryCacheEnabled {
+		return true
+	}
+	channelSyncLock.RLock()
+	defer channelSyncLock.RUnlock()
+	for _, name := range rule.Policy.Preferred {
+		for _, id := range rule.Config.Pool(name).Channels {
+			source := channelsByPublicID[id]
+			if source == nil || !source.IndependentUpstream(ch) {
+				return false
+			}
+		}
+	}
+	return true
+}
 
 func InitChannelCache() { logControlRefresh("channel routing", initChannelCacheFromCore()) }
 func initChannelCacheFromCore() error {
@@ -79,8 +104,10 @@ func initChannelCacheFromCore() error {
 
 func installChannelRoutingCache(channels []*Channel, abilities []*Ability) {
 	newChannelId2channel := make(map[int]*Channel)
+	byPublicID := make(map[string]*Channel, len(channels))
 	for _, channel := range channels {
 		newChannelId2channel[channel.Id] = channel
+		byPublicID[channel.PublicID] = channel
 	}
 	groups := make(map[string]bool)
 	for _, ability := range abilities {
@@ -142,6 +169,7 @@ func installChannelRoutingCache(channels []*Channel, abilities []*Ability) {
 	channelSyncLock.Lock()
 	group2model2channels = newGroup2model2channels
 	//channelsIDM = newChannelId2channel
+	channelsByPublicID = byPublicID
 	for i, channel := range newChannelId2channel {
 		if channel.ChannelInfo.IsMultiKey {
 			channel.Keys = channel.GetKeys()
@@ -578,7 +606,7 @@ func CachedChannelSettings() []Channel {
 	}
 	rows := make([]Channel, 0, len(channelsIDM))
 	for _, row := range channelsIDM {
-		rows = append(rows, Channel{Id: row.Id, Status: row.Status, Setting: row.Setting, OtherSettings: row.OtherSettings})
+		rows = append(rows, Channel{Id: row.Id, PublicID: row.PublicID, Status: row.Status, Setting: row.Setting, OtherSettings: row.OtherSettings})
 	}
 	return rows
 }

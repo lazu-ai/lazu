@@ -25,19 +25,34 @@ func quotaRetryAfter(raw string, now time.Time) time.Duration {
 
 func (r *ChannelReservation) ObserveUpstreamResponse(statusCode int, headers http.Header) {
 	r.ObserveQuotaHeaders(headers)
-	if r == nil || r.cooldownScope == "" || statusCode != http.StatusTooManyRequests {
+	if r == nil {
 		return
 	}
 	now := time.Now()
-	until := now.Add(quotaRetryAfter(headers.Get("Retry-After"), now)).Unix()
-	channelLimits.setCooldown(r.cooldownScope, until, now)
+	r.responseStatus = statusCode
+	delay := r.observeDispatchHeaders(statusCode, headers, now)
+	if r.cooldownScope == "" || delay == 0 && statusCode != http.StatusTooManyRequests {
+		return
+	}
+	if delay == 0 {
+		delay = quotaRetryAfter(headers.Get("Retry-After"), now)
+	}
+	until := now.Add(delay).Unix()
+	if r.commit != nil || r.feedback != nil {
+		until = now.Add(delay).Add(time.Second - time.Nanosecond).Unix()
+	}
+	scope := r.cooldownScope
+	if r.modelScope != "" && strings.EqualFold(strings.TrimSpace(headers.Get("X-RateLimit-Scope")), "model") {
+		scope = r.modelScope
+	}
+	channelLimits.setCooldown(scope, until, now)
 	if r.quota.cfg.Source == dto.QuotaSourceStatusURL {
 		refreshQuotaStatus(r.quota, now)
 	}
 	if client := quotaRedis(); client != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), quotaRedisTimeout)
 		defer cancel()
-		_ = quotaCooldownScript.Run(ctx, client, []string{r.cooldownScope + ":cooldown"}, until).Err()
+		_ = quotaCooldownScript.Run(ctx, client, []string{scope + ":cooldown"}, until).Err()
 	}
 }
 

@@ -25,6 +25,11 @@ func CaptureUpstreamRetryAfter(c *gin.Context, resp *http.Response) {
 	if c == nil || resp == nil {
 		return
 	}
+	if d := RequestDispatch(c); d.Active() && resp.Header.Get("Retry-After") != "" {
+		delay := dispatchRetryAfter(resp.Header.Get("Retry-After"), time.Now())
+		common.SetContextKey(c, constant.ContextKeyUpstreamRetryAfter, int(1+(delay-1)/time.Second))
+		return
+	}
 	seconds, ok := parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
 	if !ok {
 		return

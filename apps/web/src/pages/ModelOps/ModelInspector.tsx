@@ -1,5 +1,6 @@
 import { TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import DispatchDialog from './DispatchDialog';
 import {
   formatPerMtok,
   laneNamesOf,
@@ -124,6 +125,7 @@ export default function ModelInspector({
   const official = useMemo(() => officialOf(record), [record]);
   const ops = useModelOpsMutations(t);
 
+  const [dispatch, setDispatch] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, LaneDraft>>({});
   const [initial, setInitial] = useState<Record<string, LaneDraft>>({});
   const [problem, setProblem] = useState('');
@@ -374,6 +376,10 @@ export default function ModelInspector({
     models: metaForm.models,
   };
 
+  if (dispatch && canEditPrice)
+    return (
+      <DispatchDialog model={view.name} onClose={() => setDispatch(false)} />
+    );
   return (
     <ModalFrame
       busy={isSavingTier}
@@ -405,6 +411,16 @@ export default function ModelInspector({
           </span>
         ) : null}
         <span className='sp-grow' />
+        {canEditPrice && !editingInfo && (
+          <Button
+            size='sm'
+            variant='secondary'
+            disabled={isSavingTier}
+            onClick={() => setDispatch(true)}
+          >
+            {t('page.console.modelOps.dispatch.title')}
+          </Button>
+        )}
         <IconButton
           aria-label={t('common.close', { defaultValue: '关闭' })}
           className='md-head__close'

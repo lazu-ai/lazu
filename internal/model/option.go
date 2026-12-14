@@ -466,6 +466,12 @@ func updateOptionMap(key string, value string) (err error) {
 		setting.RateLimitUnpaidRPM, _ = strconv.Atoi(value)
 	case "RateLimitUnpaidTPM":
 		setting.RateLimitUnpaidTPM, _ = strconv.Atoi(value)
+	case setting.DispatchOption:
+		// A corrupt dispatch snapshot must not prevent unrelated settings
+		// from refreshing. Installation preserves the last valid revision.
+		if installErr := setting.InstallDispatchConfig(value); installErr != nil {
+			common.SysLog("invalid channel dispatch configuration: " + installErr.Error())
+		}
 	case "ChannelLanes":
 		err = setting.UpdateChannelLanesByJSONString(value)
 

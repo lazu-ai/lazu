@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -10,6 +11,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
+	"github.com/lazu-ai/lazu/internal/setting"
 	"gorm.io/gorm"
 )
 
@@ -339,6 +341,73 @@ func TestExactAgentBackup(t *testing.T) {
 		change(&other)
 		if exactAgentBackup(other, "m") {
 			t.Errorf("unsafe route accepted: %+v", other)
+		}
+	}
+}
+
+func TestDispatchStatelessScope(t *testing.T) {
+	policy := &setting.DispatchPolicy{}
+	req := &textgen.ParsedRequest{Semantic: &textgen.Request{}, InputTokens: 32768}
+	if !dispatchRequestAllowed(req, policy) || dispatchRequestAllowed(nil, policy) {
+		t.Fatal("text eligibility")
+	}
+	req.InputTokens++
+	if dispatchRequestAllowed(req, policy) {
+		t.Fatal("context escaped default limit")
+	}
+	policy.MaxInputTokens = 65536
+	if !dispatchRequestAllowed(req, policy) {
+		t.Fatal("explicit context")
+	}
+	req.Semantic.Lifecycle.Store.Value = true
+	if dispatchRequestAllowed(req, policy) {
+		t.Fatal("stored state")
+	}
+	req.Semantic.Lifecycle.Store.Value = false
+	req.Semantic.Raw.TopLevel = map[string]json.RawMessage{"oss_url": json.RawMessage(`"x"`)}
+	if dispatchRequestAllowed(req, policy) {
+		t.Fatal("wire enrichment could change input modality after dispatch")
+	}
+	req.Semantic.Raw.TopLevel = nil
+	for _, feature := range []textgen.FeatureID{textgen.FeatureFunctionTools, textgen.FeatureToolResult, textgen.FeatureParallelTools, textgen.FeatureInputImage} {
+		req.Features = 0
+		req.Features.Add(feature)
+		if dispatchRequestAllowed(req, policy) {
+			t.Fatal(feature)
+		}
+		opt := *policy
+		opt.AllowTools = feature != textgen.FeatureInputImage
+		opt.AllowVision = !opt.AllowTools
+		if !dispatchRequestAllowed(req, &opt) {
+			t.Fatal("explicit opt-in", feature)
+		}
+	}
+	policy.AllowTools, policy.AllowVision = true, true
+	for _, feature := range []textgen.FeatureID{textgen.FeatureInputFile, textgen.FeatureInputAudio, textgen.FeaturePreviousResponse, textgen.FeatureConversation, textgen.FeaturePromptTemplate, textgen.FeatureIncludeEncryptedReasoning, textgen.FeatureOpaqueReasoningItem, textgen.FeatureInputReference, textgen.FeatureHostedWebSearch, textgen.FeatureHostedToolNativeOnly, textgen.FeatureOpaqueInputItem, textgen.FeatureUnknownField, textgen.FeatureIncludeUnsupported} {
+		req.Features = 0
+		req.Features.Add(feature)
+		if dispatchRequestAllowed(req, policy) {
+			t.Fatal("unsafe", feature)
+		}
+	}
+}
+
+func TestDispatchCohortUsesRealSessionOrServerRequestID(t *testing.T) {
+	c, _ := gin.CreateTestContext(nil)
+	c.Set(common.RequestIdKey, "gateway-1")
+	common.SetContextKey(c, constant.ContextKeySessionID, "synthetic")
+	for _, source := range []string{"", "token"} {
+		common.SetContextKey(c, constant.ContextKeySessionSource, source)
+		if dispatchCohort(c) != "gateway-1" {
+			t.Fatal("stateless requests stuck to a token")
+		}
+	}
+	common.SetContextKey(c, constant.ContextKeySessionSource, "codex")
+	common.SetContextKey(c, constant.ContextKeySessionID, "thread")
+	for _, req := range []string{"gateway-1", "gateway-2"} {
+		c.Set(common.RequestIdKey, req)
+		if dispatchCohort(c) != "thread" {
+			t.Fatal("session split across requests")
 		}
 	}
 }

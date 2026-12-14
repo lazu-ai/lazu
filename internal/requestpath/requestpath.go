@@ -14,7 +14,11 @@
 //     unknown settlement consults permanent financial identity;
 //   - channel capacity: Redis peek, reservation, release and token reconciliation;
 //     peek and reservation check cooldown in the same Redis script. Upstream 429
-//     responses publish a bounded, expiring cooldown write;
+//     responses publish an expiring cooldown write. Unrestricted, ungrouped
+//     monitoring uses the bounded telemetry writer, with synchronous overflow.
+//     Opted-in dispatch holds a slot before wallet admission and commits it on
+//     send. Wait tickets, lease renewal, recovery and retry budgets use Redis
+//     only. Shadow reads never issue an upstream request or claim a slot;
 //     use the channel routing snapshot for shared configuration. Cache-disabled
 //     installations refresh group configuration from Core. Quota status and
 //     rolling budget reads run in bounded background polls;

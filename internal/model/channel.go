@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"net/url"
 	"strings"
 	"sync"
 
@@ -547,6 +548,86 @@ func (channel *Channel) GetModelMapping() string {
 	return *channel.ModelMapping
 }
 
+func (a *Channel) IndependentUpstream(b *Channel) bool {
+	if a == nil || b == nil || a.Id == b.Id {
+		return false
+	}
+	sa, _, errA := a.ReadRoutingSettings()
+	sb, _, errB := b.ReadRoutingSettings()
+	if pool := strings.TrimSpace(sa.SharedLimitGroup); errA != nil || errB != nil || pool != "" && pool == strings.TrimSpace(sb.SharedLimitGroup) {
+		return false
+	}
+	left, right := a.DispatchOrigin(), b.DispatchOrigin()
+	return left != "" && right != "" && left != right
+}
+
+// DispatchOrigin ignores paths, case, default ports and a trailing root
+// label. Two channel IDs alone do not establish failure independence.
+func (channel *Channel) DispatchOrigin() string {
+	u, err := url.Parse(channel.GetBaseURL())
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	port := u.Port()
+	if port == "80" && u.Scheme == "http" || port == "443" && u.Scheme == "https" {
+		port = ""
+	}
+	return strings.ToLower(strings.TrimSuffix(u.Hostname(), ".")) + ":" + port
+}
+
+// SameDispatchRoute permits a cache refresh of an identical route while
+// rejecting stale credentials, destination or protocol settings. This is
+// checked before spending a queued request's reservation.
+func (channel *Channel) SameDispatchRoute(other *Channel) bool {
+	if channel == nil || other == nil || channel.Status != common.ChannelStatusEnabled {
+		return false
+	}
+	if channel == other {
+		return true
+	}
+	equal := func(a, b *string) bool { return a == b || a != nil && b != nil && *a == *b }
+	return channel.Id == other.Id && channel.PublicID == other.PublicID && channel.Group == other.Group &&
+		channel.Type == other.Type && channel.SourceType == other.SourceType && channel.GetBaseURL() == other.GetBaseURL() &&
+		channel.Name == other.Name && channel.GetTag() == other.GetTag() &&
+		channel.Key == other.Key && equal(channel.Setting, other.Setting) && channel.OtherSettings == other.OtherSettings &&
+		equal(channel.ParamOverride, other.ParamOverride) && equal(channel.HeaderOverride, other.HeaderOverride) &&
+		channel.GetModelMapping() == other.GetModelMapping()
+}
+
+// DispatchCompatible allows a channel to qualify the same model with a
+// namespace. A second mapping, an input rewrite, or a parameter override
+// other than provider preferences changes the contract of the request.
+func (channel *Channel) DispatchCompatible(name string) bool {
+	_, other, err := channel.ReadRoutingSettings()
+	if err != nil || other.ResponsesSingleUserText {
+		return false
+	}
+	if raw := channel.GetModelMapping(); raw != "" {
+		var mapping map[string]string
+		if json.Unmarshal([]byte(raw), &mapping) != nil {
+			return false
+		}
+		if target := mapping[name]; target != "" && target != name {
+			namespace, suffix, ok := strings.Cut(target, "/")
+			if !ok || namespace == "" || suffix != name || mapping[target] != "" {
+				return false
+			}
+		}
+	}
+	if field := channel.ParamOverride; field != nil && *field != "" {
+		var values map[string]json.RawMessage
+		if json.Unmarshal([]byte(*field), &values) != nil {
+			return false
+		}
+		for k := range values {
+			if k != "provider" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func (channel *Channel) Insert() error {
 	channel.SourceType = NormalizeChannelSourceType(channel.SourceType)
 	if err := initializeMissingProtocolDialect(channel, nil); err != nil {
@@ -809,6 +890,24 @@ func (channel *Channel) ValidateSettings() error {
 		return types.WrapErr(err, types.ErrorCodeChannelSettingsInvalid, types.D{"field": "setting"})
 	}
 	return nil
+}
+
+// ReadRoutingSettings parses a snapshot without repairing the row. A preview,
+// background sample or capacity check must never save a partial Channel.
+func (channel *Channel) ReadRoutingSettings() (dto.ChannelSettings, dto.ChannelOtherSettings, error) {
+	var s dto.ChannelSettings
+	var other dto.ChannelOtherSettings
+	if channel.Setting != nil && *channel.Setting != "" {
+		if err := common.Unmarshal([]byte(*channel.Setting), &s); err != nil {
+			return s, other, err
+		}
+	}
+	if channel.OtherSettings != "" {
+		if err := common.UnmarshalJsonStr(channel.OtherSettings, &other); err != nil {
+			return s, other, err
+		}
+	}
+	return s, other, nil
 }
 
 func (channel *Channel) GetSetting() dto.ChannelSettings {

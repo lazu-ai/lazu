@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-redis/redis/v8"
+	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
 )
@@ -150,6 +151,55 @@ func enqueueQuotaWrite(write func()) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+// An unrestricted, ungrouped channel needs only monitoring. Start the
+// existing observer off the request path. Either side can finish first, even
+// when a very short response closes before Redis has accepted the sample.
+// Saturation falls back to the synchronous tracker rather than losing data.
+func trackUnrestrictedChannel(client *redis.Client, scopes []channelLimitScope, ttl time.Duration, estimate int) *ChannelReservation {
+	var mu sync.Mutex
+	var current *ChannelReservation
+	closed, actual := false, -1
+	lease := common.GenerateRequestID()
+	if !enqueueQuotaWrite(func() {
+		r, err := redisChannelAdmission(context.Background(), client, scopes, lease, ttl, estimate)
+		if err != nil {
+			r, _ = channelLimits.admission(scopes, lease, ttl, estimate, time.Time{})
+		}
+		mu.Lock()
+		current = r
+		release, usage := closed, actual
+		mu.Unlock()
+		if release {
+			r.Release()
+		}
+		if usage >= 0 {
+			r.ReconcileTPM(usage)
+		}
+	}) {
+		return nil
+	}
+	return &ChannelReservation{
+		release: func() {
+			mu.Lock()
+			closed = true
+			r := current
+			mu.Unlock()
+			r.Release()
+		},
+		reconcile: func(total int) {
+			mu.Lock()
+			if actual >= 0 {
+				mu.Unlock()
+				return
+			}
+			actual = total
+			r := current
+			mu.Unlock()
+			r.ReconcileTPM(total)
+		},
 	}
 }
 
@@ -448,6 +498,9 @@ func (plan channelCapacityPlan) runtimeHistory(ctx context.Context, now time.Tim
 
 func (plan channelCapacityPlan) runtime(now time.Time, history quotaHistory) QuotaRuntime {
 	sample := history.minutes[now.Unix()/60]
+	if plan.member.key != "" {
+		plan.quota = plan.memberView
+	}
 	result := QuotaRuntime{
 		SharedLimitGroup: plan.group, InFlight: history.flight,
 		CurrentRPM: sample.hits, CurrentTPM: sample.tokens,
@@ -460,6 +513,10 @@ func (plan channelCapacityPlan) runtime(now time.Time, history quotaHistory) Quo
 	for _, scope := range plan.scopes {
 		result.EffectiveMaxInFlight = minPositive(result.EffectiveMaxInFlight, scope.inFlight)
 		result.EffectiveMaxRPM = minPositive(result.EffectiveMaxRPM, scope.rpm)
+	}
+	if len(plan.scopes) > 0 && plan.scopes[len(plan.scopes)-1].pool != nil && plan.scopes[0].pacingRejected {
+		result.EffectiveMaxInFlight, result.EffectiveMaxRPM = 0, 0
+		result.PacingState = QuotaPaused
 	}
 	return result
 }

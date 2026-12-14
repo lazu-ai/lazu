@@ -38,12 +38,13 @@ const (
 )
 
 type quotaSnapshot struct {
-	UsedPercent         *float64 `json:"used_percent"`
-	MaxInFlight         int      `json:"max_in_flight"`
-	MaxRPM              int      `json:"max_rpm"`
-	MaxTPM              int      `json:"max_tpm"`
-	ResetAt             int64    `json:"reset_at"`
-	MaxInFlightReported bool     `json:"max_in_flight_reported,omitempty"`
+	Pool                *PoolReading `json:"pool,omitempty"`
+	UsedPercent         *float64     `json:"used_percent"`
+	MaxInFlight         int          `json:"max_in_flight"`
+	MaxRPM              int          `json:"max_rpm"`
+	MaxTPM              int          `json:"max_tpm"`
+	ResetAt             int64        `json:"reset_at"`
+	MaxInFlightReported bool         `json:"max_in_flight_reported,omitempty"`
 }
 
 func (s quotaSnapshot) valid() bool {
@@ -51,11 +52,17 @@ func (s quotaSnapshot) valid() bool {
 		s.MaxInFlight >= 0 && s.MaxRPM >= 0 && s.MaxTPM >= 0 && s.ResetAt >= 0
 }
 
+func (s quotaSnapshot) validReading(now time.Time) bool {
+	return s.valid() && s.Pool.valid(now) && (s.Pool == nil || *s.UsedPercent <= 100 && s.MaxInFlightReported &&
+		(s.Pool.Available == 0) == (s.MaxInFlight == 0) && (s.Pool.Available == 0) == (s.MaxRPM == 0))
+}
+
 type quotaRecord struct {
 	quotaSnapshot
 	State            QuotaPacingState `json:"state"`
 	ObservedAt       time.Time        `json:"observed_at"`
 	PausedSince      *time.Time       `json:"paused_since,omitempty"`
+	RecoverySample   int              `json:"recovery_sample,omitempty"`
 	AwaitingCapacity bool             `json:"awaiting_capacity,omitempty"`
 }
 
@@ -70,6 +77,9 @@ func (r quotaRecord) effective(now time.Time, source string) quotaRecord {
 	}
 	if r.ResetAt > 0 && now.After(time.Unix(r.ResetAt, 0)) {
 		r.UsedPercent = common.GetPointer(0.0)
+		// Legacy pacing can reset optimistically. A fresh-only pool must
+		// see another observation before relying on these limits again.
+		r.RecoverySample = -1
 		r.ResetAt = 0
 		r.State = QuotaNormal
 	}
@@ -101,6 +111,13 @@ func quotaRecordFor(previous quotaRecord, snapshot quotaSnapshot, cfg dto.QuotaP
 	if !previous.ObservedAt.Before(now) {
 		return previous
 	}
+	var sample int
+	if cfg.Source == dto.QuotaSourceStatusURL && cfg.SyncUpstreamLimits {
+		if snapshot.Pool != nil && previous.Pool != nil && snapshot.Pool.ObservedAt < previous.Pool.ObservedAt {
+			return previous
+		}
+		sample = capacityRecovery(previous, snapshot, now)
+	}
 	awaitingCapacity := cfg.SyncUpstreamLimits && snapshot.MaxInFlight == 0 &&
 		(snapshot.MaxInFlightReported || previous.AwaitingCapacity)
 	previous = previous.effective(now, cfg.Source)
@@ -113,7 +130,7 @@ func quotaRecordFor(previous quotaRecord, snapshot quotaSnapshot, cfg dto.QuotaP
 	}
 	record := quotaRecord{
 		quotaSnapshot: snapshot, ObservedAt: now,
-		State: state, AwaitingCapacity: awaitingCapacity,
+		State: state, AwaitingCapacity: awaitingCapacity, RecoverySample: sample,
 	}
 	if record.paused(cfg) {
 		since := now
@@ -278,7 +295,7 @@ func refreshQuotaStatus(target quotaTarget, now time.Time) {
 }
 
 func publishQuota(ctx context.Context, target quotaTarget, snapshot quotaSnapshot, now time.Time) {
-	if !snapshot.valid() {
+	if !snapshot.validReading(time.Now()) {
 		return
 	}
 	var shared quotaRecord
@@ -360,6 +377,18 @@ func pollQuota(target quotaTarget, force bool) {
 	}
 	if err == nil {
 		publishQuota(context.Background(), target, reading.snapshot, reading.observedAt)
+		// A second replica may return a cached reading just before the
+		// next poll is due. Don't defer it by another full interval.
+		if target.cfg.Source == dto.QuotaSourceStatusURL && !force && reading.observedAt.Before(now) {
+			quotaCache.Lock()
+			entry := quotaCache.entries[target.key]
+			due := reading.observedAt.Add(time.Duration(target.cfg.PollIntervalSeconds) * time.Second)
+			if due.Before(entry.nextPoll) {
+				entry.nextPoll = due
+				quotaCache.entries[target.key] = entry
+			}
+			quotaCache.Unlock()
+		}
 		return
 	}
 	quotaCache.Lock()
@@ -527,7 +556,7 @@ func fetchQuotaStatus(ctx context.Context, cfg dto.QuotaPacingConfig, client *ht
 	if wire.MaxInFlight != nil {
 		snapshot.MaxInFlight = *wire.MaxInFlight
 	}
-	if !snapshot.valid() {
+	if !snapshot.validReading(time.Now()) {
 		return quotaSnapshot{}, errors.New("invalid quota status response")
 	}
 	return snapshot, nil

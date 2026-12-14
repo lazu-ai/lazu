@@ -61,7 +61,7 @@ func doRequestWithCompatRetry(
 		}
 
 		lazuErr := service.RelayErrorHandler(c, httpResp, false)
-		if attempt == maxCompatRetries || lazuErr == nil || lazuErr.StatusCode != http.StatusBadRequest {
+		if attempt == maxCompatRetries || lazuErr == nil || lazuErr.StatusCode != http.StatusBadRequest || service.RequestDispatch(c).Active() {
 			return nil, lazuErr
 		}
 		if c != nil && c.Request != nil && c.Request.Context().Err() != nil {
