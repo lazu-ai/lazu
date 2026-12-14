@@ -23,6 +23,11 @@ func dashboardUsageWithBoundedOutcome(tx *gorm.DB) *gorm.DB {
 }
 
 func dashboardBoundedOutcomeSource(tx *gorm.DB) *gorm.DB {
+	return dashboardOutcomeSourceForKeys(tx, tx)
+}
+
+func dashboardOutcomeSourceForKeys(tx, legacy *gorm.DB) *gorm.DB {
+	legacyKeys := legacy.Session(&gorm.Session{}).Select("logs.request_id").Distinct("logs.request_id")
 	keys := tx.Session(&gorm.Session{}).Select("logs.request_id").Distinct("logs.request_id")
 	// A fresh statement on tx's own connection, so a caller's transaction
 	// (and its session settings) also covers the outcome lookup.
@@ -50,7 +55,7 @@ func dashboardBoundedOutcomeSource(tx *gorm.DB) *gorm.DB {
 			SELECT 1 FROM logs newer
 			WHERE newer.request_id = old.request_id
 				AND newer.ro_request_id IS NOT NULL OFFSET 0
-		)`, keys, keys)
+		)`, keys, legacyKeys)
 	// OFFSET 0 keeps the two indexed, correlated history lookups parameterized;
 	// flattening either one reinstates the unbounded history anti-join.
 	return source

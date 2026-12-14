@@ -202,7 +202,32 @@ func decodeRouteHealthHistogram(encoded string) routeHealthHistogram {
 
 // --- computing hours from raw facts ---------------------------------------
 
+type healthTimes []int64
+
+func (list *healthTimes) Scan(value any) error {
+	*list = nil
+	if value == nil {
+		return nil
+	}
+	text, ok := value.(string)
+	if !ok {
+		return fmt.Errorf("unexpected timing data %T", value)
+	}
+	for field := range strings.SplitSeq(text, ",") {
+		ms, err := strconv.ParseInt(field, 10, 64)
+		if err != nil {
+			return err
+		}
+		*list = append(*list, ms)
+	}
+	return nil
+}
+
 type routeHealthEvent struct {
+	Samples      int64
+	Durations    healthTimes `gorm:"type:text"`
+	FirstTokens  healthTimes `gorm:"type:text"`
+	Stalls       healthTimes `gorm:"type:text"`
 	ModelName    string
 	Lane         string
 	ChannelId    int
@@ -252,6 +277,25 @@ func ComputeRouteHealthHours(ctx context.Context, from, to time.Time) ([]RouteHe
 	return computeHealthInterval(db, start, end)
 }
 
+// Keep all latency samples in the existing Go histogram classifier. Sending
+// only three integer lists and the totals avoids transferring and decoding a
+// full row per request. OFFSET 0 evaluates the verdict expressions only once.
+func groupedHealthSQL(query string, start, end time.Time) string {
+	hour := ""
+	if end.After(start.UTC().Truncate(time.Hour).Add(time.Hour)) {
+		hour = ",date_trunc('hour',outcome_at AT TIME ZONE 'UTC')"
+	}
+	return `SELECT model_name,lane,channel_id,kind,MAX(outcome_at) AS outcome_at,
+ COUNT(*) AS samples,SUM(is_error) AS is_error,
+ string_agg(duration_ms::text,',') FILTER (WHERE duration_ms>0) AS durations,
+ string_agg(ttft_ms::text,',') FILTER (WHERE ttft_ms>0) AS first_tokens,
+ string_agg(max_stall_ms::text,',') FILTER (WHERE max_stall_ms>0) AS stalls,
+ SUM(output_tokens) AS output_tokens,SUM(decode_ms) AS decode_ms,
+ SUM(interrupted) AS interrupted,SUM(streamed) AS streamed
+ FROM (` + query + ` OFFSET 0) samples
+ GROUP BY model_name,lane,channel_id,kind` + hour
+}
+
 func computeHealthInterval(db *gorm.DB, start, end time.Time) ([]RouteHealthHourly, error) {
 	events, args, ok := channelHealthEventsCTE(db, start, end)
 	if !ok {
@@ -268,6 +312,10 @@ SELECT e.model_name, e.lane, e.channel_id, e.kind, %s, e.outcome_at, e.is_error,
 	e.duration_ms, e.ttft_ms, e.max_stall_ms, e.output_tokens, e.decode_ms, e.interrupted, e.streamed
 FROM events AS e
 %s`, events, channelName, channelJoin)
+	if routingFactsAreViews(db) {
+		// Join labels once per cell instead of once per request.
+		query = "SELECT e.*," + channelName + " FROM (" + groupedHealthSQL(events, start, end) + ") e " + channelJoin
+	}
 	var rows []routeHealthEvent
 	if err := channelHealthScan(db, channelHealthQueryTables(db, query), &rows, args...); err != nil {
 		return nil, err
@@ -296,15 +344,27 @@ func aggregateRouteHealthEvents(events []routeHealthEvent) []RouteHealthHourly {
 			accumulators[key] = acc
 		}
 		row := &acc.row
-		row.Samples++
-		row.Failures += event.IsError
-		if event.DurationMs > 0 {
-			row.DurationSumMs += event.DurationMs
-			row.DurationCount++
-			acc.duration.add(event.DurationMs)
+		if event.Samples == 0 {
+			event.Samples = 1
+			if event.DurationMs > 0 {
+				event.Durations = []int64{event.DurationMs}
+			}
+			acc.ttft.add(event.TtftMs)
+			acc.stall.add(event.MaxStallMs)
 		}
-		acc.ttft.add(event.TtftMs)
-		acc.stall.add(event.MaxStallMs)
+		row.Samples += event.Samples
+		row.Failures += event.IsError
+		for _, ms := range event.Durations {
+			row.DurationSumMs += ms
+			row.DurationCount++
+			acc.duration.add(ms)
+		}
+		for _, ms := range event.FirstTokens {
+			acc.ttft.add(ms)
+		}
+		for _, ms := range event.Stalls {
+			acc.stall.add(ms)
+		}
 		row.OutputTokens += event.OutputTokens
 		row.DecodeMs += event.DecodeMs
 		row.Interrupted += event.Interrupted

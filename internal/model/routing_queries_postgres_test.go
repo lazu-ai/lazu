@@ -424,3 +424,95 @@ func TestPostgresRoutingQualityHistoryPlan(t *testing.T) {
 		t.Fatalf("unshadowed legacy match lost: %v %v", present, err)
 	}
 }
+
+// A delayed primary, two different physical carriers and a legacy outcome
+// must all obey (outcome, outcome + 5m], even on a repeated pass.
+func TestPostgresQualityBatchParity(t *testing.T) {
+	db := routingQueryPostgresFixture(t)
+	start := time.Now().UTC().Truncate(time.Second).Add(-3 * time.Hour)
+	uid := 42
+	base := RoutingDecision{ID: 1, RequestID: "q1", IsPrimary: true, UserID: &uid, PromptHash: "p", SessionID: "s", ResolvedModel: "a", DecisionAt: start, StrategyName: "test"}
+	for i := 0; i < 6; i++ {
+		d := base
+		d.ID = int64(i + 1)
+		d.RequestID = fmt.Sprint("q", i+1)
+		at := start.Add(time.Duration(i) * time.Microsecond)
+		if i == 2 {
+			d.SessionID = ""
+		}
+		if i == 3 {
+			d.PromptHash = ""
+		}
+		if i == 4 {
+			d.UserID = nil
+		}
+		if i == 5 {
+			d.ResolvedModel = ""
+		}
+		o := RoutingOutcome{RequestID: d.RequestID, OutcomeAt: at, DecisionID: d.ID}
+		if i == 1 {
+			if err := db.Table("routing_outcome_legacy").Create(&o).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Table("routing_decision_legacy").Create(&d).Error; err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			routingQuerySnapshot(t, db, "carrier-"+d.RequestID, 0, d, o)
+		}
+	}
+	routingQuerySnapshot(t, db, "missing", 0, nil, RoutingOutcome{RequestID: "missing", OutcomeAt: start})
+	for i, offset := range []time.Duration{0, 5 * time.Minute, 5*time.Minute + time.Microsecond, 5*time.Minute + 2*time.Microsecond} {
+		d := base
+		d.ID = int64(20 + i)
+		d.RequestID = fmt.Sprint("next", i)
+		d.DecisionAt = start.Add(offset)
+		d.IsPrimary = false
+		if i != 2 {
+			d.ResolvedModel = "b"
+		}
+		if i == 3 {
+			if err := db.Table("routing_decision_legacy").Create(&d).Error; err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			routingQuerySnapshot(t, db, d.RequestID, 0, d, nil)
+		}
+	}
+	ctx := context.Background()
+	for pass := 0; pass < 2; pass++ {
+		if err := BackfillRoutingQuality(ctx, start, start.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 6; i++ {
+			id := fmt.Sprint("q", i+1)
+			d, err := GetDecisionByRequestIDContext(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			o, err := GetOutcomeByRequestIDContext(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			end := o.OutcomeAt.Add(5 * time.Minute)
+			retry, err := HasUserRetriedContext(ctx, d.UserID, d.PromptHash, o.OutcomeAt, end)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sw, err := HasUserSwitchedModelContext(ctx, d.SessionID, d.ResolvedModel, o.OutcomeAt, end)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if o.UserRetriedWithin5Min == nil || o.UserSwitchedModel == nil || *o.UserRetriedWithin5Min != retry || *o.UserSwitchedModel != sw {
+				t.Fatalf("pass=%d %s mismatch want retry=%t switch=%t got %+v", pass, id, retry, sw, o)
+			}
+		}
+	}
+	var mismatches int64
+	if err := db.Raw(`SELECT count(*) FROM logs WHERE ro_request_id IS NOT NULL AND
+ (ro_user_retried_within_5min IS DISTINCT FROM (routing_outcome_json::jsonb->>'user_retried_within_5min')::boolean OR
+ ro_user_switched_model IS DISTINCT FROM (routing_outcome_json::jsonb->>'user_switched_model')::boolean OR
+ (ro_request_id='missing' AND ro_user_switched_model IS NOT NULL))`).Scan(&mismatches).Error; err != nil || mismatches != 0 {
+		t.Fatalf("mismatch %d %v", mismatches, err)
+	}
+}
