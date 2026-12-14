@@ -456,6 +456,8 @@ func TestPostgresBusyHourBudget(t *testing.T) {
  0.0001,0.0002,20,i,'r'||i,stamp,true,5,'p'||(i%123),'same','busy','{}'
  FROM (SELECT i,?::timestamptz+i*interval '40 ms' stamp FROM generate_series(0,89999) i) x`, start)
 	exec("SET TIME ZONE 'UTC'")
+	// Match the schema-33 database default even on a fresh fixture.
+	exec("SET jit=off")
 	exec("SET max_parallel_workers_per_gather=0")
 	exec(`CREATE INDEX logs_late_outcome ON logs(ro_outcome_at) WHERE ro_outcome_at IS NOT NULL AND (request_ts IS NULL OR request_ts < (extract(epoch from ro_outcome_at AT TIME ZONE 'UTC') * 1000) - 86400000 OR request_ts > (extract(epoch from ro_outcome_at AT TIME ZONE 'UTC') * 1000) + 86400000)`)
 	exec("CREATE INDEX logs_late_created ON logs(created_at) WHERE " + logDateExceptionSQL)

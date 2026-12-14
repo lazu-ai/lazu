@@ -732,12 +732,11 @@ func (a *usageSliceAccumulator) addSpendEdge(db *gorm.DB, read usageSliceRead, f
 	}
 	q := db.Table("logs").Where("logs.type=? AND logs.created_at>=? AND logs.created_at<?", LogTypeConsume, from, to)
 	q = read.raw(logDatePartitions(q, from, to-1))
-	scope := q.Select(`logs.type,logs.project_id,logs.user_id,logs.token_id,logs.channel_id,logs.model_name,
- logs.client_framework,logs."group",logs.username,logs.token_name,logs.created_at,logs.amount_microusd,
- logs.prompt_tokens,logs.completion_tokens,logs.request_id,logs.ro_request_id`)
-	scoped := db.Table("spend_scope AS logs")
-	outcomes := dashboardOutcomeSourceForKeys(scoped, scoped.Session(&gorm.Session{}).Where("logs.ro_request_id IS NULL"))
-	q = db.Table("spend_scope AS logs").Joins("LEFT JOIN (?) AS o ON o.request_id=logs.request_id", outcomes)
+	// Keep the snapshot keys on the base relation. On PostgreSQL 16 a
+	// materialized CTE loses distinct-key statistics, making a busy hour
+	// look like 200 keys and provoking a partition probe per request.
+	outcomes := dashboardOutcomeSourceForKeys(q, q.Session(&gorm.Session{}).Where("logs.ro_request_id IS NULL"))
+	q = q.Joins("LEFT JOIN (?) AS o ON o.request_id=logs.request_id", outcomes)
 	var groups []struct {
 		Fact                    usageSliceFact `gorm:"embedded"`
 		Requests, Costs, Errors int64
@@ -752,7 +751,7 @@ func (a *usageSliceAccumulator) addSpendEdge(db *gorm.DB, read usageSliceRead, f
     COUNT(*) FILTER (WHERE o.status_code>=400) AS errors,
     string_agg(o.total_duration_ms::text,',') AS durations`).
 		Group("1,2,3,4,5,6,7,8,9,10,logs.created_at / 3600")
-	err := db.Raw("WITH spend_scope AS MATERIALIZED (?) ?", scope, grouped).Scan(&groups).Error
+	err := grouped.Scan(&groups).Error
 	if err != nil {
 		return err
 	}
