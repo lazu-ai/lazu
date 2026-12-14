@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/oklog/ulid/v2"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -723,20 +724,64 @@ func buildAdminDashboardUserRowsFromSlicesContext(ctx context.Context, filters D
 	}), limit), nil
 }
 
-// Group partial model/channel hours by the same slice key as the writer.
-// Keep duplicate and off-row outcome identities in the bounded projection.
-// An outcome on this physical carrier already shadows all its legacy rows.
+// Request IDs sort by admission time. The bounds only select a lookup
+// strategy. A late or nonstandard ID still joins every physical carrier.
+func spendKeyAt(second int64) string {
+	var id ulid.ULID
+	if second < 0 || id.SetTime(uint64(second)*1000) != nil {
+		return ""
+	}
+	return common.RequestIDPrefix + id.String()
+}
+
+// Reuse the outcome on the carrier only after proving that every selected
+// log has its own snapshot and that no second carrier can match it. Probe
+// just the ID index for the admission window, plus a bounded set of outliers.
+// Small or irregular scopes use the original keyed join. Both paths share
+// one statement snapshot, even if a late outcome arrives during the read.
+// CASE prevents PostgreSQL from probing the array before the size guard.
+// The five-minute allowance covers admissions just before the charge window.
+const spendEdgeSQL = `WITH spend_scope AS MATERIALIZED (?),
+	eligible AS MATERIALIZED (
+		SELECT 1 FROM spend_scope
+		HAVING count(*) >= 256 AND bool_and(request_id IS NOT NULL AND ro_request_id IS NOT DISTINCT FROM request_id)
+			AND count(*) FILTER (WHERE NOT recent) < 256
+	), direct AS MATERIALIZED (
+		SELECT 1 WHERE CASE WHEN EXISTS (SELECT 1 FROM eligible) THEN NOT EXISTS (
+			SELECT 1 FROM (
+				SELECT ro_request_id FROM logs WHERE ro_request_id >= ? AND ro_request_id < ?
+				UNION ALL
+				SELECT ro_request_id FROM logs WHERE ro_request_id = ANY(ARRAY(
+					SELECT request_id FROM spend_scope WHERE NOT recent
+				))
+			) carriers GROUP BY ro_request_id COLLATE "C" HAVING count(*) > 1
+		) ELSE FALSE END
+	), joined AS (
+		SELECT logs.*, ro_cached_input_tokens AS cached_input_tokens, ro_upstream_cost_usd AS upstream_cost_usd,
+			ro_gross_margin_usd AS gross_margin_usd, ro_status_code AS status_code, ro_total_duration_ms AS total_duration_ms
+		FROM spend_scope logs WHERE EXISTS (SELECT 1 FROM direct)
+		UNION ALL
+		SELECT logs.*, o.cached_input_tokens, o.upstream_cost_usd, o.gross_margin_usd, o.status_code, o.total_duration_ms
+		FROM spend_scope logs LEFT JOIN (?) o ON o.request_id COLLATE "C" = logs.request_id
+		WHERE NOT EXISTS (SELECT 1 FROM direct)
+	) ?`
+
 func (a *usageSliceAccumulator) addSpendEdge(db *gorm.DB, read usageSliceRead, from, to int64) error {
 	if from >= to {
 		return nil
 	}
 	q := db.Table("logs").Where("logs.type=? AND logs.created_at>=? AND logs.created_at<?", LogTypeConsume, from, to)
 	q = read.raw(logDatePartitions(q, from, to-1))
-	// Keep the snapshot keys on the base relation. On PostgreSQL 16 a
-	// materialized CTE loses distinct-key statistics, making a busy hour
-	// look like 200 keys and provoking a partition probe per request.
-	outcomes := dashboardOutcomeSourceForKeys(q, q.Session(&gorm.Session{}).Where("logs.ro_request_id IS NULL"))
-	q = q.Joins("LEFT JOIN (?) AS o ON o.request_id=logs.request_id", outcomes)
+	// Keep fallback keys on the base relation for PostgreSQL 16 distinct
+	// estimates. A physical snapshot always shadows its own legacy row.
+	outcomes := dashboardOutcomeSourceForKeys(q, db.Table("spend_scope AS logs").Where("logs.ro_request_id IS NULL"))
+	lo, hi := spendKeyAt(from-300), spendKeyAt(to+1)
+	scope := q.Select(`logs.request_id,logs.ro_request_id,logs.created_at,logs.type,logs.channel_id,logs.model_name,
+		logs.project_id,logs.user_id,logs.token_id,logs.client_framework,logs."group",logs.username,logs.token_name,
+		logs.amount_microusd,logs.prompt_tokens,logs.completion_tokens,logs.ro_cached_input_tokens,logs.ro_upstream_cost_usd,
+		logs.ro_gross_margin_usd,logs.ro_status_code,logs.ro_total_duration_ms,
+		logs.request_id >= ? AND logs.request_id < ? AS recent`, lo, hi)
+	q = db.Table("joined AS logs")
 	var groups []struct {
 		Fact                    usageSliceFact `gorm:"embedded"`
 		Requests, Costs, Errors int64
@@ -744,14 +789,14 @@ func (a *usageSliceAccumulator) addSpendEdge(db *gorm.DB, read usageSliceRead, f
 	}
 	grouped := q.Select(usageSliceDimensions + `,MAX(logs.created_at) AS created_at,
     SUM(logs.amount_microusd) AS amount_microusd,SUM(logs.prompt_tokens) AS prompt_tokens,
-    SUM(logs.completion_tokens) AS completion_tokens,SUM(o.cached_input_tokens) AS cached_input_tokens,
-    SUM(o.upstream_cost_usd) AS upstream_cost_usd,
-    SUM(o.gross_margin_usd) AS gross_margin_usd,
-    COUNT(*) AS requests,COUNT(o.upstream_cost_usd) AS costs,
-    COUNT(*) FILTER (WHERE o.status_code>=400) AS errors,
-    string_agg(o.total_duration_ms::text,',') AS durations`).
+    SUM(logs.completion_tokens) AS completion_tokens,SUM(logs.cached_input_tokens) AS cached_input_tokens,
+    SUM(logs.upstream_cost_usd) AS upstream_cost_usd,
+    SUM(logs.gross_margin_usd) AS gross_margin_usd,
+    COUNT(*) AS requests,COUNT(logs.upstream_cost_usd) AS costs,
+    COUNT(*) FILTER (WHERE logs.status_code>=400) AS errors,
+    string_agg(logs.total_duration_ms::text,',') AS durations`).
 		Group("1,2,3,4,5,6,7,8,9,10,logs.created_at / 3600")
-	err := grouped.Scan(&groups).Error
+	err := db.Raw(spendEdgeSQL, scope, lo, hi, outcomes, grouped).Scan(&groups).Error
 	if err != nil {
 		return err
 	}

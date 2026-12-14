@@ -260,6 +260,17 @@ func TestPostgresChannelHealthSnapshotQueryParity(t *testing.T) {
 	}
 	routingQuerySnapshot(t, db, "legacy-shadow", 0, nil, map[string]interface{}{"request_id": "different-json-id", "outcome_at": since.Add(-time.Hour), "decision_id": 31, "channel_id": 7, "final_group": "stable", "status_code": 200})
 	routingQuerySnapshot(t, db, "json-current", since.AddDate(-3, 0, 0).UnixMilli(), map[string]interface{}{"id": 45, "request_id": "json-decision", "decision_at": since.AddDate(-2, 0, 0), "resolved_model": "resolved"}, map[string]interface{}{"request_id": "json-outcome", "outcome_at": since.Add(time.Hour), "decision_id": 45, "channel_id": 7, "final_group": "stable", "status_code": 200, "actual_output_tokens": 50, "actual_input_tokens": 125, "total_duration_ms": 1300, "ttft_ms": 150, "answer_ttft_ms": 150, "was_streaming": true})
+	// A one-hour refresh must still find the snapshot admitted years
+	// earlier, including the verdict and the original timing samples.
+	t.Run("late-hour", func(t *testing.T) {
+		t.Setenv("LAZU_LOG_PARTITION_PRUNING", "true")
+		from := since.Add(time.Hour)
+		got, err := computeHealthInterval(db, from, from.Add(time.Hour))
+		if err != nil || len(got) != 1 || got[0].Samples != 1 || got[0].Failures != 0 ||
+			got[0].DurationSumMs != 1300 || got[0].ModelName != "resolved" {
+			t.Fatalf("late hour = %+v, err = %v", got, err)
+		}
+	})
 	oldStore := db.Session(&gorm.Session{NewDB: true})
 	oldStore.Dialector = canonicalHealthPostgresDialect{db.Dialector}
 	checks := []struct {

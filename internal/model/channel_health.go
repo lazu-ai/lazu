@@ -500,11 +500,14 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 			kindExpr = "CASE WHEN o.fact = 'attempt' THEN '" + RouteHealthKindAttempt + "' ELSE '" + ChannelHealthKindTraffic + "' END"
 		}
 		population := channelHealthPopulationExpr
+		failure := ChannelHealthFailureExpr
 		if routingFactsAreViews(db) {
-			// Filter each source once, before the decision lookup.
+			// Filter each source before looking up decisions. Keep the verdict
+			// behind a projection barrier so all latency fields share it.
 			windowed, sourceArgs := channelHealthWindowSourcePostgres(from, to, hasAttempts, population)
 			population = "TRUE"
-			source = "(" + windowed + ") AS o"
+			source = "(SELECT o.*," + failure + " AS verdict FROM (" + windowed + ") o OFFSET 0) AS o"
+			failure = "o.verdict"
 			decisionJoin = ""
 			modelExpr = "COALESCE(NULLIF(o.decision_resolved_model, ''), NULLIF(o.decision_requested_model, ''), 'unknown')"
 			args = append(args, sourceArgs...)
@@ -529,7 +532,7 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 	FROM %[4]s
 	%[8]s
 	WHERE o.outcome_at >= ? AND o.outcome_at < ? AND %[5]s`,
-			channelHealthLaneExpr(), kindExpr, ChannelHealthFailureExpr,
+			channelHealthLaneExpr(), kindExpr, failure,
 			source, population, decoded, modelExpr, decisionJoin))
 		args = append(args, from, to)
 	}
@@ -840,23 +843,9 @@ func channelHealthScan(db *gorm.DB, query string, dest interface{}, args ...inte
 // Resolving every outcome by id was a self-join of logs that cost 1.1 s of a
 // 1.75 s seven-day read on 2026-10-14.
 func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, population string) (string, []interface{}) {
-	outcomes, args := healthEventPartitions("logs", "ro_outcome_at", from, to)
-	args = append(args, from, to)
-	attempts := ""
-	if hasAttempts {
-		attemptSource, attemptArgs := healthEventPartitions("routing_attempt_outcome", "outcome_at", from, to)
-		attempts = ` UNION ALL
-			SELECT request_id,outcome_at,decision_id,channel_id,final_group,status_code,error_code,error_type,
-				provider_attempted,health_eligible,health_failed,total_duration_ms,
-				NULL::bigint,NULL::bigint,NULL::boolean,NULL::bigint,NULL::boolean,NULL::bigint,NULL::bigint,NULL::bigint,
-				'attempt'::text,FALSE,NULL::text,NULL::text
-			FROM (` + attemptSource + `) routing_attempt_outcome WHERE ` + strings.ReplaceAll(population, "o.", "routing_attempt_outcome.")
-		args = append(args, attemptArgs...)
-	}
-	// Keep the presence guard outside the union. A one-time filter then
-	// skips all partition probes for an outcome carrying its own decision.
-	query := `WITH health_outcomes AS (
-		SELECT snap.ro_request_id AS request_id, snap.ro_outcome_at AS outcome_at,
+	// Apply the narrow projection and population predicate in each branch.
+	// Passing whole log rows through the partition union decodes unrelated columns.
+	snapshots := `SELECT snap.ro_request_id AS request_id, snap.ro_outcome_at AS outcome_at,
 			snap.ro_decision_id AS decision_id, snap.ro_channel_id AS channel_id,
 			snap.ro_final_group AS final_group, snap.ro_status_code AS status_code,
 			snap.ro_error_code AS error_code, snap.ro_error_type AS error_type,
@@ -869,8 +858,31 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, pop
 			'outcome'::text AS fact,
 			snap.rd_id IS NOT DISTINCT FROM snap.ro_decision_id AS decision_on_row,
 			snap.rd_resolved_model AS row_resolved_model, snap.rd_requested_model AS row_requested_model
-		FROM (` + outcomes + `) snap
-		WHERE snap.ro_request_id IS NOT NULL AND ` + strings.ReplaceAll(population, "o.", "snap.ro_") + `
+		FROM logs snap
+		WHERE snap.ro_request_id IS NOT NULL AND ` + strings.ReplaceAll(population, "o.", "snap.ro_")
+	// For a short refresh, probe each outcome-time index once. Combining
+	// it with two days of admission times builds a much larger bitmap.
+	// This range includes late and undated carriers without a second scan.
+	outcomes, args := snapshots+" AND ro_outcome_at >= ? AND ro_outcome_at < ?", []any{from, to}
+	if to.Sub(from) > time.Hour {
+		outcomes, args = healthEventPartitions(snapshots, "ro_outcome_at", from, to)
+	}
+	args = append(args, from, to)
+	attempts := ""
+	if hasAttempts {
+		attemptSource := `SELECT request_id,outcome_at,decision_id,channel_id,final_group,status_code,error_code,error_type,
+				provider_attempted,health_eligible,health_failed,total_duration_ms,
+				NULL::bigint,NULL::bigint,NULL::boolean,NULL::bigint,NULL::boolean,NULL::bigint,NULL::bigint,NULL::bigint,
+				'attempt'::text,FALSE,NULL::text,NULL::text
+			FROM routing_attempt_outcome WHERE ` + strings.ReplaceAll(population, "o.", "routing_attempt_outcome.")
+		window, attemptArgs := healthEventPartitions(attemptSource, "outcome_at", from, to)
+		attempts = " UNION ALL " + window
+		args = append(args, attemptArgs...)
+	}
+	// Keep the presence guard outside the union. A one-time filter then
+	// skips all partition probes for an outcome carrying its own decision.
+	query := `WITH health_outcomes AS (
+		` + outcomes + `
 		UNION ALL
 		SELECT old.request_id,old.outcome_at,old.decision_id,old.channel_id,old.final_group,old.status_code,
 			old.error_code,old.error_type,old.provider_attempted,old.health_eligible,old.health_failed,
@@ -901,15 +913,15 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, pop
 
 // healthEventPartitions keeps outcome_at exact, including observations whose
 // admission preceded the ordinary partition window by more than a day.
-func healthEventPartitions(table, outcomeColumn string, from, to time.Time) (string, []interface{}) {
+func healthEventPartitions(sourceSQL, outcomeColumn string, from, to time.Time) (string, []interface{}) {
 	outcomeRange := outcomeColumn + " >= ? AND " + outcomeColumn + " < ?"
 	if !logPartitionPruningEnabled() {
-		return "SELECT * FROM " + table + " WHERE " + outcomeRange, []interface{}{from, to}
+		return sourceSQL + " AND " + outcomeRange, []interface{}{from, to}
 	}
 	admissionRange := "request_ts >= ? AND request_ts <= ?"
 	outcomeEpoch := "(extract(epoch from " + outcomeColumn + " AT TIME ZONE 'UTC') * 1000)"
-	source := "SELECT * FROM " + table + " WHERE " + outcomeRange + " AND " + admissionRange +
-		" UNION ALL SELECT * FROM " + table + " WHERE " + outcomeRange +
+	source := sourceSQL + " AND " + outcomeRange + " AND " + admissionRange +
+		" UNION ALL " + sourceSQL + " AND " + outcomeRange +
 		" AND (request_ts IS NULL OR request_ts < " + outcomeEpoch + " - 86400000 OR request_ts > " + outcomeEpoch + " + 86400000)" +
 		" AND (" + admissionRange + ") IS NOT TRUE"
 	floor := from.Add(-24 * time.Hour).UnixMilli()
