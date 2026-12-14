@@ -201,45 +201,149 @@ const wireTabs = () => {
   });
 };
 
-// Catalog: filter the prerendered cards by vendor chip and search text.
+// Catalog: the server renders every model twice (table rows and list
+// items); this filters both by search, tab, facets and vendor, sorts them,
+// and switches the lane and the view. Nothing here fetches.
 const wireCatalogFilter = () => {
   const root = document.querySelector<HTMLElement>('[data-catalog]');
   if (!root) return;
   const input = root.querySelector<HTMLInputElement>('[data-catalog-search]');
-  const chips = root.querySelectorAll<HTMLAnchorElement>('[data-vendor-chip]');
-  const groups = root.querySelectorAll<HTMLElement>('[data-vendor-group]');
+  const sortSelect = root.querySelector<HTMLSelectElement>(
+    '[data-catalog-sort]',
+  );
   const empty = root.querySelector<HTMLElement>('[data-catalog-empty]');
+  const tabs = root.querySelectorAll<HTMLButtonElement>('[data-kind-tab]');
+  const vendors =
+    root.querySelectorAll<HTMLButtonElement>('[data-vendor-chip]');
+  const checks = root.querySelectorAll<HTMLInputElement>('[data-facet-value]');
+  let kind = '';
   let vendor = '';
+
+  const pressed = (
+    buttons: NodeListOf<HTMLButtonElement>,
+    active: HTMLButtonElement | null,
+    attribute = 'aria-pressed',
+  ) =>
+    buttons.forEach((button) =>
+      button.setAttribute(attribute, String(button === active)),
+    );
+
+  const selectedFacets = () => {
+    const facets = new Map<string, string[]>();
+    checks.forEach((check) => {
+      if (!check.checked) return;
+      const key = check.closest<HTMLElement>('[data-facet]')?.dataset.facet;
+      if (!key) return;
+      facets.set(key, [...(facets.get(key) || []), check.dataset.facetValue!]);
+    });
+    return facets;
+  };
+
+  const sortValue = (row: HTMLElement, key: string) => {
+    const lane = root.dataset.lane || 'agent';
+    const raw =
+      key === 'newest'
+        ? row.dataset.sNewest
+        : row.getAttribute(`data-s-${key}-${lane}`);
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  };
+
+  const sort = () => {
+    const key = sortSelect?.value || 'newest';
+    // Lower is better for price and first-token time.
+    const ascending = key === 'price' || key === 'ttft';
+    root.querySelectorAll<HTMLElement>('[data-rows]').forEach((container) => {
+      const rows = [
+        ...container.querySelectorAll<HTMLElement>(':scope > [data-model-row]'),
+      ];
+      rows.sort((a, b) => {
+        const left = sortValue(a, key);
+        const right = sortValue(b, key);
+        if (left === null) return right === null ? 0 : 1;
+        if (right === null) return -1;
+        return ascending ? left - right : right - left;
+      });
+      rows.forEach((row) => container.appendChild(row));
+    });
+  };
+
   const apply = () => {
     const query = (input?.value || '').trim().toLowerCase();
+    const facets = selectedFacets();
     let shown = 0;
-    groups.forEach((group) => {
-      const groupVendor = group.dataset.vendorGroup || '';
-      let groupShown = 0;
-      group
-        .querySelectorAll<HTMLElement>('[data-model-card]')
-        .forEach((card) => {
-          const match =
-            (!vendor || vendor === groupVendor) &&
-            (!query || (card.dataset.search || '').includes(query));
-          card.hidden = !match;
-          if (match) groupShown += 1;
-        });
-      group.hidden = groupShown === 0;
-      shown += groupShown;
+    root.querySelectorAll<HTMLElement>('[data-model-row]').forEach((row) => {
+      let match =
+        (!kind || row.dataset.kind === kind) &&
+        (!vendor || row.dataset.vendor === vendor) &&
+        (!query || (row.dataset.search || '').includes(query));
+      facets.forEach((values, key) => {
+        const have = (row.getAttribute(`data-f-${key}`) || '').split(' ');
+        if (!values.some((value) => have.includes(value))) match = false;
+      });
+      row.hidden = !match;
+      if (match && row.tagName === 'TR') shown += 1;
     });
     if (empty) empty.hidden = shown > 0;
   };
+
   input?.addEventListener('input', apply);
-  chips.forEach((chip) => {
-    chip.addEventListener('click', (event) => {
-      event.preventDefault();
-      vendor = chip.dataset.vendorChip || '';
-      chips.forEach((other) =>
-        other.setAttribute('aria-current', other === chip ? 'true' : 'false'),
-      );
+  checks.forEach((check) => check.addEventListener('change', apply));
+  sortSelect?.addEventListener('change', sort);
+  tabs.forEach((tab) =>
+    tab.addEventListener('click', () => {
+      kind = tab.dataset.kindTab || '';
+      pressed(tabs, tab, 'aria-selected');
+      apply();
+    }),
+  );
+  vendors.forEach((chip) =>
+    chip.addEventListener('click', () => {
+      vendor =
+        vendor === chip.dataset.vendorChip ? '' : chip.dataset.vendorChip || '';
+      pressed(vendors, vendor ? chip : null);
+      apply();
+    }),
+  );
+  const toggles = (attribute: string, apply: (value: string) => void) => {
+    const buttons = root.querySelectorAll<HTMLButtonElement>(`[${attribute}]`);
+    buttons.forEach((button) =>
+      button.addEventListener('click', () => {
+        pressed(buttons, button);
+        apply(button.getAttribute(attribute) || '');
+      }),
+    );
+  };
+  toggles('data-lane-toggle', (lane) => {
+    root.dataset.lane = lane;
+    sort();
+  });
+  toggles('data-view-toggle', (view) => {
+    root.dataset.view = view;
+  });
+  root
+    .querySelector<HTMLButtonElement>('[data-catalog-reset]')
+    ?.addEventListener('click', () => {
+      checks.forEach((check) => {
+        check.checked = false;
+      });
       apply();
     });
+};
+
+// Model page: switch the first-token chart between P50 and P95.
+const wirePerfToggle = () => {
+  document.querySelectorAll<HTMLElement>('[data-perf]').forEach((section) => {
+    const buttons =
+      section.querySelectorAll<HTMLButtonElement>('[data-perf-toggle]');
+    buttons.forEach((button) =>
+      button.addEventListener('click', () => {
+        section.dataset.perf = button.dataset.perfToggle || 'p50';
+        buttons.forEach((other) =>
+          other.setAttribute('aria-pressed', String(other === button)),
+        );
+      }),
+    );
   });
 };
 
@@ -252,6 +356,7 @@ export const mountPublicChrome = () => {
     wireCopyButtons();
     wireTabs();
     wireCatalogFilter();
+    wirePerfToggle();
   };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start, { once: true });

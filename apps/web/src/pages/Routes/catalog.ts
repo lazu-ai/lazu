@@ -11,6 +11,9 @@ export type LaneHealthBucket = {
   source: 'sample' | 'traffic' | 'probe' | 'none';
   success_rate?: number;
   tone: 'ok' | 'warn' | 'bad' | 'none';
+  ttft_p50_ms?: number;
+  ttft_p95_ms?: number;
+  output_tps?: number;
 };
 
 export type Lane = {
@@ -27,6 +30,8 @@ export type Lane = {
     observed_window?: string;
     output_tps?: number;
     status?: string;
+    ttft_p50_ms?: number;
+    ttft_p95_ms?: number;
   };
   input_per_million?: number;
   key: LaneKey;

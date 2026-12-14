@@ -62,6 +62,7 @@ func coreSchemaModels() []interface{} {
 
 		&Model{},
 		&ModelInfoReview{},
+		&BenchmarkSnapshot{},
 		&ModelMetadata{},
 		&Vendor{},
 		&PrefillGroup{},

@@ -207,6 +207,7 @@ test('C1 model plaza shows dual micro-price cells for tiered lanes and leaves fl
   page,
 }) => {
   const app = await setupMockedApp(page, {
+    plazaView: 'cards',
     payloadFor: (url: string) => {
       const { pathname } = new URL(url);
       if (pathname === '/api/user/models/catalog') {
@@ -492,6 +493,7 @@ test('plaza cards, connect modal, and overview stay within horizontal bounds on 
   ];
 
   const app = await setupMockedApp(page, {
+    plazaView: 'cards',
     payloadFor: (url: string) => {
       const { pathname } = new URL(url);
       if (pathname === '/api/user/models/catalog') {

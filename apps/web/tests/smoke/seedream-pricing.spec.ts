@@ -50,6 +50,7 @@ test('Seedream model detail shows the icon and all billing tiers', async ({
     ],
   };
   const app = await setupMockedApp(page, {
+    plazaView: 'cards',
     payloadFor: (url: string) =>
       ['/api/user/models/catalog', '/models.json'].includes(
         new URL(url).pathname,

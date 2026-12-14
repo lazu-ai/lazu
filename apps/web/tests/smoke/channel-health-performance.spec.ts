@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
+import {
+  expectRouteReady,
+  expandHealthRows,
+  setupMockedApp,
+} from './helpers/mock-app';
 
 type FormatProbe = Window & { healthDateFormats: number };
 
@@ -42,6 +46,7 @@ test('inspecting a slice does not reformat historical labels across the board', 
     }
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   const row = page.locator('.chealth-lane').first();
   const bars = row.locator('button.chealth-bar');
   await expect(bars).toHaveCount(84);
@@ -78,6 +83,7 @@ test('cached slice labels follow a language change without reloading the page', 
 }) => {
   await setupMockedApp(page, { consoleScope: 'platform:operations' });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   const bar = page
     .locator('.chealth-lane')
     .first()

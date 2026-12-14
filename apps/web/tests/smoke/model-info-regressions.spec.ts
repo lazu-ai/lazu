@@ -105,6 +105,7 @@ for (const peak of [false, true]) {
       new Date(peak ? '2026-09-28T02:00:00Z' : '2026-09-28T06:00:00Z'),
     );
     await setupMockedApp(page, {
+      plazaView: 'cards',
       user: { role: 1 },
       payloadFor: (url: string) =>
         new URL(url).pathname === '/api/user/models/catalog'
@@ -420,6 +421,7 @@ for (const peak of [false, true]) {
       new Date(peak ? '2026-09-28T02:00:00Z' : '2026-09-28T06:00:00Z'),
     );
     await setupMockedApp(page, {
+      plazaView: 'cards',
       user: { role: 1 },
       payloadFor: (url: string) =>
         new URL(url).pathname === '/api/user/models/catalog'

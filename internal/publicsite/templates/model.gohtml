@@ -1,154 +1,291 @@
+{{define "chart"}}
+<figure class="lazu-chart" data-chart="{{.Key}}">
+  <figcaption class="lazu-chart__title">{{.Title}}</figcaption>
+  <svg class="lazu-chart__plot" viewBox="0 0 300 112" role="img" aria-label="{{.Title}}">
+    {{- range .Ticks}}
+    <line class="lazu-chart__grid" x1="36" x2="296" y1="{{printf "%.1f" .Y}}" y2="{{printf "%.1f" .Y}}"></line>
+    <text class="lazu-chart__tick" x="30" y="{{printf "%.1f" .Y}}" dy="3">{{.Label}}</text>
+    {{- end}}
+    {{- range .Lines}}
+    {{- if .Path}}<path class="lazu-chart__line lazu-chart__line--{{.Lane}}{{if .Alt}} lazu-chart__line--p50{{end}}" d="{{.Path}}"></path>{{end}}
+    {{- if .Alt}}<path class="lazu-chart__line lazu-chart__line--{{.Lane}} lazu-chart__line--p95" d="{{.Alt}}"></path>{{end}}
+    {{- end}}
+  </svg>
+  <ul class="lazu-chart__legend">
+    {{- range .Lines}}
+    <li><span class="lazu-chart__key lazu-chart__key--{{.Lane}}" aria-hidden="true"></span><span>{{.Label}}</span><span class="lazu-chart__avg">{{t "perf.avg"}} <b class="lazu-site-mono">{{.Avg}}</b></span></li>
+    {{- end}}
+  </ul>
+</figure>
+{{end}}
+
 {{define "main"}}
 {{$m := .Page}}
-<main class="lazu-model">
-  <section class="lazu-model__hero">
+<main class="lazu-detail">
+  <div class="lazu-detail__top">
     <nav class="lazu-crumbs" aria-label="Breadcrumb">
-      <a href="{{$m.ModelsHref}}">{{t "model.breadcrumb"}}</a><span>/</span><a href="{{$m.MakerHref}}">{{$m.MakerName}}</a><span>/</span><span class="lazu-site-mono" aria-current="page">{{$m.ID}}</span>
+      <a href="{{$m.ModelsHref}}">← {{t "model.breadcrumb"}}</a><span>/</span><a href="{{$m.MakerHref}}">{{$m.MakerName}}</a><span>/</span><span class="lazu-site-mono" aria-current="page">{{$m.ID}}</span>
     </nav>
-    <div class="lazu-site-eyebrow">{{$m.Eyebrow}}</div>
-    <div class="lazu-model__titlebar">
-      <h1 class="lazu-site-display lazu-model__title">{{$m.Name}}</h1>
-      <span class="lazu-chip lazu-chip--{{$m.StatusKind}}">{{$m.Status}}</span>
-      {{- if $m.IsNew}}<span class="lazu-chip">{{t "models.new"}}</span>{{end}}
-    </div>
-    <div class="lazu-model__id">
-      <span class="lazu-site-mono lazu-model__idbox">{{$m.ID}}</span>
-      <button type="button" class="lazu-model__ghost" data-copy="{{$m.ID}}" data-copied-label="{{t "model.copied"}}">{{t "model.copyId"}}</button>
-    </div>
-    <p class="lazu-model__lede">{{$m.Lede}}</p>
-    {{- if $m.Description}}<p class="lazu-model__desc">{{$m.Description}}</p>{{end}}
-    <div class="lazu-model__actions">
-      <a class="lazu-btn lazu-btn--ink" href="/login">{{t "model.getKey"}}</a>
-      {{- range $m.Actions}}
-      <a class="lazu-btn lazu-btn--line" href="{{.Href}}">{{.Label}}</a>
-      {{- end}}
+    <div class="lazu-detail__actions">
       <details class="lazu-copymenu">
-        <summary class="lazu-btn lazu-btn--ghost">{{t "model.copyPage"}} {{template "icon-chevron-down"}}</summary>
+        <summary class="lazu-btn lazu-btn--sm">{{t "model.copyPage"}} {{template "icon-chevron-down"}}</summary>
         <div class="lazu-copymenu__panel" role="menu">
           <button type="button" role="menuitem" data-copy-url="{{$m.MDHref}}" data-copied-label="{{t "model.copied"}}"><b>{{t "model.copyMarkdown"}}</b><span>{{t "model.copyMarkdownHint"}}</span></button>
           <button type="button" role="menuitem" data-copy="{{$m.AgentPrompt}}" data-copied-label="{{t "model.copied"}}"><b>{{t "model.copyAgent"}}</b><span>{{t "model.copyAgentHint"}}</span></button>
           <a role="menuitem" href="{{$m.JSONHref}}"><b>{{t "model.openJSON"}}</b><span class="lazu-site-mono">{{$m.JSONHref}}</span></a>
         </div>
       </details>
+      {{- range $m.Actions}}
+      <a class="lazu-btn lazu-btn--sm" href="{{.Href}}">{{.Label}}</a>
+      {{- end}}
+      <a class="lazu-btn lazu-btn--sm lazu-btn--ink" href="/login">{{t "models.getKey"}}</a>
+    </div>
+  </div>
+
+  <section class="lazu-detail__hero">
+    <div class="lazu-detail__hero-main">
+      <div class="lazu-detail__titlebar">
+        <span class="lazu-detail__logo">{{template "logo" $m.Logo}}</span>
+        <h1>{{$m.MakerName}}: {{$m.Name}}</h1>
+        <button type="button" class="lazu-chip lazu-site-mono lazu-detail__id" data-copy="{{$m.ID}}" data-copied-label="{{t "model.copied"}}" title="{{t "model.copyId"}}">{{$m.ID}}</button>
+        <span class="lazu-status lazu-status--{{$m.StatusKind}}"><span class="lazu-dot lazu-dot--{{$m.StatusKind}}" aria-hidden="true"></span>{{$m.Status}}</span>
+        {{- if $m.IsNew}}<span class="lazu-chip lazu-chip--ink">{{t "models.new"}}</span>{{end}}
+      </div>
+      <p class="lazu-detail__lede">{{$m.Lede}}</p>
+      {{- if $m.Description}}<p class="lazu-detail__desc">{{$m.Description}}</p>{{end}}
+    </div>
+    <div class="lazu-detail__hero-meta lazu-site-mono">
+      {{- if or $m.Context $m.MaxOutput}}<span>{{if $m.Context}}{{t "hero.context" $m.Context}}{{end}}{{if and $m.Context $m.MaxOutput}} · {{end}}{{if $m.MaxOutput}}{{t "hero.output" $m.MaxOutput}}{{end}}</span>{{end}}
+      {{- if $m.Endpoints}}<span>{{$m.Endpoints}}</span>{{end}}
+      {{- if $m.Released}}<span class="lazu-detail__faint">{{t "hero.released" $m.Released}}</span>{{end}}
     </div>
   </section>
 
-  {{- if $m.Facts}}
-  <section class="lazu-model__facts">
-    {{- range $m.Facts}}
-    <div class="lazu-fact"><span class="lazu-site-eyebrow">{{.Label}}</span><span class="{{if .Big}}lazu-fact__big{{else if .Mono}}lazu-site-mono lazu-fact__mono{{else}}lazu-fact__text{{end}}">{{.Value}}</span></div>
-    {{- end}}
-  </section>
-  {{- end}}
+  <div class="lazu-detail__body">
+    <nav class="lazu-detail__nav" aria-label="{{$m.Name}}">
+      <a href="#lanes">{{t "nav.lanes"}}</a>
+      {{- if $m.Charts}}<a href="#performance">{{t "nav.perf"}}</a>{{end}}
+      {{- if $m.Bench}}<a href="#benchmarks">{{t "nav.bench"}}</a>{{end}}
+      {{- if $m.Capabilities}}<a href="#capabilities">{{t "nav.caps"}}</a>{{end}}
+      <a href="#quickstart">{{t "nav.quickstart"}}</a>
+      <a href="#faq">{{t "nav.faq"}}</a>
+      {{- if $m.Related}}<a href="#more">{{t "nav.explore"}}</a>{{end}}
+    </nav>
 
-  <section class="lazu-model__section">
-    <h2 class="lazu-site-h2">{{t "prices.title"}}</h2>
-    <p class="lazu-model__note">{{$m.PricesNote}}</p>
-    <div class="lazu-prices{{if not $m.PerToken}} lazu-prices--flat{{else if not $m.HasCache}} lazu-prices--nocache{{end}}" role="table">
-      <div class="lazu-prices__row lazu-prices__row--head" role="row">
-        <span role="columnheader">{{if $m.HasTier}}{{t "prices.laneTier"}}{{else}}{{t "prices.lane"}}{{end}}</span>
-        {{- if $m.PerToken}}
-        <span role="columnheader">{{t "prices.input"}}</span><span role="columnheader">{{t "prices.output"}}</span>
-        {{- if $m.HasCache}}<span role="columnheader">{{t "prices.cacheRead"}}</span><span role="columnheader">{{t "prices.cacheWrite"}}</span>{{end}}
-        {{- else}}
-        <span role="columnheader">{{if $m.PerImage}}{{t "prices.perImage"}}{{else}}{{t "prices.perCall"}}{{end}}</span>
-        {{- end}}
-        <span role="columnheader">{{t "prices.availability"}}</span>
-      </div>
-      {{- range $m.PriceRows}}
-      <div class="lazu-prices__row{{if .Muted}} lazu-prices__row--muted{{end}}{{if .HasTier}} lazu-prices__row--dual{{end}}" role="row">
-        <span role="cell" class="lazu-prices__lane{{if .HasTier}} lazu-prices__stack{{end}}">
-          <span class="lazu-prices__lane-top">{{.Label}}{{if .Chip}} <span class="lazu-chip lazu-chip--sm{{if eq .ChipKind "ink"}} lazu-chip--ink{{end}}">{{.Chip}}</span>{{end}}</span>
-          {{- if .HasTier}}
-          <span class="lazu-prices__tiersub">{{if .Muted}}<span class="lazu-site-mono">{{.TierSub}}</span>{{else}}<span class="lazu-dot lazu-dot--warning" aria-hidden="true"></span><span class="lazu-site-mono">&gt;{{.TierThreshold}}</span> {{.TierSub}}{{end}}</span>
+    <div class="lazu-detail__main">
+      <section class="lazu-detail__section" id="lanes">
+        <div class="lazu-detail__section-head">
+          <h2>{{t "lanes.title"}}</h2>
+          <span class="lazu-site-mono">{{if $m.PerToken}}{{t "lanes.unit"}}{{end}}</span>
+        </div>
+        <div class="lazu-lanes">
+          <table>
+            <thead>
+              <tr>
+                <th>{{t "lanes.lane"}}</th>
+                {{- if $m.PerToken}}
+                <th class="r">{{t "col.input"}}</th>
+                <th class="r">{{t "col.output"}}</th>
+                {{- if $m.HasTier}}<th class="r">{{t "lanes.longPlain"}}</th>{{end}}
+                {{- else}}
+                <th class="r">{{t "lanes.price"}}</th>
+                {{- end}}
+                <th class="r">{{t "lanes.ttft"}}</th>
+                <th class="r">{{t "col.speed"}}</th>
+                <th class="r">{{t "lanes.uptime"}}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{- range $m.LaneRows}}
+              <tr>
+                <td><span class="lazu-lanes__name"><span class="lazu-chart__key lazu-chart__key--{{.Key}}" aria-hidden="true"></span><b>{{.Label}}</b>{{if .Save}}<span class="lazu-save">{{.Save}}</span>{{end}}</span></td>
+                {{- if $m.PerToken}}
+                <td class="lazu-num">{{if .ListInput}}<s>{{.ListInput}}</s> {{end}}{{.Input}}</td>
+                <td class="lazu-num">{{if .ListOutput}}<s>{{.ListOutput}}</s> {{end}}{{.Output}}</td>
+                {{- if $m.HasTier}}<td class="lazu-num">{{.Long}}</td>{{end}}
+                {{- else}}
+                <td class="lazu-num">{{.Flat}}</td>
+                {{- end}}
+                <td class="lazu-num">{{.TTFT}}</td>
+                <td class="lazu-num">{{.Speed}}</td>
+                <td class="lazu-num"><span class="lazu-dot lazu-dot--{{.Tone}}" aria-hidden="true"></span>{{.Uptime}}</td>
+              </tr>
+              {{- end}}
+            </tbody>
+          </table>
+        </div>
+
+        <h3 class="lazu-detail__h3">{{t "lanes.details"}}</h3>
+        <p class="lazu-model__note">{{$m.PricesNote}}</p>
+        <div class="lazu-prices{{if not $m.PerToken}} lazu-prices--flat{{else if not $m.HasCache}} lazu-prices--nocache{{end}}" role="table">
+          <div class="lazu-prices__row lazu-prices__row--head" role="row">
+            <span role="columnheader">{{if $m.HasTier}}{{t "prices.laneTier"}}{{else}}{{t "prices.lane"}}{{end}}</span>
+            {{- if $m.PerToken}}
+            <span role="columnheader">{{t "prices.input"}}</span><span role="columnheader">{{t "prices.output"}}</span>
+            {{- if $m.HasCache}}<span role="columnheader">{{t "prices.cacheRead"}}</span><span role="columnheader">{{t "prices.cacheWrite"}}</span>{{end}}
+            {{- else}}
+            <span role="columnheader">{{if $m.PerImage}}{{t "prices.perImage"}}{{else}}{{t "prices.perCall"}}{{end}}</span>
+            {{- end}}
+            <span role="columnheader">{{t "prices.availability"}}</span>
+          </div>
+          {{- range $m.PriceRows}}
+          <div class="lazu-prices__row{{if .Muted}} lazu-prices__row--muted{{end}}{{if .HasTier}} lazu-prices__row--dual{{end}}" role="row">
+            <span role="cell" class="lazu-prices__lane{{if .HasTier}} lazu-prices__stack{{end}}">
+              <span class="lazu-prices__lane-top">{{.Label}}{{if .Chip}}{{if eq .ChipKind "ink"}} <span class="lazu-save">{{.Chip}}</span>{{else}} <span class="lazu-chip lazu-chip--sm">{{.Chip}}</span>{{end}}{{end}}</span>
+              {{- if .HasTier}}
+              <span class="lazu-prices__tiersub">{{if .Muted}}<span class="lazu-site-mono">{{.TierSub}}</span>{{else}}<span class="lazu-site-mono">&gt;{{.TierThreshold}}</span> {{.TierSub}}{{end}}</span>
+              {{- end}}
+            </span>
+            {{- if $m.PerToken}}
+            <span role="cell" data-label="{{t "prices.input"}}" class="lazu-num{{if .HasTier}} lazu-prices__stack{{else if not .Muted}} lazu-prices__strong{{end}}">
+              {{- if .HasTier}}<span class="lazu-prices__base{{if not .Muted}} lazu-prices__strong{{end}}">{{.Input}}</span>{{if .LongInput}}<span class="lazu-prices__long">{{.LongInput}}{{if .LongInputMult}} <small>{{.LongInputMult}}</small>{{end}}</span>{{end}}{{else}}{{.Input}}{{end}}
+            </span>
+            <span role="cell" data-label="{{t "prices.output"}}" class="lazu-num{{if .HasTier}} lazu-prices__stack{{else if not .Muted}} lazu-prices__strong{{end}}">
+              {{- if .HasTier}}<span class="lazu-prices__base{{if not .Muted}} lazu-prices__strong{{end}}">{{.Output}}</span>{{if .LongOutput}}<span class="lazu-prices__long">{{.LongOutput}}{{if .LongOutputMult}} <small>{{.LongOutputMult}}</small>{{end}}</span>{{end}}{{else}}{{.Output}}{{end}}
+            </span>
+            {{- if $m.HasCache}}
+            <span role="cell" data-label="{{t "prices.cacheRead"}}" class="lazu-num lazu-prices__cache{{if .HasTier}} lazu-prices__stack{{end}}">
+              {{- if .HasTier}}<span class="lazu-prices__base">{{.CacheRead}}</span>{{if .LongCacheRead}}<span class="lazu-prices__long">{{.LongCacheRead}}{{if .LongCacheReadMult}} <small>{{.LongCacheReadMult}}</small>{{end}}</span>{{end}}{{else}}{{.CacheRead}}{{end}}
+            </span>
+            <span role="cell" data-label="{{t "prices.cacheWrite"}}" class="lazu-num lazu-prices__cache{{if .HasTier}} lazu-prices__stack{{end}}">
+              {{- if .HasTier}}<span class="lazu-prices__base">{{.CacheWrite}}</span>{{if .LongCacheWrite}}<span class="lazu-prices__long">{{.LongCacheWrite}}</span>{{end}}{{else}}{{.CacheWrite}}{{end}}
+            </span>
+            {{- end}}
+            {{- else}}
+            <span role="cell" data-label="{{t "prices.perCall"}}" class="lazu-num lazu-prices__strong">{{.Flat}}</span>
+            {{- end}}
+            <span role="cell" class="lazu-prices__health">
+              {{- if .Bars}}<span class="lazu-num">{{.Uptime}}</span>{{template "bars" (barsOf .Label .Bars)}}{{else}}—{{end}}
+            </span>
+          </div>
           {{- end}}
-        </span>
-        {{- if $m.PerToken}}
-        <span role="cell" data-label="{{t "prices.input"}}" class="lazu-num{{if .HasTier}} lazu-prices__stack{{else if not .Muted}} lazu-prices__strong{{end}}">
-          {{- if .HasTier}}<span class="lazu-prices__base{{if not .Muted}} lazu-prices__strong{{end}}">{{.Input}}</span>{{if .LongInput}}<span class="lazu-prices__long">{{.LongInput}}{{if .LongInputMult}} <small>{{.LongInputMult}}</small>{{end}}</span>{{end}}{{else}}{{.Input}}{{end}}
-        </span>
-        <span role="cell" data-label="{{t "prices.output"}}" class="lazu-num{{if .HasTier}} lazu-prices__stack{{else if not .Muted}} lazu-prices__strong{{end}}">
-          {{- if .HasTier}}<span class="lazu-prices__base{{if not .Muted}} lazu-prices__strong{{end}}">{{.Output}}</span>{{if .LongOutput}}<span class="lazu-prices__long">{{.LongOutput}}{{if .LongOutputMult}} <small>{{.LongOutputMult}}</small>{{end}}</span>{{end}}{{else}}{{.Output}}{{end}}
-        </span>
-        {{- if $m.HasCache}}
-        <span role="cell" data-label="{{t "prices.cacheRead"}}" class="lazu-num lazu-prices__cache{{if .HasTier}} lazu-prices__stack{{end}}">
-          {{- if .HasTier}}<span class="lazu-prices__base">{{.CacheRead}}</span>{{if .LongCacheRead}}<span class="lazu-prices__long">{{.LongCacheRead}}{{if .LongCacheReadMult}} <small>{{.LongCacheReadMult}}</small>{{end}}</span>{{end}}{{else}}{{.CacheRead}}{{end}}
-        </span>
-        <span role="cell" data-label="{{t "prices.cacheWrite"}}" class="lazu-num lazu-prices__cache{{if .HasTier}} lazu-prices__stack{{end}}">
-          {{- if .HasTier}}<span class="lazu-prices__base">{{.CacheWrite}}</span>{{if .LongCacheWrite}}<span class="lazu-prices__long">{{.LongCacheWrite}}</span>{{end}}{{else}}{{.CacheWrite}}{{end}}
-        </span>
+        </div>
+        {{if $m.ImagePriceRows}}<dl class="lazu-model__traits">{{range $m.ImagePriceRows}}<dt>{{.Label}}</dt><dd class="lazu-num">{{.Price}}</dd>{{end}}</dl>{{end}}
+        {{if $m.VideoPriceRows}}<dl class="lazu-model__traits">{{range $m.VideoPriceRows}}<dt>{{.Label}}</dt><dd class="lazu-num">{{.Price}}</dd>{{end}}</dl>{{end}}
+        <p class="lazu-model__stamp">{{$m.Updated}} · <a href="{{docs "pricing"}}">{{t "prices.howToChoose"}}</a> · <a class="lazu-site-mono" href="{{$m.JSONHref}}">{{base $m.JSONHref}}</a> · <a class="lazu-site-mono" href="{{$m.MDHref}}">{{base $m.MDHref}}</a></p>
+      </section>
+
+      {{- if $m.Charts}}
+      <section class="lazu-detail__section" id="performance" data-perf="p50">
+        <div class="lazu-detail__section-head">
+          <h2>{{t "perf.title"}}</h2>
+          <div class="lazu-seg" role="group" aria-label="{{t "chart.ttft"}}">
+            <button type="button" class="lazu-seg__item" data-perf-toggle="p50" aria-pressed="true">P50</button>
+            <button type="button" class="lazu-seg__item" data-perf-toggle="p95" aria-pressed="false">P95</button>
+          </div>
+        </div>
+        <p class="lazu-model__note">{{t "perf.note"}}</p>
+        <div class="lazu-charts">
+          {{- range $m.Charts}}{{template "chart" .}}{{end}}
+        </div>
+      </section>
+      {{- end}}
+
+      {{- with $m.Bench}}
+      <section class="lazu-detail__section" id="benchmarks">
+        <div class="lazu-bench" data-tabs>
+          <div class="lazu-detail__section-head">
+            <h2>{{t "bench.title"}}</h2>
+            {{- if and .Scores .Arena}}
+            <div class="lazu-seg" role="tablist">
+              <button type="button" class="lazu-seg__item" role="tab" aria-selected="true" aria-controls="bench-aa">{{t "bench.aaTab"}}</button>
+              <button type="button" class="lazu-seg__item" role="tab" aria-selected="false" aria-controls="bench-arena">{{t "bench.arenaTab"}}</button>
+            </div>
+            {{- end}}
+          </div>
+          <p class="lazu-model__note">{{t "bench.note"}}</p>
+          {{- if .Scores}}
+          <div role="tabpanel" id="bench-aa">
+            <div class="lazu-bench__grid">
+              {{- range .Scores}}
+              <div class="lazu-bench__card">
+                <span class="lazu-bench__label">{{.Label}}</span>
+                <span class="lazu-bench__value"><b class="lazu-site-mono">{{.Value}}</b> <span class="lazu-site-mono">{{t "bench.of100"}}</span></span>
+                <span class="lazu-bench__bar" aria-hidden="true"><i style="width: {{.Width}}"></i></span>
+              </div>
+              {{- end}}
+            </div>
+            <p class="lazu-bench__source">{{t "bench.aaSource" .AsOf}} · <a href="https://artificialanalysis.ai/" rel="noopener">artificialanalysis.ai</a> · <a href="https://openrouter.ai/rankings" rel="noopener">openrouter.ai</a></p>
+          </div>
+          {{- end}}
+          {{- if .Arena}}
+          <div role="tabpanel" id="bench-arena"{{if .Scores}} hidden{{end}}>
+            <div class="lazu-lanes">
+              <table>
+                <thead><tr><th>{{t "bench.arenaTab"}}</th><th class="r">{{t "bench.elo"}}</th><th class="r">{{t "bench.win"}}</th><th class="r">{{t "bench.rank"}}</th></tr></thead>
+                <tbody>
+                  {{- range .Arena}}
+                  <tr><td>{{.Label}}</td><td class="lazu-num">{{.Elo}}</td><td class="lazu-num">{{.Win}}</td><td class="lazu-num">{{.Rank}}</td></tr>
+                  {{- end}}
+                </tbody>
+              </table>
+            </div>
+            <p class="lazu-bench__source">{{t "bench.arenaSource" .AsOf}} · <a href="https://www.designarena.ai/" rel="noopener">designarena.ai</a> · <a href="https://openrouter.ai/rankings" rel="noopener">openrouter.ai</a></p>
+          </div>
+          {{- end}}
+        </div>
+      </section>
+      {{- end}}
+
+      {{- if or $m.Capabilities $m.Efforts $m.Unsupported}}
+      <section class="lazu-detail__section" id="capabilities">
+        <div class="lazu-detail__section-head"><h2>{{t "caps.title"}}</h2></div>
+        {{- if $m.Capabilities}}
+        <div class="lazu-chips">{{range $m.Capabilities}}<span class="lazu-chip lazu-chip--lg">{{.}}</span>{{end}}</div>
         {{- end}}
-        {{- else}}
-        <span role="cell" data-label="{{t "prices.perCall"}}" class="lazu-num lazu-prices__strong">{{.Flat}}</span>
+        {{- if or $m.Efforts $m.Unsupported}}
+        <dl class="lazu-model__traits">
+          {{- if $m.Efforts}}<dt>{{t "caps.reasoning"}}</dt><dd class="lazu-site-mono">{{join $m.Efforts " · "}}</dd>{{end}}
+          {{- if $m.Unsupported}}<dt>{{t "caps.unsupported"}}</dt><dd><span class="lazu-site-mono">{{join $m.Unsupported ", "}}</span> — {{t "caps.unsupportedNote"}}</dd>{{end}}
+        </dl>
         {{- end}}
-        <span role="cell" class="lazu-prices__health">
-          {{- if .Bars}}<span class="lazu-num">{{.Uptime}}</span>{{template "bars" (barsOf .Label .Bars)}}{{else}}—{{end}}
-        </span>
-      </div>
+      </section>
+      {{- end}}
+
+      <section class="lazu-detail__section" id="quickstart">
+        <div class="lazu-detail__section-head"><h2>{{t "sample.title"}}</h2></div>
+        <div class="lazu-code" data-tabs>
+          <div class="lazu-code__bar" role="tablist">
+            {{- range $m.Samples}}
+            <button type="button" role="tab" aria-selected="{{if .Selected}}true{{else}}false{{end}}" aria-controls="{{.ID}}">{{.Label}}</button>
+            {{- end}}
+            <span class="lazu-code__spacer"></span>
+            <span class="lazu-site-mono lazu-code__endpoint">{{$m.Endpoint}}</span>
+          </div>
+          {{- range $m.Samples}}
+          <div role="tabpanel" id="{{.ID}}"{{if not .Selected}} hidden{{end}}>
+            <button type="button" class="lazu-code__copy" data-copy-from="{{.ID}}-code" data-copied-label="{{t "model.copied"}}">{{t "sample.copy"}}</button>
+            <pre><code id="{{.ID}}-code">{{.Code}}</code></pre>
+          </div>
+          {{- end}}
+        </div>
+        <p class="lazu-model__note">{{$m.SampleNote}} <a href="{{$m.DocsHref}}">{{if $m.DocsLabel}}{{$m.DocsLabel}}{{else}}{{t "sample.docs"}}{{end}}</a></p>
+      </section>
+
+      <section class="lazu-detail__section" id="faq">
+        <div class="lazu-detail__section-head"><h2>{{t "faq.title"}}</h2></div>
+        <div class="lazu-faq">
+          {{- range $m.FAQs}}
+          <div class="lazu-faq__item"><h3>{{.Q}}</h3><p>{{.A}}</p></div>
+          {{- end}}
+        </div>
+      </section>
+
+      {{- if $m.Related}}
+      <section class="lazu-detail__section" id="more">
+        <div class="lazu-detail__section-head"><h2>{{t "related.from" $m.MakerName}}</h2></div>
+        <div class="lazu-more">
+          {{- range $m.Related}}
+          <a class="lazu-more__card" href="{{.Href}}">
+            <span class="lazu-more__title">{{template "logo" .Row.Logo}}<b>{{.Row.ShortName}}</b>{{if .Row.Save}}<span class="lazu-save">{{.Row.Save}}</span>{{end}}</span>
+            {{- if .Row.Description}}<span class="lazu-more__desc">{{.Row.Description}}</span>{{end}}
+            <span class="lazu-more__meta lazu-site-mono"><span>{{.Prices}}</span>{{if ne .Row.Stable.Throughput "—"}}<span>{{.Row.Stable.Throughput}}</span>{{else if ne .Row.Context "—"}}<span>{{.Row.Context}}</span>{{end}}</span>
+          </a>
+          {{- end}}
+        </div>
+      </section>
       {{- end}}
     </div>
-    {{if $m.ImagePriceRows}}<dl class="lazu-model__traits">{{range $m.ImagePriceRows}}<dt>{{.Label}}</dt><dd class="lazu-num">{{.Price}}</dd>{{end}}</dl>{{end}}
-    {{if $m.VideoPriceRows}}<dl class="lazu-model__traits">{{range $m.VideoPriceRows}}<dt>{{.Label}}</dt><dd class="lazu-num">{{.Price}}</dd>{{end}}</dl>{{end}}
-    <p class="lazu-model__stamp">{{$m.Updated}} · <a href="{{docs "pricing"}}">{{t "prices.howToChoose"}}</a> · <a class="lazu-site-mono" href="{{$m.JSONHref}}">{{base $m.JSONHref}}</a> · <a class="lazu-site-mono" href="{{$m.MDHref}}">{{base $m.MDHref}}</a></p>
-  </section>
-
-  {{- if or $m.Capabilities $m.Efforts $m.Unsupported}}
-  <section class="lazu-model__section">
-    <h2 class="lazu-site-h2">{{t "caps.title"}}</h2>
-    {{- if $m.Capabilities}}
-    <div class="lazu-chips">{{range $m.Capabilities}}<span class="lazu-chip lazu-chip--lg">{{.}}</span>{{end}}</div>
-    {{- end}}
-    {{- if or $m.Efforts $m.Unsupported}}
-    <dl class="lazu-model__traits">
-      {{- if $m.Efforts}}<dt>{{t "caps.reasoning"}}</dt><dd class="lazu-site-mono">{{join $m.Efforts " · "}}</dd>{{end}}
-      {{- if $m.Unsupported}}<dt>{{t "caps.unsupported"}}</dt><dd><span class="lazu-site-mono">{{join $m.Unsupported ", "}}</span> — {{t "caps.unsupportedNote"}}</dd>{{end}}
-    </dl>
-    {{- end}}
-  </section>
-  {{- end}}
-
-  <section class="lazu-model__section">
-    <h2 class="lazu-site-h2">{{t "sample.title"}}</h2>
-    <div class="lazu-code" data-tabs>
-      <div class="lazu-code__bar" role="tablist">
-        {{- range $m.Samples}}
-        <button type="button" role="tab" aria-selected="{{if .Selected}}true{{else}}false{{end}}" aria-controls="{{.ID}}">{{.Label}}</button>
-        {{- end}}
-        <span class="lazu-code__spacer"></span>
-        <span class="lazu-site-mono lazu-code__endpoint">{{$m.Endpoint}}</span>
-      </div>
-      {{- range $m.Samples}}
-      <div role="tabpanel" id="{{.ID}}"{{if not .Selected}} hidden{{end}}>
-        <button type="button" class="lazu-code__copy" data-copy-from="{{.ID}}-code" data-copied-label="{{t "model.copied"}}">{{t "sample.copy"}}</button>
-        <pre><code id="{{.ID}}-code">{{.Code}}</code></pre>
-      </div>
-      {{- end}}
-    </div>
-    <p class="lazu-model__note">{{$m.SampleNote}} <a href="{{$m.DocsHref}}">{{if $m.DocsLabel}}{{$m.DocsLabel}}{{else}}{{t "sample.docs"}}{{end}}</a></p>
-  </section>
-
-  <section class="lazu-model__section">
-    <h2 class="lazu-site-h2">{{t "faq.title"}}</h2>
-    {{- range $m.FAQs}}
-    <div class="lazu-qa"><h3>{{.Q}}</h3><p>{{.A}}</p></div>
-    {{- end}}
-  </section>
-
-  {{- if $m.Related}}
-  <section class="lazu-model__section">
-    <h2 class="lazu-site-h2">{{t "related.title"}}</h2>
-    <div class="lazu-related">
-      {{- range $m.Related}}
-      <a href="{{.Href}}" class="lazu-related__row"><span class="lazu-site-mono lazu-related__id">{{.ID}}</span><span class="lazu-related__date">{{.Date}}</span><span class="lazu-num">{{.Prices}}</span>{{template "icon-chevron-right"}}</a>
-      {{- end}}
-    </div>
-  </section>
-  {{- end}}
-
-  <section class="lazu-cta">
-    <h2 class="lazu-site-display lazu-cta__title">{{t "cta.title"}}</h2>
-    <a class="lazu-btn lazu-btn--ink" href="/login">{{t "cta.start"}}</a>
-    <a class="lazu-btn lazu-btn--line" href="{{$m.DocsHref}}">{{t "cta.docs"}}</a>
-  </section>
+  </div>
 </main>
 {{end}}

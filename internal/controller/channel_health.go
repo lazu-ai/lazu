@@ -72,6 +72,10 @@ const (
 )
 
 type channelHealthBucketView struct {
+	TTFTP50Ms *float64 `json:"ttft_p50_ms,omitempty"`
+	TTFTP95Ms *float64 `json:"ttft_p95_ms,omitempty"`
+	OutputTPS *float64 `json:"output_tps,omitempty"`
+
 	Index        int       `json:"index"`
 	StartAt      time.Time `json:"start_at"`
 	Source       string    `json:"source"`
@@ -857,6 +861,13 @@ func buildChannelHealthSnapshotContext(ctx context.Context, window time.Duration
 		}
 	}
 	population := model.RouteHealthPopulation{Current: model.RouteHealthCurrentCells(grid), Aliases: aliases, Excluded: excluded}
+	population.BucketIndex = func(name string, hour int64) int {
+		width := bucketSeconds
+		if channelHealthKindIsCoarse(channelHealthKindOf(input.kinds, name)) {
+			width *= channelHealthCoarseFactor
+		}
+		return int((hour - since.Unix()) / width)
+	}
 	input.percentiles = health.Percentiles(population)
 	rows := foldChannelHealth(input)
 	streaks, err := model.QueryChannelHealthProbeStreaksContext(ctx, now.Add(-30*24*time.Hour))
@@ -945,15 +956,16 @@ func channelHealthCurrentCells(grid []model.ChannelHealthLaneCell) map[string]bo
 }
 
 type channelHealthAccumulator struct {
-	view     channelHealthLaneView
-	p50      float64
-	probeP50 float64
-	p95      float64
-	probeP95 float64
-	ttftP50  float64
-	ttftP95  float64
-	stallP50 float64
-	sources  map[int]*channelHealthSourceView
+	performance map[int]model.BucketPerformance
+	view        channelHealthLaneView
+	p50         float64
+	probeP50    float64
+	p95         float64
+	probeP95    float64
+	ttftP50     float64
+	ttftP95     float64
+	stallP50    float64
+	sources     map[int]*channelHealthSourceView
 	// counted names the sources whose samples make up the lane's figures.
 	counted map[int]bool
 }
@@ -1192,6 +1204,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 		}
 		acc.p95 = row.P95LatencyMs
 		acc.probeP95 = row.ProbeP95LatencyMs
+		acc.performance = row.Performance
 		acc.ttftP50 = row.TTFTP50Ms
 		acc.ttftP95 = row.TTFTP95Ms
 		acc.p50 = row.P50LatencyMs
@@ -1390,6 +1403,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 				view.Buckets = emptyChannelHealthBuckets(input.since, input.bucketSeconds, input.slices())
 			}
 		}
+		attachBucketPerformance(view.Buckets, acc.performance)
 		result = append(result, view)
 	}
 
@@ -2259,6 +2273,7 @@ func overlayCatalogHealthBreaker(
 
 func catalogHealthFromLane(row channelHealthLaneView) dto.ModelCatalogHealth {
 	health := dto.ModelCatalogHealth{
+		TTFTP50Ms: row.TTFTP50Ms, TTFTP95Ms: row.TTFTP95Ms,
 		Status:         catalogHealthStatusFromPublic(row.Status),
 		ObservedWindow: catalogHealthObservedWindow(row.Source),
 		BucketSeconds:  int64((catalogHealthWindow / catalogHealthBucketCount) / time.Second),
@@ -2320,6 +2335,12 @@ func compactCatalogHealthBuckets(buckets []channelHealthBucketView) []dto.ModelC
 			continue
 		}
 		rate := successRate(requestCount, errorCount)
+		// Only a matching interval has a measured distribution. Never average percentiles.
+		if len(group) == 1 {
+			result[index].TTFTP50Ms = group[0].TTFTP50Ms
+			result[index].TTFTP95Ms = group[0].TTFTP95Ms
+			result[index].OutputTPS = group[0].OutputTPS
+		}
 		result[index].Source = channelHealthSourceSample
 		result[index].SuccessRate = rate
 		result[index].Tone = channelHealthTone(rate, errorCount, channelHealthSourceSample)

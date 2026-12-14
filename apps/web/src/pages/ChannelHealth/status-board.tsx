@@ -1,10 +1,32 @@
-import { memo, useMemo, useState, type MouseEvent } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import {
+  Fragment,
+  memo,
+  useEffect,
+  useMemo,
+  useState,
+  type MouseEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import { ProviderLogo } from '../../components/ui/provider-icons';
 import { StatusDot } from '../../components/ui/status-dot';
 import { Tooltip } from '../../components/ui/tooltip';
-import { groupByMaker, makerLabel, makerOf } from '../../lib/model-makers';
+import { publicLane } from '../../lib/lane';
+import { prettyModelName } from '../../lib/model-display-name';
+import {
+  groupByMaker,
+  makerBrand,
+  makerLabel,
+  makerOf,
+} from '../../lib/model-makers';
+import {
+  formatSeconds,
+  LaneCharts,
+  type ChartLane,
+} from '../Routes/lane-charts';
 import type {
   ChannelHealthBucket,
   ChannelHealthKind,
@@ -588,6 +610,25 @@ export const StatusBoard = memo(function StatusBoard({
   sourceLabel,
 }: StatusBoardProps) {
   const { t, i18n } = useTranslation();
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const toggle = (key: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  // A search narrowed to one model (or a jump from the provider ledger)
+  // opens that model's row: its lanes are what the reader came for.
+  const visibleModels = useMemo(
+    () => [...new Set(rows.map((row) => `${rowKind(row)}::${row.model_name}`))],
+    [rows],
+  );
+  useEffect(() => {
+    if (visibleModels.length === 1)
+      setOpen((current) => new Set([...current, ...visibleModels]));
+  }, [visibleModels]);
 
   const windowDays = Math.max(1, Math.round(windowSeconds / 86400));
   // Filtering changes what is visible, never what lanes a model offers.
@@ -751,6 +792,160 @@ export const StatusBoard = memo(function StatusBoard({
     );
   };
 
+  const statusTone = (status: ChannelHealthStatus) =>
+    status === 'operational'
+      ? 'success'
+      : status === 'degraded'
+        ? 'warning'
+        : status === 'outage'
+          ? 'danger'
+          : 'neutral';
+
+  const chartLanes = (lanes: ChannelHealthRow[]): ChartLane[] =>
+    lanes.map((row) => ({
+      key: publicLane(row.lane) === 'agent' ? 'agent' : 'stable',
+      label: displayLane(row, laneLabel),
+      buckets: row.buckets || [],
+      uptime: row.success_rate,
+      ttft: row.ttft_p50_ms,
+      tps: row.output_tps,
+    }));
+
+  const renderRow = (
+    model: { name: string; lanes: ChannelHealthRow[] },
+    section: ChannelHealthKindSection,
+  ) => {
+    const key = `${section.kind}::${model.name}`;
+    const expanded = open.has(key);
+    const first = model.lanes[0];
+    const offered = [...(modelLanes.get(key) ?? new Set<string>())];
+    const llm = section.kind === 'llm';
+    const brand = makerBrand(first?.maker, { id: model.name });
+    const label = makerLabel(
+      makerOf(first?.maker, { id: model.name }) || '',
+      t,
+    );
+    // The worst lane decides the row's word; a dot alone for "fine".
+    const worst = [...model.lanes].sort(
+      (a, b) =>
+        ['operational', 'unknown', 'degraded', 'outage'].indexOf(b.status) -
+        ['operational', 'unknown', 'degraded', 'outage'].indexOf(a.status),
+    )[0];
+    const status = worst?.status ?? 'unknown';
+    const strip = (first?.buckets || []).slice(-84);
+    const latency = llm ? first?.ttft_p50_ms : first?.latency_p50_ms;
+    return (
+      <Fragment key={key}>
+        <tr
+          aria-expanded={expanded}
+          className={expanded ? 'is-open' : undefined}
+          onClick={() => toggle(key)}
+        >
+          <td className='chealth-table__chev'>
+            <button
+              aria-expanded={expanded}
+              aria-label={model.name}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggle(key);
+              }}
+              type='button'
+            >
+              {expanded ? (
+                <ChevronDown size={14} />
+              ) : (
+                <ChevronRight size={14} />
+              )}
+            </button>
+          </td>
+          <td>
+            <span className='chealth-table__model'>
+              <ProviderLogo brand={brand} decorative size={18} />
+              <span title={model.name}>
+                {llm ? `${label}: ` : ''}
+                {prettyModelName(model.name)}
+              </span>
+            </span>
+          </td>
+          <td>
+            <span className='chealth-table__lanes'>
+              {offered
+                .sort((a, b) => Number(a === 'agent') - Number(b === 'agent'))
+                .map((lane) => (
+                  <Badge
+                    key={lane}
+                    variant={publicLane(lane) === 'agent' ? 'neutral' : 'info'}
+                  >
+                    {['stable', 'agent'].includes(lane)
+                      ? laneLabel(lane)
+                      : lane}
+                  </Badge>
+                ))}
+            </span>
+          </td>
+          <td className='chealth-table__strip'>
+            {strip.some((bucket) => bucket.tone !== 'none') ? (
+              <span aria-hidden='true' className='chealth-tstrip'>
+                {strip.map((bucket) => (
+                  <i
+                    className={`chealth-bar chealth-bar--${bucket.tone}`}
+                    key={bucket.index}
+                  />
+                ))}
+              </span>
+            ) : (
+              <span className='chealth-table__none'>—</span>
+            )}
+          </td>
+          <td className='num'>{formatUptime(first?.success_rate)}</td>
+          <td className='num soft'>{formatSeconds(latency)}</td>
+          <td className='num soft'>
+            {llm && first?.output_tps && first.output_tps > 0
+              ? `${Math.round(first.output_tps)} tok/s`
+              : '—'}
+          </td>
+          <td className='r'>
+            <StatusDot tone={statusTone(status)}>
+              {t(`${ns}.statusWord.${status}`, {
+                defaultValue: {
+                  operational: '正常',
+                  degraded: '降级',
+                  outage: '中断',
+                  unknown: '暂无数据',
+                }[status],
+              })}
+            </StatusDot>
+          </td>
+        </tr>
+        {expanded ? (
+          <tr className='chealth-table__detail'>
+            <td colSpan={8}>
+              <div className='chealth-table__detail-head'>
+                <span>
+                  {t(`${ns}.table.detailTitle`, {
+                    defaultValue: '{{model}} · 近 72 小时实测',
+                    model: model.name,
+                  })}
+                </span>
+                <Link
+                  to={`/console/models?model=${encodeURIComponent(model.name)}`}
+                >
+                  {t(`${ns}.table.openModel`, {
+                    defaultValue: '打开模型详情 ↗',
+                  })}
+                </Link>
+              </div>
+              <LaneCharts lanes={chartLanes(model.lanes)} textModel={llm} />
+              <div className='chealth-table__lanes-detail'>
+                {renderCard(model, section)}
+              </div>
+            </td>
+          </tr>
+        ) : null}
+      </Fragment>
+    );
+  };
+
   const modelCount = (entries: ChannelHealthRow[]) =>
     new Set(entries.map((row) => row.model_name)).size;
 
@@ -804,16 +999,48 @@ export const StatusBoard = memo(function StatusBoard({
               {sectionIndex === 0 ? legend : null}
             </div>
 
-            {/* One grid per kind. A sub-heading per maker left most rows
-                holding a single card beside two empty slots; the maker now
-                rides on each card, top right, and the banner above carries
-                what used to be each maker's verdict. */}
-            <div className='chealth-mgrid'>
-              {groups.flatMap(({ family, rows: groupRows }) =>
-                byModel(groupRows).map((model) =>
-                  renderCard(model, section, family || undefined),
-                ),
-              )}
+            {/* S1 board 06: one row per model, its first lane's week as a
+                strip; the row opens in place to the 72-hour charts and every
+                lane's own record. */}
+            <div className='chealth-table'>
+              <table>
+                <thead>
+                  <tr>
+                    <th aria-hidden='true' className='chealth-table__chev' />
+                    <th>{t(`${ns}.table.model`, { defaultValue: '模型' })}</th>
+                    <th>{t(`${ns}.table.lanes`, { defaultValue: '线路' })}</th>
+                    <th>
+                      {t(`${ns}.table.week`, {
+                        defaultValue: '{{days}} 日记录',
+                        days: windowDays,
+                      })}
+                    </th>
+                    <th className='r'>
+                      {t(`${ns}.table.uptime`, { defaultValue: '可用率' })}
+                    </th>
+                    <th className='r'>
+                      {section.kind === 'llm'
+                        ? t(`${ns}.table.ttft`, { defaultValue: '首字 p50' })
+                        : t(`${ns}.table.latency`, {
+                            defaultValue: '延迟 p50',
+                          })}
+                    </th>
+                    <th className='r'>
+                      {t(`${ns}.table.speed`, { defaultValue: '输出速度' })}
+                    </th>
+                    <th className='r'>
+                      {t(`${ns}.table.status`, { defaultValue: '状态' })}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.flatMap(({ rows: groupRows }) =>
+                    byModel(groupRows).map((model) =>
+                      renderRow(model, section),
+                    ),
+                  )}
+                </tbody>
+              </table>
             </div>
           </section>
         );

@@ -6,6 +6,7 @@ test('workspace member does not receive an admin-only model registration action'
   page,
 }) => {
   const app = await setupMockedApp(page, {
+    plazaView: 'cards',
     user: { role: 1 },
   });
 

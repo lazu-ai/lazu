@@ -557,6 +557,16 @@ startup.
 | `SQLITE_PATH`                        | `lazu.db?_busy_timeout=30000` | SQLite file for local runs and tests. Deployments use `DATABASE_URL`.                                                     |
 | `ENABLE_PPROF`                       | `false`                       | Serves Go pprof on `127.0.0.1:8005`, reachable from inside the container only.                                            |
 
+## Model Benchmarks
+
+Once a day, shortly after startup and then at 00:00 UTC, one API replica reads
+OpenRouter's public model list (`https://openrouter.ai/api/v1/models`, no key)
+and keeps the Artificial Analysis indices and Design Arena ranks of the
+catalog's models in the `benchmark_snapshots` table. Model pages show them
+with their sources. A failed read keeps the last good data and is retried the
+next day. Set `OPENROUTER_BENCHMARK_SYNC_ENABLED=false` to turn the read off,
+for example on a host without outbound internet access.
+
 ## Changing Operational Params
 
 Change operational values directly in the console UI. These values are stored in the database `option` table and do not require a backend restart.

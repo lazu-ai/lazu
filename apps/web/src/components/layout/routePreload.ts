@@ -10,6 +10,7 @@ const consoleRouteLoaders: Record<string, () => Promise<unknown>> = {
   '/console/audit': () => import('../../pages/AuditLogs'),
   '/console/setting': () => import('../../pages/Setting'),
   '/console/token': () => import('../../pages/Token'),
+  '/console/developer': () => import('../../pages/Developer'),
   '/console/usage': () => import('../../pages/Usage'),
   '/console/tasks': () => import('../../pages/Tasks/TasksPage'),
   '/console/wallet': () => import('../../pages/Wallet'),

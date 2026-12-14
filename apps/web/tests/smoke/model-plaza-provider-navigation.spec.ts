@@ -13,7 +13,7 @@ test.beforeAll(async () => {
 });
 
 test('model plaza filters by the actual model company', async ({ page }) => {
-  const app = await setupMockedApp(page);
+  const app = await setupMockedApp(page, { plazaView: 'cards' });
   await expectRouteReady(page, '/console/models');
 
   const anthropic = page.getByRole('button', { name: /Anthropic/ });
@@ -95,7 +95,7 @@ test('provider logo navigation stays usable in dark and narrow layouts', async (
   page,
 }) => {
   await page.setViewportSize({ height: 940, width: 1440 });
-  const app = await setupMockedApp(page);
+  const app = await setupMockedApp(page, { plazaView: 'cards' });
   await page.addInitScript(() => {
     localStorage.setItem('lazu.theme', 'dark');
   });
@@ -130,5 +130,30 @@ test('provider logo navigation stays usable in dark and narrow layouts', async (
     fullPage: true,
     path: resolve(SCREENSHOT_DIR, 'models-dark-narrow.png'),
   });
+  await app.expectNoUnexpectedErrors();
+});
+
+/* S1 board 05: the plaza opens as one row per model; the cards stay one
+   click away and the choice is remembered. */
+test('model plaza opens as a table and remembers the card view', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page);
+  await expectRouteReady(page, '/console/models');
+
+  const rows = page.locator('.plaza-table tbody tr');
+  await expect(rows.first()).toBeVisible();
+  await expect(page.locator('.plaza-card')).toHaveCount(0);
+  await expect(page.locator('.plaza-table th').first()).toHaveText('模型名称');
+
+  await rows.first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.locator('[data-plaza-view="cards"]').click();
+  await expect(page.locator('.plaza-card').first()).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.plaza-card').first()).toBeVisible();
+
   await app.expectNoUnexpectedErrors();
 });

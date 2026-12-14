@@ -5,7 +5,10 @@ for (const path of ['/console/routes', '/console/model-market']) {
   test(`legacy catalog ${path} preserves URL state and member access`, async ({
     page,
   }) => {
-    const app = await setupMockedApp(page, { user: { role: 1 } });
+    const app = await setupMockedApp(page, {
+      plazaView: 'cards',
+      user: { role: 1 },
+    });
     await page.goto(`${path}?source=bookmark#pricing`);
     await expect(page).toHaveURL(/\/console\/models\?source=bookmark#pricing$/);
     await expect(page.getByText('gpt-4o-mini').first()).toBeVisible();
@@ -16,6 +19,7 @@ for (const path of ['/console/routes', '/console/model-market']) {
     page,
   }) => {
     const app = await setupMockedApp(page, {
+      plazaView: 'cards',
       user: { role: 1, key_name: 'test-key' },
       consoleScope: 'key:test-key',
     });
@@ -28,7 +32,7 @@ for (const path of ['/console/routes', '/console/model-market']) {
   test(`legacy catalog ${path} survives the login redirect`, async ({
     page,
   }) => {
-    await setupMockedApp(page, { user: { role: 1 } });
+    await setupMockedApp(page, { plazaView: 'cards', user: { role: 1 } });
     // First visit is unauthenticated. Reload simulates the stored authenticated
     // session while retaining router history, exercising the login session check.
     await page.addInitScript(() => {
@@ -91,6 +95,7 @@ for (const peak of [false, true]) {
       },
     ];
     const app = await setupMockedApp(page, {
+      plazaView: 'cards',
       user: { role: 1 },
       payloadFor: (url: string) =>
         new URL(url).pathname === '/api/user/models/catalog'

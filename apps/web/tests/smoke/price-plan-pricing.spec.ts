@@ -5,6 +5,7 @@ test('plan prices keep the official anchor at peak and show both context boundar
   page,
 }) => {
   const app = await setupMockedApp(page, {
+    plazaView: 'cards',
     payloadFor: (url: string) => {
       if (new URL(url).pathname !== '/api/user/models/catalog')
         return undefined;

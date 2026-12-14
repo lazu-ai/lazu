@@ -3,6 +3,7 @@ package publicsite
 import (
 	"fmt"
 	"html/template"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -206,8 +207,8 @@ func buildLane(lane Lane, model Model, locale string) LaneView {
 				figures = append(figures, fmt.Sprintf("p95 %dms", int(ms+0.5)))
 			}
 		}
-		if tps := lane.Health.OutputTPS; tps > 0 {
-			figures = append(figures, fmt.Sprintf("%.0f tok/s", tps))
+		if tps := lane.Health.OutputTPS; tps != nil && *tps > 0 {
+			figures = append(figures, fmt.Sprintf("%.0f tok/s", *tps))
 		}
 	}
 	view.Figures = "—"
@@ -221,53 +222,369 @@ func roundHalf(value float64) float64 { return float64(int(value + 0.5)) }
 
 // ----- catalog page ----------------------------------------------------------
 
-type CardView struct {
-	ID        string
-	Name      string
-	Href      string
-	IsNew     bool
-	TierBadge string
-	Meta      string
-	Search    string
-	Lanes     []LaneView
-	Summary   string
+// ModelKind places a model under one of the catalog's tabs.
+func ModelKind(model Model) string {
+	for _, modality := range model.OutputModalities {
+		switch modality {
+		case "video", "image", "embedding", "decision":
+			return modality
+		}
+	}
+	return "text"
 }
 
-type GroupView struct {
-	Slug  string
-	Name  string
-	Count string
-	Cards []CardView
+// makerLogos maps a maker to its vendored mark in
+// apps/web/src/brand/assets/providers; public-site.css draws it. A maker
+// without one gets the neutral tile (no letter avatars, per that README).
+var makerLogos = map[string]string{
+	"openai": "openai", "anthropic": "anthropic", "google": "google",
+	"deepseek": "deepseek", "alibaba": "alibaba-cloud", "qwen": "alibaba-cloud",
+	"minimax": "minimax", "bytedance": "bytedance", "meta": "meta", "xai": "xai",
+	"mistral": "mistral-ai", "moonshot": "moonshot-ai", "zhipu": "zhipu-ai",
+}
+
+// MakerLogo is the logo class suffix of a maker, "" for the neutral tile.
+func MakerLogo(maker string) string { return makerLogos[MakerSlug(maker)] }
+
+// LaneCells is one lane's figures in a catalog row. A model without an
+// Agent lane shows its Stable figures under the Agent toggle too.
+type LaneCells struct {
+	Input      string
+	Output     string
+	Latency    string
+	Throughput string
+	Uptime     string
+	Tone       string // success | warning | danger | neutral
+
+	// Raw values for client-side sorting; -1 when unknown.
+	InSort      float64
+	UptimeSort  float64
+	TPSSort     float64
+	LatencySort float64
+}
+
+type ModelRow struct {
+	ID          string
+	Href        string
+	Name        string // "OpenAI: GPT-6.3 Astra"
+	ShortName   string // "GPT-6.3 Astra"
+	MakerName   string
+	Logo        string
+	Kind        string
+	Description string
+	IsNew       bool
+	Save        string // Agent lane saving against the list price, "-82%"
+	Stable      LaneCells
+	Agent       LaneCells
+	Context     string
+	Released    string // "2d ago"
+	ReleasedAt  string // ISO date for <time>
+	ReleasedSec int64
+
+	// Facet values, space separated, read by the filter script.
+	Modalities string
+	Lanes      string
+	Caps       string
+	CtxBand    string
+	InBand     string
+	OutBand    string
+	Tier       bool
+	Search     string
+}
+
+type Tab struct {
+	Key   string
+	Label string
+	Count int
+}
+
+type FacetOption struct {
+	Value string
+	Label string
+	Count int
+}
+
+type Facet struct {
+	Key     string
+	Label   string
+	Open    bool
+	Options []FacetOption
 }
 
 type VendorChip struct {
 	Slug  string
 	Name  string
+	Logo  string
 	Count int
 }
 
 type ModelsPage struct {
-	Eyebrow   string
 	Title     string
-	Lede      string
-	Updated   string
+	Summary   string
 	UpdatedAt string
 	Total     int
+	Tabs      []Tab
+	Facets    []Facet
 	Vendors   []VendorChip
-	Groups    []GroupView
+	Rows      []ModelRow
 	JSONHref  string
 	MDHref    string
+	Compare   string
+	KeyHref   string
 }
 
-func cardMeta(model Model, locale string) string {
-	var parts []string
+func laneCells(lane Lane, model Model, locale string) LaneCells {
+	cells := LaneCells{Input: "—", Output: "—", Latency: "—", Throughput: "—", Uptime: "—", Tone: "neutral",
+		InSort: -1, UptimeSort: -1, TPSSort: -1, LatencySort: -1}
+	list := LaneList(lane, model)
+	switch {
+	case list.PerSecond != nil:
+		// Per-second and per-call prices do not sort against token prices;
+		// they stay unranked and go last.
+		cells.Output = T(locale, "row.from", MoneyShort(*list.PerSecond)) + "/s"
+	case list.PerCall != nil:
+		unit := T(locale, "row.perCall")
+		if laneImagePrices(lane, model) != nil {
+			unit = T(locale, "row.perImage")
+		}
+		cells.Output = MoneyShort(*list.PerCall) + unit
+	default:
+		if list.Input != nil {
+			cells.Input = MoneyShort(*list.Input)
+			cells.InSort = *list.Input
+		}
+		if list.Output != nil {
+			cells.Output = MoneyShort(*list.Output)
+		}
+	}
+	health := lane.Health
+	cells.Tone = statusDot(LaneStatus(health))
+	cells.Uptime = Uptime(health)
+	if !health.Measured() {
+		cells.Tone = "neutral"
+		return cells
+	}
+	if health.Availability != nil {
+		cells.UptimeSort = *health.Availability
+	}
+	// The column is first-token time; whole-request latency is a different
+	// figure, so a lane without a TTFT sample shows a dash.
+	latency := 0.0
+	if health.TTFTP50Ms != nil {
+		latency = *health.TTFTP50Ms
+	}
+	if latency > 0 {
+		cells.Latency = Seconds(latency)
+		cells.LatencySort = latency
+	}
+	if tps := health.OutputTPS; tps != nil && *tps > 0 && ModelKind(model) == "text" {
+		cells.Throughput = fmt.Sprintf("%.0f tok/s", *tps)
+		cells.TPSSort = *tps
+	}
+	return cells
+}
+
+// Seconds formats a millisecond figure the way the tables read it: 1.66s,
+// 0.48s, 44s.
+func Seconds(ms float64) string {
+	if ms >= 10_000 {
+		return fmt.Sprintf("%.0fs", ms/1000)
+	}
+	return fmt.Sprintf("%.2fs", ms/1000)
+}
+
+// Ago is a release date relative to now: "2d ago", "3mo ago".
+func Ago(released time.Time, now time.Time, locale string) string {
+	days := int(now.Sub(released).Hours() / 24)
+	switch {
+	case days < 1:
+		return T(locale, "ago.today")
+	case days < 30:
+		return T(locale, "ago.days", days)
+	case days < 365:
+		return T(locale, "ago.months", days/30)
+	}
+	return T(locale, "ago.years", days/365)
+}
+
+func band(value float64, edges []float64, names []string) string {
+	if value < 0 {
+		return ""
+	}
+	for index, edge := range edges {
+		if value < edge {
+			return names[index]
+		}
+	}
+	return names[len(names)-1]
+}
+
+var capabilityKeys = []struct{ key, cap string }{
+	{"tools", "supports_function_calling"},
+	{"vision", "supports_vision"},
+	{"reasoning", "supports_reasoning"},
+	{"schema", "supports_response_schema"},
+	{"caching", "supports_prompt_caching"},
+	{"search", "supports_web_search"},
+}
+
+func buildRow(model Model, locale string, now time.Time) ModelRow {
+	maker := MakerName(model.Maker, locale)
+	short := DisplayName(model.ID)
+	row := ModelRow{
+		ID:          model.ID,
+		Href:        LocalizedPath(ModelPath(model), locale),
+		Name:        maker + ": " + short,
+		ShortName:   short,
+		MakerName:   maker,
+		Logo:        MakerLogo(model.Maker),
+		Kind:        ModelKind(model),
+		Description: DescriptionOf(model, locale),
+		IsNew:       model.IsNewRelease,
+		Context:     "—",
+		Released:    "—",
+	}
+	if window := TokenWindow(model.ContextLength); window != "" && row.Kind != "image" && row.Kind != "video" {
+		row.Context = strings.ToUpper(window)
+	}
 	if date := ReleaseDate(model); date != "" {
-		parts = append(parts, T(locale, "models.released", date))
+		if at, err := time.Parse("2006-01-02", date); err == nil {
+			row.Released = Ago(at, now, locale)
+			row.ReleasedAt = date
+			row.ReleasedSec = at.Unix()
+		}
 	}
-	if window := TokenWindow(model.ContextLength); window != "" {
-		parts = append(parts, T(locale, "models.context", window))
+	var lanes []string
+	var stable, agent *Lane
+	for _, lane := range Lanes(model) {
+		if !LaneOn(lane) {
+			continue
+		}
+		lane := lane
+		lanes = append(lanes, lane.Key)
+		if lane.Key == "agent" {
+			agent = &lane
+		} else if stable == nil {
+			stable = &lane
+		}
 	}
-	return strings.Join(parts, " · ")
+	row.Lanes = strings.Join(lanes, " ")
+	if stable != nil {
+		row.Stable = laneCells(*stable, model, locale)
+		row.Tier = LaneTier(*stable, model) != nil
+	}
+	row.Agent = row.Stable
+	if agent != nil {
+		row.Agent = laneCells(*agent, model, locale)
+		if stable == nil {
+			row.Stable = row.Agent
+		}
+		if ratio, ok := OfficialRatio(*agent, model); ok && ratio < 0.995 {
+			row.Save = fmt.Sprintf("-%d%%", int(roundHalf((1-ratio)*100)))
+		}
+	}
+	row.Modalities = strings.Join(model.InputModalities, " ")
+	var caps []string
+	for _, entry := range capabilityKeys {
+		if model.Capabilities[entry.cap] {
+			caps = append(caps, entry.key)
+		}
+	}
+	row.Caps = strings.Join(caps, " ")
+	if model.ContextLength > 0 && row.Context != "—" {
+		row.CtxBand = band(float64(model.ContextLength), []float64{128_000, 400_000, 1_000_000}, []string{"lt128k", "128k", "400k", "1m"})
+	}
+	if row.Stable.Input != "—" {
+		row.InBand = band(row.Stable.InSort, []float64{1, 5}, []string{"lt1", "1to5", "gt5"})
+	}
+	if stable != nil {
+		if list := LaneList(*stable, model); list.Output != nil && list.PerCall == nil && list.PerSecond == nil {
+			row.OutBand = band(*list.Output, []float64{5, 20}, []string{"lt5", "5to20", "gt20"})
+		}
+	}
+	row.Search = strings.ToLower(model.ID + " " + short + " " + maker + " " + model.Family)
+	return row
+}
+
+func countBy(rows []ModelRow, field func(ModelRow) string, value string) int {
+	count := 0
+	for _, row := range rows {
+		for _, item := range strings.Fields(field(row)) {
+			if item == value {
+				count++
+				break
+			}
+		}
+	}
+	return count
+}
+
+// BuildModelsPage lays out the catalog for a locale: one row per model,
+// in the catalog's maker order, newest first within the page's default sort.
+func BuildModelsPage(catalog Catalog, locale string) ModelsPage {
+	now := catalog.UpdatedAt
+	if now.IsZero() {
+		now = time.Now()
+	}
+	page := ModelsPage{
+		Title:     T(locale, "models.title"),
+		Summary:   T(locale, "models.summary", len(catalog.Models)),
+		UpdatedAt: catalog.UpdatedAt.UTC().Format("2006-01-02 15:04") + " UTC",
+		Total:     len(catalog.Models),
+		JSONHref:  "/models.json",
+		MDHref:    "/models.md",
+		Compare:   LocalizedPath("/compare", locale),
+		KeyHref:   "/console/token",
+	}
+	for _, group := range GroupByMaker(catalog.Models) {
+		page.Vendors = append(page.Vendors, VendorChip{Slug: group.Slug, Name: MakerName(group.Maker, locale), Logo: MakerLogo(group.Maker), Count: len(group.Models)})
+		for _, model := range group.Models {
+			page.Rows = append(page.Rows, buildRow(model, locale, now))
+		}
+	}
+	sort.SliceStable(page.Rows, func(i, j int) bool { return page.Rows[i].ReleasedSec > page.Rows[j].ReleasedSec })
+
+	page.Tabs = append(page.Tabs, Tab{Key: "", Label: T(locale, "models.all"), Count: len(page.Rows)})
+	for _, kind := range []string{"text", "image", "video", "embedding", "decision"} {
+		count := countBy(page.Rows, func(row ModelRow) string { return row.Kind }, kind)
+		if count > 0 {
+			page.Tabs = append(page.Tabs, Tab{Key: kind, Label: T(locale, "kind."+kind), Count: count})
+		}
+	}
+
+	facet := func(key string, open bool, field func(ModelRow) string, values ...string) {
+		out := Facet{Key: key, Label: T(locale, "facet."+key), Open: open}
+		for _, value := range values {
+			if count := countBy(page.Rows, field, value); count > 0 {
+				out.Options = append(out.Options, FacetOption{Value: value, Label: T(locale, "facet."+key+"."+value), Count: count})
+			}
+		}
+		if len(out.Options) > 0 {
+			page.Facets = append(page.Facets, out)
+		}
+	}
+	facet("modality", true, func(row ModelRow) string { return row.Modalities }, "text", "image", "video", "audio", "pdf")
+	facet("lane", true, func(row ModelRow) string { return row.Lanes }, "stable", "agent")
+	if index := len(page.Facets) - 1; index >= 0 && page.Facets[index].Key == "lane" {
+		if low, high, ok := saveRange(page.Rows); ok {
+			for option := range page.Facets[index].Options {
+				if page.Facets[index].Options[option].Value == "agent" {
+					page.Facets[index].Options[option].Label = T(locale, "facet.lane.agentRange", low, high)
+				}
+			}
+		}
+	}
+	facet("caps", false, func(row ModelRow) string { return row.Caps }, "tools", "vision", "reasoning", "schema", "caching", "search")
+	facet("ctx", false, func(row ModelRow) string { return row.CtxBand }, "128k", "400k", "1m")
+	facet("in", false, func(row ModelRow) string { return row.InBand }, "lt1", "1to5", "gt5")
+	facet("out", false, func(row ModelRow) string { return row.OutBand }, "lt5", "5to20", "gt20")
+	facet("tier", false, func(row ModelRow) string {
+		if row.Tier {
+			return "yes"
+		}
+		return ""
+	}, "yes")
+	return page
 }
 
 func topMakers(groups []MakerGroup, locale string, limit int) []string {
@@ -281,56 +598,22 @@ func topMakers(groups []MakerGroup, locale string, limit int) []string {
 	return names
 }
 
-// BuildModelsPage lays out the catalog for a locale.
-func BuildModelsPage(catalog Catalog, locale string) ModelsPage {
-	groups := GroupByMaker(catalog.Models)
-	makers := Join(locale, topMakers(groups, locale, 4))
-	page := ModelsPage{
-		Eyebrow:   T(locale, "models.eyebrow", len(catalog.Models)),
-		Title:     T(locale, "models.title"),
-		Lede:      T(locale, "models.lede", len(catalog.Models), makers, len(groups)),
-		Updated:   T(locale, "models.updated"),
-		UpdatedAt: catalog.UpdatedAt.Format("2006-01-02 15:04") + " UTC",
-		Total:     len(catalog.Models),
-		JSONHref:  "/models.json",
-		MDHref:    "/models.md",
-	}
-	for _, group := range groups {
-		name := MakerName(group.Maker, locale)
-		page.Vendors = append(page.Vendors, VendorChip{Slug: group.Slug, Name: name, Count: len(group.Models)})
-		view := GroupView{Slug: group.Slug, Name: name, Count: T(locale, "models.groupCount", len(group.Models))}
-		for _, model := range group.Models {
-			card := CardView{
-				ID:     model.ID,
-				Name:   model.ID,
-				Href:   LocalizedPath(ModelPath(model), locale),
-				IsNew:  model.IsNewRelease,
-				Meta:   cardMeta(model, locale),
-				Search: strings.ToLower(model.ID + " " + DisplayName(model.ID) + " " + name + " " + model.Family),
-			}
-			if strings.HasPrefix(model.ID, "seed-") || strings.HasPrefix(model.ID, "seedream-") {
-				card.Name = DisplayName(model.ID)
-			}
-			for _, lane := range Lanes(model) {
-				view := buildLane(lane, model, locale)
-				// Sixty cards of 84 slices each: the per-slice tooltip stays
-				// on the model page to keep the catalog light.
-				for index := range view.Bars {
-					view.Bars[index].Title = ""
-				}
-				if card.TierBadge == "" && view.HasTier {
-					card.TierBadge = ">" + view.TierThreshold
-					if view.TierCompact != "" {
-						card.TierBadge += " " + view.TierCompact
-					}
-				}
-				card.Lanes = append(card.Lanes, view)
-			}
-			view.Cards = append(view.Cards, card)
+// saveRange is the smallest and largest Agent-lane saving in the catalog.
+func saveRange(rows []ModelRow) (low, high int, ok bool) {
+	for _, row := range rows {
+		var value int
+		if _, err := fmt.Sscanf(row.Save, "-%d%%", &value); err != nil {
+			continue
 		}
-		page.Groups = append(page.Groups, view)
+		if !ok || value < low {
+			low = value
+		}
+		if !ok || value > high {
+			high = value
+		}
+		ok = true
 	}
-	return page
+	return low, high, ok
 }
 
 // ----- model page -------------------------------------------------------------
@@ -384,6 +667,7 @@ type Related struct {
 	Href   string
 	Date   string
 	Prices string
+	Row    ModelRow
 }
 
 type ModelPage struct {
@@ -425,6 +709,16 @@ type ModelPage struct {
 	Related     []Related
 	AgentPrompt string
 	Actions     []ModelAction
+
+	// S1 layout.
+	Logo      string
+	LaneRows  []LaneSummary
+	Charts    []ChartView
+	Bench     *BenchView
+	Context   string
+	MaxOutput string
+	Endpoints string
+	Released  string
 }
 
 var capabilityOrder = []string{
@@ -823,9 +1117,18 @@ func BuildModelPage(catalog Catalog, model Model, locale string, docsBase string
 		page.Related = append(page.Related, Related{
 			ID: other.ID, Href: LocalizedPath(ModelPath(other), locale),
 			Date: ReleaseDate(other), Prices: relatedPrices(other, locale),
+			Row: buildRow(other, locale, catalog.UpdatedAt),
 		})
 	}
 	page.AgentPrompt = T(locale, "model.agentPrompt", SiteOrigin+page.MDHref, model.ID)
+	page.Logo = MakerLogo(model.Maker)
+	page.LaneRows = buildLaneSummaries(model, locale)
+	page.Charts = buildCharts(model, locale)
+	page.Bench = buildBench(model, locale)
+	page.Context = strings.ToUpper(TokenWindow(model.ContextLength))
+	page.MaxOutput = strings.ToUpper(TokenWindow(model.MaxOutputTokens))
+	page.Endpoints = endpointPaths(model)
+	page.Released = ReleaseDate(model)
 	return page
 }
 
@@ -906,4 +1209,341 @@ func cacheWriteLabel(short, medium, long *float64) string {
 		}
 	}
 	return strings.Join(parts, " / ")
+}
+
+// ----- model page: lanes, charts, benchmarks (S1 board 03, palette D) ----------
+
+// LaneSummary is one row of the lane comparison table at the top of a model
+// page. List prices are the maker's, shown struck through on a lane that
+// sells below them.
+type LaneSummary struct {
+	Key        string
+	Label      string
+	Input      string
+	Output     string
+	ListInput  string
+	ListOutput string
+	Flat       string
+	Save       string
+	Long       string // "$16.00 / $60.00" past the long-context threshold
+	TTFT       string
+	Speed      string
+	Uptime     string
+	Tone       string
+}
+
+// ChartLine is one lane's series in a chart, drawn as an SVG path whose gaps
+// are buckets without samples.
+type ChartLine struct {
+	Lane  string // stable | agent
+	Label string
+	Path  string
+	Alt   string // the P95 path of the TTFT chart
+	Avg   string
+}
+
+type ChartTick struct {
+	Y     float64
+	Label string
+}
+
+type ChartView struct {
+	Key    string // uptime | ttft | speed
+	Title  string
+	Lines  []ChartLine
+	Ticks  []ChartTick
+	HasAlt bool
+}
+
+type BenchScore struct {
+	Label string
+	Value string
+	Width string // bar width, "64%"
+}
+
+type ArenaEntry struct {
+	Label string
+	Elo   string
+	Rank  string
+	Win   string
+}
+
+type BenchView struct {
+	Scores []BenchScore
+	Arena  []ArenaEntry
+	AsOf   string
+}
+
+const (
+	chartWidth   = 300.0
+	chartHeight  = 112.0
+	chartLeft    = 36.0
+	chartRight   = 296.0
+	chartTop     = 8.0
+	chartBottom  = 100.0
+	chartBuckets = 36 // 72 hours of two-hour buckets
+)
+
+func lastBuckets(health *Health) []HealthBucket {
+	if health == nil {
+		return nil
+	}
+	buckets := health.Buckets
+	if len(buckets) > chartBuckets {
+		buckets = buckets[len(buckets)-chartBuckets:]
+	}
+	return buckets
+}
+
+// chartPath draws values (nil = gap) over the plot box for the domain lo..hi.
+func chartPath(values []*float64, lo, hi float64) string {
+	if hi <= lo || len(values) == 0 {
+		return ""
+	}
+	step := (chartRight - chartLeft) / float64(max(len(values)-1, 1))
+	var b strings.Builder
+	pen := false
+	for index, value := range values {
+		if value == nil {
+			pen = false
+			continue
+		}
+		v := math.Max(lo, math.Min(hi, *value))
+		x := chartLeft + float64(index)*step
+		y := chartBottom - (v-lo)/(hi-lo)*(chartBottom-chartTop)
+		if pen {
+			fmt.Fprintf(&b, "L%.1f %.1f", x, y)
+		} else {
+			fmt.Fprintf(&b, "M%.1f %.1f", x, y)
+			pen = true
+		}
+	}
+	return b.String()
+}
+
+func seriesOf(health *Health, pick func(HealthBucket) *float64) []*float64 {
+	buckets := lastBuckets(health)
+	values := make([]*float64, len(buckets))
+	for index, bucket := range buckets {
+		if bucket.Source == "none" {
+			continue
+		}
+		values[index] = pick(bucket)
+	}
+	return values
+}
+
+func bounds(series ...[]*float64) (lo, hi float64, ok bool) {
+	for _, values := range series {
+		for _, value := range values {
+			if value == nil {
+				continue
+			}
+			if !ok || *value < lo {
+				lo = *value
+			}
+			if !ok || *value > hi {
+				hi = *value
+			}
+			ok = true
+		}
+	}
+	return lo, hi, ok
+}
+
+func tickY(value, lo, hi float64) float64 {
+	return chartBottom - (value-lo)/(hi-lo)*(chartBottom-chartTop)
+}
+
+func buildCharts(model Model, locale string) []ChartView {
+	type laneSeries struct {
+		lane   Lane
+		uptime []*float64
+		p50    []*float64
+		p95    []*float64
+		speed  []*float64
+	}
+	var lanes []laneSeries
+	for _, lane := range Lanes(model) {
+		if !LaneOn(lane) || lane.Health == nil {
+			continue
+		}
+		percent := func(bucket HealthBucket) *float64 {
+			if bucket.SuccessRate == nil {
+				return nil
+			}
+			value := *bucket.SuccessRate * 100
+			return &value
+		}
+		lanes = append(lanes, laneSeries{
+			lane:   lane,
+			uptime: seriesOf(lane.Health, percent),
+			p50:    seriesOf(lane.Health, func(bucket HealthBucket) *float64 { return bucket.TTFTP50Ms }),
+			p95:    seriesOf(lane.Health, func(bucket HealthBucket) *float64 { return bucket.TTFTP95Ms }),
+			speed:  seriesOf(lane.Health, func(bucket HealthBucket) *float64 { return bucket.OutputTPS }),
+		})
+	}
+	var charts []ChartView
+
+	// Uptime: 100% at the top, the floor drops to the lowest bucket.
+	var uptimes [][]*float64
+	for _, lane := range lanes {
+		uptimes = append(uptimes, lane.uptime)
+	}
+	if lo, _, ok := bounds(uptimes...); ok {
+		floor := math.Min(95, math.Floor(lo))
+		chart := ChartView{Key: "uptime", Title: T(locale, "chart.uptime")}
+		mid := (floor + 100) / 2
+		for _, tick := range []float64{100, mid, floor} {
+			chart.Ticks = append(chart.Ticks, ChartTick{Y: tickY(tick, floor, 100), Label: strings.TrimSuffix(strings.TrimSuffix(fmt.Sprintf("%.1f", tick), "0"), ".") + "%"})
+		}
+		for _, lane := range lanes {
+			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneLabel(lane.lane, locale), Path: chartPath(lane.uptime, floor, 100), Avg: Uptime(lane.lane.Health)})
+		}
+		charts = append(charts, chart)
+	}
+
+	// First-token time, P50 with P95 behind the toggle, both on one scale.
+	var ttfts [][]*float64
+	for _, lane := range lanes {
+		ttfts = append(ttfts, lane.p50, lane.p95)
+	}
+	if _, hi, ok := bounds(ttfts...); ok && ModelKind(model) == "text" {
+		top := hi * 1.15
+		chart := ChartView{Key: "ttft", Title: T(locale, "chart.ttft"), HasAlt: true}
+		for _, tick := range []float64{top, top / 2, 0} {
+			chart.Ticks = append(chart.Ticks, ChartTick{Y: tickY(tick, 0, top), Label: fmt.Sprintf("%.1fs", tick/1000)})
+		}
+		for _, lane := range lanes {
+			avg := "—"
+			if health := lane.lane.Health; health.TTFTP50Ms != nil && *health.TTFTP50Ms > 0 {
+				avg = Seconds(*health.TTFTP50Ms)
+			}
+			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneLabel(lane.lane, locale),
+				Path: chartPath(lane.p50, 0, top), Alt: chartPath(lane.p95, 0, top), Avg: avg})
+		}
+		charts = append(charts, chart)
+	}
+
+	var speeds [][]*float64
+	for _, lane := range lanes {
+		speeds = append(speeds, lane.speed)
+	}
+	if lo, hi, ok := bounds(speeds...); ok && ModelKind(model) == "text" {
+		bottom, top := math.Max(0, lo*0.8), hi*1.1
+		if top <= bottom {
+			top = bottom + 1
+		}
+		chart := ChartView{Key: "speed", Title: T(locale, "chart.speed")}
+		for _, tick := range []float64{top, (top + bottom) / 2, bottom} {
+			chart.Ticks = append(chart.Ticks, ChartTick{Y: tickY(tick, bottom, top), Label: fmt.Sprintf("%.0f", tick)})
+		}
+		for _, lane := range lanes {
+			avg := "—"
+			if tps := lane.lane.Health.OutputTPS; tps != nil && *tps > 0 {
+				avg = fmt.Sprintf("%.0f tok/s", *tps)
+			}
+			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneLabel(lane.lane, locale), Path: chartPath(lane.speed, bottom, top), Avg: avg})
+		}
+		charts = append(charts, chart)
+	}
+	return charts
+}
+
+func buildLaneSummaries(model Model, locale string) []LaneSummary {
+	official := listPriceOf(model.Pricing)
+	var rows []LaneSummary
+	for _, lane := range Lanes(model) {
+		if !LaneOn(lane) {
+			continue
+		}
+		cells := laneCells(lane, model, locale)
+		row := LaneSummary{Key: lane.Key, Label: laneLabel(lane, locale), Input: cells.Input, Output: cells.Output,
+			TTFT: cells.Latency, Speed: cells.Throughput, Uptime: cells.Uptime, Tone: cells.Tone, Long: "—"}
+		list := LaneList(lane, model)
+		if list.Input == nil && list.Output == nil {
+			row.Flat = cells.Output
+		}
+		if ratio, ok := OfficialRatio(lane, model); ok && ratio < 0.995 {
+			row.Save = fmt.Sprintf("-%d%%", int(roundHalf((1-ratio)*100)))
+			if official.Input != nil && list.Input != nil {
+				row.ListInput = MoneyShort(*official.Input)
+			}
+			if official.Output != nil && list.Output != nil {
+				row.ListOutput = MoneyShort(*official.Output)
+			}
+		}
+		if tier := LaneTier(lane, model); tier != nil && list.Input != nil {
+			tierIn, tierOut, _, _ := TierPrices(tier, list, nil, nil)
+			if tierIn != nil {
+				row.Long = MoneyShort(*tierIn)
+				if tierOut != nil {
+					row.Long += " / " + MoneyShort(*tierOut)
+				}
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// benchIndexOrder is the fixed set of Artificial Analysis indices a model page shows.
+var benchIndexOrder = []string{"intelligence_index", "engineering_index", "strategy_and_ops_index"}
+
+func buildBench(model Model, locale string) *BenchView {
+	bench := model.Benchmarks
+	if bench == nil || (len(bench.ArtificialAnalysis) == 0 && len(bench.DesignArena) == 0) {
+		return nil
+	}
+	view := &BenchView{AsOf: bench.AsOf}
+	if at, err := time.Parse(time.RFC3339, bench.AsOf); err == nil {
+		view.AsOf = at.UTC().Format("2006-01-02")
+	}
+	// The same three indices on every model, so cards compare across pages.
+	keys := make([]string, 0, len(benchIndexOrder))
+	for _, key := range benchIndexOrder {
+		if _, ok := bench.ArtificialAnalysis[key]; ok {
+			keys = append(keys, key)
+		}
+	}
+	for _, key := range keys {
+		value := bench.ArtificialAnalysis[key]
+		label := T(locale, "bench.aa."+key)
+		if label == "bench.aa."+key {
+			label = strings.ReplaceAll(strings.TrimSuffix(key, "_index"), "_", " ")
+		}
+		view.Scores = append(view.Scores, BenchScore{Label: label, Value: fmt.Sprintf("%.0f", value),
+			Width: fmt.Sprintf("%.0f%%", math.Max(0, math.Min(100, value)))})
+	}
+	arena := append([]DesignArenaEntry(nil), bench.DesignArena...)
+	sort.SliceStable(arena, func(i, j int) bool {
+		if arena[i].Rank != arena[j].Rank {
+			return arena[i].Rank < arena[j].Rank
+		}
+		return arena[i].Elo > arena[j].Elo
+	})
+	for _, entry := range arena {
+		view.Arena = append(view.Arena, ArenaEntry{
+			Label: T(locale, "bench.arena."+entry.Arena) + " · " + arenaCategory(entry.Category),
+			Elo:   fmt.Sprintf("%.0f", entry.Elo), Rank: fmt.Sprintf("#%d", entry.Rank), Win: fmt.Sprintf("%.1f%%", entry.WinRate),
+		})
+	}
+	return view
+}
+
+var arenaCategories = map[string]string{
+	"codetovideo": "Code to video", "codeart": "Code art", "fullstack": "Full-stack", "webapps": "Web apps",
+	"gamedev": "Game dev", "3d": "3D", "pdf": "PDF", "spreadsheet": "Spreadsheet", "svg": "SVG",
+	"uicomponents": "UI components", "dataviz": "Data viz", "slides": "Slides", "website": "Website",
+	"logo": "Logo", "video": "Video", "image": "Image", "audio": "Audio", "tts": "Text to speech",
+}
+
+func arenaCategory(key string) string {
+	if label, ok := arenaCategories[key]; ok {
+		return label
+	}
+	if key == "" {
+		return "—"
+	}
+	return strings.ToUpper(key[:1]) + key[1:]
 }

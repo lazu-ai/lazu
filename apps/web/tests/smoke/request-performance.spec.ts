@@ -16,7 +16,10 @@ for (const path of ['/console/personal', '/console/wallet']) {
 test('hover starts catalog data before navigation and click reuses it', async ({
   page,
 }) => {
-  await setupMockedApp(page, { consoleScope: 'platform:operations' });
+  await setupMockedApp(page, {
+    plazaView: 'cards',
+    consoleScope: 'platform:operations',
+  });
   await expectRouteReady(page, '/console');
   const requests: string[] = [];
   page.on('request', (request) =>

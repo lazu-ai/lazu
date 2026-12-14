@@ -536,14 +536,19 @@ func ListCatalogModelNames() []string {
 	if CoreDB() == nil {
 		return nil
 	}
+	names, _ := listCatalogModelNames(CoreDB())
+	return names
+}
+
+func listCatalogModelNames(db *gorm.DB) ([]string, error) {
 	var names []string
-	if err := CoreDB().Model(&Model{}).
+	if err := db.Model(&Model{}).
 		Where("lifecycle_status <> ?", ModelLifecycleRetired).
 		Where("name_rule = ?", NameRuleExact).
 		Distinct().
 		Order("model_name ASC").
 		Pluck("model_name", &names).Error; err != nil {
-		return nil
+		return nil, err
 	}
 	out := make([]string, 0, len(names))
 	for _, name := range names {
@@ -552,7 +557,7 @@ func ListCatalogModelNames() []string {
 		}
 		out = append(out, name)
 	}
-	return out
+	return out, nil
 }
 
 // CatalogModelOwners resolves configured vendors in one query for model lists.

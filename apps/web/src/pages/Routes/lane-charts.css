@@ -1,0 +1,137 @@
+/* 72-hour lane charts: Stable teal, Agent amber (brand/tokens/data-viz.css). */
+
+.lane-charts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lane-charts__toggle {
+  align-self: flex-end;
+  background: var(--lazu-surface-muted);
+  border-radius: 8px;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+}
+
+.lane-charts__toggle button {
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--lazu-text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-family: var(--lazu-font-mono);
+  font-size: 11.5px;
+  padding: 3px 10px;
+}
+
+.lane-charts__toggle button[aria-pressed='true'] {
+  background: var(--lazu-surface-raised);
+  color: var(--lazu-ink);
+}
+
+.lane-charts__grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+
+.lane-chart {
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 12px;
+  margin: 0;
+  padding: 12px 12px 10px;
+}
+
+.lane-chart figcaption {
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.lane-chart svg {
+  display: block;
+  height: auto;
+  /* A lone chart on a narrow screen keeps its drawn size, not the column's. */
+  max-height: 160px;
+  overflow: visible;
+  width: 100%;
+}
+
+.lane-chart__grid {
+  stroke: var(--lazu-data-grid);
+  stroke-width: 1;
+}
+
+.lane-chart__tick {
+  fill: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
+  font-size: 8px;
+  text-anchor: end;
+}
+
+.lane-chart__line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.lane-chart__line--stable {
+  stroke: var(--lazu-chart-lane-stable);
+}
+
+.lane-chart__line--agent {
+  stroke: var(--lazu-chart-lane-agent);
+}
+
+.lane-chart__legend {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.lane-chart__legend li {
+  align-items: center;
+  display: flex;
+  font-size: 12px;
+  gap: 7px;
+}
+
+.lane-chart__avg {
+  color: var(--lazu-text-faint);
+  margin-left: auto;
+}
+
+.lane-chart__avg b {
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-weight: 500;
+}
+
+.lane-key {
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  height: 8px;
+  width: 8px;
+}
+
+.lane-key--stable {
+  background: var(--lazu-chart-lane-stable);
+}
+
+.lane-key--agent {
+  background: var(--lazu-chart-lane-agent);
+}
+
+.lane-charts__empty {
+  color: var(--lazu-text-muted);
+  font-size: 13px;
+  margin: 0;
+}

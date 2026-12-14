@@ -59,6 +59,10 @@ export type ChannelHealthBucket = {
   error_count: number;
   success_rate?: number;
   tone: ChannelHealthTone;
+  /** Per-bucket first-token time and output speed, for the 72-hour charts. */
+  ttft_p50_ms?: number;
+  ttft_p95_ms?: number;
+  output_tps?: number;
 };
 
 export type ChannelHealthRejection = { error_code: string; count: number };

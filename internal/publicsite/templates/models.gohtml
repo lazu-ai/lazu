@@ -1,102 +1,155 @@
-{{define "lane"}}
-<div class="lazu-lane{{if .Off}} lazu-lane--off{{end}}">
-  <div class="lazu-lane__head">
-    <span class="lazu-lane__label">{{.Label}}</span>
-    {{- if .Off}}<span class="lazu-lane__off">{{.OffText}}</span>
-    {{- else}}
-    {{- if .MarkText}}<span class="lazu-chip{{if eq .MarkKind "off"}} lazu-chip--ink{{end}}">{{.MarkText}}</span>{{end}}
-    <span class="lazu-lane__spacer"></span>
-    <span class="lazu-dot lazu-dot--{{.StatusDot}}" aria-hidden="true"></span>
-    <span class="lazu-lane__uptime">{{.Uptime}}</span>
-    {{- end}}
-  </div>
-  {{- if not .Off}}
-  {{- if .HasTier}}
-  <div class="lazu-tierpair">
-    <div class="lazu-tierpair__cell">
-      <div class="lazu-tierpair__head"><span>≤{{.TierThreshold}}</span><span>{{.BaseUnitLabel}}</span></div>
-      <div class="lazu-tierpair__val">{{.BasePair}}</div>
-    </div>
-    <div class="lazu-tierpair__cell is-long">
-      <div class="lazu-tierpair__head"><span>&gt;{{.TierThreshold}}</span>{{if .TierMult}}<span class="lazu-tierpair__mult">{{.TierMult}}</span>{{end}}</div>
-      <div class="lazu-tierpair__val">{{.LongPair}}</div>
-    </div>
-  </div>
-  {{- else if .Price}}
-  <div class="lazu-lane__price"><b>{{.Price}}</b> <span class="lazu-lane__unit">{{.Unit}}{{if .OutText}} {{.OutText}}{{end}}</span></div>
-  {{- end}}
-  {{template "bars" (barsOf .Label .Bars)}}
-  <span class="lazu-lane__figures">{{.Figures}}</span>
-  {{- end}}
-</div>
+{{define "cells"}}
+<td class="lazu-num" data-col="in"><span data-lane-show="agent">{{.Agent.Input}}</span><span data-lane-show="stable">{{.Stable.Input}}</span></td>
+<td class="lazu-num" data-col="out"><span data-lane-show="agent">{{.Agent.Output}}</span><span data-lane-show="stable">{{.Stable.Output}}</span></td>
+<td class="lazu-num lazu-plaza__soft" data-col="ctx">{{.Context}}</td>
+<td class="lazu-num lazu-plaza__soft" data-col="ttft"><span data-lane-show="agent">{{.Agent.Latency}}</span><span data-lane-show="stable">{{.Stable.Latency}}</span></td>
+<td class="lazu-num lazu-plaza__soft" data-col="speed"><span data-lane-show="agent">{{.Agent.Throughput}}</span><span data-lane-show="stable">{{.Stable.Throughput}}</span></td>
+<td class="lazu-num" data-col="uptime"><span data-lane-show="agent"><span class="lazu-dot lazu-dot--{{.Agent.Tone}}" aria-hidden="true"></span>{{.Agent.Uptime}}</span><span data-lane-show="stable"><span class="lazu-dot lazu-dot--{{.Stable.Tone}}" aria-hidden="true"></span>{{.Stable.Uptime}}</span></td>
+<td class="lazu-plaza__soft" data-col="released">{{if .ReleasedAt}}<time datetime="{{.ReleasedAt}}">{{.Released}}</time>{{else}}—{{end}}</td>
 {{end}}
 
 {{define "main"}}
 {{$page := .Page}}
-<main class="lazu-catalog" data-catalog>
-  <div class="lazu-catalog__head">
-    <div class="lazu-catalog__intro">
-      <div class="lazu-site-eyebrow">{{$page.Eyebrow}}</div>
-      <h1 class="lazu-site-display">{{$page.Title}}</h1>
-      <p class="lazu-catalog__lede">{{$page.Lede}}</p>
+<main class="lazu-plaza" data-catalog data-lane="agent" data-view="table">
+  <aside class="lazu-plaza__side" aria-label="{{t "models.filters"}}">
+    <div class="lazu-plaza__side-head">
+      <span>{{t "models.filters"}}</span>
+      <button type="button" class="lazu-plaza__reset" data-catalog-reset>{{t "models.reset"}}</button>
     </div>
-    <div class="lazu-catalog__meta">
-      <span>{{$page.Updated}} <span class="lazu-site-mono lazu-catalog__stamp">{{$page.UpdatedAt}}</span></span>
-      <span class="lazu-catalog__machine">
-        <a class="lazu-chip lazu-site-mono" href="{{$page.JSONHref}}">JSON</a>
-        <a class="lazu-chip lazu-site-mono" href="{{$page.MDHref}}">Markdown</a>
-      </span>
-    </div>
-  </div>
+    {{- range $page.Facets}}
+    <details class="lazu-facet" data-facet="{{.Key}}"{{if .Open}} open{{end}}>
+      <summary class="lazu-facet__title"><span>{{.Label}}</span>{{template "icon-chevron-down"}}</summary>
+      <div class="lazu-facet__options">
+        {{- $key := .Key}}
+        {{- range .Options}}
+        <label class="lazu-check">
+          <input type="checkbox" data-facet-value="{{.Value}}" />
+          <span class="lazu-check__box" aria-hidden="true"></span>
+          <span>{{.Label}}</span>
+          <span class="lazu-check__count">{{.Count}}</span>
+        </label>
+        {{- end}}
+      </div>
+    </details>
+    {{- end}}
+  </aside>
 
-  <div class="lazu-catalog__tools">
-    <label class="lazu-catalog__search">
-      {{template "icon-search"}}
-      <input type="search" data-catalog-search placeholder="{{t "models.search"}}" aria-label="{{t "models.search"}}" />
-    </label>
-    <nav class="lazu-catalog__vendors" aria-label="{{t "models.all"}}">
-      <a href="#" data-vendor-chip="" aria-current="true">{{t "models.all"}} <span>{{$page.Total}}</span></a>
+  <div class="lazu-plaza__main">
+    <div class="lazu-plaza__head">
+      <div class="lazu-plaza__titles">
+        <h1>{{$page.Title}}</h1>
+        <span class="lazu-site-mono">{{$page.Summary}}</span>
+      </div>
+      <div class="lazu-plaza__actions">
+        <a class="lazu-btn lazu-btn--sm lazu-site-mono" href="{{$page.JSONHref}}">models.json</a>
+        <a class="lazu-btn lazu-btn--sm lazu-btn--ink" href="{{$page.KeyHref}}">{{t "models.getKey"}}</a>
+      </div>
+    </div>
+
+    <div class="lazu-plaza__tools">
+      <label class="lazu-plaza__search">
+        {{template "icon-search"}}
+        <input type="search" data-catalog-search placeholder="{{t "models.search"}}" aria-label="{{t "models.search"}}" />
+      </label>
+      <div class="lazu-seg" role="group" aria-label="{{t "facet.lane"}}">
+        <button type="button" class="lazu-seg__item" data-lane-toggle="agent" aria-pressed="true">{{t "toggle.agent"}}</button>
+        <button type="button" class="lazu-seg__item" data-lane-toggle="stable" aria-pressed="false">{{t "toggle.stable"}}</button>
+      </div>
+      <label class="lazu-plaza__sort">
+        <span class="lazu-sr-only">{{t "models.sort"}}</span>
+        <select data-catalog-sort>
+          <option value="newest">{{t "sort.newest"}}</option>
+          <option value="price">{{t "sort.price"}}</option>
+          <option value="uptime">{{t "sort.uptime"}}</option>
+          <option value="speed">{{t "sort.speed"}}</option>
+          <option value="ttft">{{t "sort.ttft"}}</option>
+        </select>
+        {{template "icon-chevron-down"}}
+      </label>
+      <div class="lazu-seg" role="group">
+        <button type="button" class="lazu-seg__item" data-view-toggle="list" aria-pressed="false">{{t "view.list"}}</button>
+        <button type="button" class="lazu-seg__item" data-view-toggle="table" aria-pressed="true">{{t "view.table"}}</button>
+      </div>
+    </div>
+
+    <nav class="lazu-plaza__vendors" data-view-only="list" aria-label="{{t "models.all"}}">
       {{- range $page.Vendors}}
-      <a href="#{{.Slug}}" data-vendor-chip="{{.Slug}}" aria-current="false">{{.Name}} <span>{{.Count}}</span></a>
+      <button type="button" class="lazu-vendor" data-vendor-chip="{{.Slug}}" aria-pressed="false">{{template "logo" .Logo}}{{.Name}}</button>
       {{- end}}
     </nav>
-  </div>
 
-  <div class="lazu-legend">
-    <span>{{t "legend.caption"}}</span>
-    <span class="lazu-legend__items">
-      <span><i class="lazu-bars__key ok"></i>{{t "legend.ok"}}</span>
-      <span><i class="lazu-bars__key warn"></i>{{t "legend.warn"}}</span>
-      <span><i class="lazu-bars__key bad"></i>{{t "legend.bad"}}</span>
-      <span><i class="lazu-bars__key none"></i>{{t "legend.none"}}</span>
-    </span>
-  </div>
-
-  {{- range $page.Groups}}
-  <section class="lazu-catalog__group" id="{{.Slug}}" data-vendor-group="{{.Slug}}">
-    <div class="lazu-catalog__group-head">
-      <h2>{{.Name}}</h2>
-      <span>{{.Count}}</span>
-    </div>
-    <div class="lazu-catalog__grid">
-      {{- range .Cards}}
-      <a class="lazu-card" href="{{.Href}}" data-model-card data-search="{{.Search}}">
-        <span class="lazu-card__title">
-          <span class="lazu-card__id">{{.Name}}</span>
-          {{- if .IsNew}}<span class="lazu-chip">{{t "models.new"}}</span>{{end}}
-        </span>
-        {{- if or .Meta .TierBadge}}
-        <span class="lazu-card__meta">
-          {{- if .Meta}}<span>{{.Meta}}</span>{{end}}
-          {{- if .TierBadge}}<span class="lazu-tier-chip"><span class="lazu-dot lazu-dot--warning" aria-hidden="true"></span>{{.TierBadge}}</span>{{end}}
-        </span>
-        {{- end}}
-        {{- range .Lanes}}{{template "lane" .}}{{end}}
-      </a>
+    <div class="lazu-plaza__tabs" role="tablist">
+      {{- range $page.Tabs}}
+      <button type="button" role="tab" class="lazu-plaza__tab" data-kind-tab="{{.Key}}" aria-selected="{{if eq .Key ""}}true{{else}}false{{end}}">{{.Label}} <em>{{.Count}}</em></button>
       {{- end}}
     </div>
-  </section>
-  {{- end}}
-  <p class="lazu-catalog__empty" data-catalog-empty hidden>{{t "models.empty"}}</p>
+
+    <div class="lazu-plaza__table" data-view-only="table">
+      <table>
+        <thead>
+          <tr>
+            <th class="lazu-plaza__name-col">{{t "col.name"}}</th>
+            <th class="r"><abbr title="{{t "col.perMillion"}}">{{t "col.input"}}</abbr></th>
+            <th class="r"><abbr title="{{t "col.perMillion"}}">{{t "col.output"}}</abbr></th>
+            <th class="r">{{t "col.context"}}</th>
+            <th class="r">{{t "col.ttft"}}</th>
+            <th class="r">{{t "col.speed"}}</th>
+            <th class="r"><abbr title="{{t "col.uptimeHint"}}">{{t "col.uptime"}}</abbr></th>
+            <th class="r">{{t "col.released"}}</th>
+          </tr>
+        </thead>
+        <tbody data-rows>
+          {{- range $page.Rows}}
+          <tr data-model-row data-search="{{.Search}}" data-kind="{{.Kind}}" data-vendor="{{.Logo}}" data-maker="{{.MakerName}}"
+              data-f-modality="{{.Modalities}}" data-f-lane="{{.Lanes}}" data-f-caps="{{.Caps}}" data-f-ctx="{{.CtxBand}}" data-f-in="{{.InBand}}" data-f-out="{{.OutBand}}" data-f-tier="{{if .Tier}}yes{{end}}"
+              data-s-newest="{{.ReleasedSec}}" data-s-price-agent="{{.Agent.InSort}}" data-s-price-stable="{{.Stable.InSort}}" data-s-uptime-agent="{{.Agent.UptimeSort}}" data-s-uptime-stable="{{.Stable.UptimeSort}}" data-s-speed-agent="{{.Agent.TPSSort}}" data-s-speed-stable="{{.Stable.TPSSort}}" data-s-ttft-agent="{{.Agent.LatencySort}}" data-s-ttft-stable="{{.Stable.LatencySort}}">
+            <td>
+              <a class="lazu-plaza__name" href="{{.Href}}">{{template "logo" .Logo}}<span class="lazu-plaza__link">{{.Name}}</span></a>
+              {{- if .Save}}<span class="lazu-save" data-lane-show="agent">{{.Save}}</span>{{end}}
+            </td>
+            {{template "cells" .}}
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+
+    <ol class="lazu-plaza__list" data-view-only="list" data-rows>
+      {{- range $page.Rows}}
+      <li data-model-row data-search="{{.Search}}" data-kind="{{.Kind}}" data-vendor="{{.Logo}}"
+          data-f-modality="{{.Modalities}}" data-f-lane="{{.Lanes}}" data-f-caps="{{.Caps}}" data-f-ctx="{{.CtxBand}}" data-f-in="{{.InBand}}" data-f-out="{{.OutBand}}" data-f-tier="{{if .Tier}}yes{{end}}"
+          data-s-newest="{{.ReleasedSec}}" data-s-price-agent="{{.Agent.InSort}}" data-s-price-stable="{{.Stable.InSort}}" data-s-uptime-agent="{{.Agent.UptimeSort}}" data-s-uptime-stable="{{.Stable.UptimeSort}}" data-s-speed-agent="{{.Agent.TPSSort}}" data-s-speed-stable="{{.Stable.TPSSort}}" data-s-ttft-agent="{{.Agent.LatencySort}}" data-s-ttft-stable="{{.Stable.LatencySort}}">
+        <a class="lazu-plaza__item" href="{{.Href}}">
+          <span class="lazu-plaza__item-logo">{{template "logo" .Logo}}</span>
+          <span class="lazu-plaza__item-body">
+            <span class="lazu-plaza__item-title">
+              <b>{{.ShortName}}</b>
+              <span class="lazu-site-mono lazu-plaza__item-id">{{.ID}}</span>
+              {{- if .IsNew}}<span class="lazu-chip lazu-chip--ink">{{t "models.new"}}</span>{{end}}
+              {{- if ne .Context "—"}}<span class="lazu-chip">{{.Context}}</span>{{end}}
+            </span>
+            {{- if .Description}}<span class="lazu-plaza__item-desc">{{.Description}}</span>{{end}}
+            <span class="lazu-plaza__item-meta lazu-site-mono">
+              <span>{{.MakerName}}</span>
+              {{- if .ReleasedAt}}<span>{{.ReleasedAt}}</span>{{end}}
+              <span><span class="lazu-dot lazu-dot--{{.Stable.Tone}}" aria-hidden="true"></span>{{.Stable.Uptime}}</span>
+              {{- if ne .Stable.Latency "—"}}<span>{{t "col.ttft"}} {{.Stable.Latency}}</span>{{end}}
+              {{- if ne .Stable.Throughput "—"}}<span>{{.Stable.Throughput}}</span>{{end}}
+            </span>
+          </span>
+          <span class="lazu-plaza__item-price">
+            <span class="lazu-site-mono">{{if ne .Stable.Input "—"}}{{.Stable.Input}} / {{end}}{{.Stable.Output}}{{if ne .Stable.Input "—"}} <small>/M</small>{{end}}</span>
+            {{- if .Save}}
+            <span class="lazu-site-mono lazu-plaza__item-agent">{{t "lane.agent"}} {{if ne .Agent.Input "—"}}{{.Agent.Input}} / {{end}}{{.Agent.Output}} <span class="lazu-save">{{.Save}}</span></span>
+            {{- end}}
+          </span>
+        </a>
+      </li>
+      {{- end}}
+    </ol>
+
+    <p class="lazu-catalog__empty" data-catalog-empty hidden>{{t "models.empty"}}</p>
+    <p class="lazu-plaza__stamp">{{t "models.updated"}} <span class="lazu-site-mono">{{$page.UpdatedAt}}</span> · <a href="{{$page.MDHref}}">Markdown</a> · <a href="{{$page.JSONHref}}">JSON</a></p>
+  </div>
 </main>
 {{end}}

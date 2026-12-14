@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 import {
   expectRouteReady,
+  expandHealthRows,
   mockedChannelHealth,
   setupMockedApp,
   fail,
@@ -19,6 +20,7 @@ import {
 
 const openModelView = async (page) => {
   await page.getByRole('tab', { name: '按模型' }).click();
+  await expandHealthRows(page);
 };
 
 /* One card per model, one block per lane inside it. A test that means "the
@@ -51,6 +53,7 @@ test('the provider ledger cards one row per upstream with its own evidence', asy
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
 
   // The locked primary surface is the model-by-lane heat wall.
   await expect(page.getByRole('tab', { name: '按模型' })).toHaveAttribute(
@@ -83,6 +86,7 @@ test('the provider panel names the routes an upstream carries and how it was mea
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openProviderView(page);
 
   const panel = page.locator('.chealth-panel');
@@ -107,6 +111,7 @@ test('the provider ledger links through to the model it serves', async ({
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openProviderView(page);
 
   // One direction only, now that the by-model wall states its figures in
@@ -136,6 +141,7 @@ test('jumping from an upstream to its model clears the kind filter', async ({
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openModelView(page);
   await page.getByRole('tab', { name: '图片生成' }).click();
   await expect(page).toHaveURL(/kind=image/);
@@ -163,6 +169,7 @@ test('the board opens on a banner and a week of bars per lane', async ({
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openModelView(page);
 
   // One window, stated once; nothing to choose.
@@ -209,21 +216,22 @@ test('families keep a fixed order and every model is on the page', async ({
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openModelView(page);
 
-  // One grid per kind, in the fixed family order; each card names its maker
-  // (canvas 2026-10-14 — the per-family sub-headings are gone).
-  const cards = page.locator(
-    '.chealth-bsection[data-kind="llm"] .chealth-mcard',
+  // One table per kind, one row per model in the fixed family order; each
+  // row names its maker before the model (S1 board 06).
+  const rows = page.locator(
+    '.chealth-bsection[data-kind="llm"] tbody > tr[aria-expanded]',
   );
-  await expect(cards).toHaveCount(3);
-  await expect(cards.nth(0).locator('.chealth-mcard__maker')).toHaveText(
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0).locator('.chealth-table__model')).toContainText(
     'Anthropic',
   );
-  await expect(cards.nth(1).locator('.chealth-mcard__maker')).toHaveText(
+  await expect(rows.nth(1).locator('.chealth-table__model')).toContainText(
     'Google',
   );
-  await expect(cards.nth(2).locator('.chealth-mcard__maker')).toHaveText(
+  await expect(rows.nth(2).locator('.chealth-table__model')).toContainText(
     'DeepSeek',
   );
   await expect(
@@ -267,6 +275,7 @@ test('every measured bar is drawn the same way, whatever took the sample', async
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openModelView(page);
 
   const trafficBar = laneRow(page, 'claude-sonnet-5', '稳定')
@@ -309,6 +318,7 @@ test('models are shown in one section per kind, each with its own figures', asyn
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openModelView(page);
 
   const sections = page.locator('.chealth-bsection');
@@ -351,6 +361,7 @@ test('each lane states its own figures on its own line', async ({ page }) => {
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openModelView(page);
 
   const stable = laneRow(page, 'claude-sonnet-5', '稳定');
@@ -380,6 +391,7 @@ test('a lane nobody called still reports what its probes measured', async ({
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openModelView(page);
 
   const probed = laneRow(page, 'deepseek-v4-pro', 'Agent');
@@ -397,6 +409,7 @@ test('the lane filter narrows the large-model section only', async ({
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openModelView(page);
 
   // Four large-model lanes and one image model.
@@ -425,6 +438,7 @@ test('pausing an upstream runs at once and its receipt re-enables it', async ({
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openProviderView(page);
 
   const statusPut = (status) =>
@@ -458,6 +472,7 @@ test('stopping route traffic sets zero and restores the previous weight on undo'
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openProviderView(page);
 
   const weightPut = (weight) =>
@@ -515,6 +530,7 @@ test('a member never sees the by-upstream view', async ({ page }) => {
     },
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
 
   // No toggle, no ledger — and the matrix is what they land on.
   await expect(page.getByRole('tab', { name: '按渠道' })).toHaveCount(0);
@@ -554,6 +570,7 @@ test('a failed health request shows an error, not an empty healthy page', async 
         : undefined,
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
 
   // "No channel data" and "we cannot read any channel's health" must never
   // look the same on a monitoring surface.
@@ -587,6 +604,7 @@ test('a customer sees model status, an operator sees channel health', async ({
     },
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
 
   await expect(
     page.getByRole('heading', { name: '模型状态', exact: true }),
@@ -619,6 +637,7 @@ test('an operator reads the same page as everyone else', async ({ page }) => {
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
 
   await expect(
     page.getByRole('heading', { name: '模型状态', exact: true }),
@@ -647,6 +666,7 @@ test('the phone page title names the page the way the customer reads it', async 
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
 
   await expect(page.getByRole('heading', { level: 1 })).toContainText(
     '模型状态',
@@ -670,6 +690,7 @@ test('a failed request keeps the customer wording in the title too', async ({
         : undefined,
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
 
   await expect(page.getByText('状态读取失败')).toBeVisible();
   await expect(page.getByText('健康数据读取失败')).toHaveCount(0);
@@ -697,6 +718,7 @@ for (const allUnknown of [false, true]) {
       },
     });
     await expectRouteReady(page, '/console/health');
+    await expandHealthRows(page);
     await expect(page.locator('.chealth-banner')).toContainText('暂无数据');
     await expect(page.locator('.chealth-banner')).not.toHaveClass(/--ok/);
     // The board names the unknown lane on its card; there is no per-family
@@ -730,6 +752,7 @@ test.describe('accessible slice details', () => {
       },
     });
     await expectRouteReady(page, '/console/health');
+    await expandHealthRows(page);
     const blocked = page.locator('button.chealth-bar--blocked').first();
     await blocked.focus();
     await expect(page.locator('.chealth-tip')).toContainText('无法探测');
@@ -756,6 +779,7 @@ test('search narrows the board to the matching model cards', async ({
 }) => {
   await setupMockedApp(page, { consoleScope: 'platform:operations' });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   const cards = page.locator(
     '.chealth-bsection[data-kind="llm"] .chealth-mcard',
   );
@@ -783,6 +807,7 @@ test('imperfect uptime never rounds to perfect availability', async ({
     },
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await expect(
     laneRow(page, 'claude-sonnet-5', '稳定').locator('.chealth-lane__uptime'),
   ).toHaveText('99.99%');
@@ -827,6 +852,7 @@ test('compacted provider cells describe the same evidence as their worst tone', 
     },
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await openProviderView(page);
   const cell = page
     .locator('.chealth-provider')
