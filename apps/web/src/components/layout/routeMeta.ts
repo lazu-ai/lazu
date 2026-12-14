@@ -58,6 +58,12 @@ export const CONSOLE_ROUTE_META: readonly ConsoleRouteMeta[] = [
     fallback: '模型与供应',
   },
   {
+    match: '/console/developer',
+    icon: 'developer',
+    label: 'nav.developer',
+    fallback: '开发者接入',
+  },
+  {
     match: '/console/health',
     icon: 'channel_health',
     label: 'nav.modelStatus',

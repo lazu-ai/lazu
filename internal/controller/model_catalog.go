@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -31,8 +32,9 @@ const publicModelDiscoveryCacheTTL = time.Minute
 
 var modelDiscoveryJSONCache = struct {
 	sync.RWMutex
-	body      []byte
-	expiresAt time.Time
+	benchmarks map[string]*dto.Benchmarks
+	body       []byte
+	expiresAt  time.Time
 }{}
 
 func getAccessibleModelNames(c *gin.Context) ([]string, error) {
@@ -540,12 +542,28 @@ func cachedPublicModelDiscoveryJSON() ([]byte, error) {
 	modelDiscoveryJSONCache.RUnlock()
 
 	response := buildPublicModelDiscoveryResponse()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	scores, loadErr := model.CatalogBenchmarks(ctx)
+	cancel()
+	if loadErr != nil {
+		common.SysLog("catalog benchmarks: " + loadErr.Error())
+		modelDiscoveryJSONCache.RLock()
+		scores = modelDiscoveryJSONCache.benchmarks
+		modelDiscoveryJSONCache.RUnlock()
+	}
+	for i := range response.Data {
+		item := &response.Data[i]
+		item.Benchmarks = scores[item.ID]
+	}
 	body, err := json.Marshal(response)
 	if err != nil {
 		return nil, err
 	}
 
 	modelDiscoveryJSONCache.Lock()
+	if loadErr == nil {
+		modelDiscoveryJSONCache.benchmarks = scores
+	}
 	modelDiscoveryJSONCache.body = append([]byte(nil), body...)
 	modelDiscoveryJSONCache.expiresAt = now.Add(publicModelDiscoveryCacheTTL)
 	modelDiscoveryJSONCache.Unlock()

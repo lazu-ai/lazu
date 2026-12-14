@@ -1,25 +1,27 @@
 import { useQuery } from '@tanstack/react-query';
 import {
+  Activity,
   Ban,
   Check,
   Copy,
   Gauge,
-  LayoutGrid,
+  Search,
   Terminal,
   Workflow,
 } from 'lucide-react';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   applyLanePeak,
   contextLengthOf,
   formatContextLength,
+  heroPriceOf,
+  officialHeroPrice,
   formatTierThreshold,
   healthTone,
   laneContextTier,
   laneListPrice,
-  modelPrimaryContextTier,
   releaseDateOf,
   resolveLanes,
   type CatalogModel,
@@ -36,6 +38,13 @@ import {
   type SampleLanguage,
 } from './code-samples';
 import { LaneBlock, LaneHealthLegend } from './lane-block';
+import {
+  formatSeconds,
+  formatTps,
+  formatUptime,
+  LaneCharts,
+  type ChartLane,
+} from './lane-charts';
 import { DetailSection, ModelFacts, money } from './model-facts';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -46,7 +55,8 @@ import { Input } from '../../components/ui/input';
 import { LoadingState } from '../../components/ui/loading-state';
 import { Modal } from '../../components/ui/modal';
 import { ProviderLogo } from '../../components/ui/provider-icons';
-import { RefreshButton } from '../../components/ui/refresh-button';
+import { Select } from '../../components/ui/select';
+import { StatusDot } from '../../components/ui/status-dot';
 import {
   Tabs,
   TabsContent,
@@ -54,7 +64,10 @@ import {
   TabsTrigger,
 } from '../../components/ui/tabs';
 import { getExternalAPIBaseURL } from '../../helpers/apiUrl';
-import { modelDisplayName } from '../../lib/model-display-name';
+import {
+  modelDisplayName,
+  prettyModelName,
+} from '../../lib/model-display-name';
 import {
   groupByMaker,
   makerBrand,
@@ -516,18 +529,25 @@ function ModelDetail({ model }: { model: CatalogModel }) {
           </div>
           <div className='plaza-detail__lanes'>
             {lanes.map((lane) => (
-              <LaneBlock
-                key={lane.key}
-                lane={lane}
-                model={model}
-                variant='detail'
-              />
+              <LaneBlock key={lane.key} lane={lane} model={model} />
             ))}
           </div>
           <ExtraPriceChips lanes={lanes} model={model} />
           <ContextTierTable lanes={lanes} model={model} />
         </DetailSection>
       </ModelFacts>
+
+      <DetailSection
+        icon={Activity}
+        title={t('page.console.plaza.detail.performance', {
+          defaultValue: '近 72 小时',
+        })}
+      >
+        <LaneCharts
+          lanes={chartLanesOf(model, t)}
+          textModel={kindOf(model) === 'text'}
+        />
+      </DetailSection>
 
       {efforts.length || canSwitchOffThinking ? (
         <DetailSection
@@ -605,19 +625,6 @@ function ModelDetail({ model }: { model: CatalogModel }) {
   );
 }
 
-/** Every open lane is measurably down. Worth a card-level badge: it is the one
- *  thing a reader scanning the grid must not have to open a card to learn.
- *  Lanes with no evidence at all stay silent — "no data" is not "down". */
-const lanesAreDown = (lanes: Lane[]) => {
-  const open = lanes.filter((lane) => lane.available !== false);
-  return (
-    open.length > 0 &&
-    open.every(
-      (lane) => lane.health != null && healthTone(lane.health) === 'bad',
-    )
-  );
-};
-
 type ModelPlazaMode = 'public' | 'console';
 
 export function ModelCatalogPlaza({
@@ -627,8 +634,10 @@ export function ModelCatalogPlaza({
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
-  const [activeProvider, setActiveProvider] = useState('all');
   const [selected, setSelected] = useState<CatalogModel | null>(null);
+  const [lane, setLane] = useState<PlazaLane>('agent');
+  const [sort, setSort] = useState<PlazaSort>('newest');
+  const [kind, setKind] = useState<PlazaKind>('');
   const isPublic = mode === 'public';
 
   const catalog = useQuery(catalogQueryOptions(mode));
@@ -689,50 +698,46 @@ export function ModelCatalogPlaza({
     [catalog.data, t],
   );
 
-  const providerOptions = useMemo(
-    () =>
-      makerGroups.map(({ brand, label, maker, models }) => ({
-        brand,
-        count: models.length,
-        label,
-        maker,
-      })),
-    [makerGroups],
-  );
-
-  useEffect(() => {
-    if (
-      activeProvider !== 'all' &&
-      !providerOptions.some(({ maker }) => maker === activeProvider)
-    ) {
-      setActiveProvider('all');
+  const kindCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const model of catalog.data || []) {
+      const key = kindOf(model);
+      counts[key] = (counts[key] || 0) + 1;
     }
-  }, [activeProvider, providerOptions]);
+    return counts;
+  }, [catalog.data]);
 
   const groups = useMemo(() => {
     const query = search.trim().toLowerCase();
     return makerGroups
-      .filter(
-        ({ maker }) => activeProvider === 'all' || maker === activeProvider,
-      )
       .map((group) => ({
         ...group,
-        models: group.models.filter((model) =>
-          query
-            ? `${model.id} ${model.family || ''} ${modelDisplayName(model.id, model.name)} ${group.label} ${group.brand.companyName}`
-                .toLowerCase()
-                .includes(query)
-            : true,
+        models: group.models.filter(
+          (model) =>
+            (!kind || kindOf(model) === kind) &&
+            (query
+              ? `${model.id} ${model.family || ''} ${modelDisplayName(model.id, model.name)} ${group.label} ${group.brand.companyName}`
+                  .toLowerCase()
+                  .includes(query)
+              : true),
         ),
       }))
       .filter((group) => group.models.length > 0);
-  }, [activeProvider, makerGroups, search]);
+  }, [kind, makerGroups, search]);
+
+  const brandByModel = useMemo(() => {
+    const brands = new Map<
+      string,
+      { brand: ReturnType<typeof makerBrand>; label: string }
+    >();
+    for (const { brand, label, models } of makerGroups) {
+      for (const model of models) brands.set(model.id, { brand, label });
+    }
+    return brands;
+  }, [makerGroups]);
 
   const totalModels = catalog.data?.length || 0;
 
-  const allProvidersLabel = t('page.console.plaza.provider.all', {
-    defaultValue: '全部',
-  });
   const selectedBrand = selected
     ? makerBrand(selected.maker, {
         id: selected.id,
@@ -745,26 +750,23 @@ export function ModelCatalogPlaza({
     <ConsolePage
       className={isPublic ? 'plaza-page plaza-public' : 'plaza-page'}
       badge='MODELS'
-      title={t('page.console.plaza.title', { defaultValue: '模型' })}
+      title={t('page.console.plaza.title', { defaultValue: '模型广场' })}
       description={
         totalModels
           ? t('page.console.plaza.descriptionCounted', {
               count: totalModels,
-              defaultValue:
-                '{{count}} 个模型 · 计费单位与档位价格见卡片 · 点卡片看详情与调用示例',
+              defaultValue: '{{count}} 个模型',
             })
-          : t('page.console.plaza.description', {
-              defaultValue: '点任意卡片查看完整详情与试用。',
-            })
+          : undefined
       }
       actions={
-        <RefreshButton
-          variant='secondary'
-          refreshing={catalog.isFetching}
-          onClick={() => catalog.refetch()}
-        >
-          {t('page.console.plaza.refresh', { defaultValue: '刷新' })}
-        </RefreshButton>
+        isPublic ? undefined : (
+          <Button render={<Link to='/console/token' />} variant='primary'>
+            {t('page.console.plaza.createKey', {
+              defaultValue: '创建 API Key',
+            })}
+          </Button>
+        )
       }
     >
       {viewerOnPlan ? (
@@ -782,66 +784,73 @@ export function ModelCatalogPlaza({
         </div>
       ) : null}
 
-      <div className='plaza-filter'>
-        <Input
-          aria-label={t('page.console.plaza.search', {
-            defaultValue: '搜索模型',
+      <div className='plaza-tools'>
+        <div className='plaza-tools__search'>
+          <Search aria-hidden='true' size={15} />
+          <Input
+            aria-label={t('page.console.plaza.search', {
+              defaultValue: '搜索模型',
+            })}
+            placeholder={t('page.console.plaza.search', {
+              defaultValue: '搜索模型',
+            })}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+        <Tabs
+          value={lane}
+          onValueChange={(value) => setLane(value as PlazaLane)}
+        >
+          <TabsList
+            aria-label={t('page.console.plaza.lane', { defaultValue: '线路' })}
+          >
+            <TabsTrigger value='agent'>
+              {t('page.console.plaza.lanePrice.agent', {
+                defaultValue: 'Agent 专线价',
+              })}
+            </TabsTrigger>
+            <TabsTrigger value='stable'>
+              {t('page.console.plaza.lanePrice.stable', {
+                defaultValue: '稳定线路价',
+              })}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <Select
+          aria-label={t('page.console.plaza.sort.label', {
+            defaultValue: '排序',
           })}
-          placeholder={t('page.console.plaza.search', {
-            defaultValue: '搜索模型',
-          })}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          className='plaza-tools__sort'
+          onValueChange={(value) => setSort(value as PlazaSort)}
+          options={(
+            ['newest', 'price', 'uptime', 'speed', 'ttft'] as const
+          ).map((value) => ({
+            label: t(`page.console.plaza.sort.${value}`),
+            value,
+          }))}
+          value={sort}
         />
       </div>
 
-      {!catalog.isLoading && catalog.data && providerOptions.length ? (
-        <nav
-          aria-label={t('page.console.plaza.provider.filterLabel', {
-            defaultValue: '按厂商筛选模型',
-          })}
-          className='plaza-provider-nav'
+      {catalog.data ? (
+        <Tabs
+          value={kind}
+          onValueChange={(value) => setKind(value as PlazaKind)}
         >
-          <button
-            aria-label={t('page.console.plaza.provider.optionLabel', {
-              company: allProvidersLabel,
-              count: catalog.data?.length || 0,
-              defaultValue: '{{company}}，{{count}} 个模型',
-            })}
-            aria-pressed={activeProvider === 'all'}
-            className='plaza-provider-chip'
-            onClick={() => setActiveProvider('all')}
-            type='button'
-          >
-            <span className='plaza-provider-chip__all' aria-hidden='true'>
-              <LayoutGrid size={15} />
-            </span>
-            <span>{allProvidersLabel}</span>
-            <span className='plaza-provider-chip__count' aria-hidden='true'>
-              {catalog.data?.length || 0}
-            </span>
-          </button>
-          {providerOptions.map(({ brand, count, label, maker }) => (
-            <button
-              aria-label={t('page.console.plaza.provider.optionLabel', {
-                company: label,
-                count,
-                defaultValue: '{{company}}，{{count}} 个模型',
-              })}
-              aria-pressed={activeProvider === maker}
-              className='plaza-provider-chip'
-              key={maker}
-              onClick={() => setActiveProvider(maker)}
-              type='button'
-            >
-              <ProviderLogo brand={brand} decorative size={25} />
-              <span>{label}</span>
-              <span className='plaza-provider-chip__count' aria-hidden='true'>
-                {count}
-              </span>
-            </button>
-          ))}
-        </nav>
+          <TabsList className='plaza-kinds' variant='line'>
+            <TabsTrigger value=''>
+              {t('page.console.plaza.kind.all', { defaultValue: '全部' })}
+              <span className='plaza-kinds__count'>{totalModels}</span>
+            </TabsTrigger>
+            {PLAZA_KINDS.filter((key) => kindCounts[key]).map((key) => (
+              <TabsTrigger key={key} value={key}>
+                {t(`page.console.plaza.kind.${key}`)}
+                <span className='plaza-kinds__count'>{kindCounts[key]}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       ) : null}
 
       {catalog.isLoading ? <LoadingState /> : null}
@@ -871,28 +880,19 @@ export function ModelCatalogPlaza({
         />
       ) : null}
 
-      {/* The key to the bars on every card; it names no figure, so it paints
-          with the frame instead of waiting for the catalog. */}
-      {catalogFailed ? null : <LaneHealthLegend className='plaza-legend' />}
-
-      {/* One continuous grid. Grouping by maker left a row with one card and
-          two empty slots for every small maker; the maker now rides on each
-          card and in the filter above, and the grid keeps the catalog's own
-          order (maker order, then newest release first). */}
       {groups.length ? (
-        <div className='plaza-grid'>
-          {groups.flatMap(({ brand, label, models }) =>
-            models.map((model) => (
-              <CatalogCard
-                key={model.id}
-                model={model}
-                isPublic={isPublic}
-                onSelect={setSelected}
-                maker={{ brand, label }}
-              />
-            )),
-          )}
-        </div>
+        <CatalogTable
+          brandOf={(model) =>
+            brandByModel.get(model.id) || {
+              brand: makerBrand(model.maker, model),
+              label: makerLabel(model.maker || '', t),
+            }
+          }
+          lane={lane}
+          models={groups.flatMap(({ models }) => models)}
+          onSelect={setSelected}
+          sort={sort}
+        />
       ) : null}
 
       <Modal
@@ -970,136 +970,282 @@ export function ModelCatalogPlaza({
 
 export default ModelCatalogPlaza;
 
-const CatalogCard = memo(function CatalogCard({
-  model,
-  isPublic,
+type PlazaLane = 'agent' | 'stable';
+const PLAZA_KINDS = [
+  'text',
+  'image',
+  'video',
+  'embedding',
+  'decision',
+] as const;
+type PlazaKind = '' | 'text' | 'image' | 'video' | 'embedding' | 'decision';
+type PlazaSort = 'newest' | 'price' | 'uptime' | 'speed' | 'ttft';
+
+/** What a model produces, for the plaza's tabs (publicsite ModelKind). */
+const kindOf = (model: CatalogModel): Exclude<PlazaKind, ''> => {
+  for (const modality of model.output_modalities || []) {
+    if (
+      modality === 'video' ||
+      modality === 'image' ||
+      modality === 'embedding' ||
+      modality === 'decision'
+    )
+      return modality;
+  }
+  return 'text';
+};
+
+const pickLane = (model: CatalogModel, key: PlazaLane) => {
+  const lanes = resolveLanes(model).filter((lane) => lane.available !== false);
+  return lanes.find((lane) => lane.key === key) || lanes[0];
+};
+
+/** publicsite MoneyShort: two to five decimals, trailing zeros dropped. */
+const usd = (value?: number) => {
+  if (value == null) return '—';
+  if (value >= 1) return `$${value.toFixed(2)}`;
+  const text = String(Number(value.toFixed(5)));
+  const decimals = text.split('.')[1]?.length ?? 0;
+  return decimals < 2 ? `$${value.toFixed(2)}` : `$${text}`;
+};
+
+const laneFigures = (
+  model: CatalogModel,
+  key: PlazaLane,
+  t: (key: string, options?: Record<string, unknown>) => string,
+) => {
+  const lane = pickLane(model, key);
+  const hero = lane ? heroPriceOf(lane, model) : null;
+  const health = lane?.health;
+  const text = kindOf(model) === 'text';
+  const price = (list?: number, mine?: number) => mine ?? list;
+  let input = '—';
+  let output = '—';
+  let sortPrice: number | undefined;
+  // The chip and the cell read the same number: the price shown against
+  // the model's official price for that billing unit.
+  const shown = hero ? price(hero.list, hero.mine) : undefined;
+  const official = hero ? officialHeroPrice(model, hero.kind) : undefined;
+  const save =
+    shown != null &&
+    official != null &&
+    official > 0 &&
+    shown / official < 0.995
+      ? Math.round((1 - shown / official) * 100)
+      : undefined;
+  if (hero?.kind === 'input' || hero?.kind === 'output') {
+    const inValue =
+      hero.kind === 'input' ? price(hero.list, hero.mine) : undefined;
+    input = usd(inValue);
+    output = usd(
+      hero.kind === 'input'
+        ? price(hero.listOut, hero.mineOut)
+        : price(hero.list, hero.mine),
+    );
+    sortPrice = inValue;
+  } else if (hero?.kind === 'perCall') {
+    output = `${usd(price(hero.list, hero.mine))}${t('page.console.plaza.table.perCall', { defaultValue: '/次' })}`;
+  } else if (hero?.kind === 'perSecond') {
+    output = t('page.console.plaza.table.from', {
+      defaultValue: '{{price}} 起',
+      price: `${usd(price(hero.list, hero.mine))}/s`,
+    });
+  }
+  const measured = health?.observed_window !== 'none';
+  const ttft =
+    measured && health?.ttft_p50_ms && health.ttft_p50_ms > 0
+      ? health.ttft_p50_ms
+      : undefined;
+  return {
+    save,
+    input,
+    output,
+    sortPrice,
+    ttft: formatSeconds(ttft),
+    sortTtft: ttft,
+    tps: text && measured ? formatTps(health?.output_tps) : '—',
+    sortTps: text && measured ? health?.output_tps : undefined,
+    uptime: measured ? formatUptime(health?.availability) : '—',
+    sortUptime: measured ? health?.availability : undefined,
+    tone: measured ? TONE[healthTone(health)] : 'neutral',
+  };
+};
+
+const TONE = {
+  bad: 'danger',
+  neutral: 'neutral',
+  ok: 'success',
+  warn: 'warning',
+} as const;
+
+export const chartLanesOf = (
+  model: CatalogModel,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): ChartLane[] =>
+  resolveLanes(model)
+    .filter((lane) => lane.available !== false && lane.health)
+    .map((lane) => {
+      // The catalog's public identifier is independent of the billing group.
+      const key = lane.lane || lane.key;
+      return {
+        key,
+        label:
+          key === 'agent'
+            ? t('page.console.plaza.table.agent', {
+                defaultValue: 'Agent 专线',
+              })
+            : key === 'stable'
+              ? t('page.console.plaza.table.stable', {
+                  defaultValue: '稳定线路',
+                })
+              : key,
+        buckets: lane.health?.buckets || [],
+        summary: lane.health?.chart_72h,
+        bucketSeconds: lane.health?.bucket_seconds,
+      };
+    });
+
+function CatalogTable({
+  models,
+  lane,
+  sort,
+  brandOf,
   onSelect,
-  maker,
 }: {
-  model: CatalogModel;
-  isPublic: boolean;
+  models: CatalogModel[];
+  lane: PlazaLane;
+  sort: PlazaSort;
+  brandOf: (model: CatalogModel) => {
+    brand: ReturnType<typeof makerBrand>;
+    label: string;
+  };
   onSelect: (model: CatalogModel) => void;
-  maker?: { brand: ReturnType<typeof makerBrand>; label: string };
 }) {
   const { t } = useTranslation();
-  const context = contextLengthOf(model);
-  const lanes = resolveLanes(model);
-  const released = releaseDateOf(model);
-  const allDown = lanesAreDown(lanes);
-  const primaryTier = modelPrimaryContextTier(model, lanes);
-  const statusBadge =
-    model.accessible === false ||
-    !lanes.some((lane) => lane.available !== false) ? (
-      <Badge variant='warning'>
-        {t('page.console.plaza.unavailable', {
-          defaultValue: '不可用',
-        })}
-      </Badge>
-    ) : allDown ? (
-      <Badge variant='danger'>
-        {t('page.console.plaza.health.unavailable', {
-          defaultValue: '当前不可用',
-        })}
-      </Badge>
-    ) : model.is_new_release ? (
-      <Badge variant='info'>
-        {t('page.console.plaza.newRelease', {
-          defaultValue: '新发布',
-        })}
-      </Badge>
-    ) : null;
-  const metaText = [
-    released
-      ? t('page.console.plaza.releasedOn', {
-          date: released,
-          defaultValue: '{{date}} 发布',
-        })
-      : null,
-    context
-      ? t('page.console.plaza.contextWindow', {
-          defaultValue: '{{size}} 上下文',
-          size: formatContextLength(context),
-        })
-      : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const rows = useMemo(() => {
+    const figured = models.map((model) => ({
+      model,
+      figures: laneFigures(model, lane, t),
+      released: releaseDateOf(model) || '',
+    }));
+    const by = (
+      pick: (row: (typeof figured)[number]) => number | undefined,
+      ascending: boolean,
+    ) =>
+      figured.sort((a, b) => {
+        const left = pick(a);
+        const right = pick(b);
+        if (left == null) return right == null ? 0 : 1;
+        if (right == null) return -1;
+        return ascending ? left - right : right - left;
+      });
+    switch (sort) {
+      case 'price':
+        return by((row) => row.figures.sortPrice, true);
+      case 'uptime':
+        return by((row) => row.figures.sortUptime, false);
+      case 'speed':
+        return by((row) => row.figures.sortTps, false);
+      case 'ttft':
+        return by((row) => row.figures.sortTtft, true);
+      default:
+        return figured.sort((a, b) => b.released.localeCompare(a.released));
+    }
+  }, [models, lane, sort, t]);
   return (
-    <article key={model.id} className='plaza-card'>
-      <button
-        aria-label={model.id}
-        className='plaza-card__open'
-        onClick={() => onSelect(model)}
-        type='button'
-      />
-      <span className='plaza-card__top'>
-        <b>{modelDisplayName(model.id, model.name)}</b>
-        <CopyButton
-          className='plaza-copy--card'
-          iconOnly
-          label={t('page.console.plaza.detail.copyId', {
-            defaultValue: '复制模型 ID',
-          })}
-          value={model.id}
-        />
-        {maker ? (
-          <span className='plaza-card__maker'>
-            <ProviderLogo brand={maker.brand} decorative size={18} />
-            {maker.label}
-          </span>
-        ) : null}
-      </span>
-      {metaText || statusBadge || primaryTier ? (
-        <span className='plaza-card__meta'>
-          {metaText ? (
-            <span className='plaza-card__meta-text'>{metaText}</span>
-          ) : null}
-          {statusBadge || primaryTier ? (
-            <span className='plaza-card__badges'>
-              {/* Only exceptions earn a badge. Every card carrying a green
-                  "可用" chip made the word carry no information at all —
-                  54 of them said the same thing. */}
-              {statusBadge}
-              {primaryTier ? (
-                <span className='plaza-tier-chip'>
-                  <span className='plaza-tier-chip__dot' aria-hidden='true' />
-                  &gt;{formatTierThreshold(primaryTier.threshold)}
-                  {primaryTier.compactRatio
-                    ? ` ${primaryTier.compactRatio}`
-                    : ''}
-                </span>
-              ) : null}
-            </span>
-          ) : null}
-        </span>
-      ) : null}
-      <span className='plaza-card__lanes'>
-        {lanes.map((lane) => (
-          <LaneBlock
-            key={lane.key}
-            lane={lane}
-            model={model}
-            // The badge above already says every lane is down;
-            // each lane repeating it would say it three times.
-            quietStatus={allDown}
-            variant='card'
-          />
-        ))}
-      </span>
-      {!isPublic ? (
-        <span className='plaza-card__facts'>
-          {isPublic ? null : (
-            <Link
-              className='plaza-card__usage'
-              to={`/console/usage?model=${encodeURIComponent(model.id)}`}
-            >
-              {t('page.console.plaza.viewUsage', {
-                defaultValue: '查看用量 →',
+    <div className='plaza-table'>
+      <table>
+        <thead>
+          <tr>
+            <th className='plaza-table__name'>
+              {t('page.console.plaza.table.name', { defaultValue: '模型名称' })}
+            </th>
+            <th className='r'>
+              {t('page.console.plaza.table.input', { defaultValue: '输入 /M' })}
+            </th>
+            <th className='r'>
+              {t('page.console.plaza.table.output', {
+                defaultValue: '输出 /M',
               })}
-            </Link>
-          )}
-        </span>
-      ) : null}
-    </article>
+            </th>
+            <th className='r'>
+              {t('page.console.plaza.table.context', {
+                defaultValue: '上下文',
+              })}
+            </th>
+            <th className='r'>
+              {t('page.console.plaza.table.ttft', { defaultValue: '首字' })}
+            </th>
+            <th className='r'>
+              {t('page.console.plaza.table.speed', {
+                defaultValue: '输出速度',
+              })}
+            </th>
+            <th className='r'>
+              {t('page.console.plaza.table.uptime', {
+                defaultValue: '7 日可用率',
+              })}
+            </th>
+            <th className='r'>
+              {t('page.console.plaza.table.action', { defaultValue: '操作' })}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ model, figures }) => {
+            const { brand, label } = brandOf(model);
+            const save = figures.save;
+            const context = contextLengthOf(model);
+            const kind = kindOf(model);
+            return (
+              <tr key={model.id} onClick={() => onSelect(model)}>
+                <td>
+                  <span className='plaza-table__model'>
+                    <ProviderLogo brand={brand} decorative size={18} />
+                    <button
+                      className='plaza-table__link'
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onSelect(model);
+                      }}
+                      type='button'
+                    >
+                      {label}: {prettyModelName(model.id, model.name)}
+                    </button>
+                    {save ? <span className='plaza-save'>-{save}%</span> : null}
+                  </span>
+                </td>
+                <td className='num'>{figures.input}</td>
+                <td className='num'>{figures.output}</td>
+                <td className='num soft'>
+                  {context && kind !== 'image' && kind !== 'video'
+                    ? formatContextLength(context)
+                    : '—'}
+                </td>
+                <td className='num soft'>{figures.ttft}</td>
+                <td className='num soft'>{figures.tps}</td>
+                <td className='num'>
+                  <StatusDot tone={figures.tone}>{figures.uptime}</StatusDot>
+                </td>
+                <td className='r'>
+                  <button
+                    className='plaza-table__action'
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onSelect(model);
+                    }}
+                    type='button'
+                  >
+                    {t('page.console.plaza.table.connect', {
+                      defaultValue: '接入 →',
+                    })}
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
-});
+}

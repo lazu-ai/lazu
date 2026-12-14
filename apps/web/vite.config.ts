@@ -49,6 +49,10 @@ export default defineConfig({
   },
   build: {
     manifest: true,
+    // Provider marks stay files: inlined, a dozen colour logos doubled the
+    // public pages' render-blocking stylesheet, and as files they cache.
+    assetsInlineLimit: (file) =>
+      file.includes('/brand/assets/providers/') ? false : undefined,
     // Compress the production bundle within its gzip budget while retaining
     // Vite's browser targets and Terser's default safe transforms.
     minify: 'terser',

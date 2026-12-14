@@ -58,16 +58,14 @@ test('Seedream model detail shows the icon and all billing tiers', async ({
         : undefined,
   });
   await expectRouteReady(page, '/console/models');
-  const card = page
-    .locator('.plaza-card')
+  const row = page
+    .locator('.plaza-table tbody tr')
     .filter({ hasText: 'Seedream 5.0 Pro' });
-  await expect(card).toBeVisible();
+  await expect(row).toBeVisible();
   await expect(
     page.locator('[data-provider-logo="seed"]').first(),
   ).toBeVisible();
-  await card
-    .getByRole('button', { name: 'seedream-5.0-pro', exact: true })
-    .click({ position: { x: 12, y: 12 } });
+  await row.locator('.plaza-table__link').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('$0.0225', { exact: false })).toBeVisible();
   await expect(dialog.getByText(/额外图片/)).toContainText('$0.003');

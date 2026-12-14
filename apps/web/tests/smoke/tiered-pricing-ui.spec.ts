@@ -203,7 +203,7 @@ const catalogVendors = [
   { id: 3, name: 'Google' },
 ];
 
-test('C1 model plaza shows dual micro-price cells for tiered lanes and leaves flat models unchanged', async ({
+test('C1 model detail names the long-context price for tiered lanes and leaves flat models unchanged', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, {
@@ -216,34 +216,32 @@ test('C1 model plaza shows dual micro-price cells for tiered lanes and leaves fl
     },
   });
   await expectRouteReady(page, '/console/models');
+  const dialog = page.getByRole('dialog');
+  const openModel = async (id: string) => {
+    await page
+      .locator('.plaza-table tbody tr', { hasText: id })
+      .locator('.plaza-table__link')
+      .click();
+    await expect(dialog).toBeVisible();
+  };
 
-  const haikuCard = page.locator('.plaza-card', {
-    hasText: 'claude-haiku-5-5',
-  });
-  await expect(haikuCard.locator('.plaza-tier-chip')).toContainText('>100K 5×');
-  await expect(haikuCard.locator('.plaza-tierpair')).toContainText('≤100K');
-  await expect(haikuCard.locator('.plaza-tierpair')).toContainText(
-    '$0.10 / $0.50',
-  );
-  await expect(haikuCard.locator('.plaza-tierpair')).toContainText('>100K');
-  await expect(haikuCard.locator('.plaza-tierpair')).toContainText(
-    '$0.50 / $2.50',
-  );
+  await openModel('Haiku');
+  const haikuTier = dialog.locator('.plaza-laneblock__tier').first();
+  await expect(haikuTier).toContainText('100K');
+  await expect(haikuTier).toContainText('$0.500 / $2.50');
+  await page.keyboard.press('Escape');
 
-  const geminiCard = page.locator('.plaza-card', {
-    hasText: 'gemini-3.1-pro-preview',
-  });
-  await expect(geminiCard.locator('.plaza-tier-chip')).toContainText(
-    '>200K 2×',
-  );
-  await expect(geminiCard.locator('.plaza-tierpair')).toContainText('2×/1.5×');
-  await expect(geminiCard.locator('.plaza-tierpair')).toContainText(
-    '$4.00 / $18.00',
-  );
+  await openModel('3.1 Pro');
+  const geminiTier = dialog.locator('.plaza-laneblock__tier').first();
+  await expect(geminiTier).toContainText('200K');
+  await expect(geminiTier).toContainText('$4.00 / $18.00');
+  await page.keyboard.press('Escape');
 
-  const flatCard = page.locator('.plaza-card', { hasText: 'gemini-4-carbon' });
-  await expect(flatCard.locator('.plaza-tier-chip')).toHaveCount(0);
-  await expect(flatCard.locator('.plaza-tierpair')).toHaveCount(0);
+  await openModel('4 Carbon');
+  await expect(
+    dialog.locator('.plaza-laneblock--detail').first(),
+  ).toBeVisible();
+  await expect(dialog.locator('.plaza-laneblock__tier')).toHaveCount(0);
   await app.expectNoUnexpectedErrors();
 });
 
@@ -443,7 +441,7 @@ test('K4 connect modal shows trigger tier dot and interactive ≤100K / >200K po
   await app.expectNoUnexpectedErrors();
 });
 
-test('plaza cards, connect modal, and overview stay within horizontal bounds on desktop and mobile', async ({
+test('plaza table, connect modal, and overview stay within horizontal bounds on desktop and mobile', async ({
   page,
 }) => {
   const stressModels = [
@@ -532,7 +530,7 @@ test('plaza cards, connect modal, and overview stay within horizontal bounds on 
     },
   });
 
-  // Model Plaza on desktop (1280px) and mobile (375px): no card or tier cell overflows.
+  // Model Plaza on desktop (1280px) and mobile (375px): the table fits.
   for (const viewport of [
     { width: 1280, height: 800 },
     { width: 375, height: 812 },
@@ -549,30 +547,10 @@ test('plaza cards, connect modal, and overview stay within horizontal bounds on 
           `doc overflow: ${document.documentElement.scrollWidth} > ${document.documentElement.clientWidth}`,
         );
       }
-      document.querySelectorAll('.plaza-card').forEach((card) => {
-        const cr = card.getBoundingClientRect();
-        if (card.scrollWidth > card.clientWidth + 2) {
+      document.querySelectorAll('.plaza-table').forEach((table) => {
+        if (table.scrollWidth > table.clientWidth + 1) {
           problems.push(
-            `card scrollWidth ${card.scrollWidth} > ${card.clientWidth}`,
-          );
-        }
-        card
-          .querySelectorAll(
-            '.plaza-card__top, .plaza-card__meta, .plaza-card__lanes, .plaza-tierpair__cell, .plaza-tierpair__val',
-          )
-          .forEach((child) => {
-            const r = child.getBoundingClientRect();
-            if (r.right > cr.right + 2) {
-              problems.push(
-                `${child.className} escapes card right by ${Math.round(r.right - cr.right)}px`,
-              );
-            }
-          });
-      });
-      document.querySelectorAll('.plaza-tierpair__cell').forEach((cell) => {
-        if (cell.scrollWidth > cell.clientWidth + 2) {
-          problems.push(
-            `tier cell overflow: ${cell.scrollWidth} > ${cell.clientWidth}`,
+            `table overflow: ${table.scrollWidth} > ${table.clientWidth}`,
           );
         }
       });

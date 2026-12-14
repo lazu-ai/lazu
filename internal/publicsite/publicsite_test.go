@@ -2,6 +2,7 @@ package publicsite
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -113,7 +114,8 @@ func TestModelPageListsLongContextPrices(t *testing.T) {
 		t.Error("model page still renders legacy tier sub-rows instead of D3 dual-stack cells")
 	}
 
-	// Verify C1 dual micro-price cells also render on /models index cards.
+	// The index lists one row per model; long-context pricing is a facet
+	// there, and the prices themselves live on the model page.
 	for index := range catalog.Models {
 		if catalog.Models[index].ID == "claude-opus-5-5" {
 			catalog.Models[index] = model
@@ -123,10 +125,14 @@ func TestModelPageListsLongContextPrices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"lazu-tier-chip", "lazu-tierpair", "≤272K", "&gt;272K", "$7.25 / $27.50"} {
-		if !strings.Contains(string(indexHTML), want) {
-			t.Errorf("models index lacks %q", want)
+	marked := false
+	for _, row := range regexp.MustCompile(`<tr data-model-row[^>]*>`).FindAllString(string(indexHTML), -1) {
+		if strings.Contains(row, "claude-opus-5-5") && strings.Contains(row, `data-f-tier-stable="yes"`) {
+			marked = true
 		}
+	}
+	if !marked {
+		t.Error("models index does not mark claude-opus-5-5 as long-context priced")
 	}
 
 	md := ModelMarkdown(catalog, model)
@@ -153,16 +159,14 @@ func TestModelsIndexGroupsByMaker(t *testing.T) {
 	html := string(body)
 	for _, want := range []string{
 		`<link rel="canonical" href="https://lazu.ai/models" />`,
-		`id="anthropic"`, `id="openai"`,
+		`data-vendor-chip="anthropic"`, `data-vendor-chip="openai"`,
 		`href="/models/anthropic/claude-opus-5-5"`,
 		`"@type":"CollectionPage"`,
+		`<table`, `data-facet="lane"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("models index lacks %q", want)
 		}
-	}
-	if strings.Index(html, `id="anthropic"`) > strings.Index(html, `id="openai"`) {
-		t.Error("makers are not in catalog rank order")
 	}
 }
 
@@ -274,6 +278,85 @@ func TestVideoModelPageExplainsTheJobNotTheChatSDK(t *testing.T) {
 	for _, unwanted := range []string{"USD per million tokens", "Any OpenAI SDK works", "Per token actually used"} {
 		if strings.Contains(md, unwanted) {
 			t.Errorf("video model markdown still says %q", unwanted)
+		}
+	}
+}
+
+func TestUnmeasuredLaneShowsDashes(t *testing.T) {
+	zero := 0.0
+	model := Model{ID: "gpt-6.1-terra"}
+	lane := Lane{Key: "stable", Health: &Health{ObservedWindow: "none", Availability: &zero, TTFTP50Ms: &zero}}
+	cells := laneCells(lane, model, "en")
+	if cells.Uptime != "—" || cells.Latency != "—" || cells.Tone != "neutral" {
+		t.Errorf("an unmeasured lane reads as measured: %+v", cells)
+	}
+	if cells.UptimeSort >= 0 {
+		t.Errorf("an unmeasured lane sorts by uptime: %v", cells.UptimeSort)
+	}
+}
+
+func TestBenchmarksShowFixedIndices(t *testing.T) {
+	model := Model{ID: "m", Benchmarks: &Benchmarks{
+		Source: "openrouter", AsOf: "2026-12-13T00:00:00Z",
+		ArtificialAnalysis: map[string]float64{
+			"legal_index": 90, "intelligence_index": 51, "engineering_index": 55, "strategy_and_ops_index": 50,
+		},
+	}}
+	view := buildBench(model, "en")
+	if view == nil || len(view.Scores) != 3 {
+		t.Fatalf("want three fixed scores, got %+v", view)
+	}
+	if view.Scores[0].Value != "51" || view.Scores[1].Value != "55" || view.Scores[2].Value != "50" {
+		t.Errorf("scores out of the fixed order: %+v", view.Scores)
+	}
+	if view.AsOf != "2026-12-13" {
+		t.Errorf("as-of date = %q", view.AsOf)
+	}
+	if buildBench(Model{ID: "none"}, "en") != nil {
+		t.Error("a model without benchmarks renders a section")
+	}
+}
+
+func TestCatalogLaneMetricsAndFacetsFollowPrice(t *testing.T) {
+	model, _ := loadFixture(t).Find("claude-opus-5-5")
+	row := buildRow(model, "en", time.Now())
+	if row.Agent.InBand != "lt1" || row.Stable.InBand != "1to5" || row.Agent.OutBand != "lt5" || row.Stable.OutBand != "gt20" {
+		t.Fatalf("unexpected lane facets: %+v %+v", row.Agent, row.Stable)
+	}
+}
+
+func TestChartSkipsPaddingButKeepsGapsAndIsolatedSamples(t *testing.T) {
+	rate := .98
+	h := &Health{BucketSeconds: 7200, Buckets: make([]HealthBucket, 84)}
+	h.Chart72h.BucketSeconds = 21600
+	for _, i := range []int{47, 50, 53, 83} {
+		h.Buckets[i] = HealthBucket{Index: i, Source: "sample", SuccessRate: &rate}
+	}
+	samples := seriesOf(h, func(b HealthBucket) *float64 { return b.SuccessRate })
+	if len(samples) != 12 || samples[0] == nil || samples[1] == nil || samples[2] != nil {
+		t.Fatalf("bad sample positions: %+v", samples)
+	}
+	path := chartPath(samples, 0, 1)
+	if strings.Count(path, "L") != 1 || strings.Count(path, "M") != 2 || !strings.HasSuffix(path, "h0.01") {
+		t.Fatal(path)
+	}
+}
+
+func TestModelChartLegendUsesWindowAndQuantile(t *testing.T) {
+	catalog := loadFixture(t)
+	m, _ := catalog.Find("claude-opus-5-5")
+	mid, tail, week := 100., 500., 800.
+	h := &Health{TTFTP50Ms: &week, BucketSeconds: 7200, Buckets: []HealthBucket{{Source: "sample", TTFTP50Ms: &mid, TTFTP95Ms: &tail}}}
+	h.Chart72h.TTFTP50Ms = &mid
+	h.Chart72h.TTFTP95Ms = &tail
+	m.Lanes[0].Health = h
+	html, err := RenderModelPage(catalog, m, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`data-quantile="p50">P50 <b class="lazu-site-mono">0.10s`, `data-quantile="p95">P95 <b class="lazu-site-mono">0.50s`} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("missing %s", want)
 		}
 	}
 }

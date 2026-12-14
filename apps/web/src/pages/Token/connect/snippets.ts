@@ -88,6 +88,44 @@ export const setupScriptURL = (
   shell: 'sh' | 'ps1',
 ) => `${baseURL}/setup/${tool.script}${shell === 'ps1' ? '.ps1' : ''}`;
 
+/** The docs use environment variables. Signed-in examples bind the same
+ * request to a catalog model and the deployment's origin. */
+export function chatExample(
+  format: 'python' | 'typescript',
+  target?: Pick<SnippetContext, 'baseURL' | 'model'>,
+) {
+  const url = target && JSON.stringify(target.baseURL + '/v1');
+  const id = target && JSON.stringify(target.model);
+  if (format === 'typescript')
+    return [
+      'import OpenAI from "openai";',
+      '',
+      'const client = new OpenAI({',
+      '  apiKey: process.env.LAZU_API_KEY,',
+      `  baseURL: ${url ?? '`${process.env.LAZU_API_ORIGIN}/v1`'},`,
+      '});',
+      'const response = await client.chat.completions.create({',
+      `  model: ${id ?? 'process.env.LAZU_MODEL!'},`,
+      '  messages: [{ role: "user", content: "Hello" }],',
+      '});',
+      'console.log(response.choices[0].message.content);',
+    ].join('\n');
+  return [
+    'import os',
+    'from openai import OpenAI',
+    '',
+    'client = OpenAI(',
+    '    api_key=os.environ["LAZU_API_KEY"],',
+    `    base_url=${url ?? 'os.environ["LAZU_API_ORIGIN"].rstrip("/") + "/v1"'},`,
+    ')',
+    'response = client.chat.completions.create(',
+    `    model=${id ?? 'os.environ["LAZU_MODEL"]'},`,
+    '    messages=[{"role": "user", "content": "Hello"}],',
+    ')',
+    'print(response.choices[0].message.content)',
+  ].join('\n');
+}
+
 /** The text the code block shows (and copies) for one tool and format. */
 export function buildSnippet(
   tool: ConnectTool,
@@ -303,21 +341,6 @@ export function buildSnippet(
       // holding a quote, and these three blocks are pasted into a shell, a
       // JS file and a Python file respectively. Each value goes through its
       // own serializer instead of being dropped between literal quotes.
-      if (format === 'typescript') {
-        return [
-          `// ${c('sdkEnv')}`,
-          "import OpenAI from 'openai';",
-          '',
-          'const client = new OpenAI({',
-          '  apiKey: process.env.LAZU_API_KEY,',
-          `  baseURL: ${JSON.stringify(`${baseURL}/v1`)},`,
-          '});',
-          'const response = await client.chat.completions.create({',
-          `  model: ${JSON.stringify(model)},`,
-          "  messages: [{ role: 'user', content: 'Hello' }],",
-          '});',
-        ].join('\n');
-      }
       if (format === 'curl') {
         // Written out rather than JSON.stringify'd whole, so the reader sees
         // model first and the usual spacing; the one value that comes from
@@ -325,24 +348,17 @@ export function buildSnippet(
         const body = `{"model": ${JSON.stringify(model)}, "messages": [{"role": "user", "content": "Hello"}]}`;
         return [
           `curl ${sh(`${baseURL}/v1/chat/completions`)} \\`,
-          `  -H ${sh(`Authorization: Bearer ${key}`)} \\`,
+          `  -H "Authorization: Bearer $LAZU_API_KEY" \\`,
           `  -H 'Content-Type: application/json' \\`,
           `  -d ${sh(body)}`,
         ].join('\n');
       }
       return [
-        `# ${c('sdkEnv')}`,
-        'import os',
-        'from openai import OpenAI',
-        '',
-        'client = OpenAI(',
-        '    api_key=os.environ["LAZU_API_KEY"],',
-        `    base_url=${JSON.stringify(`${baseURL}/v1`)},`,
-        ')',
-        'response = client.chat.completions.create(',
-        `    model=${JSON.stringify(model)},`,
-        '    messages=[{"role": "user", "content": "Hello"}],',
-        ')',
+        `${format === 'typescript' ? '//' : '#'} ${c('sdkEnv')}`,
+        chatExample(format === 'typescript' ? 'typescript' : 'python', {
+          baseURL,
+          model,
+        }),
       ].join('\n');
     default:
       return '';

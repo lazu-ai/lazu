@@ -26,6 +26,7 @@ import {
   Locate,
   ShieldCheck,
   TrendingUp,
+  Code2,
 } from 'lucide-react';
 import React from 'react';
 
@@ -64,6 +65,8 @@ export function getLucideIcon(
       return <File {...commonProps} color={iconColor} />;
     case 'model_ranking':
       return <Trophy {...commonProps} color={iconColor} />;
+    case 'developer':
+      return <Code2 {...commonProps} color={iconColor} />;
     case 'tasks':
       return <SquarePlay {...commonProps} color={iconColor} />;
     case 'task':

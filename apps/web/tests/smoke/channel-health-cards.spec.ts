@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   expectRouteReady,
+  expandHealthRows,
   mockedChannelHealth,
   setupMockedApp,
 } from './helpers/mock-app';
@@ -13,6 +14,7 @@ test('one tab stop per timeline, with arrow and boundary navigation', async ({
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   const timelines = page.locator('.chealth-bars');
   const bars = timelines.first().locator('button');
   await expect(timelines.first()).toHaveAccessibleName(
@@ -35,8 +37,9 @@ test('one tab stop per timeline, with arrow and boundary navigation', async ({
   await expect(page.locator('.chealth-tip')).toHaveCount(0);
   await page.keyboard.press('Home');
   await expect(bars.first()).toBeFocused();
+  // One tab stop per timeline: Tab leaves it, Shift+Tab comes back to it.
   await page.keyboard.press('Tab');
-  await expect(timelines.nth(1).locator('button').first()).toBeFocused();
+  await expect(timelines.first().locator('button:focus')).toHaveCount(0);
   await page.keyboard.press('Shift+Tab');
   await expect(bars.first()).toBeFocused();
   await app.expectNoUnexpectedErrors();
@@ -47,6 +50,7 @@ test('a lane filter does not relabel a dual-lane model as discount-only', async 
 }) => {
   await setupMockedApp(page, { consoleScope: 'platform:operations' });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   await page.getByRole('combobox', { name: '线路', exact: true }).click();
   await page.getByRole('option', { name: '仅 Agent 专线' }).click();
   const sonnet = page.locator('.chealth-mcard', { hasText: 'claude-sonnet-5' });
@@ -82,6 +86,7 @@ test('operator routes sharing a public lane retain separate names and state', as
     },
   });
   await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
   const card = page.locator('.chealth-mcard', { hasText: 'claude-sonnet-5' });
   await expect(card.locator('.chealth-lane__label')).toHaveText([
     '稳定',
@@ -127,6 +132,7 @@ for (const language of ['zh', 'en']) {
         },
       });
       await expectRouteReady(page, '/console/health');
+      await expandHealthRows(page);
       await expect(
         page.locator('.chealth-lane__figures .chealth-tone--warn'),
       ).toContainText('3%');
@@ -164,3 +170,41 @@ for (const language of ['zh', 'en']) {
     });
   }
 }
+
+test('lane colors stay on their keys and additional series use dashed lines', async ({
+  page,
+}) => {
+  await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url: string) => {
+      if (!url.includes('/api/channel_health')) return undefined;
+      const [stable, agent] = mockedChannelHealth.rows;
+      const rows = [
+        agent,
+        ...['vertex', 'bedrock', 'anthropic', 'stable'].map((lane_slug) => ({
+          ...stable,
+          lane_slug,
+        })),
+      ];
+      return { success: true, data: { ...mockedChannelHealth, rows } };
+    },
+  });
+  await expectRouteReady(page, '/console/health');
+  await expandHealthRows(page);
+  const paths = page
+    .locator('.lane-chart')
+    .first()
+    .locator('path[data-chart-lane]');
+  await expect(paths).toHaveCount(5);
+  const strokes = await paths.evaluateAll((nodes) =>
+    nodes.map((node) => getComputedStyle(node).stroke),
+  );
+  expect(new Set(strokes).size).toBe(5);
+  await expect(
+    page.locator('path[data-chart-lane="vertex"]').first(),
+  ).not.toHaveCSS('stroke-dasharray', 'none');
+  await expect(page.locator('path[data-chart-lane="agent"]').first()).toHaveCSS(
+    'stroke-dasharray',
+    'none',
+  );
+});

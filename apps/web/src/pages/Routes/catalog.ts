@@ -11,12 +11,24 @@ export type LaneHealthBucket = {
   source: 'sample' | 'traffic' | 'probe' | 'none';
   success_rate?: number;
   tone: 'ok' | 'warn' | 'bad' | 'none';
+  ttft_p50_ms?: number;
+  ttft_p95_ms?: number;
+  output_tps?: number;
+};
+
+export type ChartSummary = {
+  bucket_seconds: number;
+  availability?: number;
+  ttft_p50_ms?: number;
+  ttft_p95_ms?: number;
+  output_tps?: number;
 };
 
 export type Lane = {
   available?: boolean;
   discount_percent?: number;
   health?: {
+    chart_72h?: ChartSummary;
     availability?: number;
     bucket_seconds?: number;
     buckets?: LaneHealthBucket[];
@@ -27,6 +39,8 @@ export type Lane = {
     observed_window?: string;
     output_tps?: number;
     status?: string;
+    ttft_p50_ms?: number;
+    ttft_p95_ms?: number;
   };
   input_per_million?: number;
   key: LaneKey;

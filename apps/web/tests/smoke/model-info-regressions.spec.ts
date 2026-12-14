@@ -135,7 +135,7 @@ for (const peak of [false, true]) {
           : undefined,
     });
     await page.goto('/console/models');
-    await page.locator('.plaza-card__open').first().click();
+    await page.locator('.plaza-table__link').first().click();
     const cells = page.locator('.plaza-tier__long');
     await expect(cells).toHaveCount(3);
     expect(
@@ -231,7 +231,7 @@ test('long-context cache writes can be edited and cleared', async ({
 });
 
 for (const tier of [{ output: 15 }, { input: 4 }]) {
-  test(`card shows inherited prices for partial tier ${JSON.stringify(tier)}`, async ({
+  test(`detail shows inherited prices for partial tier ${JSON.stringify(tier)}`, async ({
     page,
   }) => {
     await page.clock.setFixedTime(new Date('2026-09-28T02:00:00Z'));
@@ -270,9 +270,10 @@ for (const tier of [{ output: 15 }, { input: 4 }]) {
           : undefined,
     });
     await page.goto('/console/models');
-    await expect(page.locator('.plaza-laneblock__tier')).toContainText(
-      'output' in tier ? '$4.00 / $30.00' : '$8.00 / $20.00',
-    );
+    await page.locator('.plaza-table__link').first().click();
+    await expect(
+      page.getByRole('dialog').locator('.plaza-laneblock__tier'),
+    ).toContainText('output' in tier ? '$4.00 / $30.00' : '$8.00 / $20.00');
   });
 }
 
@@ -455,7 +456,7 @@ for (const peak of [false, true]) {
           : undefined,
     });
     await page.goto('/console/models');
-    await page.locator('.plaza-card__open').first().click();
+    await page.locator('.plaza-table__link').first().click();
     const table = page.locator('.plaza-tier__table');
     await expect(table.getByRole('row', { name: /缓存写入 5m/ })).toContainText(
       peak ? '$6.00' : '$3.00',

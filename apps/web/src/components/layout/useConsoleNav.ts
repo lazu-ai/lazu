@@ -26,6 +26,7 @@ const ROUTER_MAP = {
   model_ops: '/console/model-ops',
   model_market: '/console/models',
   channel_health: '/console/health',
+  developer: '/console/developer',
   personal: '/console/personal',
   project_members: '/console/project/members',
   project_settings: '/console/project/settings',
@@ -146,6 +147,13 @@ export function useConsoleNav() {
               text: t('nav.sidebarTasks', { defaultValue: '生成任务' }),
               itemKey: 'tasks',
               moduleKey: 'usage',
+            },
+            {
+              // Client setup reads the caller's own Keys, so it shows
+              // wherever API Keys does.
+              text: t('nav.developer', { defaultValue: '开发者接入' }),
+              itemKey: 'developer',
+              moduleKey: 'token',
             },
             ...extensionSidebarEntries()
               .filter((entry) => (entry.section ?? 'workspace') === 'workspace')

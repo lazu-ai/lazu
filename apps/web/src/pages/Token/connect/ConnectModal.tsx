@@ -134,6 +134,58 @@ const FORMAT_LABELS: Record<ConnectFormat, string> = {
   curl: 'curl',
 };
 
+export function useConnectPicker(
+  tokens: ConnectClient,
+  record: TokenRecord | null,
+  toolId: ConnectToolId,
+) {
+  const scopedModels = useMemo(() => recordModels(record), [record]);
+  const modelFacts = tokens.vendorOptions.models;
+  // Vendors this Key refuses. A model owned by one of them would be turned
+  // away at the gateway, so it is not on offer here either.
+  const blockedVendors = useMemo(() => {
+    if (!record?.vendor_limits_enabled) return new Set<string>();
+    const limits = Array.isArray(record.vendor_limits)
+      ? record.vendor_limits
+      : [];
+    return new Set(limits.map(String));
+  }, [record?.vendor_limits_enabled, record?.vendor_limits]);
+  const vendorNames = useMemo(
+    () =>
+      new Map(
+        tokens.vendorOptions.vendors.map((vendor) => [
+          String(vendor.id),
+          String(vendor.name || ''),
+        ]),
+      ),
+    [tokens.vendorOptions.vendors],
+  );
+  // The offer comes from the pricing catalog, grouped by vendor and newest
+  // first. A Key's model scope is a permission rather than a catalog, so it
+  // narrows the offer; it never adds a model the catalog no longer describes.
+  return useMemo(
+    () =>
+      buildPicker({
+        allowed: scopedModels,
+        blockedVendors,
+        channelModels: tokens.modelOptions.map((option) =>
+          String(option.value),
+        ),
+        facts: modelFacts,
+        toolId,
+        vendorNames,
+      }),
+    [
+      blockedVendors,
+      modelFacts,
+      scopedModels,
+      tokens.modelOptions,
+      toolId,
+      vendorNames,
+    ],
+  );
+}
+
 export function ConnectModal({
   initialSecret,
   secretExpiresAt,
@@ -230,52 +282,9 @@ export function ConnectModal({
   const capabilities = (record?.capabilities || {}) as { can_update?: boolean };
   const canUpdate = capabilities.can_update !== false;
   const usable = record ? tokenStatusCode(record) === 1 : true;
-  const scopedModels = useMemo(() => recordModels(record), [record]);
-  const modelFacts = tokens.vendorOptions.models;
-  // Vendors this Key refuses. A model owned by one of them would be turned
-  // away at the gateway, so it is not on offer here either.
-  const blockedVendors = useMemo(() => {
-    if (!record?.vendor_limits_enabled) return new Set<string>();
-    const limits = Array.isArray(record.vendor_limits)
-      ? record.vendor_limits
-      : [];
-    return new Set(limits.map(String));
-  }, [record?.vendor_limits_enabled, record?.vendor_limits]);
   const laneVendors = useTokenLaneVendors(tokens.vendorOptions.vendors);
-  const vendorNames = useMemo(
-    () =>
-      new Map(
-        tokens.vendorOptions.vendors.map((vendor) => [
-          String(vendor.id),
-          String(vendor.name || ''),
-        ]),
-      ),
-    [tokens.vendorOptions.vendors],
-  );
-  // The offer comes from the pricing catalog, grouped by vendor and newest
-  // first. A Key's model scope is a permission rather than a catalog, so it
-  // narrows the offer; it never adds a model the catalog no longer describes.
-  const picker = useMemo(
-    () =>
-      buildPicker({
-        allowed: scopedModels,
-        blockedVendors,
-        channelModels: tokens.modelOptions.map((option) =>
-          String(option.value),
-        ),
-        facts: modelFacts,
-        toolId: tool.id,
-        vendorNames,
-      }),
-    [
-      blockedVendors,
-      modelFacts,
-      scopedModels,
-      tokens.modelOptions,
-      tool.id,
-      vendorNames,
-    ],
-  );
+  const modelFacts = tokens.vendorOptions.models;
+  const picker = useConnectPicker(tokens, record, tool.id);
   const modelOptions = picker.all;
   // The catalog knows which vendor a model belongs to even when its id says
   // nothing (`sonnet-4`); the name heuristic is only the fallback.

@@ -537,7 +537,17 @@ func TestSetRouter_ModelsJSONServesPublicCatalog(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatalf("failed to insert ability: %v", err)
 	}
+	if err := model.CoreDB().AutoMigrate(&model.BenchmarkSnapshot{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.CoreDB().Create(&model.BenchmarkSnapshot{
+		Source: "openrouter", ClaimedDay: "2026-12-13",
+		Payload: `{"static-model":{"source":"openrouter","as_of":"2026-12-13T03:00:00Z","artificial_analysis":{"intelligence_index":64}}}`,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
 	model.RefreshPricing()
+	defer controller.InvalidateModelDiscoveryCache()
 	controller.InvalidateModelDiscoveryCache()
 
 	engine := gin.New()
@@ -561,6 +571,9 @@ func TestSetRouter_ModelsJSONServesPublicCatalog(t *testing.T) {
 
 	var payload struct {
 		Data []struct {
+			Benchmarks *struct {
+				Source string `json:"source"`
+			} `json:"benchmarks"`
 			ID         string `json:"id"`
 			Accessible *bool  `json:"accessible"`
 			YourPrice  any    `json:"your_price"`
@@ -572,6 +585,9 @@ func TestSetRouter_ModelsJSONServesPublicCatalog(t *testing.T) {
 	}
 	if len(payload.Data) != 1 || payload.Data[0].ID != "static-model" {
 		t.Fatalf("expected static-model in public catalog, got %+v", payload.Data)
+	}
+	if b := payload.Data[0].Benchmarks; b == nil || b.Source != "openrouter" {
+		t.Fatal("missing public benchmarks")
 	}
 	if payload.Data[0].Accessible != nil || payload.Data[0].YourPrice != nil || payload.YourPricingContext != nil {
 		t.Fatalf("static catalog leaked personalized fields: %+v", payload)

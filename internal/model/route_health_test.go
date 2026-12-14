@@ -228,3 +228,18 @@ func TestRouteHealthPercentilesLeaveOutAttemptsAndParkedRoutes(t *testing.T) {
 		t.Fatalf("upstream percentiles = %+v, want channel 1's attempts counted", channels)
 	}
 }
+
+func TestChartWindowPoolsHourlySamples(t *testing.T) {
+	var rows []RouteHealthHourly
+	for i, n := range []int{200, 99, 1} {
+		var h routeHealthHistogram
+		for range n {
+			h.add([]int64{9999, 100, 1000}[i])
+		}
+		rows = append(rows, RouteHealthHourly{ModelName: "test", Lane: "stable", Hour: int64(i+1) * 3600, TTFTHist: h.encode(), OutputTokens: int64(n), DecodeMs: 1000})
+	}
+	got := (RouteHealthWindow{Rows: rows}).Percentiles(RouteHealthPopulation{ChartSince: 7200})[0]
+	if got.Recent.TTFTP95Ms > 150 || got.Recent.TTFTP50Ms < 90 || got.Recent.OutputTPS != 50 || got.TTFTP50Ms < 9000 {
+		t.Fatalf("unexpected chart stats: %+v", got)
+	}
+}

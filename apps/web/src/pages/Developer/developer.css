@@ -1,0 +1,183 @@
+/* Developer page (S1 board 07). */
+
+.dev-gateway,
+.dev-steps {
+  background: var(--lazu-surface-raised);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 12px;
+}
+
+.dev-gateway {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.dev-gateway__head {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.dev-gateway__head b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.dev-gateway__row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dev-field {
+  align-items: center;
+  border: 1px solid var(--lazu-border);
+  border-radius: var(--lazu-radius-control);
+  display: flex;
+  flex: 1 1 280px;
+  gap: 8px;
+  height: 36px;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.dev-field code {
+  font-family: var(--lazu-font-mono);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dev-field__label,
+.dev-field--empty {
+  color: var(--lazu-text-faint);
+  font-size: 12px;
+}
+
+.dev-gateway__row > .dev-gateway__key {
+  flex: 1 1 240px;
+  width: auto;
+}
+
+.dev-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 14px;
+  padding: 18px 18px 20px;
+}
+
+.dev-step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dev-step__head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dev-step__head b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.dev-step__index {
+  align-items: center;
+  border: 1px solid var(--lazu-border);
+  border-radius: 50%;
+  color: var(--lazu-text-muted);
+  display: inline-flex;
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+  height: 20px;
+  justify-content: center;
+  width: 20px;
+}
+
+.dev-step__aside {
+  margin-left: auto;
+}
+
+.dev-step__link {
+  color: var(--lazu-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.dev-clients {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-left: 30px;
+}
+
+/* The client tabs scroll sideways on a phone instead of widening the page. */
+.dev-clients > * {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.dev-clients [role='tablist'] {
+  overflow-x: auto;
+}
+
+.dev-clients__more {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+}
+
+.dev-step > .lz-code {
+  margin-left: 30px;
+}
+
+.dev-models {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dev-models code {
+  background: var(--lazu-surface-muted);
+  border-radius: 6px;
+  font-family: var(--lazu-font-mono);
+  font-size: 11.5px;
+  padding: 2px 7px;
+}
+
+.dev-models__light {
+  color: var(--lazu-text-muted);
+}
+
+/* The Agent-lane saving: the same green chip as the model tables. */
+.dev-save {
+  background: var(--lazu-success-soft);
+  border-radius: 999px;
+  color: var(--lazu-success);
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 2px 8px;
+}
+
+@media (max-width: 640px) {
+  .dev-clients,
+  .dev-step > .lz-code {
+    margin-left: 0;
+    padding-left: 0;
+  }
+
+  .dev-step__aside {
+    margin-left: 0;
+  }
+}

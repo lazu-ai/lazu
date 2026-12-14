@@ -728,7 +728,7 @@
 /* ---------------------------------------------------------------------------
    Responsive */
 
-@media (max-width: 1240px) {
+@media (max-width: 1360px) {
   .chealth-providers {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -944,13 +944,243 @@
   font-size: var(--lazu-health-meta-text);
 }
 
-/* A card is as tall as the lanes it has: a one-lane model beside a two-lane
-   one keeps its own height instead of padding out to its neighbour's. */
-.chealth-mgrid {
-  align-items: start;
-  display: grid;
+/* S1 board 06: one row per model; a row opens in place. */
+.chealth-table {
+  background: var(--lazu-surface-raised);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 12px;
+  /* Columns drop as the table's own width shrinks (below); anything still
+     too wide scrolls inside the card rather than widening the page. */
+  container-type: inline-size;
+  overflow-x: auto;
+}
+
+.chealth-table table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.chealth-table th {
+  border-bottom: 1px solid var(--lazu-border);
+  color: var(--lazu-text-faint);
+  font-size: 12px;
+  font-weight: 500;
+  height: 40px;
+  padding: 0 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.chealth-table th.r,
+.chealth-table td.r,
+.chealth-table td.num {
+  text-align: right;
+}
+
+.chealth-table td {
+  border-bottom: 1px solid var(--lazu-surface-muted);
+  font-size: 13px;
+  height: 46px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.chealth-table tbody > tr:not(.chealth-table__detail) {
+  cursor: pointer;
+}
+
+.chealth-table tbody > tr:not(.chealth-table__detail):hover td,
+.chealth-table tbody > tr.is-open td {
+  background: var(--lazu-surface-selected);
+}
+
+.chealth-table td.num {
+  font-family: var(--lazu-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.chealth-table td.soft {
+  color: var(--lazu-text-muted);
+}
+
+.chealth-table td.r .lazu-status-dot {
+  justify-content: flex-end;
+}
+
+.chealth-table__chev {
+  padding-right: 0;
+  width: 28px;
+}
+
+.chealth-table__chev button {
+  background: none;
+  border: 0;
+  color: var(--lazu-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  padding: 4px;
+}
+
+.chealth-table__model,
+.chealth-table__lanes {
+  align-items: center;
+  display: inline-flex;
   gap: 8px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.chealth-table__source {
+  display: block;
+  color: var(--lazu-text-muted);
+  font-size: var(--lazu-health-meta-text);
+}
+
+.chealth-table__lanes {
+  gap: 4px;
+}
+
+/* Long model ids wrap inside their cell instead of widening the table. */
+.chealth-table td:has(> .chealth-table__model) {
+  white-space: normal;
+}
+
+.chealth-table__model {
+  min-width: 160px;
+  overflow-wrap: anywhere;
+}
+
+.chealth-table__none {
+  color: var(--lazu-text-faint);
+}
+
+.chealth-table__strip {
+  width: 220px;
+}
+
+.chealth-tstrip {
+  display: flex;
+  gap: 1px;
+  height: 18px;
+  min-width: 84px;
+  width: 100%;
+}
+
+.chealth-tstrip .chealth-bar {
+  flex: 1;
+}
+
+/* The opened detail takes the width the columns leave and never sets it:
+   a zero width with a full min-width keeps it out of the table's sizing. */
+.chealth-table__detail > td > * {
+  box-sizing: border-box;
+  min-width: 100%;
+  width: 0;
+}
+
+.chealth-table__detail > td {
+  background: var(--lazu-surface-raised);
+  height: auto;
+  padding: 14px 16px 18px;
+  white-space: normal;
+}
+
+.chealth-table__detail-head {
+  align-items: center;
+  color: var(--lazu-text-muted);
+  display: flex;
+  font-size: 12.5px;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.chealth-table__detail-head a {
+  color: var(--lazu-ink);
+  font-weight: 500;
+}
+
+.chealth-table__lanes-detail {
+  margin-top: 12px;
+}
+
+/* The week strip narrows with the table, then goes; a narrower table also
+   drops the lanes and speed figures, so a row and its opened detail fit. */
+@container (max-width: 900px) {
+  .chealth-table tr > :nth-child(4) {
+    display: none;
+  }
+}
+
+@container (max-width: 600px) {
+  .chealth-table tr > :nth-child(3),
+  .chealth-table tr > :nth-child(6),
+  .chealth-table tr > :nth-child(7) {
+    display: none;
+  }
+
+  .chealth-table th,
+  .chealth-table td {
+    padding: 0 8px;
+    white-space: normal;
+  }
+
+  .chealth-table__model {
+    min-width: 0;
+  }
+
+  /* Every pixel goes to the week's bars, so each stays wide enough to tap. */
+  .chealth-table__detail > td {
+    padding: 12px 4px 14px;
+  }
+
+  .chealth-table__lanes-detail .chealth-mcard {
+    border: 0;
+    padding: 8px 4px;
+  }
+}
+
+/* In a narrow table, put the status below the model name so a second
+   verdict cannot squeeze the name into a column of single characters. */
+@container (max-width: 440px) {
+  .chealth-table table,
+  .chealth-table thead,
+  .chealth-table tbody,
+  .chealth-table__detail,
+  .chealth-table__detail > td {
+    display: block;
+  }
+
+  .chealth-table tr:not(.chealth-table__detail) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    padding-block: 8px;
+    border-bottom: 1px solid var(--lazu-border);
+  }
+
+  .chealth-table tbody > tr:not(.chealth-table__detail):hover,
+  .chealth-table tbody > tr.is-open {
+    background: var(--lazu-surface-selected);
+  }
+
+  .chealth-table tr:not(.chealth-table__detail) > * {
+    border: 0;
+    height: auto;
+  }
+
+  .chealth-table th:last-child {
+    display: none;
+  }
+
+  .chealth-table td:last-child.r {
+    grid-column: 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding-top: 4px;
+  }
+
+  .chealth-table__model {
+    display: flex;
+  }
 }
 
 /* One model. Its lanes stack inside it, each carrying its own verdict and
@@ -1191,12 +1421,6 @@
   color: color-mix(in srgb, var(--lazu-success) 60%, var(--lazu-surface-solid));
 }
 
-@media (max-width: 1100px) {
-  .chealth-mgrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 640px) {
   .chealth-banner {
     align-items: flex-start;
@@ -1209,10 +1433,6 @@
   .chealth-board-legend {
     margin-left: 0;
     width: 100%;
-  }
-
-  .chealth-mgrid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

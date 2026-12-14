@@ -52,6 +52,10 @@ type ContextTier struct {
 }
 
 type HealthBucket struct {
+	TTFTP50Ms *float64 `json:"ttft_p50_ms,omitempty"`
+	TTFTP95Ms *float64 `json:"ttft_p95_ms,omitempty"`
+	OutputTPS *float64 `json:"output_tps,omitempty"`
+
 	Index       int      `json:"index"`
 	StartAt     string   `json:"start_at"`
 	Source      string   `json:"source"`
@@ -60,12 +64,29 @@ type HealthBucket struct {
 }
 
 type Health struct {
-	Status        string         `json:"status,omitempty"`
-	Availability  *float64       `json:"availability,omitempty"`
-	LatencyP95Ms  float64        `json:"latency_p95_ms,omitempty"`
-	OutputTPS     float64        `json:"output_tps,omitempty"`
-	BucketSeconds int            `json:"bucket_seconds,omitempty"`
-	Buckets       []HealthBucket `json:"buckets,omitempty"`
+	Chart72h struct {
+		BucketSeconds int      `json:"bucket_seconds"`
+		Availability  *float64 `json:"availability,omitempty"`
+		TTFTP50Ms     *float64 `json:"ttft_p50_ms,omitempty"`
+		TTFTP95Ms     *float64 `json:"ttft_p95_ms,omitempty"`
+		OutputTPS     *float64 `json:"output_tps,omitempty"`
+	} `json:"chart_72h"`
+	Status       string   `json:"status,omitempty"`
+	Availability *float64 `json:"availability,omitempty"`
+	LatencyP95Ms float64  `json:"latency_p95_ms,omitempty"`
+	TTFTP50Ms    *float64 `json:"ttft_p50_ms,omitempty"`
+	TTFTP95Ms    *float64 `json:"ttft_p95_ms,omitempty"`
+	OutputTPS    *float64 `json:"output_tps,omitempty"`
+	// ObservedWindow is "none" when the window holds no measured request;
+	// its zeros then mean "not measured", not "down".
+	ObservedWindow string         `json:"observed_window,omitempty"`
+	BucketSeconds  int            `json:"bucket_seconds,omitempty"`
+	Buckets        []HealthBucket `json:"buckets,omitempty"`
+}
+
+// Measured reports whether the window holds any measured request.
+func (h *Health) Measured() bool {
+	return h != nil && h.ObservedWindow != "none"
 }
 
 type Lane struct {
@@ -88,7 +109,23 @@ type Endpoint struct {
 	Method string `json:"method,omitempty"`
 }
 
+type Benchmarks struct {
+	Source             string             `json:"source"`
+	AsOf               string             `json:"as_of"`
+	ArtificialAnalysis map[string]float64 `json:"artificial_analysis,omitempty"`
+	DesignArena        []DesignArenaEntry `json:"design_arena,omitempty"`
+}
+
+type DesignArenaEntry struct {
+	Arena    string  `json:"arena"`
+	Category string  `json:"category"`
+	Elo      float64 `json:"elo"`
+	WinRate  float64 `json:"win_rate"`
+	Rank     int     `json:"rank"`
+}
+
 type Model struct {
+	Benchmarks          *Benchmarks     `json:"benchmarks,omitempty"`
 	ID                  string          `json:"id"`
 	Maker               string          `json:"maker,omitempty"`
 	MakerRank           *int            `json:"maker_rank,omitempty"`
@@ -651,7 +688,7 @@ func LaneStatus(health *Health) string {
 
 // Uptime formats availability like status-bars.tsx formatUptime.
 func Uptime(health *Health) string {
-	if health == nil || health.Availability == nil {
+	if !health.Measured() || health.Availability == nil {
 		return "—"
 	}
 	value := *health.Availability

@@ -65,8 +65,10 @@ type ChannelHealthEvidenceRow struct {
 // each channel report its own first row past the threshold, and neither the
 // max nor the mean of those is the lane's value.
 type ChannelHealthPercentileRow struct {
-	ModelName string
-	Lane      string
+	Recent      BucketPerformance         `json:"recent"`
+	Performance map[int]BucketPerformance `json:"performance,omitempty"`
+	ModelName   string
+	Lane        string
 	// P95LatencyMs ranks real traffic only; ProbeP95LatencyMs ranks probes
 	// only. Total duration grows with reply length and a probe's reply is
 	// short by design, so the two are kept apart and the caller uses the

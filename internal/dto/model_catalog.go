@@ -37,7 +37,23 @@ type ModelCatalogOfficialPricing struct {
 	ContextTier *ModelCatalogContextTier `json:"context_tier,omitempty"`
 }
 
+type Benchmarks struct {
+	Source             string             `json:"source"`
+	AsOf               string             `json:"as_of"`
+	ArtificialAnalysis map[string]float64 `json:"artificial_analysis,omitempty"`
+	DesignArena        []DesignArenaEntry `json:"design_arena,omitempty"`
+}
+
+type DesignArenaEntry struct {
+	Arena    string  `json:"arena"`
+	Category string  `json:"category"`
+	Elo      float64 `json:"elo"`
+	WinRate  float64 `json:"win_rate"`
+	Rank     int     `json:"rank"`
+}
+
 type ModelCatalogItem struct {
+	Benchmarks             *Benchmarks                    `json:"benchmarks,omitempty"`
 	RequestModel           string                         `json:"request_model,omitempty"`
 	DecisionCapabilities   *DecisionCapabilities          `json:"decision_capabilities,omitempty"`
 	ID                     string                         `json:"id"`
@@ -222,7 +238,19 @@ type ModelCatalogPricingContext struct {
 	DiscountFactor float64 `json:"discount_factor"`
 }
 
+type ChartSummary struct {
+	BucketSeconds int64    `json:"bucket_seconds"`
+	Availability  *float64 `json:"availability,omitempty"`
+	TTFTP50Ms     *float64 `json:"ttft_p50_ms,omitempty"`
+	TTFTP95Ms     *float64 `json:"ttft_p95_ms,omitempty"`
+	OutputTPS     *float64 `json:"output_tps,omitempty"`
+}
+
 type ModelCatalogHealth struct {
+	Chart72h  *ChartSummary `json:"chart_72h,omitempty"`
+	TTFTP50Ms *float64      `json:"ttft_p50_ms,omitempty"`
+	TTFTP95Ms *float64      `json:"ttft_p95_ms,omitempty"`
+
 	Status       string   `json:"status"`
 	LatencyP50Ms *int     `json:"latency_p50_ms,omitempty"`
 	LatencyP95Ms *int     `json:"latency_p95_ms,omitempty"`
@@ -244,6 +272,10 @@ type ModelCatalogHealth struct {
 // ModelCatalogHealthBucket is the public, lane-level history used by the
 // model detail table. It deliberately contains no upstream channel identity.
 type ModelCatalogHealthBucket struct {
+	TTFTP50Ms *float64 `json:"ttft_p50_ms,omitempty"`
+	TTFTP95Ms *float64 `json:"ttft_p95_ms,omitempty"`
+	OutputTPS *float64 `json:"output_tps,omitempty"`
+
 	Index       int       `json:"index"`
 	StartAt     time.Time `json:"start_at"`
 	Source      string    `json:"source"`

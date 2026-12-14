@@ -46,6 +46,7 @@ const SessionDetail = lazy(
 );
 const OpsPage = lazy(() => import('./pages/Console/Ops'));
 const ModelRoutesPage = lazy(() => import('./pages/Routes'));
+const DeveloperPage = lazy(() => import('./pages/Developer'));
 const ChannelHealthPage = lazy(() => import('./pages/ChannelHealth'));
 const OrganizationsPage = lazy(() => import('./pages/Organizations'));
 const ModelOpsPage = lazy(() => import('./pages/ModelOps'));
@@ -260,6 +261,16 @@ function App() {
           }
         />
         <Route path='/key' element={<Navigate to='/console/token' replace />} />
+        <Route
+          path='/console/developer'
+          element={
+            <PrivateRoute>
+              <Suspense fallback={<Loading></Loading>} key={location.pathname}>
+                <DeveloperPage />
+              </Suspense>
+            </PrivateRoute>
+          }
+        />
         <Route
           path='/keyusage'
           element={<Navigate to='/console/token' replace />}

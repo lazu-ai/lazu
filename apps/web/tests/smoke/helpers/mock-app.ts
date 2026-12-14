@@ -1269,7 +1269,12 @@ export async function setupMockedApp(page, options = {}) {
         String(status.micro_usd_per_usd),
       );
     },
-    { consoleScope, language, status, user },
+    {
+      consoleScope,
+      language,
+      status,
+      user,
+    },
   );
 
   return {
@@ -1338,3 +1343,23 @@ export const catalogFromPricingRows = (
   })),
   vendors,
 });
+
+/** The health page lists one row per model; its lane records sit inside
+ *  each row's expansion. Opens every row so a test can read them. */
+export async function expandHealthRows(page) {
+  try {
+    await page.locator('.chealth-table').first().waitFor({ timeout: 5000 });
+  } catch {
+    return; // Not on the by-model board, or it failed to load.
+  }
+  const rows = page.locator('.chealth-table tbody > tr[aria-expanded]');
+  const count = await rows.count();
+  for (let index = 0; index < count; index += 1) {
+    const row = rows.nth(index);
+    if ((await row.getAttribute('aria-expanded')) === 'true') continue;
+    // By keyboard, so the pointer stays where the test left it: a tap on a
+    // bar afterwards must not inherit a hover from these toggles.
+    await row.locator('.chealth-table__chev button').press('Enter');
+    await expect(row).toHaveAttribute('aria-expanded', 'true');
+  }
+}

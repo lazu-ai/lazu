@@ -177,6 +177,17 @@ const forbidden = [
       'accent stripes are not part of the Brand contract (BRAND.md § 3 rule 3)',
   },
   {
+    // Lane colours draw chart lines and their legend swatches only
+    // (BRAND.md § 3.4 rule 5).
+    pattern: /--lazu-chart-lane-[a-z0-9-]+/g,
+    reason:
+      'lane colours are for lane charts and legends only (BRAND.md § 3.4 rule 5)',
+    allowedFiles: new Set([
+      'src/styles/brand.generated.css',
+      'src/styles/chart-lanes.css',
+    ]),
+  },
+  {
     pattern: /(?:Inter Tight|JetBrains Mono)/g,
     reason: 'use --lazu-font-sans or --lazu-font-mono',
     // fonts.css registers the assets; brand.generated.css is generated from

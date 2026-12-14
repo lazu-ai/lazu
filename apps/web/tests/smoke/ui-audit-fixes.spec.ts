@@ -79,7 +79,7 @@ test.describe('phone layouts', () => {
   test('model detail does not scroll sideways', async ({ page }) => {
     const app = await setupMockedApp(page);
     await page.goto('/console/models');
-    await page.locator('.plaza-card__open').first().click();
+    await page.locator('.plaza-table__link').first().click();
     const modal = page.locator('.lazu-modal-content');
     await expect(modal.locator('.plaza-detail__stats')).toBeVisible();
     const [scroll, client] = await modal.evaluate((node) => [

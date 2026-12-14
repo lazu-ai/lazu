@@ -55,6 +55,22 @@ func attachPublicChannelHealthPercentiles(rows []channelHealthLaneView, health m
 	}
 }
 
+func attachBucketPerformance(buckets []channelHealthBucketView, performance map[int]model.BucketPerformance) {
+	for i := range buckets {
+		b := &buckets[i]
+		if b.RequestCount == 0 {
+			continue
+		}
+		figures, ok := performance[b.Index]
+		if !ok {
+			continue
+		}
+		b.TTFTP50Ms = positiveChannelHealthFigure(figures.TTFTP50Ms)
+		b.TTFTP95Ms = positiveChannelHealthFigure(figures.TTFTP95Ms)
+		b.OutputTPS = positiveChannelHealthFigure(figures.OutputTPS)
+	}
+}
+
 // mergePublicChannelHealthRows runs after access filtering but before source
 // redaction. Raw route names are deliberately absent from the grouping key.
 func mergePublicChannelHealthRows(rows []channelHealthLaneView) []channelHealthLaneView {
@@ -207,5 +223,9 @@ func mergePublicChannelHealthLane(rows []channelHealthLaneView) channelHealthLan
 		}
 		return left.Index < right.Index
 	})
+	if pooled != nil && completeTotals {
+		attachBucketPerformance(merged.Buckets, pooled.Performance)
+		merged.Chart72h = chartSummary(merged.Buckets, pooled.Recent)
+	}
 	return merged
 }

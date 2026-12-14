@@ -5,10 +5,12 @@ for (const path of ['/console/routes', '/console/model-market']) {
   test(`legacy catalog ${path} preserves URL state and member access`, async ({
     page,
   }) => {
-    const app = await setupMockedApp(page, { user: { role: 1 } });
+    const app = await setupMockedApp(page, {
+      user: { role: 1 },
+    });
     await page.goto(`${path}?source=bookmark#pricing`);
     await expect(page).toHaveURL(/\/console\/models\?source=bookmark#pricing$/);
-    await expect(page.getByText('gpt-4o-mini').first()).toBeVisible();
+    await expect(page.locator('.plaza-table tbody tr').first()).toBeVisible();
     await app.expectNoUnexpectedErrors();
   });
 
@@ -21,7 +23,7 @@ for (const path of ['/console/routes', '/console/model-market']) {
     });
     await page.goto(`${path}?source=key#pricing`);
     await expect(page).toHaveURL(/\/console\/models\?source=key#pricing$/);
-    await expect(page.getByText('gpt-4o-mini').first()).toBeVisible();
+    await expect(page.locator('.plaza-table tbody tr').first()).toBeVisible();
     await app.expectNoUnexpectedErrors();
   });
 
@@ -41,7 +43,7 @@ for (const path of ['/console/routes', '/console/model-market']) {
     await expect(page).toHaveURL(/\/login$/);
     await page.reload();
     await expect(page).toHaveURL(/\/console\/models\?source=login#pricing$/);
-    await expect(page.getByText('gpt-4o-mini').first()).toBeVisible();
+    await expect(page.locator('.plaza-table tbody tr').first()).toBeVisible();
   });
 }
 
@@ -98,10 +100,7 @@ for (const peak of [false, true]) {
           : undefined,
     });
     await page.goto('/console/models');
-    await page
-      .locator('.plaza-card__open')
-      .first()
-      .click({ position: { x: 12, y: 12 } });
+    await page.locator('.plaza-table__link').first().click();
     const prices = page.locator('.plaza-xchip b');
     const stableFactor = peak ? 2 : 1;
     const ecoFactor = peak ? 3 : 1;

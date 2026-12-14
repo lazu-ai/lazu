@@ -63,6 +63,8 @@
 
 {{define "bars"}}<span class="lazu-bars" role="img" aria-label="{{.Label}}">{{range .Bars}}<i class="{{.Tone}}"{{if .Title}} title="{{.Title}}"{{end}}></i>{{end}}</span>{{end}}
 
+{{define "logo"}}<span class="lazu-logo{{if .}} lazu-logo--{{.}}{{end}}" aria-hidden="true"></span>{{end}}
 {{define "icon-chevron-right"}}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>{{end}}
 {{define "icon-chevron-down"}}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>{{end}}
+{{define "icon-copy"}}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V6a2 2 0 0 1 2-2h9"></path></svg>{{end}}
 {{define "icon-search"}}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>{{end}}

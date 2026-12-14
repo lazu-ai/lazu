@@ -31,7 +31,7 @@ for (const target of [
     route: 'health',
     api: '/api/channel_health',
     error: '状态读取失败',
-    content: '.chealth-mcard',
+    content: '.chealth-table',
   },
   {
     route: 'announcements',
