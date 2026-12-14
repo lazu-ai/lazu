@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useRef, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   convertDraftMode,
   costRowFromDraft,
@@ -162,6 +163,7 @@ function ModeSegmented({
 export default function ChannelDialog({
   channels,
   copyOf,
+  focusSection,
   lanes,
   onClose,
   onDeleted,
@@ -173,6 +175,7 @@ export default function ChannelDialog({
 }: {
   channels: Channels;
   copyOf: string | null;
+  focusSection?: string | null;
   lanes: ChannelLane[];
   onClose: () => void;
   onDeleted: (source: ModelOpsSource) => void;
@@ -182,7 +185,9 @@ export default function ChannelDialog({
   sourceId: string | null;
   sources: ModelOpsSource[];
 }) {
-  const { t } = channels;
+  const { t } = useTranslation(['channels', 'translation'], {
+    nsMode: 'fallback',
+  });
   const loadId = sourceId || copyOf;
   const detailQuery = useChannelDetailQuery(loadId, Boolean(loadId));
   const catalogQuery = useQuery({
@@ -262,7 +267,25 @@ export default function ChannelDialog({
     const multiplier = Number(settings.cost_multiplier) || 0;
     const defaultPctText =
       multiplier > 0 ? String(roundCost(multiplier * 100, 2)) : '';
-    setBase(loaded);
+    setBase(
+      copyOf
+        ? {
+            ...getDefaultChannelFormValues(),
+            protocol_dialect: loaded.protocol_dialect,
+            weight: loaded.weight,
+            priority: loaded.priority,
+            max_in_flight: loaded.max_in_flight,
+            max_rpm: loaded.max_rpm,
+            shared_max_in_flight: loaded.shared_max_in_flight,
+            shared_max_rpm: loaded.shared_max_rpm,
+            shared_limit_group: loaded.shared_limit_group,
+            max_tpm: loaded.max_tpm,
+            shared_max_tpm: loaded.shared_max_tpm,
+            max_rps: loaded.max_rps,
+            shared_max_rps: loaded.shared_max_rps,
+          }
+        : loaded,
+    );
     setTag(String(loaded.tag || ''));
     setName(
       copyOf && loaded.name
@@ -295,7 +318,7 @@ export default function ChannelDialog({
       max_rpm: effRpm > 0 ? String(effRpm) : '',
       shared_limit_group: group,
     });
-    setQuotaPacing(normalizeQuotaPacing(settings.quota_pacing));
+    if (!copyOf) setQuotaPacing(normalizeQuotaPacing(settings.quota_pacing));
     setRows(
       (loaded.models || []).map((model) => {
         const previousCost = costRows.find((row) => row.model_name === model);
@@ -377,33 +400,68 @@ export default function ChannelDialog({
     }
   };
 
-  const detect = async () => {
-    const names = await channels.fetchUpstreamModelsMutation.mutateAsync({
-      editingChannel: sourceId ? { id: sourceId } : null,
-      values: {
-        ...(base || getDefaultChannelFormValues()),
-        base_url: baseUrl,
-        key,
-        type,
+  const [detected, setDetected] = useState<string[] | null>(null);
+  const focused = useRef(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const detect = () => {
+    setDetected(null);
+    channels.fetchUpstreamModelsMutation.mutate(
+      {
+        editingChannel: sourceId ? { id: sourceId } : null,
+        values: {
+          ...(base || getDefaultChannelFormValues()),
+          base_url: baseUrl,
+          key,
+          type,
+        },
       },
-    });
-    setRows((current) => {
-      const seen = new Set(current.map((row) => row.model));
-      const added = names
-        .filter((model) => !seen.has(model))
-        .map(
-          (model): ModelRow => ({
-            draft: emptyCostDraft('inherit'),
-            model,
-            on: false,
-            selected: false,
-            touched: false,
-            upstream: '',
-          }),
-        );
-      return [...current, ...added];
-    });
+      {
+        onSuccess: (names) => {
+          setDetected(names);
+          setRows((current) => {
+            const existing = current.filter(
+              (row) =>
+                row.on ||
+                row.previousCost ||
+                row.touched ||
+                base?.models.includes(row.model),
+            );
+            const seen = new Set(
+              existing.flatMap((row) => [row.model, row.upstream]),
+            );
+            const added = [...new Set(names)]
+              .filter((model) => !seen.has(model))
+              .map(
+                (model): ModelRow => ({
+                  draft: emptyCostDraft('inherit'),
+                  model,
+                  on: false,
+                  selected: false,
+                  touched: false,
+                  upstream: '',
+                }),
+              );
+            return [...existing, ...added];
+          });
+        },
+      },
+    );
   };
+  useEffect(() => {
+    if (!base || !sourceId || !focusSection || focused.current) return;
+    focused.current = true;
+    bodyRef.current
+      ?.querySelector(
+        focusSection === 'limits' ? '.qp-block' : '.cd-models-wrap',
+      )
+      ?.scrollIntoView({ block: 'start' });
+    if (focusSection === 'detect') detect();
+  });
+  const missing = detected
+    ? rows.filter(
+        (row) => row.on && !detected.includes(row.upstream || row.model),
+      )
+    : [];
 
   const activeRows = useMemo(() => rows.filter((row) => row.on), [rows]);
   const detectedNew = useMemo(() => rows.filter((row) => !row.on), [rows]);
@@ -699,6 +757,17 @@ export default function ChannelDialog({
       );
       const limRpm = Math.max(0, Math.round(Number(limits.max_rpm) || 0));
 
+      // An existing group can also have per-channel limits. Editing an
+      // unrelated field must leave both scopes intact.
+      const oldGroup = base.shared_limit_group?.trim() || '';
+      const changedGroup = oldGroup !== trimmedGroup;
+      const changeConc =
+        changedGroup ||
+        limConc !==
+          ((oldGroup && base.shared_max_in_flight) || base.max_in_flight || 0);
+      const changeRpm =
+        changedGroup ||
+        limRpm !== ((oldGroup && base.shared_max_rpm) || base.max_rpm || 0);
       const enabled = finalRows.filter((row) => row.on);
       const costRows: ProviderCostRow[] = [];
       for (const row of enabled) {
@@ -728,9 +797,25 @@ export default function ChannelDialog({
         base_url: baseUrl,
         groups: [lane],
         key: key.trim(),
-        max_in_flight: trimmedGroup ? 0 : limConc,
-        max_rpm: trimmedGroup ? 0 : limRpm,
-        max_tpm: 0,
+        ...(changeConc
+          ? {
+              max_in_flight: trimmedGroup
+                ? oldGroup
+                  ? base.max_in_flight
+                  : 0
+                : limConc,
+              shared_max_in_flight: trimmedGroup ? limConc : 0,
+            }
+          : {}),
+        ...(changeRpm
+          ? {
+              max_rpm: trimmedGroup ? (oldGroup ? base.max_rpm : 0) : limRpm,
+              shared_max_rpm: trimmedGroup ? limRpm : 0,
+            }
+          : {}),
+        ...(oldGroup && !trimmedGroup
+          ? { shared_max_tpm: 0, shared_max_rps: 0 }
+          : {}),
         model_mapping: JSON.stringify(mapping),
         models: enabled.map((row) => row.model),
         name: name.trim(),
@@ -738,9 +823,7 @@ export default function ChannelDialog({
         remark: remark.trim(),
         settings: JSON.stringify(settings),
         shared_limit_group: trimmedGroup,
-        shared_max_in_flight: trimmedGroup ? limConc : 0,
-        shared_max_rpm: trimmedGroup ? limRpm : 0,
-        shared_max_tpm: 0,
+
         source_type: kind,
         tag: tag.trim(),
         type,
@@ -790,14 +873,17 @@ export default function ChannelDialog({
       busy={saving}
       className='lazu-modal-content--stack lazu-modal-content--xwide cd-dialog'
       open
-      sheet
+      sheet='full'
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
       <div className='lazu-modal-header cd-head'>
         <ModalTitle className='lazu-modal-title cd-title'>
-          <span>{title}</span>
+          <span>
+            {title}
+            {source ? ' #' + source.internal_id : ''}
+          </span>
           {subtitle ? <span className='cd-title__meta'>{subtitle}</span> : null}
         </ModalTitle>
         {!loading ? (
@@ -822,13 +908,18 @@ export default function ChannelDialog({
         ) : null}
       </div>
 
-      <div className='lazu-modal-body cd-scroll'>
+      <div className='lazu-modal-body cd-scroll' ref={bodyRef}>
         {loading ? (
           <div className='cd-loading'>
             {t(`${ns}.loading`, { defaultValue: '正在读取渠道' })}
           </div>
         ) : (
           <div className='cd-body'>
+            {copyOf && (
+              <div className='sp-sub'>
+                {t('page.console.modelOps.supply.inventory.copyHint')}
+              </div>
+            )}
             {warn ? (
               <div className='cd-warn' role='status'>
                 <span aria-hidden='true'>⚠</span>
@@ -1048,6 +1139,18 @@ export default function ChannelDialog({
                 </div>
               </div>
 
+              {detected && (
+                <div className='sp-sub' role='status'>
+                  {t('page.console.modelOps.supply.inventory.detected')}{' '}
+                  {detected.length}
+                  {missing.length > 0 && (
+                    <div>
+                      {t('page.console.modelOps.supply.inventory.missing')}{' '}
+                      {missing.map((r) => r.model).join(', ')}
+                    </div>
+                  )}
+                </div>
+              )}
               {detectedNew.length > 0 ? (
                 <div className='cd-detected'>
                   <div className='cd-detected__head'>

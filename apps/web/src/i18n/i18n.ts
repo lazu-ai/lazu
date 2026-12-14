@@ -27,6 +27,12 @@ const coreResourceLoaders: Record<
     'zh-TW': () => import('virtual:lazu-locale/marketing/zh-TW'),
     ja: () => import('virtual:lazu-locale/marketing/ja'),
   },
+  channels: {
+    en: () => import('virtual:lazu-locale/channels/en'),
+    zh: () => import('virtual:lazu-locale/channels/zh'),
+    'zh-TW': () => import('virtual:lazu-locale/channels/zh-TW'),
+    ja: () => import('virtual:lazu-locale/channels/ja'),
+  },
   projects: {
     en: () => import('virtual:lazu-locale/projects/en'),
     zh: () => import('virtual:lazu-locale/projects/zh'),

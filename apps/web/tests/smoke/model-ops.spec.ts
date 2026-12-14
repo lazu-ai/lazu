@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { expectRouteReady, setupMockedApp, fail } from './helpers/mock-app';
 
-/* 模型与供应: a 渠道 tab (channels grouped by upstream) and a 模型 tab (one
+/* 模型与供应: a 渠道 tab (searchable channels) and a 模型 tab (one
    row per model with each lane's price and routes), plus the channel, model
    and 待同步 dialogs. The key-reveal path, the admin-only guard and the
    no-$0-listing guard still have to hold. */
@@ -350,7 +350,7 @@ test('model deletion runs behind an undo and puts the row back when it fails', a
   ).toBeVisible();
 });
 
-test('渠道 tab groups channels by upstream and opens a row to its models', async ({
+test('渠道 tab finds IDs in logs, groups on demand and opens a row to its models', async ({
   page,
 }) => {
   const app = await setupMockedApp(page, {
@@ -360,23 +360,32 @@ test('渠道 tab groups channels by upstream and opens a row to its models', asy
 
   await expect(page.getByRole('columnheader')).toContainText([
     '渠道',
-    '类型 · 线路',
-    '成本',
+    '线路',
     '模型',
-    '需要处理',
-    '7 天花费',
+    '成本规则',
+    '成功率 · 48 小时',
+    '限额与用量',
+    '操作',
   ]);
   const official = page.getByRole('row', { name: /OpenAI smoke channel/ });
-  await expect(official).toContainText('官方');
+  await expect(official).toContainText('#1');
+  await expect(page.locator('.sp-group')).toHaveCount(0);
+  await expect(page.locator('.sp-stats')).toHaveCount(0);
+  const search = page.getByRole('searchbox');
+  await search.fill('HTTP 429 channel_id=1');
+  await expect(page.locator('.sp-row')).toHaveCount(1);
+  await expect(official).toBeVisible();
+  await search.clear();
+  await page.getByRole('button', { name: '分组', exact: true }).click();
+  await page.getByRole('menuitem', { name: '按线路' }).click();
+  await expect(page.locator('.sp-group')).toHaveCount(2);
   await expect(official).toContainText('稳定');
   await expect(
     page.getByRole('row', { name: /Budget smoke channel/ }),
   ).toContainText('Agent');
-  // A channel whose kind was never set says so in words.
-  await expect(page.getByRole('row', { name: /google-2/ })).toContainText(
-    '类型未填',
-  );
-
+  await expect(
+    page.locator('.sp-row').filter({ hasText: '类型未填' }),
+  ).toHaveCount(0);
   await official.getByText('OpenAI smoke channel').click();
   await expect(page.getByRole('button', { name: '全部测试' })).toBeVisible();
   await expect(page.locator('.sp-detail')).toContainText('gpt-4o-mini');
@@ -390,7 +399,7 @@ test('渠道 tab groups channels by upstream and opens a row to its models', asy
   await app.expectNoUnexpectedErrors();
 });
 
-test('a watched channel names its observing routes in the 需要处理 column', async ({
+test('a watched channel keeps its observation action beside its upstream', async ({
   page,
 }) => {
   const watched = {
@@ -447,9 +456,9 @@ test('a watched channel names its observing routes in the 需要处理 column', 
   await expectRouteReady(page, '/console/model-ops/sources');
 
   const row = page.getByRole('row', { name: /Watched smoke channel/ });
-  await expect(row).toContainText('转售');
+  await expect(row).not.toContainText('转售');
   await expect(row).toContainText('4 个观察中');
-  await expect(page.locator('.sp-stats')).toContainText('观察中 4');
+  await expect(row.getByRole('button', { name: '4 个观察中' })).toBeVisible();
 
   await app.expectNoUnexpectedErrors();
 });
@@ -522,6 +531,13 @@ test('渠道 dialog edits single-model fixed rate, batch list discount, and chan
     id: 1,
     name: 'Acme OpenAI 稳定',
     tag: 'Acme',
+    setting: JSON.stringify({
+      max_tpm: 12345,
+      shared_max_tpm: 54321,
+      shared_limit_group: 'group-a',
+      max_rpm: 4,
+      shared_max_rpm: 8,
+    }),
     type: 1,
     status: 1,
     group: 'stable',
@@ -642,6 +658,13 @@ test('渠道 dialog edits single-model fixed rate, batch list discount, and chan
   // 3. Save and verify payload: no 1,000,000x inflation, exact cache & ratio rows + remark.
   await dialog.getByRole('button', { name: '保存' }).click();
   await expect.poll(() => puts.length).toBe(1);
+  expect(JSON.parse(puts[0].setting)).toMatchObject({
+    max_tpm: 12345,
+    shared_max_tpm: 54321,
+    shared_limit_group: 'group-a',
+    max_rpm: 4,
+    shared_max_rpm: 8,
+  });
   expect(puts[0].remark).toBe('USDT 预付，月满 $2,000 返 3%');
   const savedCosts = puts[0].provider_cost_prices as Array<
     Record<string, unknown>
@@ -986,4 +1009,299 @@ test('undoing a lane deletion from its toast keeps the lanes dialog open', async
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('试用档');
   expect(deletes).toHaveLength(0);
+});
+
+test('route simulation excludes a channel locally and can locate it', async ({
+  page,
+}) => {
+  const writes = [];
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url, req) => {
+      if (
+        new URL(url).pathname.startsWith('/api/channel/') &&
+        req.method() !== 'GET'
+      )
+        writes.push(url);
+    },
+  });
+  await expectRouteReady(page, '/console/model-ops/sources');
+  await page.getByRole('button', { name: '路由诊断' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('searchbox').fill('gpt-4o-mini');
+  await dialog.getByRole('searchbox').press('Enter');
+  await expect(dialog).toContainText('主用可用');
+  await dialog.getByRole('button', { name: '模拟停用' }).first().click();
+  await expect(dialog.getByText('恢复模拟渠道')).toBeVisible();
+  await dialog.getByRole('button', { name: '定位渠道' }).first().click();
+  await expect(page.locator('.sp-row')).toHaveCount(1);
+  await expect(page.locator('.sp-detail')).toContainText('gpt-4o-mini');
+  expect(writes).toEqual([]);
+  await app.expectNoUnexpectedErrors();
+});
+
+test('channel tests are explicit, report skipped probes and retry failures alone', async ({
+  page,
+}) => {
+  const calls = [];
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname === '/api/model_ops/sources')
+        return {
+          success: true,
+          data: {
+            items: [
+              {
+                id: 'ch_demo',
+                internal_id: 128,
+                name: 'Demo',
+                tag: 'Example',
+                lane: 'stable',
+                source_type: 'official',
+                status: 1,
+                model_names: ['alpha', 'beta', 'gamma'],
+                model_count: 3,
+                health: { request_count: 0, success_rate: null },
+              },
+            ],
+          },
+        };
+      if (pathname === '/api/channel/test/ch_demo') {
+        calls.push(searchParams.get('model'));
+        if (calls.length === 1) return { success: false, message: 'failed' };
+        return {
+          success: true,
+          data: { skipped: calls.length === 2, time: 0.125 },
+        };
+      }
+    },
+  });
+  await expectRouteReady(page, '/console/model-ops/sources');
+  await page.locator('.sp-row').getByRole('button', { name: '测试' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('#128');
+  expect(calls).toEqual([]);
+  await dialog.getByRole('button', { name: '开始测试' }).click();
+  await expect(dialog).toContainText('已跳过');
+  await expect(dialog).toContainText('125ms');
+  await dialog.getByRole('button', { name: '重试失败项' }).click();
+  await expect(dialog).toContainText('失败 0');
+  expect(calls).toEqual(['alpha', 'beta', 'gamma', 'alpha']);
+  await app.expectNoUnexpectedErrors();
+});
+
+test('channel deletion checks the numeric ID and disabling uses the status endpoint', async ({
+  page,
+}) => {
+  const updates = [];
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url, request) => {
+      if (new URL(url).pathname === '/api/channel/1/status') {
+        updates.push(request.postDataJSON());
+        return { success: true, data: { changed: true } };
+      }
+    },
+  });
+  await expectRouteReady(page, '/console/model-ops/sources');
+  const more = page
+    .locator('.sp-row')
+    .first()
+    .getByRole('button', { name: '更多' });
+  const dialog = page.getByRole('dialog');
+  await more.click();
+  await page.getByRole('menuitem', { name: '删除渠道' }).click();
+  const remove = dialog.getByRole('button', { name: '删除渠道' });
+  await dialog.getByRole('textbox').fill('1234');
+  await expect(remove).toBeDisabled();
+  await dialog.getByRole('textbox').fill('1');
+  await expect(remove).toBeEnabled();
+  await dialog.getByRole('button', { name: '取消' }).click();
+  await more.click();
+  await page.getByRole('menuitem', { name: '停用渠道' }).click();
+  await expect(dialog).toContainText('gpt-4o-mini');
+  await dialog.getByRole('button', { name: '停用渠道' }).click();
+  await expect.poll(() => updates).toEqual([{ status: 2 }]);
+  await page.getByRole('button', { name: '撤销' }).click();
+  await expect.poll(() => updates).toEqual([{ status: 2 }, { status: 1 }]);
+  await app.expectNoUnexpectedErrors();
+});
+
+test('channel error log link scopes requests by numeric channel and failure type', async ({
+  page,
+}) => {
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+  });
+  await expectRouteReady(page, '/console/model-ops/sources');
+  await page
+    .locator('.sp-row')
+    .first()
+    .getByRole('button', { name: '更多' })
+    .click();
+  const log = page.waitForRequest(
+    (req) => new URL(req.url()).pathname === '/api/log/',
+  );
+  await page.getByRole('menuitem', { name: '查看错误记录' }).click();
+  const params = new URL((await log).url()).searchParams;
+  expect(params.get('channel')).toBe('1');
+  expect(params.get('type')).toBe('5');
+  await app.expectNoUnexpectedErrors();
+});
+
+test('channel controls fit a phone and a health dialog opens', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+  });
+  await expectRouteReady(page, '/console/model-ops/sources');
+  await expect(page.locator('.sp-row').first()).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await page.locator('.sp-health button.sp-plain').first().click();
+  await expect(page.getByRole('dialog')).toContainText('查看错误记录');
+  await app.expectNoUnexpectedErrors();
+});
+test('upstream detection keeps mapped and missing models and copying requires a fresh key', async ({
+  page,
+}) => {
+  const writes = [];
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url, request) => {
+      const path = new URL(url).pathname;
+      if (path === '/api/channel/1')
+        return {
+          success: true,
+          data: {
+            id: 1,
+            name: 'Example',
+            type: 1,
+            group: 'stable',
+            status: 1,
+            models: 'gpt-4o-mini,old-model',
+            model_mapping: JSON.stringify({ 'gpt-4o-mini': 'provider-alias' }),
+            header_override: '{"X-Example":"private-header"}',
+            settings: '{"quota_pacing":{"status_token":"private-token"}}',
+          },
+        };
+      if (path === '/api/channel/fetch_models/1')
+        return { success: true, data: ['provider-alias', 'new-model'] };
+      if (path === '/api/channel/' && request.method() === 'POST') {
+        writes.push(request.postDataJSON());
+        return { success: true, data: {} };
+      }
+    },
+  });
+  await expectRouteReady(page, '/console/model-ops/sources');
+  const more = page
+    .locator('.sp-row')
+    .first()
+    .getByRole('button', { name: '更多' });
+  await more.click();
+  await page.getByRole('menuitem', { name: '检测上游模型' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('上游未返回，已保留现有配置 old-model');
+  await expect(dialog.locator('.cd-detected')).toContainText('new-model');
+  await expect(dialog.locator('.cd-detected')).not.toContainText(
+    'provider-alias',
+  );
+  await page.keyboard.press('Escape');
+  await more.click();
+  await page.getByRole('menuitem', { name: '复制渠道' }).click();
+  const key = dialog.getByLabel('API Key');
+  await expect(key).toHaveValue('');
+  await expect(dialog.getByRole('button', { name: '保存' })).toBeDisabled();
+  await key.fill('replacement');
+  await dialog.getByRole('button', { name: '保存' }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].channel.key).toBe('replacement');
+  expect(writes[0].channel.id).toBeUndefined();
+  expect(JSON.stringify(writes)).not.toContain('private-');
+  await app.expectNoUnexpectedErrors();
+});
+
+test('filters, paging, column preferences and shared quota details work together', async ({
+  page,
+}) => {
+  const quota_runtime = {
+    shared_limit_group: 'demo',
+    in_flight: 2,
+    effective_max_in_flight: 4,
+    current_rpm: 17,
+    effective_max_rpm: 120,
+    current_tpm: 3388,
+    pacing_enabled: false,
+  };
+  const items = Array.from({ length: 26 }, (_, i) => ({
+    id: 'ch_' + i,
+    internal_id: i + 100,
+    name:
+      i === 1
+        ? 'Long channel name for an exceptionally large account pool'
+        : 'Channel ' + i,
+    tag: 'Provider ' + (i % 4),
+    source_type: 'official',
+    lane: i % 2 ? 'stable' : 'agent',
+    status: i === 24 ? 2 : 1,
+    model_names: ['alpha'],
+    model_count: 1,
+    cost_multiplier: 0.84,
+    quota_runtime: i < 2 ? quota_runtime : undefined,
+    health: { request_count: 0, success_rate: null },
+  }));
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname === '/api/model_ops/sources')
+        return { success: true, data: { items } };
+      if (pathname.endsWith('/quota_monitor'))
+        return {
+          success: true,
+          data: {
+            runtime: quota_runtime,
+            range: searchParams.get('range'),
+            fallback_total: 1,
+            fallback_rate_pct: 0.1,
+            buckets: [],
+            reasons: [],
+            recent_events: [],
+          },
+        };
+    },
+  });
+  await expectRouteReady(page, '/console/model-ops/sources');
+  const rows = page.locator('.sp-row');
+  await expect(rows).toHaveCount(20);
+  await page.locator('.sp-pagination').getByText('2', { exact: true }).click();
+  await expect(rows).toHaveCount(6);
+  await page.getByRole('button', { name: '更多筛选' }).click();
+  await page.getByRole('button', { name: '仅看有限额' }).click();
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(2);
+  await page.getByRole('searchbox').fill('#124');
+  await page.getByRole('button', { name: '仅按 ID 查找' }).click();
+  await expect(rows).toContainText('已停用');
+  await page.getByRole('searchbox').clear();
+  await page.getByRole('button', { name: '列设置' }).click();
+  await page.getByRole('button', { name: '7 天花费' }).click();
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await expect(
+    page.getByRole('columnheader', { name: '7 天花费' }),
+  ).toBeVisible();
+  await rows.first().locator('.sp-usage').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('限额与用量');
+  await dialog.getByRole('tab', { name: '近 7 天' }).click();
+  await dialog.getByRole('button', { name: /#101/ }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('#101');
+  await app.expectNoUnexpectedErrors();
 });

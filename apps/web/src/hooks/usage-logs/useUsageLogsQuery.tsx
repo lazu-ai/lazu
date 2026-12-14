@@ -365,11 +365,17 @@ function getDefaultUsageLogFilters(): UsageLogFilters {
   };
 }
 
+function channelFromSearch(search: string) {
+  const value = new URLSearchParams(search).get('channel') || '';
+  return /^[1-9]\d*$/.test(value) ? value : '';
+}
+
 export function getInitialUsageLogFilters(
   search = window.location.search,
 ): UsageLogFilters {
   const filters = getDefaultUsageLogFilters();
   const scope = getUsageLogOwnerScope(search);
+  filters.channel = channelFromSearch(search);
   filters.username = scope.username;
   filters.user_id = scope.userID;
   filters.token_name = scope.key;
@@ -738,6 +744,7 @@ export function useUsageLogsQuery() {
   const { activeScope, admin } = useUsageScope();
   const [searchParams] = useSearchParams();
   const scopeParams = getUsageLogOwnerScope(searchParams.toString());
+  const channelParam = admin ? channelFromSearch(searchParams.toString()) : '';
   const ownerParam = scopeParams.username;
   const userIDParam = scopeParams.userID;
   const keyParam = scopeParams.key;
@@ -775,6 +782,7 @@ export function useUsageLogsQuery() {
       // leaves whatever the reader had selected rather than resetting it.
       const nextLogType = logTypeParam || current.logType;
       if (
+        current.channel === channelParam &&
         current.username === ownerParam &&
         current.user_id === userIDParam &&
         current.token_name === keyParam &&
@@ -785,6 +793,7 @@ export function useUsageLogsQuery() {
       }
       return {
         ...current,
+        channel: channelParam,
         logType: nextLogType,
         model_name: modelParam,
         token_name: keyParam,
@@ -793,7 +802,14 @@ export function useUsageLogsQuery() {
       };
     });
     setPage(1);
-  }, [keyParam, logTypeParam, modelParam, ownerParam, userIDParam]);
+  }, [
+    channelParam,
+    keyParam,
+    logTypeParam,
+    modelParam,
+    ownerParam,
+    userIDParam,
+  ]);
 
   // Project scope rides on the console scope (a shared project) and on
   // deep links; the key carries it so switching projects never shows another
