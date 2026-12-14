@@ -512,8 +512,10 @@ new scheduler is needed. The minute worker fills missing diagnostic hours
 gradually. Read paths use raw data for gaps, partial hours and stale workers.
 
 The worker reuses a prefix of the open hour for up to five minutes and
-rebuilds the hour at close. It revisits the two preceding hours every five
-minutes and rotates through the last 47 closed hours, two per tick. Late
+rebuilds the hour at close. It rechecks the previous hour every five minutes and the one before
+it every fifteen. The other 45 closed hours get daily reconciliation,
+at most two per tick, prioritizing delayed submission corrections and
+missing coverage. Unmarked historical changes may take a day plus queue time. Late
 corrections can take a repair pass to appear. A worker restart discards the
 in-memory prefix. Every half hour the worker expires health and diagnostic
 summaries older than 30 days. This does not change log or financial retention.
@@ -639,3 +641,22 @@ schedule, and never prune volumes: PostgreSQL and Redis keep their data there.
 For example, a daily `docker image prune -a --force --filter "until=168h"`
 and `docker builder prune --force --filter "until=168h"` remove only what is
 unused and older than seven days.
+
+### Statement cost observations
+
+The API and jobs slow-query task also emits `sql_cost` log records every
+ten minutes. These rank GORM callback wall time, including waits and nested
+work. They are not database CPU measurements. Compare calls, total_us and
+peak_us for the same role and template ID. The ID hashes statement text
+before parameter binding. Text changes, including list lengths, can split
+a shape. No SQL text or parameter values enter these cost records.
+
+The process keeps at most 2048 shapes per window. Overflow counts discarded
+calls. Logs include the top 20 by total, peaks of at least one second, and
+new or doubled costs totaling at least one second. Redis retains the last
+window per role for one hour across releases. A missing baseline yields
+unseen. Multiple replicas sharing a role can replace each other's baseline.
+Mean comparisons require five calls on each side. Verify traffic and window
+length before attributing a change to a release. Migrations explicitly marked
+expected, direct driver calls and queries outside these processes are excluded.
+The separate slow-query email threshold and lease are unchanged.

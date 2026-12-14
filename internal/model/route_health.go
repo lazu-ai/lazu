@@ -464,6 +464,44 @@ func boundedHealthInterval(ctx context.Context, db *gorm.DB, a, b time.Time) ([]
 	return mergeHealthIntervals(left, right), nil
 }
 
+// Keep recent corrections independent of the bounded historical backlog.
+// A negative check marks a delayed outcome. Missing coverage gets priority
+// over routine daily checks but never ahead of a known rewrite.
+func healthRepairs(current int64, now time.Time, seen map[int64]int64) []int64 {
+	var recent, old []int64
+	for h := current - 3600; h > current-routeHealthDeepHours*3600; h -= 3600 {
+		age := now.Sub(time.UnixMilli(seen[h]))
+		switch current - h {
+		case 3600:
+			if age >= 5*time.Minute {
+				recent = append(recent, h)
+			}
+		case 7200:
+			// Check once on rollover even if the previous tick ran just before close.
+			if age >= 15*time.Minute || seen[h] < current*1000 {
+				recent = append(recent, h)
+			}
+		default:
+			if age >= 24*time.Hour {
+				old = append(old, h)
+			}
+		}
+	}
+	// A delayed snapshot can also invalidate an older retained hour.
+	for h, checked := range seen {
+		if checked < 0 && h <= current-routeHealthDeepHours*3600 {
+			old = append(old, h)
+		}
+	}
+	sort.Slice(old, func(i, j int) bool {
+		if seen[old[i]] == seen[old[j]] {
+			return old[i] > old[j]
+		}
+		return seen[old[i]] < seen[old[j]]
+	})
+	return append(recent, old[:min(2, len(old))]...)
+}
+
 // Close each missed hour before moving the watermark. After an outage a
 // completed hour is durable even if a later chunk exhausts the worker budget.
 func refreshHealthIncremental(ctx context.Context, db *gorm.DB, state RouteHealthRollupState, now time.Time, oldest int64) error {
@@ -517,18 +555,7 @@ func refreshHealthIncremental(ctx context.Context, db *gorm.DB, state RouteHealt
 	for _, r := range checked {
 		seen[r.Hour] = r.Checked
 	}
-	var due []int64
-	for h := current - 3600; h > current-routeHealthDeepHours*3600; h -= 3600 {
-		due = append(due, h)
-	}
-	sort.SliceStable(due, func(i, j int) bool { return seen[due[i]] < seen[due[j]] })
-	// Recheck the previous two hours promptly for late media verdicts.
-	repairs := due[:2:2]
-	for h := current - 3600; h > current-routeHealthRecentHours*3600; h -= 3600 {
-		if seen[h] > 0 && now.UnixMilli()-seen[h] >= routeHealthStaleAfter.Milliseconds() && h != repairs[0] && h != repairs[1] {
-			repairs = append(repairs, h)
-		}
-	}
+	repairs := healthRepairs(current, now, seen)
 	for _, h := range repairs {
 		if err = refresh(h); err != nil {
 			return err

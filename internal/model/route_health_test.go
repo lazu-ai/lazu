@@ -334,3 +334,107 @@ func TestPostgresIncrementalHealthDiagnostics(t *testing.T) {
 	}
 
 }
+
+func TestHealthRepairCadence(t *testing.T) {
+	now := time.Now().UTC()
+	h := routeHealthHourOf(now)
+	seen := map[int64]int64{}
+	for i := int64(1); i < 48; i++ {
+		seen[h-i*3600] = now.UnixMilli()
+	}
+	seen[h-50*3600] = -1
+	for _, tc := range []struct {
+		after time.Duration
+		count int
+	}{{0, 1}, {5 * time.Minute, 2}, {15 * time.Minute, 3}, {23 * time.Hour, 3}, {24 * time.Hour, 4}} {
+		got := healthRepairs(h, now.Add(tc.after), seen)
+		if len(got) != tc.count || got[min(tc.count-1, 2)] != h-50*3600 {
+			t.Fatalf("%v: %v", tc, got)
+		}
+	}
+}
+
+// Both paths run on the same server and data. Use the median to tolerate
+// scheduler noise. A fast but incomplete answer must still fail.
+func TestPostgresHealthReadBudget(t *testing.T) {
+	db := routingQueryPostgresFixture(t)
+	if err := cacheValidatedSchemaVersion(db, schemaVersionLog); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	end := time.Now().UTC().Truncate(time.Hour)
+	start := end.Add(-24 * time.Hour)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if err := db.Exec(q, args...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("INSERT INTO channel_probe_result(request_ts,id,model_name,lane,channel_id,probed_at,success,skipped,error_message) SELECT 0,i,'m','stable',1+i%200,?::timestamptz-i*interval '800 milliseconds',i%31<>0,false,'timeout' FROM generate_series(1,100000) i", end)
+	exec("CREATE INDEX probe_time_budget ON channel_probe_result(probed_at)")
+	exec("ANALYZE channel_probe_result")
+	exec("INSERT INTO routing_decision_legacy (id,request_id,decision_at,is_primary,strategy_name,requested_model,resolved_model) VALUES (31,'d',?,true,'baseline','m','m')", start)
+	exec("INSERT INTO routing_outcome_legacy(request_id,outcome_at,decision_id,channel_id,final_group,status_code,error_code) SELECT i::text,?::timestamptz-i*interval '800 milliseconds',31,7,'stable',400,'bad_request_body' FROM generate_series(1,100000) i", end)
+	exec("CREATE INDEX outcome_time_budget ON routing_outcome_legacy(outcome_at)")
+	exec("ANALYZE routing_outcome_legacy")
+	exec("INSERT INTO route_health_rollup_state(name,through_hour,refreshed_at_ms) VALUES (?,?,?)", routeHealthStateName, end.Unix(), time.Now().UnixMilli())
+	for h := start; h.Before(end); h = h.Add(time.Hour) {
+		if err := storeDiagnostic(ctx, db, h.Unix(), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var raw, warm []time.Duration
+	for i := 0; i < 3; i++ {
+		a := time.Now()
+		rows, err := rawProbeStreaks(ctx, start, time.Time{})
+		if err != nil || len(rows) != 200 {
+			t.Fatalf("baseline %d %v", len(rows), err)
+		}
+		raw = append(raw, time.Since(a))
+		a = time.Now()
+		got, err := QueryChannelHealthProbeStreaksContext(ctx, start)
+		warm = append(warm, time.Since(a))
+		if err != nil || len(got) != len(rows) {
+			t.Fatalf("covered %d %v", len(got), err)
+		}
+		want := map[int]ChannelHealthProbeStreak{}
+		for _, r := range rows {
+			want[r.ChannelID] = r.ChannelHealthProbeStreak
+		}
+		for _, r := range got {
+			if want[r.ChannelID] != r {
+				t.Fatal(r)
+			}
+		}
+	}
+	for _, v := range [][]time.Duration{raw, warm} {
+		sort.Slice(v, func(i, j int) bool { return v[i] < v[j] })
+	}
+	t.Logf("100k probes raw=%v covered=%v", raw, warm)
+	if warm[1] > 500*time.Millisecond || warm[1]*2 > raw[1] {
+		t.Fatal("covered median exceeded budget")
+	}
+
+	raw, warm = nil, nil
+	for i := 0; i < 3; i++ {
+		a := time.Now()
+		rows, err := rawHealthRejected(ctx, start, end)
+		if err != nil || len(rows) != 1 || rows[0].Count != 100000 {
+			t.Fatalf("baseline %v %v", rows, err)
+		}
+		raw = append(raw, time.Since(a))
+		a = time.Now()
+		got, err := QueryChannelHealthRejectedContext(ctx, start, end)
+		warm = append(warm, time.Since(a))
+		if err != nil || !reflect.DeepEqual(got, rows) {
+			t.Fatalf("covered %v %v", got, err)
+		}
+	}
+	for _, v := range [][]time.Duration{raw, warm} {
+		sort.Slice(v, func(i, j int) bool { return v[i] < v[j] })
+	}
+	t.Logf("100k rejected raw=%v covered=%v", raw, warm)
+	if warm[1] > 500*time.Millisecond || warm[1]*2 > raw[1] {
+		t.Fatal("covered rejection median exceeded budget")
+	}
+}

@@ -45,7 +45,7 @@ func diagnosticSegments(ctx context.Context, from, to time.Time, column string, 
 		return visit(from, to, nil)
 	}
 	var hours []routeHealthDiagnostic
-	if err := db.WithContext(ctx).Select("hour", column).Where("hour >= ? AND hour < ?", first.Unix(), last.Unix()).Order("hour").Find(&hours).Error; err != nil {
+	if err := db.WithContext(ctx).Select("hour", column).Where("checked >= 0 AND hour >= ? AND hour < ?", first.Unix(), last.Unix()).Order("hour").Find(&hours).Error; err != nil {
 		return err
 	}
 	cursor := from

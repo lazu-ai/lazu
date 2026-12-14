@@ -2,7 +2,9 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -152,7 +154,60 @@ func NewSlowQueryReportTask(role string) *SlowQueryReportTask {
 func (t *SlowQueryReportTask) Name() string            { return "slow_query_report" }
 func (t *SlowQueryReportTask) Interval() time.Duration { return 10 * time.Minute }
 
+type sqlWindow struct {
+	Version string
+	Rows    map[string]model.QueryCost
+}
+
+func costChange(r, old model.QueryCost) string {
+	if old.Calls == 0 {
+		return "unseen"
+	}
+	if old.Calls >= 5 && r.Calls >= 5 && r.Total >= time.Second && r.Total/time.Duration(r.Calls) > 2*(old.Total/time.Duration(old.Calls)) {
+		return "mean_doubled"
+	}
+	if r.Total >= time.Second && r.Total > 2*old.Total {
+		return "total_doubled"
+	}
+	return "stable"
+}
+
+// One expiring snapshot per role survives a rollout. A missing baseline
+// never suppresses the existing slow statement report.
+func reportQueryCosts(ctx context.Context, role string) {
+	costs, lost := model.DrainQueryCosts()
+	if len(costs) == 0 {
+		return
+	}
+	current := sqlWindow{common.Version, make(map[string]model.QueryCost, len(costs))}
+	for _, r := range costs {
+		current.Rows[r.ID] = r
+	}
+	var prior sqlWindow
+	if common.RedisEnabled && common.RDB != nil {
+		child, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		key := "ops:sql-cost:v1:" + role
+		data, err := common.RDB.Get(child, key).Bytes()
+		if err == nil {
+			_ = json.Unmarshal(data, &prior)
+		}
+		if data, err = json.Marshal(current); err == nil {
+			common.RDB.Set(child, key, data, time.Hour)
+		}
+	}
+	for i, r := range costs {
+		old := prior.Rows[r.ID]
+		change := costChange(r, old)
+		if i >= 20 && r.Peak < time.Second && (change == "stable" || r.Total < time.Second) {
+			continue
+		}
+		log.Printf("sql_cost role=%s version=%s prior=%s id=%s calls=%d total_us=%d peak_us=%d overflow=%d change=%s previous_calls=%d previous_us=%d", role, current.Version, prior.Version, r.ID, r.Calls, r.Total.Microseconds(), r.Peak.Microseconds(), lost, change, old.Calls, old.Total.Microseconds())
+	}
+}
+
 func (t *SlowQueryReportTask) Run(ctx context.Context) error {
+	reportQueryCosts(ctx, t.role)
 	queries, dropped := model.DrainSlowQueries()
 	if len(queries) == 0 || !common.RedisEnabled || common.RDB == nil {
 		return nil
