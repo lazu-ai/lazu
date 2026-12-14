@@ -1,12 +1,16 @@
 package controller
 
 import (
+	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
 )
 
@@ -75,7 +79,29 @@ func TestTelegramWebhookChecksModeAndSecret(t *testing.T) {
 	if code := post("s3cret", `{"nope":true}`); code != http.StatusBadRequest {
 		t.Fatalf("non-update body: %d", code)
 	}
+	// Even an empty update checks deduplication in a worker. Synchronize
+	// its read of the shared Redis settings before the next relay fixture
+	// replaces them. The stub never connects to an external store.
+	claimed := make(chan struct{})
+	client := redis.NewClient(&redis.Options{
+		MaxRetries: -1,
+		Dialer: func(context.Context, string, string) (net.Conn, error) {
+			close(claimed)
+			return nil, net.ErrClosed
+		},
+	})
+	previous, enabled := common.RDB, common.RedisEnabled
+	common.RDB, common.RedisEnabled = client, true
+	t.Cleanup(func() {
+		common.RDB, common.RedisEnabled = previous, enabled
+		_ = client.Close()
+	})
 	if code := post("s3cret", update); code != http.StatusOK {
 		t.Fatalf("valid update: %d", code)
+	}
+	select {
+	case <-claimed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("accepted update did not reach deduplication")
 	}
 }
