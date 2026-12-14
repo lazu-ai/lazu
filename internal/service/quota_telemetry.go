@@ -143,21 +143,24 @@ func enqueueQuotaWrite(write func()) bool {
 		go func() {
 			for job := range quotaWrites {
 				job()
+				diagnosticWork.Done()
 			}
 		}()
 	})
+	diagnosticWork.Add(1)
 	select {
 	case quotaWrites <- write:
 		return true
 	default:
+		diagnosticWork.Done()
 		return false
 	}
 }
 
-// An unrestricted, ungrouped channel needs only monitoring. Start the
-// existing observer off the request path. Either side can finish first, even
-// when a very short response closes before Redis has accepted the sample.
-// Saturation falls back to the synchronous tracker rather than losing data.
+// An unrestricted, ungrouped channel needs only monitoring. Queue both
+// admission and completion so a slow observer cannot delay the final EOF.
+// When a very short response closes before the sample is registered, the
+// original job handles completion. A full queue falls back to inline writes.
 func trackUnrestrictedChannel(client *redis.Client, scopes []channelLimitScope, ttl time.Duration, estimate int) *ChannelReservation {
 	var mu sync.Mutex
 	var current *ChannelReservation
@@ -184,10 +187,16 @@ func trackUnrestrictedChannel(client *redis.Client, scopes []channelLimitScope, 
 	return &ChannelReservation{
 		release: func() {
 			mu.Lock()
+			if closed {
+				mu.Unlock()
+				return
+			}
 			closed = true
 			r := current
 			mu.Unlock()
-			r.Release()
+			if r != nil && !enqueueQuotaWrite(r.Release) {
+				r.Release()
+			}
 		},
 		reconcile: func(total int) {
 			mu.Lock()
@@ -198,7 +207,9 @@ func trackUnrestrictedChannel(client *redis.Client, scopes []channelLimitScope, 
 			actual = total
 			r := current
 			mu.Unlock()
-			r.ReconcileTPM(total)
+			if r != nil && !enqueueQuotaWrite(func() { r.ReconcileTPM(total) }) {
+				r.ReconcileTPM(total)
+			}
 		},
 	}
 }

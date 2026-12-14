@@ -1042,14 +1042,7 @@ func recordRouteBreakerEvidence(c *gin.Context, outcome *model.RoutingOutcome) {
 	if reason == "" {
 		reason = outcome.ErrorType
 	}
-	at := outcome.OutcomeAt
-	// The relay has already answered the caller; a breaker write must never be
-	// on the path that returns their bytes.
-	common.SafeGo("route-breaker-evidence", func() {
-		if err := model.RecordRouteHealthEvidence(modelName, lane, channelID, !failed, status, reason, at); err != nil {
-			common.SysLog("failed to record route health evidence: " + err.Error())
-		}
-	})
+	service.RecordRelayRouteHealth(modelName, lane, channelID, !failed, status, reason, outcome.OutcomeAt)
 }
 
 func buildRoutingOutcome(c *gin.Context, decisionID int64) *model.RoutingOutcome {

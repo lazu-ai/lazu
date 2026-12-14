@@ -390,6 +390,68 @@ func TestDispatchUnrestrictedTrackingFastClose(t *testing.T) {
 	}
 }
 
+func TestDispatchUnrestrictedTrackingCompletion(t *testing.T) {
+	client, prefix := dispatchRedis(t)
+	ctx := context.Background()
+	for _, full := range []bool{false, true} {
+		t.Run(fmt.Sprintf("queue_full=%t", full), func(t *testing.T) {
+			key := fmt.Sprintf("%s:%t", prefix, full)
+			scopes := []channelLimitScope{{key: key}}
+			r := trackUnrestrictedChannel(client, scopes, time.Minute, 5)
+			if r == nil {
+				t.Fatal("monitor did not enqueue")
+			}
+			// Pause after registration. Only saturation should make the
+			// HTTP handler perform the two monitoring updates inline.
+			started, resume := make(chan struct{}), make(chan struct{})
+			unblock := sync.OnceFunc(func() { close(resume) })
+			defer unblock()
+			if !enqueueQuotaWrite(func() { close(started); <-resume }) {
+				t.Fatal("could not pause monitor")
+			}
+			<-started
+			check := func(leases, tokens int64) {
+				t.Helper()
+				history := quotaHistoryFor(ctx, key, time.Now(), 2, true)
+				var gotTokens int64
+				for _, m := range history.minutes {
+					gotTokens += m.tokens
+				}
+				if got := client.ZCard(ctx, key+":leases").Val(); got != leases || gotTokens != tokens || history.hits24h != 1 {
+					t.Fatalf("got leases=%d tokens=%d hits=%d, want %d, %d, 1", got, gotTokens, history.hits24h, leases, tokens)
+				}
+			}
+			check(1, 5)
+			if full {
+				for i := 0; i < cap(quotaWrites); i++ {
+					if !enqueueQuotaWrite(func() {}) {
+						t.Fatal("queue unexpectedly occupied")
+					}
+				}
+				if trackUnrestrictedChannel(client, scopes, time.Minute, 5) != nil {
+					t.Fatal("saturated admission must fall back")
+				}
+			}
+			r.ReconcileTPM(37)
+			r.ReconcileTPM(99)
+			r.Release()
+			r.Release()
+			if full {
+				check(0, 37)
+			} else {
+				check(1, 5)
+			}
+			unblock()
+			drain, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			if err := DrainRelayDiagnosticWork(drain); err != nil {
+				t.Fatal(err)
+			}
+			check(0, 37)
+		})
+	}
+}
+
 func TestDispatchCapacityRequiresDistinctFreshSamples(t *testing.T) {
 	now := time.Unix(1735000000, 0)
 	cfg := (dto.QuotaPacingConfig{Enabled: true, Source: dto.QuotaSourceStatusURL, SyncUpstreamLimits: true, PollIntervalSeconds: 15}).WithDefaults()

@@ -45,7 +45,7 @@ func TestRelayDiagnosticsDrainPreservesFactsAcrossFixtureStores(t *testing.T) {
 				drainRelayDiagnosticFixture(t)
 				model.SetTelemetryDB(previousTelemetry)
 			}()
-			if err := model.CoreDB().AutoMigrate(&model.Log{}); err != nil {
+			if err := model.CoreDB().AutoMigrate(&model.Log{}, &model.RouteHealthState{}); err != nil {
 				t.Fatal(err)
 			}
 			requestID := common.GenerateRequestID()
@@ -62,7 +62,12 @@ func TestRelayDiagnosticsDrainPreservesFactsAcrossFixtureStores(t *testing.T) {
 			service.EnqueueProtocolTokenShadow(c)
 			model.MarkRequestLogTarget(c, requestID)
 			service.RecordRelayTimingDiagnostics(c, map[string]interface{}{"gateway_post_ms": 17})
+			service.RecordRelayRouteHealth(name, model.ChannelLaneStable, 17, false, 502, "bad gateway", time.Now())
 			drainRelayDiagnosticFixture(t)
+			var health model.RouteHealthState
+			if err := model.CoreDB().Where("model_name = ? AND channel_id = ?", name, 17).First(&health).Error; err != nil || health.ConsecutiveFailures != 1 {
+				t.Fatalf("route evidence missing at drain: %v, failures=%d", err, health.ConsecutiveFailures)
+			}
 			var stored model.Log
 			if err := model.CoreDB().Where("request_id = ?", requestID).First(&stored).Error; err != nil {
 				t.Fatal(err)

@@ -392,6 +392,22 @@ func TestExhaustedAgentLaneWritesOneCustomerErrorRow(t *testing.T) {
 	if len(consumeRows) != 0 {
 		t.Fatalf("a failed request was logged as consumption: %s", formatLogRows(consumeRows))
 	}
+
+	// A completed HTTP response can precede the SQL refund. Shutdown must
+	// wait for both the wallet and the key before replacing the stores.
+	gateway.Close()
+	drainRelayDiagnosticFixture(t)
+	var user model.User
+	var token model.Token
+	if err := model.CoreDB().First(&user, key.UserId).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := model.CoreDB().First(&token, key.Id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if user.Quota != billing.USD(1) || token.RemainQuota != billing.USD(1) {
+		t.Fatalf("refund incomplete after drain: wallet=%d key=%d", user.Quota, token.RemainQuota)
+	}
 }
 
 // relayAttemptsWhenEveryRetryFails is the full attempt budget: the first send

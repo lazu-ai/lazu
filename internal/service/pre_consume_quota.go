@@ -37,8 +37,10 @@ func ReturnPreConsumedQuota(c *gin.Context, relayInfo *relaycommon.RelayInfo) {
 		logger.LogInfo(c, fmt.Sprintf("User %d request failed, returning pre-consumed quota %s", relayInfo.BillingUserID(), logger.FormatQuota(relayInfo.FinalPreConsumedQuota)))
 		// Refunds are settlement work and must outlive the inbound request. In
 		// particular, a client-canceled context is already done at this point.
+		relayInfoCopy := *relayInfo
+		pendingRelayRefunds.Add(1)
 		common.SafeCtxGo(context.Background(), "return-pre-consumed-quota", func() {
-			relayInfoCopy := *relayInfo
+			defer pendingRelayRefunds.Done()
 
 			err := PostConsumeQuota(&relayInfoCopy, -relayInfoCopy.FinalPreConsumedQuota, 0, false)
 			if err != nil {
