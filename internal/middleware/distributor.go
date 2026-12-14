@@ -946,8 +946,7 @@ func recordRoutingOutcome(c *gin.Context, decisionID int64) {
 // per user until someone notices.
 //
 // It reuses the health verdict already computed for the outcome row rather
-// than re-deciding what counts as a fault: the breaker and the health page
-// must never disagree about whether a request was the channel's fault. Only
+// than re-deciding what counts as a fault. Throttling is tracked separately. Only
 // eligible evidence moves it — a malformed request or a content-policy refusal
 // says nothing about the upstream, and letting those trip a breaker would let
 // one user's bad payloads pull a healthy source out of everyone's rotation.
@@ -963,6 +962,14 @@ func recordRouteBreakerEvidence(c *gin.Context, outcome *model.RoutingOutcome) {
 		modelName = strings.TrimSpace(common.GetContextKeyString(c, constant.ContextKeyOriginalModel))
 	}
 	if modelName == "" {
+		return
+	}
+	status := 0
+	if outcome.StatusCode != nil {
+		status = *outcome.StatusCode
+	}
+	status = model.RouteBreakerStatus(status, outcome.ErrorCode)
+	if status == http.StatusTooManyRequests {
 		return
 	}
 	failed := outcome.HealthFailed != nil && *outcome.HealthFailed
@@ -986,7 +993,7 @@ func recordRouteBreakerEvidence(c *gin.Context, outcome *model.RoutingOutcome) {
 	// The relay has already answered the caller; a breaker write must never be
 	// on the path that returns their bytes.
 	common.SafeGo("route-breaker-evidence", func() {
-		if err := model.RecordRouteHealthEvidence(modelName, lane, channelID, !failed, reason, at); err != nil {
+		if err := model.RecordRouteHealthEvidence(modelName, lane, channelID, !failed, status, reason, at); err != nil {
 			common.SysLog("failed to record route health evidence: " + err.Error())
 		}
 	})

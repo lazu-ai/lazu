@@ -556,13 +556,14 @@ func recordRetriedRoutingAttempt(
 	if attemptModel == "" {
 		attemptModel = strings.TrimSpace(common.GetContextKeyString(c, constant.ContextKeyOriginalModel))
 	}
-	if healthEligible && attemptModel != "" &&
+	breakerStatus := model.RouteBreakerStatus(statusCode, string(lazuErr.GetErrorCode()))
+	if healthEligible && breakerStatus != http.StatusTooManyRequests && attemptModel != "" &&
 		model.ShouldRecordRouteHealthEvidence(attemptModel, finalGroup, channelID, !healthFailed) &&
 		(!healthFailed || model.ClaimRouteHealthFailure(c, attemptModel, finalGroup, channelID)) {
 		evidenceAt := now
 		common.SafeGo("route-breaker-attempt-evidence", func() {
 			if err := model.RecordRouteHealthEvidence(
-				attemptModel, finalGroup, channelID, !healthFailed,
+				attemptModel, finalGroup, channelID, !healthFailed, breakerStatus,
 				string(lazuErr.GetErrorCode()), evidenceAt,
 			); err != nil {
 				common.SysLog("failed to record retried attempt route health: " + err.Error())

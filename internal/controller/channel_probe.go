@@ -9,6 +9,7 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -692,6 +693,10 @@ func probeVideoLiveness(ctx context.Context, outcome model.ChannelProbeResult, c
 		outcome.Skipped = true
 		return outcome
 	}
+	outcome.BreakerStatus = liveness.StatusCode
+	if liveness.TimedOut {
+		outcome.BreakerStatus = http.StatusGatewayTimeout
+	}
 	outcome.Success = liveness.Reachable()
 	if !outcome.Success {
 		outcome.ErrorMessage = liveness.Message
@@ -730,7 +735,7 @@ func recordChannelProbeBreakerEvidence(modelName, lane string, channelID int, ou
 		record = model.RecordRouteReachabilityEvidence
 	}
 	if err := record(
-		modelName, lane, channelID, outcome.Success, outcome.ErrorMessage, outcome.ProbedAt,
+		modelName, lane, channelID, outcome.Success, outcome.BreakerStatus, outcome.ErrorMessage, outcome.ProbedAt,
 	); err != nil {
 		common.SysLog("channel probe: failed to record route health: " + err.Error())
 	}
@@ -765,6 +770,7 @@ func finalizeChannelProbeResult(ctx context.Context, outcome model.ChannelProbeR
 		// testing localErr first would file every provider outage as "never
 		// reached the upstream" and quietly drop it.
 		outcome.ErrorMessage = testResult.lazuErr.Error()
+		outcome.BreakerStatus = model.RouteBreakerStatus(testResult.lazuErr.StatusCode, string(testResult.lazuErr.GetErrorCode()))
 		if types.IsChannelHealthCallerFault(testResult.lazuErr.GetErrorCode()) {
 			outcome.ErrorMessage = types.CatalogMessage(testResult.lazuErr.GetErrorCode(), nil)
 			outcome.Skipped = true

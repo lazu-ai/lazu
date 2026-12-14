@@ -453,7 +453,7 @@ func TestRecordMediaJobProviderSuccessRewritesOutcomeAndResetsBreaker(t *testing
 	created := time.Date(2026, 10, 20, 8, 0, 0, 0, time.UTC)
 	channelID := 41
 	for i := 0; i < 2; i++ {
-		if err := RecordRouteHealthEvidence("seedance-test", ChannelLaneStable, channelID, false, "upstream_error", created.Add(-time.Hour+time.Duration(i)*time.Minute)); err != nil {
+		if err := RecordRouteHealthEvidence("seedance-test", ChannelLaneStable, channelID, false, 0, "upstream_error", created.Add(-time.Hour+time.Duration(i)*time.Minute)); err != nil {
 			t.Fatalf("seed breaker failure: %v", err)
 		}
 	}
@@ -520,8 +520,11 @@ func TestMarkMediaJobProviderFailedFeedsBreakerByFailureClass(t *testing.T) {
 	if quota.StatusCode == nil || *quota.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("quota outcome = %+v", quota)
 	}
-	if got := routeFailuresForTest(t, db, channelID); got != 2 {
-		t.Fatalf("quota failure not counted: failures = %d, want 2", got)
+	if quota.HealthFailed == nil || !*quota.HealthFailed {
+		t.Fatal("throttling must remain visible in channel health")
+	}
+	if got := routeFailuresForTest(t, db, channelID); got != 1 {
+		t.Fatalf("quota failure changed the breaker streak: failures = %d, want 1", got)
 	}
 }
 
@@ -532,7 +535,7 @@ func TestImportedVideoJobNeverMovesTheBreaker(t *testing.T) {
 	db := setupMediaJobVerdictTestDB(t)
 	created := time.Date(2026, 10, 20, 8, 0, 0, 0, time.UTC)
 	channelID := 43
-	if err := RecordRouteHealthEvidence("seedance-test", ChannelLaneStable, channelID, false, "upstream_error", created.Add(-time.Hour)); err != nil {
+	if err := RecordRouteHealthEvidence("seedance-test", ChannelLaneStable, channelID, false, 0, "upstream_error", created.Add(-time.Hour)); err != nil {
 		t.Fatalf("seed breaker failure: %v", err)
 	}
 	imported := `{"final_group":"stable"}`

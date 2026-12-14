@@ -1,7 +1,9 @@
 package video
 
 import (
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 )
@@ -49,6 +51,7 @@ const (
 
 // Liveness is one check's verdict.
 type Liveness struct {
+	TimedOut   bool
 	Class      LivenessClass
 	StatusCode int
 	Message    string
@@ -95,7 +98,8 @@ func ReadLiveness(statusCode int, body []byte, hinted bool) Liveness {
 
 // TransportLiveness is the verdict for a status read that got no answer.
 func TransportLiveness(err error) Liveness {
-	return Liveness{Class: LivenessTransport, Message: "video status read failed: " + err.Error()}
+	var timeout net.Error
+	return Liveness{Class: LivenessTransport, TimedOut: errors.As(err, &timeout) && timeout.Timeout(), Message: "video status read failed: " + err.Error()}
 }
 
 func compactLivenessBody(body []byte) string {
