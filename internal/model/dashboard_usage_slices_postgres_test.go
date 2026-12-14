@@ -422,3 +422,124 @@ func TestPostgresUsageSliceStableLogMatchesRebuild(t *testing.T) {
 	}
 	requireSameUsage(t, written, rebuilt)
 }
+
+// Compare the exact worker and model page reads with their raw populations
+// on a busy hour. Empty or cheaper-but-incomplete results must fail too.
+func TestPostgresBusyHourBudget(t *testing.T) {
+	_, db := postgresTelemetryFixture(t)
+	if err := migrateTelemetryPartitions(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateRoutingFactColumns(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := cacheValidatedSchemaVersion(db, schemaVersionLog); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LAZU_LOG_PARTITION_PRUNING", "true")
+	ctx := context.Background()
+	start := time.Now().UTC().Truncate(time.Hour)
+	end := start.Add(time.Hour)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if err := db.Exec(q, args...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("INSERT INTO telemetry_channels(id,name,status) VALUES(7,'test',1)")
+	exec(`INSERT INTO logs(request_ts,public_id,request_id,created_at,type,model_name,channel_id,user_id,amount_microusd,prompt_tokens,completion_tokens,
+ ro_request_id,ro_outcome_at,ro_decision_id,ro_status_code,ro_final_group,ro_channel_id,ro_total_duration_ms,ro_ttft_ms,ro_answer_ttft_ms,
+ ro_actual_output_tokens,ro_was_streaming,ro_max_stall_ms,ro_upstream_cost_usd,ro_gross_margin_usd,ro_cached_input_tokens,
+ rd_id,rd_request_id,rd_decision_at,rd_is_primary,rd_user_id,rd_prompt_hash,rd_session_id,rd_resolved_model,routing_outcome_json)
+ SELECT (extract(epoch FROM stamp)*1000)::bigint,'p'||i,'r'||i,floor(extract(epoch FROM stamp))::bigint,2,'busy',7,5,11,12,13,
+ 'r'||i,stamp,i,CASE WHEN i%11=0 THEN 500 ELSE 200 END,'stable',7,i%4700,i%410,i%410,300,true,i%321,
+ 0.0001,0.0002,20,i,'r'||i,stamp,true,5,'p'||(i%123),'same','busy','{}'
+ FROM (SELECT i,?::timestamptz+i*interval '40 ms' stamp FROM generate_series(0,89999) i) x`, start)
+	exec("SET TIME ZONE 'UTC'")
+	exec("SET max_parallel_workers_per_gather=0")
+	exec(`CREATE INDEX logs_late_outcome ON logs(ro_outcome_at) WHERE ro_outcome_at IS NOT NULL AND (request_ts IS NULL OR request_ts < (extract(epoch from ro_outcome_at AT TIME ZONE 'UTC') * 1000) - 86400000 OR request_ts > (extract(epoch from ro_outcome_at AT TIME ZONE 'UTC') * 1000) + 86400000)`)
+	exec("CREATE INDEX logs_late_created ON logs(created_at) WHERE " + logDateExceptionSQL)
+	exec("ANALYZE logs")
+	var oldH, newH, oldU, newU []time.Duration
+
+	filter := func(q *gorm.DB) *gorm.DB { return q.Where("logs.model_name IN ?", []string{"busy"}) }
+	read := usageSliceRead{logTypes: []int{LogTypeConsume}, withOutcome: true, raw: filter}
+	for i := 0; i < 3; i++ {
+		events, args, ok := channelHealthEventsCTE(db, start, end)
+		if !ok {
+			t.Fatal("missing events")
+		}
+		var raw []routeHealthEvent
+		at := time.Now()
+		if err := db.Raw("WITH events AS ("+events+") SELECT e.*,c.name AS channel_name FROM events e LEFT JOIN telemetry_channels c ON e.channel_id=c.id", args...).Scan(&raw).Error; err != nil {
+			t.Fatal(err)
+		}
+		want := aggregateRouteHealthEvents(raw)
+		oldH = append(oldH, time.Since(at))
+		at = time.Now()
+		got, err := computeHealthInterval(db, start, end)
+		newH = append(newH, time.Since(at))
+		if err != nil || len(raw) != 90000 || !reflect.DeepEqual(want, got) {
+			t.Fatalf("health %v: %v / %v", err, want, got)
+		}
+		at = time.Now()
+		read.spendEdge = false
+		base, err := loadUsageSlicesContext(ctx, read, start.Unix()+1, end.Unix()-1)
+		oldU = append(oldU, time.Since(at))
+		if err != nil || len(base) != 1 || base[0].RequestCount != 89950 {
+			t.Fatalf("raw spend %v %v", base, err)
+		}
+		at = time.Now()
+		read.spendEdge = true
+		compact, err := loadUsageSlicesContext(ctx, read, start.Unix()+1, end.Unix()-1)
+		newU = append(newU, time.Since(at))
+		if err != nil || len(compact) != len(base) {
+			t.Fatalf("spend %v %v", compact, err)
+		}
+		for j := range base {
+			var a, b usageSliceGroup
+			a.add(&base[j], true)
+			b.add(&compact[j], true)
+			if !reflect.DeepEqual(a.result(), b.result()) || !reflect.DeepEqual(a.latency, b.latency) {
+				t.Fatalf("different spend %+v %+v", a.result(), b.result())
+			}
+		}
+	}
+	median := func(d []time.Duration) time.Duration {
+		sort.Slice(d, func(i, j int) bool { return d[i] < d[j] })
+		return d[1]
+	}
+	t.Logf("health %v -> %v, spend %v -> %v", median(oldH), median(newH), median(oldU), median(newU))
+	at := time.Now()
+	if err := BackfillRoutingQuality(ctx, start, start.Add(5*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	if err := db.Raw("SELECT COUNT(*) FROM logs WHERE ro_user_retried_within_5min AND NOT ro_user_switched_model").Scan(&n).Error; err != nil || n != 7501 {
+		t.Fatalf("quality %v %d", err, n)
+	}
+	t.Logf("quality 7501: %v", time.Since(at))
+	if median(newH) > median(oldH) || median(newU) > median(oldU) || median(newH) > 2*time.Second || median(newU) > 2*time.Second || time.Since(at) > 5*time.Second {
+		t.Fatal("busy hour exceeded the relative or absolute budget")
+	}
+}
+
+// A snapshot can live on a different carrier. If the physical log has no
+// outcome, both the separate snapshot and unsuppressed history count.
+func TestPostgresSpendEdgeCarriers(t *testing.T) {
+	_, _, start, end := dashboardProjectionPostgresFixture(t)
+	read := usageSliceRead{logTypes: []int{LogTypeConsume}, withOutcome: true, raw: func(q *gorm.DB) *gorm.DB { return q.Where("logs.model_name <> ?", "excluded") }}
+	for _, window := range [][2]int64{{start, end + 1}, {start, start + 1}, {start + 17, start + 3617}} {
+		read.spendEdge = false
+		want, err := loadUsageSlicesContext(context.Background(), read, window[0], window[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		read.spendEdge = true
+		got, err := loadUsageSlicesContext(context.Background(), read, window[0], window[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		requireSameUsage(t, want, got)
+	}
+}

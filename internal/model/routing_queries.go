@@ -276,3 +276,167 @@ func routingDecisionExists(store *gorm.DB, predicate string, args ...interface{}
 	err = store.Raw("SELECT EXISTS (?) AS present", query.Select("1").Limit(1)).Scan(&found).Error
 	return found.Present, err
 }
+
+// BackfillRoutingQuality processes PostgreSQL facts in short, independently
+// committed windows. Missing primary decisions stay eligible for a later pass.
+// Completed flags are the durable progress marker, even across worker restarts.
+func BackfillRoutingQuality(ctx context.Context, start, end time.Time) error {
+	db := TelemetryDB().WithContext(ctx)
+	// PostgreSQL timestamps have microsecond precision. Visit the newest
+	// requests first so recovery of a backlog cannot starve fresh observations.
+	start = start.Truncate(time.Microsecond)
+	for end = end.Truncate(time.Microsecond); !end.Before(start); {
+		from := end.Add(-5*time.Minute + time.Microsecond)
+		if from.Before(start) {
+			from = start
+		}
+		if err := fillQualityWindow(db, from, end); err != nil {
+			return err
+		}
+		end = from.Add(-time.Microsecond)
+	}
+	return ctx.Err()
+}
+
+type qualityCandidate struct {
+	RequestTS, LogID                     int64
+	Legacy                               bool
+	RequestID                            string
+	OutcomeAt                            time.Time
+	UserID                               int
+	PromptHash, SessionID, ResolvedModel string
+	Retried, Switched                    bool
+}
+
+// In a hot window, bind the primary lookup to each candidate, never to all
+// retained decisions. As in GetDecisionByRequestIDContext the lowest primary
+// id wins. The physical key locates the carrier even for skewed snapshots.
+func fillQualityWindow(db *gorm.DB, start, end time.Time) error {
+	primary, err := routingFactQuery(db, &RoutingDecision{}, "request_id = c.request_id AND is_primary")
+	if err != nil {
+		return err
+	}
+	primary = primary.Select("user_id,prompt_hash,session_id,resolved_model").Order("id").Limit(1)
+	var rows []qualityCandidate
+	err = db.Raw(`WITH candidates AS (
+ SELECT request_ts,id AS log_id,false AS legacy,ro_request_id AS request_id,ro_outcome_at AS outcome_at
+ FROM logs WHERE ro_request_id IS NOT NULL AND ro_outcome_at BETWEEN ? AND ?
+ AND (ro_user_retried_within_5min IS NULL OR ro_user_switched_model IS NULL)
+ UNION ALL
+ SELECT 0,0,true,o.request_id,o.outcome_at FROM routing_outcome_legacy o
+ WHERE o.outcome_at BETWEEN ? AND ? AND (o.user_retried_within_5min IS NULL OR o.user_switched_model IS NULL)
+ AND NOT EXISTS (SELECT 1 FROM logs newer WHERE newer.request_id=o.request_id AND newer.ro_request_id IS NOT NULL OFFSET 0))
+ SELECT c.*,d.* FROM candidates c JOIN LATERAL (?) d ON true ORDER BY c.outcome_at`, start, end, start, end, primary).Scan(&rows).Error
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	future, err := routingFactQuery(db, &RoutingDecision{}, "decision_at > ? AND decision_at <= ?", rows[0].OutcomeAt, rows[len(rows)-1].OutcomeAt.Add(5*time.Minute))
+	if err != nil {
+		return err
+	}
+	var events []struct {
+		DecisionAt            time.Time
+		UserID                int
+		PromptHash, SessionID string
+		ResolvedModel         *string
+	}
+	if err := future.Select("decision_at,user_id,prompt_hash,session_id,resolved_model").Order("decision_at").Scan(&events).Error; err != nil {
+		return err
+	}
+	// Sliding (outcome, outcome+5m] interval. For a session only the latest
+	// model and the latest timestamp with a different model can affect EXISTS.
+	type prompt struct {
+		user int
+		hash string
+	}
+	type switchPoint struct {
+		model     string
+		at, other time.Time
+	}
+	last := make(map[prompt]time.Time)
+	sessions := make(map[string]switchPoint)
+	for i := range rows {
+		r := &rows[i]
+		until := r.OutcomeAt.Add(5 * time.Minute)
+		for len(events) > 0 && !events[0].DecisionAt.After(until) {
+			e := events[0]
+			events = events[1:]
+			if e.UserID != 0 && e.PromptHash != "" {
+				last[prompt{e.UserID, e.PromptHash}] = e.DecisionAt
+			}
+			// SQL <> never matches NULL, but does match an empty model.
+			if e.SessionID != "" && e.ResolvedModel != nil {
+				p := sessions[e.SessionID]
+				if p.model != *e.ResolvedModel {
+					p.other = p.at
+				}
+				p.model, p.at = *e.ResolvedModel, e.DecisionAt
+				sessions[e.SessionID] = p
+			}
+		}
+		r.Retried = last[prompt{r.UserID, r.PromptHash}].After(r.OutcomeAt)
+		if p, ok := sessions[r.SessionID]; ok && r.ResolvedModel != "" {
+			r.Switched = p.other.After(r.OutcomeAt) || (p.model != r.ResolvedModel && p.at.After(r.OutcomeAt))
+		}
+	}
+	for len(rows) > 0 {
+		n := min(256, len(rows))
+		if err := writeQualityBatch(db, rows[:n]); err != nil {
+			return err
+		}
+		rows = rows[n:]
+		// Yield between commits when catching up, never sleep holding row locks.
+		if len(rows) > 0 {
+			select {
+			case <-db.Statement.Context.Done():
+				return db.Statement.Context.Err()
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}
+	return nil
+}
+
+// Guard against a concurrent verdict replacement or another worker having
+// completed the flags. Keep the typed projection and its JSON in one write.
+func writeQualityBatch(db *gorm.DB, rows []qualityCandidate) error {
+	for _, legacy := range []bool{false, true} {
+		var parts []string
+		var args []any
+		var lo, hi int64
+		for _, r := range rows {
+			if r.Legacy != legacy {
+				continue
+			}
+			if len(parts) == 0 {
+				lo, hi = r.RequestTS, r.RequestTS
+			}
+			lo, hi = min(lo, r.RequestTS), max(hi, r.RequestTS)
+			parts = append(parts, "(?::bigint,?::bigint,?::text,?::timestamptz,?::boolean,?::boolean)")
+			args = append(args, r.RequestTS, r.LogID, r.RequestID, r.OutcomeAt, r.Retried, r.Switched)
+		}
+		if len(parts) == 0 {
+			continue
+		}
+		src := " FROM (VALUES " + strings.Join(parts, ",") + ") v(ts,id,rid,at_time,retried,switched) "
+		sql := `UPDATE logs l SET ro_user_retried_within_5min=v.retried,ro_user_switched_model=v.switched,
+   routing_outcome_json=(l.routing_outcome_json::jsonb || jsonb_build_object('user_retried_within_5min',v.retried,'user_switched_model',v.switched))::text` + src + `
+   WHERE l.request_ts=v.ts AND l.id=v.id AND l.ro_request_id=v.rid AND l.ro_outcome_at=v.at_time
+   AND (l.ro_user_retried_within_5min IS NULL OR l.ro_user_switched_model IS NULL) AND l.request_ts BETWEEN ? AND ?`
+		if legacy {
+			sql = `UPDATE routing_outcome_legacy o SET user_retried_within_5min=v.retried,user_switched_model=v.switched` + src + `
+      WHERE o.request_id=v.rid AND o.outcome_at=v.at_time AND (o.user_retried_within_5min IS NULL OR o.user_switched_model IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM logs newer WHERE newer.request_id=o.request_id AND newer.ro_request_id IS NOT NULL OFFSET 0)`
+		} else {
+			args = append(args, lo, hi)
+		}
+		// A contended diagnostic write must not consume the entire tick.
+		ctx, cancel := context.WithTimeout(db.Statement.Context, 2*time.Second)
+		err := db.WithContext(ctx).Exec(sql, args...).Error
+		cancel()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

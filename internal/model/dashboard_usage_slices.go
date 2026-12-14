@@ -133,7 +133,7 @@ func newUsageSliceAccumulator() *usageSliceAccumulator {
 	return &usageSliceAccumulator{slices: map[usageSliceKey]*DashboardUsageHourlySlice{}, latency: map[usageSliceKey][]int64{}}
 }
 
-func (a *usageSliceAccumulator) add(fact usageSliceFact) {
+func (a *usageSliceAccumulator) sliceFor(fact usageSliceFact) (usageSliceKey, *DashboardUsageHourlySlice) {
 	key := usageSliceKey{
 		Hour: dashboardRollupHour(fact.CreatedAt), LogType: fact.LogType, ProjectID: fact.ProjectID, UserID: fact.UserID,
 		TokenID: fact.TokenID, ChannelID: fact.ChannelID,
@@ -147,6 +147,11 @@ func (a *usageSliceAccumulator) add(fact usageSliceFact) {
 			ChannelID: key.ChannelID, ModelName: key.ModelName, Client: key.Client, LogGroup: key.LogGroup, Username: key.Username, TokenName: key.TokenName}
 		a.slices[key] = slice
 	}
+	return key, slice
+}
+
+func (a *usageSliceAccumulator) add(fact usageSliceFact) {
+	key, slice := a.sliceFor(fact)
 	slice.RequestCount++
 	slice.AmountMicrousd += fact.AmountMicrousd
 	slice.PromptTokens += fact.PromptTokens
@@ -275,6 +280,11 @@ func recordUsageSlicesForLogTx(tx *gorm.DB, log *Log) error {
 	return upsertUsageSlicesTx(tx, acc.rows())
 }
 
+const usageSliceDimensions = `logs.type AS log_type, COALESCE(logs.project_id,0) AS project_id, COALESCE(logs.user_id,0) AS user_id,
+		COALESCE(logs.token_id,0) AS token_id, COALESCE(logs.channel_id,0) AS channel_id, COALESCE(logs.model_name,'') AS model_name,
+		COALESCE(logs.client_framework,'') AS client, COALESCE(logs."group",'') AS log_group, COALESCE(logs.username,'') AS username,
+		COALESCE(logs.token_name,'') AS token_name`
+
 // usageSliceFactsContext reads [from, to) of the request log as slice facts.
 // scope narrows the logs (column names logs.*). Consume requests join their
 // outcome exactly as the raw dashboards do; rejected ones need only counts.
@@ -283,10 +293,7 @@ func usageSliceFactsContext(ctx context.Context, db *gorm.DB, from, to int64, lo
 	if from >= to {
 		return facts, nil
 	}
-	keys := `logs.type AS log_type, COALESCE(logs.project_id,0) AS project_id, COALESCE(logs.user_id,0) AS user_id,
-		COALESCE(logs.token_id,0) AS token_id, COALESCE(logs.channel_id,0) AS channel_id, COALESCE(logs.model_name,'') AS model_name,
-		COALESCE(logs.client_framework,'') AS client, COALESCE(logs."group",'') AS log_group, COALESCE(logs.username,'') AS username,
-		COALESCE(logs.token_name,'') AS token_name, logs.created_at, COALESCE(logs.amount_microusd,0) AS amount_microusd,
+	keys := usageSliceDimensions + `, logs.created_at, COALESCE(logs.amount_microusd,0) AS amount_microusd,
 		COALESCE(logs.prompt_tokens,0) AS prompt_tokens, COALESCE(logs.completion_tokens,0) AS completion_tokens`
 	for _, logType := range logTypes {
 		query := db.WithContext(ctx).Table("logs").Where("logs.type = ? AND logs.created_at >= ? AND logs.created_at < ?", logType, from, to)
@@ -360,6 +367,7 @@ func usageSlicesAvailable() bool {
 // usageSliceRead is one usage page's request scope, as slice and as raw log
 // predicates that select the same requests.
 type usageSliceRead struct {
+	spendEdge   bool
 	logTypes    []int
 	withOutcome bool
 	columns     string
@@ -381,6 +389,9 @@ func loadUsageSlicesContext(ctx context.Context, read usageSliceRead, from, to i
 	lastWhole := dashboardRollupHour(to)
 	acc := newUsageSliceAccumulator()
 	addRaw := func(start, end int64) error {
+		if read.spendEdge {
+			return acc.addSpendEdge(db, read, start, end)
+		}
 		facts, err := usageSliceFactsContext(ctx, db, start, end, read.logTypes, read.withOutcome, read.raw)
 		if err != nil {
 			return err
@@ -712,10 +723,72 @@ func buildAdminDashboardUserRowsFromSlicesContext(ctx context.Context, filters D
 	}), limit), nil
 }
 
+// Group partial model/channel hours by the same slice key as the writer.
+// Keep duplicate and off-row outcome identities in the bounded projection.
+// An outcome on this physical carrier already shadows all its legacy rows.
+func (a *usageSliceAccumulator) addSpendEdge(db *gorm.DB, read usageSliceRead, from, to int64) error {
+	if from >= to {
+		return nil
+	}
+	q := db.Table("logs").Where("logs.type=? AND logs.created_at>=? AND logs.created_at<?", LogTypeConsume, from, to)
+	q = read.raw(logDatePartitions(q, from, to-1))
+	scope := q.Select(`logs.type,logs.project_id,logs.user_id,logs.token_id,logs.channel_id,logs.model_name,
+ logs.client_framework,logs."group",logs.username,logs.token_name,logs.created_at,logs.amount_microusd,
+ logs.prompt_tokens,logs.completion_tokens,logs.request_id,logs.ro_request_id`)
+	scoped := db.Table("spend_scope AS logs")
+	outcomes := dashboardOutcomeSourceForKeys(scoped, scoped.Session(&gorm.Session{}).Where("logs.ro_request_id IS NULL"))
+	q = db.Table("spend_scope AS logs").Joins("LEFT JOIN (?) AS o ON o.request_id=logs.request_id", outcomes)
+	var groups []struct {
+		Fact                    usageSliceFact `gorm:"embedded"`
+		Requests, Costs, Errors int64
+		Durations               healthTimes `gorm:"type:text"`
+	}
+	grouped := q.Select(usageSliceDimensions + `,MAX(logs.created_at) AS created_at,
+    SUM(logs.amount_microusd) AS amount_microusd,SUM(logs.prompt_tokens) AS prompt_tokens,
+    SUM(logs.completion_tokens) AS completion_tokens,SUM(o.cached_input_tokens) AS cached_input_tokens,
+    SUM(o.upstream_cost_usd) AS upstream_cost_usd,
+    SUM(o.gross_margin_usd) AS gross_margin_usd,
+    COUNT(*) AS requests,COUNT(o.upstream_cost_usd) AS costs,
+    COUNT(*) FILTER (WHERE o.status_code>=400) AS errors,
+    string_agg(o.total_duration_ms::text,',') AS durations`).
+		Group("1,2,3,4,5,6,7,8,9,10,logs.created_at / 3600")
+	err := db.Raw("WITH spend_scope AS MATERIALIZED (?) ?", scope, grouped).Scan(&groups).Error
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		f := g.Fact
+		key, s := a.sliceFor(f)
+		s.RequestCount += g.Requests
+		s.ErrorCount += g.Errors
+		s.CostSampleCount += g.Costs
+		s.LastUsedAt = max(s.LastUsedAt, f.CreatedAt)
+		s.AmountMicrousd += f.AmountMicrousd
+		s.PromptTokens += f.PromptTokens
+		s.CompletionTokens += f.CompletionTokens
+		if f.CachedInputTokens != nil {
+			s.CachedInputTokens += *f.CachedInputTokens
+		}
+		if f.UpstreamCostUSD != nil {
+			s.UpstreamCostUSD += *f.UpstreamCostUSD
+		}
+		if f.GrossMarginUSD != nil {
+			s.GrossMarginUSD += *f.GrossMarginUSD
+		}
+		for _, ms := range g.Durations {
+			s.LatencySamples++
+			s.LatencyMsSum += ms
+			a.latency[key] = addDashboardTTFTBucket(a.latency[key], ms)
+		}
+	}
+	return nil
+}
+
 // buildModelOpsSpendFromSlices reads the same consume-only scope as the raw
 // model and channel statistics. Only the two partial hours read request rows.
 func buildModelOpsSpendFromSlices(ctx context.Context, window DashboardUsageWindow, dimension string, values any, limit int) ([]DashboardUsageDimensionRow, error) {
 	read := usageSliceRead{
+		spendEdge:   true,
 		logTypes:    []int{LogTypeConsume},
 		withOutcome: true,
 		columns:     "log_type, channel_id, model_name, request_count, amount_microusd, upstream_cost_usd, gross_margin_usd, cost_sample_count, prompt_tokens, completion_tokens, cached_input_tokens, error_count, last_used_at, latency_samples, latency_ms_sum, latency_buckets",

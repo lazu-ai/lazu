@@ -7,7 +7,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 )
 
-type RoutingQualityBackfillTask struct{}
+type RoutingQualityBackfillTask struct{ repairEnd time.Time }
 
 const routingQualityBackfillTimeout = 30 * time.Second
 
@@ -28,11 +28,24 @@ func (t *RoutingQualityBackfillTask) Run(ctx context.Context) error {
 	// later financial tasks in a run-once worker after its budget expires.
 	runCtx, cancel := context.WithTimeout(ctx, routingQualityBackfillTimeout)
 	defer cancel()
-	return BackfillQualitySignalsContext(runCtx)
-}
-
-func BackfillQualitySignalsContext(ctx context.Context) error {
-	return BackfillQualitySignalsAtContext(ctx, time.Now().UTC())
+	now := time.Now().UTC()
+	if err := BackfillQualitySignalsAtContext(runCtx, now); err != nil {
+		return err
+	}
+	if model.TelemetryDB().Dialector.Name() != "postgres" {
+		return nil
+	}
+	// Sweep one older half-hour per tick. A crash only repeats completed
+	// work, and missing decisions can be picked up on the next sweep.
+	if t.repairEnd.IsZero() || t.repairEnd.Before(now.Add(-24*time.Hour)) || t.repairEnd.After(now.Add(-time.Hour)) {
+		t.repairEnd = now.Add(-time.Hour)
+	}
+	start := t.repairEnd.Add(-30 * time.Minute)
+	if err := model.BackfillRoutingQuality(runCtx, start, t.repairEnd); err != nil {
+		return routingQualityBackfillError(runCtx, err)
+	}
+	t.repairEnd = start
+	return nil
 }
 
 func BackfillQualitySignalsAt(now time.Time) error {
@@ -42,6 +55,9 @@ func BackfillQualitySignalsAt(now time.Time) error {
 func BackfillQualitySignalsAtContext(ctx context.Context, now time.Time) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if model.TelemetryDB().Dialector.Name() == "postgres" {
+		return routingQualityBackfillError(ctx, model.BackfillRoutingQuality(ctx, now.Add(-time.Hour), now.Add(-5*time.Minute)))
 	}
 	outcomes, err := model.QueryOutcomesNeedingBackfillContext(ctx, now.Add(-1*time.Hour), now.Add(-5*time.Minute))
 	if err != nil {

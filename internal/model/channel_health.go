@@ -499,8 +499,11 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 		if hasAttempts {
 			kindExpr = "CASE WHEN o.fact = 'attempt' THEN '" + RouteHealthKindAttempt + "' ELSE '" + ChannelHealthKindTraffic + "' END"
 		}
+		population := channelHealthPopulationExpr
 		if routingFactsAreViews(db) {
-			windowed, sourceArgs := channelHealthWindowSourcePostgres(from, to, hasAttempts, ChannelHealthEvidenceExpr)
+			// Filter each source once, before the decision lookup.
+			windowed, sourceArgs := channelHealthWindowSourcePostgres(from, to, hasAttempts, population)
+			population = "TRUE"
 			source = "(" + windowed + ") AS o"
 			decisionJoin = ""
 			modelExpr = "COALESCE(NULLIF(o.decision_resolved_model, ''), NULLIF(o.decision_requested_model, ''), 'unknown')"
@@ -527,7 +530,7 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 	%[8]s
 	WHERE o.outcome_at >= ? AND o.outcome_at < ? AND %[5]s`,
 			channelHealthLaneExpr(), kindExpr, ChannelHealthFailureExpr,
-			source, channelHealthPopulationExpr, decoded, modelExpr, decisionJoin))
+			source, population, decoded, modelExpr, decisionJoin))
 		args = append(args, from, to)
 	}
 	if channelHealthHasTable(db, &ChannelProbeResult{}) {
@@ -850,7 +853,9 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, pop
 			FROM (` + attemptSource + `) routing_attempt_outcome WHERE ` + strings.ReplaceAll(population, "o.", "routing_attempt_outcome.")
 		args = append(args, attemptArgs...)
 	}
-	query := `WITH health_outcomes AS MATERIALIZED (
+	// Keep the presence guard outside the union. A one-time filter then
+	// skips all partition probes for an outcome carrying its own decision.
+	query := `WITH health_outcomes AS (
 		SELECT snap.ro_request_id AS request_id, snap.ro_outcome_at AS outcome_at,
 			snap.ro_decision_id AS decision_id, snap.ro_channel_id AS channel_id,
 			snap.ro_final_group AS final_group, snap.ro_status_code AS status_code,
@@ -875,30 +880,22 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, pop
 		FROM routing_outcome_legacy old WHERE old.outcome_at >= ? AND old.outcome_at < ? AND ` + strings.ReplaceAll(population, "o.", "old.") + `
 			AND NOT EXISTS (SELECT 1 FROM logs newer WHERE newer.request_id=old.request_id
 				AND newer.ro_request_id IS NOT NULL OFFSET 0)` + attempts + `
-	), health_decision_keys AS MATERIALIZED (
-		SELECT DISTINCT decision_id FROM health_outcomes WHERE NOT decision_on_row
-	), health_decisions AS (
-		SELECT snap.rd_id AS id, snap.rd_resolved_model AS resolved_model, snap.rd_requested_model AS requested_model
-		FROM logs snap
-		WHERE snap.rd_id IN (SELECT decision_id FROM health_decision_keys)
-		UNION ALL
-		SELECT old.id,old.resolved_model,old.requested_model
-		FROM (
-			SELECT decision_id FROM health_decision_keys
-			WHERE decision_id <= (SELECT MAX(id) FROM routing_decision_legacy)
-		) keys JOIN LATERAL (
-			SELECT id,request_id,resolved_model,requested_model FROM routing_decision_legacy
-			WHERE id=keys.decision_id OFFSET 0
-		) old ON TRUE
-		WHERE NOT EXISTS (SELECT 1 FROM logs newer WHERE newer.request_id=old.request_id
-			AND newer.rd_id IS NOT NULL OFFSET 0)
 	)
 	SELECT o.request_id,o.outcome_at,o.decision_id,o.channel_id,o.final_group,o.status_code,o.error_code,o.error_type,
 		o.provider_attempted,o.health_eligible,o.health_failed,o.total_duration_ms,o.ttft_ms,o.actual_output_tokens,
 		o.was_streaming,o.actual_input_tokens,o.stream_aborted,o.max_stall_ms,o.answer_ttft_ms,o.reasoning_tokens,o.fact,
 		CASE WHEN o.decision_on_row THEN o.row_resolved_model ELSE d.resolved_model END AS decision_resolved_model,
 		CASE WHEN o.decision_on_row THEN o.row_requested_model ELSE d.requested_model END AS decision_requested_model
-	FROM health_outcomes o LEFT JOIN health_decisions d ON d.id=o.decision_id AND NOT o.decision_on_row OFFSET 0`
+	FROM health_outcomes o LEFT JOIN LATERAL (SELECT * FROM (
+    SELECT snap.rd_resolved_model AS resolved_model,snap.rd_requested_model AS requested_model
+    FROM logs snap WHERE snap.rd_id=o.decision_id
+    UNION ALL
+    SELECT old.resolved_model,old.requested_model FROM routing_decision_legacy old
+    WHERE old.id=o.decision_id
+      AND o.decision_id <= (SELECT MAX(id) FROM routing_decision_legacy)
+      AND NOT EXISTS (SELECT 1 FROM logs newer WHERE newer.request_id=old.request_id AND newer.rd_id IS NOT NULL OFFSET 0)
+    OFFSET 0) decisions WHERE NOT o.decision_on_row OFFSET 0
+ ) d ON TRUE OFFSET 0`
 	return query, args
 }
 
