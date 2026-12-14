@@ -13,6 +13,7 @@ COPY brand /repo/brand
 # defaults embedded by the API. Keep that single source of truth available in
 # the frontend build stage; it is not copied into the final nginx image.
 COPY internal/setting/system_setting/legal_defaults /repo/internal/setting/system_setting/legal_defaults
+COPY internal/makerorder/default.json /repo/internal/makerorder/default.json
 COPY apps/web /repo/apps/web
 ENV DISABLE_ESLINT_PLUGIN=true
 # Brand facts baked into the prerendered pages and the console bundle

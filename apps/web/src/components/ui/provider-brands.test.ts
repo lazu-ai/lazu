@@ -16,6 +16,8 @@ describe('provider brand resolution', () => {
     ['seed-2.0-pro', 'ByteDance'],
     ['seed-2.1-turbo', 'ByteDance'],
     ['dola-seed-2-1-turbo-260628', 'ByteDance'],
+    ['BAAI/bge-m3', 'BAAI'],
+    ['bge-large-zh-v1.5', 'BAAI'],
   ])('maps %s to its actual company', (id, companyName) => {
     const brand = resolveProviderBrand({ id });
     expect(brand.companyName).toBe(companyName);
@@ -40,7 +42,7 @@ describe('provider brand resolution', () => {
     ).toBe('Meta');
   });
 
-  it.each(['claude-sonnet-4-6', 'gpt-4o-mini', 'kimi-k2'])(
+  it.each(['claude-sonnet-4-6', 'gpt-4o-mini', 'kimi-k2', 'BAAI/bge-m3'])(
     'keeps the monochrome mark for %s inline and themeable',
     (id) => {
       const brand = resolveProviderBrand({ id });

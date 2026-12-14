@@ -1,3 +1,4 @@
+import DEFAULT_MAKER_ORDER from '../../../../internal/makerorder/default.json';
 import {
   resolveProviderBrand,
   type ProviderBrand,
@@ -15,6 +16,7 @@ import type { TFunction } from 'i18next';
 const MAKER_BRAND_HINT: Record<string, string> = {
   alibaba: 'alibaba',
   anthropic: 'anthropic',
+  baai: 'baai',
   bytedance: 'seed',
   cohere: 'cohere',
   deepseek: 'deepseek',
@@ -83,23 +85,10 @@ export const makerBrand = (
     ? resolveProviderBrand({ name: MAKER_BRAND_HINT[key] })
     : resolveProviderBrand(fallback);
 
-/** The order the product ships with — the server's default ModelMakerOrder.
- *  Used only when a response carries no maker rank. */
-const DEFAULT_MAKER_ORDER = [
-  'anthropic',
-  'openai',
-  'google',
-  'deepseek',
-  'moonshot',
-  'zhipu',
-  'alibaba',
-  'minimax',
-  'xai',
-];
-
 const BRAND_TO_MAKER: Record<string, string> = {
   'alibaba-cloud': 'alibaba',
   anthropic: 'anthropic',
+  baai: 'baai',
   bytedance: 'bytedance',
   seed: 'bytedance',
   cohere: 'cohere',

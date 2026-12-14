@@ -3,11 +3,13 @@ package publicsite
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/lazu-ai/lazu/pkg/billing"
 	"math"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/lazu-ai/lazu/internal/makerorder"
+	"github.com/lazu-ai/lazu/pkg/billing"
 )
 
 // The shapes below mirror the public catalog (/models.json), the same payload
@@ -228,8 +230,7 @@ var makerNamesLocal = map[string]map[string]string{
 	"zh-TW": {"zhipu": "智譜", "bytedance": "字節 · Seed", "xiaomi": "小米", "stepfun": "階躍星辰", "baai": "智源 BAAI"},
 }
 
-// Same order as apps/web/src/lib/model-makers.ts DEFAULT_MAKER_ORDER.
-var makerOrder = []string{"anthropic", "openai", "google", "deepseek", "moonshot", "zhipu", "alibaba", "minimax", "xai"}
+var makerOrder = makerorder.Default()
 
 // MakerSlug is the URL segment for a maker ("anthropic").
 func MakerSlug(maker string) string {

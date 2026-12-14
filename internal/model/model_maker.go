@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/makerorder"
 )
 
 // A model maker is the lab that trained a model — Anthropic, OpenAI, DeepSeek.
@@ -24,8 +25,7 @@ type ModelMaker struct {
 	vendorPattern      *regexp.Regexp
 }
 
-// knownModelMakers lists every lab the console can name, in the default
-// reading order. Operators reorder them with the ModelMakerOrder option.
+// knownModelMakers registers labs independently of their display order.
 var knownModelMakers = []ModelMaker{
 	{Key: "anthropic", Label: "Anthropic", ModelsDevProviders: []string{"anthropic"},
 		namePattern: regexp.MustCompile(`(?i)^claude`), vendorPattern: regexp.MustCompile(`(?i)anthropic|claude`)},
@@ -63,17 +63,13 @@ var knownModelMakers = []ModelMaker{
 		namePattern: regexp.MustCompile(`(?i)^(baai/|bge-)`), vendorPattern: regexp.MustCompile(`(?i)^baai$`)},
 }
 
-// defaultModelMakerOrder is the order the product ships with: the three
-// frontier labs, DeepSeek, then the Chinese labs, then xAI.
-var defaultModelMakerOrder = []string{"anthropic", "openai", "google", "deepseek", "moonshot", "zhipu", "alibaba", "minimax", "xai"}
-
 // ModelMakerOrderOptionKey stores the operator's ranked maker keys as a JSON
 // array. Makers it omits are "unranked" and read after it, by name.
 const ModelMakerOrderOptionKey = "ModelMakerOrder"
 
 var (
 	modelMakerOrderMu sync.RWMutex
-	modelMakerOrder   = append([]string(nil), defaultModelMakerOrder...)
+	modelMakerOrder   = makerorder.Default()
 )
 
 // KnownModelMakers returns the registry in its declared order.
@@ -172,7 +168,7 @@ func NormalizeModelMakerOrder(keys []string) []string {
 // applyModelMakerOrderOption loads the option value into memory. An empty or
 // unreadable value restores the shipped default rather than ranking nothing.
 func applyModelMakerOrderOption(raw string) {
-	order := append([]string(nil), defaultModelMakerOrder...)
+	order := makerorder.Default()
 	if strings.TrimSpace(raw) != "" {
 		var keys []string
 		if err := json.Unmarshal([]byte(raw), &keys); err != nil {

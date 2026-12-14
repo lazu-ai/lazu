@@ -127,7 +127,7 @@ jobs:
                   api=true ;;
               esac
               case "$file" in
-                apps/web/*) frontend=true ;;
+                apps/web/*|internal/makerorder/default.json) frontend=true ;;
               esac
               case "$file" in
                 apps/docs/*|packages/contracts/openapi/*) docs=true ;;
@@ -287,7 +287,7 @@ jobs:
                     apps/api/*|apps/migrate/*|apps/worker/*|internal/*|pkg/*|packages/domain/*|go.mod|go.sum|platform/docker/Dockerfile|platform/docker/Dockerfile.dockerignore|platform/docker/entrypoint.sh|config/backend/*) return 0 ;;
                   esac ;;
                 frontend)
-                  case "$file" in apps/web/*) return 0 ;; esac ;;
+                  case "$file" in apps/web/*|internal/makerorder/default.json) return 0 ;; esac ;;
                 docs)
                   case "$file" in apps/docs/*|packages/contracts/openapi/*) return 0 ;; esac ;;
               esac

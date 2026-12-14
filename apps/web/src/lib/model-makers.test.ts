@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { groupByMaker, makerOf } from './model-makers';
+import DEFAULT_MAKER_ORDER from '../../../../internal/makerorder/default.json';
 
 type Row = { id: string; maker?: string; maker_rank?: number };
 
@@ -23,21 +24,10 @@ describe('groupByMaker', () => {
   });
 
   it('orders groups by the default maker order when no rank is sent', () => {
-    const rows: Row[] = [
-      { id: 'MiniMax-M2.7' },
-      { id: 'mystery-model' },
-      { id: 'claude-sonnet-5' },
-      { id: 'deepseek-v4-pro' },
-      { id: 'gpt-5.5' },
-    ];
-    const groups = groupByMaker(rows, (row) =>
-      makerOf(row.maker, { id: row.id }),
-    );
+    const rows = [...DEFAULT_MAKER_ORDER, ''].reverse();
+    const groups = groupByMaker(rows, (maker) => maker);
     expect(groups.map((group) => group.maker)).toEqual([
-      'anthropic',
-      'openai',
-      'deepseek',
-      'minimax',
+      ...DEFAULT_MAKER_ORDER,
       '',
     ]);
   });
@@ -70,5 +60,6 @@ describe('makerOf', () => {
     expect(makerOf(undefined, { id: 'qwen3.8-max' })).toBe('alibaba');
     expect(makerOf(undefined, { id: 'seed-2.0-pro' })).toBe('bytedance');
     expect(makerOf(undefined, { id: 'seed-2.1-turbo' })).toBe('bytedance');
+    expect(makerOf(undefined, { id: 'BAAI/bge-m3' })).toBe('baai');
   });
 });

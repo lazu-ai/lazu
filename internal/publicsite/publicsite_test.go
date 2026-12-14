@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lazu-ai/lazu/internal/makerorder"
 )
 
 func loadFixture(t *testing.T) Catalog {
@@ -357,6 +359,54 @@ func TestModelChartLegendUsesWindowAndQuantile(t *testing.T) {
 	for _, want := range []string{`data-quantile="p50">P50 <b class="lazu-site-mono">0.10s`, `data-quantile="p95">P95 <b class="lazu-site-mono">0.50s`} {
 		if !strings.Contains(string(html), want) {
 			t.Errorf("missing %s", want)
+		}
+	}
+}
+
+func TestModelsIndexVendorOrderLogoAndFilterSlugs(t *testing.T) {
+	catalog := Catalog{
+		Models: []Model{
+			{ID: "claude-opus-5-5", Maker: "anthropic", ReleaseDate: "2026-11-01"},
+			{ID: "gemini-4-neon", Maker: "google", ReleaseDate: "2026-11-18"},
+			{ID: "gpt-6.3-astra", Maker: "openai", ReleaseDate: "2026-12-11"},
+			{ID: "qwen3.8-max", Maker: "alibaba", ReleaseDate: "2026-10-01"},
+			{ID: "BAAI/bge-m3", Maker: "baai", ReleaseDate: "2026-09-01"},
+			{ID: "custom-model", Maker: "", ReleaseDate: "2026-08-01"},
+		},
+	}
+	keys := makerorder.Default()
+	var reversed Catalog
+	for i := len(keys) - 1; i >= 0; i-- {
+		reversed.Models = append(reversed.Models, Model{ID: keys[i], Maker: keys[i]})
+	}
+	page := BuildModelsPage(reversed, "zh")
+	if len(page.Vendors) != len(keys) {
+		t.Fatalf("unexpected vendors: %+v", page.Vendors)
+	}
+	for i, key := range keys {
+		if page.Vendors[i].Slug != key {
+			t.Fatalf("vendor %d = %q, want %q", i, page.Vendors[i].Slug, key)
+		}
+	}
+	if MakerLogo("baai") != "baai" {
+		t.Fatalf("MakerLogo(baai) = %q, want baai", MakerLogo("baai"))
+	}
+	body, err := RenderModelsIndex(catalog, "zh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(body)
+	for _, want := range []string{
+		`data-vendor-chip="alibaba"`,
+		`data-vendor="alibaba"`,
+		`data-vendor-chip="baai"`,
+		`lazu-logo--baai`,
+		`data-vendor="baai"`,
+		`data-vendor-chip="other"`,
+		`data-vendor="other"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("models index lacks %q", want)
 		}
 	}
 }
