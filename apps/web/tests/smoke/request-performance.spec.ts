@@ -17,7 +17,6 @@ test('hover starts catalog data before navigation and click reuses it', async ({
   page,
 }) => {
   await setupMockedApp(page, {
-    plazaView: 'cards',
     consoleScope: 'platform:operations',
   });
   await expectRouteReady(page, '/console');
@@ -32,7 +31,7 @@ test('hover starts catalog data before navigation and click reuses it', async ({
     .toBe(1);
   expect(new URL(page.url()).pathname).toBe('/console');
   await link.click();
-  await expect(page.locator('.plaza-card').first()).toBeVisible();
+  await expect(page.locator('.plaza-table tbody tr').first()).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(requests.filter((p) => p === '/api/user/models/catalog')).toHaveLength(
     1,

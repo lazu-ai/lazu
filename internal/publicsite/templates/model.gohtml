@@ -22,10 +22,24 @@
 {{define "main"}}
 {{$m := .Page}}
 <main class="lazu-detail">
-  <div class="lazu-detail__top">
-    <nav class="lazu-crumbs" aria-label="Breadcrumb">
-      <a href="{{$m.ModelsHref}}">← {{t "model.breadcrumb"}}</a><span>/</span><a href="{{$m.MakerHref}}">{{$m.MakerName}}</a><span>/</span><span class="lazu-site-mono" aria-current="page">{{$m.ID}}</span>
-    </nav>
+  <header class="lazu-detail__head">
+    <div class="lazu-detail__head-main">
+      <div class="lazu-detail__titlebar">
+        <span class="lazu-detail__logo">{{template "logo" $m.Logo}}</span>
+        <h1>{{$m.MakerName}}: {{$m.Name}}</h1>
+        {{- if $m.IsNew}}<span class="lazu-chip lazu-chip--ink">{{t "models.new"}}</span>{{end}}
+      </div>
+      <div class="lazu-detail__idline">
+        <span class="lazu-site-mono">{{$m.ID}}</span>
+        <button type="button" class="lazu-detail__copy" data-copy="{{$m.ID}}" data-copied-label="{{t "model.copied"}}" aria-label="{{t "model.copyId"}}" title="{{t "model.copyId"}}">{{template "icon-copy"}}</button>
+      </div>
+      <p class="lazu-detail__meta">
+        {{- if $m.Released}}<span>{{t "hero.released" $m.Released}}</span>{{end}}
+        {{- if $m.Context}}<span>{{t "hero.context" $m.Context}}</span>{{end}}
+        {{- if $m.MaxOutput}}<span>{{t "hero.output" $m.MaxOutput}}</span>{{end}}
+        {{- if $m.Endpoints}}<span class="lazu-site-mono">{{$m.Endpoints}}</span>{{end}}
+      </p>
+    </div>
     <div class="lazu-detail__actions">
       <details class="lazu-copymenu">
         <summary class="lazu-btn lazu-btn--sm">{{t "model.copyPage"}} {{template "icon-chevron-down"}}</summary>
@@ -40,29 +54,14 @@
       {{- end}}
       <a class="lazu-btn lazu-btn--sm lazu-btn--ink" href="/login">{{t "models.getKey"}}</a>
     </div>
+  </header>
+  <div class="lazu-detail__intro">
+    <p class="lazu-detail__lede">{{$m.Lede}}</p>
+    {{- if $m.Description}}<p class="lazu-detail__desc">{{$m.Description}}</p>{{end}}
   </div>
 
-  <section class="lazu-detail__hero">
-    <div class="lazu-detail__hero-main">
-      <div class="lazu-detail__titlebar">
-        <span class="lazu-detail__logo">{{template "logo" $m.Logo}}</span>
-        <h1>{{$m.MakerName}}: {{$m.Name}}</h1>
-        <button type="button" class="lazu-chip lazu-site-mono lazu-detail__id" data-copy="{{$m.ID}}" data-copied-label="{{t "model.copied"}}" title="{{t "model.copyId"}}">{{$m.ID}}</button>
-        <span class="lazu-status lazu-status--{{$m.StatusKind}}"><span class="lazu-dot lazu-dot--{{$m.StatusKind}}" aria-hidden="true"></span>{{$m.Status}}</span>
-        {{- if $m.IsNew}}<span class="lazu-chip lazu-chip--ink">{{t "models.new"}}</span>{{end}}
-      </div>
-      <p class="lazu-detail__lede">{{$m.Lede}}</p>
-      {{- if $m.Description}}<p class="lazu-detail__desc">{{$m.Description}}</p>{{end}}
-    </div>
-    <div class="lazu-detail__hero-meta lazu-site-mono">
-      {{- if or $m.Context $m.MaxOutput}}<span>{{if $m.Context}}{{t "hero.context" $m.Context}}{{end}}{{if and $m.Context $m.MaxOutput}} · {{end}}{{if $m.MaxOutput}}{{t "hero.output" $m.MaxOutput}}{{end}}</span>{{end}}
-      {{- if $m.Endpoints}}<span>{{$m.Endpoints}}</span>{{end}}
-      {{- if $m.Released}}<span class="lazu-detail__faint">{{t "hero.released" $m.Released}}</span>{{end}}
-    </div>
-  </section>
-
   <div class="lazu-detail__body">
-    <nav class="lazu-detail__nav" aria-label="{{$m.Name}}">
+    <nav class="lazu-detail__nav" aria-label="{{$m.Name}}" data-section-nav>
       <a href="#lanes">{{t "nav.lanes"}}</a>
       {{- if $m.Charts}}<a href="#performance">{{t "nav.perf"}}</a>{{end}}
       {{- if $m.Bench}}<a href="#benchmarks">{{t "nav.bench"}}</a>{{end}}

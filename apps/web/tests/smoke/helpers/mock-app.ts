@@ -1251,9 +1251,8 @@ export async function setupMockedApp(page, options = {}) {
   });
 
   await page.addInitScript(
-    ({ consoleScope, language, plazaView, status, user }) => {
+    ({ consoleScope, language, status, user }) => {
       localStorage.setItem('status', JSON.stringify(status));
-      if (plazaView) localStorage.setItem('lazu.plaza.view', plazaView);
       localStorage.setItem('user', JSON.stringify(user));
       if (consoleScope !== null) {
         localStorage.setItem(
@@ -1273,7 +1272,6 @@ export async function setupMockedApp(page, options = {}) {
     {
       consoleScope,
       language,
-      plazaView: options.plazaView || '',
       status,
       user,
     },

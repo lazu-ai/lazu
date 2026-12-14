@@ -6,14 +6,13 @@ test('workspace member does not receive an admin-only model registration action'
   page,
 }) => {
   const app = await setupMockedApp(page, {
-    plazaView: 'cards',
     user: { role: 1 },
   });
 
   await expectRouteReady(page, '/console/models');
   // The model plaza is read-only for members: the catalog renders, but with no
   // registration affordance and no admin-only pricing tab.
-  await expect(page.getByText('gpt-4o-mini').first()).toBeVisible();
+  await expect(page.locator('.plaza-table tbody tr').first()).toBeVisible();
   await expect(
     page.getByRole('link', { name: 'Register an allowed model' }),
   ).toHaveCount(0);

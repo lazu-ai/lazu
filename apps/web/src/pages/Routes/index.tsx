@@ -5,14 +5,11 @@ import {
   Check,
   Copy,
   Gauge,
-  LayoutGrid,
-  List,
   Search,
-  Table2,
   Terminal,
   Workflow,
 } from 'lucide-react';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -25,7 +22,6 @@ import {
   healthTone,
   laneContextTier,
   laneListPrice,
-  modelPrimaryContextTier,
   releaseDateOf,
   resolveLanes,
   type CatalogModel,
@@ -533,12 +529,7 @@ function ModelDetail({ model }: { model: CatalogModel }) {
           </div>
           <div className='plaza-detail__lanes'>
             {lanes.map((lane) => (
-              <LaneBlock
-                key={lane.key}
-                lane={lane}
-                model={model}
-                variant='detail'
-              />
+              <LaneBlock key={lane.key} lane={lane} model={model} />
             ))}
           </div>
           <ExtraPriceChips lanes={lanes} model={model} />
@@ -634,19 +625,6 @@ function ModelDetail({ model }: { model: CatalogModel }) {
   );
 }
 
-/** Every open lane is measurably down. Worth a card-level badge: it is the one
- *  thing a reader scanning the grid must not have to open a card to learn.
- *  Lanes with no evidence at all stay silent — "no data" is not "down". */
-const lanesAreDown = (lanes: Lane[]) => {
-  const open = lanes.filter((lane) => lane.available !== false);
-  return (
-    open.length > 0 &&
-    open.every(
-      (lane) => lane.health != null && healthTone(lane.health) === 'bad',
-    )
-  );
-};
-
 type ModelPlazaMode = 'public' | 'console';
 
 export function ModelCatalogPlaza({
@@ -656,21 +634,11 @@ export function ModelCatalogPlaza({
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
-  const [activeProvider, setActiveProvider] = useState('all');
   const [selected, setSelected] = useState<CatalogModel | null>(null);
   const [lane, setLane] = useState<PlazaLane>('agent');
   const [sort, setSort] = useState<PlazaSort>('newest');
   const [kind, setKind] = useState<PlazaKind>('');
-  const [view, setView] = useState<PlazaView>(readPlazaView);
   const isPublic = mode === 'public';
-  const changeView = (next: PlazaView) => {
-    setView(next);
-    try {
-      window.localStorage.setItem(PLAZA_VIEW_KEY, next);
-    } catch {
-      // Private mode: the choice lasts for this visit only.
-    }
-  };
 
   const catalog = useQuery(catalogQueryOptions(mode));
 
@@ -730,26 +698,6 @@ export function ModelCatalogPlaza({
     [catalog.data, t],
   );
 
-  const providerOptions = useMemo(
-    () =>
-      makerGroups.map(({ brand, label, maker, models }) => ({
-        brand,
-        count: models.length,
-        label,
-        maker,
-      })),
-    [makerGroups],
-  );
-
-  useEffect(() => {
-    if (
-      activeProvider !== 'all' &&
-      !providerOptions.some(({ maker }) => maker === activeProvider)
-    ) {
-      setActiveProvider('all');
-    }
-  }, [activeProvider, providerOptions]);
-
   const kindCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const model of catalog.data || []) {
@@ -759,14 +707,9 @@ export function ModelCatalogPlaza({
     return counts;
   }, [catalog.data]);
 
-  // The maker chips only show above the cards, so they only filter there.
-  const providerFilter = view === 'cards' ? activeProvider : 'all';
   const groups = useMemo(() => {
     const query = search.trim().toLowerCase();
     return makerGroups
-      .filter(
-        ({ maker }) => providerFilter === 'all' || maker === providerFilter,
-      )
       .map((group) => ({
         ...group,
         models: group.models.filter(
@@ -780,7 +723,7 @@ export function ModelCatalogPlaza({
         ),
       }))
       .filter((group) => group.models.length > 0);
-  }, [providerFilter, kind, makerGroups, search]);
+  }, [kind, makerGroups, search]);
 
   const brandByModel = useMemo(() => {
     const brands = new Map<
@@ -795,9 +738,6 @@ export function ModelCatalogPlaza({
 
   const totalModels = catalog.data?.length || 0;
 
-  const allProvidersLabel = t('page.console.plaza.provider.all', {
-    defaultValue: '全部',
-  });
   const selectedBrand = selected
     ? makerBrand(selected.maker, {
         id: selected.id,
@@ -891,25 +831,6 @@ export function ModelCatalogPlaza({
           }))}
           value={sort}
         />
-        <Tabs
-          value={view}
-          onValueChange={(value) => changeView(value as PlazaView)}
-        >
-          <TabsList
-            aria-label={t('page.console.plaza.view.label', {
-              defaultValue: '视图',
-            })}
-          >
-            <TabsTrigger data-plaza-view='cards' value='cards'>
-              <List aria-hidden='true' size={14} />
-              {t('page.console.plaza.view.cards', { defaultValue: '列表' })}
-            </TabsTrigger>
-            <TabsTrigger data-plaza-view='table' value='table'>
-              <Table2 aria-hidden='true' size={14} />
-              {t('page.console.plaza.view.table', { defaultValue: '表格' })}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
       </div>
 
       {catalog.data ? (
@@ -930,58 +851,6 @@ export function ModelCatalogPlaza({
             ))}
           </TabsList>
         </Tabs>
-      ) : null}
-
-      {view === 'cards' &&
-      !catalog.isLoading &&
-      catalog.data &&
-      providerOptions.length ? (
-        <nav
-          aria-label={t('page.console.plaza.provider.filterLabel', {
-            defaultValue: '按厂商筛选模型',
-          })}
-          className='plaza-provider-nav'
-        >
-          <button
-            aria-label={t('page.console.plaza.provider.optionLabel', {
-              company: allProvidersLabel,
-              count: catalog.data?.length || 0,
-              defaultValue: '{{company}}，{{count}} 个模型',
-            })}
-            aria-pressed={activeProvider === 'all'}
-            className='plaza-provider-chip'
-            onClick={() => setActiveProvider('all')}
-            type='button'
-          >
-            <span className='plaza-provider-chip__all' aria-hidden='true'>
-              <LayoutGrid size={15} />
-            </span>
-            <span>{allProvidersLabel}</span>
-            <span className='plaza-provider-chip__count' aria-hidden='true'>
-              {catalog.data?.length || 0}
-            </span>
-          </button>
-          {providerOptions.map(({ brand, count, label, maker }) => (
-            <button
-              aria-label={t('page.console.plaza.provider.optionLabel', {
-                company: label,
-                count,
-                defaultValue: '{{company}}，{{count}} 个模型',
-              })}
-              aria-pressed={activeProvider === maker}
-              className='plaza-provider-chip'
-              key={maker}
-              onClick={() => setActiveProvider(maker)}
-              type='button'
-            >
-              <ProviderLogo brand={brand} decorative size={25} />
-              <span>{label}</span>
-              <span className='plaza-provider-chip__count' aria-hidden='true'>
-                {count}
-              </span>
-            </button>
-          ))}
-        </nav>
       ) : null}
 
       {catalog.isLoading ? <LoadingState /> : null}
@@ -1011,17 +880,7 @@ export function ModelCatalogPlaza({
         />
       ) : null}
 
-      {/* The key to the bars on every card; it names no figure, so it paints
-          with the frame instead of waiting for the catalog. */}
-      {catalogFailed || view !== 'cards' ? null : (
-        <LaneHealthLegend className='plaza-legend' />
-      )}
-
-      {/* One continuous grid. Grouping by maker left a row with one card and
-          two empty slots for every small maker; the maker now rides on each
-          card and in the filter above, and the grid keeps the catalog's own
-          order (maker order, then newest release first). */}
-      {groups.length && view === 'table' ? (
+      {groups.length ? (
         <CatalogTable
           brandOf={(model) =>
             brandByModel.get(model.id) || {
@@ -1034,22 +893,6 @@ export function ModelCatalogPlaza({
           onSelect={setSelected}
           sort={sort}
         />
-      ) : null}
-
-      {groups.length && view === 'cards' ? (
-        <div className='plaza-grid'>
-          {groups.flatMap(({ brand, label, models }) =>
-            models.map((model) => (
-              <CatalogCard
-                key={model.id}
-                model={model}
-                isPublic={isPublic}
-                onSelect={setSelected}
-                maker={{ brand, label }}
-              />
-            )),
-          )}
-        </div>
       ) : null}
 
       <Modal
@@ -1127,143 +970,7 @@ export function ModelCatalogPlaza({
 
 export default ModelCatalogPlaza;
 
-const CatalogCard = memo(function CatalogCard({
-  model,
-  isPublic,
-  onSelect,
-  maker,
-}: {
-  model: CatalogModel;
-  isPublic: boolean;
-  onSelect: (model: CatalogModel) => void;
-  maker?: { brand: ReturnType<typeof makerBrand>; label: string };
-}) {
-  const { t } = useTranslation();
-  const context = contextLengthOf(model);
-  const lanes = resolveLanes(model);
-  const released = releaseDateOf(model);
-  const allDown = lanesAreDown(lanes);
-  const primaryTier = modelPrimaryContextTier(model, lanes);
-  const statusBadge =
-    model.accessible === false ||
-    !lanes.some((lane) => lane.available !== false) ? (
-      <Badge variant='warning'>
-        {t('page.console.plaza.unavailable', {
-          defaultValue: '不可用',
-        })}
-      </Badge>
-    ) : allDown ? (
-      <Badge variant='danger'>
-        {t('page.console.plaza.health.unavailable', {
-          defaultValue: '当前不可用',
-        })}
-      </Badge>
-    ) : model.is_new_release ? (
-      <Badge variant='info'>
-        {t('page.console.plaza.newRelease', {
-          defaultValue: '新发布',
-        })}
-      </Badge>
-    ) : null;
-  const metaText = [
-    released
-      ? t('page.console.plaza.releasedOn', {
-          date: released,
-          defaultValue: '{{date}} 发布',
-        })
-      : null,
-    context
-      ? t('page.console.plaza.contextWindow', {
-          defaultValue: '{{size}} 上下文',
-          size: formatContextLength(context),
-        })
-      : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  return (
-    <article key={model.id} className='plaza-card'>
-      <button
-        aria-label={model.id}
-        className='plaza-card__open'
-        onClick={() => onSelect(model)}
-        type='button'
-      />
-      <span className='plaza-card__top'>
-        <b>{modelDisplayName(model.id, model.name)}</b>
-        <CopyButton
-          className='plaza-copy--card'
-          iconOnly
-          label={t('page.console.plaza.detail.copyId', {
-            defaultValue: '复制模型 ID',
-          })}
-          value={model.id}
-        />
-        {maker ? (
-          <span className='plaza-card__maker'>
-            <ProviderLogo brand={maker.brand} decorative size={18} />
-            {maker.label}
-          </span>
-        ) : null}
-      </span>
-      {metaText || statusBadge || primaryTier ? (
-        <span className='plaza-card__meta'>
-          {metaText ? (
-            <span className='plaza-card__meta-text'>{metaText}</span>
-          ) : null}
-          {statusBadge || primaryTier ? (
-            <span className='plaza-card__badges'>
-              {/* Only exceptions earn a badge. Every card carrying a green
-                  "可用" chip made the word carry no information at all —
-                  54 of them said the same thing. */}
-              {statusBadge}
-              {primaryTier ? (
-                <span className='plaza-tier-chip'>
-                  <span className='plaza-tier-chip__dot' aria-hidden='true' />
-                  &gt;{formatTierThreshold(primaryTier.threshold)}
-                  {primaryTier.compactRatio
-                    ? ` ${primaryTier.compactRatio}`
-                    : ''}
-                </span>
-              ) : null}
-            </span>
-          ) : null}
-        </span>
-      ) : null}
-      <span className='plaza-card__lanes'>
-        {lanes.map((lane) => (
-          <LaneBlock
-            key={lane.key}
-            lane={lane}
-            model={model}
-            // The badge above already says every lane is down;
-            // each lane repeating it would say it three times.
-            quietStatus={allDown}
-            variant='card'
-          />
-        ))}
-      </span>
-      {!isPublic ? (
-        <span className='plaza-card__facts'>
-          {isPublic ? null : (
-            <Link
-              className='plaza-card__usage'
-              to={`/console/usage?model=${encodeURIComponent(model.id)}`}
-            >
-              {t('page.console.plaza.viewUsage', {
-                defaultValue: '查看用量 →',
-              })}
-            </Link>
-          )}
-        </span>
-      ) : null}
-    </article>
-  );
-});
-
 type PlazaLane = 'agent' | 'stable';
-type PlazaView = 'table' | 'cards';
-const PLAZA_VIEW_KEY = 'lazu.plaza.view';
 const PLAZA_KINDS = [
   'text',
   'image',
@@ -1271,15 +978,6 @@ const PLAZA_KINDS = [
   'embedding',
   'decision',
 ] as const;
-function readPlazaView(): PlazaView {
-  try {
-    return window.localStorage.getItem(PLAZA_VIEW_KEY) === 'cards'
-      ? 'cards'
-      : 'table';
-  } catch {
-    return 'table';
-  }
-}
 type PlazaKind = '' | 'text' | 'image' | 'video' | 'embedding' | 'decision';
 type PlazaSort = 'newest' | 'price' | 'uptime' | 'speed' | 'ttft';
 

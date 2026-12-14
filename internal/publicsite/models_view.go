@@ -677,8 +677,6 @@ type ModelPage struct {
 	MakerHref      string
 	ModelsHref     string
 	Eyebrow        string
-	Status         string
-	StatusKind     string
 	IsNew          bool
 	Lede           template.HTML
 	Description    string
@@ -932,27 +930,6 @@ func BuildModelPage(catalog Catalog, model Model, locale string, docsBase string
 		page.Eyebrow = T(locale, "model.eyebrow", makerName, date)
 	} else {
 		page.Eyebrow = T(locale, "model.eyebrowNoDate", makerName)
-	}
-	status := "unknown"
-	for _, lane := range Lanes(model) {
-		if !LaneOn(lane) {
-			continue
-		}
-		laneStatus := LaneStatus(lane.Health)
-		if laneStatus == "operational" || status == "unknown" {
-			status = laneStatus
-		}
-		if status == "operational" {
-			break
-		}
-	}
-	switch status {
-	case "outage":
-		page.Status, page.StatusKind = T(locale, "status.unavailable"), "danger"
-	case "degraded":
-		page.Status, page.StatusKind = T(locale, "status.degraded"), "warning"
-	default:
-		page.Status, page.StatusKind = T(locale, "status.available"), "success"
 	}
 
 	if window := TokenWindow(model.ContextLength); window != "" {

@@ -141,6 +141,17 @@ const wireMenu = () => {
 const flashLabel = (button: HTMLElement) => {
   const label = button.dataset.copiedLabel;
   if (!label) return;
+  // An icon-only button keeps its icon and says it in its tooltip instead.
+  if (!button.textContent?.trim()) {
+    const title = button.title;
+    button.dataset.copied = 'true';
+    button.title = label;
+    window.setTimeout(() => {
+      delete button.dataset.copied;
+      button.title = title;
+    }, 1600);
+    return;
+  }
   const target =
     button.querySelector<HTMLElement>('b') || (button as HTMLElement);
   const original = target.textContent;
@@ -347,6 +358,45 @@ const wirePerfToggle = () => {
   });
 };
 
+// Model page: the section list beside the content marks the section being
+// read. The last section counts once the page is scrolled to the bottom.
+const wireSectionNav = () => {
+  const nav = document.querySelector<HTMLElement>('[data-section-nav]');
+  if (!nav) return;
+  const links = [...nav.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')];
+  const sections = links
+    .map((link) => document.getElementById(link.hash.slice(1)))
+    .filter((section): section is HTMLElement => Boolean(section));
+  if (!sections.length) return;
+  const mark = () => {
+    // Just below where a section lands when its link is followed, so a short
+    // section still gets its turn.
+    const line =
+      (parseFloat(getComputedStyle(sections[0]).scrollMarginTop) || 0) + 40;
+    const atBottom =
+      window.innerHeight + window.scrollY >=
+      document.documentElement.scrollHeight - 2;
+    let current = sections[0];
+    if (atBottom) {
+      current = sections[sections.length - 1];
+    } else {
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top <= line) current = section;
+      }
+    }
+    links.forEach((link) => {
+      if (link.hash === `#${current.id}`) {
+        link.setAttribute('aria-current', 'location');
+      } else {
+        link.removeAttribute('aria-current');
+      }
+    });
+  };
+  window.addEventListener('scroll', mark, { passive: true });
+  window.addEventListener('resize', mark);
+  mark();
+};
+
 export const mountPublicChrome = () => {
   const start = () => {
     wireThemeButtons();
@@ -357,6 +407,7 @@ export const mountPublicChrome = () => {
     wireTabs();
     wireCatalogFilter();
     wirePerfToggle();
+    wireSectionNav();
   };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start, { once: true });

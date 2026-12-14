@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import {
   applyLanePeak,
   discountMarkOf,
-  formatTierMultiplier,
   formatTierThreshold,
   heroPriceOf,
   laneContextTiers,
@@ -41,16 +40,6 @@ const WEEK_SLICE_SECONDS = 7200;
 
 export const money = (value?: number) =>
   value == null ? null : `$${value < 1 ? value.toFixed(3) : value.toFixed(2)}`;
-
-/** Compact currency for dual micro-price cells: `$0.10`, `$0.50`, `$0.046`, `$4.00`. */
-const moneyCompact = (value?: number) => {
-  if (value == null) return null;
-  if (value >= 1) return `$${value.toFixed(2)}`;
-  const text = value.toFixed(5).replace(/0+$/, '');
-  const dot = text.indexOf('.');
-  const decimals = dot >= 0 ? text.length - dot - 1 : 0;
-  return decimals < 2 ? `$${value.toFixed(2)}` : `$${text}`;
-};
 
 const formatMs = (value?: number) => {
   if (value == null || value <= 0) return undefined;
@@ -192,25 +181,16 @@ const laneHasRecord = (lane: Lane) =>
 export function LaneBlock({
   lane,
   model,
-  quietStatus = false,
-  variant,
 }: {
   lane: Lane;
   model: CatalogModel;
-  /** Draw the status dot without its word, when something above the lane
-   *  already says it. */
-  quietStatus?: boolean;
-  /** The card is compact; the detail modal adds the cache line and a frame. */
-  variant: 'card' | 'detail';
 }) {
   const { t } = useTranslation();
   const laneLabel = useLaneLabel()(lane);
 
   if (lane.available === false) {
     return (
-      <div
-        className={`plaza-laneblock plaza-laneblock--${variant} plaza-laneblock--off`}
-      >
+      <div className='plaza-laneblock plaza-laneblock--detail plaza-laneblock--off'>
         <div className='plaza-laneblock__head'>
           <span className='plaza-laneblock__label'>{laneLabel}</span>
           <span className='plaza-laneblock__off'>
@@ -280,42 +260,10 @@ export function LaneBlock({
       : null,
   ].filter(Boolean);
 
-  const cache =
-    variant === 'detail' ? cacheLine(lane, model, t) : ([] as string[]);
-
-  const primaryTier =
-    variant === 'card' && hero?.kind === 'input' ? tiers[0] : undefined;
-  const remainingTiers = primaryTier ? tiers.slice(1) : tiers;
-  const activeBaseIn = hero ? (discounted ? hero.mine : hero.list) : undefined;
-  const activeBaseOut = hero
-    ? discounted && hero.mineOut != null
-      ? hero.mineOut
-      : hero.listOut
-    : undefined;
-  const primaryTierMult = primaryTier
-    ? formatTierMultiplier(
-        activeBaseIn,
-        activeBaseOut,
-        primaryTier.input,
-        primaryTier.output,
-      )
-    : null;
-  const primaryThreshold = primaryTier
-    ? formatTierThreshold(primaryTier.threshold)
-    : '';
-  const basePairText = primaryTier
-    ? [moneyCompact(activeBaseIn), moneyCompact(activeBaseOut)]
-        .filter(Boolean)
-        .join(' / ')
-    : '';
-  const longPairText = primaryTier
-    ? [moneyCompact(primaryTier.input), moneyCompact(primaryTier.output)]
-        .filter(Boolean)
-        .join(' / ')
-    : '';
+  const cache = cacheLine(lane, model, t);
 
   return (
-    <div className={`plaza-laneblock plaza-laneblock--${variant}`}>
+    <div className='plaza-laneblock plaza-laneblock--detail'>
       <div className='plaza-laneblock__head'>
         <span className='plaza-laneblock__label'>{laneLabel}</span>
         {mark ? (
@@ -370,9 +318,7 @@ export function LaneBlock({
                   : 'neutral'
           }
         >
-          {status === 'operational' ||
-          status === 'unknown' ||
-          quietStatus ? null : (
+          {status === 'operational' || status === 'unknown' ? null : (
             <span>
               {status === 'outage'
                 ? t('page.console.plaza.health.unavailable', {
@@ -394,36 +340,7 @@ export function LaneBlock({
         </span>
       </div>
 
-      {primaryTier && basePairText && longPairText ? (
-        <div className='plaza-tierpair'>
-          <div className='plaza-tierpair__cell'>
-            <div className='plaza-tierpair__head'>
-              <span>≤{primaryThreshold}</span>
-              <span>
-                {activeBaseOut != null
-                  ? t('page.console.plaza.tier.inOut', {
-                      defaultValue: '入/出',
-                    })
-                  : t('page.console.plaza.tier.input', {
-                      defaultValue: '输入',
-                    })}
-              </span>
-            </div>
-            <div className='plaza-tierpair__val'>{basePairText}</div>
-          </div>
-          <div className='plaza-tierpair__cell is-long'>
-            <div className='plaza-tierpair__head'>
-              <span>&gt;{primaryThreshold}</span>
-              {primaryTierMult ? (
-                <span className='plaza-tierpair__mult'>
-                  {primaryTierMult.full}
-                </span>
-              ) : null}
-            </div>
-            <div className='plaza-tierpair__val'>{longPairText}</div>
-          </div>
-        </div>
-      ) : hero ? (
+      {hero ? (
         <div className='plaza-laneblock__price'>
           {discounted && planZhe == null ? (
             <s className='plaza-laneblock__was'>{money(hero.list)}</s>
@@ -454,38 +371,7 @@ export function LaneBlock({
         </div>
       ) : null}
 
-      {hero && planZhe != null && variant === 'card' ? (
-        <div className='plaza-laneblock__plan'>
-          {official != null ? (
-            <>
-              {t('page.console.plaza.discount.officialWas', {
-                defaultValue: '官方',
-              })}{' '}
-              <s>{money(official)}</s>
-              {' · '}
-            </>
-          ) : null}
-          {laneLabel}{' '}
-          {mark?.kind === 'off'
-            ? t('page.console.plaza.discount.off', {
-                defaultValue: '{{zhe}}折',
-                zhe: mark.zhe,
-              })
-            : t('page.console.plaza.discount.list', {
-                defaultValue: '官方价',
-              })}
-          {' · '}
-          <b>
-            {t('page.console.plaza.discount.plan', {
-              defaultValue: '专属 {{zhe}}折',
-              off: lane.plan_discount_pct,
-              zhe: planZhe,
-            })}
-          </b>
-        </div>
-      ) : null}
-
-      {hero && planZhe != null && variant === 'detail' ? (
+      {hero && planZhe != null ? (
         <PlanPriceBars
           laneLabel={laneLabel}
           mine={hero.mine}
@@ -494,15 +380,13 @@ export function LaneBlock({
         />
       ) : null}
 
-      {variant === 'detail' && imagePrices ? (
-        <ImagePriceDetails price={imagePrices} />
-      ) : null}
+      {imagePrices ? <ImagePriceDetails price={imagePrices} /> : null}
 
       {cache.length ? (
         <div className='plaza-laneblock__cache'>{cache.join(' · ')}</div>
       ) : null}
 
-      {remainingTiers.map((tier) => (
+      {tiers.map((tier) => (
         <LaneTierLine key={tier.threshold} tier={tier} />
       ))}
 

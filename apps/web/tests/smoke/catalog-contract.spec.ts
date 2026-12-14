@@ -6,12 +6,11 @@ for (const path of ['/console/routes', '/console/model-market']) {
     page,
   }) => {
     const app = await setupMockedApp(page, {
-      plazaView: 'cards',
       user: { role: 1 },
     });
     await page.goto(`${path}?source=bookmark#pricing`);
     await expect(page).toHaveURL(/\/console\/models\?source=bookmark#pricing$/);
-    await expect(page.getByText('gpt-4o-mini').first()).toBeVisible();
+    await expect(page.locator('.plaza-table tbody tr').first()).toBeVisible();
     await app.expectNoUnexpectedErrors();
   });
 
@@ -19,20 +18,19 @@ for (const path of ['/console/routes', '/console/model-market']) {
     page,
   }) => {
     const app = await setupMockedApp(page, {
-      plazaView: 'cards',
       user: { role: 1, key_name: 'test-key' },
       consoleScope: 'key:test-key',
     });
     await page.goto(`${path}?source=key#pricing`);
     await expect(page).toHaveURL(/\/console\/models\?source=key#pricing$/);
-    await expect(page.getByText('gpt-4o-mini').first()).toBeVisible();
+    await expect(page.locator('.plaza-table tbody tr').first()).toBeVisible();
     await app.expectNoUnexpectedErrors();
   });
 
   test(`legacy catalog ${path} survives the login redirect`, async ({
     page,
   }) => {
-    await setupMockedApp(page, { plazaView: 'cards', user: { role: 1 } });
+    await setupMockedApp(page, { user: { role: 1 } });
     // First visit is unauthenticated. Reload simulates the stored authenticated
     // session while retaining router history, exercising the login session check.
     await page.addInitScript(() => {
@@ -45,7 +43,7 @@ for (const path of ['/console/routes', '/console/model-market']) {
     await expect(page).toHaveURL(/\/login$/);
     await page.reload();
     await expect(page).toHaveURL(/\/console\/models\?source=login#pricing$/);
-    await expect(page.getByText('gpt-4o-mini').first()).toBeVisible();
+    await expect(page.locator('.plaza-table tbody tr').first()).toBeVisible();
   });
 }
 
@@ -95,7 +93,6 @@ for (const peak of [false, true]) {
       },
     ];
     const app = await setupMockedApp(page, {
-      plazaView: 'cards',
       user: { role: 1 },
       payloadFor: (url: string) =>
         new URL(url).pathname === '/api/user/models/catalog'
@@ -103,10 +100,7 @@ for (const peak of [false, true]) {
           : undefined,
     });
     await page.goto('/console/models');
-    await page
-      .locator('.plaza-card__open')
-      .first()
-      .click({ position: { x: 12, y: 12 } });
+    await page.locator('.plaza-table__link').first().click();
     const prices = page.locator('.plaza-xchip b');
     const stableFactor = peak ? 2 : 1;
     const ecoFactor = peak ? 3 : 1;

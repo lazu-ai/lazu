@@ -25,6 +25,10 @@ func breadcrumb(items ...[2]string) map[string]any {
 }
 
 // RenderModelsIndex renders /models for a locale.
+// appBodyClass gives the model pages the console's chrome: a full-width
+// header bar that stays at the top while the page scrolls.
+const appBodyClass = "lazu-site lazu-site--app"
+
 func RenderModelsIndex(catalog Catalog, locale string) ([]byte, error) {
 	page := BuildModelsPage(catalog, locale)
 	groups := GroupByMaker(catalog.Models)
@@ -32,6 +36,7 @@ func RenderModelsIndex(catalog Catalog, locale string) ([]byte, error) {
 	meta := NewMeta(locale, "models", "/models",
 		T(locale, "models.metaTitle", len(catalog.Models)),
 		T(locale, "models.metaDesc", len(catalog.Models), makers))
+	meta.BodyClass = appBodyClass
 	meta.MachineLinks = []MachineLink{
 		{Type: "application/json", Href: SiteOrigin + "/models.json"},
 		{Type: "text/markdown", Href: SiteOrigin + "/models.md"},
@@ -111,6 +116,7 @@ func RenderModelPage(catalog Catalog, model Model, locale string) ([]byte, error
 	}
 	meta := NewMeta(locale, "models", bare, T(locale, "model.metaTitle", page.Name), description)
 	meta.OGType = "product"
+	meta.BodyClass = appBodyClass
 	meta.MachineLinks = []MachineLink{
 		{Type: "application/json", Href: SiteOrigin + bare + ".json"},
 		{Type: "text/markdown", Href: SiteOrigin + bare + ".md"},

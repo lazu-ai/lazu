@@ -31,93 +31,11 @@
   max-width: 280px;
 }
 
-/* One line, always. Scrollbars are not painted anywhere in this product
-   (Brand rule 9), so the row says "there is more" with a fade at the trailing
-   edge instead of wrapping into a second, ragged line. */
-.plaza-provider-nav {
-  display: flex;
-  gap: 8px;
-  margin-inline: -2px;
-  mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent);
-  overflow-x: auto;
-  padding: 2px 2px 6px;
-}
-
-.plaza-provider-chip {
-  align-items: center;
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-control);
-  color: var(--lazu-text-muted);
-  cursor: pointer;
-  display: inline-flex;
-  flex: none;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 560;
-  gap: 7px;
-  min-height: 39px;
-  padding: 6px 10px 6px 7px;
-  transition:
-    background var(--lazu-motion-fast) var(--lazu-ease-direct),
-    border-color var(--lazu-motion-fast) var(--lazu-ease-direct),
-    box-shadow var(--lazu-motion-fast) var(--lazu-ease-direct),
-    color var(--lazu-motion-fast) var(--lazu-ease-direct);
-  white-space: nowrap;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .plaza-provider-chip:hover {
-    border-color: var(--lazu-border-strong);
-    color: var(--lazu-ink);
-  }
-}
-
-.plaza-provider-chip[aria-pressed='true'] {
-  background: var(--lazu-surface-selected);
-  color: var(--lazu-ink);
-  font-weight: 650;
-}
-
-.plaza-provider-chip:focus-visible {
-  border-color: var(--lazu-evidence);
-  box-shadow: 0 0 0 3px var(--lazu-evidence-soft);
-  outline: none;
-}
-
-.plaza-provider-chip__all {
-  align-items: center;
-  background: var(--lazu-surface-muted);
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-badge);
-  color: var(--lazu-text-faint);
-  display: inline-flex;
-  height: 25px;
-  justify-content: center;
-  width: 25px;
-}
-
-.plaza-provider-chip__count,
 .plaza-family__count {
   color: var(--lazu-text-faint);
   font-family: var(--lazu-font-mono);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
-}
-
-.plaza-provider-chip__count {
-  background: var(--lazu-surface-muted);
-  border-radius: var(--lazu-radius-pill);
-  min-width: 19px;
-  padding: 2px 5px;
-  text-align: center;
-}
-
-.plaza-provider-section {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
 }
 
 .plaza-family {
@@ -131,20 +49,13 @@
   margin: 4px 2px 0;
 }
 
-.plaza-grid {
-  align-items: start;
-  display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-}
-
 .plaza-laneblock__norecord {
   color: var(--lazu-text-muted);
   font-size: 12px;
   margin-top: 6px;
 }
 
-/* In the one-grid view each card names its maker, top right. */
+/* A maker with its logo, as the model editor previews it. */
 .plaza-card__maker {
   align-items: center;
   color: var(--lazu-text-muted);
@@ -153,131 +64,6 @@
   font-size: 12px;
   gap: 6px;
   margin-left: auto;
-}
-
-.plaza-card {
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  border-radius: var(--lazu-radius-surface);
-  box-shadow:
-    0 1px 2px rgb(50 56 70 / 5%),
-    0 12px 30px rgb(50 56 70 / 8%);
-  align-content: start;
-  cursor: pointer;
-  display: grid;
-  font: inherit;
-  gap: 9px;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  padding: 16px 18px 14px;
-  position: relative;
-  text-align: left;
-  transition:
-    transform 170ms cubic-bezier(0.22, 0.9, 0.28, 1),
-    box-shadow 170ms cubic-bezier(0.22, 0.9, 0.28, 1);
-  width: 100%;
-}
-
-.plaza-card:hover {
-  box-shadow:
-    0 4px 8px rgb(50 56 70 / 5%),
-    0 18px 40px rgb(50 56 70 / 10%);
-  transform: translateY(-2px);
-}
-
-/* Dark surfaces carry no shadow, at rest or lifted. */
-body[theme-mode='dark'] .plaza-card,
-body[theme-mode='dark'] .plaza-card:hover {
-  box-shadow: none;
-}
-
-.plaza-card__open {
-  background: transparent;
-  border: 0;
-  border-radius: inherit;
-  cursor: pointer;
-  inset: 0;
-  padding: 0;
-  position: absolute;
-  z-index: 1;
-}
-
-.plaza-card__open:focus-visible {
-  border-color: var(--lazu-evidence);
-  box-shadow: 0 0 0 3px var(--lazu-evidence-soft);
-  outline: none;
-}
-
-.plaza-card__top {
-  align-items: center;
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 6px;
-  min-width: 0;
-  pointer-events: none;
-  position: relative;
-  z-index: 2;
-}
-
-.plaza-card__top b {
-  color: var(--lazu-ink);
-  font-family: var(--lazu-font-mono);
-  font-size: 13px;
-  font-weight: 600;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.plaza-tier-chip {
-  align-items: center;
-  background: var(--lazu-badge-bg);
-  border-radius: 6px;
-  color: var(--lazu-badge-fg);
-  display: inline-flex;
-  flex: none;
-  font-family: var(--lazu-font-mono);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  gap: 4px;
-  line-height: 1.4;
-  padding: 1px 6px;
-  white-space: nowrap;
-}
-
-.plaza-tier-chip__dot {
-  background: var(--lazu-warn-dot);
-  border-radius: 999px;
-  display: inline-block;
-  flex: none;
-  height: 5.5px;
-  width: 5.5px;
-}
-
-/* ---- lanes: the health page's lane block with the lane's price ---- */
-
-/* A card's lanes sit under a hairline, each one a block: name, discount and
-   availability; the price; the week's bars; the lane's speed. */
-.plaza-card__lanes {
-  border-top: 1px solid var(--lazu-border);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-top: 1px;
-  min-width: 0;
-  padding-top: 10px;
-}
-
-/* The bars answer the pointer and the keyboard; the rest of the card stays a
-   click target for opening the model. */
-.plaza-card__lanes .lazu-status-bars {
-  pointer-events: auto;
-}
-
-.plaza-legend {
-  margin: 0 2px;
 }
 
 .plaza-laneblock {
@@ -376,17 +162,6 @@ body[theme-mode='dark'] .plaza-card:hover {
 .plaza-mark--plan {
   background: var(--lazu-evidence-soft);
   color: var(--lazu-evidence-strong);
-}
-
-.plaza-laneblock__plan {
-  color: var(--lazu-text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.plaza-laneblock__plan b {
-  color: var(--lazu-ink);
-  font-weight: 600;
 }
 
 .plaza-planbars {
@@ -508,67 +283,6 @@ body[theme-mode='dark'] .plaza-card:hover {
   margin-top: -2px;
 }
 
-/* C1 dual micro-price cells for long-context tiered lanes on cards. */
-.plaza-tierpair {
-  display: grid;
-  gap: 6px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 2px 0;
-  min-width: 0;
-}
-
-.plaza-tierpair__cell {
-  background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border);
-  border-radius: 7px;
-  container-type: inline-size;
-  min-width: 0;
-  overflow: hidden;
-  padding: 6px 7px;
-}
-
-.plaza-tierpair__cell.is-long {
-  background: var(--lazu-surface-inset);
-  border-color: var(--lazu-border-card);
-}
-
-.plaza-tierpair__head {
-  align-items: baseline;
-  color: var(--lazu-text-muted);
-  display: flex;
-  font-family: var(--lazu-font-mono);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-  gap: 4px;
-  justify-content: space-between;
-  margin-bottom: 2px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.plaza-tierpair__head > span:first-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.plaza-tierpair__mult {
-  color: var(--lazu-warning);
-  flex: none;
-  font-weight: 600;
-}
-
-.plaza-tierpair__val {
-  color: var(--lazu-ink);
-  font-family: var(--lazu-font-mono);
-  font-size: clamp(10.5px, 10.2cqi, 12.5px);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .plaza-laneblock__figures {
   color: var(--lazu-text-faint);
   font-family: var(--lazu-font-mono);
@@ -600,49 +314,6 @@ body[theme-mode='dark'] .plaza-card:hover {
   gap: 14px;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   margin-top: 4px;
-}
-
-.plaza-card__lanes,
-.plaza-card__facts {
-  pointer-events: none;
-  position: relative;
-  z-index: 2;
-}
-
-.plaza-card__facts {
-  align-items: center;
-  border-top: 1px solid var(--lazu-border);
-  /* Cards in a row stretch to the tallest one; the footer rides the bottom so
-     the hairline lands on one line across the row instead of floating. */
-  margin-top: auto;
-  color: var(--lazu-text-faint);
-  display: flex;
-  font-size: 11.5px;
-  gap: 10px;
-  min-height: 18px;
-  padding-top: 9px;
-}
-
-/* The row action stays out of the way until the card is under the pointer —
-   54 permanently visible links would be the "可用" badge problem again. */
-.plaza-card__usage {
-  color: var(--lazu-evidence-strong);
-  margin-left: auto;
-  opacity: 0;
-  pointer-events: auto;
-  text-decoration: none;
-  transition: opacity var(--lazu-motion-fast) var(--lazu-ease-direct);
-}
-
-.plaza-card:hover .plaza-card__usage,
-.plaza-card__usage:focus-visible {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .plaza-card__usage {
-    opacity: 1;
-  }
 }
 
 .plaza-detail {
@@ -990,40 +661,6 @@ body[theme-mode='dark'] .plaza-card:hover {
   color: var(--lazu-ink);
 }
 
-.plaza-copy.plaza-copy--card {
-  background: transparent;
-  border-color: transparent;
-  border-radius: var(--lazu-radius-badge);
-  flex: none;
-  height: 27px;
-  justify-content: center;
-  opacity: 0;
-  padding: 0;
-  pointer-events: auto;
-  position: relative;
-  transition: opacity var(--lazu-motion-fast) var(--lazu-ease-direct);
-  width: 27px;
-  z-index: 3;
-}
-
-.plaza-card:hover .plaza-copy.plaza-copy--card,
-.plaza-copy.plaza-copy--card:focus-visible {
-  opacity: 1;
-}
-
-/* Touch has no hover, so the affordance has to stay put there. */
-@media (hover: none) {
-  .plaza-copy.plaza-copy--card {
-    opacity: 1;
-  }
-}
-
-.plaza-copy.plaza-copy--card:hover {
-  background: var(--lazu-surface-selected);
-  border-color: var(--lazu-border);
-}
-
-.plaza-copy.plaza-copy--card:focus-visible,
 .plaza-copy.plaza-copy--title:focus-visible {
   border-color: var(--lazu-evidence);
   box-shadow: 0 0 0 3px var(--lazu-evidence-soft);
@@ -1040,17 +677,6 @@ body[theme-mode='dark'] .plaza-card:hover {
   margin: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .plaza-card,
-  .plaza-provider-chip {
-    transition: none;
-  }
-
-  .plaza-card:hover {
-    transform: none;
-  }
-}
-
 /* The public catalogue keeps its sans heading; the console page uses the
    shared console heading like every other page (canvas 2026-10-14). */
 .plaza-public h1.console-page-topbar__title {
@@ -1058,37 +684,6 @@ body[theme-mode='dark'] .plaza-card:hover {
   font-size: var(--lazu-heading-page);
   font-weight: 600;
   letter-spacing: var(--lazu-display-tracking);
-}
-
-/* ---- release date, long-context tier, thinking levels (2026-09 model info) ---- */
-
-/* Release day, window and card-level badges under the id: wraps cleanly on
-   narrow cards without crushing the model name in the top row. */
-.plaza-card__meta {
-  align-items: center;
-  color: var(--lazu-text-faint);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  gap: 4px 6px;
-  min-width: 0;
-  pointer-events: none;
-  position: relative;
-  z-index: 2;
-}
-
-.plaza-card__meta-text {
-  margin-right: auto;
-  min-width: 0;
-}
-
-.plaza-card__badges {
-  align-items: center;
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  min-width: 0;
 }
 
 .plaza-detail__stat-note {
