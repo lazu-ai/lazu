@@ -368,6 +368,10 @@ const wireSectionNav = () => {
     .map((link) => document.getElementById(link.hash.slice(1)))
     .filter((section): section is HTMLElement => Boolean(section));
   if (!sections.length) return;
+  // On a tall window the last sections share one screen and the page cannot
+  // scroll any of them to the top: a followed link stays marked until the
+  // reader scrolls on their own.
+  let pinned = '';
   const mark = () => {
     // Just below where a section lands when its link is followed, so a short
     // section still gets its turn.
@@ -377,7 +381,11 @@ const wireSectionNav = () => {
       window.innerHeight + window.scrollY >=
       document.documentElement.scrollHeight - 2;
     let current = sections[0];
-    if (atBottom) {
+    const chosen =
+      pinned && sections.find((section) => `#${section.id}` === pinned);
+    if (chosen) {
+      current = chosen;
+    } else if (atBottom) {
       current = sections[sections.length - 1];
     } else {
       for (const section of sections) {
@@ -392,6 +400,18 @@ const wireSectionNav = () => {
       }
     });
   };
+  links.forEach((link) =>
+    link.addEventListener('click', () => {
+      pinned = link.hash;
+      mark();
+    }),
+  );
+  const unpin = () => {
+    pinned = '';
+  };
+  for (const type of ['wheel', 'touchstart', 'keydown'] as const) {
+    window.addEventListener(type, unpin, { passive: true });
+  }
   window.addEventListener('scroll', mark, { passive: true });
   window.addEventListener('resize', mark);
   mark();

@@ -675,7 +675,6 @@ type ModelPage struct {
 	Name           string
 	MakerName      string
 	MakerHref      string
-	ModelsHref     string
 	Eyebrow        string
 	IsNew          bool
 	Lede           template.HTML
@@ -915,7 +914,6 @@ func BuildModelPage(catalog Catalog, model Model, locale string, docsBase string
 		Name:        DisplayName(model.ID),
 		MakerName:   makerName,
 		MakerHref:   LocalizedPath("/models", locale) + "#" + MakerSlug(model.Maker),
-		ModelsHref:  LocalizedPath("/models", locale),
 		IsNew:       model.IsNewRelease,
 		Lede:        buildLede(model, locale),
 		Description: DescriptionOf(model, locale),
