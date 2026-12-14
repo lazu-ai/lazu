@@ -10,7 +10,7 @@
 
 {{define "main"}}
 {{$page := .Page}}
-<main class="lazu-plaza" data-catalog data-lane="agent" data-view="table">
+<main class="lazu-plaza" data-catalog data-lane="agent" data-view="list">
   <aside class="lazu-plaza__side" aria-label="{{t "models.filters"}}">
     <div class="lazu-plaza__side-head">
       <span>{{t "models.filters"}}</span>
@@ -67,8 +67,8 @@
         {{template "icon-chevron-down"}}
       </label>
       <div class="lazu-seg" role="group">
-        <button type="button" class="lazu-seg__item" data-view-toggle="list" aria-pressed="false">{{t "view.list"}}</button>
-        <button type="button" class="lazu-seg__item" data-view-toggle="table" aria-pressed="true">{{t "view.table"}}</button>
+        <button type="button" class="lazu-seg__item" data-view-toggle="list" aria-pressed="true">{{t "view.list"}}</button>
+        <button type="button" class="lazu-seg__item" data-view-toggle="table" aria-pressed="false">{{t "view.table"}}</button>
       </div>
     </div>
 
