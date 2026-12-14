@@ -43,7 +43,8 @@ def load_locale(name: str) -> dict[str, str]:
     if not isinstance(payload, dict):
         raise ValueError(f"{name}.json must contain a JSON object")
     feature = json.loads((ROOT / "src" / "features" / "projects" / "locales" / f"{name}.json").read_text(encoding="utf-8"))
-    return {**flatten(payload), **flatten(feature)}
+    channels = json.loads((LOCALES / "channels" / f"{name}.json").read_text(encoding="utf-8"))
+    return {**flatten(payload), **flatten(feature), **flatten(channels)}
 
 
 def audit() -> tuple[dict[str, Any], list[str]]:

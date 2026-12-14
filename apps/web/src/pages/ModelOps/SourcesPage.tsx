@@ -1,12 +1,44 @@
-import { Plus } from 'lucide-react';
+import {
+  Plus,
+  ChevronRight,
+  ChevronDown,
+  Route,
+  Columns3,
+  SlidersHorizontal,
+  Search,
+  Ellipsis,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Check,
+  Layers3,
+} from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Navigate,
   useNavigate,
   useParams,
   useSearchParams,
 } from 'react-router-dom';
+import {
+  ChannelActions,
+  ChannelId,
+  logPath,
+  useChannelPools,
+  type ChannelAction,
+} from './ChannelActions';
 import ChannelDialog from './ChannelDialog';
+import {
+  channelCostLabel,
+  channelState,
+  channelStates,
+  matchesChannel,
+  logChannelId,
+  limited,
+  usageLines,
+  usagePressure,
+} from './channelInventory';
 import { ChannelQuotaMonitorDialog } from './ChannelQuotaMonitorDialog';
 import {
   formatLatency,
@@ -17,12 +49,6 @@ import {
 import { ModelOpsBars, emptyBuckets } from './healthBars';
 import ModelOpsNav from './ModelOpsNav';
 import { ObservationDialog } from './ObservationDialog';
-import {
-  formatRuntimeRates,
-  hasConfiguredLimits,
-  pacingStateLabel,
-  pacingStateTone,
-} from './quotaPacing';
 import SourceDialog, {
   SOURCE_DIALOG_TABS,
   type SourceDialogTab,
@@ -31,16 +57,31 @@ import { routeRoleLabel, sourceAdapterLabel } from './sourceStatus';
 import { sourceTypeLabel } from './SourceTypeBadge';
 import { Button } from '../../components/ui/button';
 import ConsolePage from '../../components/ui/console-page';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '../../components/ui/dropdown-menu';
+import { Input } from '../../components/ui/input';
+import { Pagination } from '../../components/ui/pagination';
+import { PendingBlock } from '../../components/ui/pending';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '../../components/ui/popover';
+import { Select } from '../../components/ui/select';
 import { deferUndoable, useUndoPending } from '../../components/ui/undo-toast';
 import { API } from '../../helpers/api';
 import {
   useChannelDetailQuery,
   useChannelsQuery,
 } from '../../hooks/channels/useChannelsQuery';
+import { useDelayedReveal } from '../../hooks/common/useDelayedReveal';
 import { useChannelLanesQuery } from '../../hooks/models/useModelOpsDimensions';
 import {
   useModelOpsMutations,
-  useModelOpsPoolsQuery,
   useModelOpsSourcesQuery,
   type ModelOpsSource,
 } from '../../hooks/models/useModelOpsQuery';
@@ -55,68 +96,9 @@ const WINDOW_HOURS = 48;
 const LIST = '/console/model-ops/sources';
 const MODEL_ROWS = 4;
 
-/** "$4,218" — whole dollars past a hundred, cents below. */
-
-/** What the channel costs: its default percent of the official price, else
- *  the fixed price its own cost rows hold. */
-export const channelCostLabel = (source: ModelOpsSource) => {
-  if (source.cost_multiplier && source.cost_multiplier > 0) {
-    return `${Math.round(source.cost_multiplier * 1000) / 10}%`;
-  }
-  if (source.cost_request_usd != null) return `$${source.cost_request_usd}`;
-  if (source.cost_second_usd != null) return `$${source.cost_second_usd}/s`;
-  if (source.cost_input_per_mtok != null) {
-    return `$${source.cost_input_per_mtok} / $${source.cost_output_per_mtok ?? 0}`;
-  }
-  return '—';
-};
-
 const upstreamOf = (source: ModelOpsSource, t: TFunction) =>
   source.tag?.trim() ||
   t(`${ns}.supply.noUpstream`, { defaultValue: '未分组' });
-
-type Issue = { text: string; tone: 'bad' | 'muted' | 'warn' };
-
-/** The one thing a channel row asks the operator to look at, if any. */
-const issueOf = (source: ModelOpsSource, t: TFunction): Issue | null => {
-  if (source.status !== 1) {
-    return {
-      text: t(`${ns}.supply.issue.off`, { defaultValue: '已停用' }),
-      tone: 'muted',
-    };
-  }
-  if (source.needs_classification) {
-    return {
-      text: t(`${ns}.supply.issue.unclassified`, {
-        defaultValue: '类型未填',
-      }),
-      tone: 'warn',
-    };
-  }
-  const tone = healthTone(source.health, source.status);
-  if (tone === 'bad' || tone === 'warn') {
-    return {
-      text: t(
-        tone === 'bad' ? `${ns}.supply.issue.bad` : `${ns}.supply.issue.warn`,
-        {
-          defaultValue: tone === 'bad' ? '故障 · {{rate}}' : '波动 · {{rate}}',
-          rate: formatRate(source.health.success_rate),
-        },
-      ),
-      tone,
-    };
-  }
-  if (source.observation?.models) {
-    return {
-      text: t(`${ns}.supply.issue.observing`, {
-        count: source.observation.models,
-        defaultValue: '{{count}} 个观察中',
-      }),
-      tone: 'muted',
-    };
-  }
-  return null;
-};
 
 /** The expanded row: connection facts, then every model the channel serves
  *  with its role, 48 hours and latest rate. */
@@ -125,17 +107,21 @@ function ChannelDetailRow({
   onTestAll,
   source,
   t,
-  testing,
+  onRoute,
+  columns,
 }: {
   onTest: (model: string) => void;
   onTestAll: () => void;
   source: ModelOpsSource;
   t: TFunction;
-  testing: boolean;
+  onRoute: (model: string) => void;
+  columns: number;
 }) {
   const [showAll, setShowAll] = useState(false);
   const names = useMemo(() => source.model_names || [], [source.model_names]);
-  const pools = useModelOpsPoolsQuery(names).data;
+  const shown = showAll ? names : names.slice(0, MODEL_ROWS);
+  const { data: pools, pending, error, retry } = useChannelPools(shown);
+  const reveal = useDelayedReveal(pending);
   const detail = useChannelDetailQuery(source.id, true).data;
   const mapping = useMemo(() => {
     try {
@@ -146,14 +132,13 @@ function ChannelDetailRow({
       return {};
     }
   }, [detail?.model_mapping]);
-  const shown = showAll ? names : names.slice(0, MODEL_ROWS);
   const keyLabel = source.key_fingerprint
     ? `sk-••••${source.key_fingerprint}`
     : '—';
 
   return (
     <tr className='sp-detail'>
-      <td colSpan={9}>
+      <td colSpan={columns}>
         <div className='sp-facts'>
           <span>
             {t(`${ns}.supply.protocol`, { defaultValue: '协议' })}{' '}
@@ -168,7 +153,7 @@ function ChannelDetailRow({
           </span>
           <span className='sp-grow' />
           <Button
-            loading={testing}
+            disabled={!names.length}
             size='sm'
             variant='secondary'
             onClick={onTestAll}
@@ -176,81 +161,105 @@ function ChannelDetailRow({
             {t(`${ns}.supply.testAll`, { defaultValue: '全部测试' })}
           </Button>
         </div>
-        <table className='sp-models'>
-          <thead>
-            <tr>
-              <th>{t(`${ns}.supply.colModel`, { defaultValue: '模型' })}</th>
-              <th>{t(`${ns}.supply.colRole`, { defaultValue: '角色' })}</th>
-              <th>
-                {t(`${ns}.supply.col48h`, { defaultValue: '近 48 小时' })}
-              </th>
-              <th>
-                {t(`${ns}.supply.colRate`, {
-                  defaultValue: '成功率 · 延迟',
-                })}
-              </th>
-              <th aria-label={t('common.actions', { defaultValue: '操作' })} />
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((name) => {
-              const entries = pools?.[name]?.[source.lane] || [];
-              const entry = entries.find(
-                (item) => String(item.channel_id) === String(source.id),
-              );
-              const tone = entry ? healthTone(entry.health) : 'idle';
-              const upstream = mapping[name];
-              return (
-                <tr key={name}>
-                  <td>
-                    <div className='sp-mono sp-ink'>{name}</div>
-                    {upstream && upstream !== name ? (
-                      <div className='sp-mono sp-sub'>
-                        {t(`${ns}.supply.upstreamName`, {
-                          defaultValue: '上游叫 {{name}}',
-                          name: upstream,
-                        })}
-                      </div>
-                    ) : null}
-                  </td>
-                  <td>{entry ? routeRoleLabel(entries, entry, t) : '—'}</td>
-                  <td>
-                    <ModelOpsBars
-                      buckets={
-                        entry?.health.buckets?.length
-                          ? entry.health.buckets
-                          : emptyBuckets(WINDOW_HOURS)
-                      }
-                      height={16}
-                      label={name}
-                      probed={
-                        entry?.health.source === 'probe'
-                          ? entry.observation
-                            ? 'observing'
-                            : 'idle'
-                          : undefined
-                      }
-                    />
-                  </td>
-                  <td className={`sp-mono${tone === 'bad' ? ' is-bad' : ''}`}>
-                    {entry
-                      ? `${formatRate(entry.health.success_rate)} · ${formatLatency(entry.health.avg_latency_ms)}`
-                      : '—'}
-                  </td>
-                  <td className='sp-end'>
-                    <Button
-                      size='sm'
-                      variant='soft'
-                      onClick={() => onTest(name)}
-                    >
-                      {t(`${ns}.supply.test`, { defaultValue: '测试' })}
-                    </Button>
-                  </td>
+        {error && (
+          <Button size='sm' variant='secondary' onClick={retry}>
+            {t('common.retry')}
+          </Button>
+        )}
+        {reveal && pending && <PendingBlock height={32} />}
+        {!names.length ? (
+          t('page.console.modelOps.supply.inventory.noModels')
+        ) : (
+          <div className='sp-scroll'>
+            <table className='sp-models'>
+              <thead>
+                <tr>
+                  <th>
+                    {t(`${ns}.supply.colModel`, { defaultValue: '模型' })}
+                  </th>
+                  <th>{t(`${ns}.supply.colRole`, { defaultValue: '角色' })}</th>
+                  <th>
+                    {t(`${ns}.supply.col48h`, { defaultValue: '近 48 小时' })}
+                  </th>
+                  <th>
+                    {t(`${ns}.supply.colRate`, {
+                      defaultValue: '成功率 · 延迟',
+                    })}
+                  </th>
+                  <th
+                    aria-label={t('common.actions', { defaultValue: '操作' })}
+                  />
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              </thead>
+              <tbody>
+                {shown.map((name) => {
+                  const entries = pools?.[name]?.[source.lane] || [];
+                  const entry = entries.find(
+                    (item) => String(item.channel_id) === String(source.id),
+                  );
+                  const tone = entry ? healthTone(entry.health) : 'idle';
+                  const upstream = mapping[name];
+                  return (
+                    <tr key={name}>
+                      <td>
+                        <button
+                          className='sp-plain sp-mono sp-ink'
+                          type='button'
+                          onClick={() => onRoute(name)}
+                        >
+                          {name}
+                        </button>
+                        {upstream && upstream !== name ? (
+                          <div className='sp-mono sp-sub'>
+                            {t(`${ns}.supply.upstreamName`, {
+                              defaultValue: '上游叫 {{name}}',
+                              name: upstream,
+                            })}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td>{entry ? routeRoleLabel(entries, entry, t) : '—'}</td>
+                      <td>
+                        <ModelOpsBars
+                          buckets={
+                            entry?.health.buckets?.length
+                              ? entry.health.buckets
+                              : emptyBuckets(WINDOW_HOURS)
+                          }
+                          height={16}
+                          label={name}
+                          probed={
+                            entry?.health.source === 'probe'
+                              ? entry.observation
+                                ? 'observing'
+                                : 'idle'
+                              : undefined
+                          }
+                        />
+                      </td>
+                      <td
+                        className={`sp-mono${tone === 'bad' ? ' is-bad' : ''}`}
+                      >
+                        {entry
+                          ? `${formatRate(entry.health.success_rate)} · ${formatLatency(entry.health.avg_latency_ms)}`
+                          : '—'}
+                      </td>
+                      <td className='sp-end'>
+                        <Button
+                          size='sm'
+                          variant='soft'
+                          onClick={() => onTest(name)}
+                        >
+                          {t(`${ns}.supply.test`, { defaultValue: '测试' })}
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
         {names.length > MODEL_ROWS ? (
           <button
             className='sp-more'
@@ -270,17 +279,35 @@ function ChannelDetailRow({
   );
 }
 
-/**
- * 模型与供应 · 渠道 — every channel, grouped under its upstream. A row opens
- * in place to show its models; 编辑 and 复制 open the channel dialog over
- * the list.
- */
+const initialFilters = {
+  search: '',
+  lane: '',
+  upstream: '',
+  state: '',
+  kind: '',
+  limited: false,
+};
+const preferencesKey = 'lazu:channel-columns';
+function savedColumns(): string[] {
+  try {
+    const value: unknown = JSON.parse(
+      localStorage.getItem(preferencesKey) || 'null',
+    );
+    if (Array.isArray(value) && value.every((x) => typeof x === 'string'))
+      return value;
+  } catch {
+    /* Storage can be unavailable. */
+  }
+  return ['spend'];
+}
 export default function SourcesPage() {
   const { id: activeId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const channels = useChannelsQuery();
-  const { t } = channels;
+  const { t } = useTranslation(['channels', 'translation'], {
+    nsMode: 'fallback',
+  });
   const sourcesQuery = useModelOpsSourcesQuery('', WINDOW_HOURS);
   const ops = useModelOpsMutations(t);
   const lanes = useChannelLanesQuery().data ?? [];
@@ -289,9 +316,6 @@ export default function SourcesPage() {
   const [monitorSource, setMonitorSource] = useState<ModelOpsSource | null>(
     null,
   );
-  const [pacingOnly, setPacingOnly] = useState(false);
-  const [testingId, setTestingId] = useState<string | null>(null);
-
   const undoPending = useUndoPending();
   const sources = useMemo(
     () =>
@@ -301,62 +325,6 @@ export default function SourcesPage() {
     [sourcesQuery.data?.items, undoPending],
   );
 
-  const pacingSources = useMemo(
-    () => sources.filter((source) => hasConfiguredLimits(source.quota_runtime)),
-    [sources],
-  );
-
-  const visibleSources = useMemo(
-    () => (pacingOnly ? pacingSources : sources),
-    [pacingOnly, pacingSources, sources],
-  );
-
-  const groups = useMemo(() => {
-    const map = new Map<string, ModelOpsSource[]>();
-    for (const source of visibleSources) {
-      const key = upstreamOf(source, t);
-      map.set(key, [...(map.get(key) || []), source]);
-    }
-    return [...map.entries()]
-      .map(([name, items]) => ({
-        hasSpend: items.some((item) => Boolean(item.spend?.cost_sample_count)),
-        items,
-        name,
-        spend: items.reduce(
-          (sum, item) => sum + (item.spend?.upstream_cost_usd || 0),
-          0,
-        ),
-      }))
-      .sort((a, b) => b.spend - a.spend || a.name.localeCompare(b.name));
-  }, [t, visibleSources]);
-
-  const totals = useMemo(() => {
-    let spend = 0;
-    let amount = 0;
-    let gross = 0;
-    for (const source of sources) {
-      spend += source.spend?.upstream_cost_usd || 0;
-      amount += source.spend?.amount_usd || 0;
-      gross += source.spend?.gross_margin_usd || 0;
-    }
-    return {
-      bad: sources.filter(
-        (source) => source.status === 1 && healthTone(source.health) === 'bad',
-      ).length,
-      margin: amount > 0 ? gross / amount : null,
-      observing: sources.reduce(
-        (sum, source) => sum + (source.observation?.routes || 0),
-        0,
-      ),
-      fallbacks24h: sources.reduce(
-        (sum, source) => sum + (source.quota_runtime?.fallback_count_24h || 0),
-        0,
-      ),
-      /* Absent when the usage store did not answer: show "—", not $0. */
-      spend: sources.some((source) => source.spend) ? spend : null,
-    };
-  }, [sources]);
-
   const laneName = (slug: string) =>
     slug === 'stable'
       ? t(`${ns}.supply.lane.stable`, { defaultValue: '稳定' })
@@ -364,27 +332,401 @@ export default function SourcesPage() {
         ? t(`${ns}.supply.lane.agent`, { defaultValue: 'Agent' })
         : lanes.find((lane) => lane.slug === slug)?.name || slug;
 
-  const testModel = async (source: ModelOpsSource, model: string) => {
-    await API.get(
-      `/api/channel/test/${source.id}?model=${encodeURIComponent(model)}`,
-    );
-    ops.invalidate();
-  };
-  const testAll = async (source: ModelOpsSource) => {
-    setTestingId(source.id);
+  const [action, setAction] = useState<ChannelAction | null>(null);
+  const [filters, setFilters] = useState(initialFilters);
+  const [group, setGroup] = useState('');
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [hidden, setHidden] = useState(savedColumns);
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(20);
+  const [sort, setSort] = useState({ key: '', desc: false });
+  const reveal = useDelayedReveal(sourcesQuery.isPending);
+  const setColumns = (cols: string[]) => {
+    setHidden(cols);
     try {
-      for (const model of source.model_names || []) {
-        await API.get(
-          `/api/channel/test/${source.id}?model=${encodeURIComponent(model)}`,
-          { skipErrorHandler: true },
-        ).catch(() => undefined);
-      }
-    } finally {
-      setTestingId(null);
-      ops.invalidate();
+      localStorage.setItem(preferencesKey, JSON.stringify(cols));
+    } catch {
+      /* Keep in memory. */
     }
   };
+  const filter = (patch: Partial<typeof initialFilters>) => {
+    setFilters({ ...filters, ...patch });
+    setPage(1);
+    setCollapsed([]);
+  };
+  const onDelete = (source: ModelOpsSource) => {
+    const path = `/api/channel/${source.id}/`;
 
+    deferUndoable({
+      keys: [`channel:${String(source.id)}`],
+      message: t('undo.channel.deleted', {
+        defaultValue: '已删除 {{name}}',
+        name: source.name,
+      }),
+      restored: t('undo.channel.restored', {
+        defaultValue: '已恢复 {{name}}',
+        name: source.name,
+      }),
+      failed: t('undo.channel.failed', {
+        defaultValue: '没删成，{{name}} 已放回',
+        name: source.name,
+      }),
+      commit: async () =>
+        unwrap(await API.delete(path, { skipErrorHandler: true })),
+      keepalive: { method: 'DELETE', path },
+      onCommitted: channels.refresh,
+    });
+  };
+  const laneOptions = [
+    ...new Set([
+      'stable',
+      'agent',
+      ...lanes.map((l) => l.slug),
+      ...sources.map((s) => s.lane),
+    ]),
+  ].map((value) => ({
+    value,
+    label: laneName(value),
+    stopped: lanes.some((l) => l.slug === value && !l.enabled),
+  }));
+  const upstreams = [...new Set(sources.map((s) => upstreamOf(s, t)))].sort();
+  const kinds = [...new Set(sources.map((s) => s.source_type))];
+  const states = channelStates(t);
+  const stateOptions = [
+    ['', t('page.console.modelOps.supply.inventory.all')],
+    ['ok', states.ok],
+    ['fault', t('page.console.modelOps.supply.inventory.unhealthy')],
+    ['watch', t('page.console.modelOps.supply.role.observing')],
+    ['off', states.off],
+    ['idle', states.idle],
+  ];
+  const stateMatches = (s: ModelOpsSource) => {
+    const state = channelState(s);
+    switch (filters.state) {
+      case 'fault':
+        return ['bad', 'warn', 'bypass'].includes(state);
+      case 'watch':
+        return !!s.observation?.models;
+      default:
+        return !filters.state || state === filters.state;
+    }
+  };
+  const cols = [
+    {
+      key: 'name',
+      label: t('page.console.modelOps.supply.inventory.channel'),
+      order: (s: ModelOpsSource) => s.name,
+    },
+    {
+      key: 'lane',
+      label: t('page.console.modelOps.supply.dialog.lane'),
+      order: (s: ModelOpsSource) => laneName(s.lane),
+    },
+    {
+      key: 'models',
+      label: t('page.console.modelOps.supply.colModels'),
+      order: (s: ModelOpsSource) => s.model_count,
+    },
+    {
+      key: 'cost',
+      order: (s: ModelOpsSource) =>
+        channelCostLabel(s) === '—' ? null : channelCostLabel(s),
+      label: t('page.console.modelOps.supply.inventory.cost'),
+    },
+    {
+      key: 'health',
+      label: t('page.console.modelOps.supply.inventory.health'),
+      order: (s: ModelOpsSource) => s.health.success_rate,
+    },
+    {
+      key: 'limits',
+      order: (s: ModelOpsSource) => usagePressure(s.quota_runtime),
+      label: t('page.console.modelOps.supply.inventory.limits'),
+    },
+    {
+      key: 'spend',
+      label: t('page.console.modelOps.supply.colSpend'),
+      order: (s: ModelOpsSource) =>
+        s.spend?.cost_sample_count ? s.spend.upstream_cost_usd : null,
+    },
+  ];
+  const visible = (key: string) => key === 'name' || !hidden.includes(key);
+  const columns = cols.filter((c) => visible(c.key));
+  const order = columns.find((c) => c.key === sort.key)?.order;
+  const matched = sources.filter((s) => matchesChannel(s, filters.search));
+  const filtered = matched.filter(
+    (s) =>
+      (!filters.lane || s.lane === filters.lane) &&
+      (!filters.upstream || upstreamOf(s, t) === filters.upstream) &&
+      (!filters.kind || s.source_type === filters.kind) &&
+      (!filters.limited || limited(s.quota_runtime)) &&
+      stateMatches(s),
+  );
+  if (order)
+    filtered.sort((a, b) => {
+      const x = order(a),
+        y = order(b);
+      if (x == null || y == null) return Number(x == null) - Number(y == null);
+      return (
+        (sort.desc ? -1 : 1) *
+        (typeof x === 'number'
+          ? x - Number(y)
+          : x.localeCompare(String(y), undefined, { numeric: true }))
+      );
+    });
+  const current = Math.min(
+    page,
+    Math.max(1, Math.ceil(filtered.length / size)),
+  );
+  const groups = new Map<string, ModelOpsSource[]>();
+  for (const s of group
+    ? filtered
+    : filtered.slice((current - 1) * size, current * size)) {
+    const label =
+      group === 'upstream'
+        ? upstreamOf(s, t)
+        : group === 'lane'
+          ? laneName(s.lane)
+          : group === 'kind'
+            ? sourceTypeLabel(s.source_type, t)
+            : '';
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label)?.push(s);
+  }
+  const advanced = [filters.state, filters.kind, filters.limited].filter(
+    Boolean,
+  ).length;
+  const hasFilters = Object.values(filters).some(Boolean);
+  const locate = (s: ModelOpsSource) => {
+    filter({ ...initialFilters, search: '#' + s.internal_id });
+    setOpenId(s.id);
+    setAction(null);
+  };
+  const test = (source: ModelOpsSource, model?: string) =>
+    setAction({ kind: 'test', source, model });
+  const edit = (s: ModelOpsSource, mode = '') =>
+    navigate(LIST + '/' + s.id + mode);
+  const count = columns.length + 1;
+  const renderChannel = (s: ModelOpsSource) => {
+    const expanded = openId === s.id;
+    const toggle = () => setOpenId(expanded ? null : s.id);
+    const state = channelState(s);
+    const lines = usageLines(s.quota_runtime, t);
+    const showHealth = () => setAction({ kind: 'health', source: s });
+    return (
+      <Fragment key={s.id}>
+        <tr
+          className={'sp-row' + (expanded ? ' is-open' : '')}
+          onClick={(event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest('td') === event.target
+            )
+              toggle();
+          }}
+        >
+          <td className='sp-col-name'>
+            <div className='sp-name'>
+              <button
+                className='sp-plain'
+                type='button'
+                aria-expanded={expanded}
+                onClick={toggle}
+              >
+                {expanded ? (
+                  <ChevronDown size={14} />
+                ) : (
+                  <ChevronRight size={14} />
+                )}
+                <strong>{s.name}</strong>
+              </button>
+              <ChannelId source={s} />
+            </div>
+            <div className='sp-sub sp-indent'>
+              {s.tag || upstreamOf(s, t)}
+              {visible('lane') && (
+                <span className='sp-inline-lane'> · {laneName(s.lane)}</span>
+              )}
+              {!!s.observation?.models && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <button
+                    className='sp-link'
+                    type='button'
+                    onClick={() => setObserved(s)}
+                  >
+                    {t('page.console.modelOps.supply.issue.observing', {
+                      count: s.observation.models,
+                    })}
+                  </button>
+                </>
+              )}
+            </div>
+          </td>
+          {visible('lane') && (
+            <td className='sp-col-lane'>
+              <span className='sp-chip'>{laneName(s.lane)}</span>
+            </td>
+          )}
+          {visible('models') && (
+            <td data-label={t('page.console.modelOps.supply.colModels')}>
+              <button
+                className='sp-plain sp-mono'
+                type='button'
+                aria-expanded={expanded}
+                onClick={toggle}
+              >
+                {s.model_count}
+              </button>
+            </td>
+          )}
+          {visible('cost') && (
+            <td data-label={t('page.console.modelOps.supply.inventory.cost')}>
+              <button
+                type='button'
+                className='sp-plain sp-mono'
+                onClick={() => edit(s, '?focus=models')}
+              >
+                {channelCostLabel(s)}
+              </button>
+            </td>
+          )}
+          {visible('health') && (
+            <td>
+              <div className='sp-health'>
+                <button type='button' className='sp-plain' onClick={showHealth}>
+                  <span className={'sp-dot is-' + state} />
+                  {s.health.source === 'probe' && s.status === 1
+                    ? t('page.console.channelHealth.source.probe') + ' · '
+                    : ''}
+                  {states[state]}{' '}
+                  <span className='sp-mono'>
+                    {formatRate(s.health.success_rate)}
+                  </span>
+                </button>
+                <ModelOpsBars
+                  buckets={
+                    s.health.buckets?.length
+                      ? s.health.buckets
+                      : emptyBuckets(WINDOW_HOURS)
+                  }
+                  height={12}
+                  label={s.name}
+                  onSelectSlice={showHealth}
+                  probed={s.health.source === 'probe' ? 'idle' : undefined}
+                />
+              </div>
+            </td>
+          )}
+          {visible('limits') && (
+            <td data-label={t('page.console.modelOps.supply.inventory.limits')}>
+              <button
+                type='button'
+                className='sp-plain sp-usage'
+                aria-label={
+                  lines.join(' · ') ||
+                  t('page.console.modelOps.supply.inventory.limits')
+                }
+                onClick={() => setMonitorSource(s)}
+                title={
+                  lines.join(' · ') ||
+                  t('page.console.modelOps.supply.inventory.limits')
+                }
+              >
+                <span>{lines[0] || '—'}</span>
+                {lines.length > 1 && (
+                  <span className='sp-sub'>
+                    {lines[1]}
+                    {lines.length > 2 ? ' +' + (lines.length - 2) : ''}
+                  </span>
+                )}
+              </button>
+            </td>
+          )}
+          {visible('spend') && (
+            <td
+              data-label={t('page.console.modelOps.supply.colSpend')}
+              className='sp-mono'
+            >
+              {s.spend?.cost_sample_count
+                ? formatSpend(s.spend.upstream_cost_usd)
+                : '—'}
+            </td>
+          )}
+          <td className='sp-end'>
+            <div className='sp-actions'>
+              <Button variant='ghost' size='sm' onClick={() => test(s)}>
+                {t('page.console.modelOps.supply.test')}
+              </Button>
+              <Button variant='secondary' size='sm' onClick={() => edit(s)}>
+                {t('page.console.modelOps.supply.edit')}
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger>
+                  <Button
+                    variant='ghost'
+                    size='sm'
+                    aria-label={t('common.more')}
+                  >
+                    <Ellipsis size={16} />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='end'>
+                  <DropdownMenuItem onSelect={() => navigate(logPath(s))}>
+                    {t('page.console.modelOps.supply.inventory.logs')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => navigate(logPath(s, true))}>
+                    {t('page.console.modelOps.supply.inventory.errors')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => edit(s, '?focus=detect')}>
+                    {t('page.console.modelOps.supply.inventory.detect')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setMonitorSource(s)}>
+                    {t('page.console.modelOps.supply.inventory.limits')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => navigate(LIST + '/new?copy=' + s.id)}
+                  >
+                    {t('page.console.modelOps.supply.dialog.copyTitle')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => setAction({ kind: 'status', source: s })}
+                  >
+                    {s.status === 1
+                      ? t('page.console.modelOps.supply.inventory.disable')
+                      : t('page.console.modelOps.supply.inventory.enable')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className='sp-danger'
+                    onSelect={() => setAction({ kind: 'delete', source: s })}
+                  >
+                    {t('page.console.modelOps.supply.dialog.delete')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </td>
+        </tr>
+        {expanded && (
+          <ChannelDetailRow
+            columns={count}
+            source={s}
+            t={t}
+            onTest={(m) => test(s, m)}
+            onTestAll={() => test(s)}
+            onRoute={(model) =>
+              setAction({
+                kind: 'diagnose',
+                model,
+                lane: s.lane,
+              })
+            }
+          />
+        )}
+      </Fragment>
+    );
+  };
   const closeDialog = () => navigate(LIST);
   const copyOf = searchParams.get('copy');
   const legacySource = searchParams.get('source');
@@ -408,7 +750,21 @@ export default function SourcesPage() {
       appearance='review'
       className='model-ops-page--compact sp-page'
       title={t(`${ns}.title`, { defaultValue: '模型与供应' })}
-      tabs={<ModelOpsNav t={t} />}
+      tabs={
+        <div className='sp-flex sp-tabs'>
+          <ModelOpsNav t={t} />
+          <span className='sp-grow' />
+          <Button
+            size='sm'
+            variant='ghost'
+            disabled={sourcesQuery.isPending || !sources.length}
+            onClick={() => setAction({ kind: 'diagnose' })}
+          >
+            <Route size={15} />
+            {t('page.console.modelOps.supply.inventory.diagnose')}
+          </Button>
+        </div>
+      }
       actions={
         <Button
           size='sm'
@@ -420,363 +776,348 @@ export default function SourcesPage() {
         </Button>
       }
     >
-      <div className='sp-stats'>
-        <span>
-          {t(`${ns}.supply.stat.spend`, { defaultValue: '7 天花费' })}{' '}
-          <b className='sp-mono'>
-            {totals.spend === null ? '—' : formatSpend(totals.spend)}
-          </b>
-        </span>
-        <span>
-          {t(`${ns}.supply.stat.margin`, { defaultValue: '毛利' })}{' '}
-          <b className='sp-mono'>
-            {totals.margin === null ? '—' : formatRate(totals.margin)}
-          </b>
-        </span>
-        <span>
-          {t(`${ns}.supply.stat.bad`, { defaultValue: '故障渠道' })}{' '}
-          <b className={`sp-mono${totals.bad ? ' is-bad' : ''}`}>
-            {totals.bad}
-          </b>
-        </span>
-        <span>
-          {t(`${ns}.supply.stat.observing`, { defaultValue: '观察中' })}{' '}
-          <b className='sp-mono'>{totals.observing}</b>
-        </span>
-        {pacingSources.length > 0 ? (
-          <>
-            <span>
-              {t(`${ns}.supply.quota.statFallbacks`, {
-                defaultValue: '今日限流转备用',
-              })}{' '}
-              <b className='sp-mono'>{totals.fallbacks24h}</b>
-            </span>
-            <span className='sp-grow' />
-            <div className='qp-seg' role='tablist'>
-              <button
-                aria-selected={!pacingOnly}
-                className={`qp-seg__btn${!pacingOnly ? ' is-active' : ''}`}
-                role='tab'
-                type='button'
-                onClick={() => setPacingOnly(false)}
-              >
-                {t(`${ns}.supply.quota.filterAll`, {
-                  count: sources.length,
-                  defaultValue: '全部 ({{count}})',
-                })}
-              </button>
-              <button
-                aria-selected={pacingOnly}
-                className={`qp-seg__btn${pacingOnly ? ' is-active' : ''}`}
-                role='tab'
-                type='button'
-                onClick={() => setPacingOnly(true)}
-              >
-                {t(`${ns}.supply.quota.filterPacing`, {
-                  count: pacingSources.length,
-                  defaultValue: '已启配额调速 ({{count}})',
-                })}
-              </button>
-            </div>
-          </>
-        ) : null}
-      </div>
-
       <div className='sp-card'>
-        <table className='sp-table'>
-          <thead>
-            <tr>
-              <th className='sp-col-name'>
-                {t(`${ns}.supply.colChannel`, { defaultValue: '渠道' })}
-              </th>
-              <th>
-                {t(`${ns}.supply.colSourceLane`, {
-                  defaultValue: '类型 · 线路',
-                })}
-              </th>
-              <th>{t(`${ns}.supply.colCost`, { defaultValue: '成本' })}</th>
-              <th>{t(`${ns}.supply.colModels`, { defaultValue: '模型' })}</th>
-              <th>
-                {t(`${ns}.supply.quota.colRates`, {
-                  defaultValue: '并发 · RPM · TPM',
-                })}
-              </th>
-              <th>
-                {t(`${ns}.supply.quota.colUsage`, {
-                  defaultValue: '配额用量',
-                })}
-              </th>
-              <th>
-                {t(`${ns}.supply.colIssue`, { defaultValue: '需要处理' })}
-              </th>
-              <th className='sp-end'>
-                {t(`${ns}.supply.colSpend`, { defaultValue: '7 天花费' })}
-              </th>
-              <th aria-label={t('common.actions', { defaultValue: '操作' })} />
-            </tr>
-          </thead>
-          <tbody>
-            {sourcesQuery.isLoading ? (
+        <div className='sp-flex sp-toolbar'>
+          <div className='sp-search'>
+            <Search size={15} />
+            <Input
+              type='search'
+              placeholder={t('page.console.modelOps.supply.inventory.search')}
+              aria-label={t('page.console.modelOps.supply.inventory.search')}
+              value={filters.search}
+              onChange={(e) => filter({ search: e.target.value })}
+            />
+          </div>
+          <Select
+            size='sm'
+            aria-label={t('page.console.modelOps.supply.inventory.upstream')}
+            value={filters.upstream}
+            onValueChange={(upstream) => filter({ upstream })}
+            options={[
+              {
+                value: '',
+                label: t('page.console.modelOps.supply.inventory.upstream'),
+              },
+              ...upstreams.map((value) => ({ value, label: value })),
+            ]}
+          />
+          <Select
+            size='sm'
+            aria-label={t('page.console.modelOps.supply.inventory.lanes')}
+            value={filters.lane}
+            onValueChange={(lane) => filter({ lane })}
+            options={[
+              {
+                value: '',
+                label: t('page.console.modelOps.supply.inventory.lanes'),
+              },
+              ...laneOptions,
+            ]}
+          />
+          <Popover>
+            <PopoverTrigger>
+              <Button
+                size='sm'
+                variant={advanced ? 'soft' : 'secondary'}
+                aria-label={t('page.console.modelOps.supply.inventory.more')}
+              >
+                <SlidersHorizontal size={14} />
+                <span className='sp-caption'>
+                  {t('page.console.modelOps.supply.inventory.more')}
+                </span>
+                {advanced || null}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align='start' className='sp-menu sp-filters'>
+              <div>
+                <b>{t('page.console.modelOps.supply.inventory.status')}</b>
+                {stateOptions.map(([state, label]) => (
+                  <button
+                    key={state}
+                    type='button'
+                    aria-pressed={filters.state === state}
+                    onClick={() => filter({ state })}
+                  >
+                    {label}
+                    {filters.state === state && <Check size={14} />}
+                  </button>
+                ))}
+                <button
+                  type='button'
+                  aria-pressed={filters.limited}
+                  onClick={() => filter({ limited: !filters.limited })}
+                >
+                  {t('page.console.modelOps.supply.inventory.onlyLimits')}
+                  {filters.limited && <Check size={14} />}
+                </button>
+              </div>
+              <div>
+                <b>{t('page.console.modelOps.supply.inventory.kind')}</b>
+                {['', ...kinds].map((kind) => (
+                  <button
+                    key={kind}
+                    type='button'
+                    aria-pressed={filters.kind === kind}
+                    onClick={() => filter({ kind })}
+                  >
+                    {kind
+                      ? sourceTypeLabel(
+                          kind as ModelOpsSource['source_type'],
+                          t,
+                        )
+                      : t('page.console.modelOps.supply.inventory.all')}
+                    {filters.kind === kind && <Check size={14} />}
+                  </button>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+          {hasFilters && (
+            <Button
+              size='sm'
+              variant='ghost'
+              onClick={() => filter(initialFilters)}
+            >
+              {t('page.console.modelOps.supply.inventory.reset')}
+            </Button>
+          )}
+          <div className='sp-flex sp-tools'>
+            <DropdownMenu>
+              <DropdownMenuTrigger>
+                <Button
+                  size='sm'
+                  variant='ghost'
+                  aria-label={t('page.console.modelOps.supply.inventory.group')}
+                >
+                  <Layers3 size={15} />
+                  <span className='sp-caption'>
+                    {group === 'upstream'
+                      ? t('page.console.modelOps.supply.inventory.byUpstream')
+                      : group === 'lane'
+                        ? t('page.console.modelOps.supply.inventory.byLane')
+                        : group === 'kind'
+                          ? t('page.console.modelOps.supply.inventory.byKind')
+                          : t('page.console.modelOps.supply.inventory.flat')}
+                  </span>
+                  <ChevronDown size={12} />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align='end'>
+                {[
+                  ['', t('page.console.modelOps.supply.inventory.flat')],
+                  [
+                    'upstream',
+                    t('page.console.modelOps.supply.inventory.byUpstream'),
+                  ],
+                  ['lane', t('page.console.modelOps.supply.inventory.byLane')],
+                  ['kind', t('page.console.modelOps.supply.inventory.byKind')],
+                ].map(([value, label]) => (
+                  <DropdownMenuItem
+                    key={value}
+                    onSelect={() => {
+                      setGroup(value);
+                      setCollapsed([]);
+                      setPage(1);
+                    }}
+                  >
+                    {label}
+                    {value === group && <Check size={14} />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Popover>
+              <PopoverTrigger>
+                <Button
+                  size='sm'
+                  variant='ghost'
+                  aria-label={t(
+                    'page.console.modelOps.supply.inventory.columns',
+                  )}
+                >
+                  <Columns3 size={15} />
+                  <span className='sp-caption'>
+                    {t('page.console.modelOps.supply.inventory.columns')}
+                  </span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align='end' className='sp-menu'>
+                {cols.slice(1).map((c) => (
+                  <button
+                    type='button'
+                    key={c.key}
+                    aria-pressed={visible(c.key)}
+                    onClick={() =>
+                      setColumns(
+                        visible(c.key)
+                          ? [...hidden, c.key]
+                          : hidden.filter((k) => k !== c.key),
+                      )
+                    }
+                  >
+                    {c.label}
+                    {visible(c.key) && <Check size={14} />}
+                  </button>
+                ))}
+                <button type='button' onClick={() => setColumns(['spend'])}>
+                  {t('page.console.modelOps.supply.inventory.defaults')}
+                </button>
+              </PopoverContent>
+            </Popover>
+          </div>
+        </div>
+        <div className='sp-scroll'>
+          <table className='sp-table'>
+            <thead>
               <tr>
-                <td className='sp-empty' colSpan={9}>
-                  {t(`${ns}.supply.loading`, { defaultValue: '正在读取渠道' })}
-                </td>
+                {columns.map((c) => (
+                  <th
+                    key={c.key}
+                    className={'sp-col-' + c.key}
+                    aria-sort={
+                      sort.key === c.key
+                        ? sort.desc
+                          ? 'descending'
+                          : 'ascending'
+                        : undefined
+                    }
+                  >
+                    <button
+                      type='button'
+                      className='sp-plain'
+                      onClick={() => {
+                        setSort({
+                          key: c.key,
+                          desc:
+                            sort.key === c.key
+                              ? !sort.desc
+                              : c.key !== 'name' && c.key !== 'lane',
+                        });
+                        setPage(1);
+                      }}
+                    >
+                      {c.label}
+                      {sort.key === c.key ? (
+                        sort.desc ? (
+                          <ArrowDown size={12} />
+                        ) : (
+                          <ArrowUp size={12} />
+                        )
+                      ) : (
+                        <ArrowUpDown size={12} />
+                      )}
+                    </button>
+                  </th>
+                ))}
+                <th className='sp-end'>{t('common.actions')}</th>
               </tr>
-            ) : visibleSources.length === 0 ? (
-              <tr>
-                <td className='sp-empty' colSpan={9}>
-                  {t(`${ns}.supply.empty`, { defaultValue: '还没有渠道' })}
-                </td>
-              </tr>
-            ) : (
-              groups.map((group) => (
-                <Fragment key={group.name}>
-                  <tr className='sp-group'>
-                    <td colSpan={9}>
-                      <b>{group.name}</b>
-                      <span>
-                        {t(`${ns}.supply.groupMeta`, {
-                          count: group.items.length,
-                          defaultValue: '{{count}} 个渠道 · 7 天 {{spend}}',
-                          spend: group.hasSpend
-                            ? formatSpend(group.spend)
-                            : '—',
-                        })}
-                      </span>
-                    </td>
-                  </tr>
-                  {group.items.map((source) => {
-                    const open = openId === source.id;
-                    const issue = issueOf(source, t);
-                    const toggle = () => setOpenId(open ? null : source.id);
-                    return (
-                      <Fragment key={source.id}>
-                        <tr
-                          aria-expanded={open}
-                          className={`sp-row${open ? ' is-open' : ''}`}
-                          tabIndex={0}
-                          onClick={(event) => {
-                            if ((event.target as HTMLElement).closest('button'))
-                              return;
-                            toggle();
-                          }}
-                          onKeyDown={(event) => {
-                            if (
-                              event.target === event.currentTarget &&
-                              (event.key === 'Enter' || event.key === ' ')
-                            ) {
-                              event.preventDefault();
-                              toggle();
-                            }
-                          }}
+            </thead>
+            <tbody>
+              {[...groups].map(([name, items]) => (
+                <Fragment key={name}>
+                  {group && (
+                    <tr className='sp-group'>
+                      <td colSpan={count}>
+                        <button
+                          type='button'
+                          className='sp-plain'
+                          aria-expanded={!collapsed.includes(name)}
+                          onClick={() =>
+                            setCollapsed(
+                              collapsed.includes(name)
+                                ? collapsed.filter((x) => x !== name)
+                                : [...collapsed, name],
+                            )
+                          }
                         >
-                          <td className='sp-col-name'>
-                            <span aria-hidden='true' className='sp-caret'>
-                              {open ? '▾' : '▸'}
+                          {collapsed.includes(name) ? (
+                            <ChevronRight size={14} />
+                          ) : (
+                            <ChevronDown size={14} />
+                          )}
+                          <b>{name}</b>
+                          {items.length}
+                          {visible('spend') &&
+                          items.some((s) => s.spend?.cost_sample_count) ? (
+                            <span>
+                              {formatSpend(
+                                items.reduce(
+                                  (sum, s) =>
+                                    sum + (s.spend?.upstream_cost_usd ?? 0),
+                                  0,
+                                ),
+                              )}
                             </span>
-                            <span className='sp-ink sp-strong'>
-                              {source.name}
-                            </span>
-                          </td>
-                          <td>
-                            <span className='sp-chips'>
-                              <span className='sp-chip'>
-                                {sourceTypeLabel(source.source_type, t)}
-                              </span>
-                              <span
-                                className={`sp-chip${source.lane === 'stable' ? ' is-ink' : ''}`}
-                              >
-                                {laneName(source.lane)}
-                              </span>
-                            </span>
-                          </td>
-                          <td className='sp-mono'>
-                            {channelCostLabel(source)}
-                          </td>
-                          <td className='sp-mono'>{source.model_count}</td>
-                          <td className='sp-mono'>
-                            {hasConfiguredLimits(source.quota_runtime) ? (
-                              <div className='qp-cell-quota'>
-                                <span>
-                                  {formatRuntimeRates(
-                                    source.quota_runtime,
-                                    t(`${ns}.supply.quota.unlimited`, {
-                                      defaultValue: '不限',
-                                    }),
-                                  )}
-                                </span>
-                                {source.quota_runtime?.shared_limit_group ? (
-                                  <span
-                                    className='qp-muted'
-                                    style={{ fontSize: 11 }}
-                                  >
-                                    {source.quota_runtime.shared_limit_group}
-                                  </span>
-                                ) : null}
-                              </div>
-                            ) : (
-                              <span className='qp-muted'>—</span>
-                            )}
-                          </td>
-                          <td>
-                            {hasConfiguredLimits(source.quota_runtime) ? (
-                              <button
-                                className='qp-cell-quota__btn'
-                                title={
-                                  source.quota_runtime?.status_stale
-                                    ? source.quota_runtime.status_error ||
-                                      t(`${ns}.supply.quota.statusStale`, {
-                                        defaultValue: '状态源失联',
-                                      })
-                                    : undefined
-                                }
-                                type='button'
-                                onClick={() => setMonitorSource(source)}
-                              >
-                                <div className='qp-cell-quota__top'>
-                                  <span className='qp-inline-group'>
-                                    <span
-                                      className={`qp-dot qp-dot--${
-                                        source.quota_runtime?.status_stale
-                                          ? 'bad'
-                                          : source.quota_runtime
-                                                ?.cooldown_until &&
-                                              source.quota_runtime
-                                                .cooldown_until *
-                                                1000 >
-                                                Date.now()
-                                            ? 'warn'
-                                            : pacingStateTone(
-                                                source.quota_runtime
-                                                  ?.pacing_state,
-                                              )
-                                      }`}
-                                    />
-                                    <span>
-                                      {source.quota_runtime?.status_stale
-                                        ? t(`${ns}.supply.quota.statusStale`, {
-                                            defaultValue: '状态源失联',
-                                          })
-                                        : source.quota_runtime
-                                              ?.cooldown_until &&
-                                            source.quota_runtime
-                                              .cooldown_until *
-                                              1000 >
-                                              Date.now()
-                                          ? t(
-                                              `${ns}.supply.quota.cooldownShort`,
-                                              {
-                                                defaultValue: '429 冷却',
-                                              },
-                                            )
-                                          : source.quota_runtime?.pacing_enabled
-                                            ? pacingStateLabel(
-                                                source.quota_runtime
-                                                  .pacing_state,
-                                                t,
-                                              )
-                                            : t(`${ns}.supply.quota.payg`, {
-                                                defaultValue: '按量',
-                                              })}
-                                    </span>
-                                  </span>
-                                  <span className='qp-mono qp-muted'>
-                                    {source.quota_runtime?.pacing_enabled &&
-                                    source.quota_runtime.used_percent != null
-                                      ? `${Math.round(source.quota_runtime.used_percent)}%`
-                                      : '—'}
-                                  </span>
-                                </div>
-                                {source.quota_runtime?.pacing_enabled ? (
-                                  <div className='qp-progress'>
-                                    <div
-                                      className={`qp-progress__fill${
-                                        (source.quota_runtime.used_percent ??
-                                          0) >= 99
-                                          ? ' qp-progress__fill--bad'
-                                          : (source.quota_runtime
-                                                .used_percent ?? 0) >= 80
-                                            ? ' qp-progress__fill--ink'
-                                            : ''
-                                      }`}
-                                      style={{
-                                        width: `${Math.min(100, Math.max(0, Math.round(source.quota_runtime.used_percent ?? 0)))}%`,
-                                      }}
-                                    />
-                                  </div>
-                                ) : null}
-                              </button>
-                            ) : (
-                              <span className='qp-muted'>—</span>
-                            )}
-                          </td>
-                          <td className={issue ? `is-${issue.tone}` : ''}>
-                            {issue &&
-                            source.observation?.models &&
-                            issue.tone === 'muted' &&
-                            source.status === 1 ? (
-                              <button
-                                className='sp-link'
-                                type='button'
-                                onClick={() => setObserved(source)}
-                              >
-                                {issue.text}
-                              </button>
-                            ) : (
-                              issue?.text
-                            )}
-                          </td>
-                          <td className='sp-mono sp-end'>
-                            {source.spend &&
-                            (source.spend.cost_sample_count > 0 ||
-                              source.spend.request_count === 0)
-                              ? formatSpend(source.spend.upstream_cost_usd)
-                              : '—'}
-                          </td>
-                          <td className='sp-end'>
-                            <span className='sp-actions'>
-                              <Button
-                                size='sm'
-                                variant='soft'
-                                onClick={() =>
-                                  navigate(`${LIST}/new?copy=${source.id}`)
-                                }
-                              >
-                                {t(`${ns}.supply.copy`, {
-                                  defaultValue: '复制',
-                                })}
-                              </Button>
-                              <Button
-                                size='sm'
-                                variant='soft'
-                                onClick={() => navigate(`${LIST}/${source.id}`)}
-                              >
-                                {t(`${ns}.supply.edit`, {
-                                  defaultValue: '编辑',
-                                })}
-                              </Button>
-                            </span>
-                          </td>
-                        </tr>
-                        {open ? (
-                          <ChannelDetailRow
-                            source={source}
-                            t={t}
-                            testing={testingId === source.id}
-                            onTest={(model) => void testModel(source, model)}
-                            onTestAll={() => void testAll(source)}
-                          />
-                        ) : null}
-                      </Fragment>
-                    );
-                  })}
+                          ) : null}
+                        </button>
+                      </td>
+                    </tr>
+                  )}
+                  {!collapsed.includes(name) && items.map(renderChannel)}
                 </Fragment>
-              ))
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {sourcesQuery.isPending ? (
+          reveal && <PendingBlock height={180} />
+        ) : sourcesQuery.isError ? (
+          <div className='sp-empty'>
+            <Button
+              variant='secondary'
+              onClick={() => void sourcesQuery.refetch()}
+            >
+              {t('common.retry')}
+            </Button>
+          </div>
+        ) : !filtered.length ? (
+          <div className='sp-empty'>
+            {!sources.length
+              ? t('page.console.modelOps.supply.empty')
+              : t('page.console.modelOps.supply.inventory.noMatches')}
+            {logChannelId(filters.search) && matched.length > 0 && (
+              <Button
+                size='sm'
+                variant='link'
+                onClick={() =>
+                  filter({ ...initialFilters, search: filters.search })
+                }
+              >
+                {t('page.console.modelOps.supply.inventory.onlyId')}
+              </Button>
             )}
-          </tbody>
-        </table>
+          </div>
+        ) : (
+          !group && (
+            <Pagination
+              className='sp-pagination'
+              currentPage={current}
+              total={filtered.length}
+              pageSize={size}
+              pageSizeOpts={[10, 20, 50]}
+              onPageChange={setPage}
+              onPageSizeChange={(v) => {
+                setSize(v);
+                setPage(1);
+              }}
+              showSizeChanger
+              showTotal
+            />
+          )
+        )}
       </div>
-
+      {action && (
+        <ChannelActions
+          key={action.kind}
+          action={action}
+          sources={sources}
+          laneOptions={laneOptions}
+          onAction={setAction}
+          onLocate={locate}
+          onRefresh={channels.refresh}
+          onDelete={onDelete}
+        />
+      )}
       {activeId && fullForm ? (
         <SourceDialog
           channels={channels}
@@ -813,28 +1154,10 @@ export default function SourcesPage() {
           sources={sources}
           onClose={closeDialog}
           onDeleted={(source) => {
-            const path = `/api/channel/${source.id}/`;
             closeDialog();
-            deferUndoable({
-              keys: [`channel:${String(source.id)}`],
-              message: t('undo.channel.deleted', {
-                defaultValue: '已删除 {{name}}',
-                name: source.name,
-              }),
-              restored: t('undo.channel.restored', {
-                defaultValue: '已恢复 {{name}}',
-                name: source.name,
-              }),
-              failed: t('undo.channel.failed', {
-                defaultValue: '没删成，{{name}} 已放回',
-                name: source.name,
-              }),
-              commit: async () =>
-                unwrap(await API.delete(path, { skipErrorHandler: true })),
-              keepalive: { method: 'DELETE', path },
-              onCommitted: channels.refresh,
-            });
+            setAction({ kind: 'delete', source });
           }}
+          focusSection={searchParams.get('focus')}
           onFullForm={() => navigate(`${LIST}/${activeId}?tab=connection`)}
           onSaved={() => {
             void sourcesQuery.refetch();
@@ -845,6 +1168,15 @@ export default function SourcesPage() {
 
       <ChannelQuotaMonitorDialog
         source={monitorSource}
+        sources={sources}
+        onLocate={(s) => {
+          setMonitorSource(null);
+          locate(s);
+        }}
+        onEdit={(s) => {
+          setMonitorSource(null);
+          edit(s, '?focus=limits');
+        }}
         onClose={() => setMonitorSource(null)}
       />
 

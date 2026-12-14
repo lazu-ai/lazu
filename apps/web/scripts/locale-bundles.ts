@@ -3,7 +3,13 @@ import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
 export const localeCodes = ['en', 'zh', 'zh-TW', 'ja'] as const;
-const coreNamespaces = ['translation', 'marketing', 'errors', 'projects'];
+const coreNamespaces = [
+  'translation',
+  'marketing',
+  'errors',
+  'projects',
+  'channels',
+];
 
 /* Extensions declare their namespaces in src/extensions/<name>/locales.json:
    { "<namespace>": "<path under src with {lang}>" }, where the path is a
@@ -61,6 +67,7 @@ export function readLocale(
   const core: Record<string, string> = {
     translation: 'i18n/locales/{lang}.json',
     marketing: 'marketing/marketing.{lang}.json',
+    channels: 'i18n/locales/channels/{lang}.json',
     projects: 'features/projects/locales/{lang}.json',
     errors: 'i18n/locales/errors/{lang}',
   };

@@ -46,7 +46,9 @@ export function ChannelQuotaPacingSection({
   pacing,
   onPacingChange,
 }: Props) {
-  const { t } = useTranslation();
+  const { t } = useTranslation(['channels', 'translation'], {
+    nsMode: 'fallback',
+  });
   const [simPct, setSimPct] = useState(19);
   const [testingStatus, setTestingStatus] = useState(false);
   const [testResult, setTestResult] = useState<QuotaStatusTestResult | null>(

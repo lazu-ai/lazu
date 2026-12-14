@@ -9,6 +9,7 @@ import {
   type QuotaMonitorRange,
   type QuotaMonitorReport,
 } from './quotaPacing';
+import { Button } from '../../components/ui/button';
 import { IconButton } from '../../components/ui/icon-button';
 import { ModalFrame, ModalTitle } from '../../components/ui/modal';
 import { PendingBlock } from '../../components/ui/pending';
@@ -23,6 +24,9 @@ const ns = 'page.console.modelOps.supply.quota';
 type Props = {
   source: ModelOpsSource | null;
   onClose: () => void;
+  sources?: ModelOpsSource[];
+  onEdit?: (source: ModelOpsSource) => void;
+  onLocate?: (source: ModelOpsSource) => void;
 };
 
 const formatEventTime = (ts: number): string => {
@@ -32,8 +36,16 @@ const formatEventTime = (ts: number): string => {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 };
 
-export function ChannelQuotaMonitorDialog({ source, onClose }: Props) {
-  const { t } = useTranslation();
+export function ChannelQuotaMonitorDialog({
+  source,
+  onClose,
+  sources,
+  onEdit,
+  onLocate,
+}: Props) {
+  const { t } = useTranslation(['channels', 'translation'], {
+    nsMode: 'fallback',
+  });
   const [range, setRange] = useState<QuotaMonitorRange>('24h');
 
   const query = useQuery({
@@ -91,7 +103,7 @@ export function ChannelQuotaMonitorDialog({ source, onClose }: Props) {
 
   const ranges: Array<[QuotaMonitorRange, string]> = [
     ['1h', t(`${ns}.range.1h`, { defaultValue: '近 1 小时' })],
-    ['24h', t(`${ns}.range.24h`, { defaultValue: '今日' })],
+    ['24h', t(`${ns}.range.24h`, { defaultValue: '近 24 小时' })],
     ['7d', t(`${ns}.range.7d`, { defaultValue: '近 7 天' })],
   ];
 
@@ -100,7 +112,11 @@ export function ChannelQuotaMonitorDialog({ source, onClose }: Props) {
       ? t('page.console.modelOps.supply.lane.agentShort', {
           defaultValue: 'Agent',
         })
-      : t('page.console.modelOps.supply.lane.stable', { defaultValue: '稳定' });
+      : lane !== 'stable'
+        ? lane
+        : t('page.console.modelOps.supply.lane.stable', {
+            defaultValue: '稳定',
+          });
 
   return (
     <ModalFrame
@@ -116,8 +132,8 @@ export function ChannelQuotaMonitorDialog({ source, onClose }: Props) {
         <div className='qp-mon-head__l'>
           <ModalTitle style={{ fontSize: 15, fontWeight: 600, margin: 0 }}>
             {t(`${ns}.monitorTitle`, {
-              defaultValue: '限流与转备用 · {{name}}',
-              name: source.name,
+              defaultValue: '限额与用量 · {{name}}',
+              name: source.name + ' #' + source.internal_id,
             })}
           </ModalTitle>
           {rt?.shared_limit_group ? (
@@ -169,14 +185,49 @@ export function ChannelQuotaMonitorDialog({ source, onClose }: Props) {
       </div>
 
       <div className='qp-mon-body'>
-        {query.isPending && !data ? (
+        {onEdit && (
+          <div className='sp-flex'>
+            {rt?.shared_limit_group &&
+              sources
+                ?.filter(
+                  (s) =>
+                    s.id !== source.id &&
+                    s.quota_runtime?.shared_limit_group ===
+                      rt.shared_limit_group,
+                )
+                .map((s) => (
+                  <Button
+                    key={s.id}
+                    variant='link'
+                    size='sm'
+                    onClick={() => onLocate?.(s)}
+                  >
+                    #{s.internal_id} {s.name}
+                  </Button>
+                ))}
+            <span className='sp-grow' />
+            <Button
+              size='sm'
+              variant='secondary'
+              onClick={() => onEdit(source)}
+            >
+              {t('page.console.modelOps.supply.inventory.editLimits')}
+            </Button>
+          </div>
+        )}
+        {query.isError && (
+          <Button variant='secondary' onClick={() => void query.refetch()}>
+            {t('common.retry')}
+          </Button>
+        )}
+        {query.isError && !data ? null : query.isPending && !data ? (
           <PendingBlock height={240} />
         ) : (
           <>
             <div className='qp-mon-kpis'>
               <div className='qp-mon-kpi'>
                 <span className='qp-kpi-card__label'>
-                  {t(`${ns}.kpi.conc`, { defaultValue: '并发（实时 / 峰值）' })}
+                  {t(`${ns}.kpi.conc`, { defaultValue: '并发（实时 / 上限）' })}
                 </span>
                 <span className='qp-kpi-card__val qp-mono'>
                   {rt?.in_flight ?? 0} /{' '}
@@ -195,7 +246,7 @@ export function ChannelQuotaMonitorDialog({ source, onClose }: Props) {
 
               <div className='qp-mon-kpi'>
                 <span className='qp-kpi-card__label'>
-                  {t(`${ns}.kpi.rpm`, { defaultValue: 'RPM（实时 / P95）' })}
+                  {t(`${ns}.kpi.rpm`, { defaultValue: 'RPM（实时 / 上限）' })}
                 </span>
                 <span className='qp-kpi-card__val qp-mono'>
                   {rt?.current_rpm ?? 0} /{' '}
@@ -212,7 +263,7 @@ export function ChannelQuotaMonitorDialog({ source, onClose }: Props) {
 
               <div className='qp-mon-kpi'>
                 <span className='qp-kpi-card__label'>
-                  {t(`${ns}.kpi.tpm`, { defaultValue: 'TPM（实时 / P95）' })}
+                  {t(`${ns}.kpi.tpm`, { defaultValue: 'TPM（实时）' })}
                 </span>
                 <span className='qp-kpi-card__val qp-mono'>
                   {formatShortTokens(rt?.current_tpm ?? 0)}
