@@ -45,7 +45,7 @@ func TestQueueConsumeLogForRelayResultRequiresFlushMarker(t *testing.T) {
 	c := newRelayResultQueueTestContext()
 	log := &Log{RequestID: "req-1", CreatedAt: common.GetTimestamp()}
 
-	if queueConsumeLogForRelayResult(c, log) {
+	if queueConsumeLogForRelayResult(c, log, nil) {
 		t.Fatal("consume log should not queue unless the distributor marked a later flush")
 	}
 	if _, ok := c.Get(relayResultConsumeLogContextKey); ok {
@@ -53,7 +53,7 @@ func TestQueueConsumeLogForRelayResultRequiresFlushMarker(t *testing.T) {
 	}
 
 	MarkRelayResultFlushExpected(c)
-	if !queueConsumeLogForRelayResult(c, log) {
+	if !queueConsumeLogForRelayResult(c, log, nil) {
 		t.Fatal("consume log should queue after the distributor marks a later flush")
 	}
 	value, ok := c.Get(relayResultConsumeLogContextKey)
@@ -77,7 +77,7 @@ func TestFlushRelayResultEventClearsFlushMarker(t *testing.T) {
 	MarkRelayResultFlushExpected(c)
 	FlushRelayResultEvent(c, nil)
 
-	if queueConsumeLogForRelayResult(c, log) {
+	if queueConsumeLogForRelayResult(c, log, nil) {
 		t.Fatal("consume log should not queue after flush clears the marker")
 	}
 }

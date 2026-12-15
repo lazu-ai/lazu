@@ -178,6 +178,38 @@ describe('outputSpeed', () => {
 });
 
 describe('LogDetailPanel', () => {
+  it('keeps receipt, lookup and estimate details exclusive to platform logs', () => {
+    for (const source of ['response', 'generation', 'estimate']) {
+      const record = makeRecord({
+        channel_name: 'Channel A',
+        usage_fact: JSON.stringify({
+          provider_receipt: {
+            provider: 'Compute B',
+            source,
+            funding_fee_bps: 550,
+          },
+          provider_cost_usd: 0.0111,
+          gross_margin_usd: 0.0111,
+        }),
+      });
+      const admin = renderPanel(record, true);
+      expect(admin).toContain('Compute B');
+      expect(admin).toContain('50.0%');
+      expect(admin).toContain(
+        source === 'estimate'
+          ? 'estimatedCost'
+          : source === 'generation'
+            ? 'lookup'
+            : 'receipt',
+      );
+      expect(admin.includes('feeIncluded')).toBe(source !== 'estimate');
+      expect(renderPanel(record)).not.toContain('Compute B');
+    }
+    expect(renderPanel(makeRecord({ usage_fact: '{' }), true)).not.toContain(
+      'grossMargin',
+    );
+  });
+
   const renderPanel = (record: LogRecord, isAdminUser = false) =>
     renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>

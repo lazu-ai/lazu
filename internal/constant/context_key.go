@@ -9,6 +9,7 @@ const (
 	ContextKeyTokenCountMeta ContextKey = "token_count_meta"
 	ContextKeyPromptTokens   ContextKey = "prompt_tokens"
 
+	ContextKeyOpenRouterReceipt    ContextKey = "openrouter_receipt"
 	ContextKeyAnyProviderAttempted ContextKey = "any_provider_attempted"
 	ContextKeyOriginalModel        ContextKey = "original_model"
 	// ContextKeyRequestModel carries the model name the caller asked for, set

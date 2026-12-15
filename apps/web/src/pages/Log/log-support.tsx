@@ -1022,6 +1022,64 @@ const officialSaving = (record: LogRecord) => {
   return { official, pct, saved };
 };
 
+// Procurement facts are available on platform logs only. Decode on expansion,
+// so the list view never parses an extra document per row.
+function receiptFacts(record: LogRecord, t: TFunction) {
+  if (!record.usage_fact) return [];
+  try {
+    const fact = JSON.parse(record.usage_fact) as {
+      provider_receipt?: {
+        provider?: string;
+        source?: string;
+        funding_fee_bps?: number;
+      };
+      provider_cost_usd?: number;
+      gross_margin_usd?: number;
+    };
+    const receipt = fact?.provider_receipt;
+    if (!receipt) return [];
+    const rows: [string, string][] = [
+      [
+        t('page.console.log.d.provider'),
+        (typeof receipt.provider === 'string' && receipt.provider) || '—',
+      ],
+    ];
+    if (typeof fact.provider_cost_usd !== 'number') return rows;
+    const basis =
+      receipt.source === 'generation'
+        ? t('page.console.log.d.lookup')
+        : receipt.source === 'response'
+          ? t('page.console.log.d.receipt')
+          : t('page.console.log.d.estimatedCost');
+    const fee =
+      receipt.source !== 'estimate' && receipt.funding_fee_bps
+        ? t('page.console.log.d.feeIncluded', {
+            pct: receipt.funding_fee_bps / 100,
+          })
+        : '';
+    rows.push([
+      basis,
+      [formatCost(Math.round(fact.provider_cost_usd * 1e6)), fee]
+        .filter(Boolean)
+        .join(' · '),
+    ]);
+    if (typeof fact.gross_margin_usd === 'number') {
+      const margin = Math.round(fact.gross_margin_usd * 1e6);
+      const rate =
+        record.amount_microusd && record.amount_microusd > 0
+          ? ' · ' + ((100 * margin) / record.amount_microusd).toFixed(1) + '%'
+          : '';
+      rows.push([
+        t('page.console.log.d.grossMargin'),
+        formatCost(margin) + rate,
+      ]);
+    }
+    return rows;
+  } catch {
+    return [];
+  }
+}
+
 function DetailFact({
   label,
   children,
@@ -1606,6 +1664,7 @@ export function LogDetailPanel({
       <span className='logv2-mono'>{String(record.token_name || none)}</span>
     </span>
   );
+  const procurement = isAdminUser && !notSent ? receiptFacts(record, t) : [];
   const channelFact =
     isAdminUser && record.channel_name && !notSent ? (
       <span className='logv2-d__fact'>
@@ -1702,6 +1761,12 @@ export function LogDetailPanel({
           {isFailed ? requestIdFact : null}
           {isFailed || !mediaJobId ? endpointFact : null}
           {channelFact}
+          {procurement.map(([label, value]) => (
+            <span className='logv2-d__fact' key={label}>
+              <span className='logv2-d__k'>{label}</span>
+              <span className='logv2-mono'>{value}</span>
+            </span>
+          ))}
           {mediaJobId ? (
             <span className='logv2-d__fact'>
               <span className='logv2-d__k'>Task ID</span>
@@ -1832,6 +1897,11 @@ export function LogDetailPanel({
                   {String(record.channel_name)}
                 </DetailFact>
               ) : null}
+              {procurement.map(([label, value]) => (
+                <DetailFact label={label} key={label}>
+                  <span className='logv2-mono'>{value}</span>
+                </DetailFact>
+              ))}
               {parentId ? (
                 <DetailFact label={t('page.console.log.decision.parent')}>
                   <Link

@@ -384,6 +384,7 @@ func processRelayWriterMessages(ctx context.Context, messages []redis.XMessage) 
 	if len(accepted) == 0 {
 		return nil
 	}
+	resolveOpenRouterReceipts(ctx, batch.results, lookupOpenRouterGeneration)
 	found, err := persistRelayWriterBatch(batch)
 	if err == nil {
 		return acknowledgeRelayWriterMessages(ctx, accepted, found, nil)
@@ -393,9 +394,16 @@ func processRelayWriterMessages(ctx context.Context, messages []redis.XMessage) 
 	}
 	// A malformed request must not keep unrelated requests pending. Preserve
 	// the receipt/facts/diagnostic transaction while isolating request groups.
+	// Reuse the resolved events. Decoding the original payload again would
+	// silently replace a successful generation lookup with the estimate.
+	results := batch.resultsByMessage(accepted)
 	for _, group := range groupRelayWriterMessages(accepted) {
 		one := relayWriterBatch{}
 		for _, message := range group {
+			if event, ok := results[message.ID]; ok {
+				one.results = append(one.results, event)
+				continue
+			}
 			kind, _ := redisReplyString(message.Values["type"])
 			payload, _ := redisReplyString(message.Values["payload"])
 			if err := one.decode(kind, payload); err != nil {
@@ -408,6 +416,20 @@ func processRelayWriterMessages(ctx context.Context, messages []redis.XMessage) 
 		}
 	}
 	return nil
+}
+
+// decode appends exactly one result for each accepted relay result message,
+// in stream order. Only build the index on the permanent-error path.
+func (batch relayWriterBatch) resultsByMessage(accepted []redis.XMessage) map[string]relayResultEvent {
+	results := make(map[string]relayResultEvent, len(batch.results))
+	i := 0
+	for _, message := range accepted {
+		if kind, _ := redisReplyString(message.Values["type"]); kind == RelayEventTypeRelayResult {
+			results[message.ID] = batch.results[i]
+			i++
+		}
+	}
+	return results
 }
 
 // Unknown errors remain pending: connection loss, shutdown, serialization and

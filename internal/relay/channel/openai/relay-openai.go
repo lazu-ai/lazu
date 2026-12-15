@@ -469,7 +469,7 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 	defer service.CloseResponseBodyGracefully(resp)
 
 	var simpleResponse dto.OpenAITextResponse
-	responseBody, err := io.ReadAll(resp.Body)
+	responseBody, err := helper.ReadProviderReply(c, resp.Body)
 	if err != nil {
 		service.CaptureIncompleteModelResponse(c, responseBody, resp.StatusCode)
 		return nil, service.UpstreamReadError(c, err)
@@ -664,7 +664,7 @@ func OpenaiTTSHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 func OpenaiSTTHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo, responseFormat string) (*types.LazuError, *dto.Usage) {
 	defer service.CloseResponseBodyGracefully(resp)
 
-	responseBody, err := io.ReadAll(resp.Body)
+	responseBody, err := helper.ReadProviderReply(c, resp.Body)
 	if err != nil {
 		service.CaptureIncompleteModelResponse(c, responseBody, resp.StatusCode)
 		return service.UpstreamReadError(c, err), nil
@@ -1062,7 +1062,7 @@ func accumulateRealtimeUsage(target *dto.RealtimeUsage, source *dto.RealtimeUsag
 func OpenaiHandlerWithUsage(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (*dto.Usage, *types.LazuError) {
 	defer service.CloseResponseBodyGracefully(resp)
 
-	responseBody, err := io.ReadAll(resp.Body)
+	responseBody, err := helper.ReadProviderReply(c, resp.Body)
 	if err != nil {
 		service.CaptureIncompleteModelResponse(c, responseBody, resp.StatusCode)
 		return nil, service.UpstreamReadError(c, err)

@@ -596,6 +596,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		return nil, errors.New("resp is nil")
 	}
 	reservation.ObserveUpstreamResponse(resp.StatusCode, resp.Header)
+	helper.BeginOpenRouterReceipt(c, req.URL, info)
 	resp.Body = &capacityReadCloser{ReadCloser: resp.Body, release: func() {
 		reservation.Release()
 		endAttempt()

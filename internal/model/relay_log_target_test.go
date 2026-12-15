@@ -30,7 +30,7 @@ func TestRequestLogTargetIsBoundToCapturedRequest(t *testing.T) {
 		t.Fatal("an unrelated request acquired a target")
 	}
 	MarkRelayResultFlushExpected(c)
-	if !queueConsumeLogForRelayResult(c, &Log{RequestID: requestID, Type: LogTypeConsume}) || !HasRequestLogTarget(c) {
+	if !queueConsumeLogForRelayResult(c, &Log{RequestID: requestID, Type: LogTypeConsume}, nil) || !HasRequestLogTarget(c) {
 		t.Fatal("captured facts did not establish the diagnostics target")
 	}
 	MarkRelayResultPublished(c)

@@ -117,6 +117,9 @@ type Log struct {
 }
 
 type relayConsumeLogEvent struct {
+	// Only the key slot is carried to the asynchronous writer, never the secret.
+	OpenRouterKeyIndex *int `json:"openrouter_key_index,omitempty"`
+
 	RejectionReason  string           `json:"rejection_reason,omitempty"`
 	ProjectID        int              `json:"project_id"`
 	PayerUserID      int              `json:"payer_user_id"`
@@ -513,7 +516,7 @@ func RecordErrorLog(c *gin.Context, userId int, channelId int, modelName string,
 	log.RejectionReason, log.Content, log.Other = reason, content, otherStr
 	log.ModelName, log.ChannelId, log.Group = modelName, channelId, group
 	log.UseTime, log.IsStream = useTimeSeconds, isStream
-	if queueConsumeLogForRelayResult(c, log) {
+	if queueConsumeLogForRelayResult(c, log, nil) {
 		return
 	}
 	if err := publishConsumeLogEvent(log); err != nil {
@@ -584,6 +587,9 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 			params.Other,
 		)
 	}
+	if capture, ok := common.GetContextKeyType[*usagepkg.OpenRouterCapture](c, constant.ContextKeyOpenRouterReceipt); ok && capture != nil && capture.ChannelID == params.ChannelId {
+		usageFact.ProviderReceipt = capture.Snapshot()
+	}
 	usageFact = enrichRequestUsageFact(c, userId, params, usageFact)
 	params.UsageFact = usageFact
 	log := &Log{
@@ -637,7 +643,7 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 		log.GrossMarginMicrousd = &margin
 	}
 	attachRoutingOutcomeUsageSnapshot(c, params)
-	if queueConsumeLogForRelayResult(c, log) {
+	if queueConsumeLogForRelayResult(c, log, usageFact.ProviderReceipt) {
 		return
 	}
 	if err := publishConsumeLogEvent(log); err != nil {
@@ -722,7 +728,7 @@ func writeConsumeLogFallbackSync(log *Log) error {
 	return persistRelayResultBatch([]relayResultEvent{{ConsumeLog: &event}})
 }
 
-func queueConsumeLogForRelayResult(c *gin.Context, log *Log) bool {
+func queueConsumeLogForRelayResult(c *gin.Context, log *Log, receipt *usagepkg.OpenRouterReceipt) bool {
 	if c == nil || log == nil {
 		return false
 	}
@@ -731,6 +737,14 @@ func queueConsumeLogForRelayResult(c *gin.Context, log *Log) bool {
 	}
 	ensureConsumeLogPublicID(log)
 	event := newRelayConsumeLogEvent(log)
+	if receipt.NeedsLookup() {
+		// A retry onto a single-key channel leaves the previous index in context.
+		index := 0
+		if common.GetContextKeyBool(c, constant.ContextKeyChannelIsMultiKey) {
+			index = common.GetContextKeyInt(c, constant.ContextKeyChannelMultiKeyIndex)
+		}
+		event.OpenRouterKeyIndex = &index
+	}
 	c.Set(relayResultConsumeLogContextKey, event)
 	MarkRequestLogTarget(c, log.RequestID)
 	return true
@@ -874,6 +888,9 @@ func quoteUpstreamCost(params RecordConsumeLogParams, usageFact usagepkg.Fact, a
 	}
 	if providerCostUSD, ok := floatFromAny(params.Other["provider_cost_usd"]); ok && providerCostUSD >= 0 {
 		return providerCostUSD, true, nil
+	}
+	if cost, ok := usageFact.ProviderReceipt.CostUSD(); ok {
+		return cost, true, nil
 	}
 	price, ok := GetActiveProviderCostPrice(params.ModelName, params.ChannelId)
 	if !ok {
