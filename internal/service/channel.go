@@ -23,7 +23,7 @@ func notifyChannelStatus(text string) {
 }
 
 // disable & notify
-func DisableChannel(channelError types.ChannelError, reason string) {
+func DisableChannel(channelError types.ChannelError, reason string, failed model.ChannelRecovery) {
 	common.SysLog(fmt.Sprintf("Channel %q (#%d) reported an error and will be disabled, reason: %s", channelError.ChannelName, channelError.ChannelId, reason))
 
 	// 检查是否启用自动禁用功能
@@ -32,7 +32,7 @@ func DisableChannel(channelError types.ChannelError, reason string) {
 		return
 	}
 
-	success := model.UpdateChannelStatus(channelError.ChannelId, channelError.UsingKey, common.ChannelStatusAutoDisabled, reason, func(tx *gorm.DB) error {
+	success := model.UpdateChannelStatus(channelError.ChannelId, channelError.UsingKey, common.ChannelStatusAutoDisabled, reason, failed, func(tx *gorm.DB) error {
 		return model.WriteSystemAuditLogTx(tx, "system.channel.auto_bypass", "channel", strconv.Itoa(channelError.ChannelId), channelError.ChannelName,
 			map[string]any{"status": "enabled"}, map[string]any{"status": "auto_bypassed", "reason": reason})
 	})
@@ -41,8 +41,8 @@ func DisableChannel(channelError types.ChannelError, reason string) {
 	}
 }
 
-func EnableChannel(channelId int, usingKey string, channelName string) {
-	success := model.UpdateChannelStatus(channelId, usingKey, common.ChannelStatusEnabled, "", func(tx *gorm.DB) error {
+func EnableChannel(channelId int, usingKey string, channelName string, incident string) {
+	success := model.UpdateChannelStatus(channelId, usingKey, common.ChannelStatusEnabled, "", model.ChannelRecovery{ID: incident}, func(tx *gorm.DB) error {
 		return model.WriteSystemAuditLogTx(tx, "system.channel.auto_enable", "channel", strconv.Itoa(channelId), channelName,
 			map[string]any{"status": "auto_bypassed"}, map[string]any{"status": "enabled"})
 	})

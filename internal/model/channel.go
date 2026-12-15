@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/setting"
 	"github.com/lazu-ai/lazu/internal/types"
 
+	"github.com/google/uuid"
 	"github.com/samber/lo"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -159,7 +161,24 @@ type Channel struct {
 	ProviderCostPrices []ProviderCostPrice `json:"provider_cost_prices,omitempty" gorm:"-"`
 }
 
+// ChannelRecovery identifies one automatic bypass. A successful probe for
+// an earlier incident must never undo a subsequent operator decision.
+type ChannelRecovery struct {
+	ID       string          `json:"id"`
+	Model    string          `json:"model"`
+	Lane     string          `json:"lane"`
+	Endpoint string          `json:"endpoint"`
+	Routes   []RecoveryRoute `json:"routes"`
+}
+
+type RecoveryRoute struct {
+	Lane  string `json:"lane"`
+	Model string `json:"model"`
+	Role  string `json:"role"`
+}
+
 type ChannelInfo struct {
+	Recovery               *ChannelRecovery      `json:"recovery,omitempty"`
 	IsMultiKey             bool                  `json:"is_multi_key"`                        // 是否多Key模式
 	MultiKeySize           int                   `json:"multi_key_size"`                      // 多Key模式下的Key数量
 	MultiKeyStatusList     map[int]int           `json:"multi_key_status_list"`               // key状态列表，key index -> status
@@ -710,7 +729,35 @@ func handlerMultiKeyUpdate(channel *Channel, usingKey string, status int, reason
 	}
 }
 
-func UpdateChannelStatus(channelId int, usingKey string, status int, reason string, audits ...func(*gorm.DB) error) bool {
+// Only read routing metadata. Secrets are loaded separately for a claimed probe.
+func LoadBypassedChannels(ctx context.Context) ([]Channel, error) {
+	var rows []Channel
+	err := CoreDB().WithContext(ctx).Select("id", "name", "channel_info", "status", "auto_ban").Where("status = ? AND auto_ban = ?", common.ChannelStatusAutoDisabled, 1).Find(&rows).Error
+	return rows, err
+}
+
+func snapshotRecovery(tx *gorm.DB, id int, failed ChannelRecovery) (*ChannelRecovery, error) {
+	var rows []Ability
+	if err := tx.Where("channel_id = ? AND enabled = ? AND role IN ?", id, true, []string{AbilityRolePrimary, AbilityRoleBackup}).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	failed.ID = uuid.NewString()
+	failed.Routes = nil
+	matched := false
+	for _, row := range rows {
+		failed.Routes = append(failed.Routes, RecoveryRoute{row.Group, row.Model, row.Role})
+		if row.Model == failed.Model && row.Group == failed.Lane {
+			failed.Lane = row.Group
+			matched = true
+		}
+	}
+	if !matched {
+		return nil, nil
+	}
+	return &failed, nil
+}
+
+func UpdateChannelStatus(channelId int, usingKey string, status int, reason string, recovery ChannelRecovery, audits ...func(*gorm.DB) error) bool {
 	if common.MemoryCacheEnabled {
 		channelStatusLock.Lock()
 		defer channelStatusLock.Unlock()
@@ -727,6 +774,31 @@ func UpdateChannelStatus(channelId int, usingKey string, status int, reason stri
 			return nil
 		}
 		previousStatus := channel.Status
+		snapshot := channel.ChannelInfo.Recovery
+		if status == common.ChannelStatusEnabled {
+			if previousStatus != common.ChannelStatusAutoDisabled || !common.AutomaticEnableChannelEnabled {
+				return nil
+			}
+			if snapshot != nil {
+				if snapshot.ID == "" || snapshot.ID != recovery.ID || channel.ChannelInfo.IsMultiKey || !channel.GetAutoBan() {
+					return nil
+				}
+			} else if recovery.ID != "" {
+				return nil
+			}
+			channel.ChannelInfo.Recovery = nil
+		} else if status == common.ChannelStatusAutoDisabled {
+			if previousStatus != common.ChannelStatusEnabled {
+				return nil
+			}
+			channel.ChannelInfo.Recovery = nil
+			if !channel.ChannelInfo.IsMultiKey && recovery.Model != "" {
+				channel.ChannelInfo.Recovery, err = snapshotRecovery(tx, channelId, recovery)
+				if err != nil {
+					return err
+				}
+			}
+		}
 		if channel.ChannelInfo.IsMultiKey {
 			handlerMultiKeyUpdate(channel, usingKey, status, reason)
 		} else {
@@ -735,7 +807,24 @@ func UpdateChannelStatus(channelId int, usingKey string, status int, reason stri
 		if err := tx.Model(channel).Select("status", "channel_info").Updates(channel).Error; err != nil {
 			return err
 		}
-		if previousStatus != channel.Status {
+		if status == common.ChannelStatusEnabled && snapshot != nil {
+			// Match the exact lane, model and role. Never promote inventory or
+			// silently restore a stale set after a route edit.
+			if len(snapshot.Routes) == 0 {
+				return errors.New("empty recovery snapshot")
+			}
+			routes := make([][]any, 0, len(snapshot.Routes))
+			for _, r := range snapshot.Routes {
+				routes = append(routes, []any{r.Lane, r.Model, r.Role})
+			}
+			updated := tx.Model(&Ability{}).Where(`channel_id = ? AND ("group", model, role) IN ? AND role IN ?`, channelId, routes, []string{AbilityRolePrimary, AbilityRoleBackup}).Update("enabled", true)
+			if updated.Error != nil {
+				return updated.Error
+			}
+			if updated.RowsAffected != int64(len(routes)) {
+				return errors.New("channel routes changed during recovery")
+			}
+		} else if previousStatus != channel.Status {
 			if err := tx.Model(&Ability{}).Where("channel_id = ?", channelId).
 				Update("enabled", channel.Status == common.ChannelStatusEnabled).Error; err != nil {
 				return err
