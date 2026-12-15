@@ -75,6 +75,7 @@ type UsageLogRecord = {
   ip?: string;
   is_stream?: boolean;
   line_items?: unknown;
+  usage_fact?: string;
   model_name?: string;
   other?: unknown;
   prompt_tokens?: number;

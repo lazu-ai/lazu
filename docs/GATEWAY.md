@@ -95,6 +95,10 @@ total = subtotal - discount
 
 Consumption logs must retain `amount_microusd`, token counts, pricing version, and line items so billing is auditable without reconstructing provider responses.
 
+For direct OpenRouter text requests, the operator log keeps the provider and generation ID when supplied. The upstream debit comes from [usage.cost](https://openrouter.ai/docs/guides/guides/usage-accounting). If it is missing, the asynchronous writer can check the [generation record](https://openrouter.ai/docs/api/api-reference/generations/get-generation) before inserting the log. The lookup uses the original channel and key slot and skips channels requiring a proxy. Unresolved costs use the configured price sheet and are marked as estimates. Missing prices stay unknown.
+
+Set `openrouter_funding_fee_bps` in the channel's other settings to the fee paid when purchasing credits (100 basis points = 1%). Omission assumes 550 for Standard and zero for channels marked Enterprise. Set zero explicitly for credits purchased at par. Only reported debits receive this adjustment. Price sheets should already include funding costs. These settings affect operator margins only.
+
 ### Recovery
 
 - Worker reconciles failed settlements every 30s by default (`SETTLEMENT_FAILURE_RECONCILER_ENABLED=true`); decision refunds run every 15s.

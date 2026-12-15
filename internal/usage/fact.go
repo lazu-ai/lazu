@@ -57,6 +57,7 @@ type Fact struct {
 	Dimensions            []DimensionUsage      `json:"dimensions,omitempty"`
 	CustomerCostUSD       *float64              `json:"customer_cost_usd,omitempty"`
 	MissingCostDimensions []string              `json:"missing_cost_dimensions,omitempty"`
+	ProviderReceipt       *OpenRouterReceipt    `json:"provider_receipt,omitempty"`
 	ProviderCostUSD       *float64              `json:"provider_cost_usd,omitempty"`
 	GrossMarginUSD        *float64              `json:"gross_margin_usd,omitempty"`
 	MediaUnits            *MediaUnits           `json:"media_units,omitempty"`
@@ -368,7 +369,7 @@ func (f Fact) IsZero() bool {
 		f.InputTokens == 0 &&
 		f.OutputTokens == 0 &&
 		len(f.Dimensions) == 0 &&
-		f.MediaUnits == nil && f.ImageUsage == nil
+		f.MediaUnits == nil && f.ImageUsage == nil && f.ProviderReceipt == nil
 }
 
 func (f Fact) UsageRequestUsage() dto.UsageRequestUsage {

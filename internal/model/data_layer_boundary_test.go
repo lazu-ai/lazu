@@ -65,7 +65,7 @@ func TestPostgresTelemetryOutageNeverFallsBackToSQL(t *testing.T) {
 	RecordRoutingDecision(&RoutingDecision{RequestID: log.RequestID})
 	c, _ := gin.CreateTestContext(nil)
 	MarkRelayResultFlushExpected(c)
-	queueConsumeLogForRelayResult(c, log)
+	queueConsumeLogForRelayResult(c, log, nil)
 	if _, present, err := BuildRelayResultEnvelope(c); err != nil || !present {
 		t.Fatalf("spool lost full envelope during outage: present=%v err=%v", present, err)
 	}

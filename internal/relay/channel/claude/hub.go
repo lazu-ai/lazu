@@ -3,7 +3,6 @@ package claude
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -204,7 +203,7 @@ func HubStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 // HubHandler serves a whole Messages reply to a Chat, Responses or Gemini
 // client.
 func HubHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (*dto.Usage, *types.LazuError) {
-	body, err := io.ReadAll(resp.Body)
+	body, err := helper.ReadProviderReply(c, resp.Body)
 	if err != nil {
 		return nil, types.NewError(err, types.ErrorCodeReadResponseBodyFailed)
 	}

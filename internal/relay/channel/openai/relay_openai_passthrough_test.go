@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -15,8 +16,10 @@ import (
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	relayconstant "github.com/lazu-ai/lazu/internal/relay/constant"
+	"github.com/lazu-ai/lazu/internal/relay/helper"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
+	"github.com/lazu-ai/lazu/internal/usage"
 )
 
 func TestOaiResponsesHandler_PreservesUnknownTopLevelFields(t *testing.T) {
@@ -1469,5 +1472,81 @@ func TestNonStreamHandlersClassifyCancellationAfterUpstreamHeaders(t *testing.T)
 				t.Fatalf("usage=%v err=%v", usage, err)
 			}
 		})
+	}
+}
+
+func TestOpenRouterCostSurvivesCustomerRepricing(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		run := func(enabled bool) (string, *usage.OpenRouterReceipt) {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+			info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatOpenAI, ShouldIncludeUsage: true, IsStream: stream, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 9, UpstreamModelName: "example"}}
+			u, _ := url.Parse("https://openrouter.ai/api/v1/chat/completions")
+			if !enabled {
+				u.Host = "openrouter.ai.example.org"
+			}
+			helper.BeginOpenRouterReceipt(c, u, info)
+			resp := &http.Response{StatusCode: 200, Header: make(http.Header)}
+			const usageJSON = `{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120,"cost":0.12345678}`
+			if stream {
+				resp.Header.Set("Content-Type", "text/event-stream")
+				resp.Body = io.NopCloser(strings.NewReader("data: " + `{"id":"gen-test","provider":"Compute B","object":"chat.completion.chunk","created":1,"model":"example","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":null}]}` + "\n\ndata: " + `{"id":"gen-test","object":"chat.completion.chunk","created":1,"model":"example","choices":[],"usage":` + usageJSON + "}\n\ndata: [DONE]\n\n"))
+				if _, err := OaiStreamHandler(c, info, resp); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				resp.Body = io.NopCloser(strings.NewReader(`{"id":"gen-test","provider":"Compute B","model":"example","choices":[{"message":{"role":"assistant","content":"ok"}}],"usage":` + usageJSON + "}"))
+				if _, err := OpenaiHandler(c, info, resp); err != nil {
+					t.Fatal(err)
+				}
+			}
+			capture, _ := common.GetContextKeyType[*usage.OpenRouterCapture](c, constant.ContextKeyOpenRouterReceipt)
+			if !enabled {
+				if capture != nil {
+					t.Fatal("trusted a lookalike origin")
+				}
+				return rec.Body.String(), nil
+			}
+			u.Host = "example.org"
+			helper.BeginOpenRouterReceipt(c, u, info)
+			if next, _ := common.GetContextKeyType[*usage.OpenRouterCapture](c, constant.ContextKeyOpenRouterReceipt); next != nil {
+				t.Fatal("receipt leaked across retries")
+			}
+			return rec.Body.String(), capture.Snapshot()
+		}
+		before, _ := run(false)
+		after, r := run(true)
+		if r.ChargedUSD == nil || *r.ChargedUSD != 0.12345678 || r.Provider != "Compute B" || r.GenerationID != "gen-test" || r.FundingFeeBPS != 550 || r.Source != "response" {
+			t.Fatalf("stream=%v lost receipt: %+v", stream, r)
+		}
+		if before != after || strings.Contains(after, "0.12345678") {
+			t.Fatalf("stream=%v changed client reply: %s vs %s", stream, before, after)
+		}
+	}
+}
+
+func TestOpenRouterChannelFundingFee(t *testing.T) {
+	yes, zero, rate, invalid := true, 0, 250, -1
+	for _, tc := range []struct {
+		enterprise *bool
+		override   *int
+		want       int
+	}{
+		{nil, nil, 550},
+		{&yes, nil, 0},
+		{nil, &zero, 0},
+		{&yes, &rate, 250},
+		{nil, &invalid, 550},
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 4,
+			ChannelOtherSettings: dto.ChannelOtherSettings{OpenRouterEnterprise: tc.enterprise, OpenRouterFundingFeeBPS: tc.override}}}
+		u, _ := url.Parse("https://openrouter.ai/api/v1/responses")
+		helper.BeginOpenRouterReceipt(c, u, info)
+		capture, _ := common.GetContextKeyType[*usage.OpenRouterCapture](c, constant.ContextKeyOpenRouterReceipt)
+		if got := capture.Snapshot().FundingFeeBPS; got != tc.want {
+			t.Fatalf("fee = %d, want %d", got, tc.want)
+		}
 	}
 }

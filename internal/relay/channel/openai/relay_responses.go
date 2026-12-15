@@ -2,7 +2,6 @@ package openai
 
 import (
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -26,7 +25,7 @@ func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http
 
 	// read response body
 	var responsesResponse dto.OpenAIResponsesResponse
-	responseBody, err := io.ReadAll(resp.Body)
+	responseBody, err := helper.ReadProviderReply(c, resp.Body)
 	if err != nil {
 		service.CaptureIncompleteModelResponse(c, responseBody, resp.StatusCode)
 		return nil, service.UpstreamReadError(c, err)

@@ -94,6 +94,13 @@ func StreamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 // completion, including an in-band failure, rather than billing success.
 func StreamScannerHandlerWithTerminal(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo, dataHandler func(data string) bool, terminal func() bool) StreamScanResult {
 	state := &streamScanState{}
+	if receipt := openRouterCapture(c); receipt != nil {
+		handle := dataHandler
+		dataHandler = func(data string) bool {
+			receipt.Observe(data)
+			return handle(data)
+		}
+	}
 	streamScannerHandler(c, resp, info, dataHandler, terminal, state)
 	state.Lock()
 	defer state.Unlock()

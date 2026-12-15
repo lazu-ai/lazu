@@ -1,12 +1,12 @@
 package common_handler
 
 import (
-	"io"
 	"net/http"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
+	"github.com/lazu-ai/lazu/internal/relay/helper"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
 	"github.com/tidwall/sjson"
@@ -28,7 +28,7 @@ import (
 func EmbeddingHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (*dto.Usage, *types.LazuError) {
 	defer service.CloseResponseBodyGracefully(resp)
 
-	responseBody, err := io.ReadAll(resp.Body)
+	responseBody, err := helper.ReadProviderReply(c, resp.Body)
 	if err != nil {
 		service.CaptureIncompleteModelResponse(c, responseBody, resp.StatusCode)
 		return nil, service.UpstreamReadError(c, err)

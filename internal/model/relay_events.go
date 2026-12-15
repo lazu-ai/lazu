@@ -384,6 +384,7 @@ func processRelayWriterMessages(ctx context.Context, messages []redis.XMessage) 
 	if len(accepted) == 0 {
 		return nil
 	}
+	resolveOpenRouterReceipts(ctx, batch.results, lookupOpenRouterGeneration)
 	found, err := persistRelayWriterBatch(batch)
 	if err == nil {
 		return acknowledgeRelayWriterMessages(ctx, accepted, found, nil)

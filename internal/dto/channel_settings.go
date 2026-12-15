@@ -122,6 +122,8 @@ type ChannelOtherSettings struct {
 	ExplicitStreamRequired  bool   `json:"explicit_stream_required,omitempty"`  // 上游要求 stream 即使为 false 也必须显式发送
 	AllowSafetyIdentifier   bool   `json:"allow_safety_identifier,omitempty"`   // 是否允许 safety_identifier 透传（默认过滤以保护用户隐私）
 	AllowIncludeObfuscation bool   `json:"allow_include_obfuscation,omitempty"` // 是否允许 stream_options.include_obfuscation 透传（默认过滤以保留混淆保护）
+	// OpenRouterFundingFeeBPS overrides the standard credit funding fee. Zero means prepaid at par.
+	OpenRouterFundingFeeBPS *int `json:"openrouter_funding_fee_bps,omitempty"`
 	// Video upstream shape. VideoFamily picks the driver ("" = decide from
 	// the channel type and model name; see internal/relay/channel/video).
 	// VideoEnvelope configures the unified-envelope family (aggregators that
