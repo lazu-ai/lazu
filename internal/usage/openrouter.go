@@ -6,7 +6,9 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/shopspring/decimal"
 	"github.com/tidwall/gjson"
 )
@@ -15,6 +17,12 @@ import (
 // object, which is repriced before it is returned to the caller.
 // https://openrouter.ai/docs/guides/guides/usage-accounting
 type OpenRouterReceipt struct {
+	QuoteVersion  string              `json:"quote_version,omitempty"`
+	PolicyVersion string              `json:"policy_version,omitempty"`
+	ObservedAt    int64               `json:"observed_at,omitempty"`
+	Quote         *dto.EndpointQuote  `json:"quote,omitempty"`
+	Candidates    []dto.EndpointQuote `json:"-"`
+
 	GenerationID  string   `json:"generation_id,omitempty"`
 	Provider      string   `json:"provider,omitempty"`
 	ChargedUSD    *float64 `json:"charged_usd,omitempty"`
@@ -71,6 +79,7 @@ func (c *OpenRouterCapture) Snapshot() *OpenRouterReceipt {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	copy := c.receipt
+	copy.MatchProvider(copy.Candidates)
 	return &copy
 }
 
@@ -103,4 +112,62 @@ func (c *OpenRouterCapture) Observe(data string) {
 		cost = outer.Get("usage.cost")
 	}
 	r.SetCharge(cost, provider, "response")
+}
+
+// WithQuotes binds an immutable channel snapshot before publishing the capture.
+func (c *OpenRouterCapture) WithQuotes(book dto.EndpointQuoteBook) *OpenRouterCapture {
+	if book.Version != "" {
+		c.receipt.QuoteVersion = book.Version
+		c.receipt.PolicyVersion = book.Policy
+		c.receipt.ObservedAt = book.ObservedAt
+		if book.ValidUntil == 0 || time.Now().Unix() < book.ValidUntil {
+			c.receipt.Candidates = book.Endpoints
+		}
+	}
+	return c
+}
+
+// Generation receipts may identify only the provider. Never assign one
+// variant's discount when the same provider has several possible endpoints.
+func (r *OpenRouterReceipt) MatchProvider(quotes []dto.EndpointQuote) {
+	if len(quotes) == 0 {
+		return
+	}
+	r.Quote = nil
+	if r.Provider == "" {
+		return
+	}
+	for i := range quotes {
+		q := &quotes[i]
+		if !strings.EqualFold(q.Provider, r.Provider) {
+			continue
+		}
+		if r.Quote != nil || q.Tag == "" {
+			r.Quote = nil
+			return
+		}
+		r.Quote = q
+	}
+}
+
+// EstimateText uses final rates, applies the funding fee once and rounds
+// only the sum. Receipts always take precedence over this estimate.
+func (r *OpenRouterReceipt) EstimateText(input, cache, output int64) (float64, bool) {
+	if r.Quote == nil || input+cache+output <= 0 {
+		return 0, false
+	}
+	total := decimal.Zero
+	for _, d := range []struct {
+		n    int64
+		rate *float64
+	}{{input, r.Quote.Input}, {cache, r.Quote.Cache}, {output, r.Quote.Output}} {
+		if d.n == 0 {
+			continue
+		}
+		if d.n < 0 || d.rate == nil || *d.rate < 0 || math.IsNaN(*d.rate) || math.IsInf(*d.rate, 0) {
+			return 0, false
+		}
+		total = total.Add(decimal.NewFromInt(d.n).Mul(decimal.NewFromFloat(*d.rate)))
+	}
+	return total.Mul(decimal.New(int64(10000+r.FundingFeeBPS), -4)).Round(0).Shift(-6).InexactFloat64(), true
 }
