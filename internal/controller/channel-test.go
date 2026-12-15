@@ -992,7 +992,14 @@ func runAllChannelTests(channels []*model.Channel, disableThreshold int64, notif
 		}
 		isChannelEnabled := channel.Status == common.ChannelStatusEnabled
 		tik := time.Now()
-		result := testChannel(channel, "", "")
+		var incident string
+		var result testResult
+		if r := channel.ChannelInfo.Recovery; channel.Status == common.ChannelStatusAutoDisabled && r != nil {
+			incident = r.ID
+			result = testChannelForLane(context.Background(), channel, r.Model, r.Endpoint, r.Lane, false)
+		} else {
+			result = testChannel(channel, "", "")
+		}
 		tok := time.Now()
 		milliseconds := tok.Sub(tik).Milliseconds()
 
@@ -1027,7 +1034,7 @@ func runAllChannelTests(channels []*model.Channel, disableThreshold int64, notif
 		}
 
 		if !isChannelEnabled && service.ShouldEnableChannel(lazuErr, channel.Status) {
-			service.EnableChannel(channel.Id, common.GetContextKeyString(result.context, constant.ContextKeyChannelKey), channel.Name)
+			service.EnableChannel(channel.Id, common.GetContextKeyString(result.context, constant.ContextKeyChannelKey), channel.Name, incident)
 		}
 
 		channel.UpdateResponseTime(milliseconds)

@@ -21,6 +21,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/httperr"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/service"
+	"github.com/lazu-ai/lazu/internal/setting/operation_setting"
 	"github.com/lazu-ai/lazu/internal/types"
 	_ "golang.org/x/image/webp"
 )
@@ -246,6 +247,7 @@ func channelProbeClaimLease() time.Duration {
 
 // ChannelProbeCandidate is one route the scheduler decided to check.
 type ChannelProbeCandidate struct {
+	recoveryID  string
 	Lane        string
 	ModelName   string
 	ChannelId   int
@@ -313,7 +315,16 @@ func selectChannelProbeCandidatesContext(ctx context.Context, now time.Time) ([]
 	if err != nil {
 		return nil, err
 	}
-	if len(grid) == 0 {
+	// The normal health grid deliberately excludes disabled routes. Reuse
+	// this sweep's leases, throttle and budget when full auto-tests are off.
+	var bypassed []model.Channel
+	if common.AutomaticEnableChannelEnabled && !operation_setting.GetMonitorSetting().AutoTestChannelEnabled {
+		bypassed, err = model.LoadBypassedChannels(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(grid) == 0 && len(bypassed) == 0 {
 		return nil, nil
 	}
 
@@ -353,6 +364,17 @@ func selectChannelProbeCandidatesContext(ctx context.Context, now time.Time) ([]
 
 	kinds := channelHealthCatalogKinds()
 	candidates := make([]ChannelProbeCandidate, 0, len(grid))
+	for _, ch := range bypassed {
+		r := ch.ChannelInfo.Recovery
+		if r == nil || r.ID == "" || ch.ChannelInfo.IsMultiKey || channelHealthKindOf(kinds, r.Model) != channelHealthKindLLM {
+			continue
+		}
+		last := lastProbe[model.ChannelHealthCellKey(r.Model, r.Lane, ch.Id)]
+		if now.Sub(last) < channelProbeRetreatInterval {
+			continue
+		}
+		candidates = append(candidates, ChannelProbeCandidate{ChannelId: ch.Id, ChannelName: ch.Name, Lane: r.Lane, ModelName: r.Model, Kind: channelHealthKindLLM, IdleFor: channelProbeStaleAfter, LastProbedAt: last, InRetreat: true, recoveryID: r.ID})
+	}
 	neverProbed := time.Time{}
 	for _, cell := range grid {
 		if cell.ChannelStatus != common.ChannelStatusEnabled {
@@ -459,6 +481,10 @@ func capChannelProbeRetreats(candidates []ChannelProbeCandidate) []ChannelProbeC
 // RunChannelProbeSweep probes every due route, stopping at the per-sweep cap or
 // the daily budget, whichever binds first.
 func RunChannelProbeSweep(ctx context.Context, now time.Time) (ChannelProbeSweepResult, error) {
+	return runChannelProbeSweep(ctx, now, probeChannelCell)
+}
+
+func runChannelProbeSweep(ctx context.Context, now time.Time, probe func(context.Context, ChannelProbeCandidate, float64) model.ChannelProbeResult) (ChannelProbeSweepResult, error) {
 	result := ChannelProbeSweepResult{}
 	if err := ctx.Err(); err != nil {
 		return result, err
@@ -560,7 +586,7 @@ func RunChannelProbeSweep(ctx context.Context, now time.Time) (ChannelProbeSweep
 			break
 		}
 
-		outcome := probeChannelCell(ctx, candidate, estimated)
+		outcome := probe(ctx, candidate, estimated)
 		if outcome.Skipped && outcome.CostUSD == 0 {
 			// Only known zero-cost exits return their reservation. A canceled
 			// in-flight provider request is skipped as health evidence, but may
@@ -571,6 +597,9 @@ func RunChannelProbeSweep(ctx context.Context, now time.Time) (ChannelProbeSweep
 		}
 		if err := model.RecordChannelProbe(outcome); err != nil {
 			common.SysLog("channel probe: failed to record result: " + err.Error())
+		} else if candidate.recoveryID != "" && outcome.Success && !outcome.Skipped && ctx.Err() == nil &&
+			outcome.ChannelId == candidate.ChannelId && outcome.Lane == candidate.Lane && outcome.ModelName == candidate.ModelName {
+			service.EnableChannel(candidate.ChannelId, "", candidate.ChannelName, candidate.recoveryID)
 		}
 		recordChannelProbeBreakerEvidence(candidate.ModelName, candidate.Lane, candidate.ChannelId, outcome)
 		releaseClaim()
@@ -630,6 +659,14 @@ func probeChannelCell(ctx context.Context, candidate ChannelProbeCandidate, esti
 		return outcome
 	}
 
+	if candidate.recoveryID != "" {
+		r := channel.ChannelInfo.Recovery
+		if !service.ShouldEnableChannel(nil, channel.Status) || r == nil || r.ID != candidate.recoveryID || channel.ChannelInfo.IsMultiKey || !channel.GetAutoBan() {
+			outcome.Skipped = true
+			outcome.ErrorMessage = "recovery superseded"
+			return outcome
+		}
+	}
 	if channel.GetOtherSettings().CodexClientOnly {
 		outcome.ErrorMessage = "Codex-only source requires a real Codex session"
 		outcome.Skipped = true
@@ -645,6 +682,16 @@ func probeChannelCell(ctx context.Context, candidate ChannelProbeCandidate, esti
 		return outcome
 	}
 
+	if candidate.recoveryID != "" {
+		if channelProbeModality(endpointType) != "text" {
+			outcome.Skipped = true
+			outcome.ErrorMessage = "unsupported recovery probe"
+			return outcome
+		}
+		if channel.ChannelInfo.Recovery.Endpoint == string(constant.EndpointTypeOpenAIResponse) {
+			endpointType = string(constant.EndpointTypeOpenAIResponse)
+		}
+	}
 	outcome.Modality = channelProbeModality(endpointType)
 
 	started := time.Now()

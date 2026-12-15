@@ -803,8 +803,15 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 	// 不要使用context获取渠道信息，异步处理时可能会出现渠道信息不一致的情况
 	// do not use context to get channel info, there may be inconsistent channel info when processing asynchronously
 	if service.ShouldDisableChannel(channelError.ChannelType, err) && channelError.AutoBan {
+		failed := model.ChannelRecovery{Model: c.GetString("original_model"), Lane: common.GetContextKeyString(c, constant.ContextKeyUsingGroup)}
+		if failed.Lane == "" {
+			failed.Lane = model.NormalizeChannelLane(c.GetString("group"))
+		}
+		if c.Request.URL.Path == "/v1/responses" {
+			failed.Endpoint = string(constant.EndpointTypeOpenAIResponse)
+		}
 		common.SafeCtxGo(c.Request.Context(), "disable-channel-after-relay-error", func() {
-			service.DisableChannel(channelError, err.Error())
+			service.DisableChannel(channelError, err.Error(), failed)
 		})
 	}
 
