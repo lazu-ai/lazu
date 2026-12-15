@@ -20,6 +20,7 @@ local hour = math.floor(minute/60)
 local ttl = tonumber(ARGV[2])
 local estimate = tonumber(ARGV[3])
 local values = {}
+local busy=false
 if ARGV[1]~='' then
  local existing=tonumber(redis.call('ZSCORE',KEYS[1]..':leases',ARGV[1]))
  if existing and existing>now then return {0,math.floor((existing-ttl)/60000)} end
@@ -48,12 +49,30 @@ for i=1,#KEYS do
  local flight=redis.call('ZCOUNT',leaseKey,'('..now,'+inf')
  local counters=redis.call('HMGET',historyKey,minute..':h')
  local hits=tonumber(counters[1]) or 0
- if cap>0 and flight>=cap then return {1,1000} end
+ if cap>0 and flight>=cap then busy=true end
  if rpm>0 and hits>=rpm then return {2,60000-now%60000} end
  if rate>0 and tokens<1 then return {2,math.ceil((1-tokens)*1000/rate)} end
  if interval>0 and last and now-last<interval then return {4,interval-(now-last)} end
  values[i]={tokens,rate,flight,rateKey,leaseKey,historyKey,interval}
 end
+-- Check every rate constraint before offering a wait. A fresh caller
+-- cannot take the next slot ahead of an existing FIFO ticket.
+local limit=tonumber(ARGV[#ARGV])
+if limit>0 then
+ local q=ARGV[#ARGV-1]..':wait'
+ local us=now*1000+tonumber(clock[2])%1000
+ redis.call('ZREMRANGEBYSCORE',q,'-inf',us-tonumber(ARGV[#ARGV-3]))
+ local head=redis.call('ZRANGE',q,0,0)[1]
+ local waiting=ARGV[#ARGV-2]=='1'
+ if head and head~=ARGV[1] then busy=true end
+ if busy and waiting and not redis.call('ZSCORE',q,ARGV[1]) then
+  if redis.call('ZCARD',q)>=limit then return {6,0} end
+  redis.call('ZADD',q,us,ARGV[1])
+  redis.call('PEXPIRE',q,1000)
+ end
+ if not busy and head then redis.call('ZREM',q,ARGV[1]) end
+end
+if busy then return {1,1000} end
 if ARGV[1]=='' then return {0,minute} end
 for i=1,#KEYS do
  local v=values[i]
@@ -81,11 +100,16 @@ func redisChannelAdmission(ctx context.Context, client *redis.Client, scopes []c
 		keys = append(keys, scope.key)
 		args = append(args, scope.rps, scope.inFlight, scope.rpm, 0, scope.intervalMS)
 	}
+	q, limit := waitScope(scopes)
+	args = append(args, capacityWaitBudget.Microseconds(), scopes[0].wait != nil, q, limit)
 	checkCtx, cancel := context.WithTimeout(ctx, quotaRedisTimeout)
 	defer cancel()
 	result, err := channelAdmissionScript.Run(checkCtx, client, keys, args...).Int64Slice()
 	if err != nil {
 		return nil, err
+	}
+	if len(result) == 2 && result[0] == 6 {
+		return nil, errQueueFull
 	}
 	triggers := [...]string{"", CapacityConcurrency, CapacityRPM, CapacityTPM, CapacityQuotaPacing, CapacityUpstream429}
 	if len(result) != 2 || result[0] < 0 || result[0] >= int64(len(triggers)) {

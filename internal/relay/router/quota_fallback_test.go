@@ -155,3 +155,32 @@ func TestQuotaFallbackSharesTrafficAndKeepsSolePacedChannel(t *testing.T) {
 		t.Fatalf("paused channel should never be picked: %v, %v", channel, err)
 	}
 }
+
+func TestOnlyConcurrentTextRequestsCanWaitWithoutBackup(t *testing.T) {
+	defer setupRouterTestDB(t)()
+	for i, lane := range []string{model.ChannelLaneStable, model.ChannelLaneAgent} {
+		name := "busy-" + lane
+		settings := dto.ChannelSettings{MaxInFlight: 1}
+		ch, backup := quotaRouteFixture(t, lane, name, 777000+i*2, settings, nil)
+		if err := model.CoreDB().Where("channel_id = ?", backup.Id).Delete(&model.Ability{}).Error; err != nil {
+			t.Fatal(err)
+		}
+		r, err := service.ReserveChannelCapacity(context.Background(), ch.Id, settings, nil, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Release()
+		c := quotaRoutingRequest(name)
+		got, _, err := SelectProtocolCompatibleChannel(c, lane, name, nil)
+		if err != nil || got == nil || got.Id != ch.Id {
+			t.Fatalf("last resort in %s: %v, %v", lane, got, err)
+		}
+		if got, _, _ := SelectProtocolCompatibleChannel(c, lane, name, map[int]struct{}{backup.Id: {}}); got != nil {
+			t.Fatal("retry selected busy channel")
+		}
+		c.Set("specific_channel_id", ch.Id)
+		if got, _, _ := SelectProtocolCompatibleChannel(c, lane, name, nil); got != nil {
+			t.Fatal("pinned request allowed to wait")
+		}
+	}
+}

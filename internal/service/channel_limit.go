@@ -29,6 +29,7 @@ type channelLimitScope struct {
 	rps, inFlight, rpm int
 	intervalMS         int64
 	track              bool
+	wait               *capacityTicket
 	cooldown           bool
 	pacingRejected     bool
 }
@@ -48,6 +49,7 @@ type localChannelLimit struct {
 	last          time.Time
 	minutes       map[int64]*quotaMinute
 	events        []QuotaFallbackEvent
+	waiters       []capacityTicket
 	rateEnabled   bool
 	cooldownUntil int64
 }
@@ -254,6 +256,14 @@ func (r *ChannelReservation) ReconcileTPM(actual int) {
 	}
 }
 
+func channelLeaseTTL(ctx context.Context) time.Duration {
+	ttl := max(15*time.Minute, time.Duration(common.RelayTimeout)*time.Second+time.Minute)
+	if deadline, ok := ctx.Deadline(); ok {
+		ttl = max(time.Minute, time.Until(deadline)+time.Minute)
+	}
+	return ttl
+}
+
 func ReserveChannelCapacity(ctx context.Context, channelID int, setting dto.ChannelSettings, cfg *dto.QuotaPacingConfig, estimate int) (*ChannelReservation, error) {
 	plan, err := channelCapacity(ctx, channelID, setting, cfg)
 	if err != nil {
@@ -267,10 +277,7 @@ func ReserveChannelCapacity(ctx context.Context, channelID int, setting dto.Chan
 		// They have no pre-routing Redis check.
 		plan.scopes = append(plan.scopes, channelLimitScope{key: channelScope(channelID)})
 	}
-	ttl := max(15*time.Minute, time.Duration(common.RelayTimeout)*time.Second+time.Minute)
-	if deadline, ok := ctx.Deadline(); ok {
-		ttl = max(time.Minute, time.Until(deadline)+time.Minute)
-	}
+	ttl := channelLeaseTTL(ctx)
 	reservation, err := channelAdmission(ctx, plan.scopes, common.GenerateRequestID(), ttl, max(1, estimate))
 	if err != nil {
 		return nil, err
@@ -295,7 +302,7 @@ func channelAdmission(ctx context.Context, scopes []channelLimitScope, lease str
 		}
 		reservation, err := redisChannelAdmission(ctx, client, scopes, lease, ttl, estimate)
 		var capacity *ChannelCapacityError
-		if err == nil || errors.As(err, &capacity) {
+		if err == nil || errors.As(err, &capacity) || scopes[0].wait != nil {
 			return reservation, err
 		}
 		now := time.Now().Unix()
@@ -334,6 +341,7 @@ func (store *channelLimitStore) admission(scopes []channelLimitScope, lease stri
 		return nil, &ChannelCapacityError{Trigger: CapacityQuotaPacing, RetryAfter: time.Second}
 	}
 	minute := now.Unix() / 60
+	busy := false
 	windowRetry := time.Unix((minute+1)*60, 0).Sub(now)
 	for _, scope := range scopes {
 		s := store.scopes[scope.key]
@@ -364,7 +372,7 @@ func (store *channelLimitStore) admission(scopes []channelLimitScope, lease stri
 			hits = m.hits
 		}
 		if scope.inFlight > 0 && len(s.leases) >= scope.inFlight {
-			return nil, &ChannelCapacityError{Trigger: CapacityConcurrency, RetryAfter: time.Second}
+			busy = true
 		}
 		if scope.rpm > 0 && hits >= int64(scope.rpm) {
 			return nil, &ChannelCapacityError{Trigger: CapacityRPM, RetryAfter: windowRetry}
@@ -375,6 +383,29 @@ func (store *channelLimitStore) admission(scopes []channelLimitScope, lease stri
 		if left := scope.intervalMS - now.Sub(s.last).Milliseconds(); scope.intervalMS > 0 && left > 0 && !s.last.IsZero() {
 			return nil, &ChannelCapacityError{Trigger: CapacityQuotaPacing, RetryAfter: time.Duration(left) * time.Millisecond}
 		}
+	}
+	if q, limit := waitScope(scopes); limit > 0 {
+		state := store.scopes[q]
+		if state != nil {
+			state.pruneWaiters(now)
+			ticket := scopes[0].wait
+			if len(state.waiters) > 0 && (ticket == nil || state.waiters[0].id != lease) {
+				busy = true
+			}
+			if busy && ticket != nil && !ticket.joined {
+				if len(state.waiters) >= limit {
+					return nil, errQueueFull
+				}
+				ticket.joined = true
+				state.waiters = append(state.waiters, *ticket)
+			}
+			if !busy && ticket != nil && ticket.joined {
+				state.removeWaiter(lease)
+			}
+		}
+	}
+	if busy {
+		return nil, &ChannelCapacityError{Trigger: CapacityConcurrency, RetryAfter: time.Second}
 	}
 	if lease == "" {
 		return nil, nil

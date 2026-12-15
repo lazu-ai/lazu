@@ -241,7 +241,8 @@ func TestChannelCapacityRedisTPMAndRuntime(t *testing.T) {
 	}
 	defer second.Release()
 	_, err = CheckChannelCapacity(ctx, channelID, setting, nil, 1)
-	requireChannelRejection(t, err, CapacityConcurrency)
+	// Both limits bind. A free slot cannot help until the minute resets.
+	requireChannelRejection(t, err, CapacityRPM)
 	second.Release()
 	_, err = CheckChannelCapacity(ctx, channelID, setting, nil, 1)
 	requireChannelRejection(t, err, CapacityRPM)
@@ -266,4 +267,168 @@ func TestChannelCapacityRedisTPMAndRuntime(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
+}
+
+func TestCapacityWait(t *testing.T) {
+	for _, backend := range []string{"local", "redis"} {
+		t.Run(backend, func(t *testing.T) {
+			old, on := common.RDB, common.RedisEnabled
+			defer func() { common.RDB, common.RedisEnabled = old, on }()
+			common.RedisEnabled = false
+			if backend == "redis" {
+				raw := os.Getenv("TEST_REDIS_URL")
+				if raw == "" {
+					t.Skip("TEST_REDIS_URL not configured")
+				}
+				opts, err := redis.ParseURL(raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				client := redis.NewClient(opts)
+				defer client.Close()
+				if err := client.Ping(context.Background()).Err(); err != nil {
+					t.Fatal(err)
+				}
+				common.RDB, common.RedisEnabled = client, true
+			}
+			id := 10000000 + common.GetRandomInt(100000000)
+			key := common.GenerateRequestID()
+			settings := dto.ChannelSettings{SharedLimitGroup: key, SharedMaxInFlight: 1}
+			ctx := context.Background()
+			held, err := ReserveChannelCapacity(ctx, id+1, settings, nil, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer held.Release()
+			wait := func(ctx context.Context, id int) error {
+				r, e := WaitForChannelCapacity(ctx, id, settings, nil, 1)
+				if r != nil {
+					r.Release()
+				}
+				return e
+			}
+			depth := func() int {
+				scope := sharedScope(key)
+				if common.RedisEnabled {
+					return int(common.RDB.ZCard(ctx, scope+":wait").Val())
+				}
+				channelLimits.mu.Lock()
+				defer channelLimits.mu.Unlock()
+				return len(channelLimits.scopes[scope].waiters)
+			}
+			until := func(n int) {
+				t.Helper()
+				until := time.Now().Add(450 * time.Millisecond)
+				for depth() != n {
+					if time.Now().After(until) {
+						t.Fatalf("depth %d want %d", depth(), n)
+					}
+					time.Sleep(time.Millisecond)
+				}
+			}
+			first := make(chan error, 1)
+			cancelCtx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			go func() { first <- wait(cancelCtx, id) }()
+			until(1)
+			second := make(chan error, 1)
+			go func() { second <- wait(ctx, id) }()
+			until(2)
+			if err = wait(ctx, id); !errors.Is(err, errQueueFull) {
+				t.Fatalf("full: %v", err)
+			}
+			cancel()
+			if err = <-first; !errors.Is(err, context.Canceled) {
+				t.Fatalf("cancel: %v", err)
+			}
+			until(1)
+			held.Release()
+			if err = <-second; err != nil {
+				t.Fatal(err)
+			}
+			until(0)
+			// Drive polls in reverse order while a slot is open.
+			testFIFOAdmission(t)
+			settings.SharedMaxRPM = 1
+			if _, err = ReserveChannelCapacity(ctx, id+1, settings, nil, 1); err == nil {
+				t.Fatal("queue admission failed to consume RPM")
+			}
+			settings.SharedLimitGroup = common.GenerateRequestID()
+			busy, err := ReserveChannelCapacity(ctx, id+1, settings, nil, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer busy.Release()
+			_, err = CheckChannelCapacity(ctx, id+1, settings, nil, 1)
+			var reason *ChannelCapacityError
+			if !errors.As(err, &reason) || reason.Trigger != CapacityRPM {
+				t.Fatalf("expected RPM to take precedence: %#v", err)
+			}
+			settings.SharedMaxRPM = 0
+			start := time.Now()
+			if err = wait(ctx, id); !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("timeout: %v", err)
+			}
+			if time.Since(start) < 790*time.Millisecond || time.Since(start) > 1200*time.Millisecond {
+				t.Fatalf("unexpected wait %v", time.Since(start))
+			}
+			ch := &model.Channel{Id: id}
+			ch.SetSetting(settings)
+			deadline := time.Now().Add(time.Second)
+			for {
+				report, err := ChannelQuotaMonitor(ctx, ch, "1h")
+				if err != nil {
+					t.Fatal(err)
+				}
+				w := report.Wait
+				if w.Total == 3 && w.Admitted == 1 && w.TimedOut == 1 && w.Canceled == 1 && w.Full == 1 && w.P95MS == 800 && w.AverageMS >= 260 && w.SuccessPct > 33 && w.SuccessPct < 34 {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("incorrect wait history: %+v", w)
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+
+		})
+	}
+}
+
+func testFIFOAdmission(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	scope := channelLimitScope{key: sharedScope(common.GenerateRequestID()), inFlight: 1}
+	reserve := func(ticket *capacityTicket) (*ChannelReservation, error) {
+		scope.wait = ticket
+		lease := common.GenerateRequestID()
+		if ticket != nil {
+			lease = ticket.id
+		}
+		return channelAdmission(ctx, []channelLimitScope{scope}, lease, time.Minute, 1)
+	}
+	mustReserve := func(ticket *capacityTicket) *ChannelReservation {
+		r, err := reserve(ticket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	blocked := func(ticket *capacityTicket) {
+		r, err := reserve(ticket)
+		if r != nil {
+			r.Release()
+		}
+		requireChannelRejection(t, err, CapacityConcurrency)
+	}
+	held := mustReserve(nil)
+	first := &capacityTicket{id: common.GenerateRequestID(), expires: time.Now().Add(capacityWaitBudget)}
+	second := &capacityTicket{id: common.GenerateRequestID(), expires: first.expires}
+	blocked(first)
+	blocked(second)
+	held.Release()
+	blocked(nil)
+	blocked(second)
+	mustReserve(first).Release()
+	mustReserve(second).Release()
+	mustReserve(nil).Release()
 }

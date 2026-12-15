@@ -632,7 +632,7 @@ func TestQuotaPacingSharedGroupUsesOneStateAndCeiling(t *testing.T) {
 		t.Fatalf("group state not shared: %+v, %+v", primaryView, peerView)
 	}
 	_, err = CheckChannelCapacity(ctx, peer.Id, peerSettings, nil, 1)
-	requireChannelRejection(t, err, CapacityConcurrency)
+	requireChannelRejection(t, err, CapacityQuotaPacing)
 	lease.Release()
 	_, err = CheckChannelCapacity(ctx, peer.Id, peerSettings, nil, 1)
 	requireChannelRejection(t, err, CapacityQuotaPacing)

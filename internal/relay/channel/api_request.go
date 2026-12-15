@@ -459,10 +459,22 @@ func requestContext(c *gin.Context) context.Context {
 }
 
 func reserveRelayChannel(c *gin.Context, ctx context.Context, info *common.RelayInfo) (*service.ChannelReservation, error) {
-	reservation, err := service.ReserveChannelCapacity(ctx, info.ChannelId, info.ChannelSetting,
+	reserve := service.ReserveChannelCapacity
+	waiting := info.ChannelId > 0 && common2.GetContextKeyInt(c, appconstant.ContextKeyCapacityWaitChannel) == info.ChannelId
+	if waiting {
+		common2.SetContextKey(c, appconstant.ContextKeyCapacityWaitChannel, 0)
+		reserve = service.WaitForChannelCapacity
+	}
+	reservation, err := reserve(ctx, info.ChannelId, info.ChannelSetting,
 		info.ChannelOtherSettings.QuotaPacing, service.ChannelInputTokenEstimate(c))
 	if err != nil {
+		if waiting && ctx.Err() != nil {
+			return nil, service.UpstreamReadError(c, ctx.Err())
+		}
 		var exhausted *service.ChannelCapacityError
+		if waiting && !errors.As(err, &exhausted) {
+			err = &service.ChannelCapacityError{Trigger: service.CapacityConcurrency, RetryAfter: time.Second}
+		}
 		if errors.As(err, &exhausted) {
 			seconds := int((exhausted.RetryAfter + time.Second - 1) / time.Second)
 			common2.SetContextKey(c, appconstant.ContextKeyUpstreamRetryAfter, seconds)
