@@ -1981,6 +1981,32 @@ body:has(.console-review)
   padding: 0 16px;
 }
 
+.tok-capacity {
+  align-items: center;
+  color: var(--lazu-text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--lazu-row-text);
+  gap: var(--lazu-space-1) var(--lazu-space-3);
+}
+.tok-capacity strong,
+.tok-capacity a {
+  color: var(--lazu-ink);
+  font-weight: 500;
+}
+.tok-capacity a {
+  margin-left: auto;
+  text-underline-offset: var(--lazu-space-1);
+}
+@media (pointer: coarse) {
+  .tok-capacity :is(button, a) {
+    align-items: center;
+    display: inline-flex;
+    min-height: var(--lazu-touch-target);
+    min-width: var(--lazu-touch-target);
+  }
+}
+
 /* One row: label, address, copy, and the docs link at the far end. */
 .tok-addr {
   align-items: center;

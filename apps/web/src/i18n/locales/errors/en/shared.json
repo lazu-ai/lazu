@@ -51,6 +51,8 @@
   "prompt_blocked": "The model refused this content under its content policy. Revise the content and try again.",
   "token_rate_limit_exceeded": "This API key is sending requests too quickly. Wait for the Retry-After interval and try again.",
   "request_rate_limit_exceeded": "Too many requests. Wait a moment and try again.",
+  "concurrency_limit_exceeded": "This account has reached its concurrent text request limit. Wait for Retry-After before retrying or contact support to request higher concurrency.",
+  "text_rpm_exceeded": "This account has reached its text RPM limit. Wait for Retry-After before retrying or contact support to request a higher RPM limit.",
   "total_request_rate_limit_exceeded": "The total request limit has been reached. Wait a moment and try again.",
   "gateway_overloaded": "The gateway is busy right now. Try again shortly.",
   "upstream_rate_limited": "This model is limiting requests right now. Try again shortly.",

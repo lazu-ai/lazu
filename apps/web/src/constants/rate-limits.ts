@@ -1,3 +1,18 @@
+export type TextLimits = {
+  concurrency: number;
+  rpm: number;
+  burst: number;
+};
+
+export type TextStatus = {
+  active: number;
+  waiting: number;
+  started_this_minute: number;
+  queued_this_hour: number;
+  rejected_this_hour: number;
+  timeouts_this_hour: number;
+};
+
 export type RateLimitCeiling = {
   rpm: number;
   tpm: number;

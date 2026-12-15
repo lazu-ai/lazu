@@ -274,6 +274,8 @@ func (identityTestDialector) Name() string { return "postgres" }
 func TestIdentitySnapshotJoinReloadAndCommitFenceIntegration(t *testing.T) {
 	db := setupProjectTestDB(t, true)
 	owner := User{Username: "identity-owner", Status: common.UserStatusEnabled}
+	owner.TextCapacity.Concurrency, owner.TextCapacity.RPM = 37, 1600
+	owner.TextCapacity.BoostUntil, owner.TextCapacity.BoostConcurrency, owner.TextCapacity.BoostRPM = time.Now().Unix()+3600, 140, 7200
 	if err := db.Create(&owner).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -302,8 +304,18 @@ func TestIdentitySnapshotJoinReloadAndCommitFenceIntegration(t *testing.T) {
 	if snapshot.Token.Id != token.Id || snapshot.Payer.Id != owner.Id || snapshot.Actor.Id != owner.Id || snapshot.Principal.ProjectID != project.ID {
 		t.Fatalf("bad joined snapshot: %+v", snapshot)
 	}
+	if snapshot.Payer.TextCapacity != owner.TextCapacity {
+		t.Fatalf("payer text capacity mismatch %+v", snapshot.Payer.TextCapacity)
+	}
 	if snapshot.Payer.Quota != 0 || snapshot.Token.Key != key {
 		t.Fatal("snapshot mixed accounting state or credential")
+	}
+	if err := db.Model(&User{}).Where("id = ?", owner.Id).Update("text_concurrency", 80).Error; err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err = ResolveIdentitySnapshot(ctx, key)
+	if err != nil || snapshot.Payer.TextCapacity.Concurrency != 80 {
+		t.Fatalf("warm identity ignored the updated concurrency: %v", err)
 	}
 	firstVersion := snapshot.DirectoryVersion
 	for _, update := range []struct {

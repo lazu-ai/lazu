@@ -242,6 +242,8 @@ message; the cause is recorded against the request ID.
 | <a id="lz-5001"></a>`LZ-5001` | `token_rate_limit_exceeded` | 429 | `rate_limit_error` | This API key is sending requests too quickly. Wait for the Retry-After interval and try again. |
 | <a id="lz-5002"></a>`LZ-5002` | `request_rate_limit_exceeded` | 429 | `rate_limit_error` | Too many requests. Wait a moment and try again. |
 | <a id="lz-5003"></a>`LZ-5003` | `total_request_rate_limit_exceeded` | 429 | `rate_limit_error` | The total request limit has been reached. Wait a moment and try again. |
+| <a id="lz-5004"></a>`LZ-5004` | `concurrency_limit_exceeded` | 429 | `rate_limit_error` | This account has reached its concurrent text request limit. Wait for Retry-After before retrying or contact support to request higher concurrency. |
+| <a id="lz-5005"></a>`LZ-5005` | `text_rpm_exceeded` | 429 | `rate_limit_error` | This account has reached its text RPM limit. Wait for Retry-After before retrying or contact support to request a higher RPM limit. |
 | <a id="lz-5101"></a>`LZ-5101` | `gateway_overloaded` | 503 | `overloaded_error` | The gateway is busy right now. Try again shortly. |
 | <a id="lz-5201"></a>`LZ-5201` | `upstream_rate_limited` | 429 | `rate_limit_error` | This model is limiting requests right now. Try again shortly. |
 | <a id="lz-5301"></a>`LZ-5301` | `too_many_attempts` | 429 | `rate_limit_error` | Too many attempts. Wait a moment and try again. |

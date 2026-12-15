@@ -22,6 +22,7 @@ import {
   useUndoPending,
 } from '../../../components/ui/undo-toast';
 import { cn } from '../../../lib/cn';
+import { TextCapacityStrip } from '../../../pages/Token/access-addresses';
 import { canRevealKey } from '../access';
 import { MAX_PERSONAL_KEYS } from '../budget';
 import {
@@ -323,6 +324,7 @@ export default function ProjectKeysPage() {
       }
     >
       {recovery}
+      {project.isOwner && <TextCapacityStrip />}
       {created ? (
         <CreatedSecret
           name={created.name}

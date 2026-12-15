@@ -51,7 +51,8 @@ type User struct {
 	StorageBytesUsed int64            `json:"storage_bytes_used" gorm:"type:bigint;default:0;column:storage_bytes_used"`
 	HasToppedUp      bool             `json:"has_topped_up" gorm:"default:false;not null"`
 	// PricePlanID is the 专属折扣 plan the account is billed under; 0 = standard prices.
-	PricePlanID int `json:"price_plan_id" gorm:"not null;default:0;index"`
+	PricePlanID  int              `json:"price_plan_id" gorm:"not null;default:0;index"`
+	TextCapacity dto.TextCapacity `json:"text_capacity" gorm:"embedded;embeddedPrefix:text_"`
 	// RPMLimit / TPMLimit override the site-wide rate limit for this account; 0 = default.
 	RPMLimit  int            `json:"rpm_limit" gorm:"not null;default:0"`
 	TPMLimit  int            `json:"tpm_limit" gorm:"not null;default:0"`
@@ -89,6 +90,7 @@ func (user *User) ToBaseUser() *UserBase {
 		NeedsPassword: user.NeedsPassword,
 		HasToppedUp:   user.HasToppedUp,
 		PricePlanID:   user.PricePlanID,
+		TextCapacity:  user.TextCapacity,
 		RPMLimit:      user.RPMLimit,
 		TPMLimit:      user.TPMLimit,
 	}
@@ -1334,19 +1336,22 @@ func (user *User) UpdateWithPasswordAndRevokeSessions(originalPassword string) (
 }
 
 func (user *User) Edit(updatePassword bool) error {
-	return user.edit(updatePassword, false, 0, 0)
+	return user.edit(updatePassword, 0, nil)
 }
 
-func (user *User) EditAuthorized(updatePassword bool, actorRole int, expectedRole int, hooks ...UserMutationHook) error {
-	return user.edit(updatePassword, true, actorRole, expectedRole, hooks...)
+func (user *User) EditAuthorized(updatePassword bool, actorRole int, expected User, hooks ...UserMutationHook) error {
+	return user.edit(updatePassword, actorRole, &expected, hooks...)
 }
 
-func (user *User) edit(updatePassword bool, enforceAuthorization bool, actorRole int, expectedRole int, hooks ...UserMutationHook) error {
+func (user *User) edit(updatePassword bool, actorRole int, expected *User, hooks ...UserMutationHook) error {
 	if !common.IsValidateRole(user.Role) {
 		return types.Err(types.ErrorCodeInvalidRequest, types.D{"field": "role"})
 	}
 	if user.Status != common.UserStatusEnabled && user.Status != common.UserStatusDisabled {
 		return types.Err(types.ErrorCodeInvalidRequest, types.D{"field": "status"})
+	}
+	if !user.TextCapacity.Valid() {
+		return types.Err(types.ErrorCodeInvalidRequest, types.D{"field": "text_capacity"})
 	}
 	if user.PricePlanID < 0 || user.RPMLimit < 0 || user.TPMLimit < 0 {
 		return types.Err(types.ErrorCodeInvalidRequest, types.D{"field": "price_plan_id"})
@@ -1386,12 +1391,23 @@ func (user *User) edit(updatePassword bool, enforceAuthorization bool, actorRole
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&stored, user.Id).Error; err != nil {
 			return userLookupErr(err)
 		}
-		if enforceAuthorization {
-			if stored.Role != expectedRole {
+		if expected != nil {
+			if stored.Id != expected.Id || stored.Role != expected.Role {
 				return types.Err(types.ErrorCodeVersionConflict)
 			}
 			if err := checkRoleChangeAllowed(actorRole, stored.Role, newUser.Role); err != nil {
 				return err
+			}
+			// A concurrent profile edit must never reset a new limit or boost.
+			if p := newUser.TextCapacity; p != expected.TextCapacity {
+				if stored.TextCapacity != expected.TextCapacity {
+					return types.Err(types.ErrorCodeVersionConflict)
+				}
+				updates["text_rpm"] = p.RPM
+				updates["text_concurrency"] = p.Concurrency
+				updates["text_boost_rpm"] = p.BoostRPM
+				updates["text_boost_concurrency"] = p.BoostConcurrency
+				updates["text_boost_until"] = p.BoostUntil
 			}
 		}
 		if err := ensureAnotherActiveAdminTx(tx, stored, newUser.Role, newUser.Status); err != nil {

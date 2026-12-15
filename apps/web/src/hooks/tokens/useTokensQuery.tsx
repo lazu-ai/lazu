@@ -25,7 +25,11 @@ import {
 } from '../../lib/model-catalog';
 import { queryKeys } from '../../lib/query-keys';
 import { chatTemplateLeaksKey } from '../../pages/Token/chatTemplate';
-import type { RateLimitCeiling } from '../../constants/rate-limits';
+import type {
+  RateLimitCeiling,
+  TextLimits,
+  TextStatus,
+} from '../../constants/rate-limits';
 
 const emptyFilters = {
   keyword: '',
@@ -593,13 +597,23 @@ function normalizeModelLaneFacts(value: unknown): TokenModelLaneFact[] {
   });
 }
 
+export function useTokenAccountLimits() {
+  return useQuery({
+    queryKey: queryKeys.console.detail('tokens', 'account-limits'),
+    queryFn: async () =>
+      unwrap<{
+        rate_limit_ceiling?: unknown;
+        text_limits?: TextLimits;
+        text_status?: TextStatus | null;
+      } | null>(
+        await API.get('/api/user/self', { params: { text_capacity: 1 } }),
+      ),
+    staleTime: 15_000,
+  });
+}
+
 export async function fetchTokenVendorOptions(): Promise<TokenVendorOptions> {
-  // The catalog has the models and their makers; the account's rate-limit
-  // ceiling comes with the account.
-  const [{ items, vendors }, self] = await Promise.all([
-    fetchUserModelCatalog(),
-    API.get('/api/user/self').then((response) => unwrap<unknown>(response)),
-  ]);
+  const { items, vendors } = await fetchUserModelCatalog();
   const models = items
     .map((item) => {
       const capabilities = isRecord(item.capabilities) ? item.capabilities : {};
@@ -636,9 +650,6 @@ export async function fetchTokenVendorOptions(): Promise<TokenVendorOptions> {
     .filter((row) => row.model);
   return {
     models,
-    rateLimitCeiling: normalizeRateLimitCeiling(
-      isRecord(self) ? self.rate_limit_ceiling : undefined,
-    ),
     vendors,
   };
 }
@@ -700,6 +711,7 @@ export function useTokensQuery(
     staleTime: 5 * 60 * 1000,
   });
 
+  const accountLimits = useTokenAccountLimits();
   const vendorOptionsQuery = useQuery<TokenVendorOptions, Error>({
     queryKey: queryKeys.console.detail('tokens', 'vendor-options'),
     queryFn: fetchTokenVendorOptions,
@@ -1036,7 +1048,12 @@ export function useTokensQuery(
   };
 
   const modelOptions = (modelsQuery.data || []).map(toOption);
-  const vendorOptions = vendorOptionsQuery.data || { models: [], vendors: [] };
+  const vendorOptions: TokenVendorOptions = {
+    ...(vendorOptionsQuery.data || { models: [], vendors: [] }),
+    rateLimitCeiling: normalizeRateLimitCeiling(
+      accountLimits.data?.rate_limit_ceiling,
+    ),
+  };
 
   return {
     batchDisableMutation,
@@ -1047,6 +1064,7 @@ export function useTokensQuery(
     isFetching:
       tokensQuery.isFetching ||
       modelsQuery.isFetching ||
+      accountLimits.isFetching ||
       vendorOptionsQuery.isFetching,
     isLoading: tokensQuery.isLoading,
     /* The list failed and there is nothing earlier to keep showing. */

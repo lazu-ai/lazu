@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	gormsqlite "github.com/glebarez/sqlite"
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/setting"
 	"gorm.io/gorm"
@@ -321,6 +322,63 @@ func TestGetUserWalletLedgerEventsProjectsAuthoritativeSafeRows(t *testing.T) {
 	if !parsed.Success || len(parsed.Data) != 2 || parsed.Data[0].Action != "user.manage.disable" || parsed.Data[1].Kind != model.WalletLedgerKindRefund || parsed.Data[1].DeltaMicrousd != 500 {
 		t.Fatalf("unexpected wallet projection: %#v", parsed)
 	}
+}
+
+func TestTextCapacityAdminOnlyAndAudit(t *testing.T) {
+	db := setupUserLedgerControllerDB(t)
+	commonRedis := common.RedisEnabled
+	common.RedisEnabled = false
+	t.Cleanup(func() { common.RedisEnabled = commonRedis })
+	user := model.User{Username: "limits", Password: "hashed-password", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Quota: 12345, RPMLimit: 77, TPMLimit: 9000}
+	if err := db.Create(&user).Error; err != nil {
+		t.Fatal(err)
+	}
+	put := func(role int, handler gin.HandlerFunc, fields string) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/user/", strings.NewReader(`{"id":"`+user.PublicID+`",`+fields+`}`))
+		c.Set("id", user.Id)
+		c.Set("role", role)
+		handler(c)
+		return w
+	}
+	verify := func(w *httptest.ResponseRecorder, expected dto.TextCapacity) {
+		t.Helper()
+		var u model.User
+		if err := db.First(&u, user.Id).Error; err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != 200 || u.TextCapacity != expected || u.Quota != user.Quota || u.RPMLimit != user.RPMLimit || u.TPMLimit != user.TPMLimit || u.Username != user.Username {
+			t.Fatalf("policy=%+v (want %+v), response %d: %s", u.TextCapacity, expected, w.Code, w.Body)
+		}
+	}
+	fields := `"text_capacity":{"rpm":4500,"concurrency":100}`
+	if w := put(common.RoleCommonUser, UpdateUser, fields); w.Code != http.StatusForbidden {
+		t.Fatalf("unauthorized edit %d: %s", w.Code, w.Body)
+	}
+	verify(put(common.RoleCommonUser, UpdateSelf, fields), dto.TextCapacity{})
+	p := dto.TextCapacity{RPM: 4500, Concurrency: 100}
+	verify(put(common.RoleRootUser, UpdateUser, fields), p)
+	var audit model.AdminAuditLog
+	if err := db.Where("action = ?", "user.update").First(&audit).Error; err != nil || !strings.Contains(audit.DiffSummary, "text_capacity") {
+		t.Fatalf("missing capacity audit %v: %v", err, audit.DiffSummary)
+	}
+	stale := user
+	stale.TextCapacity.RPM = 100
+	if err := stale.EditAuthorized(false, common.RoleRootUser, user); err == nil {
+		t.Fatal("stale override accepted")
+	}
+	p.BoostConcurrency = 200
+	p.BoostUntil = time.Now().Add(time.Hour).Unix()
+	verify(put(common.RoleRootUser, UpdateUser, `"text_capacity":{"boost_concurrency":200,"boost_until":`+strconv.FormatInt(p.BoostUntil, 10)+`}`), p)
+	verify(put(common.RoleRootUser, UpdateUser, `"remark":"retained"`), p)
+	w := newAdminRequest(common.RoleRootUser, user.Id, GetUserAccountSummary)
+	if !strings.Contains(w.Body.String(), `"concurrency":200`) || !strings.Contains(w.Body.String(), `"boost_concurrency":200`) {
+		t.Fatalf("incorrect effective policy %d: %s", w.Code, w.Body)
+	}
+	verify(put(common.RoleRootUser, UpdateUser, `"text_capacity":{"boost_concurrency":0,"boost_until":0}`), dto.TextCapacity{RPM: 4500, Concurrency: 100})
+	verify(put(common.RoleRootUser, UpdateUser, `"text_capacity":{"rpm":0,"concurrency":0}`), dto.TextCapacity{})
 }
 
 func TestGetUserAccountSummaryToppedUpShowsAccountRateLimit(t *testing.T) {

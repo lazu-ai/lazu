@@ -51,6 +51,8 @@
   "prompt_blocked": "模型按内容政策拒绝了这段内容。请修改后再试。",
   "token_rate_limit_exceeded": "这把 API Key 请求过于频繁。请按 Retry-After 提示的时间稍后再试。",
   "request_rate_limit_exceeded": "请求过于频繁。请稍后再试。",
+  "concurrency_limit_exceeded": "账户的文本请求并发已满。请按 Retry-After 等待后重试，或联系支持申请提高并发。",
+  "text_rpm_exceeded": "账户的文本请求已达到 RPM 上限。请按 Retry-After 等待后重试，或联系支持申请提高 RPM。",
   "total_request_rate_limit_exceeded": "请求总量超出限制。请稍后再试。",
   "gateway_overloaded": "网关暂时繁忙。请稍后再试。",
   "upstream_rate_limited": "模型当前正在限流。请稍后再试。",

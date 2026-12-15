@@ -41,7 +41,7 @@ func TestAdminAuthRejectsSessionIssuedBeforeRoleDemotion(t *testing.T) {
 
 	demoted := user
 	demoted.Role = common.RoleCommonUser
-	if err := demoted.EditAuthorized(false, common.RoleRootUser, user.Role); err != nil {
+	if err := demoted.EditAuthorized(false, common.RoleRootUser, user); err != nil {
 		t.Fatalf("demote admin: %v", err)
 	}
 	if demoted.SessionVersion != user.SessionVersion+1 {

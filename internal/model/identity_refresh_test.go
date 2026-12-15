@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"gorm.io/gorm"
 )
 
@@ -216,6 +217,13 @@ func (*refreshCommandCounter) AfterProcessPipeline(context.Context, []redis.Cmde
 
 func TestPostgresIdentityRefresh32ShareOnlyOneJoinAndBudgetRead(t *testing.T) {
 	db, client, key, coordinator := refreshPostgresFixture(t)
+	policy := dto.TextCapacity{Concurrency: 87, RPM: 3900, BoostRPM: 5000, BoostUntil: time.Now().Add(time.Hour).Unix()}
+	if err := db.Model(&User{}).Where("id = ?", 101).Updates(map[string]any{
+		"text_concurrency": policy.Concurrency, "text_rpm": policy.RPM,
+		"text_boost_rpm": policy.BoostRPM, "text_boost_until": policy.BoostUntil,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
 	entered, release, joins, budgets := refreshSQLBarrier(t, db)
 	results := make(chan refreshResult, 32)
 	for index := 0; index < 32; index++ {
@@ -242,8 +250,8 @@ func TestPostgresIdentityRefresh32ShareOnlyOneJoinAndBudgetRead(t *testing.T) {
 		if row.snapshot.CachedUntil > queryEntered.Add(identitySnapshotTTL).UnixMilli() {
 			t.Fatal("waiter extended absolute SQL-start TTL")
 		}
-		if row.snapshot.Token.Key != key || len(row.snapshot.Budgets) != 1 {
-			t.Fatal("projection lost credential/budget data")
+		if row.snapshot.Token.Key != key || len(row.snapshot.Budgets) != 1 || row.snapshot.Payer.TextCapacity != policy {
+			t.Fatal("projection lost credential, budget or payer limits")
 		}
 		snapshots = append(snapshots, row.snapshot)
 	}
@@ -262,8 +270,8 @@ func TestPostgresIdentityRefresh32ShareOnlyOneJoinAndBudgetRead(t *testing.T) {
 	}
 	commandCounter := new(refreshCommandCounter)
 	client.AddHook(commandCounter)
-	if _, err := ResolveIdentitySnapshot(context.Background(), key); err != nil {
-		t.Fatal(err)
+	if warm, err := ResolveIdentitySnapshot(context.Background(), key); err != nil || warm.Payer.TextCapacity != policy {
+		t.Fatalf("warm identity lost payer limits: %v", err)
 	}
 	if commandCounter.commands.Load() != 1 {
 		t.Fatalf("warm L1 hit used %d Redis dispatches instead of one generation check", commandCounter.commands.Load())

@@ -16,7 +16,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useDebouncedCallback } from 'use-debounce';
-import { AccessAddressStrip } from './access-addresses';
+import { AccessAddressStrip, TextCapacityStrip } from './access-addresses';
 import { ConnectModal } from './connect/ConnectModal';
 import { type ConnectToolId } from './connect/tools';
 import {
@@ -815,6 +815,7 @@ const Token = () => {
               docsHref={firstKey ? undefined : docsHref}
               t={t}
             />
+            {(!project.enabled || project.isOwner) && <TextCapacityStrip />}
             {capped ? (
               <div className='tok-cap-notice' role='status'>
                 <span className='tok-cap-notice__tag'>402</span>

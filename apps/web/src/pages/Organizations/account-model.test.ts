@@ -4,8 +4,33 @@ import {
   adjacentAccountTarget,
   buildDailyUsage,
   isDeleted,
+  textCapacityPatch,
   toAccount,
 } from './account-model';
+
+describe('account text limits', () => {
+  it('keeps permanent and temporary fields separate', () => {
+    expect(textCapacityPatch('0', '', '4,000', 100)).toEqual({
+      concurrency: 0,
+      rpm: 4000,
+    });
+    expect(textCapacityPatch('24', '120', '', 100)).toEqual({
+      boost_concurrency: 120,
+      boost_rpm: 0,
+      boost_until: 86500,
+    });
+    expect(textCapacityPatch('end', '120', '4000', 100)).toEqual({
+      boost_concurrency: 0,
+      boost_rpm: 0,
+      boost_until: 0,
+    });
+  });
+  it('rejects invalid limits and empty boosts', () => {
+    for (const value of ['-1', '1.5', '1000001', 'error'])
+      expect(textCapacityPatch('0', value, '', 0)).toBeNull();
+    expect(textCapacityPatch('1', '', '', 0)).toBeNull();
+  });
+});
 
 describe('customer account daily usage', () => {
   it('keeps a fixed 30-day timeline and pads missing buckets with zero', () => {

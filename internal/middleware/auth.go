@@ -640,6 +640,7 @@ func TokenAuth() func(c *gin.Context) {
 		common.SetContextKey(c, constant.ContextKeyUserQuota, payer.Quota)
 		common.SetContextKey(c, constant.ContextKeyUserHasToppedUp, payer.HasToppedUp)
 		common.SetContextKey(c, constant.ContextKeyUserPricePlanID, payer.PricePlanID)
+		common.SetContextKey(c, constant.ContextKeyTextCapacity, payer.TextCapacity)
 		common.SetContextKey(c, constant.ContextKeyUserRPMLimit, payer.RPMLimit)
 		common.SetContextKey(c, constant.ContextKeyUserTPMLimit, payer.TPMLimit)
 

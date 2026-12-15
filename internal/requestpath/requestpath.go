@@ -12,6 +12,9 @@
 //   - Redis Reserve/Settle/Release/Refund/Extend: no SQL on their warm path;
 //     cold/recovery admission may read a consistent financial snapshot, and an
 //     unknown settlement consults permanent financial identity;
+//   - text capacity: payer overrides ride on the existing identity join.
+//     One Redis admission and one release per text request, bounded FIFO
+//     waits under contention and lease renewal on long streams. No SQL.
 //   - channel capacity: Redis peek, reservation, release and token reconciliation;
 //     peek and reservation check cooldown in the same Redis script. Upstream 429
 //     responses publish a bounded, expiring cooldown write;

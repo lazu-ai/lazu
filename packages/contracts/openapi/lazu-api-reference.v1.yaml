@@ -846,6 +846,10 @@ paths:
         "200":
           description: 成功返回对话补全结果
           headers:
+            X-RateLimit-Limit-Requests: { $ref: "#/components/headers/TextLimitRequests" }
+            X-RateLimit-Remaining-Requests: { $ref: "#/components/headers/TextRemainingRequests" }
+            X-RateLimit-Limit-Concurrency: { $ref: "#/components/headers/TextLimitConcurrency" }
+            X-RateLimit-Remaining-Concurrency: { $ref: "#/components/headers/TextRemainingConcurrency" }
             x-lazu-cost-usd:
               description: Actual charged cost for this inference response in USD, when usage was available.
               schema:
@@ -890,12 +894,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: 请求频率超限
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/messages:
     post:
       tags:
@@ -961,6 +960,11 @@ paths:
       responses:
         "200":
           description: Anthropic-style message response.
+          headers:
+            X-RateLimit-Limit-Requests: { $ref: "#/components/headers/TextLimitRequests" }
+            X-RateLimit-Remaining-Requests: { $ref: "#/components/headers/TextRemainingRequests" }
+            X-RateLimit-Limit-Concurrency: { $ref: "#/components/headers/TextLimitConcurrency" }
+            X-RateLimit-Remaining-Concurrency: { $ref: "#/components/headers/TextRemainingConcurrency" }
           content:
             application/json:
               schema:
@@ -977,6 +981,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1beta/models/{model}:generateContent:
     post:
       tags:
@@ -1016,6 +1021,11 @@ paths:
       responses:
         "200":
           description: Gemini-style content generation response.
+          headers:
+            X-RateLimit-Limit-Requests: { $ref: "#/components/headers/TextLimitRequests" }
+            X-RateLimit-Remaining-Requests: { $ref: "#/components/headers/TextRemainingRequests" }
+            X-RateLimit-Limit-Concurrency: { $ref: "#/components/headers/TextLimitConcurrency" }
+            X-RateLimit-Remaining-Concurrency: { $ref: "#/components/headers/TextRemainingConcurrency" }
           content:
             application/json:
               schema:
@@ -1032,6 +1042,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/embeddings:
     post:
       tags:
@@ -1304,6 +1315,10 @@ paths:
         "200":
           description: Responses API payload.
           headers:
+            X-RateLimit-Limit-Requests: { $ref: "#/components/headers/TextLimitRequests" }
+            X-RateLimit-Remaining-Requests: { $ref: "#/components/headers/TextRemainingRequests" }
+            X-RateLimit-Limit-Concurrency: { $ref: "#/components/headers/TextLimitConcurrency" }
+            X-RateLimit-Remaining-Concurrency: { $ref: "#/components/headers/TextRemainingConcurrency" }
             x-lazu-cost-usd:
               description: Actual charged cost for this inference response in USD, when usage was available.
               schema:
@@ -1332,6 +1347,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429": { $ref: "#/components/responses/RateLimited" }
   /v1/decisions:
     post:
       tags: [Decisions]
@@ -1681,6 +1697,11 @@ paths:
       responses:
         "200":
           description: Completion response.
+          headers:
+            X-RateLimit-Limit-Requests: { $ref: "#/components/headers/TextLimitRequests" }
+            X-RateLimit-Remaining-Requests: { $ref: "#/components/headers/TextRemainingRequests" }
+            X-RateLimit-Limit-Concurrency: { $ref: "#/components/headers/TextLimitConcurrency" }
+            X-RateLimit-Remaining-Concurrency: { $ref: "#/components/headers/TextRemainingConcurrency" }
           content:
             application/json:
               schema:
@@ -2000,6 +2021,19 @@ components:
       type: apiKey
       in: query
       name: key
+  headers:
+    TextLimitRequests:
+      description: Sustained text requests per minute for the paying account.
+      schema: { type: integer, example: 2000 }
+    TextRemainingRequests:
+      description: Whole tokens left in the shared request bucket at admission, up to the burst size.
+      schema: { type: integer, example: 99 }
+    TextLimitConcurrency:
+      description: Concurrent text requests allowed for this account.
+      schema: { type: integer, example: 60 }
+    TextRemainingConcurrency:
+      description: Unused concurrent text request slots at admission.
+      schema: { type: integer, example: 59 }
   responses:
     BadRequest:
       description: Invalid request — bad parameters, malformed body, or upstream rejected the payload.
@@ -2058,12 +2092,17 @@ components:
               code: "file_too_large"
     RateLimited:
       description: |
-        A rate limit was reached. Honor the `Retry-After` header. The error
-        code identifies the limiter: `request_rate_limit_exceeded` for account
-        tier or success-request caps, `token_rate_limit_exceeded` for an
-        individual key cap, and `total_request_rate_limit_exceeded` for the
-        legacy total-request guard.
+        Honor `Retry-After` when present. Text requests share a concurrency cap
+        (`concurrency_limit_exceeded`) and a token bucket (`text_rpm_exceeded`)
+        across the payer's projects and API Keys. These two rejections are
+        unbilled and occur before routing. The four text headers apply only to
+        text admission. Independent limits may return `request_rate_limit_exceeded`,
+        `token_rate_limit_exceeded` or `total_request_rate_limit_exceeded`.
       headers:
+        X-RateLimit-Limit-Requests: { $ref: "#/components/headers/TextLimitRequests" }
+        X-RateLimit-Remaining-Requests: { $ref: "#/components/headers/TextRemainingRequests" }
+        X-RateLimit-Limit-Concurrency: { $ref: "#/components/headers/TextLimitConcurrency" }
+        X-RateLimit-Remaining-Concurrency: { $ref: "#/components/headers/TextRemainingConcurrency" }
         Retry-After:
           description: Seconds to wait before retrying.
           schema:
@@ -2073,6 +2112,13 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
           examples:
+            concurrency:
+              value:
+                error:
+                  message: "This account supports up to 60 concurrent text requests. Retry after the Retry-After interval or contact support to request higher concurrency."
+                  type: "rate_limit_error"
+                  code: "concurrency_limit_exceeded"
+                  details: { limit: 60, retry_after: 1 }
             tier:
               value:
                 error:

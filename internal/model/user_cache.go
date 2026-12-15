@@ -44,6 +44,7 @@ type UserBase struct {
 	NeedsPassword bool             `json:"needs_password"`
 	HasToppedUp   bool             `json:"has_topped_up"`
 	PricePlanID   int              `json:"price_plan_id"`
+	TextCapacity  dto.TextCapacity `json:"text_capacity"`
 	RPMLimit      int              `json:"rpm_limit"`
 	TPMLimit      int              `json:"tpm_limit"`
 }
@@ -187,20 +188,7 @@ func GetUserCache(userId int) (userCache *UserBase, err error) {
 	}
 
 	// Create cache object from user data
-	userCache = &UserBase{
-		Id:            user.Id,
-		Quota:         user.Quota,
-		Status:        user.Status,
-		Username:      user.Username,
-		Setting:       user.Setting,
-		Email:         user.Email,
-		NeedsPassword: user.NeedsPassword,
-		HasToppedUp:   user.HasToppedUp,
-		PricePlanID:   user.PricePlanID,
-		RPMLimit:      user.RPMLimit,
-		TPMLimit:      user.TPMLimit,
-	}
-
+	userCache = user.ToBaseUser()
 	return userCache, nil
 }
 

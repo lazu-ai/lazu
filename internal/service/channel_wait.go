@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-redis/redis/v8"
@@ -43,11 +44,29 @@ func (s *localChannelLimit) removeWaiter(id string) {
 	s.waiters = slices.DeleteFunc(s.waiters, func(t capacityTicket) bool { return t.id == id })
 }
 
+type waitBudgetKey struct{}
+
+// WithCapacityWaitBudget shares the remaining queue time across attempts.
+// It never shortens the deadline of the actual upstream request or stream.
+func WithCapacityWaitBudget(ctx context.Context, remaining time.Duration) context.Context {
+	var budget atomic.Int64
+	budget.Store(int64(remaining))
+	return context.WithValue(ctx, waitBudgetKey{}, &budget)
+}
+
 // WaitForChannelCapacity is the last resort after compatible routes are
 // exhausted. Admission and dequeue share the same lock or Redis script.
 func WaitForChannelCapacity(parent context.Context, id int, setting dto.ChannelSettings, cfg *dto.QuotaPacingConfig, estimate int) (reservation *ChannelReservation, err error) {
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(parent, capacityWaitBudget)
+	budget := capacityWaitBudget
+	if remaining, ok := parent.Value(waitBudgetKey{}).(*atomic.Int64); ok {
+		budget = min(budget, time.Duration(remaining.Load()))
+		if budget <= 0 {
+			return nil, &ChannelCapacityError{Trigger: CapacityConcurrency, RetryAfter: time.Second}
+		}
+		defer func() { remaining.Add(-int64(time.Since(start))) }()
+	}
+	ctx, cancel := context.WithTimeout(parent, budget)
 	defer cancel()
 	plan, err := channelCapacity(ctx, id, setting, cfg)
 	if err != nil {
@@ -57,7 +76,7 @@ func WaitForChannelCapacity(parent context.Context, id int, setting dto.ChannelS
 	if limit <= 0 {
 		return nil, &ChannelCapacityError{Trigger: CapacityConcurrency, RetryAfter: time.Second}
 	}
-	ticket := capacityTicket{id: common.GenerateRequestID(), expires: start.Add(capacityWaitBudget)}
+	ticket := capacityTicket{id: common.GenerateRequestID(), expires: start.Add(budget)}
 	plan.scopes[0].wait = &ticket
 	ttl := channelLeaseTTL(parent)
 	defer func() {

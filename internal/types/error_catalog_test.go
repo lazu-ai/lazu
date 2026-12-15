@@ -315,6 +315,18 @@ func TestPublicDetailsRespectResolvedAudience(t *testing.T) {
 	}
 }
 
+func TestTextCapacityWireAndSupport(t *testing.T) {
+	original := common.AppConfig.Site
+	t.Cleanup(func() { common.AppConfig.Site = original })
+	common.AppConfig.Site = common.SiteConfig{SupportEmail: "capacity@example.com"}
+	for _, code := range []ErrorCode{ErrorCodeTextRPMExceeded, ErrorCodeConcurrencyLimitExceeded} {
+		w := RenderWire(code, D{"limit": 62}, 0)
+		if w.Status != 429 || MessagesWireStatus(code, w.Status) != 429 || w.NoClientRetry || ShouldRetry(code) || !strings.Contains(w.Message, "capacity@example.com") || !strings.Contains(w.Message, "62") {
+			t.Fatalf("incorrect public message or retry policy: %+v", w)
+		}
+	}
+}
+
 // The low-balance message names where to top up and where to ask only once
 // the deployment says so; a bare deployment keeps the plain sentence.
 func TestInsufficientQuotaMessageCarriesSiteLinks(t *testing.T) {

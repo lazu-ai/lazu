@@ -188,7 +188,7 @@ func isCustomerBudgetRejection(entry ErrorLogEntry) bool {
 	switch entry.ErrorCode {
 	case types.ErrorCodeInsufficientQuota, types.ErrorCodeKeyBudgetExceeded,
 		types.ErrorCodePreConsumeTokenQuotaFailed, types.ErrorCodeMemberBudgetExceeded,
-		types.ErrorCodeProjectBudgetExceeded:
+		types.ErrorCodeProjectBudgetExceeded, types.ErrorCodeTextRPMExceeded, types.ErrorCodeConcurrencyLimitExceeded:
 		return true
 	default:
 		return false
