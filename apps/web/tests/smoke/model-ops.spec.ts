@@ -1265,6 +1265,17 @@ test('filters, paging, column preferences and shared quota details work together
         return {
           success: true,
           data: {
+            wait: {
+              total: 10,
+              admitted: 7,
+              timed_out: 2,
+              canceled: 1,
+              rejected: 0,
+              full: 3,
+              average_ms: 216,
+              p95_ms: 800,
+              success_pct: 70,
+            },
             runtime: quota_runtime,
             range: searchParams.get('range'),
             fallback_total: 1,
@@ -1299,6 +1310,9 @@ test('filters, paging, column preferences and shared quota details work together
   await rows.first().locator('.sp-usage').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('限额与用量');
+  await expect(dialog).toContainText('排队通过率');
+  await expect(dialog).toContainText('70.0%');
+  await expect(dialog).toContainText('P95 ≤ 800 ms');
   await dialog.getByRole('tab', { name: '近 7 天' }).click();
   await dialog.getByRole('button', { name: /#101/ }).click();
   await expect(rows).toHaveCount(1);

@@ -90,6 +90,17 @@ export type QuotaFallbackEvent = {
 };
 
 export type QuotaMonitorReport = {
+  wait?: {
+    total: number;
+    admitted: number;
+    timed_out: number;
+    canceled: number;
+    full: number;
+    rejected: number;
+    average_ms: number;
+    p95_ms: number;
+    success_pct: number;
+  };
   channel_id: number;
   channel_name: string;
   shared_limit_group?: string;

@@ -230,8 +230,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	channelSwitchesUsed := 0
 	attemptsMade := 0
 	var capacityChannel, alternate *model.Channel
-	var independentSwitch bool
-	var priorOutage bool
+	var independentSwitch, waited, priorOutage bool
 	var capacitySkipped []service.QuotaFallbackSource
 
 	maxRetries := relayMaxRetries
@@ -386,9 +385,21 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			used := c.GetStringSlice("use_channel")
 			c.Set("use_channel", used[:len(used)-1])
 			middleware.MoveRelayChannelMetrics(c, 0)
+			if waited && i == 0 {
+				break
+			}
 			capacityChannel = selectDispatchCapacityFallback(c, group, originalModel, channel, capacityErr, &capacitySkipped)
 			if capacityChannel == nil {
-				break
+				// Re-enter dispatch once, before sending any bytes. The wait
+				// occurs at the atomic reservation, after request validation.
+				if i != 0 || relayInfo.ProtocolPlan == nil || capacityErr.Trigger != service.CapacityConcurrency ||
+					c.Request.Context().Err() != nil || c.Writer.Written() || common.GetContextKeyBool(c, constant.ContextKeyAnyProviderAttempted) ||
+					!relayrouter.CapacityWaitEligible(c, group, originalModel, channel.Id) {
+					break
+				}
+				waited = true
+				capacityChannel = channel
+				common.SetContextKey(c, constant.ContextKeyCapacityWaitChannel, channel.Id)
 			}
 			middleware.MoveRelayChannelMetrics(c, capacityChannel.Id)
 			c.Writer.Header().Del("Retry-After")
