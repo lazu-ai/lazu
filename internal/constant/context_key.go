@@ -89,6 +89,7 @@ const (
 	ContextKeyRelayInfo               ContextKey = "relay_info"
 	ContextKeyTextgenParsed           ContextKey = "textgen_parsed_request"
 	ContextKeyProtocolPlan            ContextKey = "protocol_relay_plan"
+	ContextKeyCapacityWaitChannel     ContextKey = "capacity_wait_channel"
 	ContextKeyProtocolAdmissionTokens ContextKey = "protocol_admission_prompt_tokens"
 	ContextKeyProtocolLocalTokens     ContextKey = "protocol_local_prompt_tokens"
 	ContextKeyProtocolTokenDelta      ContextKey = "protocol_admission_token_delta"

@@ -656,7 +656,8 @@ func TestChannelCapacityDispatchGuardAndUsageReconciliation(t *testing.T) {
 	if calls.Load() != 0 || common2.GetContextKeyBool(c, appconstant.ContextKeyProviderAttempted) {
 		t.Fatal("capacity rejection dispatched or charged provider health")
 	}
-	racer.Release()
+	common2.SetContextKey(c, appconstant.ContextKeyCapacityWaitChannel, channelID)
+	time.AfterFunc(75*time.Millisecond, racer.Release)
 	outbound, _ := http.NewRequest(http.MethodPost, server.URL, strings.NewReader("fixture"))
 	resp, err := DoRequest(c, outbound, info)
 	if err != nil {
@@ -667,8 +668,41 @@ func TestChannelCapacityDispatchGuardAndUsageReconciliation(t *testing.T) {
 	ch := &model.Channel{Id: channelID}
 	ch.SetSetting(setting)
 	ch.SetOtherSettings(info.ChannelOtherSettings)
+	monitor, err := service.ChannelQuotaMonitor(ctx, ch, "1h")
+	if err != nil || monitor.Wait.Admitted != 1 || monitor.Wait.SuccessPct != 100 || monitor.Wait.AverageMS < 50 || c.Writer.Written() || common2.GetContextKeyInt(c, appconstant.ContextKeyCapacityWaitChannel) != 0 {
+		t.Fatalf("wait was not silent and single-use: %+v, %v", monitor.Wait, err)
+	}
 	runtime := service.ChannelQuotaRuntime(ctx, ch)
 	if calls.Load() != 1 || runtime == nil || runtime.CurrentTPM != 21 || runtime.InFlight != 0 || runtime.PacingState != service.QuotaPaced {
 		t.Fatalf("dispatch telemetry %+v, calls=%d", runtime, calls.Load())
 	}
+}
+
+func TestCapacityWaitCanceledStreamStaysSilent(t *testing.T) {
+	id := 20000000 + common2.GetRandomInt(1000000)
+	setting := dto.ChannelSettings{MaxInFlight: 1}
+	held, err := service.ReserveChannelCapacity(context.Background(), id, setting, nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil).WithContext(ctx)
+	common2.SetContextKey(c, appconstant.ContextKeyCapacityWaitChannel, id)
+	info := &relaycommon.RelayInfo{IsStream: true, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: id, ChannelSetting: setting}}
+	req, _ := http.NewRequest(http.MethodPost, "http://127.0.0.1/", nil)
+	time.AfterFunc(50*time.Millisecond, cancel)
+	_, err = DoRequest(c, req, info)
+	var le *types.LazuError
+	if !errors.As(err, &le) || le.GetErrorCode() != types.ErrorCodeClientCanceled || c.Writer.Written() || c.Writer.Header().Get("Content-Type") != "" || common2.GetContextKeyBool(c, appconstant.ContextKeyAnyProviderAttempted) {
+		t.Fatalf("canceled wait wrote to the client or reached a provider: %v, %v", err, c.Writer.Header())
+	}
+	held.Release()
+	r, err := service.ReserveChannelCapacity(context.Background(), id, setting, nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Release()
 }

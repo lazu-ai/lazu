@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -57,7 +58,101 @@ type QuotaMonitorReason struct {
 	Pct   float64 `json:"pct"`
 }
 
+type CapacityWaitStats struct {
+	Total      int64   `json:"total"`
+	Admitted   int64   `json:"admitted"`
+	TimedOut   int64   `json:"timed_out"`
+	Canceled   int64   `json:"canceled"`
+	Full       int64   `json:"full"`
+	Rejected   int64   `json:"rejected"`
+	AverageMS  int64   `json:"average_ms"`
+	P95MS      int64   `json:"p95_ms"`
+	SuccessPct float64 `json:"success_pct"`
+}
+
+// Sparse minute counters share the admission history and its retention.
+// Duration buckets are upper bounds, in the same 25ms steps as the poll.
+func recordCapacityWait(id int, elapsed time.Duration, err error) {
+	metric := "q_ok"
+	switch {
+	case errors.Is(err, errQueueFull):
+		metric = "q_full"
+	case errors.Is(err, context.Canceled):
+		metric = "q_cancel"
+	case errors.Is(err, context.DeadlineExceeded):
+		metric = "q_timeout"
+	case err != nil:
+		metric = "q_reject"
+	}
+	key := channelScope(id)
+	minute := time.Now().Unix() / 60
+	counts := map[string]int64{metric: 1}
+	if metric != "q_full" {
+		ms := min(capacityWaitBudget.Milliseconds(), elapsed.Milliseconds())
+		counts["q_ms"] = ms
+		counts[fmt.Sprintf("q_p%d", (ms+capacityPoll.Milliseconds()-1)/capacityPoll.Milliseconds())] = 1
+	}
+	local := func() {
+		channelLimits.mu.Lock()
+		defer channelLimits.mu.Unlock()
+		state := channelLimits.scopes[key]
+		if state == nil {
+			state = &localChannelLimit{leases: make(map[string]time.Time)}
+			channelLimits.scopes[key] = state
+		}
+		sample := state.minute(minute)
+		for k, v := range counts {
+			sample.addWait(k, v)
+		}
+	}
+	client := quotaRedis()
+	if client == nil || !enqueueQuotaWrite(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), quotaRedisTimeout)
+		defer cancel()
+		hour := quotaHourKey(key, minute/60)
+		_, e := client.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+			for k, v := range counts {
+				pipe.HIncrBy(ctx, hour, fmt.Sprintf("%d:%s", minute, k), v)
+			}
+			pipe.ExpireAt(ctx, hour, time.Unix((minute/60+169)*3600, 0))
+			return nil
+		})
+		if e != nil {
+			local()
+		}
+	}) {
+		local()
+	}
+}
+
+func (m *quotaMinute) addWait(k string, v int64) {
+	if m.wait == nil {
+		m.wait = make(map[string]int64)
+	}
+	m.wait[k] += v
+}
+
+func (m quotaMinute) waitStats() CapacityWaitStats {
+	w := m.wait
+	r := CapacityWaitStats{Admitted: w["q_ok"], TimedOut: w["q_timeout"], Canceled: w["q_cancel"], Full: w["q_full"], Rejected: w["q_reject"]}
+	r.Total = r.Admitted + r.TimedOut + r.Canceled + r.Rejected
+	if r.Total > 0 {
+		r.SuccessPct = quotaPercentage(r.Admitted, r.Total)
+		r.AverageMS = w["q_ms"] / r.Total
+		var n int64
+		for i := int64(0); i <= int64(capacityWaitBudget/capacityPoll); i++ {
+			n += w[fmt.Sprintf("q_p%d", i)]
+			if n*100 >= r.Total*95 {
+				r.P95MS = i * capacityPoll.Milliseconds()
+				break
+			}
+		}
+	}
+	return r
+}
+
 type QuotaMonitor struct {
+	Wait             CapacityWaitStats    `json:"wait"`
 	ChannelID        int                  `json:"channel_id"`
 	ChannelName      string               `json:"channel_name"`
 	SharedLimitGroup string               `json:"shared_limit_group"`
@@ -79,6 +174,7 @@ type QuotaMonitor struct {
 var quotaFallbackReasons = [...]string{CapacityRPM, CapacityConcurrency, CapacityTPM, CapacityQuotaPacing, CapacityUpstream429}
 
 type quotaMinute struct {
+	wait                     map[string]int64
 	hits, tokens, peakFlight int64
 	fallbacks                [len(quotaFallbackReasons)]int64
 }
@@ -370,6 +466,9 @@ func quotaHistoryFor(ctx context.Context, key string, now time.Time, hours int, 
 			}
 			if m == minute || detailed && m/60 >= firstDetailHour {
 				current := history.minutes[m]
+				for k, v := range sample.wait {
+					current.addWait(k, v)
+				}
 				current.hits += sample.hits
 				current.tokens += sample.tokens
 				current.peakFlight = max(current.peakFlight, sample.peakFlight)
@@ -410,7 +509,9 @@ func (h *quotaHistory) addMetric(minute int64, metric string, count int64) {
 	case "p":
 		sample.peakFlight = count
 	default:
-		if i := quotaFallbackMetricIndex(metric); i >= 0 {
+		if strings.HasPrefix(metric, "q_") {
+			sample.addWait(metric, count)
+		} else if i := quotaFallbackMetricIndex(metric); i >= 0 {
 			sample.fallbacks[i] = count
 		}
 	}
@@ -511,6 +612,7 @@ func ChannelQuotaMonitor(ctx context.Context, channel *model.Channel, period str
 		}
 		monitor.Buckets[i].Label = time.Unix((start+int64(i)*width)*60, 0).UTC().Format(layout)
 	}
+	var waits quotaMinute
 	var flight, rpm, tpm []int64
 	var hits int64
 	var reasons [len(quotaFallbackReasons)]int64
@@ -519,6 +621,9 @@ func ChannelQuotaMonitor(ctx context.Context, channel *model.Channel, period str
 			continue
 		}
 		bucket := &monitor.Buckets[(m-start)/width]
+		for k, v := range sample.wait {
+			waits.addWait(k, v)
+		}
 		bucket.Hits += sample.hits
 		bucket.Fallbacks += sample.fallbackTotal()
 		hits += sample.hits
@@ -532,6 +637,7 @@ func ChannelQuotaMonitor(ctx context.Context, channel *model.Channel, period str
 			tpm = append(tpm, sample.tokens)
 		}
 	}
+	monitor.Wait = waits.waitStats()
 	monitor.P95InFlight, monitor.PeakInFlight = quotaPercentile(flight)
 	monitor.P95RPM, monitor.PeakRPM = quotaPercentile(rpm)
 	monitor.P95TPM, monitor.PeakTPM = quotaPercentile(tpm)

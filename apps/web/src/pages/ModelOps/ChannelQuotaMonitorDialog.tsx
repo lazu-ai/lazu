@@ -293,6 +293,58 @@ export function ChannelQuotaMonitorDialog({
               </div>
             </div>
 
+            {data?.wait && (
+              <div className='qp-mon-kpis'>
+                <div className='qp-mon-kpi'>
+                  <span className='qp-kpi-card__label'>
+                    {t(`${ns}.wait.queued`)}
+                  </span>
+                  <span className='qp-kpi-card__val qp-mono'>
+                    {data.wait.total}
+                  </span>
+                  <span className='qp-kpi-card__sub qp-mono'>
+                    {t(`${ns}.wait.admitted`, { n: data.wait.admitted })}
+                  </span>
+                </div>
+                <div className='qp-mon-kpi'>
+                  <span className='qp-kpi-card__label'>
+                    {t(`${ns}.wait.rate`)}
+                  </span>
+                  <span className='qp-kpi-card__val qp-mono'>
+                    {data.wait.success_pct.toFixed(1)}%
+                  </span>
+                  <span className='qp-kpi-card__sub qp-mono'>
+                    {t(`${ns}.wait.timeout`, { n: data.wait.timed_out })}
+                  </span>
+                </div>
+                <div className='qp-mon-kpi'>
+                  <span className='qp-kpi-card__label'>
+                    {t(`${ns}.wait.average`)}
+                  </span>
+                  <span className='qp-kpi-card__val qp-mono'>
+                    {data.wait.average_ms} ms
+                  </span>
+                  <span className='qp-kpi-card__sub qp-mono'>
+                    {t(`${ns}.wait.p95`, { ms: data.wait.p95_ms })}
+                  </span>
+                </div>
+                <div className='qp-mon-kpi'>
+                  <span className='qp-kpi-card__label'>
+                    {t(`${ns}.wait.full`)}
+                  </span>
+                  <span className='qp-kpi-card__val qp-mono'>
+                    {data.wait.full}
+                  </span>
+                  <span className='qp-kpi-card__sub qp-mono'>
+                    {t(`${ns}.wait.other`, {
+                      cancel: data.wait.canceled,
+                      reject: data.wait.rejected,
+                    })}
+                  </span>
+                </div>
+              </div>
+            )}
+
             <div className='qp-mon-charts'>
               <div className='qp-mon-card'>
                 <div className='qp-row-between'>

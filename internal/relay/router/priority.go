@@ -124,6 +124,17 @@ func SelectAgentBackup(c *gin.Context, group, modelName string, excluded map[int
 	return selectCompatibleRoute(c, group, modelName, excluded, preferredChannelIntentsFromContext(c), true)
 }
 
+// CapacityWaitEligible limits the last-resort wait to normal text traffic.
+func CapacityWaitEligible(c *gin.Context, group, name string, id int) bool {
+	if c == nil || c.Request == nil || (group != model.ChannelLaneStable && group != model.ChannelLaneAgent) ||
+		c.Request.URL.Path == "/v1/decisions" || common.IsImageGenerationModel(name) {
+		return false
+	}
+	_, pinned := c.Get("specific_channel_id")
+	parsed, _ := common.GetContextKeyType[*textgen.ParsedRequest](c, constant.ContextKeyTextgenParsed)
+	return !pinned && parsed != nil && parsed.Semantic != nil && !model.RouteIsRetreating(name, group, id, time.Now())
+}
+
 func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map[int]struct{}, preferredIntents []string, agentBackup bool) (*model.Channel, string, error) {
 	var parsed *textgen.ParsedRequest
 	if c != nil {
@@ -191,7 +202,7 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 	}
 	estimate := service.ChannelInputTokenEstimate(c)
 	var skipped []service.QuotaFallbackSource
-	var deferred *model.Channel
+	var deferred, saturated *model.Channel
 	alternatives := len(nativeCompatible) + len(bridgedCompatible) + len(degradedCompatible)
 	for _, tier := range [][]model.RoutingCandidate{nativeCompatible, bridgedCompatible, degradedCompatible} {
 		for len(tier) > 0 {
@@ -206,6 +217,12 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 			share, err := service.CheckChannelCapacity(ctx, ch.Id, setting, ch.GetOtherSettings().QuotaPacing, estimate)
 			var exhausted *service.ChannelCapacityError
 			if errors.As(err, &exhausted) {
+				// Keep one last resort only for initial text selection. A
+				// dispatch retry must never reselect an excluded channel.
+				if saturated == nil && exhausted.Trigger == service.CapacityConcurrency && excluded == nil && !agentBackup &&
+					CapacityWaitEligible(c, selectedGroup, modelName, ch.Id) {
+					saturated = ch
+				}
 				skipped = append(skipped, service.QuotaFallbackSource{ChannelID: ch.Id, SharedLimitGroup: setting.SharedLimitGroup, Trigger: exhausted.Trigger})
 				continue
 			}
@@ -232,6 +249,9 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 	if deferred != nil {
 		service.RecordQuotaFallbacks(skipped, modelName, selectedGroup, deferred)
 		return deferred, selectedGroup, nil
+	}
+	if saturated != nil {
+		return saturated, selectedGroup, nil
 	}
 	if len(skipped) == 0 && lastPlanError != nil {
 		return nil, selectedGroup, fmt.Errorf("no protocol-compatible channel: %w", lastPlanError)
