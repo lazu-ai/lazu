@@ -34,6 +34,10 @@ func admissionRetryAfter(err error) string {
 	return "1"
 }
 
+// Only explicit stale rejections are safe to replay. Preserve the original
+// request ID and timestamp across a second race with a concurrent update.
+const maxIdentityReloads = 2
+
 func reserveRedisLedger(c *gin.Context, amount billing.MicroUSD, info *relaycommon.RelayInfo) (admissionError *types.LazuError) {
 	return reserveRedisLedgerWithGateway(c, amount, info, requestpath.Current())
 }
@@ -42,14 +46,14 @@ func reserveRedisLedger(c *gin.Context, amount billing.MicroUSD, info *relaycomm
 // Key remainder or wallet balance below the estimate is held in full instead
 // of locking the caller out; settlement records the actual charge.
 func reserveRedisLedgerEstimate(c *gin.Context, amount billing.MicroUSD, info *relaycommon.RelayInfo) (admissionError *types.LazuError) {
-	return reserveRedisLedgerAttempt(c, amount, info, requestpath.Current(), true, true)
+	return reserveRedisLedgerAttempt(c, amount, info, requestpath.Current(), maxIdentityReloads, true)
 }
 
 func reserveRedisLedgerWithGateway(c *gin.Context, amount billing.MicroUSD, info *relaycommon.RelayInfo, gateway requestpath.Gateway) (admissionError *types.LazuError) {
-	return reserveRedisLedgerAttempt(c, amount, info, gateway, true, false)
+	return reserveRedisLedgerAttempt(c, amount, info, gateway, maxIdentityReloads, false)
 }
 
-func reserveRedisLedgerAttempt(c *gin.Context, amount billing.MicroUSD, info *relaycommon.RelayInfo, gateway requestpath.Gateway, mayReload bool, clampToRemaining bool) (admissionError *types.LazuError) {
+func reserveRedisLedgerAttempt(c *gin.Context, amount billing.MicroUSD, info *relaycommon.RelayInfo, gateway requestpath.Gateway, reloadsLeft int, clampToRemaining bool) (admissionError *types.LazuError) {
 	defer func() {
 		if admissionError != nil && admissionError.StatusCode == http.StatusServiceUnavailable {
 			c.Header("Retry-After", admissionRetryAfter(admissionError.Err))
@@ -126,7 +130,8 @@ func reserveRedisLedgerAttempt(c *gin.Context, amount billing.MicroUSD, info *re
 	input.TokenGeneration += ":" + policy
 	admitted, err := gateway.ReserveAdmitted(c.Request.Context(), input)
 	if err != nil {
-		if mayReload && errors.Is(err, ledger.ErrStale) {
+		if reloadsLeft > 0 && errors.Is(err, ledger.ErrStale) && c.Request.Context().Err() == nil &&
+			!common.GetContextKeyBool(c, constant.ContextKeyAnyProviderAttempted) && !c.Writer.Written() {
 			fresh, reloadErr := reloadLedgerIdentity(c, info, gateway, snapshot)
 			if reloadErr != nil {
 				return redisAdmissionError(reloadErr, fresh)
@@ -141,7 +146,7 @@ func reserveRedisLedgerAttempt(c *gin.Context, amount billing.MicroUSD, info *re
 				return redisAdmissionError(ledger.ErrStale, fresh)
 			}
 			c.Set(model.IdentitySnapshotContextKey, fresh)
-			return reserveRedisLedgerAttempt(c, amount, info, gateway, false, clampToRemaining)
+			return reserveRedisLedgerAttempt(c, amount, info, gateway, reloadsLeft-1, clampToRemaining)
 		}
 		var rejection *ledger.Rejection
 		if errors.As(err, &rejection) && rejection.RetryAfterSeconds > 0 {

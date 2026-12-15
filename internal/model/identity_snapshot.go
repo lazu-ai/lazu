@@ -236,7 +236,10 @@ func ResolveIdentitySnapshot(ctx context.Context, key string) (*IdentitySnapshot
 	if common.RDB == nil {
 		return nil, errors.New("identity Redis unavailable")
 	}
-	deadline := time.Now().Add(200 * time.Millisecond)
+	// Allow brief overlapping mutations to finish. Back off after the
+	// initial polling window to bound reads on a sustained write.
+	start := time.Now()
+	deadline := start.Add(350 * time.Millisecond)
 	for {
 		snapshot, err := resolveIdentitySnapshotOnce(ctx, key)
 		if !errors.Is(err, ErrIdentityUpdating) && !errors.Is(err, ErrIdentityStale) {
@@ -245,7 +248,11 @@ func ResolveIdentitySnapshot(ctx context.Context, key string) (*IdentitySnapshot
 		if time.Now().After(deadline) {
 			return nil, err
 		}
-		timer := time.NewTimer(10 * time.Millisecond)
+		interval := 10 * time.Millisecond
+		if time.Since(start) >= 200*time.Millisecond {
+			interval = 50 * time.Millisecond
+		}
+		timer := time.NewTimer(min(interval, time.Until(deadline)))
 		select {
 		case <-ctx.Done():
 			timer.Stop()

@@ -2090,21 +2090,34 @@ func SyncRootUserFromConfig() error {
 		if err := tx.Unscoped().First(&synced, current.Id).Error; err != nil {
 			return err
 		}
-		if projectsReady {
-			// Bootstrap restores only the configured root's owned project.
-			// Joined memberships, removal receipts, and credentials stay untouched.
-			for _, project := range owned {
-				if err := tx.Model(&ProjectMember{}).
-					Where("project_id = ? AND user_id = ? AND role = ? AND status = ?", project.ID, synced.Id, ProjectRoleOwner, ProjectMemberRemoved).
-					Updates(map[string]interface{}{"status": ProjectMemberActive, "removed_at": nil, "removal_operation_id": "", "version": gorm.Expr("version + 1")}).Error; err != nil {
-					return err
-				}
-			}
-			if _, err := ensureDefaultProjectTx(tx, &synced); err != nil {
+		if !projectsReady {
+			return nil
+		}
+		// The owner is unique and the project is locked above. Even a
+		// zero-row UPDATE advances the identity fence before SQL executes.
+		// Avoid both writes and conflict inserts on an unchanged restart.
+		if len(owned) == 1 {
+			var member ProjectMember
+			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+				Where("project_id = ? AND user_id = ?", owned[0].ID, synced.Id).First(&member).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
+			if err == nil && member.Role == ProjectRoleOwner {
+				switch member.Status {
+				case ProjectMemberActive:
+					return nil
+				case ProjectMemberRemoved:
+					// Bind the project on the model so the fence stays local.
+					return tx.Model(&member).Updates(map[string]interface{}{
+						"status": ProjectMemberActive, "removed_at": nil,
+						"removal_operation_id": "", "version": gorm.Expr("version + 1"),
+					}).Error
+				}
+			}
 		}
-		return nil
+		_, err = ensureDefaultProjectTx(tx, &synced)
+		return err
 	})
 	if err != nil {
 		return err

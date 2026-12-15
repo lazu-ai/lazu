@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/ledger"
 	"github.com/lazu-ai/lazu/internal/model"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
@@ -20,17 +21,19 @@ type reviewReserveGateway struct {
 	requestpath.Gateway
 	snapshot                  *model.IdentitySnapshot
 	reserveCalls, reloadCalls int
-	alwaysStale               bool
+	staleCalls                int
+	inputs                    []ledger.Input
 }
 
 func (g *reviewReserveGateway) Reserve(context.Context, ledger.Input) error {
 	g.reserveCalls++
-	if g.alwaysStale || g.reserveCalls == 1 {
+	if g.reserveCalls <= g.staleCalls {
 		return ledger.ErrStale
 	}
 	return nil
 }
 func (g *reviewReserveGateway) ReserveAdmitted(ctx context.Context, input ledger.Input) (int64, error) {
+	g.inputs = append(g.inputs, input)
 	return input.Amount, g.Reserve(ctx, input)
 }
 func (g *reviewReserveGateway) Identity(context.Context, string) (*model.IdentitySnapshot, error) {
@@ -72,18 +75,23 @@ func TestAdmissionPauseIsRetryable503WithPauseScaleRetryAfter(t *testing.T) {
 	}
 }
 
-func TestPR380ReserveReloadsStaleIdentityOnce(t *testing.T) {
-	for _, stale := range []bool{false, true} {
+func TestReserveReloadsStaleIdentityWithStableRequestID(t *testing.T) {
+	for _, stale := range []int{0, 1, 2, 3} {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		c.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil).WithContext(ctx)
 		snapshot := reviewIdentity()
 		c.Set(model.IdentitySnapshotContextKey, snapshot)
-		gateway := &reviewReserveGateway{snapshot: snapshot, alwaysStale: stale}
+		gateway := &reviewReserveGateway{snapshot: snapshot, staleCalls: stale}
 		result := reserveRedisLedgerWithGateway(c, 1, &relaycommon.RelayInfo{UserId: 1, TokenId: 2, TokenKey: "fixture-only"}, gateway)
-		if gateway.reserveCalls != 2 || gateway.reloadCalls != 1 || (result != nil) != stale {
-			t.Fatalf("stale=%t reserve=%d reload=%d result=%v", stale, gateway.reserveCalls, gateway.reloadCalls, result)
+		for _, input := range gateway.inputs {
+			if input.RequestID == "" || input.RequestID != gateway.inputs[0].RequestID || !input.OccurredAt.Equal(gateway.inputs[0].OccurredAt) {
+				t.Fatal("admission identity changed")
+			}
+		}
+		if gateway.reserveCalls != min(stale+1, 3) || gateway.reloadCalls != min(stale, 2) || (result != nil) != (stale > 2) {
+			t.Fatalf("stale=%d reserve=%d reload=%d result=%v", stale, gateway.reserveCalls, gateway.reloadCalls, result)
 		}
 	}
 }
@@ -124,5 +132,35 @@ func TestPR380StaleSessionReloadPreservesUserRevocationFence(t *testing.T) {
 	}
 	if !sameLedgerAdmissionPolicy(prior, fresh, false) {
 		t.Fatal("ordinary unchanged key authorization could not reload")
+	}
+}
+
+func TestReserveStopsBeforeReplayingUnsafeAdmission(t *testing.T) {
+	for _, scenario := range []string{"revoked", "policy", "canceled", "dispatched", "written"} {
+		t.Run(scenario, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			c.Request = httptest.NewRequest("POST", "/v1/responses", nil).WithContext(ctx)
+			c.Set(model.IdentitySnapshotContextKey, reviewIdentity())
+			fresh := reviewIdentity()
+			switch scenario {
+			case "revoked":
+				fresh.Token.Status = common.TokenStatusDisabled
+			case "policy":
+				fresh.Generations = []model.IdentityGeneration{{Key: "gen:policy", Value: "changed"}}
+			case "canceled":
+				cancel()
+			case "dispatched":
+				common.SetContextKey(c, constant.ContextKeyAnyProviderAttempted, true)
+			case "written":
+				c.Writer.WriteHeaderNow()
+			}
+			g := &reviewReserveGateway{snapshot: fresh, staleCalls: 1}
+			result := reserveRedisLedgerWithGateway(c, 1, &relaycommon.RelayInfo{UserId: 1, TokenId: 2, TokenKey: "fixture-only"}, g)
+			if result == nil || g.reserveCalls != 1 {
+				t.Fatalf("unsafe retry: %+v", result)
+			}
+		})
 	}
 }
