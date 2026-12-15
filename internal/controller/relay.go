@@ -231,6 +231,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	attemptsMade := 0
 	var capacityChannel, alternate *model.Channel
 	var independentSwitch bool
+	var priorOutage bool
 	var capacitySkipped []service.QuotaFallbackSource
 
 	maxRetries := relayMaxRetries
@@ -284,6 +285,15 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			}
 		}
 
+		if settings, ok := common.GetContextKeyType[dto.ChannelOtherSettings](c, constant.ContextKeyChannelOtherSetting); ok {
+			if ceiling, restricted := settings.OutageOnly[originalModel]; restricted && (!priorOutage || !model.WithinOutageCeiling(originalModel, channel.Id, ceiling, time.Now())) {
+				if lazuErr == nil {
+					lazuErr = types.NewErrorWithStatusCode(errors.New("no eligible backup"), types.ErrorCodeGetChannelFailed, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
+				}
+				break
+			}
+		}
+		priorOutage = false
 		if parsed, ok := common.GetContextKeyType[*textgen.ParsedRequest](c, constant.ContextKeyTextgenParsed); ok && parsed != nil {
 			attempt, planErr := textgenruntime.PrepareAttempt(parsed, channel, originalModel)
 			if planErr != nil {
@@ -366,6 +376,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		if lazuErr == nil {
 			return
 		}
+		priorOutage = eligibleBackupFailure(lazuErr.StatusCode, common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted))
 		var capacityErr *service.ChannelCapacityError
 		if errors.As(lazuErr.Err, &capacityErr) && !common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
 			if independentSwitch {
@@ -891,4 +902,10 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 
 func RelayNotFound(c *gin.Context) {
 	httperr.WriteOpenAI(c, types.Err(types.ErrorCodeEndpointNotSupported, types.D{"path": c.Request.Method + " " + c.Request.URL.Path}))
+}
+
+// An unavailable offer (e.g. price-filtered 404) or account refusal
+// must not turn into an unrestricted purchase on a second channel.
+func eligibleBackupFailure(status int, attempted bool) bool {
+	return attempted && (status == 429 || status == 500 || status == 502 || status == 503 || status == 504)
 }

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/pkg/billing"
 	"gorm.io/gorm"
 )
 
@@ -237,4 +239,25 @@ func (snapshot *pricingSnapshot) findProviderCost(modelName string, channelID in
 	}
 	row, ok := rows[0]
 	return row, ok
+}
+
+// WithinOutageCeiling never falls through to SQL or the generic list price.
+// This opt-in backup policy covers flat text tariffs, including their calendar.
+func WithinOutageCeiling(model string, id int, ceiling dto.OutageCeiling, at time.Time) bool {
+	snapshot, ok := currentPricingSnapshot()
+	if !ok {
+		return false
+	}
+	row, ok := snapshot.providerCosts[model][id]
+	return ok && withinBackupPrice(row, ceiling, at)
+}
+func withinBackupPrice(row ProviderCostPrice, ceiling dto.OutageCeiling, at time.Time) bool {
+	if row.HasContextTier() || row.RequestUSD != nil || row.SecondUSD != nil || row.ImagePricing != nil || row.VideoPricing != nil {
+		return false
+	}
+	price := row.ToBillingPriceSheetAt(at)
+	within := func(rate *billing.MicroUSD, cap float64) bool {
+		return cap > 0 && rate != nil && *rate >= 0 && float64(*rate) <= cap*float64(billing.MicroUSDPerUSD)
+	}
+	return within(price.InputPerMtokMicrousd, ceiling.Input) && within(price.OutputPerMtokMicrousd, ceiling.Output) && within(price.CacheReadPerMtokMicrousd, ceiling.Cache)
 }

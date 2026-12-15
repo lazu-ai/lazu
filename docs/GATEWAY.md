@@ -99,6 +99,10 @@ For direct OpenRouter text requests, the operator log keeps the provider and gen
 
 Set `openrouter_funding_fee_bps` in the channel's other settings to the fee paid when purchasing credits (100 basis points = 1%). Omission assumes 550 for Standard and zero for channels marked Enterprise. Set zero explicitly for credits purchased at par. Only reported debits receive this adjustment. Price sheets should already include funding costs. These settings affect operator margins only.
 
+Optional channel settings can bind an upstream model ID to an `openrouter_quotes` entry. Each entry records a quote `version`, routing `policy` version, Unix `observed_at` and `endpoints` with provider display name, tag, final input/output/cache USD per million and optional fractional discount. The discount is descriptive. Only a unique provider match gets a quoted rate. Without a debit, ambiguous or unsupported usage stays unknown. Configure only simple text rates here.
+
+For text relays, `outage_only` maps exact requested model IDs on a backup channel to positive `input`, `output` and `cache` cost ceilings in USD per million. An opted-in backup requires an actual upstream 429, 500, 502, 503 or 504 on the previous attempt and cached channel-specific prices within all three ceilings. A price refusal, a missing price or first choice of this backup cannot authorize it. Test this policy before enabling it, as it can reduce availability.
+
 ### Recovery
 
 - Worker reconciles failed settlements every 30s by default (`SETTLEMENT_FAILURE_RECONCILER_ENABLED=true`); decision refunds run every 15s.

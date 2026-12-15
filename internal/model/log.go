@@ -13,6 +13,7 @@ import (
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/logger"
 	"github.com/lazu-ai/lazu/internal/types"
 	usagepkg "github.com/lazu-ai/lazu/internal/usage"
@@ -118,7 +119,8 @@ type Log struct {
 
 type relayConsumeLogEvent struct {
 	// Only the key slot is carried to the asynchronous writer, never the secret.
-	OpenRouterKeyIndex *int `json:"openrouter_key_index,omitempty"`
+	OpenRouterCandidates []dto.EndpointQuote `json:"openrouter_candidates,omitempty"`
+	OpenRouterKeyIndex   *int                `json:"openrouter_key_index,omitempty"`
 
 	RejectionReason  string           `json:"rejection_reason,omitempty"`
 	ProjectID        int              `json:"project_id"`
@@ -744,6 +746,7 @@ func queueConsumeLogForRelayResult(c *gin.Context, log *Log, receipt *usagepkg.O
 			index = common.GetContextKeyInt(c, constant.ContextKeyChannelMultiKeyIndex)
 		}
 		event.OpenRouterKeyIndex = &index
+		event.OpenRouterCandidates = receipt.Candidates
 	}
 	c.Set(relayResultConsumeLogContextKey, event)
 	MarkRequestLogTarget(c, log.RequestID)
@@ -891,6 +894,17 @@ func quoteUpstreamCost(params RecordConsumeLogParams, usageFact usagepkg.Fact, a
 	}
 	if cost, ok := usageFact.ProviderReceipt.CostUSD(); ok {
 		return cost, true, nil
+	}
+	if r := usageFact.ProviderReceipt; r != nil && r.QuoteVersion != "" {
+		u := usageFactToBillingUsage(usageFact)
+		// A versioned pool has no universal first price. Unsupported
+		// dimensions and ambiguous provider names remain unpriced.
+		if u.Images == nil && u.Video == nil && u.Seconds == 0 && u.CacheWriteDefaultTokens+u.CacheWrite5mTokens+u.CacheWrite1hTokens+u.CacheWrite30mTokens+u.CacheWrite12hTokens+u.AudioInputTokens+u.AudioOutputTokens+u.ImageInputTokens+u.ImageOutputTokens == 0 {
+			if cost, known := r.EstimateText(u.InputTokens, u.CacheReadTokens, u.OutputTokens); known {
+				return cost, true, nil
+			}
+		}
+		return 0, false, nil
 	}
 	price, ok := GetActiveProviderCostPrice(params.ModelName, params.ChannelId)
 	if !ok {

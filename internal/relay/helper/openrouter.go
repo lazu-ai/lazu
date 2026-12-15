@@ -28,7 +28,7 @@ func BeginOpenRouterReceipt(c *gin.Context, endpoint *url.URL, info *relaycommon
 	if bps := settings.OpenRouterFundingFeeBPS; bps != nil && *bps >= 0 && *bps <= 10000 {
 		fee = *bps
 	}
-	common.SetContextKey(c, constant.ContextKeyOpenRouterReceipt, usage.NewOpenRouterCapture(info.ChannelId, fee))
+	common.SetContextKey(c, constant.ContextKeyOpenRouterReceipt, usage.NewOpenRouterCapture(info.ChannelId, fee).WithQuotes(settings.OpenRouterQuotes[info.UpstreamModelName]))
 }
 
 func openRouterCapture(c *gin.Context) *usage.OpenRouterCapture {

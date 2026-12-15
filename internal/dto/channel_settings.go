@@ -54,7 +54,35 @@ func (s ChannelSettings) ValidateDecisionSettings() error {
 	return nil
 }
 
+// EndpointQuote stores already-discounted USD per million tokens.
+// Missing rates must never be interpreted as a free dimension.
+type EndpointQuote struct {
+	Provider string   `json:"provider"`
+	Tag      string   `json:"tag"`
+	Input    *float64 `json:"input,omitempty"`
+	Output   *float64 `json:"output,omitempty"`
+	Cache    *float64 `json:"cache,omitempty"`
+	Discount *float64 `json:"discount,omitempty"`
+}
+
+type EndpointQuoteBook struct {
+	Version    string          `json:"version"`
+	Policy     string          `json:"policy"`
+	ValidUntil int64           `json:"valid_until,omitempty"`
+	ObservedAt int64           `json:"observed_at"`
+	Endpoints  []EndpointQuote `json:"endpoints"`
+}
+
+type OutageCeiling struct {
+	Input  float64 `json:"input"`
+	Output float64 `json:"output"`
+	Cache  float64 `json:"cache"`
+}
+
 type ChannelOtherSettings struct {
+	OpenRouterQuotes map[string]EndpointQuoteBook `json:"openrouter_quotes,omitempty"`
+	OutageOnly       map[string]OutageCeiling     `json:"outage_only,omitempty"`
+
 	QuotaPacing *QuotaPacingConfig `json:"quota_pacing,omitempty"`
 	// CostMultiplier prices this source's upstream cost as the official list
 	// price times the multiplier (0.3 = bought at 30% of list) whenever the

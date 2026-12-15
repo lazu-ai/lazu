@@ -58,6 +58,7 @@ next:
 			if !lookup(bounded, row.ChannelID, *row.OpenRouterKeyIndex, fact.ProviderReceipt) {
 				return
 			}
+			fact.ProviderReceipt.MatchProvider(row.OpenRouterCandidates)
 			cost, ok := fact.ProviderReceipt.CostUSD()
 			if !ok {
 				return

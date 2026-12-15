@@ -13,6 +13,7 @@ import (
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/usage"
 	"github.com/tidwall/gjson"
 	"gorm.io/gorm"
@@ -52,8 +53,8 @@ func TestOpenRouterReceiptPreservesChargeAndRedaction(t *testing.T) {
 
 func TestOpenRouterGenerationBeforeRollup(t *testing.T) {
 	idx := 2
-	fact := usage.Fact{PromptTokens: 5, MissingCostDimensions: []string{"input"}, ProviderReceipt: &usage.OpenRouterReceipt{GenerationID: "gen-1", FundingFeeBPS: 550, Source: "estimate"}}
-	row := &relayConsumeLogEvent{ChannelID: 7, Type: LogTypeConsume, UsageFact: fact.JSONString(), AmountMicrousd: 300, OpenRouterKeyIndex: &idx}
+	fact := usage.Fact{PromptTokens: 5, MissingCostDimensions: []string{"input"}, ProviderReceipt: &usage.OpenRouterReceipt{QuoteVersion: "book", PolicyVersion: "pool", GenerationID: "gen-1", FundingFeeBPS: 550, Source: "estimate"}}
+	row := &relayConsumeLogEvent{OpenRouterCandidates: []dto.EndpointQuote{{Provider: "Compute C", Tag: "compute/variant"}}, ChannelID: 7, Type: LogTypeConsume, UsageFact: fact.JSONString(), AmountMicrousd: 300, OpenRouterKeyIndex: &idx}
 	out := &RoutingOutcome{}
 	batch := []relayResultEvent{{ConsumeLog: row, RoutingOutcome: out}}
 	client := &http.Client{Transport: generationTransport(func(req *http.Request) (*http.Response, error) {
@@ -73,7 +74,7 @@ func TestOpenRouterGenerationBeforeRollup(t *testing.T) {
 	resolveOpenRouterReceipts(context.Background(), batch, lookup)
 	resolveOpenRouterReceipts(context.Background(), batch, lookup)
 	stored, ok := usage.ParseFact(row.UsageFact)
-	if !ok || calls != 1 || row.AmountMicrousd != 300 || *row.UpstreamCost != 211 || *row.GrossMargin != 89 || *out.UpstreamCostUSD != .000211 || *out.GrossMarginUSD != .000089 || *stored.ProviderCostUSD != .000211 || stored.ProviderReceipt.Source != "generation" || stored.ProviderReceipt.Provider != "Compute C" || len(stored.MissingCostDimensions) > 0 {
+	if !ok || calls != 1 || row.AmountMicrousd != 300 || *row.UpstreamCost != 211 || *row.GrossMargin != 89 || *out.UpstreamCostUSD != .000211 || *out.GrossMarginUSD != .000089 || *stored.ProviderCostUSD != .000211 || stored.ProviderReceipt.QuoteVersion != "book" || stored.ProviderReceipt.PolicyVersion != "pool" || stored.ProviderReceipt.Quote == nil || stored.ProviderReceipt.Quote.Tag != "compute/variant" || stored.ProviderReceipt.Source != "generation" || stored.ProviderReceipt.Provider != "Compute C" || len(stored.MissingCostDimensions) > 0 {
 		t.Fatalf("receipt mismatch %s", row.UsageFact)
 	}
 }
@@ -262,5 +263,72 @@ func TestPostgresOpenRouterLookupBudget(t *testing.T) {
 		if rows != 1 || buffers > 12 || !strings.Contains(plan, "Index Scan") || root.Get("Temp Written Blocks").Int() != 0 {
 			t.Fatalf("unbounded lookup %s", plan)
 		}
+	}
+}
+
+func TestOpenRouterSnapshotSelection(t *testing.T) {
+	price, discount := 0.5, 0.4
+	quote := dto.EndpointQuote{Tag: "vendor/variant", Provider: "Vendor", Input: &price, Output: &price, Discount: &discount}
+	capture := usage.NewOpenRouterCapture(1, 550).WithQuotes(dto.EndpointQuoteBook{Version: "v", Policy: "p", Endpoints: []dto.EndpointQuote{quote}})
+	capture.Observe(`{"provider":"Vendor","id":"gen-sample"}`)
+	r := capture.Snapshot()
+	fact := usage.Fact{PromptTokens: 100, CompletionTokens: 100, ProviderReceipt: r}
+	cost, ok, _ := quoteUpstreamCost(RecordConsumeLogParams{}, fact, time.Time{})
+	if !ok || cost != 0.000106 || r.Quote.Tag != quote.Tag || r.QuoteVersion != "v" || r.PolicyVersion != "p" {
+		t.Fatal(cost, ok, r)
+	}
+	if _, ok := r.EstimateText(0, 1, 1); ok {
+		t.Fatal("missing cache rate became free")
+	}
+	r.MatchProvider([]dto.EndpointQuote{quote, quote})
+	if _, ok, _ := quoteUpstreamCost(RecordConsumeLogParams{}, fact, time.Time{}); ok || r.Quote != nil {
+		t.Fatal("ambiguous rate")
+	}
+	r.SetCharge(gjson.Parse("0.01"), gjson.Result{}, "response")
+	if cost, ok, _ := quoteUpstreamCost(RecordConsumeLogParams{}, fact, time.Time{}); !ok || cost != 0.01055 {
+		t.Fatal(cost, ok)
+	}
+	if strings.Contains(fact.JSONString(), quote.Tag) {
+		t.Fatal("leaked unmatched candidates")
+	}
+}
+
+func TestOutageCeilingUsesExactCachedRow(t *testing.T) {
+	previous, _ := activePricingSnapshot.Load().(*pricingSnapshot)
+	enabled := common.PricingSnapshotEnabled
+	t.Cleanup(func() { activePricingSnapshot.Store(previous); common.PricingSnapshotEnabled = enabled })
+	common.PricingSnapshotEnabled = true
+	input, output, cache := 0.25, 1.0, 0.1
+	row := ProviderCostPrice{ModelName: "fixture", ChannelID: 12, InputPerMtok: &input, OutputPerMtok: &output, CacheReadPerMtok: &cache}
+	installPricingRegistry(pricingRegistry{ProviderCosts: []ProviderCostPrice{row}})
+	cap := dto.OutageCeiling{Input: input, Output: output, Cache: cache}
+	now := time.Now()
+	if !WithinOutageCeiling("fixture", 12, cap, now) || WithinOutageCeiling("other", 12, cap, now) || WithinOutageCeiling("fixture", 11, cap, now) {
+		t.Fatal("backup scope")
+	}
+	cap.Cache = .01
+	if WithinOutageCeiling("fixture", 12, cap, now) {
+		t.Fatal("ignored cache ceiling")
+	}
+}
+
+func TestOpenRouterExpiredQuoteDoesNotFallThrough(t *testing.T) {
+	c := usage.NewOpenRouterCapture(1, 0).WithQuotes(dto.EndpointQuoteBook{Version: "old", ValidUntil: 1, Endpoints: []dto.EndpointQuote{{Provider: "A", Tag: "a"}}})
+	c.Observe(`{"provider":"A"}`)
+	if r := c.Snapshot(); r.Quote != nil || r.QuoteVersion != "old" || len(r.Candidates) != 0 {
+		t.Fatal("expired quote")
+	}
+}
+func TestOutageCostCalendar(t *testing.T) {
+	input, output, cache := 1., 2., .5
+	p := ProviderCostPrice{ModelName: "deepseek-v4-flash", Provider: "deepseek", InputPerMtok: &input, OutputPerMtok: &output, CacheReadPerMtok: &cache}
+	limit := dto.OutageCeiling{Input: input, Output: output, Cache: cache}
+	at := time.Date(2026, 12, 15, 2, 0, 0, 0, time.UTC)
+	if withinBackupPrice(p, limit, at) || !withinBackupPrice(p, limit, at.Add(2*time.Hour)) {
+		t.Fatal("cost calendar bypassed")
+	}
+	p.CacheReadPerMtok = nil
+	if withinBackupPrice(p, limit, at.Add(2*time.Hour)) {
+		t.Fatal("unknown cache price")
 	}
 }
