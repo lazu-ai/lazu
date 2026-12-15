@@ -7,7 +7,13 @@ export type QuotaPacingSource =
 
 export type QuotaPacingState = 'normal' | 'paced' | 'trickle' | 'paused';
 
+export type PoolPolicy = {
+  enabled: boolean;
+  borrow: boolean;
+  tiers: { models: string[]; flight: number; rpm: number }[];
+};
 export type QuotaPacingConfig = {
+  pool?: PoolPolicy;
   enabled: boolean;
   source: QuotaPacingSource;
   sync_upstream_limits: boolean;
@@ -90,6 +96,8 @@ export type QuotaFallbackEvent = {
 };
 
 export type QuotaMonitorReport = {
+  tier_metrics?: Record<string, number>;
+  window_pressure?: number;
   wait?: {
     total: number;
     admitted: number;
@@ -167,6 +175,7 @@ export function normalizeQuotaPacing(raw: unknown): QuotaPacingConfig {
     src === 'response_header' || src === 'budget_window' ? src : 'status_url';
   return {
     enabled: obj.enabled === true,
+    pool: obj.pool as PoolPolicy | undefined,
     source,
     sync_upstream_limits:
       obj.sync_upstream_limits === undefined
@@ -250,6 +259,7 @@ export function serializeQuotaPacing(
   }
   const out: Record<string, unknown> = {
     enabled: cfg.enabled,
+    ...(cfg.pool ? { pool: cfg.pool } : {}),
     source: cfg.source,
     sync_upstream_limits: cfg.sync_upstream_limits,
     status_url: cfg.status_url.trim(),

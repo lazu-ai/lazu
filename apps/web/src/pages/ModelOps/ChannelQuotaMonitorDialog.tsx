@@ -293,6 +293,40 @@ export function ChannelQuotaMonitorDialog({
               </div>
             </div>
 
+            {data?.tier_metrics && (
+              <section className='qp-block'>
+                <h3 className='qp-title'>{t(`${ns}.pool.title`)}</h3>
+                <span className='qp-muted'>
+                  {t(`${ns}.pool.pressure`, {
+                    n: (data.window_pressure ?? 0).toFixed(1),
+                  })}
+                </span>
+                <table className='qp-table'>
+                  <thead>
+                    <tr>
+                      <th>{t(`${ns}.pool.level`)}</th>
+                      <th>{t(`${ns}.pool.hits`)}</th>
+                      <th>{t(`${ns}.pool.lent`)}</th>
+                      <th>{t(`${ns}.pool.denied`)}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[1, 2, 3, 4].map((rank) => {
+                      const count = (k: string) =>
+                        data.tier_metrics?.[`tier${rank}_${k}`] ?? 0;
+                      return (
+                        <tr key={rank}>
+                          <td>P{rank - 1}</td>
+                          <td>{count('normal') + count('borrow')}</td>
+                          <td>{count('borrow')}</td>
+                          <td>{count('protected')}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </section>
+            )}
             {data?.wait && (
               <div className='qp-mon-kpis'>
                 <div className='qp-mon-kpi'>

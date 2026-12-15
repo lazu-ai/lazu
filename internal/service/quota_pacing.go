@@ -37,16 +37,27 @@ const (
 	quotaRefreshDebounce = 5 * time.Second
 )
 
+type quotaWindow struct {
+	Used    float64 `json:"used"`
+	Reset   int64   `json:"reset"`
+	Seconds int64   `json:"seconds"`
+}
 type quotaSnapshot struct {
-	UsedPercent         *float64 `json:"used_percent"`
-	MaxInFlight         int      `json:"max_in_flight"`
-	MaxRPM              int      `json:"max_rpm"`
-	MaxTPM              int      `json:"max_tpm"`
-	ResetAt             int64    `json:"reset_at"`
-	MaxInFlightReported bool     `json:"max_in_flight_reported,omitempty"`
+	Windows             []quotaWindow `json:"windows,omitempty"`
+	UsedPercent         *float64      `json:"used_percent"`
+	MaxInFlight         int           `json:"max_in_flight"`
+	MaxRPM              int           `json:"max_rpm"`
+	MaxTPM              int           `json:"max_tpm"`
+	ResetAt             int64         `json:"reset_at"`
+	MaxInFlightReported bool          `json:"max_in_flight_reported,omitempty"`
 }
 
 func (s quotaSnapshot) valid() bool {
+	for _, w := range s.Windows {
+		if w.Used < 0 || w.Used > 100 || w.Reset < 0 || w.Seconds <= 0 {
+			return false
+		}
+	}
 	return s.UsedPercent != nil && *s.UsedPercent >= 0 && !math.IsInf(*s.UsedPercent, 0) &&
 		s.MaxInFlight >= 0 && s.MaxRPM >= 0 && s.MaxTPM >= 0 && s.ResetAt >= 0
 }
@@ -141,7 +152,10 @@ func newQuotaTarget(scope string, channels []int, config *dto.QuotaPacingConfig)
 	}
 	cfg := config.WithDefaults()
 	cfg.StatusTokenConfigured, cfg.ClearStatusToken = false, false
-	raw, _ := json.Marshal(cfg)
+	// Policy edits must not invalidate a fresh capacity reading.
+	identity := cfg
+	identity.Pool = nil
+	raw, _ := json.Marshal(identity)
 	return quotaTarget{
 		key: fmt.Sprintf("quota:state:%s:%x", scope, sha256.Sum256(raw)),
 		cfg: cfg, channels: channels, scopeLabel: strings.TrimPrefix(scope, "chlimit:{admission}:"),

@@ -2,10 +2,16 @@ package router
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"github.com/go-redis/redis/v8"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/common"
@@ -183,4 +189,61 @@ func TestOnlyConcurrentTextRequestsCanWaitWithoutBackup(t *testing.T) {
 			t.Fatal("pinned request allowed to wait")
 		}
 	}
+}
+
+func TestPreferredPoolOverridesRoleAndFailsOver(t *testing.T) {
+	defer setupRouterTestDB(t)()
+	ctx := context.Background()
+	raw := os.Getenv("TEST_REDIS_URL")
+	if raw == "" {
+		t.Skip("needs Redis")
+	}
+	opts, e := redis.ParseURL(raw)
+	if e != nil {
+		t.Fatal(e)
+	}
+	client := redis.NewClient(opts)
+	defer client.Close()
+	old, on := common.RDB, common.RedisEnabled
+	common.RDB, common.RedisEnabled = client, true
+	defer func() { common.RDB, common.RedisEnabled = old, on }()
+	name := "sample-pool-model"
+	lane := model.ChannelLaneStable
+	cfg := &dto.QuotaPacingConfig{Enabled: true, Source: dto.QuotaSourceResponseHeader, SyncUpstreamLimits: true, Pool: &dto.PoolPolicy{Enabled: true}}
+	cfg.Pool.Tiers[0] = dto.PoolTier{Models: []string{name}, Flight: 100, RPM: 100}
+	s := dto.ChannelSettings{SharedLimitGroup: common.GenerateRequestID()}
+	main, other := quotaRouteFixture(t, lane, name, 797710, s, cfg)
+	for _, ch := range []*model.Channel{main, other} {
+		role := model.AbilityRolePrimary
+		if ch == main {
+			role = model.AbilityRoleBackup
+		}
+		if err := model.CoreDB().Model(&model.Ability{}).Where("channel_id = ?", ch.Id).Update("role", role).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	service.InvalidateSharedChannelLimits()
+	defer service.InvalidateSharedChannelLimits()
+	normalized := cfg.WithDefaults()
+	normalized.Pool = nil
+	data, _ := json.Marshal(normalized)
+	key := fmt.Sprintf("quota:state:chlimit:{admission}:group:%x:%x", sha256.Sum256([]byte(s.SharedLimitGroup)), sha256.Sum256(data))
+	record, _ := json.Marshal(map[string]any{"state": "normal", "max_in_flight": 1, "max_rpm": 10, "used_percent": 5, "observed_at": time.Now()})
+	if err := client.Set(ctx, key, record, time.Minute).Err(); err != nil {
+		t.Fatal(err)
+	}
+	choose := func(want int) {
+		t.Helper()
+		ch, _, err := SelectProtocolCompatibleChannel(quotaRoutingRequest(name), lane, name, nil)
+		if err != nil || ch == nil || ch.Id != want {
+			t.Fatalf("want %d got %+v %v", want, ch, err)
+		}
+	}
+	choose(main.Id)
+	r, err := service.ReserveChannelCapacity(service.WithPoolModel(ctx, name), main.Id, s, cfg, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Release()
+	choose(other.Id)
 }

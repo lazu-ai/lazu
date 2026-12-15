@@ -201,12 +201,28 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 		ctx = c.Request.Context()
 	}
 	estimate := service.ChannelInputTokenEstimate(c)
+	ctx = service.WithPoolModel(ctx, modelName)
 	var skipped []service.QuotaFallbackSource
 	var deferred, saturated *model.Channel
 	alternatives := len(nativeCompatible) + len(bridgedCompatible) + len(degradedCompatible)
 	for _, tier := range [][]model.RoutingCandidate{nativeCompatible, bridgedCompatible, degradedCompatible} {
 		for len(tier) > 0 {
 			index := weightedCapacityCandidate(tier, preferredIntents)
+			if index >= 0 && !agentBackup {
+				// Prefer explicitly configured pools only within the chosen
+				// compatibility and intent tier. Keep normal fallback ordering.
+				var preferred []model.RoutingCandidate
+				for _, v := range tier {
+					if v.Weight > 0 && matchingPreferredIntent(v.Channel, preferredIntents) == matchingPreferredIntent(tier[index].Channel, preferredIntents) &&
+						service.PoolPreferred(ctx, v.Channel.GetSetting(), modelName) && !model.RouteIsRetreating(v.Model, selectedGroup, v.Channel.Id, time.Now()) {
+						preferred = append(preferred, v)
+					}
+				}
+				if len(preferred) > 0 {
+					winner := preferred[weightedCapacityCandidate(preferred, preferredIntents)].Channel.Id
+					index = slices.IndexFunc(tier, func(v model.RoutingCandidate) bool { return v.Channel.Id == winner })
+				}
+			}
 			if index < 0 {
 				break
 			}
@@ -229,7 +245,7 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 			if err != nil {
 				return nil, selectedGroup, err
 			}
-			if alternatives > 1 && candidate.Role != model.AbilityRoleBackup && share < 100 &&
+			if alternatives > 1 && share < 100 && (candidate.Role != model.AbilityRoleBackup || service.PoolPreferred(ctx, setting, modelName)) &&
 				common.GetRandomInt(100) >= share && !model.RouteIsRetreating(candidate.Model, selectedGroup, ch.Id, time.Now()) {
 				if deferred == nil {
 					deferred = ch

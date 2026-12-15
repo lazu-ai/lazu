@@ -25,6 +25,7 @@ const (
 )
 
 type channelLimitScope struct {
+	tier               poolTier
 	key                string
 	rps, inFlight, rpm int
 	intervalMS         int64
@@ -43,6 +44,7 @@ func (s channelLimitScope) limited() bool {
 }
 
 type localChannelLimit struct {
+	demand        [5]int64
 	tokens        float64
 	updated       time.Time
 	leases        map[string]time.Time
@@ -195,6 +197,14 @@ func channelCapacity(ctx context.Context, id int, setting dto.ChannelSettings, c
 	cfg := plan.target.cfg
 	if shared.key != "" {
 		shared = effectiveQuotaLimits(shared, cfg, plan.quota.quotaRecord)
+		name, _ := ctx.Value(poolModelKey{}).(string)
+		if rank := cfg.Pool.Rank(name); rank > 0 {
+			shared.tier = makeTier(rank, shared, cfg.Pool, plan.quota, time.Now())
+			scope.pacingRejected = scope.pacingRejected || shared.tier.block
+		} else if cfg.Pool != nil && cfg.Pool.Enabled {
+			// Unclassified traffic retains its original route and stops lower tiers borrowing.
+			shared.tier = poolTier{rank: 1, flight: shared.inFlight, rpm: shared.rpm}
+		}
 		cfg.SyncUpstreamLimits = false
 	}
 	scope = effectiveQuotaLimits(scope, cfg, plan.quota.quotaRecord)
@@ -305,6 +315,10 @@ func channelAdmission(ctx context.Context, scopes []channelLimitScope, lease str
 		if err == nil || errors.As(err, &capacity) || scopes[0].wait != nil {
 			return reservation, err
 		}
+		if scopes[len(scopes)-1].tier.rank > 0 {
+			// A process-local counter cannot coordinate loans during a shared outage.
+			return nil, &ChannelCapacityError{Trigger: CapacityQuotaPacing, RetryAfter: time.Second}
+		}
 		now := time.Now().Unix()
 		previous := channelRedisWarningAt.Load()
 		if now-previous >= 60 && channelRedisWarningAt.CompareAndSwap(previous, now) {
@@ -342,6 +356,7 @@ func (store *channelLimitStore) admission(scopes []channelLimitScope, lease stri
 	}
 	minute := now.Unix() / 60
 	busy := false
+	var metric string
 	windowRetry := time.Unix((minute+1)*60, 0).Sub(now)
 	for _, scope := range scopes {
 		s := store.scopes[scope.key]
@@ -370,6 +385,25 @@ func (store *channelLimitStore) admission(scopes []channelLimitScope, lease stri
 		var hits int64
 		if m != nil {
 			hits = m.hits
+		}
+		if t := scope.tier; t.rank > 0 {
+			ms := now.UnixMilli()
+			// Demand includes probes that get routed elsewhere. Never charge a peek.
+			s.demand[t.rank] = ms
+			var last int64
+			for i := 1; i < t.rank; i++ {
+				last = max(last, s.demand[i])
+			}
+			mode := t.check(scope, len(s.leases), int(hits), ms-last, ms%60000)
+			metric = fmt.Sprintf("tier%d_%s", t.rank, mode)
+			if mode == "protected" {
+				if scopes[0].wait == nil {
+					if a := store.scopes[scopes[0].key]; a != nil {
+						a.minute(minute).addWait(metric, 1)
+					}
+				}
+				return nil, &ChannelCapacityError{Trigger: CapacityQuotaPacing, RetryAfter: time.Second}
+			}
 		}
 		if scope.inFlight > 0 && len(s.leases) >= scope.inFlight {
 			busy = true
@@ -409,6 +443,9 @@ func (store *channelLimitStore) admission(scopes []channelLimitScope, lease stri
 	}
 	if lease == "" {
 		return nil, nil
+	}
+	if metric != "" {
+		store.scopes[scopes[0].key].minute(minute).addWait(metric, 1)
 	}
 	for _, scope := range scopes {
 		s := store.scopes[scope.key]

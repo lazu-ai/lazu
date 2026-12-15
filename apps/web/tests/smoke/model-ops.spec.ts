@@ -1265,6 +1265,11 @@ test('filters, paging, column preferences and shared quota details work together
         return {
           success: true,
           data: {
+            tier_metrics: {
+              tier1_normal: 123,
+              tier4_borrow: 17,
+              tier3_protected: 3,
+            },
             wait: {
               total: 10,
               admitted: 7,
@@ -1311,6 +1316,10 @@ test('filters, paging, column preferences and shared quota details work together
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('限额与用量');
   await expect(dialog).toContainText('排队通过率');
+  await expect(dialog).toContainText('其中借用');
+  await expect(dialog.getByRole('row').filter({ hasText: 'P3' })).toContainText(
+    '17',
+  );
   await expect(dialog).toContainText('70.0%');
   await expect(dialog).toContainText('P95 ≤ 800 ms');
   await dialog.getByRole('tab', { name: '近 7 天' }).click();
