@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/usage"
@@ -151,6 +152,29 @@ func TestOpenRouterReceiptRollupReplay(t *testing.T) {
 	}
 	if *log.UpstreamCostMicrousd != 50 || *log.GrossMarginMicrousd != 73 || *log.RoutingOutcome.UpstreamCostUSD != .00005 {
 		t.Fatal("stored receipt and routing columns disagree")
+	}
+}
+
+func TestOpenRouterIsolatedWriterKeepsResolvedCost(t *testing.T) {
+	first := telemetryFixture(common.GenerateRequestID())
+	second := telemetryFixture(common.GenerateRequestID())
+	messages := []redis.XMessage{
+		writerTestMessage(t, "1-0", RelayEventTypeRelayResult, first),
+		writerTestMessage(t, "2-0", RelayEventTypeRequestDiagnostics, RequestDiagnosticsEvent{RequestID: first.ConsumeLog.RequestID}),
+		writerTestMessage(t, "3-0", RelayEventTypeRelayResult, second),
+	}
+	var batch relayWriterBatch
+	for _, m := range messages {
+		if err := batch.decode(m.Values["type"].(string), m.Values["payload"].(string)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resolved := int64(211)
+	batch.results[1].ConsumeLog.UpstreamCost = &resolved
+	results := batch.resultsByMessage(messages)
+	if len(results) != 2 || results["1-0"].ConsumeLog.RequestID != first.ConsumeLog.RequestID ||
+		results["3-0"].ConsumeLog.RequestID != second.ConsumeLog.RequestID || *results["3-0"].ConsumeLog.UpstreamCost != resolved {
+		t.Fatal("isolating a bad message lost the resolved cost or applied it to the wrong request")
 	}
 }
 
