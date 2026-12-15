@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -164,8 +165,8 @@ func TestIdentityPendingBoundedWaitAndRedisFailureIntegration(t *testing.T) {
 	if _, err := ResolveIdentitySnapshot(ctx, key); !errors.Is(err, ErrIdentityUpdating) {
 		t.Fatalf("pending identity admitted: %v", err)
 	}
-	if elapsed := time.Since(started); elapsed < 190*time.Millisecond || elapsed > time.Second {
-		t.Fatalf("pending wait not bounded near 200ms: %v", elapsed)
+	if elapsed := time.Since(started); elapsed < 340*time.Millisecond || elapsed > time.Second {
+		t.Fatalf("pending wait not bounded near 350ms: %v", elapsed)
 	}
 	if err := mutation.finish(); err != nil {
 		t.Fatal(err)
@@ -509,5 +510,56 @@ func TestIdentityVerifiedCredentialsRemainFencedAndUncachedIntegration(t *testin
 	}
 	if err := restored.Validate(time.Now()); !errors.Is(err, ErrInvalidAPIKey) {
 		t.Fatalf("playground private authorization leaked into ordinary key cache: %v", err)
+	}
+}
+
+func TestRootRestartPreservesUnchangedIdentityGenerations(t *testing.T) {
+	EnsureColumnNamesInitialized()
+	db := setupProjectTestDB(t, true)
+	resetRootConfig(t)
+	t.Setenv("ROOT_USERNAME", "fixture-owner")
+	t.Setenv("ROOT_PASSWORD", "fixture-password")
+	if err := SyncRootUserFromConfig(); err != nil {
+		t.Fatal(err)
+	}
+	var p Project
+	if err := db.First(&p).Error; err != nil {
+		t.Fatal(err)
+	}
+	client := identityRedisTest(t)
+	previous := gatewayLedger.Load()
+	gatewayLedger.Store(ledger.New(client, redisLedgerStorage{}))
+	t.Cleanup(func() { gatewayLedger.Store(previous) })
+	db.Dialector = identityTestDialector{db.Dialector}
+	if err := InstallIdentityMutationFence(db); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	before, err := readIdentityGenerations(ctx, []string{"policy", fmt.Sprintf("project:%d", p.ID)}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = SyncRootUserFromConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if err = CheckIdentityGenerations(ctx, before); err != nil {
+		t.Fatalf("unchanged startup invalidated policy or membership: %v", err)
+	}
+	if err = db.Model(&ProjectMember{}).Where("project_id = ?", p.ID).Update("status", ProjectMemberRemoved).Error; err != nil {
+		t.Fatal(err)
+	}
+	removed, err := readIdentityGenerations(ctx, []string{strings.TrimPrefix(before[1].Key, "gen:")}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = SyncRootUserFromConfig(); err != nil {
+		t.Fatal(err)
+	}
+	var owner ProjectMember
+	if err = db.Where("project_id = ? AND user_id = ?", p.ID, p.OwnerUserID).First(&owner).Error; err != nil || owner.Status != ProjectMemberActive {
+		t.Fatalf("owner repair failed: %v", err)
+	}
+	if CheckIdentityGenerations(ctx, before[:1]) != nil || !errors.Is(CheckIdentityGenerations(ctx, removed), ErrIdentityStale) {
+		t.Fatal("repair should invalidate only the owner project")
 	}
 }
