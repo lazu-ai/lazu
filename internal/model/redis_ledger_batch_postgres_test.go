@@ -274,3 +274,53 @@ func TestPostgresLedgerBatchReplayConflictAndAtomicFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestPostgresCompactSettlementRefund(t *testing.T) {
+	db, _ := postgresLedgerBatchFixture(t)
+	client, engine := consoleBalanceRedis(t)
+	ctx := context.Background()
+	at := time.Now().UTC()
+	input := ledgerBatchEvent("compact-refund", 1, 2, 7, 100, at).Input
+	budget := ledger.Budget{ID: 31, Start: at.Add(-time.Hour).Unix(), End: at.Add(time.Hour).Unix(), Limit: 1000, Block: true, ProjectID: 7, TokenID: 2}
+	input.Budgets = []ledger.Budget{budget}
+	input.Model = "original-model"
+	if err := engine.Reserve(ctx, input); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Settle(ctx, input, 70); err != nil {
+		t.Fatal(err)
+	}
+	lookup := func() ledger.Event {
+		t.Helper()
+		original, err := OriginalLedgerSettlement(ctx, input.RequestID)
+		if err != nil || original.Amount != 70 || original.Model != input.Model || original.PayerID != 1 || original.TokenID != 2 || original.ActorID != 1 || original.ProjectID != 7 || len(original.Budgets) != 1 || original.Budgets[0] != budget {
+			t.Fatalf("original settlement: %+v %v", original, err)
+		}
+		return original
+	}
+	lookup() // Redis is authoritative until the writer commits.
+	if n, err := engine.Drain(ctx, "refund"); err != nil || n != 1 {
+		t.Fatalf("drain=%d err=%v", n, err)
+	}
+	if raw, err := client.HGet(ctx, ledger.Prefix+"request:"+input.RequestID, "input").Result(); err != nil || strings.Contains(raw, input.Model) {
+		t.Fatalf("expected compact record: %s %v", raw, err)
+	}
+	original := lookup()
+	original.ReferenceRequestID = input.RequestID
+	for range 2 {
+		if err := engine.Refund(ctx, original.Input, original.Amount, "reverse-compact"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := engine.Drain(ctx, "refund"); err != nil || n != 1 {
+		t.Fatalf("refund count=%d err=%v", n, err)
+	}
+	var payer User
+	var token Token
+	if err := db.First(&payer, 1).Error; err != nil || payer.Quota != 1000 || payer.UsedQuota != 10 {
+		t.Fatalf("wallet=%d used=%d err=%v", payer.Quota, payer.UsedQuota, err)
+	}
+	if err := db.First(&token, 2).Error; err != nil || token.RemainQuota != 700 || token.UsedQuota != 20 {
+		t.Fatalf("key=%d used=%d err=%v", token.RemainQuota, token.UsedQuota, err)
+	}
+}

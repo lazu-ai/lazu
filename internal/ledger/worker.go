@@ -100,7 +100,7 @@ func (e *Engine) Drain(ctx context.Context, consumer string) (int, error) {
 	}
 	args := []interface{}{Group, Prefix, e.Now().Add(10 * time.Minute).UnixMilli()}
 	for _, event := range events {
-		args = append(args, event.StreamID, event.OperationID, event.Amount)
+		args = append(args, event.StreamID, event.OperationID, event.Amount, settlementMarker(event))
 	}
 	result, err := e.evalRaw(ctx, ackScript, []string{Stream, Prefix + "exposure"}, args...)
 	if err != nil {
@@ -112,22 +112,41 @@ func (e *Engine) Drain(ctx context.Context, consumer string) (int, error) {
 	return len(events), nil
 }
 
+// Keep input readable by existing reserve/finish scripts. Omitting kind
+// and request_id makes refund lookup use the complete durable event.
+func settlementMarker(event Event) string {
+	if event.Kind != "settle" || event.OperationID != event.RequestID || event.ParentRequestID != "" {
+		return ""
+	}
+	return fmt.Sprintf(`{"payer_id":%d,"token_id":%d,"amount":"%d","allow_zero_balance":%t}`, event.PayerID, event.TokenID, event.Amount, event.AllowZeroBalance)
+}
+
 const ackScript = decimalLua + `
 local remaining=decimal(redis.call('GET',KEYS[2]) or '0');local seen={}
-for n=4,#ARGV,3 do
+for n=4,#ARGV,4 do
  local id=ARGV[n];local op=ARGV[n+1]
  if not seen[op] and redis.call('ZSCORE',ARGV[2]..'uncommitted',op) and #redis.call('XPENDING',KEYS[1],ARGV[1],id,id,1)>0 then
   seen[op]=true;remaining=checkedAdd(remaining,neg(abs(ARGV[n+2])))
   if not remaining or compare(remaining,'0')<0 then return 'money_range' end
  end
 end
-for n=4,#ARGV,3 do
+for n=4,#ARGV,4 do
  local id=ARGV[n];local op=ARGV[n+1];local amount=ARGV[n+2]
  if redis.call('XACK',KEYS[1],ARGV[1],id)>0 then
   if redis.call('ZREM',ARGV[2]..'uncommitted',op)>0 then redis.call('INCRBY',KEYS[2],neg(abs(amount))) end
   redis.call('ZADD',ARGV[2]..'journal_gc',ARGV[3],op)
   redis.call('ZADD',ARGV[2]..'stream_gc',ARGV[3],KEYS[1]..'|'..id)
-  redis.call('EXPIRE',ARGV[2]..'request:'..op,172800)
+  local key=ARGV[2]..'request:'..op
+  redis.call('EXPIRE',key,172800)
+  -- Split retries can still read the parent's complete input. Only shrink
+  -- ordinary settled records that still match the journal.
+  if ARGV[n+3]~='' then
+   local row=redis.pcall('HMGET',key,'state','input','split_child','parent_id')
+   if row[1]=='settled' and row[2] and not row[3] and not row[4] and row[2]==redis.pcall('HGET',ARGV[2]..'journal',op) then
+    redis.call('HSET',key,'input',ARGV[n+3])
+    redis.call('HDEL',key,'rate_recorded')
+   end
+  end
  end
 end
 return 1
@@ -380,7 +399,7 @@ func (e *Engine) RetryDead(ctx context.Context, consumer string) error {
 			failures = append(failures, err)
 			continue
 		}
-		args := []interface{}{DeadGroup, Prefix, e.Now().Add(10 * time.Minute).UnixMilli(), m.ID, event.OperationID, event.Amount}
+		args := []interface{}{DeadGroup, Prefix, e.Now().Add(10 * time.Minute).UnixMilli(), m.ID, event.OperationID, event.Amount, settlementMarker(event)}
 		result, err := e.evalRaw(ctx, ackScript, []string{DeadStream, Prefix + "exposure"}, args...)
 		if err != nil {
 			return err

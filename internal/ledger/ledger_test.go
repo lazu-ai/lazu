@@ -978,3 +978,94 @@ func testEngine(client *redis.Client, storage Storage) *Engine {
 	e.Continuity = "test-epoch:1"
 	return e
 }
+
+func TestCompactSettlementIntegration(t *testing.T) {
+	ctx := context.Background()
+	client := testRedis(t)
+	storage := newMemoryStorage(1000, 1000)
+	storage.reject = map[string]bool{"failed": true}
+	engine := testEngine(client, storage)
+	input := normalize(testInput("committed", 100))
+	input.AllowZeroBalance = true
+	input.Model = strings.Repeat("model", 120)
+	for _, id := range []string{"committed", "failed", "split"} {
+		i := input
+		i.RequestID = id
+		if err := engine.Reserve(ctx, i); err != nil {
+			t.Fatal(err)
+		}
+		if id == "split" {
+			if _, _, err := engine.SplitReservation(ctx, i, "child", 30); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := engine.Settle(ctx, i, 70); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key := request(input.RequestID)
+	before, err := client.MemoryUsage(ctx, key).Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := engine.Drain(ctx, "compact"); err != nil || n != 2 {
+		t.Fatalf("drain=%d err=%v", n, err)
+	}
+	after, err := client.MemoryUsage(ctx, key).Result()
+	if err != nil || after <= 0 || after >= before/2 {
+		t.Fatalf("memory %d -> %d: %v", before, after, err)
+	}
+	t.Logf("request hash %d -> %d bytes", before, after)
+	if ttl := client.TTL(ctx, key).Val(); ttl < 48*time.Hour-time.Minute || ttl > 48*time.Hour {
+		t.Fatalf("ttl=%v", ttl)
+	}
+	for _, id := range []string{"failed", "split"} {
+		if raw := client.HGet(ctx, request(id), "input").Val(); !strings.Contains(raw, input.Model) {
+			t.Fatalf("lost full input for %s", id)
+		}
+	}
+	if ttl := client.TTL(ctx, request("failed")).Val(); ttl != -1 {
+		t.Fatalf("uncommitted ttl=%v", ttl)
+	}
+	parent := input
+	parent.RequestID = "split"
+	settled, child, err := engine.SplitReservation(ctx, parent, "child", 30)
+	if err != nil || settled.Model != input.Model || child.Amount != 30 {
+		t.Fatalf("split retry lost original input: %v", err)
+	}
+	if err := engine.Release(ctx, child); err != nil {
+		t.Fatal(err)
+	}
+	delete(storage.reject, "failed")
+	if err := engine.RetryDead(ctx, "recovery"); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := client.HGet(ctx, request("failed"), "input").Result(); err != nil || strings.Contains(raw, input.Model) || client.TTL(ctx, request("failed")).Val() < 48*time.Hour-time.Minute {
+		t.Fatalf("recovered settlement: %s %v", raw, err)
+	}
+	if err := client.HDel(ctx, Prefix+"journal", input.RequestID).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Settle(ctx, input, 70); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Release(ctx, input); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Reserve(ctx, input); err == nil || !strings.Contains(err.Error(), "terminal") {
+		t.Fatalf("repeat reservation: %v", err)
+	}
+	wrong := input
+	wrong.AllowZeroBalance = false
+	if err := engine.Reserve(ctx, wrong); err == nil || !strings.Contains(err.Error(), "identity_conflict") {
+		t.Fatalf("changed admission: %v", err)
+	}
+	wrong = input
+	wrong.TokenID++
+	if err := engine.Settle(ctx, wrong, 70); err == nil || !strings.Contains(err.Error(), "identity_conflict") {
+		t.Fatalf("changed token: %v", err)
+	}
+	if redisAvailable(t, client) != 790 || redisTokenRemaining(t, client) != 790 || storage.settledCalls != 0 || client.XLen(ctx, Stream).Val() != 3 {
+		t.Fatal("retry changed balance, queried storage or republished")
+	}
+}
