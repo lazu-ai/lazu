@@ -8,6 +8,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -441,4 +442,128 @@ func testFIFOAdmission(t *testing.T) {
 	mustReserve(first).Release()
 	mustReserve(second).Release()
 	mustReserve(nil).Release()
+}
+
+func TestPoolThresholds(t *testing.T) {
+	now := time.Unix(1000000, 0)
+	p := &dto.PoolPolicy{Enabled: true, Borrow: true}
+	for i, f := range []float64{100, 87.5, 75, 50} {
+		p.Tiers[i] = dto.PoolTier{Flight: f, RPM: []float64{100, 85, 65, 40}[i], Models: []string{string(rune('a' + i))}}
+	}
+	cfg := dto.QuotaPacingConfig{Enabled: true, StatusURL: "https://example.org/status", SyncUpstreamLimits: true, Pool: p}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if p.Rank("a") != 1 || p.Rank("d") != 4 || p.Rank("other") != 0 {
+		t.Fatal("rank")
+	}
+	v := quotaView{quotaRecord: quotaRecord{State: QuotaNormal, quotaSnapshot: quotaSnapshot{MaxRPM: 100, MaxInFlight: 16}}}
+	s := channelLimitScope{inFlight: 16, rpm: 100}
+	low := makeTier(4, s, p, v, now)
+	if low.flight != 8 || low.rpm != 40 || low.block {
+		t.Fatal(low)
+	}
+	for _, c := range []struct {
+		f, h     int
+		idle, ms int64
+		want     string
+	}{
+		{7, 39, 0, 0, "normal"}, {8, 0, 29999, 0, "protected"}, {11, 0, 30000, 0, "borrow"}, {12, 0, 30000, 0, "protected"}, {15, 0, 60000, 0, "borrow"},
+		{0, 40, 60000, 0, "protected"}, {0, 69, 60000, 30000, "borrow"}, {0, 70, 60000, 30000, "protected"},
+	} {
+		if got := low.check(s, c.f, c.h, c.idle, c.ms); got != c.want {
+			t.Fatalf("%+v: %s", c, got)
+		}
+	}
+	s.inFlight = 20
+	if makeTier(2, s, p, v, now).flight != 17 {
+		t.Fatal("resize")
+	}
+	v.Windows = []quotaWindow{{80, now.Unix() + 600000, 604800}, {4, now.Unix() + 500000, 604800}}
+	if !makeTier(3, s, p, v, now).block || makeTier(1, s, p, v, now).block {
+		t.Fatal("window protection")
+	}
+	v.Windows[0].Reset = now.Unix() + 100
+	if !makeTier(4, s, p, v, now).borrow {
+		t.Fatal("near reset")
+	}
+	v.statusStale = true
+	if !makeTier(1, s, p, v, now).block {
+		t.Fatal("stale")
+	}
+	p.Tiers[1].Models = []string{"a"}
+	if cfg.Validate() == nil {
+		t.Fatal("duplicate model")
+	}
+	p.Enabled = false
+	if p.Rank("a") != 0 {
+		t.Fatal("kill switch")
+	}
+}
+
+func TestPoolBorrowAndReclaim(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		ctx := context.Background()
+		key := "fixture:" + common.GenerateRequestID()
+		store := channelLimitStore{scopes: map[string]*localChannelLimit{}}
+		var client *redis.Client
+		if shared {
+			raw := os.Getenv("TEST_REDIS_URL")
+			if raw == "" {
+				continue
+			}
+			opts, e := redis.ParseURL(raw)
+			if e != nil {
+				t.Fatal(e)
+			}
+			client = redis.NewClient(opts)
+			defer client.Close()
+		}
+		admit := func(rank int, lease string) (*ChannelReservation, error) {
+			tier := poolTier{rank: rank, flight: 2, rpm: 100, borrow: true}
+			if rank == 1 {
+				tier.flight = 4
+			}
+			scopes := []channelLimitScope{{key: key + ":channel", track: true}, {key: key + ":group", inFlight: 4, rpm: 100, tier: tier}}
+			if shared {
+				return redisChannelAdmission(ctx, client, scopes, lease, time.Minute, 1)
+			}
+			return store.admission(scopes, lease, time.Minute, 1, time.Now())
+		}
+		for _, id := range []string{"a", "b", "borrow"} {
+			r, e := admit(4, id)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer r.Release()
+		}
+		if _, e := admit(1, ""); e != nil {
+			t.Fatal(e)
+		}
+		_, e := admit(4, "protected")
+		requireChannelRejection(t, e, CapacityQuotaPacing)
+		r, e := admit(1, "highest")
+		if e != nil {
+			t.Fatal(e)
+		}
+		_, e = admit(1, "overflow")
+		requireChannelRejection(t, e, CapacityConcurrency)
+		r.Release()
+		if shared {
+			h := quotaHourKey(key+":channel", time.Now().Unix()/3600)
+			fields, e := client.HGetAll(ctx, h).Result()
+			if e != nil {
+				t.Fatal(e)
+			}
+			var n int
+			for k, v := range fields {
+				if (strings.HasSuffix(k, ":tier4_borrow") || strings.HasSuffix(k, ":tier4_protected")) && v == "1" {
+					n++
+				}
+			}
+			if n != 2 {
+				t.Fatal(fields)
+			}
+		}
+	}
 }

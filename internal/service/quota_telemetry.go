@@ -152,6 +152,8 @@ func (m quotaMinute) waitStats() CapacityWaitStats {
 }
 
 type QuotaMonitor struct {
+	TierMetrics      map[string]int64     `json:"tier_metrics,omitempty"`
+	Pressure         float64              `json:"window_pressure,omitempty"`
 	Wait             CapacityWaitStats    `json:"wait"`
 	ChannelID        int                  `json:"channel_id"`
 	ChannelName      string               `json:"channel_name"`
@@ -509,7 +511,7 @@ func (h *quotaHistory) addMetric(minute int64, metric string, count int64) {
 	case "p":
 		sample.peakFlight = count
 	default:
-		if strings.HasPrefix(metric, "q_") {
+		if strings.HasPrefix(metric, "q_") || strings.HasPrefix(metric, "tier") {
 			sample.addWait(metric, count)
 		} else if i := quotaFallbackMetricIndex(metric); i >= 0 {
 			sample.fallbacks[i] = count
@@ -638,6 +640,15 @@ func ChannelQuotaMonitor(ctx context.Context, channel *model.Channel, period str
 		}
 	}
 	monitor.Wait = waits.waitStats()
+	monitor.Pressure = windowPressure(plan.quota.Windows, now)
+	for k, v := range waits.wait {
+		if strings.HasPrefix(k, "tier") {
+			if monitor.TierMetrics == nil {
+				monitor.TierMetrics = map[string]int64{}
+			}
+			monitor.TierMetrics[k] = v
+		}
+	}
 	monitor.P95InFlight, monitor.PeakInFlight = quotaPercentile(flight)
 	monitor.P95RPM, monitor.PeakRPM = quotaPercentile(rpm)
 	monitor.P95TPM, monitor.PeakTPM = quotaPercentile(tpm)

@@ -10,7 +10,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 )
 
-// The hash tag keeps every scope in one slot. The first loop only reads
+// The hash tag keeps every scope in one slot. The first loop checks
 // capacity. Neither peeks nor rejected reservations charge any scope.
 var channelAdmissionScript = redis.NewScript(`
 local clock = redis.call('TIME')
@@ -21,6 +21,7 @@ local ttl = tonumber(ARGV[2])
 local estimate = tonumber(ARGV[3])
 local values = {}
 local busy=false
+local metric=nil
 if ARGV[1]~='' then
  local existing=tonumber(redis.call('ZSCORE',KEYS[1]..':leases',ARGV[1]))
  if existing and existing>now then return {0,math.floor((existing-ttl)/60000)} end
@@ -31,11 +32,11 @@ if ARGV[4]=='1' then
 end
 if ARGV[5]=='1' then return {4,1000} end
 for i=1,#KEYS do
- local offset=6+(i-1)*5
+ local offset=6+(i-1)*9
  local rate=tonumber(ARGV[offset])
  local cap=tonumber(ARGV[offset+1])
  local rpm=tonumber(ARGV[offset+2])
- local tpm=tonumber(ARGV[offset+3])
+
  local interval=tonumber(ARGV[offset+4])
  local base=KEYS[i]
  local rateKey=base..':rate'
@@ -49,6 +50,33 @@ for i=1,#KEYS do
  local flight=redis.call('ZCOUNT',leaseKey,'('..now,'+inf')
  local counters=redis.call('HMGET',historyKey,minute..':h')
  local hits=tonumber(counters[1]) or 0
+ local rank=tonumber(ARGV[offset+5])
+ if rank>0 then
+  local f=tonumber(ARGV[offset+6])
+  local r=tonumber(ARGV[offset+7])
+  local demand=base..':demand'
+  redis.call('HSET',demand,rank,now)
+  redis.call('EXPIRE',demand,61)
+  local last=0
+  for j=1,rank-1 do last=math.max(last,tonumber(redis.call('HGET',demand,j)) or 0) end
+  metric='tier'..rank..'_normal'
+  if flight>=f or hits>=r then
+   if ARGV[offset+8]=='1' and now-last>=30000 then
+    local step=now-last>=60000 and 2 or 1
+    f=f+math.floor((cap-f)*step/2)
+    r=r+math.floor((rpm-r)*step*(now%60000)/120000)
+   end
+   if (flight>=f and f<cap) or (hits>=r and r<rpm) then
+    if ARGV[#ARGV-2]~='1' then
+     local h=KEYS[1]..':hour:'..hour
+     redis.call('HINCRBY',h,minute..':tier'..rank..'_protected',1)
+     redis.call('EXPIREAT',h,(hour+169)*3600)
+    end
+    return {4,1000}
+   end
+   metric='tier'..rank..'_borrow'
+  end
+ end
  if cap>0 and flight>=cap then busy=true end
  if rpm>0 and hits>=rpm then return {2,60000-now%60000} end
  if rate>0 and tokens<1 then return {2,math.ceil((1-tokens)*1000/rate)} end
@@ -74,6 +102,7 @@ if limit>0 then
 end
 if busy then return {1,1000} end
 if ARGV[1]=='' then return {0,minute} end
+if metric then redis.call('HINCRBY',values[1][6],minute..':'..metric,1) end
 for i=1,#KEYS do
  local v=values[i]
  redis.call('HSET',v[4],'last',now)
@@ -98,7 +127,7 @@ func redisChannelAdmission(ctx context.Context, client *redis.Client, scopes []c
 	args := []interface{}{lease, ttl.Milliseconds(), estimate, scopes[0].cooldown, scopes[0].pacingRejected}
 	for _, scope := range scopes {
 		keys = append(keys, scope.key)
-		args = append(args, scope.rps, scope.inFlight, scope.rpm, 0, scope.intervalMS)
+		args = append(args, scope.rps, scope.inFlight, scope.rpm, 0, scope.intervalMS, scope.tier.rank, scope.tier.flight, scope.tier.rpm, scope.tier.borrow)
 	}
 	q, limit := waitScope(scopes)
 	args = append(args, capacityWaitBudget.Microseconds(), scopes[0].wait != nil, q, limit)

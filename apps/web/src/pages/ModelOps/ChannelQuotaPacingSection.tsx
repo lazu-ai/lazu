@@ -62,6 +62,15 @@ export function ChannelQuotaPacingSection({
     onPacingChange({ ...pacing, ...patch });
   };
 
+  const pool = pacing.pool ?? {
+    enabled: false,
+    borrow: true,
+    tiers: [100, 87.5, 75, 50].map((flight, i) => ({
+      flight,
+      rpm: [100, 85, 65, 40][i],
+      models: [] as string[],
+    })),
+  };
   const runStatusTest = async () => {
     const url = pacing.status_url.trim();
     if (!url || testingStatus) return;
@@ -847,6 +856,102 @@ export function ChannelQuotaPacingSection({
                 />
               </label>
             </div>
+            {limits.shared_limit_group.trim() &&
+              pacing.source === 'status_url' &&
+              pacing.sync_upstream_limits && (
+                <>
+                  <div className='qp-head'>
+                    <h3 className='qp-title'>{t(`${ns}.pool.title`)}</h3>
+                    <Switch
+                      aria-label={t(`${ns}.pool.title`)}
+                      disabled={disabled}
+                      checked={pool.enabled}
+                      onCheckedChange={(enabled) =>
+                        patchPacing({ pool: { ...pool, enabled } })
+                      }
+                    />
+                  </div>
+                  {pool.enabled && (
+                    <>
+                      <p className='qp-muted'>{t(`${ns}.pool.hint`)}</p>
+                      <label className='qp-inline-group'>
+                        <Switch
+                          aria-label={t(`${ns}.pool.borrow`)}
+                          disabled={disabled}
+                          checked={pool.borrow}
+                          onCheckedChange={(borrow) =>
+                            patchPacing({ pool: { ...pool, borrow } })
+                          }
+                        />
+                        {t(`${ns}.pool.borrow`)}
+                      </label>
+                      {pool.tiers.map((tier, i) => (
+                        <div key={i} className='qp-limits-grid'>
+                          <label className='qp-field'>
+                            <span className='qp-field__label'>
+                              P{i} · {t(`${ns}.pool.models`)}
+                            </span>
+                            <Input
+                              disabled={disabled}
+                              value={tier.models.join(',')}
+                              onChange={(e) =>
+                                patchPacing({
+                                  pool: {
+                                    ...pool,
+                                    tiers: pool.tiers.map((row, j) =>
+                                      j === i
+                                        ? {
+                                            ...row,
+                                            models: e.target.value
+                                              ? e.target.value.split(',')
+                                              : [],
+                                          }
+                                        : row,
+                                    ),
+                                  },
+                                })
+                              }
+                            />
+                          </label>
+                          {(['flight', 'rpm'] as const).map((key) => (
+                            <label key={key} className='qp-field'>
+                              <span className='qp-field__label'>
+                                {key === 'flight'
+                                  ? t(`${ns}.pool.flight`)
+                                  : 'RPM'}{' '}
+                                %
+                              </span>
+                              <Input
+                                type='number'
+                                min={1}
+                                max={100}
+                                step='0.1'
+                                disabled={disabled || i === 0}
+                                value={tier[key]}
+                                onChange={(e) =>
+                                  patchPacing({
+                                    pool: {
+                                      ...pool,
+                                      tiers: pool.tiers.map((row, j) =>
+                                        j === i
+                                          ? {
+                                              ...row,
+                                              [key]: Number(e.target.value),
+                                            }
+                                          : row,
+                                      ),
+                                    },
+                                  })
+                                }
+                              />
+                            </label>
+                          ))}
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </>
+              )}
           </>
         ) : null}
       </section>

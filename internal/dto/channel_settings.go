@@ -357,31 +357,58 @@ const (
 	QuotaSourceBudgetWindow   = "budget_window"
 )
 
+// Pool tiers are ordered from highest priority to lowest. Limits are
+// cumulative watermarks against current shared capacity, in percent.
+type PoolTier struct {
+	Models []string `json:"models"`
+	Flight float64  `json:"flight"`
+	RPM    float64  `json:"rpm"`
+}
+type PoolPolicy struct {
+	Enabled bool        `json:"enabled"`
+	Borrow  bool        `json:"borrow"`
+	Tiers   [4]PoolTier `json:"tiers"`
+}
+
+func (p *PoolPolicy) Rank(name string) int {
+	if p != nil && p.Enabled && name != "" {
+		for i, t := range p.Tiers {
+			for _, m := range t.Models {
+				if m == name {
+					return i + 1
+				}
+			}
+		}
+	}
+	return 0
+}
+
 type QuotaPacingConfig struct {
-	Enabled               bool    `json:"enabled,omitempty"`
-	Source                string  `json:"source,omitempty"`
-	SyncUpstreamLimits    bool    `json:"sync_upstream_limits,omitempty"`
-	StatusURL             string  `json:"status_url,omitempty"`
-	StatusToken           string  `json:"status_token,omitempty"`
-	StatusTokenConfigured bool    `json:"status_token_configured,omitempty"`
-	ClearStatusToken      bool    `json:"clear_status_token,omitempty"`
-	PollIntervalSeconds   int     `json:"poll_interval_seconds,omitempty"`
-	HeaderUsedPercent     string  `json:"header_used_percent,omitempty"`
-	HeaderResetAt         string  `json:"header_reset_at,omitempty"`
-	BudgetWindowDays      int     `json:"budget_window_days,omitempty"`
-	BudgetLimitUSD        float64 `json:"budget_limit_usd,omitempty"`
-	PacedThresholdPct     int     `json:"paced_threshold_pct,omitempty"`
-	TrickleThresholdPct   int     `json:"trickle_threshold_pct,omitempty"`
-	PausedThresholdPct    int     `json:"paused_threshold_pct,omitempty"`
-	RecoveryBufferPct     int     `json:"recovery_buffer_pct,omitempty"`
-	PacedSharePct         int     `json:"paced_share_pct,omitempty"`
-	PacedRatePct          int     `json:"paced_rate_pct,omitempty"`
-	TrickleSharePct       int     `json:"trickle_share_pct,omitempty"`
-	TrickleMaxInFlight    int     `json:"trickle_max_in_flight,omitempty"`
-	TrickleMaxRPM         int     `json:"trickle_max_rpm,omitempty"`
-	TrickleMinIntervalSec int     `json:"trickle_min_interval_sec,omitempty"`
-	TrickleTPMScalePct    int     `json:"trickle_tpm_scale_pct,omitempty"`
-	SkipWhenThrottled     bool    `json:"skip_when_throttled,omitempty"`
+	Pool                  *PoolPolicy `json:"pool,omitempty"`
+	Enabled               bool        `json:"enabled,omitempty"`
+	Source                string      `json:"source,omitempty"`
+	SyncUpstreamLimits    bool        `json:"sync_upstream_limits,omitempty"`
+	StatusURL             string      `json:"status_url,omitempty"`
+	StatusToken           string      `json:"status_token,omitempty"`
+	StatusTokenConfigured bool        `json:"status_token_configured,omitempty"`
+	ClearStatusToken      bool        `json:"clear_status_token,omitempty"`
+	PollIntervalSeconds   int         `json:"poll_interval_seconds,omitempty"`
+	HeaderUsedPercent     string      `json:"header_used_percent,omitempty"`
+	HeaderResetAt         string      `json:"header_reset_at,omitempty"`
+	BudgetWindowDays      int         `json:"budget_window_days,omitempty"`
+	BudgetLimitUSD        float64     `json:"budget_limit_usd,omitempty"`
+	PacedThresholdPct     int         `json:"paced_threshold_pct,omitempty"`
+	TrickleThresholdPct   int         `json:"trickle_threshold_pct,omitempty"`
+	PausedThresholdPct    int         `json:"paused_threshold_pct,omitempty"`
+	RecoveryBufferPct     int         `json:"recovery_buffer_pct,omitempty"`
+	PacedSharePct         int         `json:"paced_share_pct,omitempty"`
+	PacedRatePct          int         `json:"paced_rate_pct,omitempty"`
+	TrickleSharePct       int         `json:"trickle_share_pct,omitempty"`
+	TrickleMaxInFlight    int         `json:"trickle_max_in_flight,omitempty"`
+	TrickleMaxRPM         int         `json:"trickle_max_rpm,omitempty"`
+	TrickleMinIntervalSec int         `json:"trickle_min_interval_sec,omitempty"`
+	TrickleTPMScalePct    int         `json:"trickle_tpm_scale_pct,omitempty"`
+	SkipWhenThrottled     bool        `json:"skip_when_throttled,omitempty"`
 
 	recoveryBufferSet  bool
 	trickleIntervalSet bool
@@ -463,6 +490,28 @@ func (c QuotaPacingConfig) Validate() error {
 		return nil
 	}
 	c = c.WithDefaults()
+	if p := c.Pool; p != nil && p.Enabled {
+		if c.Source != QuotaSourceStatusURL || !c.SyncUpstreamLimits {
+			return fmt.Errorf("pool requires synchronized limits")
+		}
+		seen := map[string]bool{}
+		f, r := 100.0, 100.0
+		for i, t := range p.Tiers {
+			if t.Flight < 1 || t.RPM < 1 || t.Flight > f || t.RPM > r || i == 0 && (t.Flight != 100 || t.RPM != 100) {
+				return fmt.Errorf("invalid pool watermarks")
+			}
+			f, r = t.Flight, t.RPM
+			for _, m := range t.Models {
+				if strings.TrimSpace(m) != m || m == "" || len(m) > 128 || seen[m] || len(seen) >= 128 {
+					return fmt.Errorf("invalid or duplicate pool model")
+				}
+				seen[m] = true
+			}
+		}
+		if len(seen) == 0 {
+			return fmt.Errorf("pool needs at least one model")
+		}
+	}
 	if c.PacedThresholdPct <= 0 || c.PacedThresholdPct >= c.TrickleThresholdPct ||
 		c.TrickleThresholdPct >= c.PausedThresholdPct || c.PausedThresholdPct > 100 {
 		return fmt.Errorf("quota pacing thresholds must increase from above 0 to at most 100")
