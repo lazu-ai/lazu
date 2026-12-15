@@ -266,6 +266,94 @@ test('organization balance adjustments submit an atomic signed delta', async ({
   await app.expectNoUnexpectedErrors();
 });
 
+test('an operator can raise text capacity without overwriting profile or regular limits', async ({
+  page,
+}, testInfo) => {
+  const base = orgPayloadFor([]);
+  const edits = [];
+  const defaults = { concurrency: 60, rpm: 2000, burst: 100 };
+  const app = await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (raw, req) => {
+      const path = new URL(raw).pathname;
+      if (path === '/api/user/' && req.method() === 'PUT') {
+        edits.push(req.postDataJSON());
+        return { success: true };
+      }
+      if (path === '/api/user/usr_grace/summary')
+        return {
+          success: true,
+          data: {
+            ...orgs[0],
+            text_limits: defaults,
+            text_defaults: defaults,
+            text_capacity: {
+              rpm: 0,
+              concurrency: 0,
+              boost_rpm: 0,
+              boost_concurrency: 0,
+              boost_until: 0,
+            },
+            text_status: {
+              active: 60,
+              waiting: 5,
+              queued_this_hour: 156,
+              rejected_this_hour: 12,
+              timeouts_this_hour: 3,
+            },
+            rate_limit: { enabled: false },
+          },
+        };
+      return base(raw);
+    },
+  });
+  await expectRouteReady(page, '/console/organizations');
+  await page.locator('.orgs__who-open').first().click();
+  const row = page.locator('.acd-row').filter({ hasText: '文本请求' });
+  await expect(row).toContainText('处理中 60');
+  await expect(row).toContainText('其中超时 3');
+  await page.screenshot({
+    animations: 'disabled',
+    path: testInfo.outputPath('account.png'),
+  });
+  await row.getByRole('button', { name: '修改' }).click();
+  await row.getByRole('combobox', { name: '有效期' }).click();
+  await page.getByRole('option', { name: '临时提额 24 小时' }).click();
+  const save = row.getByRole('button', { name: '保存' });
+  await expect(save).toBeDisabled();
+  await row.getByRole('textbox', { name: '并发' }).fill('120');
+  await row.getByRole('textbox', { name: 'RPM' }).fill('4000');
+  await page.screenshot({
+    animations: 'disabled',
+    path: testInfo.outputPath('boost.png'),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await save.scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport();
+  await page.screenshot({
+    animations: 'disabled',
+    path: testInfo.outputPath('boost-mobile.png'),
+  });
+  const now = Math.floor(Date.now() / 1000);
+  await save.click();
+  await expect.poll(() => edits.length).toBe(1);
+  expect(edits[0]).toEqual({
+    id: orgs[0].id,
+    text_capacity: {
+      boost_concurrency: 120,
+      boost_rpm: 4000,
+      boost_until: expect.any(Number),
+    },
+  });
+  expect(edits[0].text_capacity.boost_until).toBeGreaterThanOrEqual(
+    now + 86400,
+  );
+  expect(edits[0].text_capacity.boost_until).toBeLessThanOrEqual(
+    Math.floor(Date.now() / 1000) + 86400,
+  );
+  await app.expectNoUnexpectedErrors();
+});
+
 test('an account opens from the keyboard, not only by clicking its row', async ({
   page,
 }) => {

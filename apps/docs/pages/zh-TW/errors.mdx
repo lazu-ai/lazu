@@ -226,6 +226,8 @@ X-Lazu-Request-Id: req_lazu_01KSBV4MC6THZ9TCZEM38KPYRX
 | <a id="lz-5001"></a>`LZ-5001` | `token_rate_limit_exceeded` | 429 | `rate_limit_error` | 這把 API Key 請求過於頻繁。請依 Retry-After 提示的時間稍後再試。 |
 | <a id="lz-5002"></a>`LZ-5002` | `request_rate_limit_exceeded` | 429 | `rate_limit_error` | 請求過於頻繁。請稍後再試。 |
 | <a id="lz-5003"></a>`LZ-5003` | `total_request_rate_limit_exceeded` | 429 | `rate_limit_error` | 請求總量超出限制。請稍後再試。 |
+| <a id="lz-5004"></a>`LZ-5004` | `concurrency_limit_exceeded` | 429 | `rate_limit_error` | 帳戶的文字請求已達並行上限。請依 Retry-After 指示稍候再試，或聯絡客服申請提高並行數。 |
+| <a id="lz-5005"></a>`LZ-5005` | `text_rpm_exceeded` | 429 | `rate_limit_error` | 帳戶的文字請求已達 RPM 上限。請依 Retry-After 指示稍候再試，或聯絡客服申請提高 RPM。 |
 | <a id="lz-5101"></a>`LZ-5101` | `gateway_overloaded` | 503 | `overloaded_error` | 閘道暫時忙碌。請稍後再試。 |
 | <a id="lz-5201"></a>`LZ-5201` | `upstream_rate_limited` | 429 | `rate_limit_error` | 模型目前正在限流。請稍後再試。 |
 | <a id="lz-5301"></a>`LZ-5301` | `too_many_attempts` | 429 | `rate_limit_error` | 操作過於頻繁。請稍等片刻再試。 |

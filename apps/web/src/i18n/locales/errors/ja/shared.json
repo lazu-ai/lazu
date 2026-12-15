@@ -51,6 +51,8 @@
   "prompt_blocked": "モデルがコンテンツポリシーによりこの内容を拒否しました。内容を修正してからお試しください。",
   "token_rate_limit_exceeded": "この API キーからのリクエストが多すぎます。Retry-After の時間を待ってからお試しください。",
   "request_rate_limit_exceeded": "リクエストが多すぎます。少し待ってからお試しください。",
+  "concurrency_limit_exceeded": "テキストの同時リクエスト数が上限に達しました。Retry-After が示す時間を待って再試行するか、サポートに上限の引き上げを申請してください。",
+  "text_rpm_exceeded": "テキストリクエストが RPM の上限に達しました。Retry-After が示す時間を待って再試行するか、サポートに RPM の引き上げを申請してください。",
   "total_request_rate_limit_exceeded": "リクエストの総数が上限に達しました。少し待ってからお試しください。",
   "gateway_overloaded": "ゲートウェイが混み合っています。少し待ってからお試しください。",
   "upstream_rate_limited": "このモデルは現在リクエストを制限しています。少し待ってからお試しください。",

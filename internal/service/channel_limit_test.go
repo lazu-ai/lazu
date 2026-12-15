@@ -326,6 +326,16 @@ func TestCapacityWait(t *testing.T) {
 					time.Sleep(time.Millisecond)
 				}
 			}
+			shared := WithCapacityWaitBudget(ctx, 70*time.Millisecond)
+			start := time.Now()
+			if err = wait(shared, id+2); !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("limited wait: %v", err)
+			}
+			var capacityErr *ChannelCapacityError
+			if err = wait(shared, id+2); !errors.As(err, &capacityErr) || time.Since(start) > 500*time.Millisecond {
+				t.Fatalf("second attempt reset the wait budget: %v after %s", err, time.Since(start))
+			}
+			until(0)
 			first := make(chan error, 1)
 			cancelCtx, cancel := context.WithCancel(ctx)
 			defer cancel()
@@ -365,7 +375,7 @@ func TestCapacityWait(t *testing.T) {
 				t.Fatalf("expected RPM to take precedence: %#v", err)
 			}
 			settings.SharedMaxRPM = 0
-			start := time.Now()
+			start = time.Now()
 			if err = wait(ctx, id); !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("timeout: %v", err)
 			}

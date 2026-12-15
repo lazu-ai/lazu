@@ -39,6 +39,12 @@ func TestUpdateUserRejectsInvalidAuthorizationFields(t *testing.T) {
 		{name: "zero status", field: "status", value: "0"},
 		{name: "unknown status", field: "status", value: "3"},
 		{name: "unknown price plan", field: "price_plan_id", value: "999999"},
+		{name: "null capacity", field: "text_capacity", value: "null"},
+		{name: "negative concurrency", field: "text_capacity", value: `{"concurrency":-1}`},
+		{name: "bad RPM", field: "text_capacity", value: `{"rpm":"bad"}`},
+		{name: "misspelled limit", field: "text_capacity", value: `{"rmp":100}`},
+		{name: "unbounded boost", field: "text_capacity", value: `{"boost_rpm":3000}`},
+		{name: "expired boost", field: "text_capacity", value: `{"boost_concurrency":80,"boost_until":1}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -97,7 +103,7 @@ func TestEditAuthorizedRejectsInvalidAuthorizationFields(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			candidate := user
 			tt.mutate(&candidate)
-			if err := candidate.EditAuthorized(false, common.RoleRootUser, user.Role); err == nil {
+			if err := candidate.EditAuthorized(false, common.RoleRootUser, user); err == nil {
 				t.Fatal("invalid authorization field was accepted by the model")
 			}
 			var stored model.User

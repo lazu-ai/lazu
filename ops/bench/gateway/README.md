@@ -112,7 +112,10 @@ batch costs separately from the amortized cost at 500 RPS.
 including status codes and exact SQL/Redis counters; any non-200 warm request
 fails the run. Each short matrix case uses fresh credentials for the same ten
 payers and primes them before measuring, with the normal 60-second identity
-TTL. The 60-second stress crosses that TTL and includes cold-refresh SQL;
+TTL. The payer used in the two 500 RPS runs gets a 60,000 RPM / 1,000 concurrent
+text request override through the admin API. The other nine retain defaults.
+All still pass through the shared bucket, queue and lease checks.
+The 60-second stress crosses that TTL and includes cold-refresh SQL;
 it must be distinguished from the completely warm eight-second matrix.
 The JSON for each phase keeps exact statement totals and normalized API SQL
 shapes, categorized as identity refresh, budget/cold admission or other. The

@@ -1,3 +1,5 @@
+import type { TextLimits, TextStatus } from '../../constants/rate-limits';
+
 // Shared types and pure helpers for the customer-accounts console page.
 // The page renders the platform `users` table as customer accounts; a row is
 // one account, not a real multi-member organization.
@@ -110,6 +112,16 @@ export type AccountSummary = {
   price_plan?: AccountPricePlan | null;
   quota?: number;
   rate_limit?: AccountRateLimit;
+  text_limits?: TextLimits;
+  text_status?: TextStatus | null;
+  text_defaults?: TextLimits;
+  text_capacity?: {
+    concurrency: number;
+    rpm: number;
+    boost_rpm: number;
+    boost_concurrency: number;
+    boost_until: number;
+  };
   recent_spend_microusd?: number;
   remark?: string;
   request_count_recent?: number;
@@ -220,6 +232,31 @@ export const adjacentAccountTarget = (
 
 export const usd = (micro?: number | null) =>
   micro == null ? '—' : `$${(micro / 1_000_000).toFixed(2)}`;
+
+// Send only the fields being edited. Ending a boost leaves the permanent
+// policy alone, and editing the permanent limits cannot extend a boost.
+export function textCapacityPatch(
+  duration: string,
+  concurrency: string,
+  rpm: string,
+  now: number,
+) {
+  if (duration === 'end')
+    return { boost_concurrency: 0, boost_rpm: 0, boost_until: 0 };
+  const values = [concurrency, rpm].map((value) =>
+    value.trim().replace(/,/g, ''),
+  );
+  if (values.some((value) => !/^\d*$/.test(value) || Number(value) > 1_000_000))
+    return null;
+  const [slots, rate] = values.map(Number);
+  if (duration === '0') return { concurrency: slots, rpm: rate };
+  if (!['1', '24', '168'].includes(duration) || (!slots && !rate)) return null;
+  return {
+    boost_concurrency: slots,
+    boost_rpm: rate,
+    boost_until: now + Number(duration) * 3600,
+  };
+}
 
 export const int = (value?: number | null) =>
   value == null ? '—' : value.toLocaleString();

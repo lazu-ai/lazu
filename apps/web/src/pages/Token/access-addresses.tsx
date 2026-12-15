@@ -1,10 +1,63 @@
-import { Copy } from 'lucide-react';
+import { Copy, RefreshCw } from 'lucide-react';
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { notify } from '../../components/ui/toast';
 import { useSession } from '../../context/User';
 import { getExternalAPIBaseURL } from '../../helpers/apiUrl';
+import { getSupportEmail } from '../../helpers/brandUrls';
 import { copy } from '../../helpers/utils';
+import { useTokenAccountLimits } from '../../hooks/tokens/useTokensQuery';
 import type { TFunction } from 'i18next';
+
+// The self endpoint describes the viewer. A shared project's Keys page
+// renders this only for the paying account.
+export function TextCapacityStrip() {
+  const { t, i18n } = useTranslation();
+  const usage = useTokenAccountLimits();
+  const textLimits = usage.data?.text_limits;
+  const textStatus = usage.data?.text_status;
+  if (!textLimits) return null;
+  return (
+    <section
+      className='tok-capacity'
+      aria-label={t('page.console.token.capacity.title')}
+    >
+      <strong>{t('page.console.token.capacity.title')}</strong>
+      <span>
+        {t('page.console.token.capacity.limits', {
+          concurrency: textLimits.concurrency.toLocaleString(),
+          rpm: textLimits.rpm.toLocaleString(),
+        })}
+      </span>
+      {textStatus ? (
+        <span>
+          {t('page.console.token.capacity.usage', {
+            active: textStatus.active,
+            waiting: textStatus.waiting,
+            started: textStatus.started_this_minute.toLocaleString(),
+            time: new Date(usage.dataUpdatedAt).toLocaleTimeString(
+              i18n.resolvedLanguage,
+            ),
+          })}
+        </span>
+      ) : null}
+      <button
+        type='button'
+        className='tok-addr__copy'
+        disabled={usage.isFetching}
+        aria-label={t('page.console.token.capacity.refresh')}
+        onClick={() => void usage.refetch()}
+      >
+        <RefreshCw aria-hidden='true' size={14} />
+      </button>
+      <a
+        href={`mailto:${getSupportEmail()}?subject=${encodeURIComponent(t('page.console.token.capacity.contact'))}`}
+      >
+        {t('page.console.token.capacity.contact')}
+      </a>
+    </section>
+  );
+}
 
 export type AccessAddressKind = 'global' | 'cn_direct';
 

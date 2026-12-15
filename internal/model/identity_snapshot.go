@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/dto"
 )
 
 const IdentitySnapshotContextKey = "gateway_identity_snapshot"
@@ -425,6 +426,7 @@ type identityJoinedRow struct {
 	PayerPricePlanID    int
 	PayerRPMLimit       int
 	PayerTPMLimit       int
+	PayerTextCapacity   dto.TextCapacity `gorm:"embedded;embeddedPrefix:payer_text_"`
 	CredentialExpiresAt int64
 }
 
@@ -450,6 +452,9 @@ func loadIdentitySnapshotForCredential(ctx context.Context, key string, tokenID 
 		}
 		selects = append(selects, "CASE WHEN "+prefix+".password <> '' THEN true ELSE false END AS "+prefix+"_needs_password")
 	}
+	for _, field := range []string{"text_rpm", "text_concurrency", "text_boost_rpm", "text_boost_concurrency", "text_boost_until"} {
+		selects = append(selects, "payer."+field+" AS payer_"+field)
+	}
 	var row identityJoinedRow
 	query := CoreDB().WithContext(ctx).Model(&Token{})
 	if tokenID > 0 {
@@ -474,7 +479,7 @@ func loadIdentitySnapshotForCredential(ctx context.Context, key string, tokenID 
 	row.Token.UsedQuota = 0
 	row.Token.LastUsedAt = 0
 	actor := &UserBase{Id: row.ActorID, Email: row.ActorEmail, Status: row.ActorStatus, Username: row.ActorUsername, Setting: row.ActorSetting, NeedsPassword: row.ActorNeedsPassword, HasToppedUp: row.ActorHasToppedUp, PricePlanID: row.ActorPricePlanID, RPMLimit: row.ActorRPMLimit, TPMLimit: row.ActorTPMLimit}
-	payer := &UserBase{Id: row.PayerID, Email: row.PayerEmail, Status: row.PayerStatus, Username: row.PayerUsername, Setting: row.PayerSetting, NeedsPassword: row.PayerNeedsPassword, HasToppedUp: row.PayerHasToppedUp, PricePlanID: row.PayerPricePlanID, RPMLimit: row.PayerRPMLimit, TPMLimit: row.PayerTPMLimit}
+	payer := &UserBase{Id: row.PayerID, Email: row.PayerEmail, Status: row.PayerStatus, Username: row.PayerUsername, Setting: row.PayerSetting, NeedsPassword: row.PayerNeedsPassword, HasToppedUp: row.PayerHasToppedUp, PricePlanID: row.PayerPricePlanID, RPMLimit: row.PayerRPMLimit, TPMLimit: row.PayerTPMLimit, TextCapacity: row.PayerTextCapacity}
 	snapshot := &IdentitySnapshot{Token: &row.Token, Actor: actor, Payer: payer, CredentialExpiresAt: row.CredentialExpiresAt, ProjectUpgraded: row.ProjectUpgradedAt != nil, PaymentRiskHold: row.PaymentRiskHold, MemberStatus: row.MemberStatus}
 	snapshot.Principal = ProjectPrincipal{ProjectID: row.Token.ProjectID, PayerUserID: row.ProjectOwnerID, ActorUserID: row.Token.UserId, TokenID: row.Token.Id, MemberAllowedModels: row.MemberAllowedModels, MemberEffortCap: row.MemberEffortCap}
 	budgets, err := applicableProjectSpendBudgetsWithDB(CoreDB().WithContext(ctx), SpendBudgetChargeInput{ProjectID: row.Token.ProjectID, ActorUserID: row.Token.UserId, TokenID: row.Token.Id}, false)

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/httperr"
 	"github.com/lazu-ai/lazu/internal/logger"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/requestpath"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/setting"
 	"github.com/lazu-ai/lazu/internal/setting/email_setting"
@@ -695,6 +697,10 @@ func GetUserAccountSummary(c *gin.Context) {
 		"request_count_recent":  agg.RequestCount,
 		"last_used_at":          agg.LastUsedAt,
 		"recent_spend_microusd": spend30d,
+		"text_capacity":         user.TextCapacity,
+		"text_defaults":         dto.TextCapacity{}.Effective(0),
+		"text_status":           requestpath.CurrentTextStatus(c.Request.Context(), user.Id),
+		"text_limits":           user.TextCapacity.Effective(time.Now().Unix()),
 		"rate_limit":            rateLimit,
 		"login_providers":       loginProviders,
 		"client_breakdown":      clientBreakdown,
@@ -994,6 +1000,10 @@ func GetSelf(c *gin.Context) {
 	// The account's request-rate ceiling, also on /api/pricing for readers
 	// that predate this field.
 	rpm, tpm := setting.AccountRateLimit(user.HasToppedUp, user.RPMLimit, user.TPMLimit)
+	responseData["text_limits"] = user.TextCapacity.Effective(time.Now().Unix())
+	if c.Query("text_capacity") == "1" {
+		responseData["text_status"] = requestpath.CurrentTextStatus(c.Request.Context(), user.Id)
+	}
 	responseData["rate_limit_ceiling"] = gin.H{"rpm": rpm, "tpm": tpm, "enabled": setting.ModelRequestRateLimitEnabled}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -1159,7 +1169,7 @@ func userUpdateHasNonQuotaChanges(before, after *model.User, requestData map[str
 		before.Email != after.Email || before.Remark != after.Remark ||
 		before.PricePlanID != after.PricePlanID || before.Role != after.Role ||
 		before.Status != after.Status || before.RPMLimit != after.RPMLimit ||
-		before.TPMLimit != after.TPMLimit {
+		before.TPMLimit != after.TPMLimit || before.TextCapacity != after.TextCapacity {
 		return true
 	}
 	if raw, ok := requestData["password"]; ok {
@@ -1238,6 +1248,27 @@ func UpdateUser(c *gin.Context) {
 	if _, ok := requestData["price_plan_id"]; !ok {
 		updatedUser.PricePlanID = originUser.PricePlanID
 	}
+	// A partial policy update must preserve any unmentioned permanent limits.
+	// Decode separately because the public-ID fallback above can recover an
+	// unrelated json.Unmarshal error.
+	updatedUser.TextCapacity = originUser.TextCapacity
+	if raw, ok := requestData["text_capacity"]; ok {
+		policy := &updatedUser.TextCapacity
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&policy); err != nil || policy == nil || !policy.Valid() {
+			httperr.Invalid(c, "text_capacity")
+			return
+		}
+		old := originUser.TextCapacity
+		if policy.BoostUntil != old.BoostUntil || policy.BoostRPM != old.BoostRPM || policy.BoostConcurrency != old.BoostConcurrency {
+			now := time.Now().Unix()
+			if policy.BoostUntil != 0 && (policy.BoostUntil <= now || policy.Effective(now) == policy.Effective(policy.BoostUntil)) {
+				httperr.Invalid(c, "text_capacity")
+				return
+			}
+		}
+	}
 	if _, ok := requestData["rpm_limit"]; !ok {
 		updatedUser.RPMLimit = originUser.RPMLimit
 	}
@@ -1264,7 +1295,7 @@ func UpdateUser(c *gin.Context) {
 		updatedUser.Password = "" // rollback to what it should be
 	}
 	updatePassword := updatedUser.Password != ""
-	if err := updatedUser.EditAuthorized(updatePassword, myRole, originUser.Role, func(tx *gorm.DB, before, after *model.User) error {
+	if err := updatedUser.EditAuthorized(updatePassword, myRole, *originUser, func(tx *gorm.DB, before, after *model.User) error {
 		if quotaChanged && !userUpdateHasNonQuotaChanges(before, after, requestData) {
 			return nil
 		}

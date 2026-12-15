@@ -21,6 +21,7 @@ import {
   int,
   isFrozen,
   ROLE_ADMIN,
+  textCapacityPatch,
   usd,
 } from './account-model';
 import AccountAccessAddresses from './AccountAccessAddresses';
@@ -119,7 +120,14 @@ type Props = {
   planOptions: { label: string; value: string }[];
 };
 
-type Editing = 'balance' | 'plan' | 'rate' | 'access' | 'name' | 'note';
+type Editing =
+  | 'balance'
+  | 'plan'
+  | 'rate'
+  | 'capacity'
+  | 'access'
+  | 'name'
+  | 'note';
 type Tab = 'keys' | 'ledger' | 'sessions';
 
 const DAY = 86_400;
@@ -162,6 +170,9 @@ export default function AccountDetail({
   const [draftPlan, setDraftPlan] = useState('0');
   const [draftRpm, setDraftRpm] = useState('');
   const [draftTpm, setDraftTpm] = useState('');
+  const [textPeriod, setTextPeriod] = useState('0');
+  const [textConcurrency, setTextConcurrency] = useState('');
+  const [textRpm, setTextRpm] = useState('');
   const [draftNote, setDraftNote] = useState('');
   const [adjustAmount, setAdjustAmount] = useState('');
   const [adjustReason, setAdjustReason] = useState('');
@@ -267,7 +278,23 @@ export default function AccountDetail({
 
   /* The drafts follow the server until a row is opened for editing; an
      edit that is cancelled goes back to what the server holds. */
+  const resetTextLimits = (period: string) => {
+    const policy = summary.data?.text_capacity;
+    const active = policy && policy.boost_until > nowSeconds;
+    setTextPeriod(period);
+    setTextConcurrency(
+      String(
+        (period === '0'
+          ? policy?.concurrency
+          : active && policy.boost_concurrency) || '',
+      ),
+    );
+    setTextRpm(
+      String((period === '0' ? policy?.rpm : active && policy.boost_rpm) || ''),
+    );
+  };
   const resetDrafts = () => {
+    resetTextLimits('0');
     const detail = summary.data;
     setDraftName(
       detail?.display_name?.trim() || detail?.username || account?.name || '',
@@ -331,11 +358,20 @@ export default function AccountDetail({
      a stale dialog never rewrites a plan or a limit someone else changed. */
   const saveProfile = useMutation({
     mutationFn: async (field: Editing) => {
-      const payload: Record<string, unknown> = {
-        id,
-        display_name: draftName,
-        remark: draftNote,
-      };
+      const payload: Record<string, unknown> = { id };
+      if (field === 'name') payload.display_name = draftName;
+      if (field === 'note') payload.remark = draftNote;
+      if (field === 'capacity') {
+        const patch = textCapacityPatch(
+          textPeriod,
+          textConcurrency,
+          textRpm,
+          Math.floor(Date.now() / 1000),
+        );
+        if (!patch)
+          throw new Error(d('capacity.invalid', '请输入有效的并发和 RPM'));
+        payload.text_capacity = patch;
+      }
       if (field === 'plan') payload.price_plan_id = Number(draftPlan) || 0;
       if (field === 'rate') {
         const limit = (value: string) => {
@@ -864,8 +900,14 @@ export default function AccountDetail({
     'rate',
     d('rate.title', '速率'),
     <span className='acd-row__text'>
-      RPM {limitText(limits?.rpm_override)} · TPM{' '}
-      {limitText(limits?.tpm_override)}
+      {limits?.enabled === false ? (
+        d('rate.off', '额外 RPM / TPM 限制未开启')
+      ) : (
+        <>
+          RPM {limitText(limits?.rpm_override)} · TPM{' '}
+          {limitText(limits?.tpm_override)}
+        </>
+      )}
     </span>,
     <span className='acd-cap'>{peakLine}</span>,
     d('edit', '修改'),
@@ -899,6 +941,156 @@ export default function AccountDetail({
       saveProfile.isPending,
     ),
   );
+
+  const text = detail?.text_limits;
+  const status = detail?.text_status;
+  const policy = detail?.text_capacity;
+  const defaults = detail?.text_defaults;
+  const boosted = policy && policy.boost_until > nowSeconds;
+  const baseConcurrency = policy?.concurrency || defaults?.concurrency || 0;
+  const baseRpm = policy?.rpm || defaults?.rpm || 0;
+  const isBoost = textPeriod !== '0' && textPeriod !== 'end';
+  const textPatch = textCapacityPatch(
+    textPeriod,
+    textConcurrency,
+    textRpm,
+    nowSeconds,
+  );
+  const raiseValid =
+    !isBoost ||
+    (textPatch &&
+      ((textPatch.boost_concurrency ?? 0) > baseConcurrency ||
+        (textPatch.boost_rpm ?? 0) > baseRpm));
+  const capacityRow =
+    text && policy && defaults
+      ? row(
+          'capacity',
+          d('capacity.title', '文本请求'),
+          <span className='acd-row__text'>
+            {t('page.console.token.capacity.limits', {
+              concurrency: int(text.concurrency),
+              rpm: int(text.rpm),
+            })}
+          </span>,
+          <span className='acd-cap acd-row__lines'>
+            {boosted ? (
+              <span>
+                {t('page.console.orgs.drawer.capacity.expires', {
+                  time: formatMoment(policy.boost_until),
+                })}
+              </span>
+            ) : null}
+            {status ? (
+              <>
+                <span>
+                  {t('page.console.orgs.drawer.capacity.now', {
+                    active: int(status.active),
+                    waiting: int(status.waiting),
+                  })}
+                </span>
+                <span>
+                  {t('page.console.orgs.drawer.capacity.history', {
+                    queued: int(status.queued_this_hour),
+                    rejected: int(status.rejected_this_hour),
+                    timeouts: int(status.timeouts_this_hour),
+                  })}
+                </span>
+              </>
+            ) : null}
+            <span>
+              <button
+                type='button'
+                className='acd-link'
+                disabled={summary.isFetching}
+                onClick={() => void summary.refetch()}
+              >
+                {d('capacity.refresh', '刷新用量')}
+              </button>
+            </span>
+          </span>,
+          d('edit', '修改'),
+          editBox(
+            <>
+              <Select
+                aria-label={d('capacity.duration', '有效期')}
+                options={[
+                  { label: d('capacity.permanent', '长期额度'), value: '0' },
+                  { label: d('capacity.hour', '临时提额 1 小时'), value: '1' },
+                  { label: d('capacity.day', '临时提额 24 小时'), value: '24' },
+                  { label: d('capacity.week', '临时提额 7 天'), value: '168' },
+                  ...(boosted
+                    ? [
+                        {
+                          label: d('capacity.end', '结束临时提额'),
+                          value: 'end',
+                        },
+                      ]
+                    : []),
+                ]}
+                value={textPeriod}
+                onValueChange={resetTextLimits}
+              />
+              {textPeriod === 'end' ? (
+                <span className='acd-cap'>
+                  {t('page.console.orgs.drawer.capacity.restore', {
+                    concurrency: int(baseConcurrency),
+                    rpm: int(baseRpm),
+                  })}
+                </span>
+              ) : (
+                <>
+                  <div className='acd-inline__pair acd-inline__pair--even'>
+                    <label
+                      className='acd-cap'
+                      htmlFor='account-text-concurrency'
+                    >
+                      {d('capacity.concurrency', '并发')}
+                      <Input
+                        id='account-text-concurrency'
+                        inputMode='numeric'
+                        placeholder={String(
+                          isBoost ? baseConcurrency : defaults.concurrency,
+                        )}
+                        value={textConcurrency}
+                        onChange={(event) =>
+                          setTextConcurrency(event.target.value)
+                        }
+                      />
+                    </label>
+                    <label className='acd-cap' htmlFor='account-text-rpm'>
+                      RPM
+                      <Input
+                        id='account-text-rpm'
+                        inputMode='numeric'
+                        placeholder={String(isBoost ? baseRpm : defaults.rpm)}
+                        value={textRpm}
+                        onChange={(event) => setTextRpm(event.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <span className='acd-cap'>
+                    {!textPatch && (textConcurrency || textRpm)
+                      ? d('capacity.invalid', '请输入有效的并发和 RPM')
+                      : isBoost
+                        ? t('page.console.orgs.drawer.capacity.boostHint', {
+                            concurrency: int(baseConcurrency),
+                            rpm: int(baseRpm),
+                          })
+                        : d(
+                            'capacity.hint',
+                            '留空使用默认值。修改长期额度不会结束临时提额。',
+                          )}
+                  </span>
+                </>
+              )}
+            </>,
+            () => saveProfile.mutate('capacity'),
+            saveProfile.isPending,
+            d('save', '保存'),
+            !textPatch || !raiseValid,
+          ),
+        )
+      : null;
 
   const internalId = Number(account.internal_id ?? detail?.internal_id ?? 0);
   const kindLabel = (kind: string) =>
@@ -1156,6 +1348,7 @@ export default function AccountDetail({
         <div className='acd-rows'>
           {balanceRow}
           {planRow}
+          {capacityRow}
           {rateRow}
           {accessRow}
           {nameRow}

@@ -135,6 +135,8 @@ const (
 	ErrorCodeTokenRateLimitExceeded        ErrorCode = "token_rate_limit_exceeded"
 	ErrorCodeRequestRateLimitExceeded      ErrorCode = "request_rate_limit_exceeded"
 	ErrorCodeTotalRequestRateLimitExceeded ErrorCode = "total_request_rate_limit_exceeded"
+	ErrorCodeTextRPMExceeded               ErrorCode = "text_rpm_exceeded"
+	ErrorCodeConcurrencyLimitExceeded      ErrorCode = "concurrency_limit_exceeded"
 	ErrorCodeGatewayOverloaded             ErrorCode = "gateway_overloaded"
 	ErrorCodeUpstreamRateLimited           ErrorCode = "upstream_rate_limited"
 	ErrorCodeTooManyAttempts               ErrorCode = "too_many_attempts"

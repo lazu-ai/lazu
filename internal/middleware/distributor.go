@@ -80,6 +80,16 @@ func Distribute() func(c *gin.Context) {
 		if !authorizeTokenModelAndVendor(c, modelRequest.Model) {
 			return
 		}
+		// Gate before selecting a channel, recording a routing decision or
+		// reserving money. All upstream attempts share this one admission.
+		if model.GatewayLedgerEnabled() && textRequest(c) {
+			policy, _ := common.GetContextKeyType[dto.TextCapacity](c, constant.ContextKeyTextCapacity)
+			lease := admitText(c, policy)
+			if lease == nil {
+				return
+			}
+			defer lease.Release()
+		}
 		if ok {
 			id, err := strconv.Atoi(channelId.(string))
 			if err != nil {

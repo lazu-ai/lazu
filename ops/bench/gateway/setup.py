@@ -45,6 +45,10 @@ for i in range(10):
     root.api('/api/user/',{'username':u,'password':p,'display_name':u})
     uid=sql(f"select id from users where username='{u}'")
     sql(f"WITH prior AS (SELECT id,quota FROM users WHERE id={uid}), updated AS (UPDATE users SET quota=100000000000,credit_seq=credit_seq+1 WHERE id={uid} RETURNING id) INSERT INTO wallet_ledgers (user_id,delta_microusd,kind,ref_type,ref_id,pricing_version,metadata,created_at) SELECT id,100000000000-quota,'top_up','benchmark_fixture','synthetic_initial_credit',0,'{{}}',NOW() FROM prior")
+    # One payer drives both 500 RPS runs with long-lived streams. Exercise
+    # the real admission path using an operator override for this fixture.
+    if i==0 and os.environ.get('LAZU_BENCH_MODE','streaming')=='streaming':
+        root.api('/api/user/',{'id':int(uid),'text_capacity':{'rpm':60000,'concurrency':1000}},'PUT')
     s=S(u,p)
     t=s.api('/api/token/',{'name':'perf','expired_time':-1,'unlimited_quota':True,'remain_quota':0})
     keys.append(t['key'] if isinstance(t,dict) and 'key' in t else t)

@@ -226,6 +226,8 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 | <a id="lz-5001"></a>`LZ-5001` | `token_rate_limit_exceeded` | 429 | `rate_limit_error` | この API キーからのリクエストが多すぎます。Retry-After の時間を待ってからお試しください。 |
 | <a id="lz-5002"></a>`LZ-5002` | `request_rate_limit_exceeded` | 429 | `rate_limit_error` | リクエストが多すぎます。少し待ってからお試しください。 |
 | <a id="lz-5003"></a>`LZ-5003` | `total_request_rate_limit_exceeded` | 429 | `rate_limit_error` | リクエストの総数が上限に達しました。少し待ってからお試しください。 |
+| <a id="lz-5004"></a>`LZ-5004` | `concurrency_limit_exceeded` | 429 | `rate_limit_error` | テキストの同時リクエスト数が上限に達しました。Retry-After が示す時間を待って再試行するか、サポートに上限の引き上げを申請してください。 |
+| <a id="lz-5005"></a>`LZ-5005` | `text_rpm_exceeded` | 429 | `rate_limit_error` | テキストリクエストが RPM の上限に達しました。Retry-After が示す時間を待って再試行するか、サポートに RPM の引き上げを申請してください。 |
 | <a id="lz-5101"></a>`LZ-5101` | `gateway_overloaded` | 503 | `overloaded_error` | ゲートウェイが混み合っています。少し待ってからお試しください。 |
 | <a id="lz-5201"></a>`LZ-5201` | `upstream_rate_limited` | 429 | `rate_limit_error` | このモデルは現在リクエストを制限しています。少し待ってからお試しください。 |
 | <a id="lz-5301"></a>`LZ-5301` | `too_many_attempts` | 429 | `rate_limit_error` | 試行回数が多すぎます。少し待ってからお試しください。 |

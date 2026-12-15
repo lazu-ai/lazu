@@ -35,6 +35,75 @@ test('token management route renders with mocked token data', async ({
   await app.expectNoUnexpectedErrors();
 });
 
+for (const role of ['owner', 'member']) {
+  test(`shared text limits follow the payer for a project ${role}`, async ({
+    page,
+  }) => {
+    const app = await setupMockedApp(page, {
+      consoleScope: 'workspace:p_home',
+      user: {
+        id: 'usr_tester',
+        role: 1,
+        features: { projects: true },
+        projects: [
+          {
+            id: 'p_home',
+            name: 'Home',
+            is_default: role === 'owner',
+            role,
+            status: 'active',
+            owner: { id: 'usr_owner', username: 'owner' },
+            member_count: 2,
+            upgraded_at: 1788566400,
+          },
+        ],
+        text_limits: { concurrency: 60, rpm: 2000, burst: 100 },
+      },
+    });
+    await expectRouteReady(page, '/console/token');
+    await expect(page.locator('.pj-keys-page')).toBeVisible();
+    await expect(page.locator('.tok-capacity')).toHaveCount(
+      role === 'owner' ? 1 : 0,
+    );
+    await app.expectNoUnexpectedErrors();
+  });
+}
+
+test('personal accounts can check text capacity and request an increase', async ({
+  page,
+}, testInfo) => {
+  const status = { active: 12, waiting: 0, started_this_minute: 350 };
+  const app = await setupMockedApp(page, {
+    user: {
+      text_limits: { concurrency: 60, rpm: 2000, burst: 100 },
+      text_status: status,
+    },
+  });
+  await expectRouteReady(page, '/console/token');
+  const capacity = page.locator('.tok-capacity');
+  await expect(capacity).toContainText('60 并发');
+  await expect(capacity).toContainText('12 个处理中');
+  await expect(capacity.getByRole('link')).toHaveAttribute(
+    'href',
+    /^mailto:.+\?subject=/,
+  );
+  status.active = 60;
+  status.waiting = 7;
+  await capacity.getByRole('button', { name: '刷新账户用量' }).click();
+  await expect(capacity).toContainText('7 个排队');
+  await page.screenshot({
+    animations: 'disabled',
+    path: testInfo.outputPath('keys.png'),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(capacity.getByRole('link')).toBeInViewport();
+  await page.screenshot({
+    animations: 'disabled',
+    path: testInfo.outputPath('keys-mobile.png'),
+  });
+  await app.expectNoUnexpectedErrors();
+});
+
 test('token editor remains dismissible while token details load', async ({
   page,
 }) => {

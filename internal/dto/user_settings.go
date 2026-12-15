@@ -1,5 +1,47 @@
 package dto
 
+// TextCapacity belongs to the paying account. It is never part of the
+// self-service preferences JSON. Zero overrides inherit the gateway defaults.
+type TextCapacity struct {
+	RPM              int   `json:"rpm" gorm:"column:rpm;not null;default:0"`
+	Concurrency      int   `json:"concurrency" gorm:"column:concurrency;not null;default:0"`
+	BoostRPM         int   `json:"boost_rpm" gorm:"column:boost_rpm;not null;default:0"`
+	BoostConcurrency int   `json:"boost_concurrency" gorm:"column:boost_concurrency;not null;default:0"`
+	BoostUntil       int64 `json:"boost_until" gorm:"column:boost_until;not null;default:0"`
+}
+
+type TextLimits struct {
+	RPM         int `json:"rpm"`
+	Concurrency int `json:"concurrency"`
+	Burst       int `json:"burst"`
+}
+
+func (p TextCapacity) Effective(now int64) TextLimits {
+	rpm, concurrency := p.RPM, p.Concurrency
+	if rpm == 0 {
+		rpm = 2000
+	}
+	if concurrency == 0 {
+		concurrency = 60
+	}
+	if p.BoostUntil > now {
+		rpm = max(rpm, p.BoostRPM)
+		concurrency = max(concurrency, p.BoostConcurrency)
+	}
+	// A low override must not give a fresh account a hundred free starts.
+	return TextLimits{RPM: rpm, Concurrency: concurrency, Burst: min(100, rpm)}
+}
+
+func (p TextCapacity) Valid() bool {
+	for _, v := range []int{p.RPM, p.Concurrency, p.BoostRPM, p.BoostConcurrency} {
+		if v < 0 || v > 1_000_000 {
+			return false
+		}
+	}
+	// Use Unix seconds within the range representable in the console.
+	return p.BoostUntil >= 0 && p.BoostUntil <= 253402300799 && (p.BoostUntil > 0) == (p.BoostRPM > 0 || p.BoostConcurrency > 0)
+}
+
 type UserSetting struct {
 	NotifyType            string  `json:"notify_type,omitempty"`             // QuotaWarningType 额度预警类型
 	QuotaWarningThreshold float64 `json:"quota_warning_threshold,omitempty"` // QuotaWarningThreshold 额度预警阈值

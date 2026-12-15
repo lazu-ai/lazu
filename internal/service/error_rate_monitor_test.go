@@ -19,6 +19,9 @@ func TestErrorRateMonitorCustomerBudgets(t *testing.T) {
 		want      int64
 	}{
 		{"wallet", types.ErrorCodeInsufficientQuota, false, 0},
+		{"text rate", types.ErrorCodeTextRPMExceeded, false, 0},
+		{"text concurrency", types.ErrorCodeConcurrencyLimitExceeded, false, 0},
+		{"upstream 429", types.ErrorCodeUpstreamRateLimited, true, 1},
 		{"key", types.ErrorCodeKeyBudgetExceeded, false, 0},
 		{"legacy key allowance", types.ErrorCodePreConsumeTokenQuotaFailed, false, 0},
 		{"member", types.ErrorCodeMemberBudgetExceeded, false, 0},

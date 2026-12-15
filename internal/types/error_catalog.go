@@ -232,7 +232,8 @@ const sitePlaceholderPrefix = "{site_"
 // withSiteDetails adds the deployment's own links to a template's details:
 // `site_wallet_at` (" at <console>/console/wallet", only once a web origin is
 // configured) and `site_community_hint` (" Questions: <community url>", only
-// with site.community_url). The caller's map is left untouched.
+// with site.community_url) and the public support address, if configured.
+// The caller's map is left untouched.
 func withSiteDetails(template string, details map[string]any) map[string]any {
 	if !strings.Contains(template, sitePlaceholderPrefix) {
 		return details
@@ -243,6 +244,11 @@ func withSiteDetails(template string, details map[string]any) map[string]any {
 	}
 	if origin := common.SiteWebOrigin(); origin != "" && origin != common.DefaultLocalWebOrigin {
 		merged["site_wallet_at"] = " at " + origin + "/console/wallet"
+		merged["site_support_at"] = " via " + origin + "/console/token"
+	}
+	// Never fall back to a private operations mailbox on a public API.
+	if email := strings.TrimSpace(common.AppConfig.Site.SupportEmail); email != "" {
+		merged["site_support_at"] = " at " + email
 	}
 	if community := common.SiteCommunityURL(); community != "" {
 		merged["site_community_hint"] = " Questions: " + community
@@ -648,6 +654,14 @@ var gatewayCatalog = map[ErrorCode]ErrorSpec{
 	ErrorCodeTotalRequestRateLimitExceeded: {
 		ID: "LZ-5003", HTTPStatus: http.StatusTooManyRequests, Type: ErrorTypeRateLimit, Audience: AudienceCustomer,
 		Template: "Total request rate limit exceeded. Retry after the Retry-After interval.",
+	},
+	ErrorCodeConcurrencyLimitExceeded: {
+		ID: "LZ-5004", HTTPStatus: http.StatusTooManyRequests, Type: ErrorTypeRateLimit, Audience: AudienceCustomer,
+		Template: "This account supports up to {limit|the configured number of} concurrent text requests. Retry after the Retry-After interval or contact support{site_support_at|} to request higher concurrency.",
+	},
+	ErrorCodeTextRPMExceeded: {
+		ID: "LZ-5005", HTTPStatus: http.StatusTooManyRequests, Type: ErrorTypeRateLimit, Audience: AudienceCustomer,
+		Template: "This account has reached its text request rate of {limit|the configured limit in} RPM. Retry after the Retry-After interval or contact support{site_support_at|} to request a higher RPM limit.",
 	},
 	ErrorCodeGatewayOverloaded: {
 		ID: "LZ-5101", HTTPStatus: http.StatusServiceUnavailable, Type: ErrorTypeOverloaded, Audience: AudienceCustomer,

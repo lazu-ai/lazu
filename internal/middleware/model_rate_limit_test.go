@@ -1,19 +1,154 @@
 package middleware
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/ledger"
 	"github.com/lazu-ai/lazu/internal/ratelimit"
+	"github.com/lazu-ai/lazu/internal/requestpath"
 	"github.com/lazu-ai/lazu/internal/setting"
 	"github.com/lazu-ai/lazu/internal/types"
 )
+
+func TestTextCapacityEndpoints(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/v1/responses":                            true,
+		"/v1/chat/completions":                     true,
+		"/v1/completions":                          true,
+		"/v1/messages":                             true,
+		"/v1beta/models/example:generateContent":   true,
+		"/v1/models/example:streamGenerateContent": true,
+		"/v1/models/example:countTokens":           false,
+		"/v1/models/example:embedContent":          false,
+		"/v1/images/generations":                   false,
+		"/v1/audio/speech":                         false,
+		"/v1/videos":                               false,
+		"/v1/embeddings":                           false,
+		"/v1/decisions":                            false,
+		"/v1/realtime":                             false,
+	} {
+		t.Run(path, func(t *testing.T) {
+			engine := gin.New()
+			called := false
+			engine.POST("/*path", GeminiClientParse(), func(c *gin.Context) {
+				called = true
+				if textRequest(c) != want {
+					t.Errorf("text admission on %s = %v, want %v", path, textRequest(c), want)
+				}
+			})
+			w := httptest.NewRecorder()
+			engine.ServeHTTP(w, httptest.NewRequest("POST", path, strings.NewReader(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)))
+			if !called {
+				t.Fatalf("route failed: %d %s", w.Code, w.Body)
+			}
+		})
+	}
+}
+
+func TestTextCapacitySkipsInternalDecisionCalls(t *testing.T) {
+	for _, state := range []*common.InternalRelayCallState{{Preflight: true}, {Reservation: &ledger.Input{RequestID: "reserved"}}} {
+		c := rateLimitTestContext(1, 1)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+		c.Request = c.Request.WithContext(common.WithInternalRelayCallState(c.Request.Context(), state))
+		if textRequest(c) {
+			t.Fatal("internal decision would queue against account text limits")
+		}
+	}
+}
+
+func TestTextCapacityUnavailableOrCanceled(t *testing.T) {
+	prev := common.RDB
+	common.RDB = nil
+	t.Cleanup(func() { common.RDB = prev })
+	for _, canceled := range []bool{true, false} {
+		c := rateLimitTestContext(1, 1)
+		if canceled {
+			ctx, cancel := context.WithCancel(c.Request.Context())
+			cancel()
+			c.Request = c.Request.WithContext(ctx)
+		}
+		if lease := admitText(c, dto.TextCapacity{}); lease != nil || !c.IsAborted() {
+			t.Fatal("request continued without a lease")
+		}
+		if canceled && c.Writer.Written() {
+			t.Fatal("disconnected request received a rate limit error")
+		}
+		if !canceled && c.Writer.Status() != http.StatusServiceUnavailable {
+			t.Fatalf("Redis outage returned %d", c.Writer.Status())
+		}
+	}
+}
+
+func TestTextCapacityPayerHeadersAndRejection(t *testing.T) {
+	raw := os.Getenv("TEST_REDIS_URL")
+	if raw == "" {
+		t.Skip("TEST_REDIS_URL not configured")
+	}
+	opts, err := redis.ParseURL(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := common.RDB
+	db := redis.NewClient(opts)
+	common.RDB = db
+	defer func() { common.RDB = prev; db.Close() }()
+	payer := int(time.Now().UnixNano())
+	check := func(actor int, policy dto.TextCapacity) (*requestpath.TextLease, *httptest.ResponseRecorder) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		common.SetContextKey(c, constant.ContextKeyUserId, actor)
+		common.SetContextKey(c, constant.ContextKeyTokenId, actor+10)
+		common.SetContextKey(c, constant.ContextKeyProjectID, actor+20)
+		common.SetContextKey(c, constant.ContextKeyPayerUserID, payer)
+		return admitText(c, policy), w
+	}
+	for _, tc := range []struct {
+		policy dto.TextCapacity
+		code   types.ErrorCode
+	}{
+		{dto.TextCapacity{RPM: 1}, types.ErrorCodeTextRPMExceeded},
+		{dto.TextCapacity{Concurrency: 1}, types.ErrorCodeConcurrencyLimitExceeded},
+	} {
+		payer++
+		lease, ok := check(1, tc.policy)
+		if lease == nil {
+			t.Fatalf("first failed: %s", ok.Body)
+		}
+		defer lease.Release()
+		if ok.Header().Get("X-RateLimit-Remaining-Requests") == "" || ok.Header().Get("X-RateLimit-Remaining-Concurrency") == "" {
+			t.Fatal(ok.Header())
+		}
+		denied, w := check(2, tc.policy)
+		var got struct {
+			Error struct {
+				Code    types.ErrorCode
+				Message string
+				Type    string
+			}
+		}
+		if denied != nil || w.Code != 429 || w.Header().Get("Retry-After") == "" || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Error.Code != tc.code || !strings.Contains(got.Error.Message, "contact support") || got.Error.Type != "rate_limit_error" {
+			t.Fatalf("wrong rejection: %d %v %s", w.Code, w.Header(), w.Body)
+		}
+		lease.Release()
+		if status := requestpath.CurrentTextStatus(context.Background(), payer); status == nil || status.Active != 0 || status.Waiting != 0 {
+			t.Fatalf("usage: %+v", status)
+		}
+	}
+}
 
 func TestPrepareLedgerRateLimitsUsesPayerAndDoesNotDuplicateRPM(t *testing.T) {
 	previousEnabled := setting.ModelRequestRateLimitEnabled

@@ -368,7 +368,7 @@ func TestAuthorizedAdminEditRejectsConcurrentPromotion(t *testing.T) {
 	if err := model.CoreDB().Model(&model.User{}).Where("id = ?", user.Id).Update("role", common.RoleRootUser).Error; err != nil {
 		t.Fatalf("concurrent promote: %v", err)
 	}
-	if err := staleEdit.EditAuthorized(false, common.RoleRootUser, common.RoleCommonUser); err == nil {
+	if err := staleEdit.EditAuthorized(false, common.RoleRootUser, user); err == nil {
 		t.Fatal("stale admin edit overwrote a concurrently promoted user")
 	}
 	var stored model.User

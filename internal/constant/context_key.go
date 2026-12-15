@@ -84,6 +84,7 @@ const (
 	ContextKeyUserName        ContextKey = "username"
 	ContextKeyUserHasToppedUp ContextKey = "user_has_topped_up"
 	ContextKeyUserPricePlanID ContextKey = "user_price_plan_id"
+	ContextKeyTextCapacity    ContextKey = "text_capacity"
 	ContextKeyUserRPMLimit    ContextKey = "user_rpm_limit"
 	ContextKeyUserTPMLimit    ContextKey = "user_tpm_limit"
 
