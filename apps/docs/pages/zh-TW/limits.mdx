@@ -7,9 +7,9 @@ description: "正式環境裡怎麼處理 Lazu API 的請求錯誤：哪些失�
 
 ## 文字請求上限
 
-由同一帳戶付費的所有專案與 API Keys 預設共用 **60 個並行請求及每分鐘 2,000 次請求（RPM）**。適用於 Chat Completions、Responses、Messages、舊版 Completions，以及 Gemini 的 `generateContent` 與 `streamGenerateContent`。其他已啟用的帳戶與 Key 限制仍然有效。
+由同一帳戶付費的所有專案與 API Keys 預設共用 **50 個並行請求及每分鐘 1,200 次請求（RPM）**。適用於 Chat Completions、Responses、Messages、舊版 Completions，以及 Gemini 的 `generateContent` 與 `streamGenerateContent`。其他已啟用的帳戶與 Key 限制仍然有效。
 
-每個串流會占用一個名額，直到串流結束。權杖桶每秒補充約 33 個請求名額，最多可累積 100 個，因此流量短暫增加時，單一分鐘內可能接受超過 2,000 次請求。閘道切換線路時，同一筆請求只會扣一次名額。
+每個串流會占用一個名額，直到串流結束。權杖桶每秒補充 20 個請求名額，最多可累積 100 個，因此流量短暫增加時，單一分鐘內可能接受超過 1,200 次請求。閘道切換線路時，同一筆請求只會扣一次名額。
 
 每個帳戶最多可讓 100 筆請求依序等候。等候帳戶和線路的時間合計最長 3 秒，生成時間另計。佇列已滿或來不及補充名額時，系統可能立即拒絕請求。等候帳戶名額期間不會預扣費用。
 
