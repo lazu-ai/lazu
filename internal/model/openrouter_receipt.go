@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/usage"
 	"github.com/lazu-ai/lazu/pkg/billing"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 var generationClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -72,6 +74,7 @@ next:
 			row.UsageFact = fact.JSONString()
 			row.UpstreamCost = &micro
 			row.GrossMargin = &margin
+			row.recordDispatchReceipt(*row.OpenRouterKeyIndex, cost)
 			row.OpenRouterKeyIndex = nil
 			if out := event.RoutingOutcome; out != nil {
 				out.UpstreamCostUSD = &cost
@@ -80,6 +83,36 @@ next:
 		}()
 	}
 	wg.Wait()
+}
+
+// The writer can replace the final estimate after the relay has left.
+// Patch just that dispatch so legacy rows, earlier attempts and unknown
+// fields (including integer IDs beyond float precision) retain their values.
+func (row *relayConsumeLogEvent) recordDispatchReceipt(slot int, cost float64) {
+	const path = "admin_info.dispatches"
+	sends := gjson.Get(row.Other, path).Array()
+	if len(sends) == 0 {
+		return
+	}
+	last := sends[len(sends)-1]
+	if last.Get("sequence").Int() != int64(len(sends)) ||
+		last.Get("channel_id").Int() != int64(row.ChannelID) ||
+		last.Get("key_index").Int() != int64(slot) {
+		return
+	}
+	switch last.Get("cost_state").String() {
+	case "unknown", "pending", "estimated":
+	default:
+		return
+	}
+	prefix := path + "." + strconv.Itoa(len(sends)-1)
+	raw, err := sjson.Set(row.Other, prefix+".cost_usd", cost)
+	if err != nil {
+		return
+	}
+	if updated, err := sjson.Set(raw, prefix+".cost_state", "reported"); err == nil {
+		row.Other = updated
+	}
 }
 
 func lookupOpenRouterGeneration(ctx context.Context, channelID, index int, receipt *usage.OpenRouterReceipt) bool {

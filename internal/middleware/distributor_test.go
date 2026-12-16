@@ -1327,3 +1327,24 @@ func TestAgentUnavailableCachedClassificationDoesNotQueryCore(t *testing.T) {
 		t.Fatalf("cached rejection issued %d Core SQL queries", queries)
 	}
 }
+
+func TestRetryReplacesOptionalChannelIdentity(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	organization := "first-organization"
+	first := &model.Channel{Id: 11, Key: "one\ntwo", OpenAIOrganization: &organization}
+	first.ChannelInfo.IsMultiKey = true
+	first.ChannelInfo.MultiKeySize = 2
+	first.ChannelInfo.MultiKeyStatusList = map[int]int{0: common.ChannelStatusManuallyDisabled}
+	if err := SetupContextForSelectedChannel(c, first, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	if common.GetContextKeyString(c, constant.ContextKeyChannelOrganization) != organization || common.GetContextKeyInt(c, constant.ContextKeyChannelMultiKeyIndex) != 1 {
+		t.Fatal("fixture must select the nonzero slot")
+	}
+	if err := SetupContextForSelectedChannel(c, &model.Channel{Id: 12, Key: "single"}, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	if common.GetContextKeyBool(c, constant.ContextKeyChannelIsMultiKey) || common.GetContextKeyInt(c, constant.ContextKeyChannelMultiKeyIndex) != 0 || common.GetContextKeyString(c, constant.ContextKeyChannelOrganization) != "" || common.GetContextKeyString(c, constant.ContextKeyChannelKey) != "single" {
+		t.Fatal("retry inherited the previous channel identity")
+	}
+}
