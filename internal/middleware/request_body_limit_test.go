@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andybalholm/brotli"
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
@@ -242,5 +243,67 @@ func TestRelayRequestBodyLimitUsesMultipartLimit(t *testing.T) {
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("expected multipart request to use larger limit, got %d", recorder.Code)
+	}
+}
+
+func TestIngressTimingAndBodyReuse(t *testing.T) {
+	old := common.HotPathMetricsEnabled
+	defer func() { common.HotPathMetricsEnabled = old }()
+	data := bytes.Repeat([]byte("abcd"), 1024)
+	for _, encoding := range []string{"identity", "gzip", "br", "other", "disabled"} {
+		t.Run(encoding, func(t *testing.T) {
+			common.HotPathMetricsEnabled = encoding != "disabled"
+			var buf bytes.Buffer
+			var writer io.WriteCloser
+			switch encoding {
+			case "gzip":
+				writer = gzip.NewWriter(&buf)
+			case "br":
+				writer = brotli.NewWriter(&buf)
+			default:
+				buf.Write(data)
+			}
+			if writer != nil {
+				if _, err := writer.Write(data); err != nil {
+					t.Fatal(err)
+				}
+				if err := writer.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wire := buf.Len()
+			var result map[string]interface{}
+			r := gin.New()
+			r.Use(common.TrackRelayTiming(func(_ *gin.Context, fields map[string]interface{}) { result = fields }), DecompressRequestMiddleware())
+			r.POST("/v1/responses", func(c *gin.Context) {
+				for range 2 {
+					body, err := common.GetRequestBody(c)
+					if err != nil || !bytes.Equal(body, data) {
+						t.Fatalf("read failed: %v", err)
+					}
+				}
+				c.Status(http.StatusOK)
+			})
+			req := httptest.NewRequest("POST", "/v1/responses", &buf)
+			if encoding == "other" {
+				req.Header.Set("Content-Encoding", "untrusted-label")
+			} else if encoding != "identity" {
+				req.Header.Set("Content-Encoding", encoding)
+			}
+			rr := httptest.NewRecorder()
+			r.ServeHTTP(rr, req)
+			if rr.Code != 200 {
+				t.Fatal(rr.Code)
+			}
+			if encoding == "disabled" {
+				if _, ok := result["gateway_wire_bytes"]; ok {
+					t.Fatal(result)
+				}
+				return
+			}
+			if result["gateway_wire_bytes"] != int64(wire) || result["gateway_decoded_bytes"] != int64(len(data)) || result["gateway_content_encoding"] != encoding || result["gateway_wire_read_ms"] == nil || result["gateway_decompress_ms"] == nil {
+				t.Fatal(result)
+			}
+		})
 	}
 }
