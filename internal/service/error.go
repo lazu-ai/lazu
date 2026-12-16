@@ -11,6 +11,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/relay/errmap"
 	"github.com/lazu-ai/lazu/internal/types"
@@ -27,6 +28,24 @@ func ObserveUpstreamRejection(d *relaycommon.Dispatch, status int, raw, feature 
 		return
 	}
 	obj := gjson.Parse(raw)
+	if status == http.StatusOK && obj.Get("type").Str == "response.failed" {
+		// Responses wraps the provider error in a terminal event. Validate
+		// the wrapper before unwrapping so neither layer can hide output.
+		fields, err := textgen.RetainTopLevelFields([]byte(raw))
+		if err != nil {
+			return
+		}
+		if seq, ok := fields["sequence_number"]; ok {
+			if _, err := strconv.ParseUint(string(seq), 10, 64); err != nil {
+				return
+			}
+			delete(fields, "sequence_number")
+		}
+		if len(fields) != 2 || fields["type"] == nil || fields["response"] == nil {
+			return
+		}
+		obj = gjson.ParseBytes(fields["response"])
+	}
 	if !rejectionFields(obj, false) {
 		// Retain observed usage even though a conflicting error cannot
 		// establish whether the provider billed the attempt.
