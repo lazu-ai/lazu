@@ -1398,3 +1398,34 @@ test('pool comparison starts in shadow and restores the saved predecessor', asyn
     trial: { percent: 5, flight: [100, 80, 65, 40] },
   });
 });
+
+test('channel prices stay inside their cells beside health indicators', async ({
+  page,
+}) => {
+  await setupMockedApp(page, { consoleScope: 'platform:operations' });
+  await expectRouteReady(page, '/console/model-ops/sources');
+  const cost = page.locator('td.sp-col-cost').filter({ hasText: '$0.123456' });
+  await expect(cost).toContainText('$2.345678');
+  for (const width of [390, 1024, 1201, 1360, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    if (width === 1360) {
+      await page
+        .getByRole('button', { name: 'OpenAI smoke channel', exact: true })
+        .click();
+    }
+    expect(
+      await cost.evaluate((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell.querySelector('button'));
+        const bounds = cell.getBoundingClientRect();
+        return Array.from(range.getClientRects()).every(
+          (r) => r.right <= bounds.right + 1 && r.left >= bounds.left - 1,
+        );
+      }),
+      String(width),
+    ).toBe(true);
+  }
+});

@@ -1362,17 +1362,27 @@
   .sp-table--sync {
     table-layout: fixed;
   }
-  .sp-table--sync .sp-col-name {
-    width: auto;
+  .sp-table--sync col.sp-col-name {
+    width: 14rem;
   }
   .sp-table--sync .sp-col-models {
-    width: 196px;
+    width: 10.5rem;
   }
   .sp-table--sync .sp-col-lane {
     width: 68px;
   }
   .sp-table--sync .sp-col-cost {
-    width: 72px;
+    width: 7.75rem;
+  }
+  .sp-table--sync td.sp-col-cost .sp-plain {
+    display: inline-block;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sp-table--sync .sp-maker-pills {
+    max-width: 100%;
+    flex-wrap: wrap;
   }
   .sp-table--sync .sp-col-health {
     width: 160px;
@@ -1816,10 +1826,10 @@
     flex-basis: 100%;
   }
   .sp-tools {
-    gap: 0;
+    gap: var(--lazu-space-1);
   }
   .sp-toolbar .lazu-select-trigger {
-    min-width: 0;
+    min-width: 6rem;
     max-width: 7rem;
     width: auto;
     flex: 1;

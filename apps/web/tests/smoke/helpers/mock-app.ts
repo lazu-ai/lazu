@@ -207,8 +207,8 @@ const modelOpsSources = [
     model_count: 22,
     response_time_ms: 3800,
     test_time: 1735689600,
-    cost_input_per_mtok: 0.06,
-    cost_output_per_mtok: 0.24,
+    cost_input_per_mtok: 0.123456,
+    cost_output_per_mtok: 2.345678,
     cost_row_count: 2,
     health: {
       request_count: 300,
