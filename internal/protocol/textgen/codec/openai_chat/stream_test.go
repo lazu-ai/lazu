@@ -105,3 +105,35 @@ func TestStopReasonRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestAssemblerUsageTrailerDoesNotReopenFinishedChoice(t *testing.T) {
+	const start = `{"id":"a","choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":"stop","native_finish_reason":"STOP"}]}`
+	const tail = `{"id":"a","service_tier":"default","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":"stop","native_finish_reason":"STOP"}],"usage":{"prompt_tokens":7,"completion_tokens":3,"total_tokens":10}}`
+	var a Assembler
+	for _, data := range []string{start, tail, "[DONE]"} {
+		if _, err := a.Push([]byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := a.Result()
+	if err != nil || !strings.Contains(string(out), `"content":"hello"`) || !strings.Contains(string(out), `"total_tokens":10`) || !strings.Contains(string(out), `"service_tier":"default"`) || strings.Count(string(out), `"finish_reason":"stop"`) != 1 {
+		t.Fatalf("unexpected assembled reply: %s %v", out, err)
+	}
+	for _, bad := range []string{
+		strings.Replace(tail, `"stop"`, `"length"`, 1),
+		strings.Replace(tail, `"content":""`, `"content":"more"`, 1),
+		strings.Replace(tail, `"content":""`, `"reasoning":"late"`, 1),
+		strings.Replace(tail, `"content":""`, `"function_call":{"arguments":"{}"}`, 1),
+		strings.Replace(tail, `"usage":`, `"ignored":`, 1),
+		strings.Replace(tail, `"a"`, `"b"`, 1),
+		strings.Replace(tail, `"role":"assistant"`, `"role":"tool"`, 1),
+	} {
+		var b Assembler
+		if _, err := b.Push([]byte(start)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Push([]byte(bad)); err == nil {
+			t.Fatalf("accepted trailing data: %s", bad)
+		}
+	}
+}

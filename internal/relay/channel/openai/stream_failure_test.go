@@ -173,3 +173,49 @@ func TestNativeChatMetadataDoesNotCompleteGeneration(t *testing.T) {
 		}
 	}
 }
+
+func TestChatUsageTrailerRepeatingFinishedChoice(t *testing.T) {
+	const first = `{"id":"a","choices":[{"index":0,"delta":{"content":"answer"},"finish_reason":"stop","native_finish_reason":"STOP"}]}`
+	const tail = `{"id":"a","service_tier":"default","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":"stop","native_finish_reason":"STOP"}],"usage":{"prompt_tokens":7,"completion_tokens":3,"total_tokens":10}}`
+	for _, tc := range []struct {
+		name, tail     string
+		include, valid bool
+	}{
+		{"with usage", tail, true, true},
+		{"without usage", tail, false, true},
+		{"another reply", strings.Replace(tail, `"a"`, `"b"`, 1), true, false},
+		{"late content", strings.Replace(tail, `"content":""`, `"content":"more"`, 1), true, false},
+		{"late tool", strings.Replace(tail, `"content":""`, `"tool_calls":[{"index":0}]`, 1), true, false},
+		{"unknown delta", strings.Replace(tail, `"content":""`, `"opaque":"x"`, 1), true, false},
+		{"logprobs", strings.Replace(tail, `"index":0`, `"index":0,"logprobs":{"content":[]}`, 1), true, false},
+		{"reason changed", strings.Replace(tail, `"stop"`, `"length"`, 1), true, false},
+		{"native reason changed", strings.Replace(tail, `"STOP"`, `"LIMIT"`, 1), true, false},
+		{"unmetered", strings.Replace(tail, `"usage":`, `"not_usage":`, 1), true, false},
+		{"duplicate usage", tail + "\n\ndata: " + tail, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+			info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatOpenAI, RelayMode: relayconstant.RelayModeChatCompletions, ShouldIncludeUsage: tc.include, ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "test"}}
+			raw := "data: " + first + "\n\ndata: " + tc.tail + "\n\ndata: [DONE]\n\n"
+			usage, err := OaiStreamHandler(c, info, &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(raw))})
+			body := w.Body.String()
+			if !tc.valid {
+				if err == nil || !types.IsSkipRetryError(err) || strings.Contains(body, "[DONE]") {
+					t.Fatalf("accepted invalid trailer: %v %s", err, body)
+				}
+				return
+			}
+			if err != nil || usage == nil || usage.PromptTokens != 7 || usage.CompletionTokens != 3 || usage.TotalTokens != 10 {
+				t.Fatalf("lost metering: %v %+v", err, usage)
+			}
+			if strings.Count(body, `"finish_reason":"stop"`) != 1 || strings.Count(body, "answer") != 1 || strings.Count(body, "[DONE]") != 1 || strings.Contains(body, `"usage":`) != tc.include {
+				t.Fatalf("unexpected downstream events: %s", body)
+			}
+			if tc.include && (!strings.Contains(body, `"choices":[]`) || !strings.Contains(body, `"service_tier":"default"`)) {
+				t.Fatalf("lost trailer fields: %s", body)
+			}
+		})
+	}
+}
