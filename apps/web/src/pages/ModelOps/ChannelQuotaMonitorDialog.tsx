@@ -301,6 +301,15 @@ export function ChannelQuotaMonitorDialog({
                     n: (data.window_pressure ?? 0).toFixed(1),
                   })}
                 </span>
+                {!!data.tier_metrics.tier_compare && (
+                  <p className='qp-muted'>
+                    {t(`${ns}.pool.compare`, {
+                      n: data.tier_metrics.tier_compare,
+                      gain: data.tier_metrics.tier_gain ?? 0,
+                      loss: data.tier_metrics.tier_loss ?? 0,
+                    })}
+                  </p>
+                )}
                 <table className='qp-table'>
                   <thead>
                     <tr>

@@ -129,3 +129,24 @@ Active API and database names are compatibility contracts; never silently rename
 | `SQL_DSN` / `LOG_SQL_DSN` | `SQL_DSN` is fallback after `DATABASE_URL`/YAML; `LOG_SQL_DSN` is active log DB | Keep `SQL_DSN` fallback until self-host migration is verified; retain `LOG_SQL_DSN`. |
 | Old Console URLs | `/console/routes` and `/console/model-market` redirect to `/console/models` | Retain redirects with URL state until usage evidence supports removal. |
 | Historical usage / errors | Receipts fall back to `log.Other`; legacy consumers read `success` envelopes | New optional measurement fields never rewrite old rows. |
+
+### Shared pool trials
+
+Edit the lowest enabled pacing owner in a shared group. Turn on a trial to copy
+the base concurrency/RPM percentages and idle borrowing flag. Shadow compares
+tier decisions during eligibility checks against the same demand and leases.
+The counters count checks over the selected period across policy edits, not
+unique requests, actual savings or an independent simulation. A trial adds no
+second reservation. Choose 1%, 5%, 25% or 100% to apply the trial to a stable
+hash bucket of gateway request IDs. Missing IDs stay on base until 100%.
+Disabling the trial restores base. Compare and restore the prior pool revision
+in the editor and save. Stale revisions require a reload. Channel audit entries
+track earlier edits. Allow for routing snapshot and shared cache propagation.
+
+Model membership, base changes and the optional Agent restriction are global
+to the matching models, outside sampling. When restricted, only explicitly
+opted-in shared groups with a matching active policy may serve the exact Agent
+model, including fallback and affinity. Check the group members before enabling
+this rule. Removing the last restriction releases it. Upgrade all replicas
+before using these settings. No change to selling price, queue timeout, or
+the shared hard limits. Do not retry ambiguous sends to compare policies.

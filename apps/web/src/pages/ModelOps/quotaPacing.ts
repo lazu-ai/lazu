@@ -8,6 +8,15 @@ export type QuotaPacingSource =
 export type QuotaPacingState = 'normal' | 'paced' | 'trickle' | 'paused';
 
 export type PoolPolicy = {
+  revision?: number;
+  previous?: Omit<PoolPolicy, 'previous'>;
+  agent_only_pool?: boolean;
+  trial?: {
+    percent: number;
+    borrow: boolean;
+    flight: number[];
+    rpm: number[];
+  };
   enabled: boolean;
   borrow: boolean;
   tiers: { models: string[]; flight: number; rpm: number }[];
@@ -254,7 +263,12 @@ export function normalizeQuotaPacing(raw: unknown): QuotaPacingConfig {
 export function serializeQuotaPacing(
   cfg: QuotaPacingConfig,
 ): Record<string, unknown> | undefined {
-  if (!cfg.enabled && !cfg.status_url.trim() && !cfg.status_token_configured) {
+  if (
+    !cfg.pool &&
+    !cfg.enabled &&
+    !cfg.status_url.trim() &&
+    !cfg.status_token_configured
+  ) {
     return undefined;
   }
   const out: Record<string, unknown> = {

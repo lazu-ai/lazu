@@ -32,7 +32,7 @@ if ARGV[4]=='1' then
 end
 if ARGV[5]=='1' then return {4,1000} end
 for i=1,#KEYS do
- local offset=6+(i-1)*9
+ local offset=6+(i-1)*13
  local rate=tonumber(ARGV[offset])
  local cap=tonumber(ARGV[offset+1])
  local rpm=tonumber(ARGV[offset+2])
@@ -59,22 +59,36 @@ for i=1,#KEYS do
   redis.call('EXPIRE',demand,61)
   local last=0
   for j=1,rank-1 do last=math.max(last,tonumber(redis.call('HGET',demand,j)) or 0) end
-  metric='tier'..rank..'_normal'
-  if flight>=f or hits>=r then
-   if ARGV[offset+8]=='1' and now-last>=30000 then
+  local function verdict(f,r,borrow)
+   if flight<f and hits<r then return 'normal' end
+   if borrow=='1' and now-last>=30000 then
     local step=now-last>=60000 and 2 or 1
     f=f+math.floor((cap-f)*step/2)
     r=r+math.floor((rpm-r)*step*(now%60000)/120000)
    end
-   if (flight>=f and f<cap) or (hits>=r and r<rpm) then
-    if ARGV[#ARGV-2]~='1' then
-     local h=KEYS[1]..':hour:'..hour
-     redis.call('HINCRBY',h,minute..':tier'..rank..'_protected',1)
-     redis.call('EXPIREAT',h,(hour+169)*3600)
-    end
-    return {4,1000}
+   if (flight>=f and f<cap) or (hits>=r and r<rpm) then return 'protected' end
+   return 'borrow'
+  end
+  local mode=verdict(f,r,ARGV[offset+8])
+  local h=KEYS[1]..':hour:'..hour
+  local trial=tonumber(ARGV[offset+9])
+  if trial>0 then
+   local other=verdict(trial,tonumber(ARGV[offset+10]),ARGV[offset+11])
+   if ARGV[1]=='' and flight<cap and hits<rpm then
+    redis.call('HINCRBY',h,minute..':tier_compare',1)
+    if mode=='protected' and other~='protected' then redis.call('HINCRBY',h,minute..':tier_gain',1) end
+    if mode~='protected' and other=='protected' then redis.call('HINCRBY',h,minute..':tier_loss',1) end
+    redis.call('EXPIREAT',h,(hour+169)*3600)
    end
-   metric='tier'..rank..'_borrow'
+   if ARGV[offset+12]=='1' then mode=other end
+  end
+  metric='tier'..rank..'_'..mode
+  if mode=='protected' then
+   if ARGV[#ARGV-2]~='1' then
+    redis.call('HINCRBY',h,minute..':'..metric,1)
+    redis.call('EXPIREAT',h,(hour+169)*3600)
+   end
+   return {4,1000}
   end
  end
  if cap>0 and flight>=cap then busy=true end
@@ -128,6 +142,11 @@ func redisChannelAdmission(ctx context.Context, client *redis.Client, scopes []c
 	for _, scope := range scopes {
 		keys = append(keys, scope.key)
 		args = append(args, scope.rps, scope.inFlight, scope.rpm, 0, scope.intervalMS, scope.tier.rank, scope.tier.flight, scope.tier.rpm, scope.tier.borrow)
+		if t := scope.trial; t != nil {
+			args = append(args, t.flight, t.rpm, t.borrow, scope.useTrial)
+		} else {
+			args = append(args, 0, 0, false, false)
+		}
 	}
 	q, limit := waitScope(scopes)
 	args = append(args, capacityWaitBudget.Microseconds(), scopes[0].wait != nil, q, limit)

@@ -2,6 +2,8 @@ package model
 
 import (
 	"encoding/json"
+	"errors"
+	"reflect"
 	"strings"
 
 	"github.com/lazu-ai/lazu/internal/dto"
@@ -104,4 +106,70 @@ func (channel *Channel) QuotaPacingView() *dto.QuotaPacingConfig {
 	var settings dto.ChannelOtherSettings
 	_ = json.Unmarshal([]byte(RedactChannelQuotaSettings(channel.OtherSettings)), &settings)
 	return settings.QuotaPacing
+}
+
+// VersionPoolEdit runs under the existing channel row lock. Only the server
+// can supply history. Retain one predecessor, never a recursive snapshot.
+func VersionPoolEdit(raw, previous string) (string, error) {
+	if raw == "" {
+		return raw, nil
+	}
+	settings, quota, err := channelQuotaFields(raw)
+	if err != nil {
+		return "", err
+	}
+	read := func(q map[string]json.RawMessage) (*dto.PoolPolicy, error) {
+		var p *dto.PoolPolicy
+		found := false
+		for k, v := range q {
+			if !strings.EqualFold(k, "pool") {
+				continue
+			}
+			if found {
+				return nil, errors.New("duplicate pool settings")
+			}
+			found = true
+			if err := json.Unmarshal(v, &p); err != nil {
+				return nil, err
+			}
+			delete(q, k)
+		}
+		return p, nil
+	}
+	_, prior, _ := channelQuotaFields(previous)
+	old, err := read(prior)
+	if err != nil {
+		return "", err
+	}
+	next, err := read(quota)
+	if err != nil {
+		return "", err
+	}
+	if next == nil && old == nil {
+		return raw, nil
+	}
+	if next == nil || old != nil && next.Revision != old.Revision || old == nil && next.Revision != 0 {
+		return "", errors.New("pool policy changed, reload before saving")
+	}
+	next.Previous = nil
+	if old != nil {
+		snapshot := old.Previous
+		old.Previous = nil
+		if reflect.DeepEqual(old, next) {
+			next.Previous = snapshot
+		} else {
+			next.Previous, err = json.Marshal(old)
+			if err != nil {
+				return "", err
+			}
+			next.Revision++
+		}
+	} else {
+		next.Revision = 1
+	}
+	quota["pool"], err = json.Marshal(next)
+	if err != nil {
+		return "", err
+	}
+	return writeChannelQuotaSettings(settings, quota), nil
 }

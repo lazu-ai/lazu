@@ -270,7 +270,7 @@ func SelectByAffinity(req *RequestContext, record AffinityRecord) (*Decision, st
 	}
 	if req.GinContext != nil && req.GinContext.Request != nil {
 		channel := candidate.Channel
-		share, err := service.CheckChannelCapacity(service.WithPoolModel(req.GinContext.Request.Context(), req.ResolvedModel), channel.Id, channel.GetSetting(), channel.GetOtherSettings().QuotaPacing, service.ChannelInputTokenEstimate(req.GinContext))
+		share, err := service.CheckChannelCapacity(service.WithPoolModel(req.GinContext.Request.Context(), req.ResolvedModel, record.Group), channel.Id, channel.GetSetting(), channel.GetOtherSettings().QuotaPacing, service.ChannelInputTokenEstimate(req.GinContext))
 		if err != nil || share < 100 && (candidate.Role != model.AbilityRoleBackup || service.PoolPreferred(req.GinContext.Request.Context(), channel.GetSetting(), req.ResolvedModel)) {
 			return nil, "channel_capacity"
 		}

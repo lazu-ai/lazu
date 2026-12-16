@@ -411,6 +411,11 @@ func AddChannel(c *gin.Context) {
 		return
 	}
 	addChannelRequest.Channel.OtherSettings = model.MergeChannelQuotaToken(addChannelRequest.Channel.OtherSettings, "")
+	addChannelRequest.Channel.OtherSettings, err = model.VersionPoolEdit(addChannelRequest.Channel.OtherSettings, "")
+	if err != nil {
+		httperr.Invalid(c, "pool", types.D{"reason": err.Error()})
+		return
+	}
 
 	addChannelRequest.Channel.CreatedTime = common.GetTimestamp()
 	keys := make([]string, 0)
@@ -620,6 +625,10 @@ func UpdateChannel(c *gin.Context) {
 			return err
 		}
 		channel.OtherSettings = model.MergeChannelQuotaToken(channel.OtherSettings, originChannel.OtherSettings)
+		channel.OtherSettings, err = model.VersionPoolEdit(channel.OtherSettings, originChannel.OtherSettings)
+		if err != nil {
+			return types.Err(types.ErrorCodeInvalidRequest, types.D{"field": "pool", "reason": err.Error()})
+		}
 
 		// Always copy the original ChannelInfo so that fields like IsMultiKey and MultiKeySize are retained.
 		channel.ChannelInfo = originChannel.ChannelInfo

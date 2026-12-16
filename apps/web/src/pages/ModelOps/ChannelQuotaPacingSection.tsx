@@ -4,6 +4,7 @@ import {
   pacingStateForPercent,
   pacingStateLabel,
   pacingStateTone,
+  type PoolPolicy,
   type QuotaPacingConfig,
   type QuotaPacingSource,
   type QuotaStatusTestResult,
@@ -62,7 +63,7 @@ export function ChannelQuotaPacingSection({
     onPacingChange({ ...pacing, ...patch });
   };
 
-  const pool = pacing.pool ?? {
+  const pool: PoolPolicy = pacing.pool ?? {
     enabled: false,
     borrow: true,
     tiers: [100, 87.5, 75, 50].map((flight, i) => ({
@@ -71,6 +72,9 @@ export function ChannelQuotaPacingSection({
       models: [] as string[],
     })),
   };
+  const trial = pool.trial;
+  const prior = pool.previous;
+  const stageLabel = (n: number) => (n ? n + '%' : t(`${ns}.pool.shadow`));
   const runStatusTest = async () => {
     const url = pacing.status_url.trim();
     if (!url || testingStatus) return;
@@ -871,6 +875,68 @@ export function ChannelQuotaPacingSection({
                       }
                     />
                   </div>
+                  {prior && (
+                    <details>
+                      <summary>
+                        {t(`${ns}.pool.history`, {
+                          n: pool.revision,
+                          old: prior.revision ?? 0,
+                        })}
+                      </summary>
+                      <p className='qp-muted'>{t(`${ns}.pool.restoreHint`)}</p>
+                      {[prior, pool].map((version, k) => (
+                        <div key={k}>
+                          <b>
+                            v{version.revision ?? 0} ·{' '}
+                            {version.enabled
+                              ? version.trial
+                                ? stageLabel(version.trial.percent)
+                                : t(`${ns}.pool.base`)
+                              : t(`${ns}.pool.off`)}
+                          </b>
+                          {version.enabled && (
+                            <>
+                              <p>
+                                {version.agent_only_pool &&
+                                  t(`${ns}.pool.agent`)}{' '}
+                                {version.borrow && t(`${ns}.pool.borrow`)}{' '}
+                                {version.trial?.borrow &&
+                                  t(`${ns}.pool.trialBorrow`)}
+                              </p>
+                              {version.tiers.map((tier, i) => (
+                                <div className='qp-muted' key={i}>
+                                  P{i} · {tier.models?.join(', ')} ·{' '}
+                                  {tier.flight}% / {tier.rpm}%{' '}
+                                  {version.trial &&
+                                    ' → ' +
+                                      version.trial.flight[i] +
+                                      '% / ' +
+                                      version.trial.rpm[i] +
+                                      '%'}
+                                </div>
+                              ))}
+                            </>
+                          )}
+                        </div>
+                      ))}
+                      <Button
+                        type='button'
+                        variant='soft'
+                        disabled={disabled}
+                        onClick={() =>
+                          patchPacing({
+                            pool: {
+                              ...prior,
+                              revision: pool.revision,
+                              previous: prior,
+                            },
+                          })
+                        }
+                      >
+                        {t(`${ns}.pool.restore`)}
+                      </Button>
+                    </details>
+                  )}
                   {pool.enabled && (
                     <>
                       <p className='qp-muted'>{t(`${ns}.pool.hint`)}</p>
@@ -885,6 +951,16 @@ export function ChannelQuotaPacingSection({
                         />
                         {t(`${ns}.pool.borrow`)}
                       </label>
+                      <label className='qp-inline-group'>
+                        <Switch
+                          disabled={disabled}
+                          checked={!!pool.agent_only_pool}
+                          onCheckedChange={(agent_only_pool) =>
+                            patchPacing({ pool: { ...pool, agent_only_pool } })
+                          }
+                        />
+                        {t(`${ns}.pool.agent`)}
+                      </label>
                       {pool.tiers.map((tier, i) => (
                         <div key={i} className='qp-limits-grid'>
                           <label className='qp-field'>
@@ -893,7 +969,7 @@ export function ChannelQuotaPacingSection({
                             </span>
                             <Input
                               disabled={disabled}
-                              value={tier.models.join(',')}
+                              value={(tier.models ?? []).join(',')}
                               onChange={(e) =>
                                 patchPacing({
                                   pool: {
@@ -948,6 +1024,118 @@ export function ChannelQuotaPacingSection({
                           ))}
                         </div>
                       ))}
+                      <div className='qp-head'>
+                        <h3 className='qp-title'>{t(`${ns}.pool.trial`)}</h3>
+                        <Switch
+                          disabled={disabled}
+                          aria-label={t(`${ns}.pool.trial`)}
+                          checked={!!trial}
+                          onCheckedChange={(enabled) =>
+                            patchPacing({
+                              pool: {
+                                ...pool,
+                                trial: enabled
+                                  ? {
+                                      percent: 0,
+                                      borrow: pool.borrow,
+                                      flight: pool.tiers.map((v) => v.flight),
+                                      rpm: pool.tiers.map((v) => v.rpm),
+                                    }
+                                  : undefined,
+                              },
+                            })
+                          }
+                        />
+                      </div>
+                      {trial && (
+                        <>
+                          <p className='qp-muted'>
+                            {t(`${ns}.pool.trialHint`)}
+                          </p>
+                          <div
+                            className='qp-seg'
+                            role='group'
+                            aria-label={t(`${ns}.pool.trial`)}
+                          >
+                            {[0, 1, 5, 25, 100].map((percent) => (
+                              <button
+                                key={percent}
+                                type='button'
+                                aria-pressed={percent === trial.percent}
+                                disabled={disabled}
+                                className={`qp-seg__btn${percent === trial.percent ? ' is-active' : ''}`}
+                                onClick={() =>
+                                  patchPacing({
+                                    pool: {
+                                      ...pool,
+                                      trial: { ...trial, percent },
+                                    },
+                                  })
+                                }
+                              >
+                                {stageLabel(percent)}
+                              </button>
+                            ))}
+                          </div>
+                          <label className='qp-inline-group'>
+                            <Switch
+                              disabled={disabled}
+                              checked={trial.borrow}
+                              onCheckedChange={(borrow) =>
+                                patchPacing({
+                                  pool: {
+                                    ...pool,
+                                    trial: { ...trial, borrow },
+                                  },
+                                })
+                              }
+                            />
+                            {t(`${ns}.pool.trialBorrow`)}
+                          </label>
+                          {pool.tiers.map((tier, i) =>
+                            i === 0 ? null : (
+                              <div key={i} className='qp-limits-grid'>
+                                <span className='qp-muted'>
+                                  P{i} · {tier.models?.join(', ')}
+                                </span>
+                                {(['flight', 'rpm'] as const).map((key) => (
+                                  <label className='qp-field' key={key}>
+                                    <span className='qp-field__label'>
+                                      {key === 'flight'
+                                        ? t(`${ns}.pool.flight`)
+                                        : 'RPM'}{' '}
+                                      · {tier[key]}% → {trial[key][i]}%
+                                    </span>
+                                    <Input
+                                      type='number'
+                                      min={1}
+                                      max={100}
+                                      step='0.1'
+                                      disabled={disabled}
+                                      value={trial[key][i]}
+                                      onChange={(e) =>
+                                        patchPacing({
+                                          pool: {
+                                            ...pool,
+                                            trial: {
+                                              ...trial,
+                                              [key]: trial[key].map((v, j) =>
+                                                i === j
+                                                  ? Number(e.target.value)
+                                                  : v,
+                                              ),
+                                            },
+                                          },
+                                        })
+                                      }
+                                    />
+                                  </label>
+                                ))}
+                              </div>
+                            ),
+                          )}
+                        </>
+                      )}
                     </>
                   )}
                 </>
