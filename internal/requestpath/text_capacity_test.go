@@ -35,7 +35,7 @@ func textFixture(t *testing.T) (*redis.Client, int) {
 
 func TestTextCapacityPolicy(t *testing.T) {
 	var p dto.TextCapacity
-	if v := p.Effective(1); v.RPM != 2000 || v.Concurrency != 60 || v.Burst != 100 {
+	if v := p.Effective(1); v.RPM != 1200 || v.Concurrency != 50 || v.Burst != 100 {
 		t.Fatal(v)
 	}
 	p = dto.TextCapacity{RPM: 30, Concurrency: 3, BoostRPM: 3000, BoostConcurrency: 70, BoostUntil: 20}
@@ -82,21 +82,21 @@ func TestTextAdmissionConcurrentClients(t *testing.T) {
 			defer group.Done()
 			client := []*redis.Client{db, peer}[i%2]
 			ticket := fmt.Sprintf("t%d", i)
-			r, err := textAdmission.Run(ctx, client, keys, ticket, 2000, 60, 100, 60000, 3000, 100).Int64Slice()
+			r, err := textAdmission.Run(ctx, client, keys, ticket, 1200, 50, 100, 60000, 3000, 100).Int64Slice()
 			if err != nil || len(r) != 5 {
 				t.Errorf("unexpected script result %v %v", r, err)
 			}
 		}()
 	}
 	group.Wait()
-	if a, q := db.ZCard(ctx, keys[1]).Val(), db.ZCard(ctx, keys[2]).Val(); a != 60 || q != 100 {
+	if a, q := db.ZCard(ctx, keys[1]).Val(), db.ZCard(ctx, keys[2]).Val(); a != 50 || q != 100 {
 		t.Fatalf("active=%d wait=%d", a, q)
 	}
-	if status := textStatus(ctx, db, keys); status == nil || status.Active != 60 || status.Waiting != 100 || status.Queued != 100 || status.Rejected != 15 {
+	if status := textStatus(ctx, db, keys); status == nil || status.Active != 50 || status.Waiting != 100 || status.Queued != 100 || status.Rejected != 25 {
 		t.Fatalf("unexpected usage: %+v", status)
 	}
 	other, w, err := acquireText(ctx, peer, id+1, dto.TextCapacity{}.Effective(0), time.Second)
-	if err != nil || w.Free != 59 || w.Remaining != 99 {
+	if err != nil || w.Free != 49 || w.Remaining != 99 {
 		t.Fatalf("other payer %+v %v", w, err)
 	}
 	other.Release()
@@ -108,7 +108,7 @@ func TestTextAdmissionConcurrentClients(t *testing.T) {
 	// A refill may arrive between two polls by the FIFO head. Earlier
 	// waiters have first claim on that token even though slots are free.
 	lease, w, err = acquireText(ctx, db, id, dto.TextLimits{RPM: 2000, Concurrency: 100, Burst: 1}, time.Second)
-	if lease != nil || !errors.Is(err, ErrTextRPM) || w.Free != 40 || w.Remaining != 0 || w.Waited != 0 {
+	if lease != nil || !errors.Is(err, ErrTextRPM) || w.Free != 50 || w.Remaining != 0 || w.Waited != 0 {
 		t.Fatalf("full queue misreported a pending refill: %+v %v", w, err)
 	}
 }

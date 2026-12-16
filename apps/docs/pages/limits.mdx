@@ -7,9 +7,9 @@ description: "How to handle Lazu API request errors in production: which failure
 
 ## Text request limits
 
-All projects and API Keys billed to the same account share **60 concurrent requests and 2,000 requests per minute (RPM)** by default. This covers Chat Completions, Responses, Messages, legacy Completions and Gemini `generateContent` and `streamGenerateContent`. Other enabled account and Key limits still apply.
+All projects and API Keys billed to the same account share **50 concurrent requests and 1,200 requests per minute (RPM)** by default. This covers Chat Completions, Responses, Messages, legacy Completions and Gemini `generateContent` and `streamGenerateContent`. Other enabled account and Key limits still apply.
 
-A stream holds a slot until it ends. A token bucket refills continuously at about 33 requests per second and holds up to 100 starts. A short burst can therefore exceed 2,000 in a particular minute. Each start consumes one token, even if the gateway tries multiple routes.
+A stream holds a slot until it ends. A token bucket refills continuously at 20 requests per second and holds up to 100 starts. A short burst can therefore exceed 1,200 in a particular minute. Each start consumes one token, even if the gateway tries multiple routes.
 
 Up to 100 requests per account can wait in arrival order. The total wait for account and route capacity is at most 3 seconds, separate from generation time. A full queue or a refill that cannot arrive in time can cause an immediate rejection. Waiting for account limits does not reserve funds.
 
