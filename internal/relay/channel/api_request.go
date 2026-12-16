@@ -530,7 +530,17 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	// Pool/dial/TLS waits are gateway preparation. Start the provider interval
 	// only when the request headers have been written onto the transport.
 	req = req.WithContext(httptrace.WithClientTrace(req.Context(), common2.UpstreamClientTrace(timing)))
-	resp, err := capture.Do(client, req)
+	outbound := req
+	if info.UpstreamStreaming() && capture.From(req.Context()) != nil {
+		ctx, release := service.WithResponseDrain(req.Context())
+		outbound = req.WithContext(ctx)
+		end := endAttempt
+		endAttempt = func() {
+			release()
+			end()
+		}
+	}
+	resp, err := capture.Do(client, outbound)
 	finishTrace(resp)
 	if err == nil && !disarmStartDeadline() {
 		// The deadline fired between the headers arriving and the disarm:

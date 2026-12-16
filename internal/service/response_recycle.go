@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"sync"
@@ -19,6 +20,31 @@ var completedResponseBodies struct {
 	queue chan io.ReadCloser
 }
 
+type responseDrainKey struct{}
+
+// WithResponseDrain ties the transfer to the caller up to a parsed terminal.
+// A handler returning after [DONE] must not cancel the bounded read of the
+// final HTTP chunks. Keep any explicit deadline even after that handoff.
+func WithResponseDrain(parent context.Context) (context.Context, func()) {
+	base := context.WithoutCancel(parent)
+	var deadlineCancel context.CancelFunc
+	if deadline, ok := parent.Deadline(); ok {
+		base, deadlineCancel = context.WithDeadline(base, deadline)
+	}
+	ctx, cancel := context.WithCancelCause(base)
+	stop := context.AfterFunc(parent, func() { cancel(context.Cause(parent)) })
+	if err := context.Cause(parent); err != nil {
+		cancel(err)
+	}
+	return context.WithValue(ctx, responseDrainKey{}, stop), func() {
+		stop()
+		cancel(context.Canceled)
+		if deadlineCancel != nil {
+			deadlineCancel()
+		}
+	}
+}
+
 // RecycleCompletedResponse relinquishes a successfully terminated SSE body.
 // HTTP/1 needs the chunked transfer EOF before a connection becomes reusable;
 // the protocol's [DONE] sentinel alone is insufficient. A bounded worker drain
@@ -27,6 +53,11 @@ var completedResponseBodies struct {
 func RecycleCompletedResponse(resp *http.Response) {
 	if resp == nil || resp.Body == nil || resp.Body == http.NoBody {
 		return
+	}
+	if resp.Request != nil {
+		if stop, ok := resp.Request.Context().Value(responseDrainKey{}).(func() bool); ok {
+			stop()
+		}
 	}
 	body := resp.Body
 	resp.Body = http.NoBody
