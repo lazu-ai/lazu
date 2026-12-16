@@ -11,6 +11,8 @@
     "Gemini": "Gemini ネイティブのリクエスト形式と発見 API。",
     "Embeddings": "埋め込み生成 API。",
     "Images": "画像生成 API。",
+    "Videos": "動画の生成とダウンロード。",
+    "Media": "ジョブの進捗確認と結果の取得。",
     "Responses": "OpenAI Responses 形式の推論 API。",
     "Rerank": "検索フロー向けの再ランキング API。",
     "Audio": "テキスト読み上げ・音声認識・音声翻訳。",
@@ -104,6 +106,67 @@
     "/v1/images/generations": {
       "post": {
         "summary": "テキストプロンプトから画像を生成"
+      }
+    },
+    "/v1/audio/music": {
+      "post": {
+        "summary": "音楽を生成する"
+      }
+    },
+    "/v1/videos": {
+      "post": {
+        "summary": "動画生成ジョブを開始する"
+      },
+      "get": {
+        "summary": "動画ジョブの一覧を取得する"
+      }
+    },
+    "/v1/videos/{id}": {
+      "get": {
+        "summary": "動画ジョブの状態を確認する"
+      }
+    },
+    "/v1/videos/{id}/content": {
+      "get": {
+        "summary": "動画をダウンロードする"
+      }
+    },
+    "/v1/videos/{id}/events": {
+      "get": {
+        "summary": "動画生成の進捗を受信する"
+      }
+    },
+    "/v1/media/jobs": {
+      "post": {
+        "summary": "作成済みのファイルを登録する"
+      },
+      "get": {
+        "summary": "メディアジョブの一覧を取得する"
+      }
+    },
+    "/v1/media/jobs/{id}": {
+      "get": {
+        "summary": "ジョブの状態を確認する"
+      }
+    },
+    "/v1/media/jobs/{id}/events": {
+      "get": {
+        "summary": "生成の進捗を受信する"
+      }
+    },
+    "/v1/media/jobs/{id}/result": {
+      "get": {
+        "summary": "元のジョブの結果を取得する"
+      }
+    },
+    "/v1/media/jobs/{id}/content": {
+      "get": {
+        "summary": "生成されたファイルをダウンロードする"
+      }
+    },
+    "/v1/media/jobs/{id}/cancel": {
+      "post": {
+        "summary": "ジョブのキャンセルをリクエストする"
       }
     },
     "/v1/responses": {

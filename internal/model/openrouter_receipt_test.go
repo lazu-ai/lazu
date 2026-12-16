@@ -55,6 +55,9 @@ func TestOpenRouterGenerationBeforeRollup(t *testing.T) {
 	idx := 2
 	fact := usage.Fact{PromptTokens: 5, MissingCostDimensions: []string{"input"}, ProviderReceipt: &usage.OpenRouterReceipt{QuoteVersion: "book", PolicyVersion: "pool", GenerationID: "gen-1", FundingFeeBPS: 550, Source: "estimate"}}
 	row := &relayConsumeLogEvent{OpenRouterCandidates: []dto.EndpointQuote{{Provider: "Compute C", Tag: "compute/variant"}}, ChannelID: 7, Type: LogTypeConsume, UsageFact: fact.JSONString(), AmountMicrousd: 300, OpenRouterKeyIndex: &idx}
+	// A second send reused the channel with a different key. Only its
+	// estimate can be replaced by the final receipt.
+	row.Other = `{"untouched":9007199254740999,"admin_info":{"dispatches":[{"sequence":1,"channel_id":7,"http_status":400,"cost_state":"rejected"},{"sequence":2,"channel_id":7,"key_index":2,"http_status":200,"cost_state":"estimated","cost_usd":1,"future_field":"keep"}]}}`
 	out := &RoutingOutcome{}
 	batch := []relayResultEvent{{ConsumeLog: row, RoutingOutcome: out}}
 	client := &http.Client{Transport: generationTransport(func(req *http.Request) (*http.Response, error) {
@@ -73,6 +76,12 @@ func TestOpenRouterGenerationBeforeRollup(t *testing.T) {
 	}
 	resolveOpenRouterReceipts(context.Background(), batch, lookup)
 	resolveOpenRouterReceipts(context.Background(), batch, lookup)
+	sends := gjson.Get(row.Other, "admin_info.dispatches")
+	if sends.Get("1.cost_state").String() != "reported" || sends.Get("1.cost_usd").Float() != .000211 ||
+		sends.Get("0.cost_state").String() != "rejected" || sends.Get("0.cost_usd").Exists() ||
+		sends.Get("1.future_field").String() != "keep" || gjson.Get(row.Other, "untouched").Int() != 9007199254740999 {
+		t.Fatalf("inconsistent late receipt: %s", row.Other)
+	}
 	stored, ok := usage.ParseFact(row.UsageFact)
 	if !ok || calls != 1 || row.AmountMicrousd != 300 || *row.UpstreamCost != 211 || *row.GrossMargin != 89 || *out.UpstreamCostUSD != .000211 || *out.GrossMarginUSD != .000089 || *stored.ProviderCostUSD != .000211 || stored.ProviderReceipt.QuoteVersion != "book" || stored.ProviderReceipt.PolicyVersion != "pool" || stored.ProviderReceipt.Quote == nil || stored.ProviderReceipt.Quote.Tag != "compute/variant" || stored.ProviderReceipt.Source != "generation" || stored.ProviderReceipt.Provider != "Compute C" || len(stored.MissingCostDimensions) > 0 {
 		t.Fatalf("receipt mismatch %s", row.UsageFact)
@@ -330,5 +339,26 @@ func TestOutageCostCalendar(t *testing.T) {
 	p.CacheReadPerMtok = nil
 	if withinBackupPrice(p, limit, at.Add(2*time.Hour)) {
 		t.Fatal("unknown cache price")
+	}
+}
+
+func TestDispatchReceiptScope(t *testing.T) {
+	const raw = `{"admin_info":{"dispatches":[{"sequence":1,"channel_id":7,"http_status":200,"cost_state":"pending"}]}}`
+	for _, other := range []string{"", "{}", `{"admin_info":{"dispatches":[]}}`, strings.Replace(raw, `"channel_id":7`, `"channel_id":6`, 1), strings.Replace(raw, `"sequence":1`, `"sequence":2`, 1), strings.Replace(raw, "pending", "rejected", 1), strings.Replace(raw, "pending", "reported", 1)} {
+		row := relayConsumeLogEvent{ChannelID: 7, Other: other}
+		row.recordDispatchReceipt(0, .25)
+		if row.Other != other {
+			t.Fatalf("unexpected rewrite of %q", other)
+		}
+	}
+	row := relayConsumeLogEvent{ChannelID: 7, Other: raw}
+	row.recordDispatchReceipt(2, .25)
+	if row.Other != raw {
+		t.Fatal("wrong key slot")
+	}
+	row.recordDispatchReceipt(0, 0)
+	last := gjson.Get(row.Other, "admin_info.dispatches.0")
+	if last.Get("cost_state").String() != "reported" || last.Get("cost_usd").Raw != "0" {
+		t.Fatalf("lost explicit zero debit %s", row.Other)
 	}
 }

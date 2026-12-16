@@ -14,6 +14,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/types"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -22,6 +23,7 @@ const (
 
 	MediaJobKindImage = "image"
 	MediaJobKindVideo = "video"
+	MediaJobKindAudio = "audio"
 
 	MediaJobSourceAPI = "media_job"
 
@@ -60,13 +62,16 @@ func GetUserMediaJobCounts(userID int) (total int64, failed int64, err error) {
 }
 
 type MediaJob struct {
-	admission       *mediaJobAdmission
-	LedgerInputJSON string `json:"-" gorm:"type:text;not null;default:''"`
-	ProjectID       int    `json:"-" gorm:"index;not null;default:0"`
-	PayerUserID     int    `json:"-" gorm:"not null;default:0"`
-	ActorUserID     int    `json:"-" gorm:"not null;default:0"`
+	Operation         JSONValue `json:"-" gorm:"type:json"`
+	CancelRequestedAt int64     `json:"-" gorm:"not null;default:0"`
+	Reused            bool      `json:"-" gorm:"-"`
+	admission         *mediaJobAdmission
+	LedgerInputJSON   string `json:"-" gorm:"type:text;not null;default:''"`
+	ProjectID         int    `json:"-" gorm:"index;not null;default:0"`
+	PayerUserID       int    `json:"-" gorm:"not null;default:0"`
+	ActorUserID       int    `json:"-" gorm:"not null;default:0"`
 
-	ID               uint      `json:"-" gorm:"primaryKey"`
+	ID               uint      `json:"-" gorm:"primaryKey;index:idx_media_jobs_runnable,priority:2"`
 	PublicID         string    `json:"id" gorm:"type:varchar(64);uniqueIndex;not null"`
 	UserID           int       `json:"user_id" gorm:"index;not null"`
 	TokenID          *int      `json:"token_id" gorm:"index"`
@@ -92,11 +97,16 @@ type MediaJob struct {
 	LockedAt         int64     `json:"locked_at" gorm:"bigint;index"`
 	StartedAt        int64     `json:"started_at" gorm:"bigint"`
 	CompletedAt      int64     `json:"completed_at" gorm:"bigint;index"`
-	CreatedAt        time.Time `json:"created_at" gorm:"index"`
+	CreatedAt        time.Time `json:"created_at" gorm:"index;index:idx_media_jobs_runnable,priority:1,where:status = 'pending' OR status = 'running'"`
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 type CreateMediaJobInput struct {
+	// TryStart is a nonblocking, local capacity check. Only the winner
+	// of a keyed insert needs a generation slot. Never make network calls here.
+	TryStart        func() bool
+	operationID     string
+	operation       JSONValue
 	admission       *mediaJobAdmission
 	ProjectID       int
 	PayerUserID     int
@@ -121,6 +131,9 @@ type CreateMediaJobInput struct {
 }
 
 type UpdateMediaJobSubmissionInput struct {
+	Operation       *MediaOperation
+	ClaimLock       int64
+	ClaimAttempt    int
 	Provider        string
 	ChannelID       *int
 	RequestSnapshot JSONValue
@@ -221,6 +234,9 @@ func CreateMediaJob(input CreateMediaJobInput) (*MediaJob, error) {
 			}
 		}
 	}
+	if len(input.operation) > 0 {
+		return input.insertOperation(row)
+	}
 	if err := CoreDB().Create(row).Error; err != nil {
 		if row.LedgerInputJSON != "" {
 			if releaseErr := RefundMediaJobBillingReservationDurably(*row, input.Now); releaseErr != nil {
@@ -250,23 +266,25 @@ func UpdateMediaJobSubmission(jobID uint, userID int, input UpdateMediaJobSubmis
 		"error_code":       truncateMediaJobString(input.ErrorCode, 64),
 		"error_message":    strings.TrimSpace(input.ErrorMessage),
 	}
+	if input.Operation != nil {
+		updates["operation"] = input.Operation.snapshot()
+	}
 	if input.Ready {
 		updates["status"] = MediaJobStatusPending
 		updates["locked_at"] = int64(0)
 		updates["next_poll_at"] = input.Now.Unix()
 	}
-	result := CoreDB().Model(&MediaJob{}).
-		Where("id = ? AND user_id = ? AND status IN ?", jobID, userID, []string{MediaJobStatusPending, MediaJobStatusRunning}).
-		Updates(updates)
+	var row MediaJob
+	q := CoreDB().Model(&row).Clauses(clause.Returning{}).Where("id = ? AND user_id = ? AND status IN ? AND attempts = ?", jobID, userID, []string{MediaJobStatusPending, MediaJobStatusRunning}, input.ClaimAttempt)
+	if input.ClaimAttempt > 0 {
+		q = q.Where("locked_at = ?", input.ClaimLock)
+	}
+	result := q.Updates(updates)
 	if result.Error != nil {
 		return nil, result.Error
 	}
-	if result.RowsAffected == 0 {
-		return nil, ErrMediaJobAlreadyCompleted
-	}
-	var row MediaJob
-	if err := CoreDB().First(&row, jobID).Error; err != nil {
-		return nil, err
+	if result.RowsAffected != 1 {
+		return nil, mediaJobCompletionConflictError(CoreDB(), jobID)
 	}
 	return &row, nil
 }
@@ -311,45 +329,99 @@ func ClaimRunnableMediaJobs(now time.Time, limit int, lease time.Duration) ([]Me
 	now = normalizeMediaJobTime(now)
 	nowUnix := now.Unix()
 	lockBefore := now.Add(-lease).Unix()
-	var candidates []MediaJob
-	err := CoreDB().Where(
-		"(status = ? OR (status = ? AND locked_at <= ?)) AND (next_poll_at = 0 OR next_poll_at <= ?)",
-		MediaJobStatusPending,
-		MediaJobStatusRunning,
-		lockBefore,
-		nowUnix,
-	).Order("created_at ASC, id ASC").Limit(limit).Find(&candidates).Error
-	if err != nil {
-		return nil, err
+	// Take only immediately executable slots. The generation returned by
+	// this UPDATE, never a later SELECT, is the worker's ownership token.
+	db := CoreDB()
+	// Match the partial index even on a generic prepared plan. Terminal
+	// history must never be walked to find a handful of live jobs.
+	candidates := db.Model(&MediaJob{}).Select("id").
+		Where("(status = 'pending' OR status = 'running')").
+		Where("(status = ? OR locked_at <= ?) AND next_poll_at <= ?", MediaJobStatusPending, lockBefore, nowUnix).
+		Order("created_at ASC, id ASC").Limit(limit)
+	if db.Dialector.Name() == "postgres" {
+		candidates = candidates.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"})
 	}
-	claimed := make([]MediaJob, 0, len(candidates))
-	for _, candidate := range candidates {
-		result := CoreDB().Model(&MediaJob{}).
-			Where("id = ? AND (status = ? OR (status = ? AND locked_at <= ?))", candidate.ID, MediaJobStatusPending, MediaJobStatusRunning, lockBefore).
-			Where("next_poll_at = 0 OR next_poll_at <= ?", nowUnix).
-			Updates(map[string]any{
-				"status":       MediaJobStatusRunning,
-				"locked_at":    nowUnix,
-				"started_at":   gorm.Expr("CASE WHEN started_at = 0 THEN ? ELSE started_at END", nowUnix),
-				"attempts":     gorm.Expr("attempts + 1"),
-				"next_poll_at": now.Add(lease).Unix(),
-			})
-		if result.Error != nil {
-			return claimed, result.Error
-		}
-		if result.RowsAffected == 0 {
-			continue
-		}
-		var row MediaJob
-		if err := CoreDB().First(&row, candidate.ID).Error; err != nil {
-			return claimed, err
-		}
-		claimed = append(claimed, row)
+	var jobs []MediaJob
+	result := db.Model(&jobs).Clauses(clause.Returning{}).Where("id IN (?)", candidates).
+		Updates(map[string]any{
+			"status": MediaJobStatusRunning, "locked_at": nowUnix,
+			"started_at": gorm.Expr("CASE WHEN started_at = 0 THEN ? ELSE started_at END", nowUnix),
+			"attempts":   gorm.Expr("attempts + 1"), "next_poll_at": now.Add(lease).Unix(),
+		})
+	return jobs, result.Error
+}
+
+var ErrMediaJobLeaseLost = errors.New("media job lease no longer owned")
+
+func (job MediaJob) owned(tx *gorm.DB) *gorm.DB {
+	q := tx.Model(&MediaJob{}).Where("id = ? AND attempts = ? AND status IN ?", job.ID, job.Attempts, []string{MediaJobStatusPending, MediaJobStatusRunning})
+	if job.Attempts > 0 {
+		q = q.Where("locked_at = ?", job.LockedAt)
 	}
-	return claimed, nil
+	return q
+}
+
+// Renew before a financial side effect. A worker which lost its claim must
+// never release another attempt's hold. Ledger operation IDs remain stable.
+func (job MediaJob) Renew(now time.Time, lease time.Duration) error {
+	if job.Attempts == 0 {
+		return nil
+	}
+	q := job.owned(CoreDB())
+	if job.LockedAt > 0 {
+		q = q.Where("next_poll_at > ?", now.Unix())
+	}
+	result := q.Update("next_poll_at", now.Add(lease).Unix())
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrMediaJobLeaseLost
+	}
+	return nil
+}
+
+// Persist the file handle before billing. On restart only settlement and
+// completion are repeated, even if the provider's download URL has expired.
+func (job *MediaJob) CheckpointArtifact(output MediaOutput, seconds int64) error {
+	id := output.FileID
+	if id == "" {
+		return errors.New("missing media artifact")
+	}
+	q := job.owned(CoreDB()).Where("(artifact_file_id = '' OR artifact_file_id IS NULL OR artifact_file_id = ?)", id)
+	patch := map[string]any{"artifact_file_id": id}
+	var data JSONValue
+	if op := job.OperationInfo(); op != nil {
+		if op.Phase == "stored" || len(op.Files) != 0 {
+			return ErrMediaOperationConflict
+		}
+		op.Files = []MediaOutput{output}
+		op.Seconds = seconds
+		op.OutputCount = 1
+		op.Phase = "stored"
+		data = op.snapshot()
+		q = q.Where("CAST(operation AS TEXT) = ?", string(job.Operation))
+		patch["operation"] = data
+	}
+	result := q.Updates(patch)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return mediaJobCompletionConflictError(CoreDB(), job.ID)
+	}
+	job.ArtifactFileID = id
+	if data != nil {
+		job.Operation = data
+	}
+	return nil
 }
 
 func MarkMediaJobSucceeded(jobID uint, input CompleteMediaJobInput) error {
+	return (MediaJob{ID: jobID}).Complete(input)
+}
+func (owner MediaJob) Complete(input CompleteMediaJobInput) error {
+	jobID := owner.ID
 	if CoreDB() == nil {
 		return errors.New("database is not initialized")
 	}
@@ -357,8 +429,7 @@ func MarkMediaJobSucceeded(jobID uint, input CompleteMediaJobInput) error {
 	artifactFileID := truncateMediaJobString(input.ArtifactFileID, 64)
 	artifactURL := strings.TrimSpace(input.ArtifactURL)
 	return CoreDB().Transaction(func(tx *gorm.DB) error {
-		result := tx.Model(&MediaJob{}).
-			Where("id = ? AND status IN ?", jobID, []string{MediaJobStatusPending, MediaJobStatusRunning}).
+		result := owner.owned(tx).
 			Updates(map[string]any{
 				"status":           MediaJobStatusSucceeded,
 				"artifact_file_id": artifactFileID,
@@ -381,7 +452,7 @@ func MarkMediaJobSucceeded(jobID uint, input CompleteMediaJobInput) error {
 }
 
 func MarkMediaJobFailed(jobID uint, code string, message string, now time.Time) error {
-	return markMediaJobFailed(jobID, code, message, now, false)
+	return (MediaJob{ID: jobID}).Fail(code, message, now, false)
 }
 
 // MarkMediaJobProviderFailed records a terminal asynchronous provider verdict.
@@ -389,10 +460,11 @@ func MarkMediaJobFailed(jobID uint, code string, message string, now time.Time) 
 // health would permanently count an accepted job as successful even when the
 // provider later reports that generation failed.
 func MarkMediaJobProviderFailed(jobID uint, code string, message string, now time.Time) error {
-	return markMediaJobFailed(jobID, code, message, now, true)
+	return (MediaJob{ID: jobID}).Fail(code, message, now, true)
 }
 
-func markMediaJobFailed(jobID uint, code string, message string, now time.Time, providerVerdict bool) error {
+func (owner MediaJob) Fail(code string, message string, now time.Time, providerVerdict bool) error {
+	jobID := owner.ID
 	if CoreDB() == nil {
 		return errors.New("database is not initialized")
 	}
@@ -402,12 +474,11 @@ func markMediaJobFailed(jobID uint, code string, message string, now time.Time, 
 	var job MediaJob
 	err := CoreDB().Transaction(func(tx *gorm.DB) error {
 		if providerVerdict {
-			if err := tx.Select("id", "kind", "model_name", "request_id", "channel_id", "request_snapshot", "created_at").First(&job, jobID).Error; err != nil {
+			if err := tx.Select("id", "kind", "model_name", "request_id", "channel_id", "request_snapshot", "operation", "created_at").First(&job, jobID).Error; err != nil {
 				return err
 			}
 		}
-		result := tx.Model(&MediaJob{}).
-			Where("id = ? AND status IN ?", jobID, []string{MediaJobStatusPending, MediaJobStatusRunning}).
+		result := owner.owned(tx).
 			Updates(map[string]any{
 				"status":        MediaJobStatusFailed,
 				"error_code":    code,
@@ -576,6 +647,14 @@ const MediaJobProviderExecutionSnapshotKey = "_provider_execution"
 // MediaJobProviderExecuted reports whether the gateway submitted the job to
 // its provider. Only such a job's outcome is evidence about the route.
 func MediaJobProviderExecuted(job MediaJob) bool {
+	if op := job.OperationInfo(); op != nil {
+		if op.Dispatch != nil {
+			return op.Dispatch.Sent() || job.UpstreamJobID != "" || len(op.Files) > 0
+		}
+		if op.SubmittedAt > 0 && (job.UpstreamJobID != "" || len(op.Files) > 0) {
+			return true
+		}
+	}
 	var snapshot map[string]any
 	if common.Unmarshal(job.RequestSnapshot, &snapshot) != nil {
 		return false
@@ -616,13 +695,13 @@ func mediaJobRoutingFinalGroup(snapshot JSONValue) string {
 	return ChannelLaneStable
 }
 
-func RescheduleMediaJob(jobID uint, nextPollAt time.Time) error {
+func (job MediaJob) Reschedule(nextPollAt time.Time) error {
+	jobID := job.ID
 	if CoreDB() == nil {
 		return errors.New("database is not initialized")
 	}
 	nextPollAt = normalizeMediaJobTime(nextPollAt)
-	result := CoreDB().Model(&MediaJob{}).
-		Where("id = ? AND status = ?", jobID, MediaJobStatusRunning).
+	result := job.owned(CoreDB()).
 		Updates(map[string]any{
 			"locked_at":    0,
 			"next_poll_at": nextPollAt.Unix(),
@@ -656,7 +735,7 @@ func RescheduleMediaJobWithArtifactFile(jobID uint, userID int, artifactFileID s
 		updates["request_snapshot"] = jsonValueOrDefault(requestSnapshot, "{}")
 	}
 	result := CoreDB().Model(&MediaJob{}).
-		Where("id = ? AND user_id = ? AND status IN ?", jobID, userID, []string{MediaJobStatusPending, MediaJobStatusRunning}).
+		Where("id = ? AND user_id = ? AND status IN ? AND attempts = 0", jobID, userID, []string{MediaJobStatusPending, MediaJobStatusRunning}).
 		Updates(updates)
 	if result.Error != nil {
 		return nil, result.Error
@@ -684,7 +763,7 @@ func mediaJobCompletionConflictError(tx *gorm.DB, jobID uint) error {
 
 func IsValidMediaJobKind(kind string) bool {
 	switch normalizeMediaJobKind(kind) {
-	case MediaJobKindImage, MediaJobKindVideo:
+	case MediaJobKindImage, MediaJobKindVideo, MediaJobKindAudio:
 		return true
 	default:
 		return false
@@ -716,17 +795,27 @@ func (job MediaJob) ToDTO(includeRequest bool) dto.MediaJobObject {
 		AgentID:     job.AgentID,
 		RequestID:   job.RequestID,
 	}
-	if job.Status != MediaJobStatusFailed && (job.ArtifactFileID != "" || job.ArtifactURL != "") {
-		out.Artifact = &dto.MediaJobArtifact{
-			FileID: job.ArtifactFileID,
-			URL:    job.ArtifactURL,
+	if job.Status == MediaJobStatusPending || job.Status == MediaJobStatusRunning {
+		out.NextAction = "poll"
+		out.PollAfter = 5
+		if job.ErrorCode == "submission_unverified" || job.ErrorCode == "video_submission_response_incomplete" {
+			out.ReceiptStatus = "unverified"
+			out.Guidance = "Checking the original submission. Poll this job only. Resubmitting may incur another charge."
 		}
 	}
-	if job.ErrorCode != "" || job.ErrorMessage != "" {
-		out.Error = &dto.MediaJobError{
-			Code:    job.ErrorCode,
-			Message: job.ErrorMessage,
+	out.CancelRequested = job.CancelRequestedAt > 0
+	if op := job.OperationInfo(); op != nil && job.Status == MediaJobStatusSucceeded {
+		for _, file := range op.Files {
+			out.Artifacts = append(out.Artifacts, dto.MediaJobArtifact{FileID: file.FileID, MimeType: file.MIME, Bytes: file.Bytes, SHA256: file.SHA256, Width: file.Width, Height: file.Height})
 		}
+	}
+	// The upstream address may contain a signed credential. Only expose
+	// a controlled file after completion. Controllers sign authorized reads.
+	if job.Status == MediaJobStatusSucceeded && job.ArtifactFileID != "" {
+		out.Artifact = &dto.MediaJobArtifact{FileID: job.ArtifactFileID}
+	}
+	if job.ErrorCode != "" || job.ErrorMessage != "" {
+		out.Error = job.publicFailure()
 	}
 	if includeRequest && len(job.RequestSnapshot) > 0 {
 		out.Request = publicMediaJobRequest(job.RequestSnapshot)
@@ -745,6 +834,37 @@ func (job MediaJob) ToDTO(includeRequest bool) dto.MediaJobObject {
 		}
 	}
 	return out
+}
+
+// Older records can contain private transport errors and expiring URLs.
+// Never reflect their strings, even on an authenticated owner read.
+func (job MediaJob) publicFailure() *dto.MediaJobError {
+	result := &dto.MediaJobError{Code: "generation_failed", Message: "The generation did not complete."}
+	if job.Status != MediaJobStatusFailed {
+		result.Code, result.Message = "processing", "The operation is still being processed."
+		if job.ErrorCode == "submission_unverified" || job.ErrorCode == "video_submission_response_incomplete" {
+			result.Code, result.Message = job.ErrorCode, "The operation is awaiting confirmation. Check this job again."
+		}
+		return result
+	}
+	switch job.ErrorCode {
+	case "artifact_too_large", "artifact_invalid", "artifact_file_not_found", "artifact_retry_exhausted", "artifact_download_failed", "artifact_storage_failed":
+		result.Code, result.Message = job.ErrorCode, "The generated file is unavailable."
+	case "generation_canceled":
+		result.Code, result.Message = job.ErrorCode, "The generation was canceled."
+	case "video_generation_timeout", "receipt_unverified":
+		result.Code, result.Message = job.ErrorCode, "The generation could not be confirmed in time."
+	case "spend_budget_exceeded", "insufficient_quota":
+		result.Code, result.Message = job.ErrorCode, "Check the available balance and spending limits."
+	default:
+		switch video.ClassifyFailure(job.ErrorCode) {
+		case video.FailureCaller:
+			result.Code, result.Message = "invalid_request", "The generation request was declined."
+		case video.FailureRateLimited:
+			result.Code, result.Message = "rate_limited", "The model is temporarily busy."
+		}
+	}
+	return result
 }
 
 func publicMediaJobRequest(snapshot JSONValue) json.RawMessage {

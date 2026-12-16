@@ -1,6 +1,27 @@
 package helper
 
-import "testing"
+import (
+	"testing"
+
+	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
+)
+
+func BenchmarkObserveProgress(b *testing.B) {
+	for name, frame := range map[string]string{
+		"Responses": `{"type":"response.output_text.delta","item_id":"msg_1","content_index":0,"output_index":0,"delta":"hi","sequence_number":7}`,
+		"Chat":      `{"id":"chatcmpl","object":"chat.completion.chunk","model":"fixture","choices":[{"index":0,"delta":{"content":"hi"}}]}`,
+		"Reasoning": `{"type":"response.reasoning_summary_text.delta","delta":"a thought"}`,
+	} {
+		b.Run(name, func(b *testing.B) {
+			info := &relaycommon.RelayInfo{}
+			for b.Loop() {
+				if !ObserveStreamProgress(info, frame) {
+					b.Fatal("output not recognized")
+				}
+			}
+		})
+	}
+}
 
 func TestStreamEventCarriesOutputIgnoresMetadataFrames(t *testing.T) {
 	for payload, want := range map[string]bool{

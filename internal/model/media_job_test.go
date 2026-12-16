@@ -2,9 +2,12 @@ package model
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -105,7 +108,7 @@ func TestMediaJobClaimAndCompleteWithArtifactFile(t *testing.T) {
 	if len(claimed) != 1 || claimed[0].Status != MediaJobStatusRunning || claimed[0].StartedAt == 0 {
 		t.Fatalf("unexpected claimed jobs: %+v", claimed)
 	}
-	if err := MarkMediaJobSucceeded(claimed[0].ID, CompleteMediaJobInput{
+	if err := claimed[0].Complete(CompleteMediaJobInput{
 		ArtifactFileID: file.ID,
 		CostSnapshot:   JSONValue([]byte(`{"charged_microusd":0}`)),
 		Now:            now.Add(2 * time.Second),
@@ -340,7 +343,7 @@ func TestRescheduleMediaJobReleasesLeaseAndPreservesRunningState(t *testing.T) {
 		t.Fatalf("ClaimRunnableMediaJobs error=%v jobs=%+v", err, claimed)
 	}
 	nextPoll := now.Add(15 * time.Second)
-	if err := RescheduleMediaJob(job.ID, nextPoll); err != nil {
+	if err := claimed[0].Reschedule(nextPoll); err != nil {
 		t.Fatalf("RescheduleMediaJob error: %v", err)
 	}
 	var stored MediaJob
@@ -556,5 +559,147 @@ func TestImportedVideoJobNeverMovesTheBreaker(t *testing.T) {
 	}
 	if got := routeFailuresForTest(t, db, channelID); got != 1 {
 		t.Fatalf("imported poll rejections counted against the route: failures = %d, want 1", got)
+	}
+}
+
+func TestExpiredMediaWorkerCannotStealNewClaim(t *testing.T) {
+	db := setupMediaJobModelTestDB(t)
+	seedMediaJobUserAndFile(t, db)
+	verifyMediaLeaseFence(t, db)
+}
+func verifyMediaLeaseFence(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	if !db.Migrator().HasIndex(&MediaJob{}, "idx_media_jobs_runnable") {
+		t.Fatal("missing live-job claim index")
+	}
+	now := time.Now().UTC()
+	j := MediaJob{ProjectID: 1, UserID: 1, ModelName: "sample", Kind: MediaJobKindVideo, RequestSnapshot: JSONValue(`{}`), CostSnapshot: JSONValue(`{}`)}
+	if err := db.Create(&j).Error; err != nil {
+		t.Fatal(err)
+	}
+	defer db.Delete(&j)
+	claim := func(at time.Time) MediaJob {
+		list, err := ClaimRunnableMediaJobs(at, 1, time.Minute)
+		if err != nil || len(list) != 1 || list[0].ID != j.ID {
+			t.Fatalf("claim: %v %+v", err, list)
+		}
+		return list[0]
+	}
+	a := claim(now)
+	b := claim(now.Add(2 * time.Minute))
+	if a.Attempts != 1 || b.Attempts != 2 {
+		t.Fatal("claim generation did not advance")
+	}
+	// A delayed synchronous extension has only the original unclaimed ID.
+	// It must not be able to overwrite the new owner's completion either.
+	if err := MarkMediaJobSucceeded(j.ID, CompleteMediaJobInput{ArtifactFileID: "late", Now: now}); err == nil {
+		t.Fatal("original submitter bypassed a worker claim")
+	}
+	for _, err := range []error{a.Reschedule(now), a.Renew(now, time.Minute), a.CheckpointArtifact(MediaOutput{FileID: "stale"}, 0), a.Complete(CompleteMediaJobInput{Now: now}), a.Fail("late", "", now, false)} {
+		if err == nil {
+			t.Fatal("stale mutation succeeded")
+		}
+	}
+	if _, err := UpdateMediaJobSubmission(j.ID, j.UserID, UpdateMediaJobSubmissionInput{ClaimAttempt: a.Attempts, ClaimLock: a.LockedAt, Ready: true}); err == nil {
+		t.Fatal("late provider update overwrote current claim")
+	}
+	var after MediaJob
+	if err := db.First(&after, j.ID).Error; err != nil || after.LockedAt != b.LockedAt || after.NextPollAt != b.NextPollAt || after.Status != MediaJobStatusRunning || after.ArtifactFileID != "" {
+		t.Fatalf("claim changed: %+v %v", after, err)
+	}
+	if err := b.Reschedule(now.Add(4 * time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Fail("late", "", now, false); err == nil {
+		t.Fatal("released claim still valid")
+	}
+}
+
+func TestMediaOperationClaimsOneSubmission(t *testing.T) {
+	db := setupMediaJobModelTestDB(t)
+	seedMediaJobUserAndFile(t, db)
+	sqlDB, _ := db.DB()
+	sqlDB.SetMaxOpenConns(1)
+	verifyMediaOperationClaims(t, CreateMediaJobInput{UserID: 1, TokenID: 2, Kind: MediaJobKindImage, ModelName: "fixture", DeferProcessing: true})
+}
+
+func verifyMediaOperationClaims(t *testing.T, input CreateMediaJobInput) {
+
+	var slots atomic.Int32
+	input.TryStart = func() bool { return slots.Add(1) == 1 }
+	op := MediaOperation{Endpoint: "images", Fingerprint: "same"}
+	if err := input.SetOperation("one", op); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan *MediaJob, 24)
+	var wg sync.WaitGroup
+	for i := 0; i < cap(results); i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			row, err := CreateMediaJob(input)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			results <- row
+		}()
+	}
+	wg.Wait()
+	close(results)
+	var id string
+	submitted := 0
+	for row := range results {
+		if !row.Reused {
+			submitted++
+		}
+		if id != "" && id != row.PublicID {
+			t.Fatal("duplicate idempotent job")
+		}
+		id = row.PublicID
+	}
+	if submitted != 1 || slots.Load() != 1 {
+		t.Fatalf("submission rights = %d, slots = %d", submitted, slots.Load())
+	}
+	rejected := input
+	if err := rejected.SetOperation("busy", op); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateMediaJob(rejected); !errors.Is(err, ErrMediaSubmissionBusy) {
+		t.Fatal("busy admission", err)
+	}
+	rejected.TryStart = nil
+	if admitted, err := CreateMediaJob(rejected); err != nil || admitted.Reused {
+		t.Fatalf("refusal left an intent: %v", err)
+	}
+
+	op.Fingerprint = "different"
+	if err := input.SetOperation("one", op); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateMediaJob(input); !errors.Is(err, ErrMediaOperationConflict) {
+		t.Fatalf("mismatch: %v", err)
+	}
+	for _, key := range []string{"", ""} {
+		in := input
+		in.TryStart = nil
+		if err := in.SetOperation(key, op); err != nil {
+			t.Fatal(err)
+		}
+		row, err := CreateMediaJob(in)
+		if err != nil || row.Reused || row.PublicID == id {
+			t.Fatal("matched an unkeyed prompt", err)
+		}
+		id = row.PublicID
+	}
+}
+
+func TestMediaJobDoesNotExposeUpstreamReceiptOrLegacyDetails(t *testing.T) {
+	for _, state := range []string{MediaJobStatusPending, MediaJobStatusRunning, MediaJobStatusFailed, MediaJobStatusSucceeded} {
+		job := MediaJob{Status: state, ArtifactFileID: "file_controlled", ArtifactURL: "https://private.example/secret", ErrorCode: "secret_code", ErrorMessage: "secret error"}
+		payload, err := json.Marshal(job.ToDTO(false))
+		if err != nil || strings.Contains(string(payload), "secret") || strings.Contains(string(payload), "file_controlled") != (state == MediaJobStatusSucceeded) {
+			t.Fatalf("invalid public job: %s %v", payload, err)
+		}
 	}
 }

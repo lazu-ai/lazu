@@ -2,14 +2,15 @@ package controller
 
 import (
 	"fmt"
-	"github.com/lazu-ai/lazu/internal/httperr"
-	"github.com/lazu-ai/lazu/internal/logger"
 	"strings"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/httperr"
+	"github.com/lazu-ai/lazu/internal/logger"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/relay"
+	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/relay/helper"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
@@ -27,19 +28,18 @@ func writeRelayError(c *gin.Context, relayFormat types.RelayFormat, ws *websocke
 	if wire.ID != "" {
 		c.Header("X-Lazu-Error", wire.ID)
 	}
-	if wire.NoClientRetry {
-		c.Header(httperr.HeaderShouldRetry, "false")
-	}
+	info := relaycommon.RequestInfo(c)
+	httperr.ApplyAction(c, wire.Code, wire.Status, info != nil && info.IsGeneration() && info.LastDispatch() != nil && !info.CanSendAgain())
 	if wire.Audience != types.AudienceCustomer {
 		// Operator and internal causes are answered with a neutral sentence;
-		// keep the precise one next to the request ID for whoever reads logs.
+		// keep the catalog cause with the request ID for diagnostics.
 		logger.LogError(c.Request.Context(), fmt.Sprintf("%s %s request_id=%s cause=%s",
-			wire.ID, lazuErr.GetErrorCode(), requestID, lazuErr.MaskSensitiveError()))
+			wire.ID, lazuErr.GetErrorCode(), requestID, relayDiagnostic(lazuErr)))
 	}
 	// The retries are spent and this is what the customer's client will print,
 	// so it is the last chance to say what they can do about it.
 	annotateLaneFailure(c, lazuErr)
-	common.SetContextKey(c, constant.ContextKeyRequestErrorMessage, lazuErr.MaskSensitiveError())
+	common.SetContextKey(c, constant.ContextKeyRequestErrorMessage, relayDiagnostic(lazuErr))
 	common.SetContextKey(c, constant.ContextKeyRequestErrorCode, string(lazuErr.GetErrorCode()))
 	common.SetContextKey(c, constant.ContextKeyRequestErrorType, string(lazuErr.GetErrorType()))
 	if common.GetContextKeyBool(c, constant.ContextKeyProtocolStreamTerminal) {
@@ -53,6 +53,7 @@ func writeRelayError(c *gin.Context, relayFormat types.RelayFormat, ws *websocke
 	case types.RelayFormatOpenAIRealtime:
 		openAIError := lazuErr.ToOpenAIError()
 		openAIError.RequestID = requestID
+		openAIError.Message = httperr.SafeMessage(c, openAIError.Message)
 		helper.WssError(c, ws, openAIError)
 	case types.RelayFormatClaude:
 		relay.WriteClaudeError(c, wire.MessagesStatus, lazuErr)
@@ -64,9 +65,32 @@ func writeRelayError(c *gin.Context, relayFormat types.RelayFormat, ws *websocke
 		}
 		openAIError := lazuErr.ToOpenAIError()
 		openAIError.RequestID = requestID
-		c.JSON(wire.Status, gin.H{
+		openAIError.Message = httperr.SafeMessage(c, openAIError.Message)
+		c.JSON(httperr.JSONStatus(c, wire.Status), gin.H{
 			"error": openAIError,
 		})
+	}
+}
+
+func stampRelayResult(c *gin.Context, other map[string]any, err *types.LazuError) {
+	w := err.Wire()
+	status := w.Status
+	if c.Request != nil && strings.HasPrefix(c.Request.URL.Path, "/v1/messages") {
+		status = w.MessagesStatus
+	}
+	other["gateway_status"] = status
+	client := httperr.ClientStatus(status)
+	if c.Writer != nil && c.Writer.Written() {
+		client = c.Writer.Status()
+	}
+	other["client_status"] = client
+	info := relaycommon.RequestInfo(c)
+	blocked := info != nil && info.IsGeneration() && info.LastDispatch() != nil && !info.CanSendAgain()
+	other["client_action"] = httperr.ClientAction(w.Code, status, blocked)
+	if client == 200 {
+		other["delivery_status"] = "interrupted"
+	} else {
+		other["delivery_status"] = "failed"
 	}
 }
 
@@ -106,12 +130,13 @@ func recordRelayRejection(c *gin.Context, lazuErr *types.LazuError) {
 	other["error_type"] = string(lazuErr.GetErrorType())
 	other["error_code"] = string(lazuErr.GetErrorCode())
 	other["status_code"] = lazuErr.StatusCode
+	stampRelayResult(c, other, lazuErr)
 
 	// RecordErrorLog reads RejectionReason from ContextKeyRequestErrorCode
 	// (set by writeRelayError just above) and falls back to other["error_code"];
 	// either way the column holds the contract code, not a message.
 	if common.GetContextKeyInt(c, constant.ContextKeyProjectID) > 0 && model.TelemetryDB() != nil {
-		model.RecordErrorLog(c, userId, 0, modelName, tokenName, lazuErr.MaskSensitiveError(), tokenId, int(service.RequestDurationMS(c)/1000),
+		model.RecordErrorLog(c, userId, 0, modelName, tokenName, relayDiagnostic(lazuErr), tokenId, int(service.RequestDurationMS(c)/1000),
 			common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
 	}
 
@@ -128,7 +153,7 @@ func recordRelayRejection(c *gin.Context, lazuErr *types.LazuError) {
 		ModelName:         modelName,
 		TokenName:         tokenName,
 		TokenId:           tokenId,
-		Content:           lazuErr.Error(),
+		Content:           relayDiagnostic(lazuErr),
 		UseTime:           int(service.RequestDurationMS(c) / 1000),
 		IsStream:          common.GetContextKeyBool(c, constant.ContextKeyIsStream),
 		Group:             userGroup,
@@ -138,4 +163,10 @@ func recordRelayRejection(c *gin.Context, lazuErr *types.LazuError) {
 		Ip:    common.GetRealClientIP(c),
 		Other: other,
 	})
+}
+
+// Providers and decoders may echo credentials, prompts and signed URLs
+// in free-form errors. Only the encrypted exchange stores those bytes.
+func relayDiagnostic(err *types.LazuError) string {
+	return types.CatalogMessage(err.GetErrorCode(), nil)
 }

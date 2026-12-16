@@ -228,6 +228,7 @@ func GetAndValidOpenAIImageRequest(c *gin.Context, relayMode int) (*dto.ImageReq
 				imageRequest.N = uint(parsedN)
 			}
 			imageRequest.Quality = formData.Get("quality")
+			imageRequest.ResponseFormat = formData.Get("response_format")
 			imageRequest.Size = formData.Get("size")
 			if rawStream := formData.Get("stream"); rawStream != "" {
 				stream, err := strconv.ParseBool(rawStream)

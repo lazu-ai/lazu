@@ -168,7 +168,10 @@ type relayResultEvent struct {
 	RoutingDecision *RoutingDecision        `json:"routing_decision,omitempty"`
 	RoutingAttempts []RoutingAttemptOutcome `json:"routing_attempts,omitempty"`
 	ConsumeLog      *relayConsumeLogEvent   `json:"consume_log,omitempty"`
-	RoutingOutcome  *RoutingOutcome         `json:"routing_outcome,omitempty"`
+	// Only routing snapshots may carry a provisional media bill. A replay
+	// of a normal usage envelope must never replace a settled row.
+	MediaPending   *relayConsumeLogEvent `json:"media_pending,omitempty"`
+	RoutingOutcome *RoutingOutcome       `json:"routing_outcome,omitempty"`
 }
 
 const (
@@ -580,7 +583,6 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 	if _, ok := params.Other["status_code"]; !ok && c.Writer != nil && c.Writer.Written() {
 		params.Other["status_code"] = c.Writer.Status()
 	}
-	otherStr := common.MapToJsonStr(params.Other)
 	usageFact := params.UsageFact.Normalize()
 	if usageFact.IsZero() {
 		usageFact = usagepkg.FactFromLegacyLogFields(
@@ -593,6 +595,13 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 		usageFact.ProviderReceipt = capture.Snapshot()
 	}
 	usageFact = enrichRequestUsageFact(c, userId, params, usageFact)
+	if recorder, ok := common.GetContextKeyType[interface {
+		StampPurchase(*float64, bool, map[string]any)
+	}](c, constant.ContextKeyRelayInfo); ok {
+		_, reported := usageFact.ProviderReceipt.CostUSD()
+		recorder.StampPurchase(usageFact.ProviderCostUSD, reported, params.Other)
+	}
+	otherStr := common.MapToJsonStr(params.Other)
 	params.UsageFact = usageFact
 	log := &Log{
 		ProjectID: params.ProjectID, PayerUserID: params.PayerUserID,

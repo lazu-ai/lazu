@@ -70,29 +70,26 @@ func ClaudeFrame(c *gin.Context, eventType string, frame []byte) {
 		// the only Messages event that names the model
 		frame = service.RestorePublicModel(c, frame)
 	}
-	c.Render(-1, CustomEvent{Data: fmt.Sprintf("event: %s\n", eventType)})
-	c.Render(-1, CustomEvent{Data: "data: " + string(frame)})
+	c.Render(-1, CustomEvent{Event: eventType, Data: string(frame)})
 	_ = FlushWriter(c)
 }
 
 func ResponseChunkData(c *gin.Context, resp dto.ResponsesStreamResponse, data string) {
-	c.Render(-1, CustomEvent{Data: fmt.Sprintf("event: %s\n", resp.Type)})
-	c.Render(-1, CustomEvent{Data: fmt.Sprintf("data: %s", service.RestorePublicModelString(c, data))})
+	c.Render(-1, CustomEvent{Event: resp.Type, Data: service.RestorePublicModelString(c, data)})
 	_ = FlushWriter(c)
 }
 
 func StringData(c *gin.Context, str string) error {
-	//str = strings.TrimPrefix(str, "data: ")
-	//str = strings.TrimSuffix(str, "\r")
-	c.Render(-1, CustomEvent{Data: "data: " + service.RestorePublicModelString(c, str)})
+	c.Render(-1, CustomEvent{Data: service.RestorePublicModelString(c, str)})
 	_ = FlushWriter(c)
 	return nil
 }
 
 func PingData(c *gin.Context) error {
-	c.Writer.Write([]byte(": PING\n\n"))
-	_ = FlushWriter(c)
-	return nil
+	if _, err := c.Writer.Write([]byte(": PING\n\n")); err != nil {
+		return err
+	}
+	return FlushWriter(c)
 }
 
 func ObjectData(c *gin.Context, object interface{}) error {

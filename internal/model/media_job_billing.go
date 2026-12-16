@@ -14,9 +14,51 @@ import (
 	"github.com/lazu-ai/lazu/internal/relay/channel/video"
 	usagepkg "github.com/lazu-ai/lazu/internal/usage"
 	"github.com/lazu-ai/lazu/pkg/billing"
+	"github.com/oklog/ulid/v2"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+// MediaRates pins only the price dimensions used by managed images and
+// audio. Neither an edited price row nor a lane switch can turn a hold for
+// missing outputs into a charge.
+type MediaRates struct {
+	Customer mediaRate  `json:"customer"`
+	Provider *mediaRate `json:"provider,omitempty"`
+	Lane     string     `json:"lane"`
+}
+type mediaRate struct {
+	Version int64                `json:"version"`
+	Request *billing.MicroUSD    `json:"request,omitempty"`
+	Second  *billing.MicroUSD    `json:"second,omitempty"`
+	Input   *billing.MicroUSD    `json:"input,omitempty"`
+	Output  *billing.MicroUSD    `json:"output,omitempty"`
+	Images  *billing.ImagePrices `json:"images,omitempty"`
+}
+
+func freezeMediaRate(sheet billing.PriceSheet) mediaRate {
+	return mediaRate{Version: sheet.PricingVersion, Request: sheet.RequestMicrousd, Second: sheet.SecondMicrousd, Input: sheet.InputPerMtokMicrousd, Output: sheet.OutputPerMtokMicrousd, Images: sheet.Images}
+}
+func (rate mediaRate) quote(fact usagepkg.Fact) billing.QuoteResult {
+	u := billingUsageFromMediaFact(fact)
+	if rate.Images != nil && fact.ImageUsage != nil {
+		u.RequestCount = 0
+		u.Images = fact.ImageUsage
+	}
+	if rate.Request == nil {
+		u.RequestCount = 0
+	}
+	if rate.Second == nil {
+		u.Seconds = 0
+	}
+	if rate.Input == nil {
+		u.InputTokens = 0
+	}
+	if rate.Output == nil {
+		u.OutputTokens = 0
+	}
+	return billing.Quote(u, billing.PriceSheet{ModelName: fact.ModelName, PricingVersion: rate.Version, RequestMicrousd: rate.Request, SecondMicrousd: rate.Second, InputPerMtokMicrousd: rate.Input, OutputPerMtokMicrousd: rate.Output, Images: rate.Images}, nil)
+}
 
 type MediaJobBillingResult struct {
 	UsageFact               usagepkg.Fact
@@ -82,6 +124,7 @@ func SettleMediaJobBilling(job MediaJob, now time.Time) (MediaJobBillingResult, 
 		result = settlementMediaJobBilling(job, reserved, reservedQuota, reserved.CustomerQuote.PricingVersion, mediaJobBudgetOccurredAt(job, now))
 	} else {
 		result, quoteErr = quoteMediaJobBilling(job)
+		result.applyMediaPurchase(job.OperationInfo())
 	}
 	result.CostSnapshot = buildMediaJobCostSnapshot(result)
 	if quoteErr != nil {
@@ -147,6 +190,9 @@ func SettleMediaJobBilling(job MediaJob, now time.Time) (MediaJobBillingResult, 
 			Where("id = ?", job.ID).
 			First(&locked).Error; err != nil {
 			return err
+		}
+		if locked.Attempts != job.Attempts || (job.Attempts > 0 && locked.LockedAt != job.LockedAt) {
+			return ErrMediaJobLeaseLost
 		}
 		if locked.BillingSettledAt > 0 {
 			alreadySettled = true
@@ -244,15 +290,48 @@ func SettleMediaJobBilling(job MediaJob, now time.Time) (MediaJobBillingResult, 
 	return result, nil
 }
 
-// settlementMediaJobBilling decides what a held job settles at, on both
+// Apply a verified purchase after selecting the customer's quote. A refund
+// on the provider side changes only our cost and margin, never that quote.
+func (r *MediaJobBillingResult) applyMediaPurchase(op *MediaOperation) {
+	if op == nil || op.Dispatch == nil {
+		return
+	}
+	d := op.Dispatch
+	if d.CostState != "reported" || d.DebitUSD == nil || d.CostUSD == nil {
+		return
+	}
+	cost := billing.USD(*d.CostUSD)
+	net := cost.Dollars()
+	margin := (r.CustomerCharge - cost).Dollars()
+	r.ProviderCost = cost
+	r.UsageFact.ProviderCostUSD = &net
+	r.UsageFact.GrossMarginUSD = &margin
+	r.UsageFact.MissingCostDimensions = nil
+	r.ProviderQuote = billing.QuoteResult{
+		SubtotalMicrousd: cost, TotalMicrousd: cost,
+		LineItems: []billing.LineItem{{Dimension: "provider_net_cost", Quantity: 1, UnitMicrousd: cost, AmountMicrousd: cost}},
+	}
+}
+
+func settlementMediaJobBilling(job MediaJob, reserved MediaJobBillingResult, hold billing.MicroUSD, holdVersion int64, admittedAt time.Time) MediaJobBillingResult {
+	op := job.OperationInfo()
+	result := mediaJobSettlementQuote(job, op, reserved, hold, holdVersion, admittedAt)
+	result.applyMediaPurchase(op)
+	return result
+}
+
+// mediaJobSettlementQuote decides what a held job settles at, on both
 // ledgers. The hold is final unless the provider reported a billing
 // dimension of its own (Ark tokens, an aggregator's cost, the delivered
 // length). Then the job is re-quoted on the sheet as it stood at admission,
 // and the fresh quote replaces the hold only when it prices every dimension,
 // comes from the same price version as the hold, is not zero against a real
 // hold, and stays within mediaJobRequoteMaxFactor of it.
-func settlementMediaJobBilling(job MediaJob, reserved MediaJobBillingResult, hold billing.MicroUSD, holdVersion int64, admittedAt time.Time) MediaJobBillingResult {
+func mediaJobSettlementQuote(job MediaJob, op *MediaOperation, reserved MediaJobBillingResult, hold billing.MicroUSD, holdVersion int64, admittedAt time.Time) MediaJobBillingResult {
 	reported := MediaJobHasReportedFacts(job)
+	if op != nil && job.Kind != MediaJobKindVideo && len(op.Files) > 0 {
+		reported = true
+	}
 	estimate, _ := mediaJobSnapshotFacts(job, MediaJobProviderFactsEstimateSnapshotKey)
 	// A hold for reference video is the longest input the model accepts; it
 	// is never charged. The provider's cost or tokens price the real input;
@@ -271,10 +350,10 @@ func settlementMediaJobBilling(job MediaJob, reserved MediaJobBillingResult, hol
 		return fallback
 	case len(quoted.CustomerQuote.MissingPriceDimensions) > 0:
 		return fallback
-	case holdVersion == 0 || quoted.CustomerQuote.PricingVersion != holdVersion:
+	case (holdVersion == 0 || quoted.CustomerQuote.PricingVersion != holdVersion) && job.Kind == MediaJobKindVideo:
 		// The lane was repriced while the job ran; it pays what it was quoted.
 		return fallback
-	case hold > 0 && quoted.CustomerCharge <= 0:
+	case hold > 0 && quoted.CustomerCharge <= 0 && job.Kind == MediaJobKindVideo:
 		return fallback
 	case hold > 0 && quoted.CustomerCharge > hold*mediaJobRequoteMaxFactor:
 		common.SysError(fmt.Sprintf("media job settled at its hold: job=%s model=%s hold_microusd=%d reported_microusd=%d", job.PublicID, job.ModelName, hold, quoted.CustomerCharge))
@@ -317,6 +396,22 @@ func ReserveMediaJobBillingBeforeSubmit(job *MediaJob, now time.Time) (MediaJobB
 		return MediaJobBillingResult{}, errors.New("media job is required")
 	}
 	now = normalizeMediaJobTime(now)
+	if op := job.OperationInfo(); op != nil && job.Kind != MediaJobKindVideo && op.Rates == nil {
+		channelID, lane := mediaJobChannelContext(*job)
+		price, ok := GetActiveModelSellPrice(job.ModelName, lane)
+		if !ok || !mediaJobSellPriceSupportsJob(*job, price) {
+			return MediaJobBillingResult{}, ErrMediaJobPriceNotConfigured
+		}
+		op.Rates = &MediaRates{Lane: lane, Customer: freezeMediaRate(price.ToBillingPriceSheetAt(now))}
+		if job.Kind == MediaJobKindAudio && op.Rates.Customer.Second != nil && firstPositiveInt64Field(mediaJobRequestFields(*job), "seconds") <= 0 {
+			return MediaJobBillingResult{}, ErrMediaJobDurationRequired
+		}
+		if cost, ok := GetActiveProviderCostPrice(job.ModelName, channelID); ok && mediaJobProviderCostSupportsJob(*job, cost) {
+			frozen := freezeMediaRate(cost.ToBillingPriceSheet())
+			op.Rates.Provider = &frozen
+		}
+		job.Operation = op.snapshot()
+	}
 	// Settlement re-quotes on the sheet as it stood at this admission.
 	result, quoteErr := quoteMediaJobBillingAt(*job, now)
 	result.CostSnapshot = buildMediaJobCostSnapshot(result)
@@ -326,7 +421,7 @@ func ReserveMediaJobBillingBeforeSubmit(job *MediaJob, now time.Time) (MediaJobB
 	if !result.CustomerPriceConfigured {
 		return result, fmt.Errorf("%w: model=%s group=%s", ErrMediaJobPriceNotConfigured, job.ModelName, result.ChannelGroup)
 	}
-	if job.Kind == MediaJobKindVideo && result.CustomerCharge <= 0 && len(result.CustomerQuote.MissingPriceDimensions) > 0 {
+	if (job.Kind == MediaJobKindVideo || job.OperationInfo() != nil) && result.CustomerCharge <= 0 && len(result.CustomerQuote.MissingPriceDimensions) > 0 {
 		// The lane prices nothing of this estimate (a provider-cost lane
 		// without a per-second price, say), so the hold would be zero and the
 		// clip free whenever the provider leaves its cost out. A lane that is
@@ -407,7 +502,7 @@ func ReserveMediaJobBillingBeforeSubmit(job *MediaJob, now time.Time) (MediaJobB
 		tokenCacheKey = resolvedTokenCacheKey
 		if job.ID > 0 {
 			update := tx.Model(&MediaJob{}).
-				Where("id = ? AND user_id = ? AND status IN ?", job.ID, job.UserID, []string{MediaJobStatusPending, MediaJobStatusRunning}).
+				Where("id = ? AND user_id = ? AND attempts = ? AND status IN ?", job.ID, job.UserID, job.Attempts, []string{MediaJobStatusPending, MediaJobStatusRunning}).
 				Updates(map[string]any{
 					"request_snapshot": job.RequestSnapshot,
 					"cost_snapshot":    result.CostSnapshot,
@@ -881,24 +976,33 @@ func quoteMediaJobBillingFor(job MediaJob, at time.Time, settle bool) (MediaJobB
 	}
 	customerQuote := billing.QuoteResult{}
 	customerPriceConfigured := false
-	if sellPrice, ok := GetActiveModelSellPrice(job.ModelName, channelGroup); ok && mediaJobSellPriceSupportsJob(job, sellPrice) {
-		customerPriceConfigured = true
-		customerFact, err := mediaJobFactForPrice(job, usageFact, videoPriceModesOfSellPrice(sellPrice), true)
-		if err != nil {
-			result.CustomerPriceConfigured = true
-			return result, err
-		}
-		usageFact = customerFact
-		customerQuote = billing.Quote(billingUsageFromMediaFact(customerFact), sellPrice.ToBillingPriceSheetAt(at), nil)
-	}
 	providerQuote := billing.QuoteResult{}
-	if channelID > 0 {
-		if providerPrice, ok := GetActiveProviderCostPrice(job.ModelName, channelID); ok && mediaJobProviderCostSupportsJob(job, providerPrice) {
-			providerFact, err := mediaJobFactForPrice(job, result.UsageFact, videoPriceModesOfProviderPrice(providerPrice), false)
+	if op := job.OperationInfo(); op != nil && op.Rates != nil && job.Kind != MediaJobKindVideo {
+		result.ChannelGroup = op.Rates.Lane
+		customerPriceConfigured = true
+		customerQuote = op.Rates.Customer.quote(usageFact)
+		if op.Rates.Provider != nil {
+			providerQuote = op.Rates.Provider.quote(usageFact)
+		}
+	} else {
+		if sellPrice, ok := GetActiveModelSellPrice(job.ModelName, channelGroup); ok && mediaJobSellPriceSupportsJob(job, sellPrice) {
+			customerPriceConfigured = true
+			customerFact, err := mediaJobFactForPrice(job, usageFact, videoPriceModesOfSellPrice(sellPrice), true)
 			if err != nil {
+				result.CustomerPriceConfigured = true
 				return result, err
 			}
-			providerQuote = billing.Quote(billingUsageFromMediaFact(providerFact), providerPrice.ToBillingPriceSheet(), nil)
+			usageFact = customerFact
+			customerQuote = billing.Quote(billingUsageFromMediaFact(customerFact), sellPrice.ToBillingPriceSheetAt(at), nil)
+		}
+		if channelID > 0 {
+			if providerPrice, ok := GetActiveProviderCostPrice(job.ModelName, channelID); ok && mediaJobProviderCostSupportsJob(job, providerPrice) {
+				providerFact, err := mediaJobFactForPrice(job, result.UsageFact, videoPriceModesOfProviderPrice(providerPrice), false)
+				if err != nil {
+					return result, err
+				}
+				providerQuote = billing.Quote(billingUsageFromMediaFact(providerFact), providerPrice.ToBillingPriceSheet(), nil)
+			}
 		}
 	}
 	customerCharge := customerQuote.TotalMicrousd
@@ -960,7 +1064,9 @@ func mediaJobSellPriceSupportsJob(job MediaJob, price ModelSellPrice) bool {
 	case MediaJobKindVideo:
 		return videoPriceModesOfSellPrice(price).any()
 	case MediaJobKindImage:
-		return price.RequestUSD != nil
+		return price.RequestUSD != nil || price.ImagePricing != nil
+	case MediaJobKindAudio:
+		return price.RequestUSD != nil || price.SecondUSD != nil || price.InputPerMtok != nil
 	default:
 		return price.SecondUSD != nil || price.RequestUSD != nil
 	}
@@ -971,7 +1077,9 @@ func mediaJobProviderCostSupportsJob(job MediaJob, price ProviderCostPrice) bool
 	case MediaJobKindVideo:
 		return videoPriceModesOfProviderPrice(price).any()
 	case MediaJobKindImage:
-		return price.RequestUSD != nil
+		return price.RequestUSD != nil || price.ImagePricing != nil
+	case MediaJobKindAudio:
+		return price.RequestUSD != nil || price.SecondUSD != nil || price.InputPerMtok != nil
 	default:
 		return price.SecondUSD != nil || price.RequestUSD != nil
 	}
@@ -1059,6 +1167,30 @@ func mediaJobUsageFactFor(job MediaJob, channelID int, settle bool) usagepkg.Fac
 		ProviderFamily: strings.ToLower(strings.TrimSpace(job.Provider)),
 		MediaUnits:     &units,
 	}
+	if op := job.OperationInfo(); job.Kind == MediaJobKindImage && op != nil && op.Rates != nil && (op.Rates.Customer.Images != nil || (op.Rates.Provider != nil && op.Rates.Provider.Images != nil)) {
+		fact.ImageUsage = &billing.ImageUsage{InputImages: op.ReferenceImages}
+		for i := 0; i < int(units.ImageCount) && i < 17; i++ {
+			pixels := int64(16777216)
+			if settle && i < len(op.Files) {
+				pixels = int64(op.Files[i].Width) * int64(op.Files[i].Height)
+			}
+			fact.ImageUsage.Outputs = append(fact.ImageUsage.Outputs, billing.ImageOutput{Pixels: pixels, Layer: op.Layer})
+		}
+	}
+	if job.Kind == MediaJobKindAudio {
+		if op := job.OperationInfo(); op != nil {
+			fact.PromptTokens, fact.CompletionTokens = op.InputTokens, op.OutputTokens
+			fact.TotalTokens = op.InputTokens + op.OutputTokens
+			seconds := firstPositiveInt64Field(mediaJobRequestFields(job), "seconds")
+			if settle && op.Seconds > 0 {
+				seconds = op.Seconds
+			}
+			if seconds > 0 {
+				fact.Dimensions = append(fact.Dimensions, usagepkg.DimensionUsage{Name: usagepkg.DimensionSecond, Quantity: seconds, Unit: usagepkg.UnitSecond})
+			}
+		}
+		fact.Dimensions = append(fact.Dimensions, usagepkg.DimensionUsage{Name: usagepkg.DimensionRequest, Quantity: 1, Unit: usagepkg.UnitRequest})
+	}
 	if job.Kind == MediaJobKindVideo && units.VideoSeconds <= 0 {
 		fact.Dimensions = append(fact.Dimensions, usagepkg.DimensionUsage{Name: usagepkg.DimensionRequest, Quantity: 1, Unit: usagepkg.UnitRequest})
 	}
@@ -1078,6 +1210,9 @@ func mediaJobMediaUnitsFor(job MediaJob, settle bool) usagepkg.MediaUnits {
 	switch job.Kind {
 	case MediaJobKindImage:
 		units.ImageCount = firstPositiveInt64Field(fields, "image_count", "imageCount", "n", "sample_count", "sampleCount")
+		if op := job.OperationInfo(); settle && op != nil && len(op.Files) > 0 {
+			units.ImageCount = int64(len(op.Files))
+		}
 		if units.ImageCount <= 0 {
 			units.ImageCount = 1
 		}
@@ -1324,8 +1459,9 @@ func recordMediaJobConsumeLog(job MediaJob, result MediaJobBillingResult, now ti
 	// slice in the same transaction; usage pages read slices for whole hours.
 	if err := TelemetryDB().Transaction(func(tx *gorm.DB) error {
 		log := buildMediaJobConsumeLog(job, result, now)
-		if err := tx.Create(log).Error; err != nil {
-			return err
+		r := tx.Clauses(mediaLogConflict(tx, false)).Create(log)
+		if r.Error != nil || r.RowsAffected != 1 {
+			return r.Error
 		}
 		return recordUsageSlicesForLogTx(tx, log)
 	}); err != nil {
@@ -1333,9 +1469,51 @@ func recordMediaJobConsumeLog(job MediaJob, result MediaJobBillingResult, now ti
 	}
 }
 
-// mediaJobPendingMarker is how a not-yet-settled job row is told apart in a
-// log's Other field.
-const mediaJobPendingMarker = `"pending":true`
+// Most IDs contain the exact partition key. Older external identifiers
+// keep the legacy request-id lookup.
+func mediaLogScope(tx *gorm.DB, requestID string) *gorm.DB {
+	tx = tx.Where("request_id = ?", requestID)
+	if id, err := ulid.ParseStrict(strings.TrimPrefix(requestID, common.RequestIDPrefix)); err == nil {
+		tx = tx.Where("request_ts = ?", int64(id.Time()))
+	}
+	return tx
+}
+
+// jsonb patches stringify with spaces. Matching the compact serialization
+// would silently miss a pending row after the first timing patch.
+func mediaPendingSQL(tx *gorm.DB) string {
+	if tx.Dialector.Name() == "postgres" {
+		return "COALESCE(NULLIF(logs.other,''),'{}')::jsonb -> 'pending' = 'true'::jsonb"
+	}
+	return "json_extract(COALESCE(NULLIF(logs.other,''),'{}'), '$.pending') = 1"
+}
+
+func mergeMediaLogSQL(tx *gorm.DB, incoming string) string {
+	if tx.Dialector.Name() == "postgres" {
+		return "((COALESCE(NULLIF(logs.other,''),'{}')::jsonb - '" + provisionalLogTargetKey + "' - 'pending' - 'hold_microusd') || (" + incoming + ")::jsonb)::text"
+	}
+	return "json_patch(json_remove(COALESCE(NULLIF(logs.other,''),'{}'), '$." + provisionalLogTargetKey + "', '$.pending', '$.hold_microusd')," + incoming + ")"
+}
+
+// Submission routing and the billing projection can arrive in either order.
+// A terminal media event owns billing columns, never route facts. A stale
+// pending write cannot replace a final amount or resurrect expired details.
+func mediaLogConflict(db *gorm.DB, pending bool) clause.OnConflict {
+	cols := []string{"project_id", "payer_user_id", "user_id", "token_id", "type", "content", "model_name", "amount_microusd", "pricing_version", "line_items", "channel_id", "group", "session_id", "agent_id", "usage_fact", "rejection_reason"}
+	updates := clause.AssignmentColumns(cols)
+	updates = append(updates, clause.Assignment{Column: clause.Column{Name: "other"}, Value: gorm.Expr(mergeMediaLogSQL(db, "excluded.other"))})
+	provisional := "json_extract(COALESCE(NULLIF(logs.other,''),'{}'), '$." + provisionalLogTargetKey + "') = 1"
+	if db.Dialector.Name() == "postgres" {
+		provisional = provisionalLogTargetSQL("logs.other")
+	}
+	where := "(logs.type = ? AND (" + provisional + "))"
+	args := []any{LogTypeUnknown}
+	if !pending {
+		where += " OR (logs.type = ? AND " + mediaPendingSQL(db) + ")"
+		args = append(args, LogTypeConsume)
+	}
+	return clause.OnConflict{Columns: []clause.Column{{Name: "request_ts"}, {Name: "public_id"}}, DoUpdates: updates, Where: clause.Where{Exprs: []clause.Expression{gorm.Expr(where, args...)}}}
+}
 
 // RecordMediaJobPendingLog writes a job's usage-log row as soon as the job is
 // accepted, so the log shows it in progress with the amount held. It charges
@@ -1345,23 +1523,25 @@ func RecordMediaJobPendingLog(job MediaJob, now time.Time) {
 	if TelemetryDB() == nil || strings.TrimSpace(job.RequestID) == "" {
 		return
 	}
-	if mediaJobLogExists(job, LogTypeConsume) || mediaJobLogExists(job, LogTypeError) {
+	if _, err := ulid.ParseStrict(strings.TrimPrefix(job.RequestID, common.RequestIDPrefix)); err != nil && (mediaJobLogExists(job, LogTypeConsume) || mediaJobLogExists(job, LogTypeError)) {
 		return
 	}
+	log := buildMediaJobPendingLog(job, now)
+	if err := TelemetryDB().Clauses(mediaLogConflict(TelemetryDB(), true)).Create(log).Error; err != nil {
+		common.SysLog("failed to record media job pending log: " + err.Error())
+	}
+}
+
+func buildMediaJobPendingLog(job MediaJob, now time.Time) *Log {
 	log := buildMediaJobConsumeLog(job, MediaJobBillingResult{}, now)
 	log.Content = fmt.Sprintf("%s media job %s %s submitted", mediaJobSource(job), job.Kind, job.PublicID)
 	log.LineItems = ""
 	log.UsageFact = ""
-	log.Other = common.MapToJsonStr(map[string]any{
-		"source":        mediaJobSource(job),
-		"media_job_id":  job.PublicID,
-		"kind":          job.Kind,
+	log.Other = mediaJobLogOther(job, nil, map[string]any{
 		"pending":       true,
 		"hold_microusd": int64(MediaJobHoldAmount(job)),
 	})
-	if err := TelemetryDB().Create(log).Error; err != nil {
-		common.SysLog("failed to record media job pending log: " + err.Error())
-	}
+	return log
 }
 
 // findPendingMediaJobLog is the job's in-progress row, if it has one.
@@ -1370,7 +1550,7 @@ func findPendingMediaJobLog(job MediaJob) *Log {
 		return nil
 	}
 	var row Log
-	err := TelemetryDB().Where("type = ? AND request_id = ? AND other LIKE ?", LogTypeConsume, job.RequestID, "%"+mediaJobPendingMarker+"%").
+	err := mediaLogScope(TelemetryDB(), job.RequestID).Where("type = ? AND "+mediaPendingSQL(TelemetryDB()), LogTypeConsume).
 		Order("id").First(&row).Error
 	if err != nil {
 		return nil
@@ -1389,12 +1569,16 @@ func completePendingMediaJobLogTx(tx *gorm.DB, pending *Log, final *Log) error {
 		"line_items":       final.LineItems,
 		"channel_id":       final.ChannelId,
 		"group":            final.Group,
-		"other":            final.Other,
+		"other":            gorm.Expr(mergeMediaLogSQL(tx, "?"), final.Other),
 		"usage_fact":       final.UsageFact,
 		"rejection_reason": final.RejectionReason,
 	}
-	if err := tx.Model(&Log{}).Where("id = ?", pending.Id).Updates(updates).Error; err != nil {
-		return err
+	changed := tx.Model(&Log{}).Where("id = ? AND request_ts = ? AND type = ? AND "+mediaPendingSQL(tx), pending.Id, pending.RequestTS, LogTypeConsume).Updates(updates)
+	if changed.Error != nil {
+		return changed.Error
+	}
+	if changed.RowsAffected != 1 {
+		return gorm.ErrRecordNotFound
 	}
 	pending.Type = final.Type
 	pending.Content = final.Content
@@ -1407,6 +1591,52 @@ func completePendingMediaJobLogTx(tx *gorm.DB, pending *Log, final *Log) error {
 	pending.UsageFact = final.UsageFact
 	pending.RejectionReason = final.RejectionReason
 	return nil
+}
+
+// Attach only verified submission evidence. A returned customer hold is
+// independent of any charge (or refund) on the original purchase.
+func mediaJobLogOther(job MediaJob, cost *float64, extra map[string]any) string {
+	other := map[string]any{"source": mediaJobSource(job), "media_job_id": job.PublicID, "kind": job.Kind}
+	// An artifact being ready does not prove that the client downloaded it.
+	switch {
+	case extra["pending"] == true:
+		other["generation_status"] = "pending"
+		other["client_action"] = "poll"
+	case extra["refunded"] == true:
+		other["generation_status"] = "failed"
+		other["client_action"] = "check_result"
+	default:
+		other["generation_status"] = "succeeded"
+	}
+	for k, v := range extra {
+		other[k] = v
+	}
+	op := job.OperationInfo()
+	if op != nil && op.Dispatch != nil {
+		d := *op.Dispatch
+		if d.CostState != "reported" && cost != nil && *cost >= 0 {
+			d.CostUSD = cost
+			d.CostState = "estimated"
+		}
+		if facts, ok := mediaJobSnapshotFacts(job, MediaJobProviderFactsSnapshotKey); ok {
+			if facts.ProviderCostUSD != nil && *facts.ProviderCostUSD >= 0 {
+				d.CostUSD = facts.ProviderCostUSD
+				d.CostState = "reported"
+			}
+			if facts.OutputTokens > 0 {
+				d.HasUsage = true
+				d.Output = int(facts.OutputTokens)
+				d.UsageSource = &dto.UsageMeasurement{Input: dto.UsageSourceUnavailable, Output: dto.UsageSourceProvider}
+			}
+		}
+		if d.CostState == "pending" && job.ErrorCode == "receipt_unverified" {
+			d.CostState = "unknown"
+		}
+		d.Generated = len(op.Files) > 0 || job.ArtifactFileID != ""
+		d.Complete = job.Status == MediaJobStatusSucceeded || extra == nil && d.Generated
+		other["admin_info"] = map[string]any{"dispatches": []dto.Dispatch{d}, "media_phase": op.Phase}
+	}
+	return common.MapToJsonStr(other)
 }
 
 func buildMediaJobConsumeLog(job MediaJob, result MediaJobBillingResult, now time.Time) *Log {
@@ -1435,12 +1665,8 @@ func buildMediaJobConsumeLog(job MediaJob, result MediaJobBillingResult, now tim
 		Group:          result.ChannelGroup,
 		SessionID:      job.SessionID,
 		AgentID:        job.AgentID,
-		Other: common.MapToJsonStr(map[string]any{
-			"source":       mediaJobSource(job),
-			"media_job_id": job.PublicID,
-			"kind":         job.Kind,
-		}),
-		UsageFact: result.UsageFact.JSONString(),
+		Other:          mediaJobLogOther(job, result.UsageFact.ProviderCostUSD, nil),
+		UsageFact:      result.UsageFact.JSONString(),
 	}
 }
 
@@ -1484,10 +1710,7 @@ func RecordMediaJobFailureLog(jobID uint, now time.Time) {
 		TokenId:         tokenID,
 		SessionID:       job.SessionID,
 		AgentID:         job.AgentID,
-		Other: common.MapToJsonStr(map[string]any{
-			"source":                 mediaJobSource(job),
-			"media_job_id":           job.PublicID,
-			"kind":                   job.Kind,
+		Other: mediaJobLogOther(job, nil, map[string]any{
 			"refunded":               true,
 			"any_provider_attempted": MediaJobProviderExecuted(job),
 			"hold_microusd":          int64(MediaJobHoldAmount(job)),
@@ -1503,8 +1726,9 @@ func RecordMediaJobFailureLog(jobID uint, now time.Time) {
 			}
 			return recordUsageSlicesForLogTx(tx, pending)
 		}
-		if err := tx.Create(log).Error; err != nil {
-			return err
+		r := tx.Clauses(mediaLogConflict(tx, false)).Create(log)
+		if r.Error != nil || r.RowsAffected != 1 {
+			return r.Error
 		}
 		return recordUsageSlicesForLogTx(tx, log)
 	}); err != nil {
@@ -1522,7 +1746,7 @@ func mediaJobLogExists(job MediaJob, logType int) bool {
 	}
 	tx := TelemetryDB().Model(&Log{}).Where("type = ?", logType)
 	if job.RequestID != "" {
-		tx = tx.Where("request_id = ?", job.RequestID)
+		tx = mediaLogScope(tx, job.RequestID)
 	} else if job.PublicID != "" {
 		tx = tx.Where("content LIKE ?", "%"+job.PublicID+"%")
 	} else {
@@ -1563,7 +1787,7 @@ func releaseMediaJobSpendBudgetReservation(job MediaJob) {
 
 func billingUsageFromMediaFact(fact usagepkg.Fact) billing.Usage {
 	fact = fact.Normalize()
-	out := billing.Usage{}
+	out := billing.Usage{InputTokens: int64(fact.PromptTokens), OutputTokens: int64(fact.CompletionTokens)}
 	for _, dimension := range fact.Dimensions {
 		if dimension.Quantity <= 0 {
 			continue

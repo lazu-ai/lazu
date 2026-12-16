@@ -2,6 +2,7 @@ package video
 
 import (
 	"encoding/json"
+	"io"
 	"math"
 	"strconv"
 	"strings"
@@ -13,10 +14,21 @@ func decodeObject(body []byte) (map[string]any, bool) {
 	decoder := json.NewDecoder(strings.NewReader(string(body)))
 	decoder.UseNumber()
 	var payload map[string]any
-	if err := decoder.Decode(&payload); err != nil || payload == nil {
+	if err := decoder.Decode(&payload); err != nil || payload == nil || decoder.Decode(new(any)) != io.EOF {
 		return nil, false
 	}
 	return payload, true
+}
+
+// A poll may omit the job id on an already bound URL. If it includes
+// one, it must refer to the task we submitted before it can affect billing.
+func decodeStatus(body []byte, job Job, paths ...string) (map[string]any, bool) {
+	payload, ok := decodeObject(body)
+	if !ok {
+		return nil, false
+	}
+	id := firstString(payload, paths...)
+	return payload, job.UpstreamID == "" || id == "" || id == job.UpstreamID
 }
 
 // lookup walks a dotted path such as "data.result.videos.0.url.0": object

@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/model"
 )
 
 func textFixture(t *testing.T) (*redis.Client, int) {
@@ -219,5 +220,116 @@ func TestTextAdmissionRefillsSmoothly(t *testing.T) {
 	defer next.Release()
 	if w.Waited < 60*time.Millisecond || w.Free != 0 || w.Remaining != 0 {
 		t.Fatal(w)
+	}
+}
+
+// A slow poller must have first claim on both resources without serializing
+// every other request behind its next timer once capacity has recovered.
+func TestTextAdmissionQueueRecovery(t *testing.T) {
+	db, id := textFixture(t)
+	ctx := context.Background()
+	keys := textKeys(id)
+	check := func(ticket string, slots, burst int) []int64 {
+		t.Helper()
+		r, err := textAdmission.Run(ctx, db, keys, ticket, 60000, slots, burst, 60000, 3000, 100).Int64Slice()
+		if err != nil || len(r) != 5 {
+			t.Fatalf("admission: %v %v", r, err)
+		}
+		return r
+	}
+	if r := check("holder", 1, 100); r[0] != 0 {
+		t.Fatal(r)
+	}
+	for i := range textQueueLimit {
+		if r := check(fmt.Sprint(i), 1, 100); r[0] != 1 || r[3] != int64(i) {
+			t.Fatalf("queue at %d: %v", i, r)
+		}
+	}
+	db.ZRem(ctx, keys[1], "holder")
+	// Neither scarce slots nor scarce tokens can be taken from earlier tickets.
+	if r := check("1", 1, 100); r[0] != 1 {
+		t.Fatalf("stole first slot: %v", r)
+	}
+	if r := check("1", 100, 1); r[0] != 2 {
+		t.Fatalf("stole first token: %v", r)
+	}
+	if r := check("newcomer", 100, 100); r[3] != -1 {
+		t.Fatalf("passed a full queue: %v", r)
+	}
+	// Resume all polls in reverse order. One round is enough if there are
+	// as many free slots and tokens as waiting clients.
+	db.Del(ctx, keys[0])
+	for i := textQueueLimit - 1; i >= 0; i-- {
+		if r := check(fmt.Sprint(i), 100, 100); r[0] != 0 || r[2] != int64(i) {
+			t.Fatalf("ready ticket %d blocked behind a timer: %v", i, r)
+		}
+	}
+	if r := check("0", 100, 100); r[0] != 0 {
+		t.Fatalf("lost reply could not be retried: %v", r)
+	}
+	if s := textStatus(ctx, db, keys); s == nil || s.Waiting != 0 || s.Active != 100 || s.Queued != 100 || s.Rejected != 1 {
+		t.Fatalf("recovery: %+v", s)
+	}
+}
+
+func TestWarmTextFenceAndClaim(t *testing.T) {
+	client, payer := textFixture(t)
+	ctx := context.Background()
+	scope := fmt.Sprintf("test:%d", payer)
+	version, pending := "gen:"+scope, "pending:"+scope
+	defer client.Del(ctx, version, pending)
+	fences := []model.IdentityGeneration{{Key: version, Value: "9007199254740993", PendingKey: "wrong"}}
+	limits := dto.TextLimits{RPM: 30, Concurrency: 3, Burst: 3}
+	keys := textKeys(payer)
+	try := func() *TextTicket { ticket, _ := warmTicket(ctx, client, payer, limits, fences); return ticket }
+	reject := func() {
+		t.Helper()
+		if ticket, verified := warmTicket(ctx, client, payer, limits, fences); ticket != nil || verified || client.Exists(ctx, keys[0], keys[1]).Val() != 0 {
+			t.Fatal("unverified credential reserved capacity")
+		}
+	}
+	reject()
+	client.Set(ctx, version, "9007199254740992", 0)
+	reject()
+	client.Set(ctx, version, fences[0].Value, 0)
+	client.ZAdd(ctx, pending, &redis.Z{Score: float64(time.Now().Add(time.Minute).UnixMilli()), Member: "writer"})
+	reject()
+	client.Del(ctx, pending)
+	client.ZAdd(ctx, keys[2], &redis.Z{Score: float64(time.Now().UnixMicro()), Member: "older"})
+	if ticket, verified := warmTicket(ctx, client, payer, limits, fences); ticket != nil || !verified {
+		t.Fatal("queue must keep verified identity without a ticket")
+	}
+	client.Del(ctx, keys[2])
+	ticket := try()
+	if ticket == nil {
+		t.Fatal("warm admission failed")
+	}
+	ticket.Return()
+	ticket.Return()
+	if lease, _ := ticket.Claim(payer, limits); lease != nil {
+		t.Fatal("claimed returned ticket")
+	}
+	if n := client.HGet(ctx, keys[0], "units").Val(); n != "180000" {
+		t.Fatal("lost RPM on early return", n)
+	}
+	ticket = try()
+	if l, _ := ticket.Claim(payer+1, limits); l != nil {
+		t.Fatal("wrong payer")
+	}
+	ticket = try()
+	lease, w := ticket.Claim(payer, limits)
+	if lease == nil || w.Remaining != 2 || w.Free != 2 {
+		t.Fatal(w)
+	}
+	ticket.Return()
+	if n := client.ZCard(ctx, keys[1]).Val(); n != 1 {
+		t.Fatal("lost claimed slot", n)
+	}
+	lease.Release()
+	if n := client.HGet(ctx, keys[0], "started").Val(); n != "1" {
+		t.Fatal("wrong starts", n)
+	}
+	if n := client.ZCard(ctx, keys[1]).Val(); n != 0 {
+		t.Fatal("leak", n)
 	}
 }

@@ -89,6 +89,7 @@ func Distribute() func(c *gin.Context) {
 				return
 			}
 			defer lease.Release()
+			common.SetContextKey(c, constant.ContextKeyTextLease, lease)
 		}
 		if ok {
 			id, err := strconv.Atoi(channelId.(string))
@@ -421,6 +422,11 @@ func Distribute() func(c *gin.Context) {
 		c.Next()
 		if !suppressRelayTelemetry {
 			recordChannelMetrics(c)
+			// An admitted task owns its own pending row and completion.
+			// A replay is just a read. Neither may flush an empty usage log.
+			if common.GetContextKeyBool(c, constant.ContextKeySuppressRelayTelemetry) {
+				return
+			}
 			recordRoutingOutcome(c, routingDecisionID)
 			recordSessionAffinity(c)
 		}
@@ -625,7 +631,7 @@ func RecordManualRoutingOutcome(c *gin.Context) {
 // RecordManualRoutingOutcomeSync makes the current manual verdict durable
 // before returning. It is used by asynchronous provider workflows before they
 // expose a job to polling workers.
-func RecordManualRoutingOutcomeSync(c *gin.Context) error {
+func RecordManualRoutingOutcomeSync(c *gin.Context, job *model.MediaJob) error {
 	if c == nil {
 		return fmt.Errorf("routing outcome context is required")
 	}
@@ -644,7 +650,7 @@ func RecordManualRoutingOutcomeSync(c *gin.Context) error {
 	if outcome == nil {
 		return fmt.Errorf("routing outcome is not available")
 	}
-	return model.PersistManualRoutingOutcome(c, outcome)
+	return model.PersistManualRoutingOutcome(c, outcome, job)
 }
 
 func authorizeEphemeralCredential(c *gin.Context, modelName string, provider string) bool {
@@ -1006,11 +1012,7 @@ func recordRouteBreakerEvidence(c *gin.Context, outcome *model.RoutingOutcome) {
 	at := outcome.OutcomeAt
 	// The relay has already answered the caller; a breaker write must never be
 	// on the path that returns their bytes.
-	common.SafeGo("route-breaker-evidence", func() {
-		if err := model.RecordRouteHealthEvidence(modelName, lane, channelID, !failed, status, reason, at); err != nil {
-			common.SysLog("failed to record route health evidence: " + err.Error())
-		}
-	})
+	service.RecordHealthAsync(modelName, lane, channelID, !failed, status, reason, at)
 }
 
 func buildRoutingOutcome(c *gin.Context, decisionID int64) *model.RoutingOutcome {
@@ -1046,6 +1048,10 @@ func buildRoutingOutcome(c *gin.Context, decisionID int64) *model.RoutingOutcome
 	if isRetry {
 		retryCount = len(usedChannels) - 1
 	}
+	if info := relaycommon.RequestInfo(c); info.LastDispatch() != nil {
+		retryCount = max(0, info.ConfirmedSends()-1)
+		isRetry = retryCount > 0
+	}
 	totalDurationMs := 0
 	if start := common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime); !start.IsZero() {
 		totalDurationMs = int(now.Sub(start).Milliseconds())
@@ -1080,7 +1086,12 @@ func buildRoutingOutcome(c *gin.Context, decisionID int64) *model.RoutingOutcome
 			c.Writer.Written() && strings.HasPrefix(strings.ToLower(c.Writer.Header().Get("Content-Type")), "text/event-stream") && errorCode != ""),
 	}
 	if relayInfo, ok := common.GetContextKeyType[*relaycommon.RelayInfo](c, constant.ContextKeyRelayInfo); ok && relayInfo != nil {
-		if outcome.WasStreaming != nil && *outcome.WasStreaming && relayInfo.HasSendResponse() {
+		if relayInfo.ReceivedStream() {
+			span := int(relayInfo.OutputSpan().Milliseconds())
+			outcome.OutputSpanMs = &span
+			if d := relayInfo.LastDispatch(); d != nil && d.Generated && !d.Complete && d.ErrorCode != "" {
+				outcome.StreamAborted = boolPtr(true)
+			}
 			// Time to the first event carrying output, not to the first frame:
 			// a stream that opens with a role chunk or response.created would
 			// otherwise report its metadata latency as first-token time. A
@@ -1382,9 +1393,13 @@ func setupContextForChannelKey(c *gin.Context, channel *model.Channel, modelName
 	common.SetContextKey(c, constant.ContextKeyChannelOtherSetting, channel.GetOtherSettings())
 	common.SetContextKey(c, constant.ContextKeyChannelParamOverride, channel.GetParamOverride())
 	common.SetContextKey(c, constant.ContextKeyChannelHeaderOverride, channel.GetHeaderOverride())
-	if nil != channel.OpenAIOrganization && *channel.OpenAIOrganization != "" {
-		common.SetContextKey(c, constant.ContextKeyChannelOrganization, *channel.OpenAIOrganization)
+	// A retry reuses the context. Clear identity fields the next channel
+	// omits before its adapter constructs headers and dispatch evidence.
+	organization := ""
+	if channel.OpenAIOrganization != nil {
+		organization = *channel.OpenAIOrganization
 	}
+	common.SetContextKey(c, constant.ContextKeyChannelOrganization, organization)
 	common.SetContextKey(c, constant.ContextKeyChannelAutoBan, channel.GetAutoBan())
 	common.SetContextKey(c, constant.ContextKeyChannelModelMapping, channel.GetModelMapping())
 	common.SetContextKey(c, constant.ContextKeyChannelStatusCodeMapping, channel.GetStatusCodeMapping())
@@ -1402,14 +1417,8 @@ func setupContextForChannelKey(c *gin.Context, channel *model.Channel, modelName
 			return lazuErr
 		}
 	}
-	if channel.ChannelInfo.IsMultiKey {
-		common.SetContextKey(c, constant.ContextKeyChannelIsMultiKey, true)
-		common.SetContextKey(c, constant.ContextKeyChannelMultiKeyIndex, index)
-	} else {
-		// 必须设置为 false，否则在重试到单个 key 的时候会导致日志显示错误
-		common.SetContextKey(c, constant.ContextKeyChannelIsMultiKey, false)
-	}
-	// c.Request.Header.Set("Authorization", fmt.Sprintf("Bearer %s", key))
+	common.SetContextKey(c, constant.ContextKeyChannelIsMultiKey, channel.ChannelInfo.IsMultiKey)
+	common.SetContextKey(c, constant.ContextKeyChannelMultiKeyIndex, index)
 	common.SetContextKey(c, constant.ContextKeyChannelKey, key)
 	common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, channel.GetBaseURL())
 

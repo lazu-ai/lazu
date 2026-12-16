@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"testing"
@@ -36,7 +37,7 @@ func (a *probeAdaptor) ConvertOpenAIRequest(_ *gin.Context, _ *relaycommon.Relay
 func (a *probeAdaptor) ConvertClaudeRequest(_ *gin.Context, _ *relaycommon.RelayInfo, request *dto.ClaudeRequest) (any, error) {
 	return request, nil
 }
-func (a *probeAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, body io.Reader) (any, error) {
+func (a *probeAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, body io.Reader) (*http.Response, error) {
 	raw, _ := io.ReadAll(body)
 	a.bodies = append(a.bodies, raw)
 	return nil, errors.New("stop after outbound capture")

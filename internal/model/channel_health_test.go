@@ -1232,3 +1232,19 @@ func TestChannelHealthEvidenceExcludesVideoLivenessChecks(t *testing.T) {
 		t.Fatalf("probe evidence = %+v, want only the canary generation", probes)
 	}
 }
+
+func TestChannelHealthUsesObservedWindowForAggregatedOutput(t *testing.T) {
+	db := setupChannelHealthTestDB(t)
+	now := time.Now().UTC()
+	seedChannelHealthFixture(t, db, now)
+	ch, status, duration, ttft, output, span, hidden := 1, 200, 9000, 500, 120, 1200, false
+	for i, s := range []int{span, 0} {
+		if err := db.Create(&RoutingOutcome{RequestID: fmt.Sprintf("agg-%d", i), OutcomeAt: now.Add(-time.Minute), DecisionID: 1, ChannelID: &ch, FinalGroup: ChannelLaneStable, StatusCode: &status, TotalDurationMs: &duration, TTFTMs: &ttft, AnswerTTFTMs: &ttft, ActualOutputTokens: &output, OutputSpanMs: &s, WasStreaming: &hidden}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := queryChannelHealthTrafficForTest(t, now.Add(-24*time.Hour))
+	if err != nil || len(rows) != 1 || rows[0].RequestCount != 5 || rows[0].OutputTokens != 2520 || rows[0].DecodeMs != 6000 {
+		t.Fatalf("expected one measured reply, no buffered burst or client wait: %+v err=%v", rows, err)
+	}
+}

@@ -3,9 +3,7 @@ package relay
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"net/http"
-	"strings"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
@@ -69,14 +67,14 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 		relaycommon.WarnSamplingRefused(c, info, claudechannel.DropRefusedSampling(request, resolve))
 	}
 
-	var requestBody io.Reader
+	var requestBody []byte
 	if bridgesClaudeClient(info) {
 		// hub: the IR encoded for the OpenAI-shaped upstream the plan chose
 		body, _, bridgeErr := BridgeBody(c, info, adaptor)
 		if bridgeErr != nil {
 			return bridgeErr
 		}
-		requestBody = bytes.NewBuffer(body)
+		requestBody = body
 	} else {
 		claudeConverter, converterErr := requireClaudeRequestConverter(adaptor, info)
 		if converterErr != nil {
@@ -118,42 +116,22 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 		// attempt, after ParamOverride (internal/relay/wirepatch).
 		jsonData = wirepatch.Apply(wirepatch.ResolveDialect(info), jsonData)
 
-		if common.DebugEnabled {
-			println("requestBody: ", string(jsonData))
-		}
-		requestBody = bytes.NewBuffer(jsonData)
+		requestBody = jsonData
 	}
 	if info.ChannelOtherSettings.ExplicitStreamRequired {
-		body, readErr := io.ReadAll(requestBody)
-		if readErr != nil {
-			return types.NewRequestBodyError(readErr)
-		}
-		body, err = applyExplicitStreamRequirement(body, info)
+		requestBody, err = applyExplicitStreamRequirement(requestBody, info)
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 		}
-		requestBody = bytes.NewBuffer(body)
 	}
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
-	var httpResp *http.Response
-	resp, err := adaptor.DoRequest(c, info, requestBody)
+	resp, err := adaptor.DoRequest(c, info, bytes.NewBuffer(requestBody))
 	if err != nil {
 		return types.NewOpenAIError(err, types.ErrorCodeAPIConnectionError, http.StatusInternalServerError)
 	}
 
-	if resp != nil {
-		httpResp = resp.(*http.Response)
-		info.IsStream = info.IsStream || strings.HasPrefix(httpResp.Header.Get("Content-Type"), "text/event-stream")
-		if httpResp.StatusCode != http.StatusOK {
-			lazuErr = service.RelayErrorHandler(c, httpResp, false)
-			// reset status code 重置状态码
-			service.ResetStatusCode(lazuErr, statusCodeMappingStr)
-			return lazuErr
-		}
-	}
-
-	usage, lazuErr := adaptor.DoResponse(c, httpResp, info)
+	usage, lazuErr := receiveHTTP(c, info, adaptor, resp)
 	if lazuErr != nil {
 		settleTerminalProtocolStream(c, info, usage, lazuErr)
 		// reset status code 重置状态码
@@ -161,7 +139,7 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 		return lazuErr
 	}
 
-	service.PostClaudeConsumeQuota(c, info, usage.(*dto.Usage))
+	service.PostClaudeConsumeQuota(c, info, usage)
 	return nil
 }
 

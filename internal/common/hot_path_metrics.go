@@ -155,12 +155,18 @@ func IncrementHotPathCounter(name string) {
 
 // Queue loss and worker failures remain visible even when sampled hot-path
 // timing is disabled. These rare events do not add per-request timing work.
-func IncrementOperationalCounter(name string) {
+func IncrementOperationalCounter(name string) { AddOperationalCounter(name, 1) }
+
+// AddOperationalCounter is for bounded, non-negative operational totals.
+func AddOperationalCounter(name string, delta uint64) {
 	if name == "" {
 		return
 	}
-	raw, _ := hotPathCounters.LoadOrStore(name, &atomic.Int64{})
-	raw.(*atomic.Int64).Add(1)
+	raw, ok := hotPathCounters.Load(name)
+	if !ok {
+		raw, _ = hotPathCounters.LoadOrStore(name, &atomic.Int64{})
+	}
+	raw.(*atomic.Int64).Add(int64(delta))
 }
 
 func SnapshotHotPathMetrics() HotPathMetricsSnapshot {

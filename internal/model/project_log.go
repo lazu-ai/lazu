@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/types"
 	"github.com/lazu-ai/lazu/pkg/billing"
 	"gorm.io/gorm"
 )
@@ -288,6 +289,15 @@ func redactProjectLogEconomics(value interface{}) {
 func redactCustomerLog(log *Log) {
 	log.ChannelId, log.ChannelName, log.UsageFact = 0, "", ""
 	other, _ := common.StrToMap(log.Other)
+	// Diagnostic catalog text can describe an internal parser, or carry
+	// stale retry advice. The client renders its localized reason and action.
+	if log.Type == LogTypeError {
+		if code, ok := other["error_code"].(string); ok && code != "" {
+			if other["client_action"] != nil || log.Content == types.CatalogMessage(types.ErrorCode(code), nil) {
+				log.Content = ""
+			}
+		}
+	}
 	redactProjectLogEconomics(other)
 	log.Other = common.MapToJsonStr(other)
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func (a *captureNativeAdaptor) ConvertNativeRequest(body []byte, _ *relaycommon.
 	a.nativeCalled = true
 	return body, nil
 }
-func (a *captureNativeAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, body io.Reader) (interface{}, error) {
+func (a *captureNativeAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, body io.Reader) (*http.Response, error) {
 	a.body, _ = io.ReadAll(body)
 	return nil, errors.New("stop after outbound capture")
 }

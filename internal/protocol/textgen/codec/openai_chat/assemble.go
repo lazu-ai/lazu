@@ -1,0 +1,303 @@
+package openai_chat
+
+import (
+	"bytes"
+	"encoding/json"
+
+	"github.com/lazu-ai/lazu/internal/protocol/textgen/codec/assembly"
+)
+
+// Assembler reconstructs a Chat response, including private wire extensions,
+// from a single invocation. A stop for one choice does not end the stream.
+type Assembler struct {
+	envelope    assembly.Object
+	choices     map[int]*assembledChoice
+	done        bool
+	WantChoices int
+}
+
+type assembledChoice struct {
+	meta, message, logprobs assembly.Object
+	text                    assembly.Fragments
+	tools                   map[int]*assembledTool
+	legacy                  *assembledTool
+	logs                    map[string][]json.RawMessage
+	annotations             []json.RawMessage
+}
+
+type assembledTool struct {
+	meta, function assembly.Object
+	fragments      assembly.Fragments
+}
+
+func newToolFragments() *assembledTool {
+	return &assembledTool{assembly.Object{}, assembly.Object{}, assembly.Fragments{}}
+}
+
+func (t *assembledTool) addFunction(fn assembly.Object) error {
+	for _, f := range []string{"name", "arguments"} {
+		if err := t.fragments.Add(fn, f); err != nil {
+			return err
+		}
+	}
+	t.function.Merge(fn)
+	return nil
+}
+
+func (c *assembledChoice) addDelta(d assembly.Object) error {
+	for _, key := range []string{"content", "reasoning_content", "reasoning", "refusal"} {
+		if err := c.text.Add(d, key); err != nil {
+			return err
+		}
+	}
+	if d.Has("function_call") {
+		fn, err := assembly.Decode(d["function_call"])
+		if err != nil {
+			return err
+		}
+		if c.legacy == nil {
+			c.legacy = newToolFragments()
+		}
+		if err = c.legacy.addFunction(fn); err != nil {
+			return err
+		}
+	}
+	if d.Has("annotations") {
+		var list []json.RawMessage
+		if json.Unmarshal(d["annotations"], &list) != nil {
+			return assembly.ErrInvalid
+		}
+		c.annotations = append(c.annotations, list...)
+	}
+	if d.Has("tool_calls") {
+		var calls []assembly.Object
+		if json.Unmarshal(d["tool_calls"], &calls) != nil {
+			return assembly.ErrInvalid
+		}
+		for _, call := range calls {
+			i, err := call.Index("index", 0, 128)
+			if err != nil || call == nil {
+				return assembly.ErrInvalid
+			}
+			t := c.tools[i]
+			if t == nil {
+				t = newToolFragments()
+				c.tools[i] = t
+			}
+			if id := call.Text("id"); id != "" && t.meta.Has("id") && id != t.meta.Text("id") {
+				return assembly.ErrInvalid
+			}
+			t.meta.Merge(call, "index", "function")
+			if call.Has("function") {
+				fn, err := assembly.Decode(call["function"])
+				if err != nil {
+					return err
+				}
+				if err = t.addFunction(fn); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	c.message.Merge(d)
+	return nil
+}
+
+func (c *assembledChoice) add(choice assembly.Object) error {
+	if c.meta.Has("finish_reason") {
+		return assembly.ErrInvalid
+	}
+	if choice.Has("delta") {
+		d, err := assembly.Decode(choice["delta"])
+		if err != nil {
+			return err
+		}
+		if err = c.addDelta(d); err != nil {
+			return err
+		}
+	}
+	if choice.Has("logprobs") {
+		lp, err := assembly.Decode(choice["logprobs"])
+		if err != nil {
+			return err
+		}
+		for _, k := range []string{"content", "refusal"} {
+			if !lp.Has(k) {
+				continue
+			}
+			var items []json.RawMessage
+			if json.Unmarshal(lp[k], &items) != nil {
+				return assembly.ErrInvalid
+			}
+			c.logs[k] = append(c.logs[k], items...)
+		}
+		c.logprobs.Merge(lp)
+	}
+	c.meta.Merge(choice, "delta")
+	return nil
+}
+
+func (a *Assembler) Push(data []byte) (bool, error) {
+	if a.done {
+		return false, assembly.ErrInvalid
+	}
+	if bytes.Equal(data, []byte("[DONE]")) {
+		a.done = true
+		return true, nil
+	}
+	chunk, err := assembly.Decode(data)
+	if err != nil {
+		return false, err
+	}
+	if a.envelope == nil {
+		a.envelope = assembly.Object{}
+		a.choices = make(map[int]*assembledChoice)
+	}
+	if id := chunk.Text("id"); id != "" && a.envelope.Has("id") && id != a.envelope.Text("id") {
+		return false, assembly.ErrInvalid
+	}
+	a.envelope.Merge(chunk, "choices", "object")
+	var list []assembly.Object
+	if chunk.Has("choices") && json.Unmarshal(chunk["choices"], &list) != nil {
+		return false, assembly.ErrInvalid
+	}
+	for _, o := range list {
+		n, err := o.Index("index", 0, 128)
+		if err != nil || o == nil {
+			return false, assembly.ErrInvalid
+		}
+		c := a.choices[n]
+		if c == nil {
+			c = &assembledChoice{meta: assembly.Object{}, message: assembly.Object{}, logprobs: assembly.Object{}, text: assembly.Fragments{}, tools: map[int]*assembledTool{}, logs: map[string][]json.RawMessage{}}
+			a.choices[n] = c
+		}
+		if err = c.add(o); err != nil {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
+func (c *assembledChoice) result() (assembly.Object, error) {
+	reason := c.meta.Text("finish_reason")
+	if reason == "" {
+		return nil, assembly.ErrIncomplete
+	}
+	m := c.message
+	c.text.Apply(m)
+	if len(c.tools) > 0 {
+		ordered, err := assembly.Ordered(c.tools)
+		if err != nil {
+			return nil, err
+		}
+		result := make([]assembly.Object, len(ordered))
+		for i, t := range ordered {
+			t.fragments.Apply(t.function)
+			if t.meta.Text("id") == "" || t.function.Text("name") == "" {
+				return nil, assembly.ErrIncomplete
+			}
+			t.meta["function"] = assembly.Raw(t.function)
+			result[i] = t.meta
+		}
+		m["tool_calls"] = assembly.Raw(result)
+	}
+	if c.legacy != nil {
+		c.legacy.fragments.Apply(c.legacy.function)
+		m["function_call"] = assembly.Raw(c.legacy.function)
+	}
+	if len(c.annotations) > 0 {
+		m["annotations"] = assembly.Raw(c.annotations)
+	}
+	if len(c.logprobs) > 0 {
+		for k, v := range c.logs {
+			if len(v) > 0 {
+				c.logprobs[k] = assembly.Raw(v)
+			}
+		}
+		c.meta["logprobs"] = assembly.Raw(c.logprobs)
+	}
+	if reason == "tool_calls" && len(c.tools) == 0 || reason == "function_call" && c.legacy == nil {
+		return nil, assembly.ErrIncomplete
+	}
+	if reason == "stop" && m.Text("content") == "" && m.Text("refusal") == "" && m.Text("reasoning_content") == "" && m.Text("reasoning") == "" && len(c.tools) == 0 && c.legacy == nil {
+		return nil, assembly.ErrIncomplete
+	}
+	if !m.Has("role") {
+		m["role"] = assembly.Raw("assistant")
+	}
+	c.meta["message"] = assembly.Raw(m)
+	return c.meta, nil
+}
+
+func (a *Assembler) Result() ([]byte, error) {
+	if !a.done || len(a.choices) == 0 || a.WantChoices > 0 && len(a.choices) != a.WantChoices {
+		return nil, assembly.ErrIncomplete
+	}
+	choices, err := assembly.Ordered(a.choices)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]assembly.Object, len(choices))
+	for i, c := range choices {
+		list[i], err = c.result()
+		if err != nil {
+			return nil, err
+		}
+	}
+	a.envelope["choices"] = assembly.Raw(list)
+	a.envelope["object"] = assembly.Raw("chat.completion")
+	return json.Marshal(a.envelope)
+}
+
+func FrameCompletion(raw []byte, out *assembly.Frames) ([]byte, error) {
+	reply, err := assembly.Decode(raw)
+	if err != nil {
+		return nil, err
+	}
+	var choices []assembly.Object
+	if json.Unmarshal(reply["choices"], &choices) != nil || len(choices) == 0 || len(choices) > 128 {
+		return nil, assembly.ErrIncomplete
+	}
+	seen := make(map[int]bool)
+	for i, c := range choices {
+		index, err := c.Index("index", i, len(choices))
+		if err != nil || seen[index] || c.Text("finish_reason") == "" {
+			return nil, assembly.ErrIncomplete
+		}
+		seen[index] = true
+		msg, err := assembly.Decode(c["message"])
+		if err != nil {
+			if c.Text("finish_reason") != "content_filter" {
+				return nil, err
+			}
+			msg = assembly.Object{}
+		}
+		if msg.Has("tool_calls") {
+			var calls []assembly.Object
+			if json.Unmarshal(msg["tool_calls"], &calls) != nil || len(calls) > 128 {
+				return nil, assembly.ErrInvalid
+			}
+			for k, call := range calls {
+				if call == nil {
+					return nil, assembly.ErrInvalid
+				}
+				call["index"] = assembly.Raw(k)
+			}
+			msg["tool_calls"] = assembly.Raw(calls)
+		}
+		c["delta"] = assembly.Raw(msg)
+		c["index"] = assembly.Raw(index)
+		delete(c, "message")
+	}
+	reply["object"] = assembly.Raw("chat.completion.chunk")
+	reply["choices"] = assembly.Raw(choices)
+	usage := reply["usage"]
+	delete(reply, "usage")
+	out.Data(reply)
+	if len(usage) > 0 {
+		reply["choices"] = json.RawMessage("[]")
+		reply["usage"] = usage
+		out.Data(reply)
+	}
+	return out.Bytes(true)
+}

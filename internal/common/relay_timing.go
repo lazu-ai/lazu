@@ -1,6 +1,7 @@
 package common
 
 import (
+	"net/http"
 	"sync"
 	"time"
 
@@ -26,6 +27,8 @@ const (
 // final downstream byte. It is independent of stream event/answer TTFT.
 type RelayTiming struct {
 	mu                                             sync.Mutex
+	writeDuration                                  time.Duration
+	writeFailed                                    bool
 	started, outbound, firstByte, lastWrite, ended time.Time
 	phases                                         map[string]time.Duration
 	handlerEnded                                   time.Time
@@ -197,20 +200,40 @@ type relayTimingWriter struct {
 	timing *RelayTiming
 }
 
-func (w *relayTimingWriter) wrote(n int) {
+// ResponseController follows Unwrap to install real transport deadlines.
+func (w *relayTimingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (t *RelayTiming) Delivery() (time.Duration, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.writeDuration, t.writeFailed
+}
+
+func (w *relayTimingWriter) wrote(start time.Time, n int, failed bool) {
+	now := time.Now()
+	w.timing.mu.Lock()
+	defer w.timing.mu.Unlock()
+	w.timing.writeDuration += now.Sub(start)
+	w.timing.writeFailed = w.timing.writeFailed || failed
 	if n > 0 {
-		w.timing.mu.Lock()
-		w.timing.lastWrite = time.Now()
-		w.timing.mu.Unlock()
+		w.timing.lastWrite = now
 	}
 }
+
+func (w *relayTimingWriter) Flush() {
+	start := time.Now()
+	w.ResponseWriter.Flush()
+	w.wrote(start, 0, false)
+}
 func (w *relayTimingWriter) Write(data []byte) (int, error) {
+	start := time.Now()
 	n, err := w.ResponseWriter.Write(data)
-	w.wrote(n)
+	w.wrote(start, n, err != nil || n != len(data))
 	return n, err
 }
 func (w *relayTimingWriter) WriteString(data string) (int, error) {
+	start := time.Now()
 	n, err := w.ResponseWriter.WriteString(data)
-	w.wrote(n)
+	w.wrote(start, n, err != nil || n != len(data))
 	return n, err
 }

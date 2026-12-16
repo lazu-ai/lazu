@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
@@ -26,6 +27,37 @@ func CloseResponseBodyGracefully(httpResponse *http.Response) {
 	}
 }
 
+// CopyDeliveryHeaders strips transport state and representation validators
+// that no longer describe the serialized public response.
+func CopyDeliveryHeaders(c *gin.Context, src http.Header, unchanged bool) {
+	var hop map[string]bool
+	for _, line := range src.Values("Connection") {
+		for _, token := range strings.Split(line, ",") {
+			if hop == nil {
+				hop = make(map[string]bool)
+			}
+			hop[http.CanonicalHeaderKey(strings.TrimSpace(token))] = true
+		}
+	}
+	for k, v := range src {
+		name := http.CanonicalHeaderKey(k)
+		if hop[name] || strings.HasSuffix(name, "-Request-Id") || strings.HasPrefix(name, "X-Lazu-") || strings.HasPrefix(name, "X-Internal-") {
+			continue
+		}
+		switch name {
+		case "Connection", "Keep-Alive", "Transfer-Encoding", "Upgrade", "Trailer", "Proxy-Authenticate", "Proxy-Authorization", "Te", "Set-Cookie", "Authorization", "X-Api-Key", "Proxy-Connection", "X-Auth-Token", "Cookie", "Www-Authenticate", "Location":
+			continue
+		case "Content-Length", "Content-Encoding", "Content-Md5", "Etag", "Digest", "Content-Range":
+			if !unchanged {
+				continue
+			}
+		}
+		if len(v) > 0 {
+			c.Writer.Header()[k] = append([]string(nil), v...)
+		}
+	}
+}
+
 func IOCopyBytesGracefully(c *gin.Context, src *http.Response, data []byte) {
 	if c.Writer == nil {
 		return
@@ -39,13 +71,7 @@ func IOCopyBytesGracefully(c *gin.Context, src *http.Response, data []byte) {
 	// So the httpClient will be confused by the response.
 	// For example, Postman will report error, and we cannot check the response at all.
 	if src != nil {
-		for k, v := range src.Header {
-			// avoid setting Content-Length
-			if k == "Content-Length" {
-				continue
-			}
-			c.Writer.Header().Set(k, v[0])
-		}
+		CopyDeliveryHeaders(c, src.Header, false)
 	}
 
 	// set Content-Length header manually BEFORE calling WriteHeader

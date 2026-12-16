@@ -501,10 +501,10 @@ func planProbeAttempt(info *relaycommon.RelayInfo, channel *model.Channel, reque
 
 // finishProbe reads the upstream reply through the adaptor and turns it into
 // the probe's outcome.
-func finishProbe(c *gin.Context, w *httptest.ResponseRecorder, info *relaycommon.RelayInfo, channel *model.Channel, adaptor relaychannel.BaseAdaptor, resp any, requestStarted, tik time.Time, priceData types.PriceData, recordConsumption bool) testResult {
+func finishProbe(c *gin.Context, w *httptest.ResponseRecorder, info *relaycommon.RelayInfo, channel *model.Channel, adaptor relaychannel.BaseAdaptor, resp *http.Response, requestStarted, tik time.Time, priceData types.PriceData, recordConsumption bool) testResult {
 	var httpResp *http.Response
 	if resp != nil {
-		httpResp = resp.(*http.Response)
+		httpResp = resp
 		if httpResp.StatusCode != http.StatusOK {
 			err := service.RelayErrorHandler(c, httpResp, true)
 			return testResult{
@@ -536,7 +536,7 @@ func finishProbe(c *gin.Context, w *httptest.ResponseRecorder, info *relaycommon
 			providerAttempted: true,
 		}
 	}
-	usage := usageA.(*dto.Usage)
+	usage := usageA
 	result := w.Result()
 	respBody, err := io.ReadAll(result.Body)
 	if err != nil {

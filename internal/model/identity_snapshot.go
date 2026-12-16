@@ -263,6 +263,21 @@ func ResolveIdentitySnapshot(ctx context.Context, key string) (*IdentitySnapshot
 	}
 }
 
+// CachedIdentityCandidate is unverified and contains no usable credential.
+// Callers must fence every generation in Redis before accepting the identity.
+func CachedIdentityCandidate(key string) *IdentitySnapshot {
+	now := time.Now()
+	raw, ok := identitySnapshotL1.get(TokenKeyDigest(key), now)
+	if !ok {
+		return nil
+	}
+	var s IdentitySnapshot
+	if json.Unmarshal([]byte(raw), &s) != nil || s.CachedUntil <= now.UnixMilli() || s.Validate(now) != nil || len(s.Generations) == 0 {
+		return nil
+	}
+	return &s
+}
+
 func resolveIdentitySnapshotOnce(ctx context.Context, key string) (*IdentitySnapshot, error) {
 	digest := TokenKeyDigest(key)
 	cacheKey := "identity:" + digest

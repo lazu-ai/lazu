@@ -21,13 +21,13 @@ import (
 const (
 	rejectedFeatureEncryptedReasoning     = "reasoning.encrypted_content"
 	rejectedFeatureMinimalReasoningEffort = "reasoning_effort.minimal"
-	maxCompatRetries                      = 2
+	maxCompatRetries                      = 1
 )
 
 // doRequestWithCompatRetry sends outboundBody to the upstream adaptor and, when
 // the upstream rejects a cross-provider or dialect-specific compatibility field
 // with HTTP 400, rewrites only that field on a cloned body and retries in place
-// on the same channel (at most once per distinct rejected feature):
+// on the same channel (at most once across the entire operation):
 //
 //   - reasoning.encrypted_content: opaque reasoning items signed by another
 //     upstream organization/account cannot be decrypted after a route change;
@@ -44,7 +44,6 @@ func doRequestWithCompatRetry(
 	isResponses bool,
 ) (*http.Response, *types.LazuError) {
 	body := outboundBody
-	applied := make(map[string]bool, maxCompatRetries)
 
 	for attempt := 0; attempt <= maxCompatRetries; attempt++ {
 		resp, err := adaptor.DoRequest(c, info, bytes.NewBuffer(body))
@@ -55,7 +54,7 @@ func doRequestWithCompatRetry(
 			return nil, nil
 		}
 
-		httpResp := resp.(*http.Response)
+		httpResp := resp
 		if httpResp.StatusCode == http.StatusOK {
 			return httpResp, nil
 		}
@@ -69,7 +68,7 @@ func doRequestWithCompatRetry(
 		}
 
 		feature := lazuErr.DetailString("rejected_feature")
-		if feature == "" || applied[feature] {
+		if feature == "" || types.IsSkipRetryError(lazuErr) || !info.CanSendAgain() || (c != nil && c.Writer.Written()) || httpResp.Header.Get("Retry-After") != "" {
 			return nil, lazuErr
 		}
 
@@ -78,7 +77,13 @@ func doRequestWithCompatRetry(
 			return nil, lazuErr
 		}
 
-		applied[feature] = true
+		if info != nil {
+			info.FinishDispatch(lazuErr)
+			if d := info.LastDispatch(); d != nil {
+				d.RetryReason = feature
+			}
+			info.ResetFirstResponse()
+		}
 		body = rewritten
 		if feature == rejectedFeatureMinimalReasoningEffort && info != nil {
 			info.ReasoningEffort = "low"

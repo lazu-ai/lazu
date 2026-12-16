@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 )
@@ -39,5 +40,20 @@ func TestProjectLogPagesKeepSQLitePaginationAndContext(t *testing.T) {
 	}
 	if _, err := ListProjectLogPageContext(ctx, access, ProjectLogFilter{}, 0, 1); !errors.Is(err, context.Canceled) {
 		t.Fatalf("page lost cancellation: %v", err)
+	}
+}
+
+func TestCustomerFailureKeepsActionWithoutDiagnostic(t *testing.T) {
+	row := Log{Type: LogTypeError, Content: "Operator diagnostic. Retry now.", Other: `{"error_code":"bad_response_body","client_action":"check_result","client_status":503,"gateway_status":502}`}
+	customer := row
+	redactCustomerLog(&customer)
+	var facts map[string]any
+	if json.Unmarshal([]byte(customer.Other), &facts) != nil || customer.Content != "" || row.Content == "" || facts["client_action"] != "check_result" || facts["client_status"] != float64(503) || facts["gateway_status"] != float64(502) {
+		t.Fatalf("customer failure = %+v", customer)
+	}
+	row.Type = LogTypeTopup
+	redactCustomerLog(&row)
+	if row.Content == "" {
+		t.Fatal("lost account note")
 	}
 }

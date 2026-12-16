@@ -133,10 +133,10 @@ func (arkDriver) BuildStatus(ch Channel, job Job) (*StatusRequest, error) {
 	}, nil
 }
 
-func (arkDriver) ParseStatus(_ Channel, body []byte) (*StatusResult, error) {
-	payload, ok := decodeObject(body)
+func (arkDriver) ParseStatus(_ Channel, job Job, body []byte) (*StatusResult, error) {
+	payload, ok := decodeStatus(body, job, "id", "task_id", "data.id")
 	if !ok {
-		return nil, fmt.Errorf("decode video status: not a JSON object")
+		return nil, fmt.Errorf("invalid or mismatched video status")
 	}
 	status := strings.ToLower(firstString(payload, "status"))
 	switch status {

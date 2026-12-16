@@ -3,6 +3,7 @@ package worker
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -165,6 +166,11 @@ func seedWorkerMediaJobPricing(t *testing.T, db *gorm.DB, modelName string) {
 	}
 }
 
+func workerTestPNG() []byte {
+	data, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAACXBIWXMAAAABAAAAAQBPJcTWAAAAFElEQVR4nGNkIBGwjGoY1TB8NQAAYgAAPn161xsAAAAASUVORK5CYII=")
+	return data
+}
+
 func TestMediaJobArtifactMimeUsesSignedURLPathExtension(t *testing.T) {
 	response := &http.Response{Header: http.Header{"Content-Type": []string{"application/octet-stream"}}}
 	got := mediaJobArtifactMime(response, nil, "https://cdn.example.com/video.mp4?token=secret")
@@ -193,7 +199,7 @@ func TestMediaJobPollerMarksArtifactJobsSucceededAndUnsupportedJobsFailed(t *tes
 	}()
 	artifactServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nmedia-job-artifact"))
+		_, _ = w.Write(workerTestPNG())
 	}))
 	defer artifactServer.Close()
 
@@ -398,7 +404,7 @@ func TestMediaJobPollerCleansURLArtifactWhenBillingFails(t *testing.T) {
 	artifactServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		downloadAttempts++
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nmedia-job-artifact"))
+		_, _ = w.Write(workerTestPNG())
 	}))
 	defer artifactServer.Close()
 
@@ -466,7 +472,7 @@ func TestCompleteMediaJobFromURLCleansDuplicateArtifactWhenAlreadyCompleted(t *t
 	}()
 	artifactServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nduplicate-artifact"))
+		_, _ = w.Write(workerTestPNG())
 	}))
 	defer artifactServer.Close()
 
@@ -580,5 +586,46 @@ func TestMediaJobPollerSettlesInFlightProjectJobFromItsStoredPrincipal(t *testin
 	}
 	if settled.Status != model.MediaJobStatusSucceeded {
 		t.Fatalf("in-flight project job did not settle: status=%s code=%s message=%s", settled.Status, settled.ErrorCode, settled.ErrorMessage)
+	}
+}
+
+func TestClaimBeforeSubmissionReleasesHoldWithoutPolling(t *testing.T) {
+	db := setupMediaJobWorkerTestDB(t)
+	_ = seedWorkerMediaJobUserAndFile(t, db)
+	seedWorkerMediaJobPricing(t, db, "gpt-image-reserved")
+	now := time.Now().UTC().Add(-30 * time.Minute)
+	input := model.CreateMediaJobInput{UserID: 1, TokenID: 2, ModelName: "gpt-image-reserved", Kind: model.MediaJobKindImage, RequestID: "req-reserved", DeferProcessing: true, Now: now}
+	if err := input.SetOperation("before-post", model.MediaOperation{Endpoint: "image", Fingerprint: "fixed", RequestedCount: 1}); err != nil {
+		t.Fatal(err)
+	}
+	job, err := model.CreateMediaJob(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = model.ReserveMediaJobBillingBeforeSubmit(job, now); err != nil {
+		t.Fatal(err)
+	}
+	var user model.User
+	if err = db.First(&user, 1).Error; err != nil || user.Quota >= billing.MicroUSD(1_000_000) {
+		t.Fatalf("missing hold %v: %v", user.Quota, err)
+	}
+	// Simulate process death between the reservation and the durable
+	// submission intent. The original owner can no longer advance the row.
+	jobs, err := model.ClaimRunnableMediaJobs(time.Now().UTC(), 1, 5*time.Minute)
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("claim: %d %v", len(jobs), err)
+	}
+	if err = ProcessMediaJob(t.Context(), jobs[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.First(&user, 1).Error; err != nil || user.Quota != billing.MicroUSD(1_000_000) {
+		t.Fatalf("unsubmitted hold %v: %v", user.Quota, err)
+	}
+	again, err := model.CreateMediaJob(input)
+	if err != nil || !again.Reused || again.Status != model.MediaJobStatusFailed || again.ErrorCode != "submission_interrupted" {
+		t.Fatalf("replay: %+v %v", again, err)
+	}
+	if _, err = model.UpdateMediaJobSubmission(job.ID, job.UserID, model.UpdateMediaJobSubmissionInput{}); err == nil {
+		t.Fatal("stale submitter recovered ownership")
 	}
 }

@@ -2,18 +2,22 @@ package openai
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/tidwall/gjson"
 	"io"
 	"math"
 	"mime/multipart"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
@@ -22,6 +26,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	openai_chat "github.com/lazu-ai/lazu/internal/protocol/textgen/codec/openai_chat"
 	openai_responses "github.com/lazu-ai/lazu/internal/protocol/textgen/codec/openai_responses"
+	"github.com/lazu-ai/lazu/internal/relay/channel"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	relayconstant "github.com/lazu-ai/lazu/internal/relay/constant"
 	"github.com/lazu-ai/lazu/internal/relay/helper"
@@ -139,7 +144,9 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	var lastStreamData string
 	var lastStreamPending bool
 	var upstreamStreamError *types.LazuError
-	var terminal bool
+	var terminal, receivedOutput bool
+	var seen, finished [128]bool
+	pendingChoices := 0
 
 	scan := helper.StreamScannerHandler(c, resp, info, func(data string) bool {
 		if strings.TrimSpace(data) == "" {
@@ -153,20 +160,11 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			return false
 		}
 		if upstreamErr := chunk.GetOpenAIError(); upstreamErr != nil {
-			// A chat stream also reports failure in-band under a 200. When it
-			// happens before any chunk has been forwarded, the attempt never
-			// became a response, so it is retryable like a pre-stream failure.
-			// Once the client has seen output, replaying would duplicate it.
-			//
-			// "Forwarded" has to be judged from this handler's own state.
-			// info.HasSendResponse() is already true here — the scanner stamps
-			// it when the first UPSTREAM event arrives, before this callback
-			// runs — and c.Writer.Written() is true as soon as a keep-alive ping
-			// has gone out, which says nothing about content. lastStreamData is
-			// empty until this handler has accepted a provider chunk.
+			// Test acceptance by this handler. An upstream event or a
+			// keep-alive alone does not establish a completed delivery.
 			if lastStreamData == "" {
 				common.SetContextKey(c, constant.ContextKeyStreamFirstEventFailed, true)
-				upstreamStreamError = chatFirstEventLazuError(c, upstreamErr)
+				upstreamStreamError = channel.FirstEventFailure(c, upstreamErr, data)
 				return false
 			}
 			upstreamStreamError = types.WithOpenAIError(*upstreamErr, http.StatusOK, types.ErrOptionWithSkipRetry())
@@ -185,9 +183,21 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		} else {
 			_ = ProcessStreamResponse(chunk, &responseTextBuilder, &toolCount)
 		}
+		receivedOutput = receivedOutput || helper.StreamEventCarriesOutput(data) || chunk.IsToolCall()
 		for _, choice := range chunk.Choices {
+			index := choice.Index
+			if index < 0 || index >= len(seen) || finished[index] {
+				upstreamStreamError = types.NewError(fmt.Errorf("invalid or repeated choice after finish"), types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
+				return false
+			}
+			if !seen[index] {
+				pendingChoices++
+				seen[index] = true
+			}
 			if choice.FinishReason != nil && *choice.FinishReason != "" {
 				terminal = true
+				finished[index] = true
+				pendingChoices--
 				// Kept so the outcome row can say how the reply ended. A lane
 				// that quietly caps max_tokens shows up as a truncation rate
 				// and nowhere else.
@@ -229,7 +239,10 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	if upstreamStreamError == nil {
 		upstreamStreamError = scan.RelayError(lastStreamData != "" || c.Writer.Written())
 	}
-	if upstreamStreamError == nil && !scan.Done && !terminal {
+	// Some native dialects explicitly finish with [DONE] after content
+	// without a finish_reason. Keep that compatibility, but never treat
+	// keepalives, role frames or usage alone as a generated response.
+	if upstreamStreamError == nil && (!terminal && (!scan.Done || !receivedOutput) || terminal && pendingChoices > 0) {
 		// A clean EOF before any response reaches the client is an upstream
 		// failure, not a completed stream. Leave it retryable so the controller
 		// can try another compatible channel. Once bytes are visible downstream,
@@ -259,7 +272,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	shouldSendLastResp := true
 	if err := handleLastResponse(lastStreamData, &responseId, &createAt, &systemFingerprint, &model, &usage,
 		&containStreamUsage, info, &shouldSendLastResp); err != nil {
-		logger.LogError(c, fmt.Sprintf("error handling last response: %s, lastStreamData: [%s]", err.Error(), lastStreamData))
+		logger.LogError(c, "invalid final stream metadata")
 	}
 
 	// Normalize provider aliases before deciding whether input usage is absent.
@@ -474,9 +487,6 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 		service.CaptureIncompleteModelResponse(c, responseBody, resp.StatusCode)
 		return nil, service.UpstreamReadError(c, err)
 	}
-	if common.DebugEnabled {
-		println("upstream response body:", string(responseBody))
-	}
 	err = common.Unmarshal(responseBody, &simpleResponse)
 	if err != nil {
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
@@ -586,79 +596,67 @@ func estimateOpenAICompletionTokens(response *dto.OpenAITextResponse, modelName 
 	return service.CountTextToken(content.String(), modelName) + toolCount*7
 }
 
-func streamTTSResponse(c *gin.Context, resp *http.Response) {
-	c.Writer.WriteHeaderNow()
-
-	flusher, ok := c.Writer.(http.Flusher)
-	if !ok {
-		logger.LogWarn(c, "streaming not supported")
-		_, err := io.Copy(c.Writer, resp.Body)
-		if err != nil {
-			logger.LogWarn(c, err.Error())
-		}
-		return
+// Delay commitment until the first byte. After that point a broken body
+// changes delivery evidence, never the number of generation attempts.
+func OpenaiTTSHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (*dto.Usage, *types.LazuError) {
+	defer service.CloseResponseBodyGracefully(resp)
+	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "json") {
+		return nil, invalidMediaResponse("expected audio, received JSON")
 	}
-
-	buffer := make([]byte, 4096)
+	buf := make([]byte, 32<<10)
+	var written int64
+	var failure error
+	code := types.ErrorCodeReadResponseBodyFailed
 	for {
-		n, err := resp.Body.Read(buffer)
-		//logger.LogInfo(c, fmt.Sprintf("streamTTSResponse read %d bytes", n))
+		n, readErr := resp.Body.Read(buf)
 		if n > 0 {
-			if _, writeErr := c.Writer.Write(buffer[:n]); writeErr != nil {
-				logger.LogError(c, writeErr.Error())
+			if written == 0 {
+				service.CopyDeliveryHeaders(c, resp.Header, true)
+				c.Writer.WriteHeader(resp.StatusCode)
+			}
+			m, writeErr := c.Writer.Write(buf[:n])
+			written += int64(m)
+			if writeErr == nil && m != n {
+				writeErr = io.ErrShortWrite
+			}
+			if writeErr != nil {
+				failure = writeErr
+				code = types.ErrorCodeDownstreamWriteFailed
 				break
 			}
-			flusher.Flush()
+			if resp.ContentLength < 0 || resp.Header.Get("Content-Length") == "" {
+				c.Writer.Flush()
+			}
 		}
-		if err != nil {
-			if err != io.EOF {
-				logger.LogError(c, err.Error())
+		if readErr != nil {
+			if readErr != io.EOF {
+				failure = readErr
+			} else if resp.ContentLength > 0 && written != resp.ContentLength {
+				failure = io.ErrUnexpectedEOF
 			}
 			break
 		}
 	}
-}
-
-func OpenaiTTSHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) *dto.Usage {
-	// the status code has been judged before, if there is a body reading failure,
-	// it should be regarded as a non-recoverable error, so it should not return err for external retry.
-	// Analogous to nginx's load balancing, it will only retry if it can't be requested or
-	// if the upstream returns a specific status code, once the upstream has already written the header,
-	// the subsequent failure of the response body should be regarded as a non-recoverable error,
-	// and can be terminated directly.
-	defer service.CloseResponseBodyGracefully(resp)
+	if written == 0 && !c.Writer.Written() {
+		return nil, invalidMediaResponse("empty or unreadable audio response")
+	}
 	usage := &dto.Usage{}
 	service.ApplyLocalPromptUsage(c, info, usage)
 	usage.TotalTokens = usage.PromptTokens
-	for k, v := range resp.Header {
-		c.Writer.Header().Set(k, v[0])
+	payload := &service.ModelLogPayload{StatusCode: resp.StatusCode, Usage: usage, Metadata: map[string]any{
+		"response_type": "audio", "content_type": resp.Header.Get("Content-Type"), "response_bytes_written": written, "response_bytes_expected": resp.ContentLength, "downstream_write_complete": failure == nil,
+	}}
+	if failure != nil {
+		common.SetContextKey(c, constant.ContextKeyRequestErrorCode, string(code))
+		common.SetContextKey(c, constant.ContextKeyRequestErrorType, string(types.ErrorTypeAPIConnection))
+		payload.Error = common.MaskSensitiveInfo(failure.Error())
 	}
-	c.Writer.WriteHeader(resp.StatusCode)
+	service.RecordModelExchange(c, payload)
+	return usage, nil
+}
 
-	isStreaming := resp.ContentLength == -1 || resp.Header.Get("Content-Length") == ""
-	if isStreaming {
-		streamTTSResponse(c, resp)
-	} else {
-		c.Writer.WriteHeaderNow()
-		_, err := io.Copy(c.Writer, resp.Body)
-		if err != nil {
-			logger.LogError(c, err.Error())
-		}
-	}
-	statusCode := http.StatusOK
-	metadata := map[string]any{
-		"response_type": "audio",
-	}
-	if resp != nil {
-		statusCode = resp.StatusCode
-		metadata["content_type"] = resp.Header.Get("Content-Type")
-	}
-	service.RecordModelExchange(c, &service.ModelLogPayload{
-		StatusCode: statusCode,
-		Usage:      usage,
-		Metadata:   metadata,
-	})
-	return usage
+func invalidMediaResponse(reason string) *types.LazuError {
+	return types.NewErrorWithStatusCode(errors.New(reason), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 }
 
 func OpenaiSTTHandler(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo, responseFormat string) (*types.LazuError, *dto.Usage) {
@@ -670,6 +668,10 @@ func OpenaiSTTHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 		return service.UpstreamReadError(c, err), nil
 	}
 
+	if len(bytes.TrimSpace(responseBody)) == 0 || gjson.GetBytes(responseBody, "error").Value() != nil ||
+		((responseFormat == "" || responseFormat == "json" || responseFormat == "verbose_json") && !json.Valid(responseBody)) {
+		return invalidMediaResponse("invalid transcription response"), nil
+	}
 	var responseData struct {
 		Usage *dto.Usage `json:"usage"`
 	}
@@ -696,8 +698,11 @@ func OpenaiSTTHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 		}
 	}
 
+	if apiErr != nil {
+		return apiErr, nil
+	}
 	payload := &service.ModelLogPayload{
-		ResponseBody: append([]byte(nil), responseBody...),
+		ResponseBody: responseBody,
 		StatusCode:   resp.StatusCode,
 	}
 	if usage != nil {
@@ -707,9 +712,6 @@ func OpenaiSTTHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 	// 写入新的 response body
 	service.IOCopyBytesGracefully(c, resp, responseBody)
 
-	if apiErr != nil {
-		return apiErr, nil
-	}
 	return nil, usage
 }
 
@@ -1059,6 +1061,78 @@ func accumulateRealtimeUsage(target *dto.RealtimeUsage, source *dto.RealtimeUsag
 	target.OutputTokenDetails.RejectedPredictionTokens += source.OutputTokenDetails.RejectedPredictionTokens
 }
 
+// Screen each deliverable before calculating usage. Immediate URL-mode
+// responses pass through the original URL. Only managed jobs fetch and
+// validate remote bytes. Never dereference a client-visible URL here.
+func validatedImageReply(ctx context.Context, raw []byte, request *dto.ImageRequest) ([]byte, int) {
+	maximum := 1
+	layers := request != nil && dto.IsSeedream(request.Model)
+	if layers {
+		maximum = len(request.SeedreamReservation().Outputs)
+	} else if request != nil {
+		maximum = max(1, int(request.N))
+	}
+	if !json.Valid(raw) {
+		return nil, 0
+	}
+	data := gjson.GetBytes(raw, "data")
+	if rejected := gjson.GetBytes(raw, "error"); rejected.Type != gjson.Null || !data.IsArray() {
+		return nil, 0
+	}
+	valid := make([]string, 0, min(maximum, 16))
+	changed := false
+	data.ForEach(func(_, item gjson.Result) bool {
+		if !item.IsObject() || item.Get("error").Type != gjson.Null {
+			changed = true
+			return true
+		}
+		inline := item.Get("b64_json")
+		addr := item.Get("url")
+		serialized := item.Raw
+		switch {
+		case inline.Type == gjson.String && inline.Str != "":
+			_, result, err := service.DecodeInlineImage(ctx, inline.Str)
+			if err != nil {
+				changed = true
+				return true
+			}
+			if layers {
+				size := fmt.Sprintf("%dx%d", result.Width, result.Height)
+				if item.Get("size").String() != size {
+					serialized, err = sjson.Set(serialized, "size", size)
+					if err != nil {
+						changed = true
+						return true
+					}
+					changed = true
+				}
+			}
+		case addr.Type == gjson.String:
+			u, err := url.Parse(addr.Str)
+			if err != nil || u.User != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
+				changed = true
+				return true
+			}
+		default:
+			changed = true
+			return true
+		}
+		valid = append(valid, serialized)
+		return len(valid) <= maximum
+	})
+	if len(valid) == 0 || len(valid) > maximum {
+		return nil, 0
+	}
+	if changed {
+		var err error
+		raw, err = sjson.SetRawBytes(raw, "data", []byte("["+strings.Join(valid, ",")+"]"))
+		if err != nil {
+			return nil, 0
+		}
+	}
+	return raw, len(valid)
+}
+
 func OpenaiHandlerWithUsage(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (*dto.Usage, *types.LazuError) {
 	defer service.CloseResponseBodyGracefully(resp)
 
@@ -1068,7 +1142,12 @@ func OpenaiHandlerWithUsage(c *gin.Context, info *relaycommon.RelayInfo, resp *h
 		return nil, service.UpstreamReadError(c, err)
 	}
 
-	if request, ok := info.Request.(*dto.ImageRequest); ok && dto.IsSeedream(request.Model) {
+	request, _ := info.Request.(*dto.ImageRequest)
+	responseBody, count := validatedImageReply(c.Request.Context(), responseBody, request)
+	if count == 0 {
+		return nil, invalidMediaResponse("provider returned no usable image set")
+	}
+	if request != nil && dto.IsSeedream(request.Model) {
 		return seedreamResponse(c, info, resp, responseBody, request)
 	}
 
@@ -1079,15 +1158,17 @@ func OpenaiHandlerWithUsage(c *gin.Context, info *relaycommon.RelayInfo, resp *h
 	}
 
 	usageResp.Usage.MarkProviderUsage()
+	usageResp.GeneratedImages = &count
+	if usageResp.TotalTokens == 0 && usageResp.PromptTokens == 0 && usageResp.CompletionTokens == 0 {
+		usageResp.PromptTokens = count
+		usageResp.TotalTokens = count
+		usageResp.InputTokenSource = dto.UsageSourceLocalEstimate
+	}
 	applyUsagePostProcessing(info, &usageResp.Usage, responseBody)
 	preparedQuote := service.BuildTextBillingQuote(c, info, &usageResp.Usage, "")
 	service.AnnotateUsageCost(c, &usageResp.Usage, preparedQuote.Quote)
-	var bodyMap map[string]interface{}
-	if err := common.Unmarshal(responseBody, &bodyMap); err == nil {
-		bodyMap["usage"] = usageResp.Usage
-		if updatedBody, marshalErr := common.Marshal(bodyMap); marshalErr == nil {
-			responseBody = updatedBody
-		}
+	if updated, marshalErr := sjson.SetBytes(responseBody, "usage", usageResp.Usage); marshalErr == nil {
+		responseBody = updated
 	}
 
 	service.AttachModelLogPayload(c, &service.ModelLogPayload{

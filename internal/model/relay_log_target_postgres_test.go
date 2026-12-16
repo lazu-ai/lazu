@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/dto"
 )
 
 func TestPostgresManualLogTargetTimingSurvivesCompletionAndExpires(t *testing.T) {
@@ -53,7 +54,7 @@ func TestPostgresManualLogTargetTimingSurvivesCompletionAndExpires(t *testing.T)
 		c.Set(common.RequestIdKey, requestID)
 		status := 202
 		outcome := &RoutingOutcome{RequestID: requestID, OutcomeAt: time.Now().UTC(), StatusCode: &status}
-		if err := PersistManualRoutingOutcome(c, outcome); err != nil || !HasRequestLogTarget(c) {
+		if err := PersistManualRoutingOutcome(c, outcome, nil); err != nil || !HasRequestLogTarget(c) {
 			t.Fatalf("successful PostgreSQL media publication lost its target: err=%v", err)
 		}
 		drain()
@@ -74,6 +75,25 @@ func TestPostgresManualLogTargetTimingSurvivesCompletionAndExpires(t *testing.T)
 		}
 		return row
 	}
+
+	t.Run("queued submission carries hold without synchronous SQL", func(t *testing.T) {
+		id := common.GenerateRequestID()
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Set(common.RequestIdKey, id)
+		now := time.Now().UTC()
+		job := MediaJob{RequestID: id, UserID: 7, Kind: MediaJobKindImage, ModelName: "fixture", PublicID: "mjob_pending", CreatedAt: now}
+		status := 202
+		if err := PersistManualRoutingOutcome(c, &RoutingOutcome{RequestID: id, OutcomeAt: now, StatusCode: &status}, &job); err != nil {
+			t.Fatal(err)
+		}
+		if row := findPendingMediaJobLog(job); row != nil {
+			t.Fatal("request thread wrote pending log before consumer")
+		}
+		drain()
+		if row := findPendingMediaJobLog(job); row == nil || row.AmountMicrousd != 0 || row.RoutingOutcome.StatusCode == nil || *row.RoutingOutcome.StatusCode != 202 {
+			t.Fatalf("missing queued hold: %+v", row)
+		}
+	})
 
 	requestID, _, _ := newCarrier()
 	patch(requestID, 17)
@@ -125,7 +145,7 @@ func TestPostgresManualLogTargetTimingSurvivesCompletionAndExpires(t *testing.T)
 		t.Fatal(err)
 	}
 	// A late snapshot cannot restore the active marker on conflict.
-	if err := PersistManualRoutingOutcome(expiredContext, expiredOutcome); err != nil {
+	if err := PersistManualRoutingOutcome(expiredContext, expiredOutcome, nil); err != nil {
 		t.Fatal(err)
 	}
 	drain()
@@ -147,5 +167,84 @@ func TestPostgresManualLogTargetTimingSurvivesCompletionAndExpires(t *testing.T)
 	}
 	if dead, err := client.XLen(ctx, stream+":dead").Result(); err != nil || dead != 0 {
 		t.Fatalf("media target generated a dead letter: dead=%d err=%v", dead, err)
+	}
+}
+
+func TestPostgresMediaRoutingAndChargeConverge(t *testing.T) {
+	_, db := postgresTelemetryFixture(t)
+	if err := migrateTelemetryPartitions(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateRoutingFactColumns(db); err != nil {
+		t.Fatal(err)
+	}
+	for _, ordering := range []string{"routing-first", "pending-first", "ledger-first", "settled-before-route", "local-settlement", "combined", "combined-after-charge"} {
+		t.Run(ordering, func(t *testing.T) {
+			now := time.Now().UTC()
+			requestID := common.GenerateRequestID()
+			event, _ := completeWriterFixture(requestID)
+			event.ConsumeLog = nil
+			accepted := 202
+			event.RoutingOutcome.StatusCode = &accepted
+			job := MediaJob{RequestID: requestID, UserID: 7, ProjectID: 11, Kind: MediaJobKindImage, ModelName: "fixture", PublicID: "mjob_" + ordering, CreatedAt: now}
+			if ordering == "combined" || ordering == "combined-after-charge" {
+				hold := newRelayConsumeLogEvent(buildMediaJobPendingLog(job, now))
+				event.MediaPending = &hold
+			}
+			route := func() {
+				t.Helper()
+				if err := persistRoutingSnapshotEvent(event); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pending := func() { RecordMediaJobPendingLog(job, now) }
+			if ordering == "routing-first" {
+				route()
+			}
+			if ordering != "ledger-first" && ordering != "settled-before-route" && ordering != "combined-after-charge" {
+				if ordering != "combined" {
+					pending()
+				}
+				if ordering != "routing-first" {
+					route()
+				}
+				if err := UpdateRequestLogDiagnostics(requestID, map[string]any{"gateway_post_ms": 17}); err != nil {
+					t.Fatal(err)
+				}
+				if row := findPendingMediaJobLog(job); row == nil {
+					t.Fatal("missing pending log after timing patch")
+				}
+			} else if ordering == "ledger-first" {
+				route()
+			}
+			op := MediaOperation{Fingerprint: "request", Endpoint: "image", Phase: "stored", Files: []MediaOutput{{FileID: "controlled"}}, Dispatch: &dto.Dispatch{Sequence: 1, Model: "upstream-model", HTTPStatus: 200, CostState: "pending"}}
+			job.Operation = op.snapshot()
+			result := MediaJobBillingResult{CustomerCharge: 123, ChannelGroup: "stable"}
+			log := buildMediaJobConsumeLog(job, result, now)
+			settled := newRelayConsumeLogEvent(log)
+			for range 2 {
+				if ordering == "local-settlement" {
+					recordMediaJobConsumeLog(job, result, now)
+				} else if err := persistRelayResultBatch([]relayResultEvent{{ConsumeLog: &settled}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pending()
+			route()
+			var rows []Log
+			if err := db.Where("request_id = ?", requestID).Find(&rows).Error; err != nil || len(rows) != 1 {
+				t.Fatalf("log count %d: %v", len(rows), err)
+			}
+			row := rows[0]
+			var fields map[string]any
+			if json.Unmarshal([]byte(row.Other), &fields) != nil || fields["pending"] != nil || fields["hold_microusd"] != nil || fields["admin_info"] == nil || fields["media_job_id"] != job.PublicID || (ordering != "ledger-first" && ordering != "settled-before-route" && ordering != "combined-after-charge" && fields["gateway_post_ms"] != float64(17)) || row.AmountMicrousd != 123 || row.RoutingOutcome.StatusCode == nil || *row.RoutingOutcome.StatusCode != 202 || row.RoutingDecisionJSON == "" {
+				t.Fatalf("lost charge, evidence or routing: amount=%d route=%+v metadata=%+v", row.AmountMicrousd, row.RoutingOutcome.StatusCode, fields)
+			}
+			redactCustomerLog(&row)
+			fields = nil
+			if json.Unmarshal([]byte(row.Other), &fields) != nil || fields["admin_info"] != nil || fields["media_job_id"] != job.PublicID {
+				t.Fatalf("invalid customer details: %v", fields)
+			}
+		})
 	}
 }

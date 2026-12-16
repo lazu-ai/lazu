@@ -29,7 +29,7 @@ import (
 //
 //   - Nothing is written before the first content. The start, turn and usage
 //     events are held, so a failure up to then reaches no client byte.
-//   - A failure before any output is retryable, classified by what the
+//   - A failure before any output is classified by what the
 //     upstream said (FirstEventFailure). After output it is written in the
 //     client's protocol (StreamFailureFrame), settled, and not replayed.
 //   - A stream that ends before the upstream said how the reply ended is cut
@@ -136,7 +136,11 @@ func RunHubStream(c *gin.Context, resp *http.Response, info *relaycommon.RelayIn
 	}, func() bool { return terminal })
 
 	if hub.Unreleased != nil {
-		col.Add(hub.Unreleased()...)
+		hidden := hub.Unreleased()
+		if d := info.LastDispatch(); d != nil && contentEvents(hidden) {
+			d.Generated = true
+		}
+		col.Add(hidden...)
 	}
 	settle := SettleHubUsage
 	if hub.Settle != nil {
@@ -182,13 +186,11 @@ func RunHubStream(c *gin.Context, resp *http.Response, info *relaycommon.RelayIn
 		}
 		return usage, types.NewError(writeErr, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 	case failure != nil && !forwarded:
-		// nothing reached the client: a pre-stream failure, retryable when
-		// what the upstream said is transient. The gateway absorbs the
-		// attempt, so it is refunded even when the failure carried usage,
-		// and its exchange is not logged: a retry's is the request's.
+		// A pre-delivery failure refunds the hold. Only a proven
+		// rejection without usage or output can authorize another send.
 		info.StreamFailedWithoutUsage = true
 		common.SetContextKey(c, constant.ContextKeyStreamFirstEventFailed, true)
-		return usage, FirstEventFailure(c, openAIErrorOf(failure))
+		return usage, FirstEventFailure(c, openAIErrorOf(failure), lastData)
 	case failure != nil:
 		return failAfterOutput(types.ErrorCodeUpstreamStreamFailed, openAIErrorOf(failure), http.StatusBadGateway, nil)
 	case decodeErr != nil:
@@ -442,8 +444,7 @@ func (w *anthropicHubClient) write(c *gin.Context, frames []anthropic_messages.F
 		if err != nil {
 			return err
 		}
-		c.Render(-1, helper.CustomEvent{Data: "event: " + frame.Event + "\n"})
-		c.Render(-1, helper.CustomEvent{Data: "data: " + string(service.RestorePublicModel(c, data))})
+		c.Render(-1, helper.CustomEvent{Event: frame.Event, Data: string(service.RestorePublicModel(c, data))})
 		_ = helper.FlushWriter(c)
 	}
 	return nil

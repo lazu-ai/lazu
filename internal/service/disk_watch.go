@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 )
 
@@ -24,9 +25,11 @@ func StartDiskWatch() {
 	diskWatchOnce.Do(func() {
 		common.SafeGo("disk-watch", func() {
 			var lastAlert time.Time
+			var delivery deliveryAlerts
 			ticker := time.NewTicker(5 * time.Minute)
 			defer ticker.Stop()
-			for range ticker.C {
+			for now := range ticker.C {
+				delivery.check(now)
 				usage := common.GetSystemStatus().DiskUsage
 				if usage < diskAlertThreshold || time.Since(lastAlert) < diskAlertEvery {
 					continue
@@ -45,7 +48,7 @@ func StartDiskWatch() {
 							{Label: "请求捕获暂停", Value: "85%"},
 							{Label: "下次提醒", Value: "6 小时后（若仍 ≥ 80%）"},
 						}},
-						{Text: "先看日志目录里 R2 还没取走的 JSONL 分片；到网关的磁盘阈值后会拒绝流量。"},
+						{Text: "检查尚未完成上传校验的归档分片，避免磁盘空间不足影响请求。"},
 					},
 				}); err != nil {
 					common.SysError("disk watch alert: " + err.Error())
@@ -53,4 +56,56 @@ func StartDiskWatch() {
 			}
 		})
 	})
+}
+
+type deliveryAlerts struct {
+	lost, uploads, receipts int64
+	lastBacklog             time.Time
+}
+
+func (a *deliveryAlerts) check(now time.Time) {
+	counts := common.SnapshotHotPathMetrics().Counters
+	receipts := counts["media.receipt.expired"] + counts["media.receipt.persist_failed"] + counts["media.submission.interrupted"]
+	if receipts > a.receipts {
+		title := fmt.Sprintf("%s 媒体任务回执需要核对", common.NodeName)
+		if err := SendOpsMail(title, common.Mail{Source: "MEDIA", Severity: "ALERT", Title: title,
+			Preheader: "核对原始任务和预扣状态，避免重复生成",
+			Blocks: []common.MailBlock{{Facts: []common.MailFact{
+				{Label: "新增异常事件", Value: fmt.Sprint(receipts - a.receipts)},
+				{Label: "本进程累计超期待核事件", Value: fmt.Sprint(counts["media.receipt.expired"])},
+			}}, {Text: "按任务 ID 查询原操作和扣款凭证。请勿再次提交生成。"}},
+		}); err == nil {
+			a.receipts = receipts
+		} else {
+			common.SysError("media receipt alert delivery failed")
+		}
+	}
+	j := capture.Current()
+	if j == nil {
+		return
+	}
+	gauges := j.Gauges()
+	lost := counts["capture.artifact_failed"] + counts["capture.missing"] + counts["capture.admission_failed"] + counts["capture.storage_failed"] + counts["capture.worker_failed"] + counts["capture.interrupted"]
+	uploads := counts["capture.upload_failed"] + counts["capture.scan_failed"]
+	stalled := gauges["oldest_ready_seconds"] >= 900
+	if lost <= a.lost && (!(uploads > a.uploads || stalled) || now.Sub(a.lastBacklog) < time.Hour) {
+		return
+	}
+	title := fmt.Sprintf("%s 请求归档积压", common.NodeName)
+	if lost > a.lost {
+		title = fmt.Sprintf("%s 请求归档不完整", common.NodeName)
+	}
+	if err := SendOpsMail(title, common.Mail{Source: "DISK", Severity: "ALERT", Title: title,
+		Preheader: "暂停扩大流量，检查归档队列和存储空间",
+		Blocks: []common.MailBlock{{Facts: []common.MailFact{
+			{Label: "新增缺失或写入异常", Value: fmt.Sprint(lost - a.lost)},
+			{Label: "新增扫描或上传失败", Value: fmt.Sprint(uploads - a.uploads)},
+			{Label: "最早待上传分片已等待", Value: (time.Duration(gauges["oldest_ready_seconds"]) * time.Second).String()},
+			{Label: "本地暂存", Value: fmt.Sprintf("%.1f MiB", float64(gauges["bytes"])/(1<<20))},
+		}}, {Text: "核对磁盘、上传状态和队列。不要重新发送原请求。"}},
+	}); err == nil {
+		a.lost, a.uploads, a.lastBacklog = lost, uploads, now
+	} else {
+		common.SysError("capture alert delivery failed")
+	}
 }

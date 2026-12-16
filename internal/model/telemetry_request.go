@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
@@ -119,8 +120,14 @@ func persistRoutingSnapshot(requestID string, at time.Time, decision *RoutingDec
 // PersistManualRoutingOutcome makes the submission verdict durable in the
 // event stream before a media job is exposed. The jobs writer owns SQL; the
 // embedded fallback is used when no event infrastructure exists.
-func PersistManualRoutingOutcome(c *gin.Context, outcome *RoutingOutcome) error {
+func PersistManualRoutingOutcome(c *gin.Context, outcome *RoutingOutcome, job *MediaJob) error {
 	event := relayResultEvent{RoutingOutcome: outcome}
+	// A single durable envelope carries the provisional row and its route.
+	// Only the worker touches the telemetry database on queued deployments.
+	if job != nil && job.RequestID != "" {
+		pending := newRelayConsumeLogEvent(buildMediaJobPendingLog(*job, time.Now().UTC()))
+		event.MediaPending = &pending
+	}
 	if value, ok := c.Get(relayResultDecisionContextKey); ok {
 		event.RoutingDecision, _ = value.(*RoutingDecision)
 	}
@@ -151,7 +158,7 @@ func persistRoutingSnapshotEvent(event relayResultEvent) error {
 			row := Log{RequestID: outcome.RequestID, CreatedAt: outcome.OutcomeAt.Unix(), RequestTS: requestTimestamp(outcome.RequestID, outcome.OutcomeAt.Unix()), Other: provisionalLogTargetJSON}
 			ensureConsumeLogPublicID(&row)
 			foldRelayRoutingIntoLog(&row, event)
-			if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "request_ts"}, {Name: "public_id"}}, DoUpdates: clause.AssignmentColumns(append(append(routingDecisionLogColumns(), routingOutcomeLogColumns()...), "channel_name")), Where: clause.Where{Exprs: []clause.Expression{gorm.Expr("logs.type = ?", LogTypeUnknown)}}}).Create(&row).Error; err != nil {
+			if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "request_ts"}, {Name: "public_id"}}, DoUpdates: clause.AssignmentColumns(append(append(routingDecisionLogColumns(), routingOutcomeLogColumns()...), "channel_name")), Where: clause.Where{Exprs: []clause.Expression{gorm.Expr("logs.type = ? OR (logs.type = ? AND logs.ro_outcome_at IS NULL AND COALESCE(NULLIF(logs.other,''),'{}')::jsonb ->> 'media_job_id' IS NOT NULL)", LogTypeUnknown, LogTypeConsume)}}}).Create(&row).Error; err != nil {
 				return err
 			}
 		} else {
@@ -165,6 +172,19 @@ func persistRoutingSnapshotEvent(event relayResultEvent) error {
 			conflict := routingOutcomeConflictClause()
 			conflict.Where = clause.Where{Exprs: []clause.Expression{gorm.Expr("routing_outcome.outcome_at <= excluded.outcome_at")}}
 			if err := tx.Clauses(conflict).Create(event.RoutingOutcome).Error; err != nil {
+				return err
+			}
+		}
+		if event.MediaPending != nil {
+			pending := event.MediaPending.toLog()
+			var details struct {
+				Pending bool   `json:"pending"`
+				Job     string `json:"media_job_id"`
+			}
+			if pending.Type != LogTypeConsume || pending.AmountMicrousd != 0 || pending.RequestID == "" || pending.RequestID != event.RoutingOutcome.RequestID || json.Unmarshal([]byte(pending.Other), &details) != nil || !details.Pending || details.Job == "" {
+				return gorm.ErrInvalidData
+			}
+			if err := tx.Clauses(mediaLogConflict(tx, true)).Create(&pending).Error; err != nil {
 				return err
 			}
 		}
@@ -261,6 +281,7 @@ func persistRelayResultBatchTx(tx *gorm.DB, events []relayResultEvent, diagnosti
 		return nil, nil, err
 	}
 	logs := make([]Log, 0, len(fresh))
+	var media []Log
 	decisions := make([]RoutingDecision, 0, len(fresh))
 	outcomes := make([]RoutingOutcome, 0, len(fresh))
 	attempts := []RoutingAttemptOutcome{}
@@ -298,7 +319,11 @@ func persistRelayResultBatchTx(tx *gorm.DB, events []relayResultEvent, diagnosti
 			}
 			coalesced[row.RequestID] = true
 		}
-		logs = append(logs, row)
+		if event.RoutingDecision == nil && event.RoutingOutcome == nil && strings.Contains(row.Other, `"media_job_id"`) {
+			media = append(media, row)
+		} else {
+			logs = append(logs, row)
+		}
 		if event.RoutingDecision != nil {
 			decision := *event.RoutingDecision
 			key := "primary:" + decision.RequestID
@@ -318,6 +343,12 @@ func persistRelayResultBatchTx(tx *gorm.DB, events []relayResultEvent, diagnosti
 		if err := tx.Clauses(conflict).CreateInBatches(&logs, 500).Error; err != nil {
 			return nil, nil, err
 		}
+	}
+	if len(media) > 0 {
+		if err := tx.Clauses(mediaLogConflict(tx, false)).CreateInBatches(&media, 500).Error; err != nil {
+			return nil, nil, err
+		}
+		logs = append(logs, media...)
 	}
 	// Compatibility tables are used by SQLite/local installs. Postgres uses
 	// read-only views over the compact JSON stamped on the log itself.
@@ -367,4 +398,20 @@ func projectCommittedTelemetry(committed []Log) {
 			StampUserRequestActivity(committed[i].UserId, committed[i].CreatedAt)
 		}
 	}
+}
+
+// LookupCaptureOwner resolves identity from the log, never from actor or
+// project parameters supplied by a browser. Normal request IDs include the
+// exact partition key. Historical proxy IDs use the request index.
+func LookupCaptureOwner(ctx context.Context, id string) (Log, error) {
+	var row Log
+	if !strings.HasPrefix(id, common.RequestIDPrefix) || len(id) > 96 || TelemetryDB() == nil {
+		return row, gorm.ErrRecordNotFound
+	}
+	q := TelemetryDB().WithContext(ctx).Model(&Log{}).Select("request_id", "created_at", "project_id", "user_id", "token_id").Where("request_id = ? AND user_id > 0 AND type IN ?", id, []int{LogTypeConsume, LogTypeError})
+	if parsed, err := ulid.ParseStrict(strings.TrimPrefix(id, common.RequestIDPrefix)); err == nil {
+		q = q.Where("request_ts = ?", int64(parsed.Time()))
+	}
+	err := q.Order("id DESC").Take(&row).Error
+	return row, err
 }

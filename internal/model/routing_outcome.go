@@ -64,6 +64,9 @@ type RoutingOutcome struct {
 	UserRetriedWithin5Min *bool      `gorm:"column:user_retried_within_5min" json:"user_retried_within_5min,omitempty"`
 	UserSwitchedModel     *bool      `json:"user_switched_model,omitempty"`
 	CreatedAt             *time.Time `gorm:"autoCreateTime" json:"created_at,omitempty"`
+	// OutputSpanMs is measured from first to last upstream output. NULL
+	// preserves the previous estimator for pre-migration health rollups.
+	OutputSpanMs *int `json:"output_span_ms,omitempty"`
 }
 
 type RoutingOutcomeUsageSnapshot struct {

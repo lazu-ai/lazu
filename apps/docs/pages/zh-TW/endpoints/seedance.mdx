@@ -93,7 +93,7 @@ while job["status"] in ("pending", "running"):
     # wait=60 answers as soon as the job finishes, or after 60 s.
     response = requests.get(BASE + "/v1/videos/" + job_id, params={"wait": 60},
                             headers=headers, timeout=90)
-    if response.status_code in (429, 503):
+    if response.status_code in (429, 503) and response.headers.get("x-should-retry") != "false":
         retry_after = response.headers.get("Retry-After", "15")
         time.sleep(float(retry_after) if retry_after.isdecimal() else 15)
         continue
@@ -303,7 +303,7 @@ Lazu 依字節跳動 BytePlus 官方牌價收費，單位為美元／秒。
 }
 ```
 
-餘額不足以支應預留時，回傳 HTTP 429 與 `insufficient_quota`，參見[錯誤碼](/zh-TW/errors#lz-3101)。
+餘額不足以支應預留時，回傳 HTTP 402 與 `insufficient_quota`，參見[錯誤碼](/zh-TW/errors#lz-3101)。
 
 ## 回應物件
 

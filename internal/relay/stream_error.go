@@ -34,13 +34,15 @@ func writeSafeStreamOpenAIError(c *gin.Context, relayFormat types.RelayFormat, s
 	}
 	if !c.Writer.Written() {
 		if code, ok := openAIError.Code.(string); ok {
-			httperr.MarkNoRetry(c, code)
+			httperr.ApplyAction(c, types.ErrorCode(code), status, false)
 		}
+		openAIError.Message = httperr.SafeMessage(c, openAIError.Message)
 		c.Header("Content-Type", "application/json; charset=utf-8")
-		c.AbortWithStatusJSON(status, gin.H{"error": openAIError})
+		c.AbortWithStatusJSON(httperr.JSONStatus(c, status), gin.H{"error": openAIError})
 		return
 	}
 
+	openAIError.Message = httperr.SafeMessage(c, openAIError.Message)
 	if relayFormat == types.RelayFormatOpenAIResponses {
 		// A Responses `error` event is flat — type/code/message/param at the
 		// top level — not the chat-completions {"error": {...}} envelope. The
@@ -75,13 +77,16 @@ func writeSafeStreamOpenAIError(c *gin.Context, relayFormat types.RelayFormat, s
 // an event, so a Messages client would see the stream end with no error and
 // could neither retry nor compact on it.
 func WriteClaudeError(c *gin.Context, status int, err *types.LazuError) {
+	body := err.ToClaudeError()
+	httperr.ApplyAction(c, types.ErrorCode(body.Code), status, false)
+	body.Message = httperr.SafeMessage(c, body.Message)
 	payload := gin.H{
 		"type":       "error",
-		"error":      err.ToClaudeError(),
+		"error":      body,
 		"request_id": c.GetString(common.RequestIdKey),
 	}
 	if !c.Writer.Written() {
-		c.JSON(status, payload)
+		c.JSON(httperr.JSONStatus(c, status), payload)
 		return
 	}
 	data, _ := json.Marshal(payload)

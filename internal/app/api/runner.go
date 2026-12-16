@@ -18,6 +18,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/httperr"
 	"github.com/lazu-ai/lazu/internal/types"
 
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/controller"
 	"github.com/lazu-ai/lazu/internal/logger"
@@ -125,6 +126,15 @@ func Run() {
 
 	signalContext, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
+	journal, err := capture.FromEnvironment()
+	if err != nil {
+		common.FatalLog("invalid capture configuration: " + err.Error())
+		return
+	}
+	if journal != nil {
+		defer capture.Install(journal)()
+		common.SafeCtxGo(signalContext, "capture-upload", func() { journal.Run(signalContext) })
+	}
 	startBenchmarkSync(signalContext)
 	common.SafeCtxGo(signalContext, "quota-monitor", func() { service.RunQuotaMonitoring(signalContext) })
 	if apiBackgroundTasksEnabled() {
@@ -196,6 +206,12 @@ func Run() {
 
 	httpServer := newHTTPServer(port, server)
 	if err = serveHTTP(signalContext, httpServer, runtimeState); err != nil {
+		if signalContext.Err() != nil {
+			// Preserve the deferred financial and diagnostic drains, even
+			// after a slow downstream exceeded the HTTP shutdown window.
+			common.SysError("HTTP shutdown: " + err.Error())
+			return
+		}
 		common.FatalLog("failed to start HTTP server: " + err.Error())
 	}
 }
@@ -203,6 +219,11 @@ func Run() {
 func drainAPIWriters(stop func()) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	if journal := capture.Current(); journal != nil {
+		if err := journal.Drain(ctx); err != nil {
+			common.SysError("capture drain timed out")
+		}
+	}
 	if err := service.DrainRelayDiagnosticWork(ctx); err != nil {
 		common.SysError("drain relay diagnostics: " + err.Error())
 	}
@@ -235,7 +256,7 @@ func startAPIWriters() func() {
 }
 
 func apiBackgroundWorkerTasks() []worker.Task {
-	return []worker.Task{worker.NewChannelProbeTask(), worker.NewVideoCanaryTask(), worker.NewAbilityAuditTask(), worker.NewModelsDevSyncTask(), worker.NewProjectNotificationTask(), worker.NewUsageDigestTask(), worker.NewBalanceRunwayTask(), worker.NewMailArchiveTask(), worker.NewProjectPaymentDocumentTask(), worker.NewDashboardUsageRollupTask(), worker.NewRoutingRetentionTask(), worker.NewRouteHealthRollupTask(), worker.NewRouteHealthRollupWatchTask(), worker.NewUpstreamAccountWatchTask()}
+	return []worker.Task{worker.NewMediaJobPollerTask(), worker.NewChannelProbeTask(), worker.NewVideoCanaryTask(), worker.NewAbilityAuditTask(), worker.NewModelsDevSyncTask(), worker.NewProjectNotificationTask(), worker.NewUsageDigestTask(), worker.NewBalanceRunwayTask(), worker.NewMailArchiveTask(), worker.NewProjectPaymentDocumentTask(), worker.NewDashboardUsageRollupTask(), worker.NewRoutingRetentionTask(), worker.NewRouteHealthRollupTask(), worker.NewRouteHealthRollupWatchTask(), worker.NewUpstreamAccountWatchTask()}
 }
 
 func newHTTPServer(port string, handler http.Handler) *http.Server {
@@ -269,14 +290,11 @@ func serveHTTP(ctx context.Context, server *http.Server, health *runtimeHealth) 
 		shutdownTimeout := time.Duration(common.GetEnvOrDefault("SHUTDOWN_TIMEOUT_SECONDS", 60)) * time.Second
 		shutdownContext, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
-		if err := server.Shutdown(shutdownContext); err != nil {
+		shutdownErr := server.Shutdown(shutdownContext)
+		if shutdownErr != nil {
 			_ = server.Close()
-			return fmt.Errorf("graceful shutdown: %w", err)
 		}
-		if err := controller.WaitForAuthEmailDeliveries(shutdownContext); err != nil {
-			return fmt.Errorf("drain authentication email jobs: %w", err)
-		}
-		return nil
+		return errors.Join(shutdownErr, controller.DrainMediaSubmissions(shutdownContext), controller.WaitForAuthEmailDeliveries(shutdownContext))
 	}
 }
 

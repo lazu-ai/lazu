@@ -19,7 +19,7 @@ func (b *StreamLog) Add(chunk string) {
 		return
 	}
 	b.received += len(chunk)
-	if b.size+len(chunk) > b.limit {
+	if b.truncated || b.size+len(chunk) > b.limit {
 		b.truncated = true
 		return
 	}

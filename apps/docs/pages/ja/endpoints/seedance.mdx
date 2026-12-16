@@ -93,7 +93,7 @@ while job["status"] in ("pending", "running"):
     # wait=60 answers as soon as the job finishes, or after 60 s.
     response = requests.get(BASE + "/v1/videos/" + job_id, params={"wait": 60},
                             headers=headers, timeout=90)
-    if response.status_code in (429, 503):
+    if response.status_code in (429, 503) and response.headers.get("x-should-retry") != "false":
         retry_after = response.headers.get("Retry-After", "15")
         time.sleep(float(retry_after) if retry_after.isdecimal() else 15)
         continue
@@ -303,7 +303,7 @@ Lazu は ByteDance の BytePlus 公式定価で課金します。単位は 1 秒
 }
 ```
 
-残高が予約額に満たない場合は HTTP 429 と `insufficient_quota` が返ります。[エラーコード](/ja/errors#lz-3101)を参照してください。
+残高が予約額に満たない場合は HTTP 402 と `insufficient_quota` が返ります。[エラーコード](/ja/errors#lz-3101)を参照してください。
 
 ## レスポンスオブジェクト
 

@@ -15,6 +15,61 @@ Defines the canonical request-fact schema (`UsageFact`), quota reservation/settl
 3. `/api/usage/requests/{request_id}` reads `logs.usage_fact` first, falling back to `log.Other` / routing outcome only for historical rows (do not extend the fallback path for new providers).
 4. Control-plane error responses return real HTTP status codes with stable error objects (see [ERRORS.md](ERRORS.md)).
 
+### Delivery plans
+
+A request owns one price snapshot and one net settlement. Keep the caller's protocol and streaming preference fixed. A selected channel, a transport dispatch and a confirmed send are three different observations. Count a send only when the transport reports a write or receives a response. Attempts behind the next hop are unknown. A response header, first output, first reasoning, first answer, last answer and a successful client write all describe different events.
+
+Channel **other settings** accept exact rules. This example enables aggregation only for an already verified single-model Chat endpoint. Use the actual mapped upstream model, active dialect and existing protocol family IDs from the plan.
+
+```json
+{
+  "protocol_dialect": "openai_chat_compatible",
+  "stream_aggregation": [
+    {
+      "model": "fixture-text",
+      "client": "openai_chat",
+      "upstream": "openai_chat",
+      "dialect": "openai_chat_compatible",
+      "percent": 1,
+      "include_usage": true,
+      "max_request_bytes": 65536,
+      "first_output_seconds": 90,
+      "idle_seconds": 90
+    }
+  ]
+}
+```
+
+- Empty rules preserve native transport. `percent: 0` disables a matching rule and `100` covers the entire eligible group. The first matching scope wins. Rollout uses a stable hash over the caller, credential, channel, model, protocol pair and features. `features` is an additional allowlist. Qualify combinations together before placing multiple features in one rule. Unknown or stateful requests stay on the planned native path. Bridge directions need separate evidence.
+- Set `shadow: true` on a separate rule to feed existing live events through the assembler. No extra model request is sent. Inspect dispatch diagnostics for the outcome. Change only new requests when promoting or disabling a rule. `include_usage` requests trailing Chat usage where supported.
+- Each API process has 16 shared assembly slots. The hidden stream path caps the outbound request and decoded response at 16 MiB each and the response at 65,536 events. Slot pressure before sending leaves a native call intact. Limits after sending fail that delivery. Measure actual heap and CPU with long and short replies before increasing traffic.
+- Connection setup, headers, first useful output, idle, total request and client writes have separate budgets. Heartbeats cannot reset the useful-output clock. A JSON caller receives no early header, spaces, events or flushes. Its own proxy timeout must accommodate the whole response. Include a test for a proxy that buffers every upstream chunk.
+- One extra generation dispatch is possible for safe text only after explicit evidence of rejection without execution. Local selection, key changes, compatibility corrections and provider changes share the same dispatch gate. Cancellation, downstream commitment, tool or server state, partial output, usage, an ambiguous timeout or an unverified error forbid replay. HTTP status alone is insufficient. HTTP errors and in-band failures must carry an intact, recognized rejection envelope. Unknown or duplicate fields, partial JSON and mixed error and result bodies leave execution unconfirmed. Keep stricter lane restrictions and cooldowns.
+- Inspect `admin_info.dispatches` for transport state, raw status, cost evidence and timing. Separate upstream output spans from wall time. A buffered result or a single output timestamp yields no speed measurement. A failed provider attempt can still cost money. Reconcile by receipt and retain its confidence independently of the customer's single charge.
+
+### Media operations
+
+The image and speech endpoints keep synchronous defaults. Video keeps its task default. Short native audio, transcription, translation and realtime retain their original body protocols. A configured media rule, an explicit `Prefer` delivery option, an operation key or `/v1/audio/music` selects managed execution for supported generation endpoints. Configure private user-file storage and `ffprobe` first. A managed operation cannot safely proceed without recoverable output storage.
+
+```json
+{
+  "media_tasks": [
+    {"model":"fixture-image","endpoint":"image","status_path":"/tasks/{id}","lookup_path":"/receipts/{id}","cancel_path":"/tasks/{id}"},
+    {"model":"fixture-audio","endpoint":"audio","max_seconds":120}
+  ]
+}
+```
+
+Use the requested model and an endpoint of `image`, `edit`, `audio` or `music`. With no status path the background submission consumes the one synchronous upstream result. A status path opts into a compatible asynchronous provider with a stable operation key. Templates are same-origin relative paths containing one `{id}`. Use a GET status path for the returned task ID and an optional GET lookup path for the original operation key. A cancellation path opts into a single DELETE attempt. Only a confirmed terminal state decides settlement. Compatible video gateways have separate `video_gateway_idempotency`, `video_gateway_lookup_path` and `video_gateway_cancel_path` settings.
+
+Only map a provider receipt after verifying its currency and meaning. For example, add `"debit_usd_path":"billing.debit","refund_usd_path":"billing.refund"` to an image or audio rule when the terminal JSON reports a cumulative gross debit and a cumulative refund in USD. Configure the debit alone if the provider only reports a final charge. Both paths are relative to the response root, with up to six named segments each. The gateway freezes them at submission. A matched receipt can confirm an execution lost across a restart. It cannot reconstruct missing HTTP headers. Unknown status or conflicting job IDs require reconciliation.
+
+A reported zero debit, a refund and missing evidence have different meanings. Only finite nonnegative numbers qualify. A configured refund must be present and cannot exceed the debit. An older credit cannot undo a refund. The net purchase updates provider cost and margin independently of the customer quote. The operator log shows gross debit, refund and net cost. Missing evidence leaves the estimate or pending state in place. Count invalid or conflicting receipts via `media.receipt.invalid_cost` and `media.receipt.conflicting_cost`. Confirm missing evidence against the original receipt. Never generate again to resolve a cost. Check each field on an isolated sample before enabling a rule.
+
+Use a fresh `Idempotency-Key` per intended generation, retaining it across delivery failures and page reloads. Reuse within the same authorized scope returns the original operation. Changing the payload under that key fails with a conflict. An identical prompt with a new key is a new operation. `Prefer: respond-async` returns 202. `Prefer: wait=1` through `wait=60` wait synchronously. A wait timeout returns 504 with a task location. Never submit a replacement just because the client timed out. Query the same location, consume the events stream or retrieve the result and indexed content under the same authorization. See the [HTTP contract](../packages/contracts/openapi/lazu-api-reference.v1.yaml) for the public routes.
+
+Durable intent precedes a generation send. After sending, redirects, 429, 503 and lost responses cannot authorize another POST. Recover a receipt, poll, download, store and settle under the current lease only. Unknown submissions have bounded reconciliation windows of up to 24 hours with attempt caps. Check the original receipt separately after hold release. A download retry uses the same job. Bill validated outputs under the frozen price. A partial delivery error on direct speech is recorded separately from the existing input or invocation charge. Retain the existing notification and ledger consumers.
+
 ### Schema & normalized dimensions
 
 ```json

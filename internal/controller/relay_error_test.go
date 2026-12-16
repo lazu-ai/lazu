@@ -184,8 +184,7 @@ func TestRelayStubAndUnknownRouteRemainDistinct(t *testing.T) {
 }
 
 // An empty wallet must reach the client as a final answer: Claude Code and
-// the Anthropic SDK stop on 402 or `x-should-retry: false`, Codex stops on
-// 429 insufficient_quota, and the OpenAI SDKs obey the header.
+// the Anthropic and OpenAI SDKs can stop on 402 or x-should-retry: false.
 func TestWriteRelayErrorInsufficientQuotaPerWire(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, test := range []struct {
@@ -197,11 +196,11 @@ func TestWriteRelayErrorInsufficientQuotaPerWire(t *testing.T) {
 	}{
 		{"anthropic messages", types.RelayFormatClaude, "/v1/messages", false, http.StatusPaymentRequired},
 		{"anthropic messages stream", types.RelayFormatClaude, "/v1/messages", true, http.StatusPaymentRequired},
-		{"openai chat", types.RelayFormatOpenAI, "/v1/chat/completions", false, http.StatusTooManyRequests},
-		{"openai chat stream", types.RelayFormatOpenAI, "/v1/chat/completions", true, http.StatusTooManyRequests},
-		{"openai responses", types.RelayFormatOpenAIResponses, "/v1/responses", false, http.StatusTooManyRequests},
-		{"openai responses stream", types.RelayFormatOpenAIResponses, "/v1/responses", true, http.StatusTooManyRequests},
-		{"gemini", types.RelayFormatGemini, "/v1beta/models/gemini-2.5-pro:generateContent", false, http.StatusTooManyRequests},
+		{"openai chat", types.RelayFormatOpenAI, "/v1/chat/completions", false, http.StatusPaymentRequired},
+		{"openai chat stream", types.RelayFormatOpenAI, "/v1/chat/completions", true, http.StatusPaymentRequired},
+		{"openai responses", types.RelayFormatOpenAIResponses, "/v1/responses", false, http.StatusPaymentRequired},
+		{"openai responses stream", types.RelayFormatOpenAIResponses, "/v1/responses", true, http.StatusPaymentRequired},
+		{"gemini", types.RelayFormatGemini, "/v1beta/models/gemini-2.5-pro:generateContent", false, http.StatusPaymentRequired},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()

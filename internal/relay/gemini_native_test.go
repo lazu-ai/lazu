@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -24,7 +25,7 @@ type geminiNativeCaptureAdaptor struct {
 	bodies [][]byte
 }
 
-func (a *geminiNativeCaptureAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, body io.Reader) (any, error) {
+func (a *geminiNativeCaptureAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, body io.Reader) (*http.Response, error) {
 	raw, _ := io.ReadAll(body)
 	a.bodies = append(a.bodies, raw)
 	return nil, errors.New("stop after outbound capture")

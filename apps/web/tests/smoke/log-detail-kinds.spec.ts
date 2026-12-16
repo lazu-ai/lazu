@@ -46,6 +46,8 @@ const rows = [
     other: JSON.stringify({
       duration_ms: 10300,
       ttft_ms: 2800,
+      answer_ttft_ms: 2800,
+      answer_span_ms: 7450,
       status_code: 200,
       finish_reason: 'stop',
       request_path: '/v1/responses',
@@ -72,7 +74,44 @@ const rows = [
       status_code: 200,
       finish_reason: 'stop',
       request_path: '/v1/chat/completions',
-      admin_info: { use_channel: ['34'] },
+      admin_info: {
+        use_channel: ['34'],
+        dispatches: [
+          {
+            sequence: 1,
+            channel_id: 34,
+            model: 'chat-example',
+            protocol: 'chat',
+            dialect: 'default',
+            planned_stream: true,
+            format: 'sse',
+            body_written: true,
+            http_status: 200,
+            client_status: 200,
+            delivery: 'written',
+            input_tokens: 3200,
+            output_tokens: 486,
+            usage_source: { input: 'provider', output: 'provider' },
+            cost_usd: 0.0024,
+            cost_state: 'reported',
+            debit_usd: 0.0034,
+            refund_usd: 0.001,
+            route_us: 800,
+            capacity_us: 40,
+            connect_us: 20000,
+            first_byte_us: 71000,
+            first_output_ms: 215,
+            first_reasoning_ms: 215,
+            first_answer_ms: 612,
+            last_answer_ms: 4425,
+            last_output_ms: 4425,
+            max_stall_ms: 170,
+            assembly_us: 508,
+            write_us: 1102,
+            complete_ms: 4600,
+          },
+        ],
+      },
     }),
   },
   {
@@ -378,7 +417,8 @@ test('the list merges usage, shows duration with speed and never shows a dash', 
   const table = page.locator('.logv2-desktop-master tbody');
   await expect(table.locator('tr').first()).toContainText('104.8K → 412');
   await expect(table.locator('tr').first()).toContainText('10.3s · 55 tok/s');
-  await expect(table.locator('tr').nth(1)).toContainText('4.6s · 106 tok/s');
+  await expect(table.locator('tr').nth(1)).toContainText('4.6s');
+  await expect(table.locator('tr').nth(1)).not.toContainText('tok/s');
   await expect(table.locator('tr').nth(2)).toContainText('82ms');
   await expect(table.locator('tr').nth(8)).toContainText('429 Key 预算用完');
   await expect(table.locator('tr').nth(8)).toContainText('未发出');
@@ -402,9 +442,10 @@ test('text requests show only the cards they have', async ({ page }) => {
   await expect(detail).toContainText('结束原因');
 
   ({ detail } = await open(page, 1));
-  await expect(detail.locator('.logv2-d__mini')).toHaveCount(5);
-  await expect(detail).toContainText('按总用时');
-  await expect(detail).not.toContainText('首字');
+  await expect(detail.locator('.logv2-d__mini')).toHaveCount(4);
+  await expect(detail).toContainText('完整响应');
+  await expect(detail).not.toContainText('tok/s');
+  await expect(detail.getByText('首字', { exact: true })).toHaveCount(0);
 
   ({ detail } = await open(page, 2));
   await expect(detail.locator('.logv2-d__mini')).toHaveCount(4);
@@ -469,3 +510,77 @@ test('generation tasks and failures show a summary and the next step', async ({
   await expect(note).not.toHaveClass(/logv2-modelcell__note--bad/);
   await app.expectNoUnexpectedErrors();
 });
+
+for (const mobile of [false, true]) {
+  test(`inspects sends and exports only on explicit request, ${mobile ? 'phone' : 'desktop'}`, async ({
+    page,
+  }) => {
+    const app = await setup(page);
+    if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(
+      (theme) => localStorage.setItem('lazu.theme', theme),
+      mobile ? 'dark' : 'light',
+    );
+    const operations = [];
+    await page.route('**/api/log/capture/**', async (route) => {
+      operations.push(route.request().method());
+      if (route.request().method() === 'POST')
+        return route.fulfill({
+          body: 'abc',
+          contentType: 'application/octet-stream',
+        });
+      return route.fulfill({
+        json: {
+          state: 'verified',
+          part: 0,
+          parts: [0, 2],
+          bodies: [
+            {
+              side: 'upstream_response',
+              send: 1,
+              bytes: 3,
+              complete: true,
+              sha256:
+                'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+            },
+          ],
+        },
+      });
+    });
+    await expectRouteReady(page, '/console/usage?tab=logs');
+    if (mobile) await page.locator('.logv2-pcards .logv2-pcard').nth(1).click();
+    else await open(page, 1);
+    const panel = page.locator(
+      mobile ? '.logv2-psheet .logv2-d' : '.logv2-detail-row .logv2-d',
+    );
+    await panel.locator('summary').filter({ hasText: '实际发送' }).click();
+    await expect(panel).toContainText('chat-example');
+    for (const [label, amount] of [
+      ['上游扣款', '$0.0034'],
+      ['上游退款', '$0.001'],
+      ['采购净额', '$0.0024'],
+    ]) {
+      const term = panel.getByText(label, { exact: true });
+      await expect(term).toBeVisible();
+      await expect(term.locator('..')).toContainText(amount);
+    }
+    expect(operations).toEqual([]);
+    await panel.getByRole('button', { name: '查看归档' }).click();
+    await expect(panel).toContainText('远端已校验');
+    expect(operations).toEqual(['GET']);
+    const download = page.waitForEvent('download');
+    await panel.getByRole('button', { name: '导出原文' }).click();
+    expect((await download).suggestedFilename()).toBe('capture-0-0.bin');
+    expect(operations).toEqual(['GET', 'POST']);
+    expect(
+      await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+    if (process.env.LOG_SCREENSHOT_DIR) {
+      const prefix = process.env.LOG_SCREENSHOT_DIR;
+      if (mobile)
+        await page.screenshot({ path: `${prefix}/dispatch-mobile.png` });
+      else await panel.screenshot({ path: `${prefix}/dispatch.png` });
+    }
+    await app.expectNoUnexpectedErrors();
+  });
+}

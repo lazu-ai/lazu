@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +24,7 @@ import (
 
 const (
 	InitialScannerBufferSize = 64 << 10 // 64KB (64*1024)
+	maxStreamBytes           = 128 << 20
 	MaxScannerBufferSize     = 10 << 20 // 10MB (10*1024*1024)
 	DefaultPingInterval      = 15 * time.Second
 	DefaultStreamingTimeout  = time.Duration(constant.DefaultStreamingTimeoutSeconds) * time.Second
@@ -33,6 +33,7 @@ const (
 // streamWriteTimeout bounds each callback and each held-back flush; work that
 // takes longer ends the stream. A variable so tests can shorten it.
 var streamWriteTimeout = 10 * time.Second
+var errStreamWriteTimeout = fmt.Errorf("client write: %w", context.DeadlineExceeded)
 
 // abortClientWrite ends a client write that is still blocked when the
 // scanner gives up on it (a client that stopped reading). Without it the
@@ -62,8 +63,11 @@ func (r StreamScanResult) RelayError(responseStarted bool) *types.LazuError {
 	if errors.Is(r.Err, context.Canceled) {
 		code = types.ErrorCodeClientCanceled
 	}
-	if errors.Is(r.Err, context.DeadlineExceeded) {
+	if errors.Is(r.Err, context.DeadlineExceeded) || errors.Is(r.Err, relaycommon.ErrStreamStartDeadline) {
 		code = types.ErrorCodeUpstreamTimeout
+	}
+	if errors.Is(r.Err, errStreamWriteTimeout) {
+		return types.NewError(r.Err, types.ErrorCodeDownstreamWriteFailed, types.ErrOptionWithSkipRetry())
 	}
 	if responseStarted || code == types.ErrorCodeClientCanceled {
 		return types.NewError(r.Err, code, types.ErrOptionWithSkipRetry())
@@ -94,6 +98,12 @@ func StreamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 // completion, including an in-band failure, rather than billing success.
 func StreamScannerHandlerWithTerminal(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo, dataHandler func(data string) bool, terminal func() bool) StreamScanResult {
 	state := &streamScanState{}
+	if info != nil && info.ShadowEvent != nil {
+		observe := info.ShadowEvent
+		handle := dataHandler
+		dataHandler = func(data string) bool { observe(data); return handle(data) }
+		defer observe("")
+	}
 	if receipt := openRouterCapture(c); receipt != nil {
 		handle := dataHandler
 		dataHandler = func(data string) bool {
@@ -119,10 +129,13 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 		logger.LogWarn(c, fmt.Sprintf("invalid streaming timeout %d, fallback to %s", constant.StreamingTimeout, DefaultStreamingTimeout))
 	}
 
+	bounded := &io.LimitedReader{R: resp.Body, N: maxStreamBytes + 1}
+	overall := time.NewTimer(2 * time.Hour)
+	defer overall.Stop()
 	var (
 		stopChan   = make(chan struct{})
 		stopOnce   sync.Once
-		scanner    = bufio.NewScanner(resp.Body)
+		scanner    = bufio.NewScanner(bounded)
 		ticker     = time.NewTicker(streamingTimeout)
 		pingTicker *time.Ticker
 		writeMutex sync.Mutex     // Mutex to protect concurrent writes
@@ -190,7 +203,7 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 
 	// Headers alone do not start a stream: an upstream can answer 200 and
 	// then send nothing but keep-alive comments until it reports a failure.
-	// Until the first data event the stream start deadline still applies,
+	// Until the first generated output the stream start deadline still applies,
 	// or the attempt's own post-header wait when it has one; after it, only
 	// the idle timeout does. The post-header wait is counted from here, the
 	// moment the headers have been handed over. Unlike the idle timeout it is
@@ -252,29 +265,24 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 			for {
 				select {
 				case <-pingTicker.C:
-					// 使用超时机制防止写操作阻塞
-					done := make(chan error, 1)
-					common.SafeCtxGo(ctx, "stream-scanner-ping-write", func() {
+					// A keepalive has one bounded writer and shares the data
+					// writer's lock. No detached write may outlive the request.
+					err := func() error {
 						writeMutex.Lock()
 						defer writeMutex.Unlock()
-						done <- PingData(c)
-					})
-
-					select {
-					case err := <-done:
-						if err != nil {
-							logger.LogError(c, "ping data error: "+err.Error())
-							return
+						if ctx.Err() != nil {
+							return ctx.Err()
 						}
-						if common.DebugEnabled {
-							println("ping data sent")
+						rc := http.NewResponseController(c.Writer)
+						_ = rc.SetWriteDeadline(time.Now().Add(10 * time.Second))
+						defer rc.SetWriteDeadline(time.Time{})
+						return PingData(c)
+					}()
+					if err != nil {
+						if ctx.Err() == nil {
+							state.fail(errStreamWriteTimeout)
+							stop()
 						}
-					case <-time.After(10 * time.Second):
-						logger.LogError(c, "ping data send timeout")
-						return
-					case <-ctx.Done():
-						return
-					case <-stopChan:
 						return
 					}
 				case <-ctx.Done():
@@ -318,8 +326,23 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 		}
 		handlerDone := make(chan bool, 1)
 		events := make(chan streamWork)
-		defer close(events)
+		joined := make(chan struct{})
+		defer func() {
+			close(events)
+			// A real transport can interrupt blocked writes. Join the callback
+			// before Gin recycles the request. Synthetic writers may not
+			// implement deadlines and rely on a bounded scanner return.
+			select {
+			case <-joined:
+				return
+			case <-time.After(200 * time.Millisecond):
+				if http.NewResponseController(c.Writer).SetWriteDeadline(time.Now()) == nil {
+					<-joined
+				}
+			}
+		}()
 		common.SafeCtxGo(ctx, "stream-scanner-data-handler", func() {
+			defer close(joined)
 			for work := range events {
 				handlerDone <- func() bool {
 					writeMutex.Lock()
@@ -347,7 +370,7 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 			case events <- work:
 			case <-handlerTimeout.C:
 				logger.LogError(c, "data handler timeout")
-				state.fail(context.DeadlineExceeded)
+				state.fail(errStreamWriteTimeout)
 				abortClientWrite(c)
 				return false, false
 			case <-ctx.Done():
@@ -366,7 +389,7 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 				return result, true
 			case <-handlerTimeout.C:
 				logger.LogError(c, "data handler timeout")
-				state.fail(context.DeadlineExceeded)
+				state.fail(errStreamWriteTimeout)
 				abortClientWrite(c)
 				return false, false
 			case <-ctx.Done():
@@ -398,6 +421,7 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 			}
 		}()
 
+		var lines SSELines
 		for scanner.Scan() {
 			// 检查是否需要停止
 			select {
@@ -410,35 +434,25 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 			default:
 			}
 
-			ticker.Reset(streamingTimeout)
-			data := scanner.Text()
-			if common.DebugEnabled {
-				println(data)
+			if bounded.N == 0 {
+				state.fail(errors.New("upstream stream exceeds limit"))
+				return
 			}
-
-			if len(data) < 6 {
+			data, lineErr := lines.Feed(scanner.Bytes())
+			if lineErr != nil {
+				state.fail(lineErr)
+				return
+			}
+			if data == "" {
 				if !flushPending() {
 					return
 				}
 				continue
 			}
-			if data[:5] != "data:" && data[:6] != "[DONE]" {
-				if !flushPending() {
-					return
-				}
-				continue
-			}
-			startTimer.Stop()
-			data = data[5:]
-			data = strings.TrimLeft(data, " ")
-			data = strings.TrimSuffix(data, "\r")
-			if !strings.HasPrefix(data, "[DONE]") {
-				info.SetFirstResponseTime()
-				// Measured here rather than at the ticker reset above, and only
-				// for events that carry output: pings, blank lines and metadata
-				// frames all arrive on time on a stream that is producing nothing.
-				if StreamEventCarriesOutput(data) {
-					info.MarkOutputChunk(StreamEventCarriesAnswer(data))
+			if data != "[DONE]" {
+				if ObserveStreamProgress(info, data) {
+					startTimer.Stop()
+					ticker.Reset(streamingTimeout)
 				}
 
 				// 使用超时机制防止写操作阻塞
@@ -479,6 +493,9 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 				state.Lock()
 				state.result.Done = true
 				state.Unlock()
+				if info.ShadowEvent != nil {
+					info.ShadowEvent("[DONE]")
+				}
 				// done, 处理完成标志，直接退出停止读取剩余数据防止出错
 				if common.DebugEnabled {
 					println("received [DONE], stopping scanner")
@@ -489,6 +506,9 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 
 		moreBuffered = false
 		flushPending()
+		if bounded.N == 0 || lines.Incomplete() {
+			state.fail(io.ErrUnexpectedEOF)
+		}
 		if err := scanner.Err(); err != nil {
 			if err != io.EOF {
 				logger.LogError(c, "scanner error: "+err.Error())
@@ -499,12 +519,14 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 
 	// 主循环等待完成或超时
 	select {
+	case <-overall.C:
+		state.fail(context.DeadlineExceeded)
 	case <-ticker.C:
 		// 超时处理逻辑
 		logger.LogError(c, "streaming timeout")
 		state.fail(context.DeadlineExceeded)
 	case <-startDeadline:
-		logger.LogError(c, "upstream sent no data event before the stream start deadline")
+		logger.LogError(c, "upstream sent no output before the stream start deadline")
 		state.fail(relaycommon.ErrStreamStartDeadline)
 	case <-stopChan:
 		// 正常结束

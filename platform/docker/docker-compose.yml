@@ -46,6 +46,7 @@ services:
         - APP_VERSION=${APP_VERSION:-dev}
     image: lazu-api:local
     container_name: lazu-backend
+    stop_grace_period: 120s
     restart: always
 
     command: --log-dir /data/logs
@@ -107,6 +108,7 @@ services:
   lazu-jobs:
     image: lazu-api:local
     container_name: lazu-jobs
+    stop_grace_period: 90s
     entrypoint: ["/entrypoint.sh", "/worker"]
     restart: unless-stopped
 
@@ -121,6 +123,8 @@ services:
       - TELEMETRY_DATABASE_URL=postgresql://lazu:${POSTGRES_PASSWORD:-lazu-local-postgres}@lazu-telemetry:5432/lazu_telemetry?sslmode=disable
       - REDIS_CONN_STRING=redis://default:${REDIS_PASSWORD:-lazu-local-redis}@lazu-redis:6379/0
       - PROCESS_ROLE=worker
+      - MODEL_LOG_ENABLED=${MODEL_LOG_ENABLED:-false}
+      - LAZU_JOBS_SCHEDULED_MAINTENANCE=${LAZU_JOBS_SCHEDULED_MAINTENANCE:-false}
       - LAZU_MIGRATION_MODE=validate
       - LOG_LEVEL=warn
       - GORM_LOG_LEVEL=error

@@ -32,6 +32,7 @@ export type ApiErrorInfo = {
   message: string;
   requestId: string;
   status?: number;
+  noRetry?: boolean;
   docs: string;
   details: Record<string, unknown>;
   /** A failure detected locally rather than reported in an HTTP error response. */
@@ -51,6 +52,7 @@ export class LazuApiError extends Error implements ApiErrorInfo {
   readonly lazu: string;
   readonly requestId: string;
   readonly status?: number;
+  readonly noRetry?: boolean;
   readonly docs: string;
   readonly details: Record<string, unknown>;
   readonly local?: LocalFailure;
@@ -63,6 +65,7 @@ export class LazuApiError extends Error implements ApiErrorInfo {
     this.lazu = info.lazu;
     this.requestId = info.requestId;
     this.status = info.status;
+    this.noRetry = info.noRetry;
     this.docs = info.docs;
     this.details = info.details;
     this.local = info.local;
@@ -71,6 +74,14 @@ export class LazuApiError extends Error implements ApiErrorInfo {
 
 export const isLazuApiError = (value: unknown): value is LazuApiError =>
   value instanceof LazuApiError;
+
+const retryBlocked = (headers: Record<string, unknown>) => {
+  const action = text(headers['x-lazu-action']);
+  return (
+    text(headers['x-should-retry']).toLowerCase() === 'false' ||
+    (action !== '' && action !== 'retry')
+  );
+};
 
 /** Read the error object of a response body (either envelope). */
 const fromBody = (
@@ -92,6 +103,7 @@ const fromBody = (
       text(headers['x-lazu-request-id']) ||
       text(headers['x-request-id']),
     status,
+    noRetry: retryBlocked(headers),
     docs: text(error.docs),
     details: isRecord(error.details) ? error.details : {},
   };
@@ -126,6 +138,7 @@ export function readApiError(error: unknown): ApiErrorInfo {
     return {
       ...empty(text(error.message)),
       status,
+      noRetry: retryBlocked(headers),
       requestId:
         text(headers['x-lazu-request-id']) || text(headers['x-request-id']),
       lazu: text(headers['x-lazu-error']),

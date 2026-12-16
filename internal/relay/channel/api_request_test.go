@@ -63,10 +63,10 @@ func (failingWSSAdaptor) GetRequestURL(*relaycommon.RelayInfo) (string, error) {
 func (failingWSSAdaptor) SetupRequestHeader(*gin.Context, *http.Header, *relaycommon.RelayInfo) error {
 	return nil
 }
-func (failingWSSAdaptor) DoRequest(*gin.Context, *relaycommon.RelayInfo, io.Reader) (any, error) {
+func (failingWSSAdaptor) DoRequest(*gin.Context, *relaycommon.RelayInfo, io.Reader) (*http.Response, error) {
 	return nil, nil
 }
-func (failingWSSAdaptor) DoResponse(*gin.Context, *http.Response, *relaycommon.RelayInfo) (any, *types.LazuError) {
+func (failingWSSAdaptor) DoResponse(*gin.Context, *http.Response, *relaycommon.RelayInfo) (*dto.Usage, *types.LazuError) {
 	return nil, nil
 }
 func (failingWSSAdaptor) GetModelList() []string { return nil }

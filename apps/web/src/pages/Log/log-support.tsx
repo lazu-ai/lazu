@@ -3,6 +3,7 @@ import { Copy } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
+import { DispatchDetails } from './DispatchDetails';
 import { SessionLogCell, SessionReceiptBlock } from './sessions/SessionReceipt';
 import { createSearchParams } from '../../components/ui/table-tools';
 import { useConsoleScope } from '../../context/ConsoleScope';
@@ -242,11 +243,9 @@ const recordedSeconds = (record: LogRecord): number | null => {
   return Number(record.use_time) || 0;
 };
 
-/** Time to the first output token: ttft_ms since 2026-10, before that the
- *  first frame (frt), which older rows store as -1000 when nothing streamed. */
-const firstTokenMsOf = (
-  other: { frt?: unknown; ttft_ms?: unknown } | undefined,
-) => Math.max(Number(other?.ttft_ms) || Number(other?.frt) || 0, 0);
+// Historical frt measured a frame which could contain only metadata.
+const firstTokenMsOf = (other: { ttft_ms?: unknown } | undefined) =>
+  Math.max(Number(other?.ttft_ms) || 0, 0);
 
 const formatSeconds = (seconds: number) =>
   `${seconds >= 100 ? Math.round(seconds) : seconds.toFixed(1)}s`;
@@ -274,44 +273,31 @@ const compactTokenFormat = new Intl.NumberFormat('en', {
 const shortTokens = (value: unknown) =>
   compactTokenFormat.format(Number(value) || 0);
 
-/** Answer tokens per second, measured from the first answer token. Older
- * records with reasoning but no answer timestamp use total output over total
- * time; a first reasoning token cannot locate the answer's decode window. */
-const outputSpeedOf = (
-  record: LogRecord,
-): { overTotal: boolean; speed: number } => {
-  const none = { overTotal: false, speed: 0 };
-  if (Number(record.type) !== 2 || isMediaLog(record)) return none;
-  const duration = recordedSeconds(record) ?? 0;
-  const output = Number(record.completion_tokens) || 0;
-  if (output <= 0 || duration <= 0) return none;
-  const round = (raw: number) =>
-    raw >= 1 ? Math.round(raw) : Math.max(0.1, Math.round(raw * 10) / 10);
-  if (record.is_stream) {
-    const reasoning = Math.max(
-      0,
-      Number(record.otherParsed?.reasoning_tokens) || 0,
-    );
-    const answerMs = Number(record.otherParsed?.answer_ttft_ms) || 0;
-    const first =
-      (answerMs > 0
-        ? answerMs
-        : reasoning === 0
-          ? firstTokenMsOf(record.otherParsed)
-          : 0) / 1000;
-    const visible = output - reasoning;
-    const window = duration - first;
-    if (first > 0 && window >= 1 && visible > 0) {
-      return { overTotal: false, speed: round(visible / window) };
-    }
-  }
-  if (duration < 1) return none;
-  return { overTotal: true, speed: round(output / duration) };
+/** The first and last answer chunks bound visible generation. Never
+ * divide by the end-to-end duration, which includes upstream queueing. */
+export const outputSpeed = (record: LogRecord): number => {
+  if (!record.is_stream || Number(record.type) !== 2 || isMediaLog(record))
+    return 0;
+  const other = record.otherParsed;
+  const duration = (recordedSeconds(record) ?? 0) * 1000;
+  const first = Number(other?.answer_ttft_ms);
+  const span = Number(other?.answer_span_ms);
+  const visible =
+    Number(record.completion_tokens) -
+    Math.max(0, Number(other?.reasoning_tokens) || 0);
+  if (
+    !(first > 0 && span >= 1000 && first + span <= duration + 1 && visible > 0)
+  )
+    return 0;
+  const raw = (visible * 1000) / span;
+  return raw >= 1 ? Math.round(raw) : Math.max(0.1, Math.round(raw * 10) / 10);
 };
 
-export const outputSpeed = (record: LogRecord) => outputSpeedOf(record).speed;
-
 const retryCount = (record: LogRecord) => {
+  const sends = record.otherParsed?.admin_info?.dispatches;
+  if (Array.isArray(sends)) return Math.max(0, sends.length - 1);
+  const attempts = Number(record.otherParsed?.attempts);
+  if (Number.isInteger(attempts) && attempts > 0) return attempts - 1;
   const useChannel = record.otherParsed?.admin_info?.use_channel;
   return Array.isArray(useChannel) ? Math.max(0, useChannel.length - 1) : 0;
 };
@@ -328,7 +314,9 @@ const isMediaLog = (record: LogRecord | null) => {
   const other = record?.otherParsed;
   return (
     Boolean(other?.media_job_id) ||
-    /\/(videos|images)(\/|$)/.test(String(other?.request_path || ''))
+    /\/(videos|images|audio|media)(\/|$)/.test(
+      String(other?.request_path || ''),
+    )
   );
 };
 
@@ -422,8 +410,19 @@ function LaneChip({ lane, t }: { lane: LogLane; t: TFunction }) {
 const isPendingMediaLog = (record: LogRecord | null) =>
   Number(record?.type) === 2 && record?.otherParsed?.pending === true;
 
+const interruptedStream = (record: LogRecord) =>
+  Number(record.type) === 2 &&
+  record.otherParsed?.delivery_status === 'interrupted';
+
 function LogStatus({ record, t }: { record: LogRecord; t: TFunction }) {
   const type = Number(record.type);
+  if (interruptedStream(record)) {
+    return (
+      <span className='logv2-status logv2-status--bad'>
+        {t('page.console.log.status.interrupted')}
+      </span>
+    );
+  }
   if (isClientCancel(record)) {
     return <span className='logv2-status'>{failureLabel(record, t)}</span>;
   }
@@ -586,7 +585,12 @@ export function renderLogCell(
           {record.model_name || EMPTY_CELL}
         </span>
         {lane ? <LaneChip lane={lane} t={t} /> : null}
-        {isPendingMediaLog(record) ? (
+        {interruptedStream(record) ? (
+          <span className='logv2-modelcell__note logv2-modelcell__note--bad'>
+            {' · '}
+            {t('page.console.log.status.interrupted')}
+          </span>
+        ) : isPendingMediaLog(record) ? (
           <span className='logv2-modelcell__note'>
             {' · '}
             {t('page.console.log.status.pending')}
@@ -597,7 +601,10 @@ export function renderLogCell(
           >
             {' · '}
             {[
-              Number(record.otherParsed?.status_code) || '',
+              Number(
+                record.otherParsed?.client_status ||
+                  record.otherParsed?.status_code,
+              ) || '',
               failureLabel(record, t),
             ]
               .filter(Boolean)
@@ -1257,9 +1264,9 @@ export function LogDetailPanel({
   const duration = recordedSeconds(record);
   const firstTokenMs = firstTokenMsOf(other);
   const isStream = Boolean(record.is_stream);
-  const hasFirstToken = isStream && firstTokenMs > 0;
-  const streamed = hasFirstToken && firstTokenMs / 1000 <= (duration ?? 0);
-  const { overTotal, speed } = outputSpeedOf(record);
+  const hasFirstToken =
+    isStream && firstTokenMs > 0 && firstTokenMs / 1000 <= (duration ?? 0);
+  const speed = outputSpeed(record);
   const retries = retryCount(record);
 
   const effortClamped =
@@ -1284,7 +1291,45 @@ export function LogDetailPanel({
   const decisionMeta = isUnknownRecord(other.decision) ? other.decision : null;
   const generationId = String(decisionMeta?.generation_request_id || '');
   const parentId = String(other.parent_request_id || '');
-  const statusCode = Number(other.status_code) || 0;
+  const D = 'page.console.log.d';
+  const statusCode = Number(other.client_status || other.status_code) || 0;
+  const gatewayStatus = Number(other.gateway_status) || 0;
+  const delivery = String(other.delivery_status || '');
+  const next = String(
+    other.client_action || (pending && mediaJobId ? 'poll' : ''),
+  );
+  const settlement = record.isRefund
+    ? 'refunded'
+    : pending
+      ? 'pending'
+      : isConsume && Number(record.amount_microusd) > 0
+        ? 'charged'
+        : isConsume && record.amount_microusd === 0
+          ? 'zero'
+          : '';
+  const facts: [string, string][] = [];
+  const generation = String(other.generation_status || '');
+  if (['pending', 'succeeded', 'failed'].includes(generation))
+    facts.push(['generation', t(`${D}.result.job_${generation}`)]);
+  if (Number(other.client_status) > 0)
+    facts.push(['clientHttp', String(statusCode)]);
+  if (gatewayStatus && gatewayStatus !== statusCode)
+    facts.push(['gatewayHttp', String(gatewayStatus)]);
+  if (['interrupted', 'written', 'failed'].includes(delivery))
+    facts.push(['deliveryState', t(`${D}.result.${delivery}`)]);
+  if (settlement) facts.push(['settlement', t(`${D}.result.${settlement}`)]);
+  if (
+    [
+      'retry',
+      'check_result',
+      'poll',
+      'check_balance',
+      'modify_request',
+      'check_credentials',
+      'none',
+    ].includes(next)
+  )
+    facts.push(['next', t(`${D}.result.${next}`)]);
   const reason = typeof record.reason === 'string' ? record.reason : '';
   const upstream = String(other.upstream_model_name || '');
   const chargeLabel = record.isRefund
@@ -1335,7 +1380,6 @@ export function LogDetailPanel({
             .join(' · ')
         : undefined;
   const M = 'page.console.log.media';
-  const D = 'page.console.log.d';
   const taskFailed = task?.status === 'failed';
   const taskDone = task?.status === 'succeeded';
   const trail = channelTrail(record);
@@ -1585,11 +1629,6 @@ export function LogDetailPanel({
         {speed > 0 ? (
           <DetailMini
             label={t(`${D}.speed`, { defaultValue: '输出速度' })}
-            sub={
-              overTotal
-                ? t(`${D}.overTotal`, { defaultValue: '按总用时' })
-                : undefined
-            }
             value={`${speed.toLocaleString()} tok/s`}
           />
         ) : null}
@@ -1600,13 +1639,15 @@ export function LogDetailPanel({
     );
   }
 
-  /* 上游响应: the first token and the generation on one track; a request
-     that did not stream is one span. A retried request lists its attempts
-     instead: the timing of each attempt is not recorded. */
   const total = duration ?? 0;
-  const firstSeconds = streamed ? firstTokenMs / 1000 : 0;
+  const answerStart = Math.min(total, Number(other.answer_ttft_ms || 0) / 1000);
+  const answerSpan = Number(other.answer_span_ms || 0) / 1000;
+  // Legacy rows have only a list of candidate channels.
   const attempts =
-    isAdminUser && trail && trail.length > 1 ? (
+    isAdminUser &&
+    !Array.isArray(other.admin_info?.dispatches) &&
+    trail &&
+    trail.length > 1 ? (
       <section className='logv2-d__col'>
         <h4 className='logv2-d__h'>
           {t(`${D}.attempts`, { defaultValue: '尝试' })}
@@ -1627,32 +1668,28 @@ export function LogDetailPanel({
     (isConsume && total > 0 && !isMedia ? (
       <section className='logv2-d__col'>
         <h4 className='logv2-d__h'>
-          {t(`${D}.upstream`, { defaultValue: '上游响应' })}
+          {t(`${D}.delivery`, { defaultValue: '响应耗时' })}
         </h4>
         <div className='logv2-d__timings'>
-          {streamed ? (
-            <TimingRow
-              label={t(`${D}.ttft`, { defaultValue: '首字' })}
-              left={0}
-              tone='ink'
-              value={formatDuration(firstSeconds)}
-              width={firstSeconds / total}
-            />
-          ) : null}
           <TimingRow
-            label={t(`${D}.generate`, { defaultValue: '生成' })}
-            left={firstSeconds / total}
-            tone={streamed ? 'soft' : 'ink'}
-            value={formatDuration(total - firstSeconds)}
-            width={(total - firstSeconds) / total}
+            label={
+              interruptedStream(record)
+                ? t('page.console.log.status.interrupted')
+                : t(`${D}.fullResponse`, { defaultValue: '完整响应' })
+            }
+            left={0}
+            tone='ink'
+            value={formatDuration(total)}
+            width={1}
           />
-          {total >= 0.1 ? (
-            <span className='logv2-d__total'>
-              {t(`${D}.total`, {
-                defaultValue: '合计 {{time}}',
-                time: formatDuration(total),
-              })}
-            </span>
+          {speed > 0 ? (
+            <TimingRow
+              label={t(`${D}.generate`, { defaultValue: '生成' })}
+              left={answerStart / total}
+              tone='soft'
+              value={formatDuration(answerSpan)}
+              width={answerSpan / total}
+            />
           ) : null}
         </div>
       </section>
@@ -1722,7 +1759,7 @@ export function LogDetailPanel({
       </Link>
     ) : null;
   const upstreamText =
-    isFailed && !notSent && !mediaJobId && record.content
+    isAdminUser && isFailed && !notSent && !mediaJobId && record.content
       ? String(record.content)
       : '';
 
@@ -1755,6 +1792,16 @@ export function LogDetailPanel({
         </div>
       ) : null}
 
+      {facts.length > 0 ? (
+        <div className='logv2-d__foot'>
+          {facts.map(([label, value]) => (
+            <span className='logv2-d__fact' key={label}>
+              <span className='logv2-d__k'>{t(`${D}.result.${label}`)}</span>
+              {value}
+            </span>
+          ))}
+        </div>
+      ) : null}
       {compact ? (
         <div className='logv2-d__foot'>
           {keyFact}
@@ -1928,6 +1975,13 @@ export function LogDetailPanel({
         </div>
       ) : null}
 
+      {isAdminUser && isTokenLog ? (
+        <DispatchDetails
+          dispatches={other.admin_info?.dispatches}
+          requestId={requestId}
+        />
+      ) : null}
+
       {record.session_id && !hideSession ? (
         <SessionReceiptBlock isAdminUser={isAdminUser} record={record} t={t} />
       ) : null}
@@ -1951,7 +2005,9 @@ function AttemptList({
       {trail.map((channel, index) => {
         const last = index === trail.length - 1;
         const canceled = last && isClientCancel(record);
-        const failed = !last || (Number(record.type) === 5 && !canceled);
+        const interrupted = last && interruptedStream(record);
+        const failed =
+          !last || interrupted || (Number(record.type) === 5 && !canceled);
         return (
           <li key={`${channel}-${index}`}>
             <span className='logv2-d__k'>
@@ -1964,11 +2020,13 @@ function AttemptList({
               {t(`${D}.channelN`, { defaultValue: '渠道 {{id}}', id: channel })}
             </span>
             <span data-tone={failed ? 'bad' : undefined}>
-              {canceled
-                ? failureLabel(record, t)
-                : failed
-                  ? t('page.console.log.status.failed')
-                  : t('page.console.log.status.ok')}
+              {interrupted
+                ? t('page.console.log.status.interrupted')
+                : canceled
+                  ? failureLabel(record, t)
+                  : failed
+                    ? t('page.console.log.status.failed')
+                    : t('page.console.log.status.ok')}
             </span>
           </li>
         );

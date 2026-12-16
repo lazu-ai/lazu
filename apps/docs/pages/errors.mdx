@@ -72,7 +72,7 @@ OpenAI and Anthropic SDKs obey.
 | `authentication_error` | 401 | Fix the API key: invalid, expired and disabled keys have their own codes. |
 | `permission_error` | 403 | The key or account may not do this: IP, model, vendor or project scope. |
 | `not_found_error` | 404 | Wrong path, model or ID. |
-| `insufficient_quota` | 429, 402 | Balance or a budget ran out. Top up or raise the budget; retrying will not help. `/v1/messages` answers 402 `billing_error`, as Anthropic does. |
+| `insufficient_quota` | 402 | Balance or a budget ran out. Top up or raise the budget; retrying will not help. `/v1/messages` answers 402 `billing_error`, as Anthropic does. |
 | `rate_limit_error` | 429 | Wait for `Retry-After`, then retry. |
 | `content_policy_violation_error` | 400 | The model refused the content. Change the content. |
 | `overloaded_error` | 503 | Busy. Retry later with backoff. |
@@ -85,7 +85,7 @@ On `/v1/messages`, `insufficient_quota` is sent as Anthropic's
 
 ## Retry strategy
 
-Only retry a replay-safe request before any output was received. For 429, distinguish a temporary rate limit from `insufficient_quota`: insufficient balance requires action, not repeated retries. Respect `Retry-After` when present; use bounded backoff for transient gateway/upstream failures. SDK automatic retries can create another model invocation when execution is uncertain; configure them deliberately. Gateway failover and client retries are separate decisions.
+Billing errors return 402. Legacy deployments can return 429 outside Messages. Never replay a request when `x-should-retry: false` is present. If `X-Lazu-Action` is `poll`, query the original job at `Location` after `Retry-After`. A new submission can incur another charge.
 
 ## Streams
 
@@ -212,12 +212,12 @@ message; the cause is recorded against the request ID.
 
 | Number | Code | HTTP | Type | What it means and what to do |
 | --- | --- | --- | --- | --- |
-| <a id="lz-3101"></a>`LZ-3101` | `insufficient_quota` | 429; `/v1/messages`: 402 | `insufficient_quota` | Your wallet balance is too low for this request. Top up to continue. |
-| <a id="lz-3201"></a>`LZ-3201` | `key_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | This API key's budget cannot cover the request, so it was not sent. Raise the key budget or lower the output limit. |
-| <a id="lz-3202"></a>`LZ-3202` | `pre_consume_token_quota_failed` | 429; `/v1/messages`: 402 | `insufficient_quota` | This API key's remaining allowance cannot cover the request. Raise the allowance or use another key. |
-| <a id="lz-3301"></a>`LZ-3301` | `member_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | Your monthly member budget is used up. Ask a project admin to adjust it. |
-| <a id="lz-3401"></a>`LZ-3401` | `project_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | The project budget is used up. Ask a project admin to adjust it. |
-| <a id="lz-3501"></a>`LZ-3501` | `platform_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | The platform spending limit has been reached. Contact the platform administrator. |
+| <a id="lz-3101"></a>`LZ-3101` | `insufficient_quota` | 402 | `insufficient_quota` | Your wallet balance is too low for this request. Top up to continue. |
+| <a id="lz-3201"></a>`LZ-3201` | `key_budget_exceeded` | 402 | `insufficient_quota` | This API key's budget cannot cover the request, so it was not sent. Raise the key budget or lower the output limit. |
+| <a id="lz-3202"></a>`LZ-3202` | `pre_consume_token_quota_failed` | 402 | `insufficient_quota` | This API key's remaining allowance cannot cover the request. Raise the allowance or use another key. |
+| <a id="lz-3301"></a>`LZ-3301` | `member_budget_exceeded` | 402 | `insufficient_quota` | Your monthly member budget is used up. Ask a project admin to adjust it. |
+| <a id="lz-3401"></a>`LZ-3401` | `project_budget_exceeded` | 402 | `insufficient_quota` | The project budget is used up. Ask a project admin to adjust it. |
+| <a id="lz-3501"></a>`LZ-3501` | `platform_budget_exceeded` | 402 | `insufficient_quota` | The platform spending limit has been reached. Contact the platform administrator. |
 | <a id="lz-3601"></a>`LZ-3601` | `pricing_not_configured` | 503 | `api_error` | This model has no price on the selected lane yet, so it can't be used. Choose another model. |
 
 ### LZ-4xxx · Models and lanes
@@ -244,22 +244,22 @@ message; the cause is recorded against the request ID.
 | <a id="lz-5003"></a>`LZ-5003` | `total_request_rate_limit_exceeded` | 429 | `rate_limit_error` | The total request limit has been reached. Wait a moment and try again. |
 | <a id="lz-5004"></a>`LZ-5004` | `concurrency_limit_exceeded` | 429 | `rate_limit_error` | This account has reached its concurrent text request limit. Wait for Retry-After before retrying or contact support to request higher concurrency. |
 | <a id="lz-5005"></a>`LZ-5005` | `text_rpm_exceeded` | 429 | `rate_limit_error` | This account has reached its text RPM limit. Wait for Retry-After before retrying or contact support to request a higher RPM limit. |
-| <a id="lz-5101"></a>`LZ-5101` | `gateway_overloaded` | 503 | `overloaded_error` | The gateway is busy right now. Try again shortly. |
-| <a id="lz-5201"></a>`LZ-5201` | `upstream_rate_limited` | 429 | `rate_limit_error` | This model is limiting requests right now. Try again shortly. |
+| <a id="lz-5101"></a>`LZ-5101` | `gateway_overloaded` | 503 | `overloaded_error` | Gateway busy. Check the result and usage before sending another request. |
+| <a id="lz-5201"></a>`LZ-5201` | `upstream_rate_limited` | 429 | `rate_limit_error` | Model rate limit reached. Check the result and usage before sending another request. |
 | <a id="lz-5301"></a>`LZ-5301` | `too_many_attempts` | 429 | `rate_limit_error` | Too many attempts. Wait a moment and try again. |
 
 ### LZ-6xxx · Upstream providers
 
 | Number | Code | HTTP | Type | What it means and what to do |
 | --- | --- | --- | --- | --- |
-| <a id="lz-6001"></a>`LZ-6001` | `upstream_error` | 502 | `api_error` | The model returned an error. Try again later. |
-| <a id="lz-6002"></a>`LZ-6002` | `upstream_invalid_response` | 502 | `api_error` | The model's response could not be used. Check whether a result was produced before you retry. |
-| <a id="lz-6003"></a>`LZ-6003` | `upstream_stream_failed` | 502 | `api_error` | The model stopped with an error while streaming. Check the partial output before you retry. |
-| <a id="lz-6101"></a>`LZ-6101` | `upstream_timeout` | 504 | `timeout_error` | The model did not respond in time, so the outcome is unconfirmed. Check your usage log before resending. |
-| <a id="lz-6201"></a>`LZ-6201` | `upstream_network_error` | 502 | `api_connection_error` | The connection to the model failed. Try again shortly. |
-| <a id="lz-6202"></a>`LZ-6202` | `upstream_overloaded` | 503 | `overloaded_error` | The model is busy right now. Try again shortly. |
-| <a id="lz-6301"></a>`LZ-6301` | `upstream_auth_failed` | 502 | `api_error` | This model is temporarily unavailable and the request was not completed. Try again later. |
-| <a id="lz-6302"></a>`LZ-6302` | `upstream_billing_failed` | 502 | `api_error` | This model is temporarily unavailable and the request was not completed. Try again later. |
+| <a id="lz-6001"></a>`LZ-6001` | `upstream_error` | 502 | `api_error` | Model error. Check the result and usage before sending another request. |
+| <a id="lz-6002"></a>`LZ-6002` | `upstream_invalid_response` | 502 | `api_error` | Unusable model response. Check the result and usage before sending another request. |
+| <a id="lz-6003"></a>`LZ-6003` | `upstream_stream_failed` | 502 | `api_error` | Stream interrupted. Check the result and usage before sending another request. |
+| <a id="lz-6101"></a>`LZ-6101` | `upstream_timeout` | 504 | `timeout_error` | Model timeout. Check the result and usage before sending another request. |
+| <a id="lz-6201"></a>`LZ-6201` | `upstream_network_error` | 502 | `api_connection_error` | Connection failed. Check the result and usage before sending another request. |
+| <a id="lz-6202"></a>`LZ-6202` | `upstream_overloaded` | 503 | `overloaded_error` | Model busy. Check the result and usage before sending another request. |
+| <a id="lz-6301"></a>`LZ-6301` | `upstream_auth_failed` | 502 | `api_error` | Model unavailable. Check the result and usage before sending another request. |
+| <a id="lz-6302"></a>`LZ-6302` | `upstream_billing_failed` | 502 | `api_error` | Model unavailable. Check the result and usage before sending another request. |
 
 ### LZ-7xxx · Console
 

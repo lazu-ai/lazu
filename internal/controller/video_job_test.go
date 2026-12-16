@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -646,19 +647,37 @@ func TestSubmitVideoJobChecksQuotaBeforeProviderCall(t *testing.T) {
 	}
 }
 
-func TestSubmitVideoJobRetriesAnotherEligibleChannel(t *testing.T) {
+func TestSubmitVideoJobNeverResubmitsAfterProviderRejection(t *testing.T) {
+	for _, status := range []int{400, 408, 429, 500, 502, 503, 504, 307, 308, 0} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) { assertSingleVideoGeneration(t, status) })
+	}
+}
+
+func assertSingleVideoGeneration(t *testing.T, status int) {
 	gin.SetMode(gin.TestMode)
 	db := setupMediaJobControllerTestDB(t)
 	token, _ := seedMediaJobControllerAuth(t, db)
-	firstCalls := 0
+	var firstCalls atomic.Int32
 	firstProvider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-		firstCalls++
-		http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
+		firstCalls.Add(1)
+		if status == 0 {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_ = conn.Close()
+			return
+		}
+		if status >= 300 && status < 400 {
+			w.Header().Set("Location", "/v1/different")
+		}
+		http.Error(w, "temporarily unavailable", status)
 	}))
 	defer firstProvider.Close()
-	secondCalls := 0
+	var secondCalls atomic.Int32
 	secondProvider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-		secondCalls++
+		secondCalls.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"video_retry_success"}`))
 	}))
@@ -731,29 +750,27 @@ func TestSubmitVideoJobRetriesAnotherEligibleChannel(t *testing.T) {
 	request.Header.Set("Authorization", "Bearer "+token.Key)
 	recorder := httptest.NewRecorder()
 	engine.ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusAccepted {
-		t.Fatalf("expected retry to succeed with 202, got %d body=%s", recorder.Code, recorder.Body.String())
+	if recorder.Header().Get("x-should-retry") != "false" {
+		t.Errorf("SDK may resend: %v", recorder.Header())
 	}
-	if firstCalls != 1 || secondCalls != 1 {
-		t.Fatalf("expected one call per channel, got first=%d second=%d", firstCalls, secondCalls)
+	unknown := status == 0 || status == 408 || status >= 500
+	if !unknown && recorder.Code < 400 || firstCalls.Load() != 1 || secondCalls.Load() != 0 {
+		t.Fatalf("expected one rejected submission, status=%d first=%d second=%d", recorder.Code, firstCalls.Load(), secondCalls.Load())
 	}
 	var job model.MediaJob
 	if err := db.Where("request_id = ?", "req-video-retry").First(&job).Error; err != nil {
-		t.Fatalf("load retried media job: %v", err)
+		t.Fatal(err)
 	}
-	if job.UpstreamJobID != "video_retry_success" || job.ChannelID == nil || *job.ChannelID != 6402 {
-		t.Fatalf("retry did not persist winning channel: %+v", job)
+	if unknown {
+		if recorder.Code != 202 || job.Status == model.MediaJobStatusFailed || job.ErrorCode != videoSubmissionIndeterminateErrorCode {
+			t.Fatalf("lost receipt should be reconciled status=%d job=%+v", recorder.Code, job)
+		}
+		return
 	}
-	if reserved := model.MediaJobBillingReservationAmount(job); reserved != 80_000 {
-		t.Fatalf("retry kept the failed channel's billing parameters: %d", reserved)
+	if job.Status != model.MediaJobStatusFailed || job.UpstreamJobID != "" || job.ChannelID == nil || *job.ChannelID != 6401 {
+		t.Fatalf("unexpected rejection state: %+v", job)
 	}
-	var attempt model.RoutingAttemptOutcome
-	if err := db.Where("request_id = ?", "req-video-retry").First(&attempt).Error; err != nil {
-		t.Fatalf("load video routing attempt: %v", err)
-	}
-	if attempt.ChannelID != 6401 || attempt.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("failed primary video attempt was not preserved: %+v", attempt)
-	}
+
 }
 
 func TestVideoChannelTestReturnsUnsupportedWithoutSuccess(t *testing.T) {

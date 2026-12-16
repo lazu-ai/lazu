@@ -20,6 +20,29 @@ describe('rateLimitRetryAfter', () => {
     expect(rateLimitRetryAfter(rejected(429))).toBe(1);
   });
 
+  it('respects the retry decision even on legacy 429 responses', () => {
+    for (const headers of [
+      { 'x-should-retry': 'false' },
+      { 'x-lazu-action': 'check_balance' },
+    ]) {
+      const { response } = rejected(429);
+      expect(
+        rateLimitRetryAfter({ response: { ...response, headers } }),
+      ).toBeNull();
+      expect(
+        rateLimitRetryAfter({ response: { status: 429, headers } }),
+      ).toBeNull();
+    }
+    expect(
+      rateLimitRetryAfter({
+        response: {
+          status: 429,
+          data: { error: { type: 'insufficient_quota' } },
+        },
+      }),
+    ).toBeNull();
+  });
+
   it('does not treat other failures as rate limits', () => {
     expect(rateLimitRetryAfter(rejected(500))).toBeNull();
     expect(rateLimitRetryAfter(new Error('boom'))).toBeNull();

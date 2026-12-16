@@ -3,21 +3,27 @@ package dto
 import "encoding/json"
 
 type MediaJobObject struct {
-	ID          string            `json:"id"`
-	Object      string            `json:"object"`
-	Kind        string            `json:"kind"`
-	Source      string            `json:"source,omitempty"`
-	Model       string            `json:"model"`
-	Provider    string            `json:"provider,omitempty"`
-	Status      string            `json:"status"`
-	CreatedAt   int64             `json:"created_at"`
-	UpdatedAt   int64             `json:"updated_at,omitempty"`
-	StartedAt   int64             `json:"started_at,omitempty"`
-	CompletedAt int64             `json:"completed_at,omitempty"`
-	SessionID   string            `json:"session_id,omitempty"`
-	AgentID     string            `json:"agent_id,omitempty"`
-	RequestID   string            `json:"request_id,omitempty"`
-	Artifact    *MediaJobArtifact `json:"artifact,omitempty"`
+	ReceiptStatus   string             `json:"receipt_status,omitempty"`
+	NextAction      string             `json:"next_action,omitempty"`
+	PollAfter       int                `json:"poll_after_seconds,omitempty"`
+	Guidance        string             `json:"guidance,omitempty"`
+	Artifacts       []MediaJobArtifact `json:"artifacts,omitempty"`
+	CancelRequested bool               `json:"cancel_requested,omitempty"`
+	ID              string             `json:"id"`
+	Object          string             `json:"object"`
+	Kind            string             `json:"kind"`
+	Source          string             `json:"source,omitempty"`
+	Model           string             `json:"model"`
+	Provider        string             `json:"provider,omitempty"`
+	Status          string             `json:"status"`
+	CreatedAt       int64              `json:"created_at"`
+	UpdatedAt       int64              `json:"updated_at,omitempty"`
+	StartedAt       int64              `json:"started_at,omitempty"`
+	CompletedAt     int64              `json:"completed_at,omitempty"`
+	SessionID       string             `json:"session_id,omitempty"`
+	AgentID         string             `json:"agent_id,omitempty"`
+	RequestID       string             `json:"request_id,omitempty"`
+	Artifact        *MediaJobArtifact  `json:"artifact,omitempty"`
 	// Progress (0-100) and EtaSeconds estimate where an unfinished job is,
 	// from how long the model's recent jobs took; a finished job reads 100.
 	Progress     *int            `json:"progress,omitempty"`
@@ -31,6 +37,9 @@ type MediaJobObject struct {
 }
 
 type MediaJobArtifact struct {
+	SHA256 string `json:"sha256,omitempty"`
+	Width  int    `json:"width,omitempty"`
+	Height int    `json:"height,omitempty"`
 	FileID string `json:"file_id,omitempty"`
 	// URL downloads the file straight from storage. For a stored file it is a
 	// signed link that works until URLExpiresAt; read the job again for a

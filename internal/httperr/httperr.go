@@ -31,11 +31,67 @@ const HeaderLazuError = "X-Lazu-Error"
 // and OpenAI SDKs read it before the status code.
 const HeaderShouldRetry = "x-should-retry"
 
-// MarkNoRetry adds `x-should-retry: false` when the public code asks clients
-// not to retry (an empty wallet, an exhausted budget).
-func MarkNoRetry(c *gin.Context, code string) {
-	if types.NoClientRetry(types.ErrorCode(code)) {
+// SafeMessage prevents upstream retry advice from contradicting a final
+// decision. Preserve all other diagnostics, including validation details.
+func SafeMessage(c *gin.Context, message string) string {
+	h := c.Writer.Header()
+	if h.Get("X-Lazu-Action") == "poll" {
+		return "The wait ended before the result was confirmed. Poll the job at Location. Resubmitting may incur another charge."
+	}
+	if h.Get(HeaderShouldRetry) == "false" || c.Writer.Written() {
+		lower := strings.ToLower(message)
+		for _, advice := range []string{"retry", "try again", "resubmit", "重试", "重試", "再試行"} {
+			if strings.Contains(lower, advice) {
+				if h.Get("X-Lazu-Action") == "check_balance" {
+					return "Check your balance and budget before continuing."
+				}
+				return "Check the original result and usage. Do not automatically resend this request."
+			}
+		}
+	}
+	return message
+}
+
+// ClientAction is also used by the request log. Never authorize a replay
+// from a status alone when a dispatch may have created a paid result.
+func ClientAction(code types.ErrorCode, status int, blocked bool) string {
+	if types.NoClientRetry(code) {
+		return "check_balance"
+	}
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+		return "check_credentials"
+	}
+	if blocked || code == types.ErrorCodeUpstreamStreamFailed {
+		return "check_result"
+	}
+	switch status {
+	case 400, 404, 413, 415, 422:
+		return "modify_request"
+	case 429, 503:
+		return "retry"
+	case 499:
+		return "none"
+	default:
+		return "check_result"
+	}
+}
+
+// ApplyAction leaves an existing media handle or a stricter decision intact.
+func ApplyAction(c *gin.Context, code types.ErrorCode, status int, blocked bool) {
+	if c.Writer.Written() {
+		return
+	}
+	h := c.Writer.Header()
+	action := ClientAction(code, status, blocked || h.Get(HeaderShouldRetry) == "false")
+	if h.Get("X-Lazu-Action") == "poll" && action != "check_credentials" {
+		action = "poll"
+	}
+	c.Header("X-Lazu-Action", action)
+	if action != "retry" && (blocked || action == "check_credentials" || action == "check_result" || action == "poll" || action == "check_balance" || status == 409) {
 		c.Header(HeaderShouldRetry, "false")
+		if action != "poll" {
+			h.Del("Retry-After")
+		}
 	}
 }
 
@@ -151,21 +207,22 @@ func logCause(c *gin.Context, requestID string, w types.WireError, cause error, 
 		w.ID, w.Code, requestID, path, common.MaskSensitiveInfo(cause.Error())))
 }
 
-func setHeaders(c *gin.Context, body Body) {
+func setHeaders(c *gin.Context, status int, body Body) {
 	if body.RequestID != "" {
 		c.Header("X-Request-Id", body.RequestID)
 	}
 	if body.Lazu != "" {
 		c.Header(HeaderLazuError, body.Lazu)
 	}
-	MarkNoRetry(c, body.Code)
+	ApplyAction(c, types.ErrorCode(body.Code), status, false)
 }
 
 // Write sends err in the console envelope.
 func Write(c *gin.Context, err error) {
 	status, body := Resolve(c, err)
-	setHeaders(c, body)
-	c.JSON(status, gin.H{"success": false, "error": body})
+	setHeaders(c, status, body)
+	body.Message = SafeMessage(c, body.Message)
+	c.JSON(JSONStatus(c, status), gin.H{"success": false, "error": body})
 }
 
 // Abort sends err in the console envelope and stops the handler chain.
@@ -190,11 +247,33 @@ func Invalid(c *gin.Context, field string, details ...types.D) {
 	Write(c, types.Err(types.ErrorCodeInvalidRequest, d))
 }
 
+// ClientStatus projects the JSON response before it is committed.
+func ClientStatus(status int) int {
+	if (status == 502 || status == 504) && common.GetEnvOrDefaultBool("LAZU_PROXY_SAFE_ERRORS", false) {
+		return 503
+	}
+	return status
+}
+
+// JSONStatus preserves structured errors behind proxies that replace 502/504
+// bodies. Apply only at the final write, after retry and routing decisions.
+func JSONStatus(c *gin.Context, status int) int {
+	if c.Writer.Written() {
+		return c.Writer.Status()
+	}
+	if ClientStatus(status) != status {
+		c.Header("X-Lazu-Original-Status", fmt.Sprint(status))
+		return http.StatusServiceUnavailable
+	}
+	return status
+}
+
 // WriteOpenAI sends err in the OpenAI envelope, for /v1 control-plane routes.
 func WriteOpenAI(c *gin.Context, err error) {
 	status, body := Resolve(c, err)
-	setHeaders(c, body)
-	c.JSON(status, gin.H{"error": body})
+	setHeaders(c, status, body)
+	body.Message = SafeMessage(c, body.Message)
+	c.JSON(JSONStatus(c, status), gin.H{"error": body})
 }
 
 // AbortOpenAI sends err in the OpenAI envelope and stops the handler chain.
@@ -206,11 +285,15 @@ func AbortOpenAI(c *gin.Context, err error) {
 // WriteGatewayBody writes an already-rendered error using the request's
 // protocol, including failures before the relay handler is reached.
 func WriteGatewayBody(c *gin.Context, status int, body Body) {
-	setHeaders(c, body)
-	path := c.Request.URL.Path
+	setHeaders(c, status, body)
+	body.Message = SafeMessage(c, body.Message)
+	path := ""
+	if c.Request != nil && c.Request.URL != nil {
+		path = c.Request.URL.Path
+	}
 	if path == "/v1/messages" || strings.HasPrefix(path, "/v1/messages/") {
 		status = types.MessagesWireStatus(types.ErrorCode(body.Code), status)
-		c.JSON(status, gin.H{
+		c.JSON(JSONStatus(c, status), gin.H{
 			"type": "error",
 			"error": types.ClaudeError{
 				Type: types.ClaudeErrorType(body.Type, status), Message: body.Message,
@@ -220,7 +303,7 @@ func WriteGatewayBody(c *gin.Context, status int, body Body) {
 		})
 		return
 	}
-	c.JSON(status, gin.H{"error": body})
+	c.JSON(JSONStatus(c, status), gin.H{"error": body})
 }
 
 // AbortGateway sends a protocol-aware error and stops the handler chain.

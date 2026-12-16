@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -50,7 +51,7 @@ type captureAnthropicAdaptor struct {
 }
 
 func (a *captureAnthropicAdaptor) Init(*relaycommon.RelayInfo) {}
-func (a *captureAnthropicAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, body io.Reader) (interface{}, error) {
+func (a *captureAnthropicAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, body io.Reader) (*http.Response, error) {
 	a.body, _ = io.ReadAll(body)
 	return nil, errors.New("stop after outbound capture")
 }

@@ -279,11 +279,11 @@ func (envelopeDriver) BuildStatus(ch Channel, job Job) (*StatusRequest, error) {
 	return &StatusRequest{URL: target, Headers: envelopeHeaders(ch, env)}, nil
 }
 
-func (envelopeDriver) ParseStatus(ch Channel, body []byte) (*StatusResult, error) {
+func (envelopeDriver) ParseStatus(ch Channel, job Job, body []byte) (*StatusResult, error) {
 	env := effectiveEnvelope(ch)
-	payload, ok := decodeObject(body)
+	payload, ok := decodeStatus(body, job, env.JobIDPaths...)
 	if !ok {
-		return nil, fmt.Errorf("decode video status: not a JSON object")
+		return nil, fmt.Errorf("invalid or mismatched video status")
 	}
 	word := strings.ToLower(firstString(payload, env.StatusPath, "status", "state", "data.status"))
 	state, known := env.StatusMap[word]
@@ -303,7 +303,7 @@ func (envelopeDriver) ParseStatus(ch Channel, body []byte) (*StatusResult, error
 		return &StatusResult{State: StateCancelled, ErrorCode: errorCode, ErrorMessage: errorMessage}, nil
 	case known && state == StateQueued:
 		return &StatusResult{State: StateQueued}, nil
-	case artifactURL != "":
+	case word == "" && artifactURL != "":
 		return &StatusResult{State: StateSucceeded, ArtifactURL: artifactURL, Facts: facts}, nil
 	default:
 		return &StatusResult{State: StateRunning}, nil

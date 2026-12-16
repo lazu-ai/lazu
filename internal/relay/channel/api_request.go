@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lazu-ai/lazu/internal/capture"
 	common2 "github.com/lazu-ai/lazu/internal/common"
 	appconstant "github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/logger"
@@ -214,6 +215,16 @@ func processHeaderOverride(info *common.RelayInfo) (map[string]string, error) {
 }
 
 func DoApiRequest(a BaseAdaptor, c *gin.Context, info *common.RelayInfo, requestBody io.Reader) (*http.Response, error) {
+	requestBody, rule, release, err := planAggregation(info, requestBody)
+	if err != nil {
+		return nil, err
+	}
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			release()
+		}
+	}()
 	fullRequestURL, err := a.GetRequestURL(info)
 	if err != nil {
 		return nil, fmt.Errorf("get request url failed: %w", err)
@@ -221,9 +232,6 @@ func DoApiRequest(a BaseAdaptor, c *gin.Context, info *common.RelayInfo, request
 	requestBody, err = capUpstreamEffort(c, info, fullRequestURL, requestBody)
 	if err != nil {
 		return nil, err
-	}
-	if common2.DebugEnabled {
-		println("fullRequestURL:", fullRequestURL)
 	}
 	req, err := newUpstreamRequest(c, c.Request.Method, fullRequestURL, requestBody)
 	if err != nil {
@@ -254,9 +262,19 @@ func DoApiRequest(a BaseAdaptor, c *gin.Context, info *common.RelayInfo, request
 	if err := applyClaudeBedrockCompatibility(c, req, info); err != nil {
 		return nil, err
 	}
+	if info.Aggregating {
+		req.Header.Set("Accept", "text/event-stream")
+	}
 	resp, err := doRequest(c, req, info)
 	if err != nil {
 		return nil, fmt.Errorf("do request failed: %w", err)
+	}
+	if err := matchTextResponse(c, info, resp, rule); err != nil {
+		return nil, err
+	}
+	if rule != nil {
+		resp.Body = &capacityReadCloser{ReadCloser: resp.Body, release: release}
+		handedOff = true
 	}
 	return resp, nil
 }
@@ -265,9 +283,6 @@ func DoFormRequest(a BaseAdaptor, c *gin.Context, info *common.RelayInfo, reques
 	fullRequestURL, err := a.GetRequestURL(info)
 	if err != nil {
 		return nil, fmt.Errorf("get request url failed: %w", err)
-	}
-	if common2.DebugEnabled {
-		println("fullRequestURL:", fullRequestURL)
 	}
 	req, err := newUpstreamRequest(c, c.Request.Method, fullRequestURL, requestBody)
 	if err != nil {
@@ -337,103 +352,37 @@ func DoWssRequest(a BaseAdaptor, c *gin.Context, info *common.RelayInfo, request
 	return targetConn, nil
 }
 
-func startPingKeepAlive(c *gin.Context, pingInterval time.Duration) context.CancelFunc {
-	pingerCtx, stopPinger := context.WithCancel(context.Background())
-
-	common2.SafeCtxGo(pingerCtx, "sse-ping-keepalive", func() {
-		defer func() {
-			// 增加panic恢复处理
-			if r := recover(); r != nil {
-				if common2.DebugEnabled {
-					println("SSE ping goroutine panic recovered:", fmt.Sprintf("%v", r))
-				}
-			}
-			if common2.DebugEnabled {
-				println("SSE ping goroutine stopped.")
-			}
-		}()
-
-		if pingInterval <= 0 {
-			pingInterval = helper.DefaultPingInterval
-		}
-
-		ticker := time.NewTicker(pingInterval)
-		// 确保在任何情况下都清理ticker
-		defer func() {
-			ticker.Stop()
-			if common2.DebugEnabled {
-				println("SSE ping ticker stopped")
-			}
-		}()
-
-		var pingMutex sync.Mutex
-		if common2.DebugEnabled {
-			println("SSE ping goroutine started")
-		}
-
-		// 增加超时控制，防止goroutine长时间运行
-		maxPingDuration := 120 * time.Minute // 最大ping持续时间
-		pingTimeout := time.NewTimer(maxPingDuration)
-		defer pingTimeout.Stop()
-
+// A ping may commit the client's response. Join the only writer before
+// handing the response back to the relay, including on error or cancellation.
+func startPingKeepAlive(c *gin.Context, interval time.Duration) func() {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 120*time.Minute)
+	done := make(chan struct{})
+	if interval <= 0 {
+		interval = helper.DefaultPingInterval
+	}
+	common2.SafeCtxGo(ctx, "sse-ping-keepalive", func() {
+		defer close(done)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		rc := http.NewResponseController(c.Writer)
 		for {
 			select {
-			// 发送 ping 数据
+			case <-ctx.Done():
+				return
 			case <-ticker.C:
-				if err := sendPingData(c, &pingMutex); err != nil {
-					if common2.DebugEnabled {
-						println("SSE ping error, stopping goroutine:", err.Error())
-					}
+				if ctx.Err() != nil {
 					return
 				}
-			// 收到退出信号
-			case <-pingerCtx.Done():
-				return
-			// request 结束
-			case <-c.Request.Context().Done():
-				return
-			// 超时保护，防止goroutine无限运行
-			case <-pingTimeout.C:
-				if common2.DebugEnabled {
-					println("SSE ping goroutine timeout, stopping")
+				_ = rc.SetWriteDeadline(time.Now().Add(10 * time.Second))
+				err := helper.PingData(c)
+				_ = rc.SetWriteDeadline(time.Time{})
+				if err != nil {
+					return
 				}
-				return
 			}
 		}
 	})
-
-	return stopPinger
-}
-
-func sendPingData(c *gin.Context, mutex *sync.Mutex) error {
-	// 增加超时控制，防止锁死等待
-	done := make(chan error, 1)
-	common2.SafeCtxGo(c.Request.Context(), "sse-ping-write", func() {
-		mutex.Lock()
-		defer mutex.Unlock()
-
-		err := helper.PingData(c)
-		if err != nil {
-			logger.LogError(c, "SSE ping error: "+err.Error())
-			done <- err
-			return
-		}
-
-		if common2.DebugEnabled {
-			println("SSE ping data sent.")
-		}
-		done <- nil
-	})
-
-	// 设置发送ping数据的超时时间
-	select {
-	case err := <-done:
-		return err
-	case <-time.After(10 * time.Second):
-		return errors.New("SSE ping data send timeout")
-	case <-c.Request.Context().Done():
-		return errors.New("request context cancelled during ping")
-	}
+	return func() { cancel(); <-done }
 }
 
 func DoRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http.Response, error) {
@@ -501,7 +450,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	var client *http.Client
 	var err error
 	if info.ChannelSetting.Proxy != "" {
-		if info.IsStream {
+		if info.UpstreamStreaming() {
 			client, err = service.NewStreamingProxyHttpClient(info.ChannelSetting.Proxy)
 		} else {
 			client, err = service.NewProxyHttpClient(info.ChannelSetting.Proxy)
@@ -509,7 +458,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		if err != nil {
 			return nil, fmt.Errorf("new proxy http client failed: %w", err)
 		}
-	} else if info.IsStream {
+	} else if info.UpstreamStreaming() {
 		client = service.GetRelayStreamingHttpClient()
 	} else {
 		client = service.GetRelayHttpClient()
@@ -518,6 +467,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	// This is the exact boundary between gateway-local request preparation and
 	// an upstream provider attempt. Health telemetry must not charge failures
 	// before this line to the selected channel.
+	capacityStarted := time.Now()
 	reservation, capacityErr := reserveRelayChannel(c, req.Context(), info)
 	if capacityErr != nil {
 		endAttempt()
@@ -528,26 +478,48 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		}
 		return nil, capacityErr
 	}
-	var stopPinger context.CancelFunc
-	if info.IsStream {
-		helper.SetEventStreamHeaders(c)
-		// 处理流式请求的 ping 保活
-		generalSettings := operation_setting.GetGeneralSetting()
-		if generalSettings.PingIntervalEnabled && !info.DisablePing {
-			pingInterval := time.Duration(generalSettings.PingIntervalSeconds) * time.Second
-			stopPinger = startPingKeepAlive(c, pingInterval)
-			// 使用defer确保在任何情况下都能停止ping goroutine
-			defer func() {
-				if stopPinger != nil {
-					stopPinger()
-					if common2.DebugEnabled {
-						println("SSE ping goroutine stopped by defer")
-					}
-				}
-			}()
+	if req.Context().Err() != nil {
+		reservation.Release()
+		endAttempt()
+		return nil, service.UpstreamReadError(c, req.Context().Err())
+	}
+	if info.ParentMediaJobID != "" {
+		req.Header.Set("Idempotency-Key", info.ParentMediaJobID)
+	}
+	if info.MediaSubmissionKey != "" {
+		req.Header.Set("Prefer", "respond-async")
+		req.Header.Set("Idempotency-Key", info.MediaSubmissionKey)
+	}
+	dispatch, denied := info.BeginDispatch()
+	if denied != nil {
+		reservation.Release()
+		endAttempt()
+		return nil, denied
+	}
+	if dispatch != nil {
+		dispatch.CapacityUS = time.Since(capacityStarted).Microseconds()
+		dispatch.KeyIndex = common2.GetContextKeyInt(c, appconstant.ContextKeyChannelMultiKeyIndex)
+		if dispatch.Sequence > 1 {
+			c.Header("X-Lazu-Retries", fmt.Sprint(dispatch.Sequence-1))
 		}
 	}
-
+	req, finishTrace := dispatch.Trace(req)
+	if info.IsStream {
+		helper.SetEventStreamHeaders(c)
+		settings := operation_setting.GetGeneralSetting()
+		if settings.PingIntervalEnabled && !info.DisablePing {
+			stop := startPingKeepAlive(c, time.Duration(settings.PingIntervalSeconds)*time.Second)
+			defer stop()
+		}
+	}
+	if info.IsGeneration() {
+		// A replayable body plus an Idempotency-Key allows net/http to issue
+		// an invisible second send. Route all replays through the common policy.
+		req.GetBody = nil
+		once := *client
+		once.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client = &once
+	}
 	common2.SetContextKey(c, appconstant.ContextKeyProviderAttempted, true)
 	common2.SetContextKey(c, appconstant.ContextKeyAnyProviderAttempted, true)
 	if info.RelayFormat == types.RelayFormatDecisions {
@@ -558,7 +530,8 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	// Pool/dial/TLS waits are gateway preparation. Start the provider interval
 	// only when the request headers have been written onto the transport.
 	req = req.WithContext(httptrace.WithClientTrace(req.Context(), common2.UpstreamClientTrace(timing)))
-	resp, err := client.Do(req)
+	resp, err := capture.Do(client, req)
+	finishTrace(resp)
 	if err == nil && !disarmStartDeadline() {
 		// The deadline fired between the headers arriving and the disarm:
 		// the attempt context is being cancelled, so the body is unreadable.
@@ -628,6 +601,11 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 // stops it once the headers are in, and reports false if it already fired.
 // The context lives on for the body and ends with endAttempt.
 func withStreamStartDeadline(parent context.Context, info *common.RelayInfo) (ctx context.Context, disarm func() bool, endAttempt func()) {
+	if info != nil && info.Aggregating {
+		ctx, cancel := context.WithCancelCause(parent)
+		timer := time.AfterFunc(90*time.Second, func() { cancel(common.ErrStreamStartDeadline) })
+		return ctx, timer.Stop, func() { timer.Stop(); cancel(context.Canceled) }
+	}
 	if info == nil || !info.IsStream || info.StreamStartDeadline.IsZero() {
 		return parent, func() bool { return true }, func() {}
 	}

@@ -11,6 +11,8 @@
     "Gemini": "Gemini-native request format and discovery APIs.",
     "Embeddings": "Embedding generation APIs.",
     "Images": "Image generation APIs.",
+    "Videos": "Generate and download videos.",
+    "Media": "Track a job and retrieve its outputs.",
     "Responses": "OpenAI Responses-style inference APIs.",
     "Rerank": "Rerank APIs for retrieval workflows.",
     "Audio": "Text-to-speech, speech-to-text, and audio translation.",
@@ -104,6 +106,67 @@
     "/v1/images/generations": {
       "post": {
         "summary": "Generate images from text prompts."
+      }
+    },
+    "/v1/audio/music": {
+      "post": {
+        "summary": "Generate music"
+      }
+    },
+    "/v1/videos": {
+      "post": {
+        "summary": "Start a video job"
+      },
+      "get": {
+        "summary": "List video jobs"
+      }
+    },
+    "/v1/videos/{id}": {
+      "get": {
+        "summary": "Check a video job"
+      }
+    },
+    "/v1/videos/{id}/content": {
+      "get": {
+        "summary": "Download a video"
+      }
+    },
+    "/v1/videos/{id}/events": {
+      "get": {
+        "summary": "Follow video progress"
+      }
+    },
+    "/v1/media/jobs": {
+      "post": {
+        "summary": "Register an existing artifact"
+      },
+      "get": {
+        "summary": "List media jobs"
+      }
+    },
+    "/v1/media/jobs/{id}": {
+      "get": {
+        "summary": "Check a media job"
+      }
+    },
+    "/v1/media/jobs/{id}/events": {
+      "get": {
+        "summary": "Follow media progress"
+      }
+    },
+    "/v1/media/jobs/{id}/result": {
+      "get": {
+        "summary": "Retrieve the original result"
+      }
+    },
+    "/v1/media/jobs/{id}/content": {
+      "get": {
+        "summary": "Download a generated file"
+      }
+    },
+    "/v1/media/jobs/{id}/cancel": {
+      "post": {
+        "summary": "Request cancellation"
       }
     },
     "/v1/responses": {

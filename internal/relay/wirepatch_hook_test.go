@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -27,7 +28,7 @@ type captureDTOAdaptor struct {
 }
 
 func (a *captureDTOAdaptor) Init(*relaycommon.RelayInfo) {}
-func (a *captureDTOAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, body io.Reader) (interface{}, error) {
+func (a *captureDTOAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, body io.Reader) (*http.Response, error) {
 	a.body, _ = io.ReadAll(body)
 	return nil, errors.New("stop after outbound capture")
 }

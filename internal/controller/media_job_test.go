@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/middleware"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
 	"github.com/lazu-ai/lazu/pkg/billing"
 	"gorm.io/gorm"
@@ -71,6 +73,11 @@ func setupMediaJobControllerTestDB(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := service.DrainRelayDiagnosticWork(ctx); err != nil {
+			t.Error(err)
+		}
 		sqlDB, _ := db.DB()
 		_ = sqlDB.Close()
 		model.SetCoreDB(originalDB)
@@ -381,5 +388,87 @@ func TestCreateMediaJobRejectsDeniedTokenVendor(t *testing.T) {
 	}
 	if count != 0 {
 		t.Fatalf("expected denied request to queue no media job, got %d", count)
+	}
+}
+
+func TestMediaSnapshotReservesServerFields(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	snap := mediaJobSnapshotWithContext(model.JSONValue(`{"_provider_submission_indeterminate":"x","_provider_execution":true,"_provider_facts":{"seconds":1},"_billing_reserved_quota_microusd":10,"channel_multi_key_index":3,"channel_group":"forged","final_group":"forged","prompt":"test"}`), c)
+	if string(snap) != `{"prompt":"test"}` {
+		t.Fatalf("trusted client metadata: %s", snap)
+	}
+}
+
+func TestMediaDeliveryHeaders(t *testing.T) {
+	for _, tc := range []struct {
+		name                   string
+		prefer, keys           []string
+		explicit, valid, async bool
+		wait                   time.Duration
+	}{
+		{"unknown", []string{"x-respond-async, otherwait=5"}, nil, false, true, false, 0},
+		{"quoted comma", []string{`extension="value, respond-async, wait=8"`}, nil, false, true, false, 0},
+		{"second field", []string{"return=minimal", "Respond-Async"}, nil, true, true, true, 0},
+		{"bounded wait", []string{"return=representation, Wait = 3; ext=1"}, nil, true, true, false, 3 * time.Second},
+		{"two lines conflict", []string{"respond-async", "wait=9"}, nil, true, false, false, 0},
+		{"two waits", []string{"wait=4", "wait=3"}, nil, true, false, false, 0},
+		{"bad wait", []string{"wait=+3"}, nil, true, false, false, 0},
+		{"empty key", nil, []string{""}, false, false, false, 0},
+		{"duplicate keys", nil, []string{"", "second"}, false, false, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", nil)
+			c.Request.Header["Prefer"] = tc.prefer
+			c.Request.Header["Idempotency-Key"] = tc.keys
+			if got := len(mediaDeliveryOptions(c.Request.Header)) > 0; got != tc.explicit {
+				t.Fatalf("explicit = %v", got)
+			}
+			p, ok := mediaDeliveryPreference(c, false)
+			if ok != tc.valid || ok && (p.async != tc.async || tc.wait != 0 && p.wait != tc.wait) {
+				t.Fatalf("delivery = %+v, valid=%v", p, ok)
+			}
+		})
+	}
+}
+
+func TestReceiptAdviceAcrossMediaKinds(t *testing.T) {
+	for _, kind := range []string{"image", "audio", "video"} {
+		for _, code := range []string{"submission_unverified", "video_submission_response_incomplete"} {
+			job := model.MediaJob{Kind: kind, PublicID: "mjob_test", Status: model.MediaJobStatusPending, ErrorCode: code}
+			obj := job.ToDTO(false)
+			if obj.NextAction != "poll" || obj.ReceiptStatus != "unverified" || obj.PollAfter != 5 || obj.Guidance == "" {
+				t.Fatal(obj)
+			}
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			mediaReceiptHeaders(c, &job)
+			path := "/v1/media/jobs/mjob_test"
+			if kind == "video" {
+				path = "/v1/videos/mjob_test"
+			}
+			if w.Header().Get("Location") != path || w.Header().Get("X-Lazu-Action") != "poll" || w.Header().Get("Retry-After") != "5" || w.Header().Get("x-should-retry") != "false" {
+				t.Fatal(w.Header())
+			}
+			job.Status = model.MediaJobStatusFailed
+			if dto := job.ToDTO(false); dto.NextAction != "" || dto.ReceiptStatus != "" || dto.PollAfter != 0 {
+				t.Fatal(dto)
+			}
+		}
+	}
+}
+
+func TestMediaWaitLosingAccessStopsPolling(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest("POST", "/v1/images/generations", nil)
+	mediaReceiptHeaders(c, &model.MediaJob{PublicID: "job_1", Status: "pending"})
+	writeControlPlaneReadError(c, types.ErrorCodeInvalidAPIKey)
+	h := w.Header()
+	if w.Code != http.StatusUnauthorized || h.Get("X-Lazu-Action") != "check_credentials" ||
+		h.Get("Retry-After") != "" || h.Get("X-Should-Retry") != "false" ||
+		h.Get("Location") != "/v1/media/jobs/job_1" || h.Get("X-Lazu-Media-Job-Id") != "job_1" ||
+		strings.Contains(w.Body.String(), "Poll the job") || !strings.Contains(w.Body.String(), "invalid_api_key") {
+		t.Fatalf("status=%d headers=%v body=%s", w.Code, h, w.Body.String())
 	}
 }

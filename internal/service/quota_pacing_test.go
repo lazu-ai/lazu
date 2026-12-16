@@ -41,8 +41,8 @@ func TestQuotaRetryAfter(t *testing.T) {
 
 func TestQuotaCooldownLocalAndHeaderObservation(t *testing.T) {
 	ctx := context.Background()
-	const id = 775101
-	setting := dto.ChannelSettings{SharedLimitGroup: "quota-cooldown-fixture"}
+	id := int(time.Now().UnixNano())
+	setting := dto.ChannelSettings{SharedLimitGroup: "quota-cooldown-" + common.GenerateRequestID()}
 	cfg := &dto.QuotaPacingConfig{Enabled: true, Source: dto.QuotaSourceResponseHeader}
 	lease, err := ReserveChannelCapacity(ctx, id, setting, cfg, 1)
 	if err != nil {
@@ -108,7 +108,7 @@ func TestQuotaCooldownRedis(t *testing.T) {
 	common.RDB, common.RedisEnabled = client, true
 	defer func() { common.RDB, common.RedisEnabled = old, enabled }()
 	ctx := context.Background()
-	const id = 775110
+	id := int(time.Now().UnixNano())
 	key := channelScope(id) + ":cooldown"
 	defer client.Del(ctx, key)
 	setting := dto.ChannelSettings{MaxInFlight: 1}
@@ -160,7 +160,7 @@ func TestQuotaCooldownRefreshBypassesPollIntervalAndDebounces(t *testing.T) {
 	defer func() { quotaStatusClient = old }()
 	cfg := &dto.QuotaPacingConfig{Enabled: true, StatusURL: server.URL, PollIntervalSeconds: 300}
 	ctx := context.Background()
-	lease, err := ReserveChannelCapacity(ctx, 775120, dto.ChannelSettings{}, cfg, 1)
+	lease, err := ReserveChannelCapacity(ctx, int(time.Now().UnixNano()), dto.ChannelSettings{}, cfg, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

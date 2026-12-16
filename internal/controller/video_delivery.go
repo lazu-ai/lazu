@@ -17,6 +17,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
+	"gorm.io/gorm"
 )
 
 // videoWaitMax caps ?wait on GET /v1/videos/{id}. It stays well under the
@@ -54,7 +55,10 @@ func mediaJobViews(ctx context.Context, jobs []model.MediaJob, includeRequest bo
 			done := 100
 			views[i].Progress = &done
 		}
-		if views[i].Artifact != nil && views[i].Artifact.FileID != "" {
+		for _, a := range views[i].Artifacts {
+			fileIDs = append(fileIDs, a.FileID)
+		}
+		if len(views[i].Artifacts) == 0 && views[i].Artifact != nil && views[i].Artifact.FileID != "" {
 			fileIDs = append(fileIDs, views[i].Artifact.FileID)
 		}
 	}
@@ -66,30 +70,48 @@ func mediaJobViews(ctx context.Context, jobs []model.MediaJob, includeRequest bo
 		return views, stored
 	}
 	for i := range views {
-		artifact := views[i].Artifact
-		if artifact == nil || artifact.FileID == "" {
-			continue
+		job := jobs[i]
+		attach := func(a *dto.MediaJobArtifact) bool {
+			file, ok := files[a.FileID]
+			if !ok || !jobOwnsFile(job, file) || file.ExpiresAt != nil && *file.ExpiresAt > 0 && *file.ExpiresAt <= now.Unix() {
+				return false
+			}
+			a.MimeType, a.Bytes = file.MimeType, file.Bytes
+			if file.ExpiresAt != nil {
+				a.ExpiresAt = *file.ExpiresAt
+			}
+			file.Filename = videoDownloadFilename(job, file)
+			if link, ok := service.SignFileLink(ctx, &file, service.FileLinkTTL, now); ok {
+				a.URL, a.URLExpiresAt = link.URL, link.ExpiresAt
+			}
+			return true
 		}
-		file, ok := files[artifact.FileID]
-		if !ok || file.ProjectID != jobs[i].ProjectID {
-			continue
+		for j := range views[i].Artifacts {
+			if attach(&views[i].Artifacts[j]) {
+				stored[i] = true
+				if j == 0 {
+					views[i].Artifact = &views[i].Artifacts[j]
+				}
+			}
 		}
-		if file.ExpiresAt != nil && *file.ExpiresAt > 0 && *file.ExpiresAt <= now.Unix() {
-			continue
-		}
-		stored[i] = true
-		artifact.MimeType = file.MimeType
-		artifact.Bytes = file.Bytes
-		if file.ExpiresAt != nil {
-			artifact.ExpiresAt = *file.ExpiresAt
-		}
-		file.Filename = videoDownloadFilename(jobs[i], file)
-		if link, ok := service.SignFileLink(ctx, &file, service.FileLinkTTL, now); ok {
-			artifact.URL = link.URL
-			artifact.URLExpiresAt = link.ExpiresAt
+		if len(views[i].Artifacts) == 0 && views[i].Artifact != nil && views[i].Artifact.FileID != "" {
+			stored[i] = attach(views[i].Artifact)
 		}
 	}
 	return views, stored
+}
+
+func jobOwnsFile(job model.MediaJob, f model.File) bool {
+	if f.UserID != job.UserID || f.ProjectID != job.ProjectID || f.Status != model.FileStatusProcessed {
+		return false
+	}
+	if job.ProjectID == 0 && len(job.Operation) == 0 {
+		return true
+	}
+	if job.ActorID() != f.ActorUserID && job.ProjectID > 0 {
+		return false
+	}
+	return job.TokenID == nil && f.TokenID == nil || job.TokenID != nil && f.TokenID != nil && *job.TokenID == *f.TokenID
 }
 
 // videoDownloadFilename names a downloaded video after its job. The stored
@@ -149,6 +171,9 @@ func waitForVideoJob(ctx context.Context, job *model.MediaJob, wait time.Duratio
 			return job
 		case <-ticker.C:
 			latest, err := reload()
+			if mediaReadRevoked(err) {
+				return nil
+			}
 			if err != nil || latest == nil {
 				continue
 			}
@@ -166,6 +191,10 @@ func GetVideoContent(c *gin.Context) {
 	if !ok {
 		return
 	}
+	writeMediaContent(c, job)
+}
+
+func writeMediaContent(c *gin.Context, job *model.MediaJob) {
 	if job.Status != model.MediaJobStatusSucceeded || job.ArtifactFileID == "" {
 		writeControlPlaneReadError(c, types.ErrorCodeVideoNotReady, types.D{"field": "id", "job_id": job.PublicID, "status": job.Status})
 		return
@@ -175,6 +204,10 @@ func GetVideoContent(c *gin.Context) {
 		writeMediaJobArtifactLookupError(c, err, job.ArtifactFileID)
 		return
 	}
+	if !jobOwnsFile(*job, *file) {
+		writeMediaJobArtifactLookupError(c, gorm.ErrRecordNotFound, file.ID)
+		return
+	}
 	if file.ExpiresAt != nil && *file.ExpiresAt > 0 && *file.ExpiresAt <= time.Now().Unix() {
 		writeControlPlaneCatalogError(c, types.ErrorCodeFileExpired, types.D{"field": "id", "file_id": file.ID})
 		return
@@ -182,6 +215,23 @@ func GetVideoContent(c *gin.Context) {
 	storageClient, err := service.EnsureUserFileStorageClient()
 	if err != nil {
 		writeControlPlaneCatalogError(c, types.ErrorCodeStorageNotConfigured, nil)
+		return
+	}
+	if op := job.OperationInfo(); op != nil && len(op.Files) > 0 {
+		for _, item := range op.Files {
+			if item.FileID != file.ID {
+				continue
+			}
+			data, ok := readManagedFile(c, *file, item)
+			if !ok {
+				return
+			}
+			c.Header("X-Content-Type-Options", "nosniff")
+			c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": videoDownloadFilename(*job, *file)}))
+			c.DataFromReader(http.StatusOK, file.Bytes, file.MimeType, bytes.NewReader(data), nil)
+			return
+		}
+		writeMediaJobArtifactLookupError(c, gorm.ErrRecordNotFound, file.ID)
 		return
 	}
 	body, err := storageClient.Get(c.Request.Context(), file.StorageKey)
@@ -209,7 +259,7 @@ func loadVideoJob(c *gin.Context) (*model.MediaJob, bool) {
 		writeControlPlaneCatalogError(c, types.ErrorCodeVideoNotFound, types.D{"field": "id", "job_id": c.Param("id")})
 		return nil, false
 	}
-	if !authorizeEphemeralVideoJobRead(c, job) {
+	if !authorizeMediaJobTokenAccess(c, job.ModelName) || !authorizeEphemeralVideoJobRead(c, job) {
 		return nil, false
 	}
 	return job, true
@@ -232,6 +282,15 @@ func StreamVideoJobEvents(c *gin.Context) {
 	if !ok {
 		return
 	}
+	streamMediaJobEvents(c, job)
+}
+func StreamMediaJobEvents(c *gin.Context) {
+	job, ok := loadAuthorizedMedia(c)
+	if ok {
+		streamMediaJobEvents(c, job)
+	}
+}
+func streamMediaJobEvents(c *gin.Context, job *model.MediaJob) {
 	ctx := c.Request.Context()
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")
@@ -244,7 +303,7 @@ func StreamVideoJobEvents(c *gin.Context) {
 		encoder := json.NewEncoder(&body)
 		// Keep a signed link's "&"s readable to anyone reading the stream.
 		encoder.SetEscapeHTML(false)
-		if err := encoder.Encode(videoJobView(ctx, *job, false, time.Now())); err != nil {
+		if err := encoder.Encode(mediaView(c, job, false)); err != nil {
 			return false
 		}
 		if _, err := fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", event, bytes.TrimSpace(body.Bytes())); err != nil {
@@ -273,7 +332,10 @@ func StreamVideoJobEvents(c *gin.Context) {
 		case <-deadline.C:
 			return
 		case <-ticker.C:
-			latest, err := model.GetMediaJobByPublicIDAndUser(job.PublicID, c.GetInt("id"), model.RequestResourcePrincipal(c))
+			latest, err := reloadMediaJob(c, job)
+			if mediaReadRevoked(err) {
+				return
+			}
 			if err != nil || latest == nil {
 				continue
 			}

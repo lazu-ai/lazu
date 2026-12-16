@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -17,13 +18,20 @@ import (
 // a 400 that names the policy, is never retried on another channel and
 // never counts against the channel's health.
 func DoDownloadRequest(originUrl string, reason ...string) (resp *http.Response, err error) {
+	return DownloadWithContext(context.Background(), originUrl, reason...)
+}
+func DownloadWithContext(ctx context.Context, originUrl string, reason ...string) (resp *http.Response, err error) {
 	fetchSetting := system_setting.GetFetchSetting()
 	if err := fetchSetting.ValidateURL(originUrl); err != nil {
 		return nil, downloadRefused(originUrl, err)
 	}
 
-	common.SysLog(fmt.Sprintf("downloading from origin: %s, reason: %s", common.MaskSensitiveInfo(originUrl), strings.Join(reason, ", ")))
-	resp, err = GetHttpClient().Get(originUrl)
+	common.SysLog("downloading media: " + strings.Join(reason, ", "))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, originUrl, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err = GetHttpClient().Do(req)
 	if err != nil {
 		// A redirect hop or the dialer may refuse after the first check
 		// passed; the rejection is wrapped inside http.Client's *url.Error.

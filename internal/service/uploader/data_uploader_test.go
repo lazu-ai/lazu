@@ -525,3 +525,33 @@ func TestReusedLegacyPathSameSize(t *testing.T) {
 		t.Fatal(fake.uploaded)
 	}
 }
+
+func TestCaptureOnlyScheduleDoesNotStartLegacyUpload(t *testing.T) {
+	previous, old := common.AppConfig, cr
+	cr = nil
+	t.Cleanup(func() {
+		if cr != nil {
+			<-cr.Stop().Done()
+		}
+		common.AppConfig, cr = previous, old
+	})
+	common.AppConfig.Upload.Enable = false
+	common.AppConfig.Upload.Timezone = "UTC"
+	t.Setenv("LAZU_CAPTURE_UPLOAD", "true")
+	t.Setenv("LAZU_CAPTURE_MODE", "")
+	StartUploadScheduler()
+	if cr != nil {
+		t.Fatal("empty mode changed the schedule")
+	}
+	t.Setenv("LAZU_CAPTURE_MODE", "read_only")
+	StartUploadScheduler()
+	if cr == nil || len(cr.Entries()) != 1 {
+		t.Fatal("expected retention only")
+	}
+	common.AppConfig.Upload.Enable = true
+	common.AppConfig.Upload.Schedule = "0 * * * *"
+	StartUploadScheduler()
+	if len(cr.Entries()) != 2 {
+		t.Fatal("expected one legacy upload and one sweep")
+	}
+}

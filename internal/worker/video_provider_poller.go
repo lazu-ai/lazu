@@ -2,6 +2,8 @@ package worker
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -10,12 +12,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/relay/channel/video"
 	"github.com/lazu-ai/lazu/internal/service"
+	"gorm.io/gorm"
 )
 
 const (
@@ -29,11 +33,10 @@ var errVideoProviderConfiguration = errors.New("video provider configuration is 
 
 type videoProviderPollError struct {
 	StatusCode int
-	Message    string
 }
 
 func (err *videoProviderPollError) Error() string {
-	return fmt.Sprintf("video status returned %d: %s", err.StatusCode, err.Message)
+	return fmt.Sprintf("video status returned %d", err.StatusCode)
 }
 
 type videoArtifactDownloadError struct {
@@ -49,7 +52,6 @@ func (err *videoArtifactDownloadError) Error() string {
 type videoProviderPollResult struct {
 	ArtifactURL string
 	ErrorCode   string
-	Error       string
 	State       string
 	Facts       *dto.VideoFacts
 }
@@ -59,32 +61,41 @@ func processUpstreamVideoJob(ctx context.Context, job model.MediaJob, now time.T
 	if artifactRecovery || strings.TrimSpace(job.ArtifactURL) != "" {
 		channel, err := loadMediaJobChannel(job)
 		if err != nil {
-			return failMediaJob(job, "video_channel_unavailable", err.Error(), now)
+			return failMediaJob(job, "video_channel_unavailable", "Video recovery is unavailable.", now)
 		}
 		return completeUpstreamVideoJob(ctx, job, channel, job.ArtifactURL, now)
 	}
 	if mediaJobProviderSubmissionIndeterminate(job) &&
 		strings.TrimSpace(job.UpstreamJobID) == "" &&
 		strings.TrimSpace(job.ArtifactURL) == "" {
-		if job.Attempts > videoProviderMaxAttempts {
+		if job.Attempts > videoProviderMaxAttempts || (!job.CreatedAt.IsZero() && now.Sub(job.CreatedAt) > 24*time.Hour) {
+			common.IncrementOperationalCounter("media.receipt.expired")
 			return failMediaJob(job, "video_generation_timeout", "video generation timed out", now)
 		}
-		return model.RescheduleMediaJob(job.ID, now.Add(videoIndeterminateInterval))
+		op := job.OperationInfo()
+		if op != nil && op.LookupPath != "" {
+			err := lookupVideoReceipt(ctx, &job, op)
+			if err == nil || errors.Is(err, model.ErrMediaJobLeaseLost) {
+				return err
+			}
+			return job.AwaitReceipt(now, "submission_unverified", now.Add(min(videoIndeterminateInterval, time.Second<<min(job.Attempts, 9))))
+		}
+		return job.Reschedule(now.Add(videoIndeterminateInterval))
 	}
 	channel, err := loadMediaJobChannel(job)
 	if err != nil {
-		return failMediaJob(job, "video_channel_unavailable", err.Error(), now)
+		return failMediaJob(job, "video_channel_unavailable", "Video recovery is unavailable.", now)
 	}
 	result, err := pollVideoProvider(ctx, job, channel)
 	if err != nil {
 		if errors.Is(err, errVideoProviderConfiguration) {
 			if job.Attempts > videoProviderMaxAttempts {
-				return failMediaJob(job, "video_provider_configuration_invalid", err.Error(), now)
+				return failMediaJob(job, "video_provider_configuration_invalid", "Video recovery is unavailable.", now)
 			}
-			if rescheduleErr := model.RescheduleMediaJob(job.ID, now.Add(videoIndeterminateInterval)); rescheduleErr != nil {
+			if rescheduleErr := job.Reschedule(now.Add(videoIndeterminateInterval)); rescheduleErr != nil {
 				return rescheduleErr
 			}
-			common.SysLog(fmt.Sprintf("video job %s waiting for provider configuration: %v", job.PublicID, err))
+			common.SysLog(fmt.Sprintf("video job %s waiting for provider configuration: %T", job.PublicID, err))
 			return nil
 		}
 		var providerErr *videoProviderPollError
@@ -94,23 +105,26 @@ func processUpstreamVideoJob(ctx context.Context, job model.MediaJob, now time.T
 		if job.Attempts > videoProviderMaxAttempts {
 			return failMediaProviderJob(job, "video_generation_timeout", "video generation timed out", now)
 		}
-		if rescheduleErr := model.RescheduleMediaJob(job.ID, now.Add(videoProviderPollInterval)); rescheduleErr != nil {
+		if rescheduleErr := job.Reschedule(now.Add(videoProviderPollInterval)); rescheduleErr != nil {
 			return rescheduleErr
 		}
-		common.SysLog(fmt.Sprintf("video job %s polling error: %v", job.PublicID, err))
+		common.SysLog(fmt.Sprintf("video job %s polling error: %T", job.PublicID, err))
 		return nil
 	}
 	switch result.State {
 	case model.MediaJobStatusFailed:
+		if result.ErrorCode == "generation_canceled" {
+			return failMediaJob(job, "generation_canceled", "The upstream confirmed cancellation.", now)
+		}
 		code := result.ErrorCode
 		if code == "" {
 			code = "video_provider_failed"
 		}
-		return failMediaProviderJob(job, code, result.Error, now)
+		return failMediaProviderJob(job, code, "The upstream generation did not complete.", now)
 	case model.MediaJobStatusSucceeded:
 		recoveryJob, err := persistVideoArtifactRecovery(job, result.ArtifactURL, result.Facts, now)
 		if err != nil {
-			if rescheduleErr := model.RescheduleMediaJob(job.ID, now.Add(videoProviderPollInterval)); rescheduleErr != nil {
+			if rescheduleErr := job.Reschedule(now.Add(videoProviderPollInterval)); rescheduleErr != nil {
 				return fmt.Errorf("persist completed video recovery: %w; reschedule: %v", err, rescheduleErr)
 			}
 			return fmt.Errorf("persist completed video recovery: %w", err)
@@ -120,7 +134,7 @@ func processUpstreamVideoJob(ctx context.Context, job model.MediaJob, now time.T
 		if job.Attempts > videoProviderMaxAttempts {
 			return failMediaProviderJob(job, "video_generation_timeout", "video generation timed out", now)
 		}
-		return model.RescheduleMediaJob(job.ID, now.Add(videoProviderPollInterval))
+		return job.Reschedule(now.Add(videoProviderPollInterval))
 	}
 }
 
@@ -151,6 +165,9 @@ func persistVideoArtifactRecovery(job model.MediaJob, artifactURL string, facts 
 		return job, err
 	}
 	snapshot[model.MediaJobProviderArtifactRecoverySnapshotKey] = true
+	if _, ok := snapshot["_artifact_recovery_attempt"]; !ok {
+		snapshot["_artifact_recovery_attempt"] = job.Attempts
+	}
 	snapshotBody, err := common.Marshal(snapshot)
 	if err != nil {
 		return job, err
@@ -163,6 +180,7 @@ func persistVideoArtifactRecovery(job model.MediaJob, artifactURL string, facts 
 		}
 	}
 	updated, err := model.UpdateMediaJobSubmission(job.ID, job.UserID, model.UpdateMediaJobSubmissionInput{
+		ClaimAttempt: job.Attempts, ClaimLock: job.LockedAt,
 		Provider:        job.Provider,
 		ChannelID:       job.ChannelID,
 		RequestSnapshot: requestSnapshot,
@@ -184,6 +202,49 @@ func loadMediaJobChannel(job model.MediaJob) (*model.Channel, error) {
 		return nil, fmt.Errorf("media job channel is missing")
 	}
 	return model.GetChannelById(*job.ChannelID, true)
+}
+
+// Recover only with a GET bound at submission. Never issue a second
+// generation, even when the gateway advertises idempotent POST support.
+func lookupVideoReceipt(ctx context.Context, job *model.MediaJob, op *model.MediaOperation) error {
+	endpoint, err := service.MediaTaskEndpoint(op, "", job.PublicID)
+	if err != nil {
+		return err
+	}
+	ch, err := loadMediaJobChannel(*job)
+	if err != nil {
+		return err
+	}
+	driver, bound, err := videoDriverFor(*job, ch)
+	if err != nil {
+		return err
+	}
+	if driver.Family() != dto.VideoFamilyGateway {
+		return errVideoProviderConfiguration
+	}
+	request, err := driver.BuildStatus(bound, video.Job{UpstreamID: job.PublicID, Model: job.ModelName})
+	if err != nil {
+		return err
+	}
+	bounded, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	resp, body, err := service.DoVideoProviderRequest(bounded, http.MethodGet, endpoint, request.Headers, ch.GetSetting().Proxy)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return service.ErrMediaReceiptUnknown
+	}
+	receipt, err := driver.ParseSubmit(bound, body)
+	if err != nil || receipt == nil || receipt.UpstreamID == "" {
+		return service.ErrMediaReceiptUnknown
+	}
+	if _, err := service.MediaTaskEndpoint(op, receipt.UpstreamID, ""); err != nil {
+		return err
+	}
+	op.Phase = "accepted"
+	op.ConfirmReceipt()
+	return job.OperationCheckpoint(op, receipt.UpstreamID, true)
 }
 
 // videoDriverFor resolves the family driver and the channel view a job's
@@ -211,6 +272,9 @@ func videoDriverFor(job model.MediaJob, channel *model.Channel) (video.Driver, v
 	} else {
 		ch.Settings.VideoFamily = video.LegacyFamily(channel.Type)
 	}
+	if op := job.OperationInfo(); op != nil && op.BoundOrigin != "" && ch.Settings.VideoFamily == dto.VideoFamilyGateway && strings.HasSuffix(op.StatusPath, "/v1/videos/{id}") {
+		ch.BaseURL = op.BoundOrigin + strings.TrimSuffix(op.StatusPath, "/v1/videos/{id}")
+	}
 	driver, err := video.Select(ch, job.ModelName)
 	if err != nil {
 		return nil, ch, fmt.Errorf("%w: %v", errVideoProviderConfiguration, err)
@@ -223,7 +287,8 @@ func pollVideoProvider(ctx context.Context, job model.MediaJob, channel *model.C
 	if err != nil {
 		return nil, err
 	}
-	statusRequest, err := driver.BuildStatus(ch, video.Job{UpstreamID: job.UpstreamJobID, ArtifactURL: job.ArtifactURL, Model: job.ModelName})
+	original := video.Job{UpstreamID: job.UpstreamJobID, ArtifactURL: job.ArtifactURL, Model: job.ModelName}
+	statusRequest, err := driver.BuildStatus(ch, original)
 	if err != nil {
 		if errors.Is(err, video.ErrConfiguration) {
 			return nil, fmt.Errorf("%w: %v", errVideoProviderConfiguration, err)
@@ -237,10 +302,9 @@ func pollVideoProvider(ctx context.Context, job model.MediaJob, channel *model.C
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		return nil, &videoProviderPollError{
 			StatusCode: response.StatusCode,
-			Message:    compactWorkerProviderError(body),
 		}
 	}
-	parsed, err := driver.ParseStatus(ch, body)
+	parsed, err := driver.ParseStatus(ch, original, body)
 	if err != nil {
 		return nil, err
 	}
@@ -253,17 +317,9 @@ func pollResultFromStatus(status *video.StatusResult) *videoProviderPollResult {
 	case video.StateSucceeded:
 		return &videoProviderPollResult{State: model.MediaJobStatusSucceeded, ArtifactURL: status.ArtifactURL, Facts: status.Facts}
 	case video.StateFailed:
-		return &videoProviderPollResult{State: model.MediaJobStatusFailed, ErrorCode: status.ErrorCode, Error: status.ErrorMessage}
+		return &videoProviderPollResult{State: model.MediaJobStatusFailed, ErrorCode: status.ErrorCode}
 	case video.StateCancelled:
-		code := status.ErrorCode
-		if code == "" {
-			code = "video_provider_cancelled"
-		}
-		message := status.ErrorMessage
-		if message == "" {
-			message = "video generation was cancelled upstream"
-		}
-		return &videoProviderPollResult{State: model.MediaJobStatusFailed, ErrorCode: code, Error: message}
+		return &videoProviderPollResult{State: model.MediaJobStatusFailed, ErrorCode: "generation_canceled"}
 	default:
 		return &videoProviderPollResult{State: model.MediaJobStatusRunning}
 	}
@@ -287,17 +343,28 @@ func completeUpstreamVideoJob(ctx context.Context, job model.MediaJob, channel *
 
 	driver, ch, err := videoDriverFor(job, channel)
 	if err != nil {
-		return failMediaJob(job, "video_channel_key_unavailable", err.Error(), now)
+		return failMediaJob(job, "video_channel_key_unavailable", "Video recovery is unavailable.", now)
 	}
 	download, err := driver.BuildDownload(ch, video.Job{UpstreamID: job.UpstreamJobID, ArtifactURL: job.ArtifactURL, Model: job.ModelName}, artifactURL)
 	if err != nil {
-		return failMediaJob(job, "artifact_download_url_invalid", err.Error(), now)
+		return failMediaJob(job, "artifact_download_url_invalid", "Video recovery is unavailable.", now)
 	}
-	response, tmpFile, size, sniff, err := doVideoProviderDownloadToTempFile(ctx, download, channel)
+	digest := sha256.New()
+	response, tmpFile, size, sniff, err := doVideoProviderDownloadToTempFile(ctx, download, channel, digest)
 	if err != nil {
 		var downloadErr *videoArtifactDownloadError
 		if errors.As(err, &downloadErr) && downloadErr.Permanent {
-			return failMediaJob(job, "artifact_download_failed", downloadErr.Error(), now)
+			// A signed artifact URL can expire while the job is queued. Only
+			// refresh the completed operation, never its generation request.
+			if job.UpstreamJobID != "" && artifactURL != "" && (downloadErr.StatusCode == 401 || downloadErr.StatusCode == 403 || downloadErr.StatusCode == 404 || downloadErr.StatusCode == 410) {
+				if updated, e := pollVideoProvider(ctx, job, channel); e == nil && updated.State == model.MediaJobStatusSucceeded && updated.ArtifactURL != "" && updated.ArtifactURL != artifactURL {
+					if job, e = persistVideoArtifactRecovery(job, updated.ArtifactURL, updated.Facts, now); e != nil {
+						return e
+					}
+				}
+				return rescheduleCompletedVideoArtifact(job, now, "refresh", errors.New("video download link expired"))
+			}
+			return failMediaJob(job, "artifact_download_failed", "The generated file could not be retrieved.", now)
 		}
 		return rescheduleCompletedVideoArtifact(job, now, "download", err)
 	}
@@ -307,36 +374,30 @@ func completeUpstreamVideoJob(ctx context.Context, job model.MediaJob, channel *
 		_ = os.Remove(name)
 	}()
 	mimeType := mediaJobArtifactMime(response, sniff, download.URL)
+	if !service.IsSupportedMediaArtifactMIME(model.MediaJobKindVideo, mimeType) {
+		return failMediaProviderJob(job, "video_artifact_invalid", "The result was not a readable video.", now)
+	}
+	width, height, seconds, err := service.ProbeTaskMedia(ctx, tmpFile.Name(), mimeType)
+	if errors.Is(err, service.ErrMediaArtifactInvalid) {
+		return failMediaProviderJob(job, "video_artifact_invalid", "The result was not a readable video.", now)
+	}
+	if err != nil {
+		return rescheduleCompletedVideoArtifact(job, now, "verify", err)
+	}
 	file, err := service.StoreMediaJobArtifactFromReader(ctx, job, tmpFile, size, mimeType, download.URL, now)
 	if err != nil {
 		return rescheduleCompletedVideoArtifact(job, now, "storage", err)
 	}
-	billingResult, err := model.SettleMediaJobBilling(job, now)
-	if err != nil {
-		cleanupMediaJobArtifact(ctx, file)
-		if !permanentMediaJobBillingError(err) {
-			return rescheduleCompletedVideoArtifact(job, now, "billing", err)
-		}
-		return failMediaJobBilling(job, err, now)
-	}
-	defer model.ReleaseMediaJobSpendBudgetReservation(job)
-	alertVideoRequoteCapped(ctx, job, billingResult)
-	alertVideoReferenceUnpriced(ctx, job, billingResult)
-	if err := model.MarkMediaJobSucceeded(job.ID, model.CompleteMediaJobInput{
-		ArtifactFileID: file.ID,
-		CostSnapshot:   billingResult.CostSnapshot,
-		Now:            now,
-	}); err != nil {
-		cleanupMediaJobArtifact(ctx, file)
-		if errors.Is(err, model.ErrMediaJobAlreadyCompleted) {
-			return nil
+	output := model.MediaOutput{FileID: file.ID, Bytes: size, MIME: mimeType, Width: width, Height: height, SHA256: hex.EncodeToString(digest.Sum(nil))}
+	if err := job.CheckpointArtifact(output, seconds); err != nil {
+		// Only a definite ownership conflict proves that this new, private
+		// artifact was not attached. Leave ambiguous commits to retention.
+		if errors.Is(err, model.ErrMediaJobAlreadyCompleted) || errors.Is(err, gorm.ErrRecordNotFound) {
+			cleanupMediaJobArtifact(ctx, file)
 		}
 		return err
 	}
-	if err := model.RecordMediaJobProviderSuccess(job, now); err != nil {
-		common.SysLog(fmt.Sprintf("video job %s: failed to record delivered outcome: %v", job.PublicID, err))
-	}
-	return nil
+	return ProcessMediaJob(ctx, job)
 }
 
 // alertVideoRequoteCapped tells the operator when a provider's report priced
@@ -413,14 +474,24 @@ func permanentMediaJobBillingError(err error) bool {
 }
 
 func rescheduleCompletedVideoArtifact(job model.MediaJob, now time.Time, stage string, err error) error {
-	if rescheduleErr := model.RescheduleMediaJob(job.ID, now.Add(videoProviderPollInterval)); rescheduleErr != nil {
+	var progress struct {
+		First int `json:"_artifact_recovery_attempt"`
+	}
+	_ = common.Unmarshal(job.RequestSnapshot, &progress)
+	if job.Attempts-progress.First > videoProviderMaxAttempts {
+		if stage == "billing" {
+			return fmt.Errorf("media job %s settlement requires reconciliation: %w", job.PublicID, err)
+		}
+		return failMediaJob(job, "artifact_retry_exhausted", "video artifact recovery timed out", now)
+	}
+	if rescheduleErr := job.Reschedule(now.Add(videoProviderPollInterval)); rescheduleErr != nil {
 		return rescheduleErr
 	}
-	common.SysLog(fmt.Sprintf("video job %s artifact %s error: %v", job.PublicID, stage, err))
+	common.SysLog(fmt.Sprintf("video job %s artifact %s error: %T", job.PublicID, stage, err))
 	return nil
 }
 
-func doVideoProviderDownloadToTempFile(ctx context.Context, download *video.DownloadRequest, channel *model.Channel) (*http.Response, *os.File, int64, []byte, error) {
+func doVideoProviderDownloadToTempFile(ctx context.Context, download *video.DownloadRequest, channel *model.Channel, digest io.Writer) (*http.Response, *os.File, int64, []byte, error) {
 	if download == nil {
 		return nil, nil, 0, nil, fmt.Errorf("video download request is missing")
 	}
@@ -439,17 +510,17 @@ func doVideoProviderDownloadToTempFile(ctx context.Context, download *video.Down
 	if err != nil {
 		return nil, nil, 0, nil, err
 	}
-	response, err := client.Do(request)
+	response, err := capture.Do(client, request)
 	if err != nil {
 		return nil, nil, 0, nil, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		body, _ := io.ReadAll(io.LimitReader(response.Body, videoProviderResponseLimit))
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, videoProviderResponseLimit))
 		return nil, nil, 0, nil, &videoArtifactDownloadError{
 			StatusCode: response.StatusCode,
 			Permanent:  isPermanentVideoArtifactDownloadStatus(response.StatusCode),
-			Message:    fmt.Sprintf("video download returned %d: %s", response.StatusCode, compactWorkerProviderError(body)),
+			Message:    fmt.Sprintf("video download returned %d", response.StatusCode),
 		}
 	}
 	maxSize := constant.MaxVideoDownloadMB
@@ -466,7 +537,7 @@ func doVideoProviderDownloadToTempFile(ctx context.Context, download *video.Down
 		_ = tmpFile.Close()
 		_ = os.Remove(name)
 	}
-	written, err := io.Copy(tmpFile, io.LimitReader(response.Body, maxBytes+1))
+	written, err := io.Copy(io.MultiWriter(tmpFile, digest), io.LimitReader(response.Body, maxBytes+1))
 	if err != nil {
 		cleanupTemp()
 		return nil, nil, 0, nil, err
@@ -552,15 +623,4 @@ func mediaJobProviderKey(job model.MediaJob, channel *model.Channel) (string, er
 		}
 	}
 	return "", fmt.Errorf("%w: stored channel key index is missing", errVideoProviderConfiguration)
-}
-
-func compactWorkerProviderError(body []byte) string {
-	text := strings.TrimSpace(string(body))
-	if len(text) > 500 {
-		return text[:500]
-	}
-	if text == "" {
-		return "empty response"
-	}
-	return text
 }

@@ -215,8 +215,13 @@ func (s *s3Storage) Head(ctx context.Context, key string) (ObjectMeta, error) {
 		Key:    aws.String(key),
 	})
 	if err != nil {
-		// HeadObject returns an error for non-existent objects; treat as "not found".
-		return ObjectMeta{Exists: false}, nil
+		// A network or authorization error does not prove absence. In
+		// particular it cannot clear an archive erasure marker.
+		var response interface{ HTTPStatusCode() int }
+		if errors.As(err, &response) && response.HTTPStatusCode() == 404 {
+			return ObjectMeta{}, nil
+		}
+		return ObjectMeta{}, err
 	}
 	var contentLength int64
 	if out.ContentLength != nil {
@@ -235,6 +240,12 @@ func (s *s3Storage) Delete(ctx context.Context, key string) error {
 
 func (s *s3Storage) ListByPrefix(ctx context.Context, prefix string) ([]ObjectInfo, error) {
 	var out []ObjectInfo
+	err := s.VisitPrefix(ctx, prefix, func(info ObjectInfo) error { out = append(out, info); return nil })
+	return out, err
+}
+
+// VisitPrefix retains one page at a time, even for historical archives.
+func (s *s3Storage) VisitPrefix(ctx context.Context, prefix string, visit func(ObjectInfo) error) error {
 	var token *string
 	for {
 		page, err := s.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
@@ -243,7 +254,7 @@ func (s *s3Storage) ListByPrefix(ctx context.Context, prefix string) ([]ObjectIn
 			ContinuationToken: token,
 		})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, item := range page.Contents {
 			info := ObjectInfo{}
@@ -256,14 +267,16 @@ func (s *s3Storage) ListByPrefix(ctx context.Context, prefix string) ([]ObjectIn
 			if item.LastModified != nil {
 				info.LastModified = *item.LastModified
 			}
-			out = append(out, info)
+			if err := visit(info); err != nil {
+				return err
+			}
 		}
 		if page.IsTruncated == nil || !*page.IsTruncated {
 			break
 		}
 		token = page.NextContinuationToken
 	}
-	return out, nil
+	return nil
 }
 
 // CreateArchive never replaces an existing capture. Content-MD5 protects the

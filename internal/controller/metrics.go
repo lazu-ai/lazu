@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/middleware"
 	"github.com/lazu-ai/lazu/internal/model"
@@ -69,6 +70,13 @@ func GetPrometheusMetrics(c *gin.Context) {
 	writePrometheusHelpType(&b, "lazu_http_request_duration_seconds_max", "Maximum HTTP request duration observed by this process.", "gauge")
 	writePrometheusSample(&b, "lazu_http_request_duration_seconds_max", nil, float64(httpStats.MaxDurationUS)/1_000_000)
 
+	if j := capture.Current(); j != nil {
+		gauges := j.Gauges()
+		for _, name := range sortedCounterNames(gauges) {
+			writePrometheusHelpType(&b, "lazu_capture_"+name, "Local capture resource usage or configured limit.", "gauge")
+			writePrometheusSample(&b, "lazu_capture_"+name, nil, float64(gauges[name]))
+		}
+	}
 	hotPath := common.SnapshotHotPathMetrics()
 	writePrometheusHelpType(&b, "lazu_hot_path_metrics_enabled", "Whether hot-path instrumentation is enabled.", "gauge")
 	writePrometheusSample(&b, "lazu_hot_path_metrics_enabled", nil, boolMetric(hotPath.Enabled))

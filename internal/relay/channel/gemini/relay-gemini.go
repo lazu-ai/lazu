@@ -161,6 +161,9 @@ func GeminiImageContentHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		return nil, types.NewOpenAIError(errors.New("no images generated"+geminiFinishReasonSuffix(&geminiResponse)), types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
 	}
 
+	if len(openAIResponse.Data) == 0 {
+		return nil, types.NewErrorWithStatusCode(errors.New("no usable images"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+	}
 	jsonResponse, jsonErr := json.Marshal(openAIResponse)
 	if jsonErr != nil {
 		return nil, types.NewError(jsonErr, types.ErrorCodeBadResponseBody)
@@ -187,7 +190,8 @@ func GeminiImageContentHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		usage.CompletionTokenDetails.ImageTokens = usage.CompletionTokens
 	}
 	geminicodec.ReconcileTotal(usage)
-
+	count := len(openAIResponse.Data)
+	usage.GeneratedImages = &count
 	return usage, nil
 }
 
@@ -245,7 +249,7 @@ func GeminiImageHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.
 	}
 
 	for _, prediction := range geminiResponse.Predictions {
-		if prediction.RaiFilteredReason != "" {
+		if prediction.RaiFilteredReason != "" || prediction.BytesBase64Encoded == "" {
 			continue // skip filtered image
 		}
 		openAIResponse.Data = append(openAIResponse.Data, dto.ImageData{
@@ -253,6 +257,9 @@ func GeminiImageHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.
 		})
 	}
 
+	if len(openAIResponse.Data) == 0 {
+		return nil, types.NewErrorWithStatusCode(errors.New("no usable images"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+	}
 	jsonResponse, jsonErr := json.Marshal(openAIResponse)
 	if jsonErr != nil {
 		return nil, types.NewError(jsonErr, types.ErrorCodeBadResponseBody)
@@ -273,6 +280,7 @@ func GeminiImageHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.
 		CompletionTokens: 0, // image generation does not calculate completion tokens
 		TotalTokens:      imageTokens * generatedImages,
 	}
+	usage.GeneratedImages = &generatedImages
 	usage.PromptTokensDetails.ImageTokens = usage.PromptTokens
 
 	return usage, nil

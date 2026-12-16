@@ -1,8 +1,9 @@
 package service
 
 import (
-	"github.com/lazu-ai/lazu/internal/types"
 	"strings"
+
+	"github.com/lazu-ai/lazu/internal/types"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
@@ -65,13 +66,16 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, c
 	// frt is the first frame of a stream (often a metadata frame), ttft_ms
 	// the first event carrying output. A request that never streamed has
 	// neither, rather than a negative sentinel.
-	if relayInfo.IsStream && relayInfo.HasSendResponse() {
+	if relayInfo.IsStream && relayInfo.ReceivedStream() {
 		other["frt"] = float64(relayInfo.FirstResponseTime.UnixMilli() - relayInfo.StartTime.UnixMilli())
 		if ttft := relayInfo.OutputTTFT(relayInfo.StartTime); ttft > 0 {
 			other["ttft_ms"] = ttft.Milliseconds()
 		}
 		if answer := relayInfo.AnswerTTFT(relayInfo.StartTime); answer > 0 {
 			other["answer_ttft_ms"] = answer.Milliseconds()
+			if span := relayInfo.LastAnswerTime.Sub(relayInfo.FirstAnswerTime).Milliseconds(); span > 0 {
+				other["answer_span_ms"] = span
+			}
 		}
 		if relayInfo.MaxStallMs > 0 {
 			other["max_stall_ms"] = relayInfo.MaxStallMs
@@ -127,11 +131,22 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, c
 	adminInfo := make(map[string]interface{})
 	useChannels := ctx.GetStringSlice("use_channel")
 	adminInfo["use_channel"] = useChannels
-	// attempts counts every try, channels how many distinct channels they
-	// went to: three attempts on one channel are retries, not a fallback.
-	if len(useChannels) > 1 {
-		other["attempts"] = len(useChannels)
-		other["channels_tried"] = DistinctChannelCount(useChannels)
+	count, channels := len(useChannels), DistinctChannelCount(useChannels)
+	if sends := relayInfo.Dispatches(); len(sends) > 0 {
+		adminInfo["dispatches"] = sends
+		seen := make(map[int]struct{}, len(sends))
+		count = 0
+		for _, send := range sends {
+			if send.Sent() {
+				seen[send.ChannelID] = struct{}{}
+				count++
+			}
+		}
+		channels = len(seen)
+	}
+	if count > 1 {
+		other["attempts"] = count
+		other["channels_tried"] = channels
 	}
 	isMultiKey := common.GetContextKeyBool(ctx, constant.ContextKeyChannelIsMultiKey)
 	if isMultiKey {

@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"github.com/lazu-ai/lazu/internal/dto"
-	"github.com/lazu-ai/lazu/internal/logger"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/relay/helper"
 	"github.com/lazu-ai/lazu/internal/service"
@@ -52,7 +51,6 @@ func EmbeddingHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *type
 	if err != nil {
 		return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 	}
-	logger.LogDebug(c, fmt.Sprintf("converted embedding request body: %s", string(jsonData)))
 	requestBody := bytes.NewBuffer(jsonData)
 	statusCodeMappingStr := c.GetString("status_code_mapping")
 	resp, err := adaptor.DoRequest(c, info, requestBody)
@@ -60,23 +58,12 @@ func EmbeddingHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *type
 		return types.NewOpenAIError(err, types.ErrorCodeAPIConnectionError, http.StatusInternalServerError)
 	}
 
-	var httpResp *http.Response
-	if resp != nil {
-		httpResp = resp.(*http.Response)
-		if httpResp.StatusCode != http.StatusOK {
-			lazuErr = service.RelayErrorHandler(c, httpResp, false)
-			// reset status code 重置状态码
-			service.ResetStatusCode(lazuErr, statusCodeMappingStr)
-			return lazuErr
-		}
-	}
-
-	usage, lazuErr := adaptor.DoResponse(c, httpResp, info)
+	usage, lazuErr := receiveHTTP(c, info, adaptor, resp)
 	if lazuErr != nil {
 		// reset status code 重置状态码
 		service.ResetStatusCode(lazuErr, statusCodeMappingStr)
 		return lazuErr
 	}
-	postConsumeQuota(c, info, usage.(*dto.Usage), "")
+	postConsumeQuota(c, info, usage, "")
 	return nil
 }

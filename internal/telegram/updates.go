@@ -144,6 +144,10 @@ func Accept(raw []byte) error {
 }
 
 func enqueue(update Update) {
+	// Non-message updates have no dispatch target or deduplication work.
+	if update.Message == nil {
+		return
+	}
 	queue.once.Do(func() {
 		queue.ch = make(chan Update, queueSize)
 		for i := 0; i < workerCount; i++ {

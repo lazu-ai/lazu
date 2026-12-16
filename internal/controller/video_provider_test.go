@@ -41,8 +41,8 @@ func TestVideoProviderQuotaCooldownAfter429(t *testing.T) {
 		Submit: &video.SubmitRequest{Method: http.MethodPost, URL: server.URL},
 		Info:   &relaycommon.RelayInfo{}, reservation: lease,
 	})
-	if !videoProviderSubmissionRetrySafe(err) {
-		t.Fatalf("video rate limit lost fallback eligibility: %v", err)
+	if err == nil || videoProviderSubmissionAccepted(err) {
+		t.Fatalf("expected rate limit rejection: %v", err)
 	}
 	if !c.GetBool(string(constant.ContextKeyAnyProviderAttempted)) {
 		t.Fatal("provider refusal must count as a dispatch in the request log")
@@ -51,28 +51,6 @@ func TestVideoProviderQuotaCooldownAfter429(t *testing.T) {
 	var capacity *service.ChannelCapacityError
 	if !errors.As(err, &capacity) || capacity.Trigger != service.CapacityUpstream429 {
 		t.Fatalf("video rate limit did not set a cooldown: %v", err)
-	}
-}
-
-func TestVideoProviderSubmissionRetrySafety(t *testing.T) {
-	if !videoProviderSubmissionRetrySafe(&videoProviderSubmitError{
-		StatusCode: http.StatusServiceUnavailable,
-		RetrySafe:  true,
-		Err:        errors.New("provider rejected request"),
-	}) {
-		t.Fatal("explicit provider rejection should remain eligible for channel retry")
-	}
-	if videoProviderSubmissionRetrySafe(&videoProviderSubmitError{
-		StatusCode: http.StatusBadGateway,
-		Err:        errors.New("response body was truncated"),
-	}) {
-		t.Fatal("ambiguous post-submission failures must not retry non-idempotent work")
-	}
-	if videoProviderSubmissionRetrySafe(errors.New("request conversion failed")) {
-		t.Fatal("local submission errors must not retry another provider")
-	}
-	if videoProviderStatusRetrySafe(http.StatusInternalServerError) {
-		t.Fatal("ambiguous provider failures must not be retried")
 	}
 }
 
@@ -102,9 +80,6 @@ func TestSubmitVideoProviderTreatsTransportFailureAsIndeterminate(t *testing.T) 
 	}
 	if !videoProviderSubmissionAccepted(err) {
 		t.Fatalf("transport failure after dispatch must remain indeterminate: %v", err)
-	}
-	if videoProviderSubmissionRetrySafe(err) {
-		t.Fatalf("indeterminate transport failure must not duplicate provider work: %v", err)
 	}
 	if videoProviderSubmissionMayHaveBeenDispatched(errors.New("setup request header failed")) {
 		t.Fatal("local request setup errors must not be retained as accepted provider work")

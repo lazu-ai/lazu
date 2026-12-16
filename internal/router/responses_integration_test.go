@@ -47,16 +47,9 @@ func TestResponsesToolRoundtripThroughRelayAndFailover(t *testing.T) {
 	if err := model.CoreDB().AutoMigrate(&model.Log{}, &model.WalletLedger{}, &model.RoutingDecision{}, &model.RoutingOutcome{}, &model.RoutingAttemptOutcome{}, &model.TelemetryEventReceipt{}); err != nil {
 		t.Fatal(err)
 	}
-	var primaryCalls, fallbackCalls atomic.Int32
-	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		primaryCalls.Add(1)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(503)
-		io.WriteString(w, `{"error":{"message":"fixture busy","type":"server_error","code":"upstream_overloaded"}}`)
-	}))
-	defer primary.Close()
-	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fallbackCalls.Add(1)
+	var primaryCalls, fallbackCalls, generated, streamed atomic.Int32
+	serve := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		generated.Add(1)
 		var request struct {
 			Model    string `json:"model"`
 			Stream   bool   `json:"stream"`
@@ -95,6 +88,7 @@ func TestResponsesToolRoundtripThroughRelayAndFailover(t *testing.T) {
 			message, finish = `{"role":"assistant","content":"3"}`, "stop"
 		}
 		if request.Stream {
+			streamed.Add(1)
 			w.Header().Set("Content-Type", "text/event-stream")
 			fmt.Fprintf(w, "data: {\"id\":\"chat_fixture\",\"object\":\"chat.completion.chunk\",\"model\":\"roundtrip-fixture\",\"choices\":[{\"index\":0,\"delta\":%s,\"finish_reason\":null}]}\n\n", message)
 			fmt.Fprintf(w, "data: {\"id\":\"chat_fixture\",\"model\":\"roundtrip-fixture\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":%q}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":15}}\n\ndata: [DONE]\n\n", finish)
@@ -102,6 +96,20 @@ func TestResponsesToolRoundtripThroughRelayAndFailover(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprintf(w, `{"id":"chat_fixture","object":"chat.completion","model":"roundtrip-fixture","choices":[{"index":0,"message":%s,"finish_reason":%q}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`, message, finish)
 		}
+	})
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if primaryCalls.Add(1) == 1 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			io.WriteString(w, `{"error":{"message":"fixture busy","type":"server_error","code":"upstream_overloaded"}}`)
+			return
+		}
+		serve(w, r)
+	}))
+	defer primary.Close()
+	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fallbackCalls.Add(1)
+		serve(w, r)
 	}))
 	defer fallback.Close()
 	allowLocalRelayUpstream(t, primary.URL)
@@ -115,7 +123,7 @@ func TestResponsesToolRoundtripThroughRelayAndFailover(t *testing.T) {
 	}
 	for i, url := range []string{primary.URL, fallback.URL} {
 		priority, noBan := int64(10-i*10), 0
-		channel := model.Channel{Id: 991 + i, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("fixture-%d", i), Models: "roundtrip-fixture", Group: model.ChannelLaneStable, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`}
+		channel := model.Channel{Id: 991 + i, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("fixture-%d", i), Models: "roundtrip-fixture", Group: model.ChannelLaneStable, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: `{"protocol_dialect":"openai_chat_compatible","stream_aggregation":[{"model":"roundtrip-fixture","client":"openai_responses","upstream":"openai_chat","dialect":"openai_chat_compatible","features":["tools.function","tools.result","input.reasoning_opaque","tools.parallel"],"include_usage":true,"percent":100}]}`}
 		if err := model.CoreDB().Create(&channel).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -136,6 +144,19 @@ func TestResponsesToolRoundtripThroughRelayAndFailover(t *testing.T) {
 	SetRelayRouter(engine)
 	gateway := httptest.NewServer(engine)
 	defer gateway.Close()
+	// Only a self-contained turn without tools may use the independent fallback.
+	probe, _ := http.NewRequest(http.MethodPost, gateway.URL+"/v1/responses", strings.NewReader(`{"model":"roundtrip-fixture","input":"hello","store":false,"max_output_tokens":100}`))
+	probe.Header.Set("Authorization", "Bearer sk-"+key.Key)
+	probe.Header.Set("Content-Type", "application/json")
+	first, err := gateway.Client().Do(probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstRaw, _ := io.ReadAll(first.Body)
+	first.Body.Close()
+	if first.StatusCode != 200 || primaryCalls.Load() != 1 || fallbackCalls.Load() != 1 || streamed.Load() != 1 {
+		t.Fatalf("safe turn status=%d primary=%d fallback=%d streams=%d body=%s", first.StatusCode, primaryCalls.Load(), fallbackCalls.Load(), streamed.Load(), firstRaw)
+	}
 	toolsJSON := json.RawMessage(`[{"type":"function","name":"add","parameters":{"type":"object","properties":{"a":{"type":"integer"},"b":{"type":"integer"}},"required":["a","b"],"additionalProperties":false}}]`)
 	history := []json.RawMessage{json.RawMessage(`{"role":"user","content":"Add 1 and 2."}`)}
 	for turn := 0; turn < 2; turn++ {
@@ -171,6 +192,9 @@ func TestResponsesToolRoundtripThroughRelayAndFailover(t *testing.T) {
 			t.Fatalf("invalid continuation: %s", raw)
 		}
 	}
+	if streamed.Load() != 3 {
+		t.Fatalf("expected all three JSON turns to aggregate, got %d", streamed.Load())
+	}
 	// Optional external client proof: the normal Go regression needs no Python.
 	if python := os.Getenv("LAZU_TEST_OPENAI_PYTHON"); python != "" {
 		cmd := exec.Command(python, "-c", responsesSDKRoundtrip, gateway.URL+"/v1", "sk-"+key.Key)
@@ -180,8 +204,8 @@ func TestResponsesToolRoundtripThroughRelayAndFailover(t *testing.T) {
 			t.Log(strings.TrimSpace(string(out)))
 		}
 	}
-	requests := int64(fallbackCalls.Load())
-	if primaryCalls.Load() != fallbackCalls.Load() || requests < 2 {
+	requests := int64(generated.Load())
+	if primaryCalls.Load()+fallbackCalls.Load() != generated.Load()+1 || requests < 3 {
 		t.Fatalf("wrong attempt counts: %d/%d", primaryCalls.Load(), fallbackCalls.Load())
 	}
 	var user model.User
@@ -213,20 +237,24 @@ func TestResponsesToolRoundtripThroughRelayAndFailover(t *testing.T) {
 		Model(&model.RoutingAttemptOutcome{}).Count(&attempts)
 	model.CoreDB().
 		Model(&model.RoutingOutcome{}).Count(&outcomes)
-	if attempts != requests || outcomes != requests {
+	if attempts != 1 || outcomes != requests {
 		t.Fatalf("incorrect request/attempt accounting: %d/%d requests=%d", attempts, outcomes, requests)
 	}
 	window, err := model.LoadRouteHealthWindow(context.Background(), time.Now().UTC().Add(-time.Hour), time.Now())
 	rows := window.Evidence()
-	if err != nil || len(rows) != 2 {
+	if err != nil || len(rows) != 3 {
 		t.Fatalf("health lost failed attempts: rows=%+v err=%v", rows, err)
 	}
 	for _, row := range rows {
-		wantErrors := int64(0)
+		wantErrors, wantCount := int64(0), int64(fallbackCalls.Load())
 		if row.ChannelId == 991 {
-			wantErrors = requests
+			if row.Kind == "attempt" {
+				wantErrors, wantCount = 1, 1
+			} else {
+				wantCount = int64(primaryCalls.Load()) - 1
+			}
 		}
-		if row.RequestCount != requests || row.ErrorCount != wantErrors {
+		if row.RequestCount != wantCount || row.ErrorCount != wantErrors {
 			t.Fatalf("failed attempt and final success health conflated: %+v", row)
 		}
 	}

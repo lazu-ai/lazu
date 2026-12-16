@@ -37,7 +37,13 @@ func textRequest(c *gin.Context) bool {
 func admitText(c *gin.Context, policy dto.TextCapacity) *requestpath.TextLease {
 	limits := policy.Effective(time.Now().Unix())
 	admissionPhase := common.StartRelayPhase(c, "gateway_text_admission_ms")
-	lease, window, err := requestpath.AcquireText(c.Request.Context(), rateLimitUserIDFromContext(c), limits)
+	payer := rateLimitUserIDFromContext(c)
+	ticket, _ := common.GetContextKeyType[*requestpath.TextTicket](c, constant.ContextKeyTextTicket)
+	lease, window := ticket.Claim(payer, limits)
+	var err error
+	if lease == nil {
+		lease, window, err = requestpath.AcquireText(c.Request.Context(), payer, limits)
+	}
 	admissionPhase.Finish()
 	if common.HotPathMetricsEnabled {
 		if timing := common.RelayTimingFromContext(c); timing != nil {

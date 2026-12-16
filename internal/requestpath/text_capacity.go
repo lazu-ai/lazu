@@ -10,6 +10,8 @@ import (
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/ledger"
+	"github.com/lazu-ai/lazu/internal/model"
 )
 
 const (
@@ -20,8 +22,8 @@ const (
 )
 
 // The keys share a cluster slot per payer, across projects, credentials
-// and gateway replicas. Only the head can consume a token AND a slot. A poll
-// never buys a place in line, and repeating a lost admission is idempotent.
+// and gateway replicas. Each earlier waiter has first claim on one token
+// AND one slot. A poll cannot buy priority or duplicate an admission.
 // One token is 60,000 units, refilled by exactly RPM units per millisecond.
 var textAdmission = redis.NewScript(`
 local state, leases, queue, stats = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
@@ -30,6 +32,18 @@ local ttl, wait, limit = tonumber(ARGV[5]), tonumber(ARGV[6]), tonumber(ARGV[7])
 local clock = redis.call('TIME')
 local us = tonumber(clock[1])*1000000 + tonumber(clock[2])
 local now = math.floor(us/1000)
+-- Only the warm, standalone Redis path supplies generation fences.
+-- Never touch the payer bucket on an unknown, stale or pending identity.
+local provisional = #KEYS > 4
+if provisional then
+ if #KEYS ~= 4 + 2*(#ARGV-7) then return {-1} end
+ for i=5,#KEYS,2 do
+  local expected = ARGV[8+(i-5)/2]
+  if expected=='' or redis.call('GET',KEYS[i])~=expected then return {-1} end
+  redis.call('ZREMRANGEBYSCORE',KEYS[i+1],'-inf',now)
+  if redis.call('ZCARD',KEYS[i+1])>0 then return {-1} end
+ end
+end
 local bucket = redis.call('HMGET',state,'units','updated','started')
 local units = math.min(burst*60000, (tonumber(bucket[1]) or burst*60000) + math.max(0,now-(tonumber(bucket[2]) or now))*rpm)
 redis.call('ZREMRANGEBYSCORE',leases,'-inf',now)
@@ -37,22 +51,33 @@ redis.call('ZREMRANGEBYSCORE',queue,'-inf',us-wait*1000)
 local active = redis.call('ZCARD',leases)
 local left = math.floor(units/60000)
 local free = math.max(0,cap-active)
-if redis.call('ZSCORE',leases,id) then return {0,left,free,0,0} end
-local head = redis.call('ZRANGE',queue,0,0)[1]
-if free>0 and left>0 and (not head or head==id) then
- if head then redis.call('ZREM',queue,id) end
+if redis.call('ZSCORE',leases,id) then
+ if provisional then return {0,left,free,now,redis.call('HGET',state,'filled') or ''} end
+ return {0,left,free,0,0}
+end
+local waiting = redis.call('ZCARD',queue)
+-- Never jump a queue or speculate on the last slot or token.
+if provisional and (waiting>0 or left<2 or free<2) then return {3} end
+local position = waiting>0 and redis.call('ZRANK',queue,id)
+local ahead = position or waiting
+-- The first min(free,left) tickets are all entitled to run. Reserve both
+-- resources for every earlier ticket, even when its poller is asleep. No
+-- lease or RPM is charged for a waiter that cancels before claiming it.
+if free>ahead and left>ahead then
+ if position then redis.call('ZREM',queue,id) end
  local sameMinute = math.floor((tonumber(bucket[2]) or 0)/60000)==math.floor(now/60000)
  local starts = sameMinute and (tonumber(bucket[3]) or 0) or 0
+ if units==burst*60000 then redis.call('HSET',state,'filled',id) end
  redis.call('HSET',state,'units',units-60000,'updated',now,'started',starts+1)
  redis.call('PEXPIRE',state,60000)
  redis.call('ZADD',leases,now+ttl,id)
  redis.call('PEXPIRE',leases,ttl)
+ if provisional then
+  return {0,left-1,free-1,now,redis.call('HGET',state,'filled') or ''}
+ end
  return {0,left-1,free-1,0,0}
 end
-local position = redis.call('ZRANK',queue,id)
-local ahead = position or redis.call('ZCARD',queue)
--- Between a refill and the head's next poll, earlier tickets have first
--- claim on those tokens. Report RPM when it is the tighter constraint.
+-- Report RPM when it is the tighter constraint.
 if left<free and left<=ahead then left=0 end
 local reason = left==0 and 2 or 1
 local refill = math.max(0,math.ceil((60000-units)/rpm))
@@ -71,6 +96,21 @@ if not position then
  redis.call('PEXPIRE',queue,wait+1)
 end
 return {reason,left,free,position,refill}
+`)
+
+// Return an unused ticket exactly once. A refill to burst has already
+// absorbed its debit, and a new wall-clock minute owns its own counters.
+var returnTicket = redis.NewScript(`
+if redis.call('ZREM',KEYS[2],ARGV[1])==0 then return 0 end
+local b=redis.call('HMGET',KEYS[1],'units','updated','started','filled')
+if not b[1] then return 0 end
+if (b[4] or '')==ARGV[4] then
+ redis.call('HSET',KEYS[1],'units',math.min(tonumber(ARGV[2])*60000,tonumber(b[1])+60000))
+end
+if math.floor(tonumber(b[2])/60000)==math.floor(tonumber(ARGV[3])/60000) and tonumber(b[3])>0 then
+ redis.call('HINCRBY',KEYS[1],'started',-1)
+end
+return 1
 `)
 
 // A long stream renews only a live lease. A late timer cannot resurrect
@@ -151,6 +191,110 @@ type TextLease struct {
 	timer  *time.Timer
 	mu     sync.Mutex
 	closed bool
+}
+
+// TextTicket is held briefly while the authenticated body is parsed.
+// Only Distribute can claim it, after model authorization. Unclaimed tickets
+// are returned on rejection, cancellation or a slow upload.
+type TextTicket struct {
+	lease    *TextLease
+	window   TextWindow
+	payer    int
+	limits   dto.TextLimits
+	started  int64
+	filled   string
+	once     sync.Once
+	expiry   *time.Timer
+	deadline time.Time
+}
+
+func (t *TextTicket) Return() {
+	t.once.Do(func() {
+		ctx, cancel := context.WithTimeout(common.WithRequestRedisMetrics(context.Background()), textRedisTimeout)
+		defer cancel()
+		if err := returnTicket.Run(ctx, t.lease.client, t.lease.keys[:2], t.lease.id, t.limits.Burst, t.started, t.filled).Err(); err != nil {
+			common.SysLog("unused text ticket will expire")
+		}
+	})
+}
+
+func (t *TextTicket) Claim(payer int, limits dto.TextLimits) (lease *TextLease, window TextWindow) {
+	if t == nil {
+		return
+	}
+	t.expiry.Stop()
+	if payer != t.payer || limits != t.limits || !time.Now().Before(t.deadline) {
+		t.Return()
+		return
+	}
+	t.once.Do(func() {
+		lease, window = t.lease, t.window
+		lease.mu.Lock()
+		lease.timer = time.AfterFunc(textLeaseTTL/3, lease.renew)
+		lease.mu.Unlock()
+	})
+	return
+}
+
+func WarmTextIdentity(ctx context.Context, key, host string) (*model.IdentitySnapshot, *TextTicket) {
+	s := model.CachedIdentityCandidate(key)
+	if s == nil || s.Payer.Id <= 0 || s.Payer.Id != s.Principal.PayerUserID || len(s.Token.GetIpLimitsMap()) != 0 || len(s.Token.GetIPBlacklistMap()) != 0 {
+		return nil, nil
+	}
+	if registered, allowed := model.AccessAddressAllowed(host, s.Payer.Id); registered && !allowed {
+		return nil, nil
+	}
+	t, verified := warmTicket(ctx, common.RDB, s.Payer.Id, s.Payer.TextCapacity.Effective(time.Now().Unix()), s.Generations)
+	if !verified {
+		return nil, nil
+	}
+	now := time.Now()
+	if ctx.Err() != nil || s.CachedUntil <= now.UnixMilli() || s.Validate(now) != nil {
+		if t != nil {
+			t.Return()
+		}
+		return nil, nil
+	}
+	s.Token.Key = common.NormalizeAPIKey(key)
+	return s, t
+}
+
+func warmTicket(ctx context.Context, client *redis.Client, payer int, limits dto.TextLimits, fences []model.IdentityGeneration) (*TextTicket, bool) {
+	if client == nil || ctx.Err() != nil || len(fences) == 0 || limits.Burst < 2 || limits.Concurrency < 2 || limits.RPM < 1 {
+		return nil, false
+	}
+	l := &TextLease{client: client, keys: textKeys(payer), id: common.GenerateRequestID()}
+	keys := append(l.keys, model.IdentityFenceKeys(fences)...)
+	args := []any{l.id, limits.RPM, limits.Concurrency, limits.Burst, textLeaseTTL.Milliseconds(), TextWaitBudget.Milliseconds(), textQueueLimit}
+	for _, g := range fences {
+		args = append(args, g.Value)
+	}
+	check, cancel := context.WithTimeout(ctx, textRedisTimeout)
+	defer cancel()
+	result, err := textAdmission.Run(check, client, keys, args...).Slice()
+	if err != nil {
+		l.remove(false, "")
+		return nil, false
+	}
+	// Contention still proves the credential. Join the normal queue only after model authorization.
+	if len(result) == 1 && result[0] == int64(3) {
+		return nil, true
+	}
+	if len(result) != 5 || result[0] != int64(0) {
+		return nil, false
+	}
+	remaining, rOK := result[1].(int64)
+	free, fOK := result[2].(int64)
+	started, sOK := result[3].(int64)
+	filled, bOK := result[4].(string)
+	if !rOK || !fOK || !sOK || !bOK {
+		l.remove(false, "")
+		return nil, false
+	}
+	t := &TextTicket{lease: l, payer: payer, limits: limits, window: TextWindow{Remaining: int(remaining), Free: int(free)}, started: started, filled: filled}
+	t.deadline = time.Now().Add(time.Second)
+	t.expiry = time.AfterFunc(time.Second, t.Return)
+	return t, true
 }
 
 // AcquireText runs once per logical request, before route selection and
@@ -259,12 +403,22 @@ func (l *TextLease) renew() {
 	}
 }
 
+func (l *TextLease) stop() {
+	l.mu.Lock()
+	l.closed = true
+	l.timer.Stop()
+	l.mu.Unlock()
+}
+
+// WithSettlement lets an acknowledged final charge replace the deferred
+// ZREM. No acknowledgement (including a lost reply) keeps Release armed.
+func (l *TextLease) WithSettlement(ctx context.Context) context.Context {
+	return ledger.WithSettlementLease(ctx, l.client, l.keys[1], l.id, func() { l.once.Do(l.stop) })
+}
+
 func (l *TextLease) Release() {
 	l.once.Do(func() {
-		l.mu.Lock()
-		l.closed = true
-		l.timer.Stop()
-		l.mu.Unlock()
+		l.stop()
 		l.remove(false, "")
 	})
 }

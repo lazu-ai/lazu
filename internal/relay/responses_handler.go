@@ -127,9 +127,6 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *type
 		// attempt, after ParamOverride (internal/relay/wirepatch).
 		jsonData = wirepatch.Apply(wirepatch.ResolveDialect(info), jsonData)
 
-		if common.DebugEnabled {
-			println("requestBody: ", string(jsonData))
-		}
 		outboundBody = jsonData
 	}
 
@@ -161,7 +158,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *type
 		return lazuErr
 	}
 
-	usage, lazuErr := adaptor.DoResponse(c, httpResp, info)
+	usage, lazuErr := receiveHTTP(c, info, adaptor, httpResp)
 	if lazuErr != nil {
 		settleTerminalProtocolStream(c, info, usage, lazuErr)
 		// reset status code 重置状态码
@@ -170,9 +167,9 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *type
 	}
 
 	if strings.HasPrefix(info.OriginModelName, "gpt-4o-audio") {
-		service.PostAudioConsumeQuota(c, info, usage.(*dto.Usage), "")
+		service.PostAudioConsumeQuota(c, info, usage, "")
 	} else {
-		postConsumeQuota(c, info, usage.(*dto.Usage), "")
+		postConsumeQuota(c, info, usage, "")
 	}
 	return nil
 }

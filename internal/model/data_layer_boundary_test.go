@@ -69,7 +69,7 @@ func TestPostgresTelemetryOutageNeverFallsBackToSQL(t *testing.T) {
 	if _, present, err := BuildRelayResultEnvelope(c); err != nil || !present {
 		t.Fatalf("spool lost full envelope during outage: present=%v err=%v", present, err)
 	}
-	if err := PersistManualRoutingOutcome(c, outcome); err == nil {
+	if err := PersistManualRoutingOutcome(c, outcome, nil); err == nil {
 		t.Fatal("manual submission queue failure was ignored")
 	}
 	if !FlushRelayResultEvent(c, outcome) {

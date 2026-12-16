@@ -11,6 +11,8 @@
     "Gemini": "Gemini 原生請求格式與發現介面。",
     "Embeddings": "向量嵌入生成介面。",
     "Images": "影像生成介面。",
+    "Videos": "產生及下載影片。",
+    "Media": "查詢工作進度並取得結果。",
     "Responses": "OpenAI Responses 風格的推理介面。",
     "Rerank": "用於檢索流程的重新排序介面。",
     "Audio": "文字轉語音、語音轉文字、音訊翻譯。",
@@ -104,6 +106,67 @@
     "/v1/images/generations": {
       "post": {
         "summary": "依文字提示產生影像"
+      }
+    },
+    "/v1/audio/music": {
+      "post": {
+        "summary": "產生音樂"
+      }
+    },
+    "/v1/videos": {
+      "post": {
+        "summary": "建立影片生成工作"
+      },
+      "get": {
+        "summary": "列出影片工作"
+      }
+    },
+    "/v1/videos/{id}": {
+      "get": {
+        "summary": "查詢影片工作"
+      }
+    },
+    "/v1/videos/{id}/content": {
+      "get": {
+        "summary": "下載影片"
+      }
+    },
+    "/v1/videos/{id}/events": {
+      "get": {
+        "summary": "訂閱影片進度"
+      }
+    },
+    "/v1/media/jobs": {
+      "post": {
+        "summary": "登錄現有檔案"
+      },
+      "get": {
+        "summary": "列出媒體工作"
+      }
+    },
+    "/v1/media/jobs/{id}": {
+      "get": {
+        "summary": "查詢媒體工作"
+      }
+    },
+    "/v1/media/jobs/{id}/events": {
+      "get": {
+        "summary": "訂閱生成進度"
+      }
+    },
+    "/v1/media/jobs/{id}/result": {
+      "get": {
+        "summary": "取得原工作的結果"
+      }
+    },
+    "/v1/media/jobs/{id}/content": {
+      "get": {
+        "summary": "下載產生的檔案"
+      }
+    },
+    "/v1/media/jobs/{id}/cancel": {
+      "post": {
+        "summary": "要求取消工作"
       }
     },
     "/v1/responses": {

@@ -21,8 +21,8 @@ func TestWalletAndBudgetRowsAskClientsNotToRetry(t *testing.T) {
 			// Call sites carry 429 at runtime; the written status must not
 			// depend on that.
 			w := RenderWire(code, nil, http.StatusTooManyRequests)
-			if w.Status != http.StatusTooManyRequests {
-				t.Fatalf("OpenAI-shaped status = %d, want 429", w.Status)
+			if w.Status != http.StatusPaymentRequired {
+				t.Fatalf("OpenAI-shaped status = %d, want 402", w.Status)
 			}
 			if w.MessagesStatus != http.StatusPaymentRequired {
 				t.Fatalf("Messages status = %d, want 402", w.MessagesStatus)
@@ -37,6 +37,11 @@ func TestWalletAndBudgetRowsAskClientsNotToRetry(t *testing.T) {
 				t.Fatalf("MessagesWireStatus = %d, want 402", got)
 			}
 			// The server's own reasoning (gateway retry, breaker) is unchanged.
+			t.Setenv("LAZU_LEGACY_BILLING_429", "true")
+			legacy := RenderWire(code, nil, 403)
+			if legacy.Status != 429 || legacy.MessagesStatus != 402 || !legacy.NoClientRetry || legacy.Code != w.Code {
+				t.Fatalf("legacy = %+v", legacy)
+			}
 			if StatusForCode(code, 0) == http.StatusPaymentRequired {
 				t.Fatal("server-side status moved to 402")
 			}

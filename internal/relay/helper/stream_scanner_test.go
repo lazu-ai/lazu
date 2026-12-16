@@ -458,7 +458,7 @@ func TestStreamStartDeadlineDoesNotCutAStartedStream(t *testing.T) {
 	reader, writer := io.Pipe()
 	go func() {
 		defer writer.Close()
-		_, _ = io.WriteString(writer, "data: {\"type\":\"message_start\"}\n\n")
+		_, _ = io.WriteString(writer, "data: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"hello\"}}\n\n")
 		time.Sleep(300 * time.Millisecond)
 		_, _ = io.WriteString(writer, "data: {\"type\":\"message_stop\"}\n\ndata: [DONE]\n\n")
 	}()
@@ -528,5 +528,27 @@ func TestStreamFirstEventWaitEndsAStalledStream(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("keep-alive comments held the stream past its post-header wait")
+	}
+}
+
+func TestStreamRoleAndUsageDoNotDisarmStartDeadline(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+	r, w := io.Pipe()
+	go func() {
+		defer w.Close()
+		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\ndata: {\"usage\":{\"input_tokens\":1}}\n\n")
+	}()
+	// Keep a second reader open until the deadline (no EOF from a heartbeat).
+	r2, w2 := io.Pipe()
+	defer w2.Close()
+	body := struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(r, r2), r2}
+	info := &relaycommon.RelayInfo{IsStream: true, StreamStartDeadline: time.Now().Add(50 * time.Millisecond)}
+	result := StreamScannerHandler(c, &http.Response{Body: body}, info, func(string) bool { return true })
+	if result.Done || !errors.Is(result.Err, relaycommon.ErrStreamStartDeadline) || !info.FirstOutputTime.IsZero() {
+		t.Fatalf("%+v", result)
 	}
 }

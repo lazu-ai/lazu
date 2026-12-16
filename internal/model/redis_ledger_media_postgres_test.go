@@ -82,6 +82,7 @@ func TestRedisMediaUsesTrustedReservationAndDurableFactsPostgres(t *testing.T) {
 		sqlDB, _ := db.DB()
 		sqlDB.Close()
 	})
+	t.Run("claim generation", func(t *testing.T) { verifyMediaLeaseFence(t, db) })
 	if _, err := BootstrapLedgerContinuity(ctx, db); err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +120,11 @@ func TestRedisMediaUsesTrustedReservationAndDurableFactsPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("concurrent keyed admission", func(t *testing.T) {
+		operation := CreateMediaJobInput{ProjectID: project.ID, PayerUserID: user.Id, ActorUserID: user.Id, UserID: user.Id, TokenID: token.Id, ModelName: "fixture", Kind: MediaJobKindImage, DeferProcessing: true}
+		operation.SetAdmission(snapshot, nil)
+		verifyMediaOperationClaims(t, operation)
+	})
 	job.SetAdmission(snapshot, nil)
 	if _, err := reserveRedisMediaJob(&job, quote, now); err != nil {
 		t.Fatal(err)

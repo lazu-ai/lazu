@@ -76,9 +76,8 @@ func runAgentRecovery(t *testing.T, backup bool) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
 		if attempt == 1 {
-			// Exactly what one coding-agent pool sent: HTTP 200, then an in-band failure with
-			// the provider's own bilingual text and no usage at all.
-			io.WriteString(w, "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"type\":\"server_error\",\"message\":\"OpenAI servers are currently overloaded. / 当前 OpenAI 服务器过载\"}}}\n\n")
+			// A capacity refusal with an explicit code, before any output or usage.
+			io.WriteString(w, "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"type\":\"server_error\",\"code\":\"server_is_overloaded\",\"message\":\"OpenAI servers are currently overloaded. / 当前 OpenAI 服务器过载\"}}}\n\n")
 			return
 		}
 		io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"recovered\"}\n\n")
@@ -344,8 +343,8 @@ func TestExhaustedAgentLaneWritesOneCustomerErrorRow(t *testing.T) {
 	raw, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 
-	if got := calls.Load(); got != relayAttemptsWhenEveryRetryFails {
-		t.Fatalf("upstream attempts = %d, want %d", got, relayAttemptsWhenEveryRetryFails)
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("ambiguous server_error replayed: upstream attempts = %d, want 1", got)
 	}
 	// The customer's client prints this verbatim, so it must say what they can
 	// do, in words the console uses.
@@ -393,10 +392,6 @@ func TestExhaustedAgentLaneWritesOneCustomerErrorRow(t *testing.T) {
 		t.Fatalf("a failed request was logged as consumption: %s", formatLogRows(consumeRows))
 	}
 }
-
-// relayAttemptsWhenEveryRetryFails is the full attempt budget: the first send
-// plus every retry, all against the one channel the agent lane may use.
-const relayAttemptsWhenEveryRetryFails = 4
 
 func formatLogRows(rows []model.Log) string {
 	parts := make([]string, 0, len(rows))

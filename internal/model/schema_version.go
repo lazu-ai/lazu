@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	// Version 47 adds nullable media checkpoints, cancellation and measured upstream output spans.
 	// Version 46 adds permanent and time-limited text capacity overrides to users via AutoMigrate.
 	// Version 45 restores the exact settlement snapshots committed by legacy waivers.
 	// Version 44 adds rebuildable hourly diagnostic summaries in Telemetry.
@@ -83,7 +84,7 @@ const (
 	// Version 12 records the disputed and original charge amounts for proportional reversals.
 	// Version 11 adds payment reversal and dispute hold fields. Version 10
 	// retired startup seeders, so rollback across that floor remains unsafe.
-	SchemaVersionCurrent = 46
+	SchemaVersionCurrent = 47
 
 	schemaVersionPrimary = "primary"
 	schemaVersionLog     = "log"
