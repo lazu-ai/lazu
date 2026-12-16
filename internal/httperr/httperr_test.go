@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -164,5 +165,28 @@ func TestConsoleEnvelopeCarriesNoRetryOnlyForWalletRows(t *testing.T) {
 	w, _ = write(t, types.Err(types.ErrorCodeInvalidRequest), false)
 	if got := w.Header().Get(HeaderShouldRetry); got != "" {
 		t.Fatalf("invalid request carries x-should-retry %q", got)
+	}
+}
+
+func TestProxySafeJSONStatus(t *testing.T) {
+	for _, enabled := range []string{"true", "false"} {
+		t.Setenv("LAZU_PROXY_SAFE_ERRORS", enabled)
+		for _, status := range []int{400, 429, 500, 502, 503, 504} {
+			for _, path := range []string{"/v1/messages", "/v1/chat/completions"} {
+				w := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(w)
+				c.Request = httptest.NewRequest("POST", path, nil)
+				c.Header(HeaderShouldRetry, "false")
+				WriteGatewayBody(c, status, Body{RequestID: "req_probe", Code: "probe"})
+				want, orig := status, ""
+				if enabled == "true" && (status == 502 || status == 504) {
+					want = 503
+					orig = strconv.Itoa(status)
+				}
+				if w.Code != want || w.Header().Get("X-Lazu-Original-Status") != orig || w.Header().Get(HeaderShouldRetry) != "false" || !strings.Contains(w.Body.String(), "req_probe") {
+					t.Fatal(w.Code, w.Header(), w.Body.String())
+				}
+			}
+		}
 	}
 }

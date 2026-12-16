@@ -1188,6 +1188,7 @@
     "page.console.log.session.timeline.stopped": "{{count}} stretches, {{work}} · stopped {{stop}}",
     "page.console.log.status.failed": "Failed",
     "page.console.log.status.failedOrDisconnected": "Failed or disconnected",
+    "page.console.log.status.interrupted": "Stream interrupted",
     "page.console.log.status.ok": "OK",
     "page.console.log.status.pending": "In progress",
     "page.console.log.upstreamModel": "Actual model: {{model}}",

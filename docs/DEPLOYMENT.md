@@ -568,6 +568,7 @@ startup.
 
 | Variable                             | Default                       | Effect                                                                                                                    |
 | ------------------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `LAZU_PROXY_SAFE_ERRORS` | `false` | For proxies that discard 502 or 504 bodies, send structured gateway JSON errors as 503 with the original status in `X-Lazu-Original-Status`. Preserve the request ID, error code and retry hints. Already-open streams keep their event format. |
 | `REDIS_CONN_STRING`                  | unset                         | Redis URL. Unset, Redis is off.                                                                                           |
 | `SYNC_FREQUENCY`                     | `60`                          | Seconds between reloads of options, channels, route health and the catalog from the database into memory.                 |
 | `MEMORY_CACHE_ENABLED`               | `false`                       | Keeps channels in memory. Redis or PostgreSQL turns it on regardless.                                                     |

@@ -648,7 +648,7 @@ func TestSubmitVideoJobChecksQuotaBeforeProviderCall(t *testing.T) {
 }
 
 func TestSubmitVideoJobNeverResubmitsAfterProviderRejection(t *testing.T) {
-	for _, status := range []int{429, 503, 307, 308, 0} {
+	for _, status := range []int{400, 408, 429, 500, 502, 503, 504, 307, 308, 0} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) { assertSingleVideoGeneration(t, status) })
 	}
 }
@@ -753,14 +753,15 @@ func assertSingleVideoGeneration(t *testing.T, status int) {
 	if recorder.Header().Get("x-should-retry") != "false" {
 		t.Errorf("SDK may resend: %v", recorder.Header())
 	}
-	if status != 0 && recorder.Code < 400 || firstCalls.Load() != 1 || secondCalls.Load() != 0 {
+	unknown := status == 0 || status == 408 || status >= 500
+	if !unknown && recorder.Code < 400 || firstCalls.Load() != 1 || secondCalls.Load() != 0 {
 		t.Fatalf("expected one rejected submission, status=%d first=%d second=%d", recorder.Code, firstCalls.Load(), secondCalls.Load())
 	}
 	var job model.MediaJob
 	if err := db.Where("request_id = ?", "req-video-retry").First(&job).Error; err != nil {
 		t.Fatal(err)
 	}
-	if status == 0 {
+	if unknown {
 		if recorder.Code != 202 || job.Status == model.MediaJobStatusFailed || job.ErrorCode != videoSubmissionIndeterminateErrorCode {
 			t.Fatalf("lost receipt should be reconciled status=%d job=%+v", recorder.Code, job)
 		}

@@ -1188,6 +1188,7 @@
     "page.console.log.session.timeline.stopped": "{{count}} 区間、計 {{work}} · {{stop}} 停止",
     "page.console.log.status.failed": "失敗",
     "page.console.log.status.failedOrDisconnected": "失敗・切断",
+    "page.console.log.status.interrupted": "ストリーム中断",
     "page.console.log.status.ok": "成功",
     "page.console.log.status.pending": "実行中",
     "page.console.log.upstreamModel": "実際のモデル：{{model}}",

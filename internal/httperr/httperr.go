@@ -165,7 +165,7 @@ func setHeaders(c *gin.Context, body Body) {
 func Write(c *gin.Context, err error) {
 	status, body := Resolve(c, err)
 	setHeaders(c, body)
-	c.JSON(status, gin.H{"success": false, "error": body})
+	c.JSON(JSONStatus(c, status), gin.H{"success": false, "error": body})
 }
 
 // Abort sends err in the console envelope and stops the handler chain.
@@ -190,11 +190,22 @@ func Invalid(c *gin.Context, field string, details ...types.D) {
 	Write(c, types.Err(types.ErrorCodeInvalidRequest, d))
 }
 
+// JSONStatus preserves structured errors behind proxies that replace 502/504
+// bodies. Apply only at the final write, after retry and routing decisions.
+func JSONStatus(c *gin.Context, status int) int {
+	if (status == http.StatusBadGateway || status == http.StatusGatewayTimeout) &&
+		!c.Writer.Written() && common.GetEnvOrDefaultBool("LAZU_PROXY_SAFE_ERRORS", false) {
+		c.Header("X-Lazu-Original-Status", fmt.Sprint(status))
+		return http.StatusServiceUnavailable
+	}
+	return status
+}
+
 // WriteOpenAI sends err in the OpenAI envelope, for /v1 control-plane routes.
 func WriteOpenAI(c *gin.Context, err error) {
 	status, body := Resolve(c, err)
 	setHeaders(c, body)
-	c.JSON(status, gin.H{"error": body})
+	c.JSON(JSONStatus(c, status), gin.H{"error": body})
 }
 
 // AbortOpenAI sends err in the OpenAI envelope and stops the handler chain.
@@ -210,7 +221,7 @@ func WriteGatewayBody(c *gin.Context, status int, body Body) {
 	path := c.Request.URL.Path
 	if path == "/v1/messages" || strings.HasPrefix(path, "/v1/messages/") {
 		status = types.MessagesWireStatus(types.ErrorCode(body.Code), status)
-		c.JSON(status, gin.H{
+		c.JSON(JSONStatus(c, status), gin.H{
 			"type": "error",
 			"error": types.ClaudeError{
 				Type: types.ClaudeErrorType(body.Type, status), Message: body.Message,
@@ -220,7 +231,7 @@ func WriteGatewayBody(c *gin.Context, status int, body Body) {
 		})
 		return
 	}
-	c.JSON(status, gin.H{"error": body})
+	c.JSON(JSONStatus(c, status), gin.H{"error": body})
 }
 
 // AbortGateway sends a protocol-aware error and stops the handler chain.

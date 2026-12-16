@@ -285,6 +285,11 @@ func (info *RelayInfo) StampPurchase(cost *float64, receipt bool, other map[stri
 			d.CostState = "reported"
 		}
 	}
+	// Keep the original HTTP status and metered charge. Neither implies
+	// that a streaming response reached its normal terminal event.
+	if info.IsStream && (d.Delivery == "write_failed" || d.Delivery == "interrupted") {
+		other["delivery_status"] = "interrupted"
+	}
 	if admin, ok := other["admin_info"].(map[string]any); ok {
 		admin["dispatches"] = info.Dispatches()
 	}

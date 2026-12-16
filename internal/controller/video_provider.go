@@ -51,6 +51,7 @@ type preparedVideoProviderRequest struct {
 type videoProviderSubmitError struct {
 	StatusCode int
 	Accepted   bool
+	Unverified bool // HTTP failure after dispatch, without evidence of acceptance
 	Err        error
 }
 
@@ -211,24 +212,31 @@ func sendVideoProviderSubmission(ctx context.Context, prepared *preparedVideoPro
 	}
 	defer response.Body.Close()
 	prepared.reservation.ObserveUpstreamResponse(response.StatusCode, response.Header)
+	// An intermediary can fail after the provider creates a paid job.
+	// Preserve its original operation for lookup even on a truncated 5xx.
+	uncertain := response.StatusCode >= 500 || response.StatusCode == http.StatusRequestTimeout
+	accepted := response.StatusCode >= 200 && response.StatusCode < 300
 	responseBody, err := io.ReadAll(io.LimitReader(response.Body, maxVideoProviderResponseBytes+1))
 	if err != nil {
 		return nil, &videoProviderSubmitError{
 			StatusCode: http.StatusBadGateway,
-			Accepted:   response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices,
+			Accepted:   accepted,
+			Unverified: uncertain,
 			Err:        fmt.Errorf("read video provider response: %w", err),
 		}
 	}
 	if int64(len(responseBody)) > maxVideoProviderResponseBytes {
 		return nil, &videoProviderSubmitError{
 			StatusCode: http.StatusBadGateway,
-			Accepted:   response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices,
+			Accepted:   accepted,
+			Unverified: uncertain,
 			Err:        fmt.Errorf("video provider response is too large"),
 		}
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		return nil, &videoProviderSubmitError{
 			StatusCode: response.StatusCode,
+			Unverified: uncertain,
 			Err:        fmt.Errorf("video provider returned status %d", response.StatusCode),
 		}
 	}
@@ -294,5 +302,5 @@ func isSafeVideoProviderExtraField(key string) bool {
 
 func videoProviderSubmissionAccepted(err error) bool {
 	var providerErr *videoProviderSubmitError
-	return errors.As(err, &providerErr) && providerErr.Accepted
+	return errors.As(err, &providerErr) && (providerErr.Accepted || providerErr.Unverified)
 }

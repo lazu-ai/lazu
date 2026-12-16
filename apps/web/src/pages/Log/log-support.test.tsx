@@ -349,6 +349,23 @@ describe('LogDetailPanel', () => {
     expect(html).toContain('logv2-modelcell__note--bad');
   });
 
+  it('keeps the charge visible on interrupted 200 streams', () => {
+    const record = makeRecord({
+      type: 2,
+      amount_microusd: 10000,
+      otherParsed: { status_code: 200, delivery_status: 'interrupted' },
+    });
+    for (const html of [
+      cell('model', record),
+      cell('type', record),
+      renderToStaticMarkup(<PhoneLogCard ctx={ctx} record={record} />),
+    ]) {
+      expect(html).toContain('page.console.log.status.interrupted');
+      expect(html).not.toContain('page.console.log.status.ok');
+    }
+    expect(cell('cost', record)).toContain('0.01');
+  });
+
   it('distinguishes missing dispatch evidence from a confirmed pre-dispatch cancel', () => {
     const record = makeRecord({
       type: 5,

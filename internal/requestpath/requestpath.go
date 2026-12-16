@@ -13,7 +13,9 @@
 //     cold/recovery admission may read a consistent financial snapshot, and an
 //     unknown settlement consults permanent financial identity;
 //   - text capacity: payer overrides ride on the existing identity join.
-//     One Redis admission. Acknowledged final settlement also releases the
+//     Warm ordinary keys can share the generation check with a short-lived
+//     capacity ticket. Queued or constrained payers keep separate admission.
+//     Acknowledged final settlement also releases the
 //     lease. Other exits use a separate ZREM. Bounded FIFO waits under
 //     contention and lease renewal on long streams. No SQL.
 //   - channel capacity: Redis peek, reservation, release and token reconciliation;

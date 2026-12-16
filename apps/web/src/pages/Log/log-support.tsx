@@ -410,8 +410,19 @@ function LaneChip({ lane, t }: { lane: LogLane; t: TFunction }) {
 const isPendingMediaLog = (record: LogRecord | null) =>
   Number(record?.type) === 2 && record?.otherParsed?.pending === true;
 
+const interruptedStream = (record: LogRecord) =>
+  Number(record.type) === 2 &&
+  record.otherParsed?.delivery_status === 'interrupted';
+
 function LogStatus({ record, t }: { record: LogRecord; t: TFunction }) {
   const type = Number(record.type);
+  if (interruptedStream(record)) {
+    return (
+      <span className='logv2-status logv2-status--bad'>
+        {t('page.console.log.status.interrupted')}
+      </span>
+    );
+  }
   if (isClientCancel(record)) {
     return <span className='logv2-status'>{failureLabel(record, t)}</span>;
   }
@@ -574,7 +585,12 @@ export function renderLogCell(
           {record.model_name || EMPTY_CELL}
         </span>
         {lane ? <LaneChip lane={lane} t={t} /> : null}
-        {isPendingMediaLog(record) ? (
+        {interruptedStream(record) ? (
+          <span className='logv2-modelcell__note logv2-modelcell__note--bad'>
+            {' · '}
+            {t('page.console.log.status.interrupted')}
+          </span>
+        ) : isPendingMediaLog(record) ? (
           <span className='logv2-modelcell__note'>
             {' · '}
             {t('page.console.log.status.pending')}

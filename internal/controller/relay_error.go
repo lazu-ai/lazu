@@ -66,7 +66,7 @@ func writeRelayError(c *gin.Context, relayFormat types.RelayFormat, ws *websocke
 		}
 		openAIError := lazuErr.ToOpenAIError()
 		openAIError.RequestID = requestID
-		c.JSON(wire.Status, gin.H{
+		c.JSON(httperr.JSONStatus(c, wire.Status), gin.H{
 			"error": openAIError,
 		})
 	}

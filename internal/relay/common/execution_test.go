@@ -31,3 +31,14 @@ func TestTextOutcomeUsesConfirmedSends(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamReceiptSeparatesChargeAndDelivery(t *testing.T) {
+	for _, delivery := range []string{"interrupted", "write_failed", "written"} {
+		info := &RelayInfo{IsStream: true, Execution: &Execution{Sends: []Dispatch{{Delivery: delivery, ClientStatus: 200}}}}
+		other := map[string]any{"status_code": 200}
+		info.StampPurchase(nil, false, other)
+		if (other["delivery_status"] == "interrupted") != (delivery != "written") || other["status_code"] != 200 {
+			t.Fatal(other)
+		}
+	}
+}

@@ -130,6 +130,21 @@ func CheckIdentityGenerations(ctx context.Context, expected []IdentityGeneration
 	if len(expected) == 0 {
 		return ErrIdentityStale
 	}
+	keys := IdentityFenceKeys(expected)
+	actual, err := readIdentityGenerationValues(ctx, keys, false)
+	if err != nil {
+		return err
+	}
+	for i := range actual {
+		if expected[i].Value == "" || actual[i] != expected[i].Value {
+			return ErrIdentityStale
+		}
+	}
+	return nil
+}
+
+// IdentityFenceKeys always derives pending fences from canonical scopes.
+func IdentityFenceKeys(expected []IdentityGeneration) []string {
 	keys := make([]string, 0, len(expected)*2)
 	for _, generation := range expected {
 		scope := strings.TrimPrefix(generation.Key, "gen:")
@@ -141,16 +156,7 @@ func CheckIdentityGenerations(ctx context.Context, expected []IdentityGeneration
 		// read; cached wire data cannot select a different pending fence.
 		keys = append(keys, key, "pending:"+scope)
 	}
-	actual, err := readIdentityGenerationValues(ctx, keys, false)
-	if err != nil {
-		return err
-	}
-	for i := range actual {
-		if expected[i].Value == "" || actual[i] != expected[i].Value {
-			return ErrIdentityStale
-		}
-	}
-	return nil
+	return keys
 }
 
 type identityMutation struct {

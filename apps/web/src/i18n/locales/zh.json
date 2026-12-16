@@ -1188,6 +1188,7 @@
     "page.console.log.session.timeline.stopped": "{{count}} 段，共 {{work}} · 停了 {{stop}}",
     "page.console.log.status.failed": "失败",
     "page.console.log.status.failedOrDisconnected": "失败或断开",
+    "page.console.log.status.interrupted": "流式中断",
     "page.console.log.status.ok": "成功",
     "page.console.log.status.pending": "执行中",
     "page.console.log.upstreamModel": "实际模型：{{model}}",

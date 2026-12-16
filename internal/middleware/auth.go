@@ -486,7 +486,17 @@ func TokenAuth() func(c *gin.Context) {
 				token, err = requestpath.Current().LegacyToken(key)
 			}
 		} else if model.IdentitySnapshotsEnabled() {
-			identitySnapshot, identitySnapshotErr = requestpath.Current().Identity(c.Request.Context(), key)
+			if model.GatewayLedgerEnabled() && c.Request.Method == http.MethodPost && c.Request.ContentLength > 0 && c.Request.ContentLength <= 1<<20 && textRequest(c) && !internalRequest {
+				var ticket *requestpath.TextTicket
+				identitySnapshot, ticket = requestpath.WarmTextIdentity(c.Request.Context(), key, c.Request.Host)
+				if ticket != nil {
+					defer ticket.Return()
+					common.SetContextKey(c, constant.ContextKeyTextTicket, ticket)
+				}
+			}
+			if identitySnapshot == nil {
+				identitySnapshot, identitySnapshotErr = requestpath.Current().Identity(c.Request.Context(), key)
+			}
 			if identitySnapshot == nil || errors.Is(identitySnapshotErr, model.ErrInvalidAPIKey) {
 				if errors.Is(identitySnapshotErr, model.ErrInvalidAPIKey) {
 					abortWithCode(c, types.ErrorCodeInvalidAPIKey)

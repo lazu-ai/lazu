@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/model"
 )
 
 func textFixture(t *testing.T) (*redis.Client, int) {
@@ -268,5 +269,67 @@ func TestTextAdmissionQueueRecovery(t *testing.T) {
 	}
 	if s := textStatus(ctx, db, keys); s == nil || s.Waiting != 0 || s.Active != 100 || s.Queued != 100 || s.Rejected != 1 {
 		t.Fatalf("recovery: %+v", s)
+	}
+}
+
+func TestWarmTextFenceAndClaim(t *testing.T) {
+	client, payer := textFixture(t)
+	ctx := context.Background()
+	scope := fmt.Sprintf("test:%d", payer)
+	version, pending := "gen:"+scope, "pending:"+scope
+	defer client.Del(ctx, version, pending)
+	fences := []model.IdentityGeneration{{Key: version, Value: "9007199254740993", PendingKey: "wrong"}}
+	limits := dto.TextLimits{RPM: 30, Concurrency: 3, Burst: 3}
+	keys := textKeys(payer)
+	try := func() *TextTicket { ticket, _ := warmTicket(ctx, client, payer, limits, fences); return ticket }
+	reject := func() {
+		t.Helper()
+		if ticket, verified := warmTicket(ctx, client, payer, limits, fences); ticket != nil || verified || client.Exists(ctx, keys[0], keys[1]).Val() != 0 {
+			t.Fatal("unverified credential reserved capacity")
+		}
+	}
+	reject()
+	client.Set(ctx, version, "9007199254740992", 0)
+	reject()
+	client.Set(ctx, version, fences[0].Value, 0)
+	client.ZAdd(ctx, pending, &redis.Z{Score: float64(time.Now().Add(time.Minute).UnixMilli()), Member: "writer"})
+	reject()
+	client.Del(ctx, pending)
+	client.ZAdd(ctx, keys[2], &redis.Z{Score: float64(time.Now().UnixMicro()), Member: "older"})
+	if ticket, verified := warmTicket(ctx, client, payer, limits, fences); ticket != nil || !verified {
+		t.Fatal("queue must keep verified identity without a ticket")
+	}
+	client.Del(ctx, keys[2])
+	ticket := try()
+	if ticket == nil {
+		t.Fatal("warm admission failed")
+	}
+	ticket.Return()
+	ticket.Return()
+	if lease, _ := ticket.Claim(payer, limits); lease != nil {
+		t.Fatal("claimed returned ticket")
+	}
+	if n := client.HGet(ctx, keys[0], "units").Val(); n != "180000" {
+		t.Fatal("lost RPM on early return", n)
+	}
+	ticket = try()
+	if l, _ := ticket.Claim(payer+1, limits); l != nil {
+		t.Fatal("wrong payer")
+	}
+	ticket = try()
+	lease, w := ticket.Claim(payer, limits)
+	if lease == nil || w.Remaining != 2 || w.Free != 2 {
+		t.Fatal(w)
+	}
+	ticket.Return()
+	if n := client.ZCard(ctx, keys[1]).Val(); n != 1 {
+		t.Fatal("lost claimed slot", n)
+	}
+	lease.Release()
+	if n := client.HGet(ctx, keys[0], "started").Val(); n != "1" {
+		t.Fatal("wrong starts", n)
+	}
+	if n := client.ZCard(ctx, keys[1]).Val(); n != 0 {
+		t.Fatal("leak", n)
 	}
 }

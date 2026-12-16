@@ -37,7 +37,7 @@ func writeSafeStreamOpenAIError(c *gin.Context, relayFormat types.RelayFormat, s
 			httperr.MarkNoRetry(c, code)
 		}
 		c.Header("Content-Type", "application/json; charset=utf-8")
-		c.AbortWithStatusJSON(status, gin.H{"error": openAIError})
+		c.AbortWithStatusJSON(httperr.JSONStatus(c, status), gin.H{"error": openAIError})
 		return
 	}
 
@@ -81,7 +81,7 @@ func WriteClaudeError(c *gin.Context, status int, err *types.LazuError) {
 		"request_id": c.GetString(common.RequestIdKey),
 	}
 	if !c.Writer.Written() {
-		c.JSON(status, payload)
+		c.JSON(httperr.JSONStatus(c, status), payload)
 		return
 	}
 	data, _ := json.Marshal(payload)
