@@ -200,23 +200,24 @@ func TestReturnPreConsumedQuotaSurvivesCanceledRequestContext(t *testing.T) {
 	}
 
 	ReturnPreConsumedQuota(c, relayInfo)
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		var user model.User
-		var token model.Token
-		if err := db.Select("quota").First(&user, 1).Error; err != nil {
-			t.Fatalf("load refunded user: %v", err)
-		}
-		if err := db.Select("remain_quota", "used_quota").First(&token, 2).Error; err != nil {
-			t.Fatalf("load refunded token: %v", err)
-		}
-		if user.Quota == billing.MicroUSD(10_000) && token.RemainQuota == billing.MicroUSD(10_000) && token.UsedQuota == 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("refund did not settle after cancellation: user=%d token_remain=%d token_used=%d", user.Quota, token.RemainQuota, token.UsedQuota)
-		}
-		time.Sleep(10 * time.Millisecond)
+	// The caller owns its request state again after scheduling. Shutdown
+	// must join the refund, including the work after the wallet update.
+	relayInfo.FinalPreConsumedQuota = 0
+	ctx, stop := context.WithTimeout(context.Background(), 2*time.Second)
+	defer stop()
+	if err := DrainRelayDiagnosticWork(ctx); err != nil {
+		t.Fatalf("drain canceled refund: %v", err)
+	}
+	var user model.User
+	var token model.Token
+	if err := db.Select("quota").First(&user, 1).Error; err != nil {
+		t.Fatalf("load refunded user: %v", err)
+	}
+	if err := db.Select("remain_quota", "used_quota").First(&token, 2).Error; err != nil {
+		t.Fatalf("load refunded token: %v", err)
+	}
+	if user.Quota != billing.MicroUSD(10_000) || token.RemainQuota != billing.MicroUSD(10_000) || token.UsedQuota != 0 {
+		t.Fatalf("refund did not settle after cancellation: user=%d token_remain=%d token_used=%d", user.Quota, token.RemainQuota, token.UsedQuota)
 	}
 }
 

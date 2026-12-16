@@ -9,16 +9,18 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 )
 
+var legacyRefundWork sync.WaitGroup
 var tokenShadowWork sync.WaitGroup
 var diagnosticWork sync.WaitGroup
 
-// DrainRelayDiagnosticWork waits for queued tokenizer, health and timing work before
-// closing or replacing an embedded telemetry store. Call only after stopping
-// request producers, as with other shutdown drains; it never runs on a request
-// path and does not stop the process-wide workers.
+// DrainRelayDiagnosticWork joins legacy refunds and queued tokenizer, health
+// and timing work before closing or replacing the core and telemetry stores.
+// Call after request producers have stopped. This never blocks a request or
+// stops the process-wide workers.
 func DrainRelayDiagnosticWork(ctx context.Context) error {
 	done := make(chan struct{})
 	go func() {
+		legacyRefundWork.Wait()
 		tokenShadowWork.Wait()
 		diagnosticWork.Wait()
 		close(done)
