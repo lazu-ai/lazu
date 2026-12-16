@@ -369,9 +369,13 @@ describe('LogDetailPanel', () => {
     }
     expect(cell('cost', record)).toContain('0.01');
     expect(renderPanel(record)).not.toContain('完整响应');
-    expect(renderPanel(record)).toContain('page.console.log.status.interrupted');
+    expect(renderPanel(record)).toContain(
+      'page.console.log.status.interrupted',
+    );
     record.otherParsed.admin_info = { use_channel: ['1', '2'] };
-    expect(renderPanel(record, true)).not.toContain('page.console.log.status.ok');
+    expect(renderPanel(record, true)).not.toContain(
+      'page.console.log.status.ok',
+    );
   });
 
   it('distinguishes missing dispatch evidence from a confirmed pre-dispatch cancel', () => {
