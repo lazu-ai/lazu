@@ -31,12 +31,24 @@ func TestTextOtherInfoTimingIsOnlyRecordedForStreamsThatAnswered(t *testing.T) {
 		FirstResponseTime: start.Add(200 * time.Millisecond),
 		FirstOutputTime:   start.Add(900 * time.Millisecond),
 		FirstAnswerTime:   start.Add(1900 * time.Millisecond),
+		LastAnswerTime:    start.Add(2900 * time.Millisecond),
 		MaxStallMs:        1200,
 		IsStream:          true,
 	}
 	other = GenerateTextOtherInfo(c, streamed, 0, 0)
-	if other["frt"] != float64(200) || other["ttft_ms"] != int64(900) || other["max_stall_ms"] != 1200 || other["answer_ttft_ms"] != int64(1900) {
+	if other["answer_span_ms"] != int64(1000) || other["frt"] != float64(200) || other["ttft_ms"] != int64(900) || other["max_stall_ms"] != 1200 || other["answer_ttft_ms"] != int64(1900) {
 		t.Fatalf("stream timing wrong: frt=%v ttft=%v stall=%v", other["frt"], other["ttft_ms"], other["max_stall_ms"])
+	}
+	for _, mode := range []string{"hidden", "buffered"} {
+		streamed.IsStream = mode == "buffered"
+		streamed.BufferedUpstream = mode == "buffered"
+		streamed.Aggregating = mode == "hidden"
+		metrics := GenerateTextOtherInfo(c, streamed, 0, 0)
+		for _, k := range []string{"frt", "ttft_ms", "answer_span_ms", "answer_ttft_ms", "max_stall_ms"} {
+			if _, ok := metrics[k]; ok {
+				t.Fatalf("false client timing for %s: %v", mode, metrics)
+			}
+		}
 	}
 }
 

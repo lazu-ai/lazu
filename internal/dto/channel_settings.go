@@ -80,8 +80,11 @@ type OutageCeiling struct {
 }
 
 type ChannelOtherSettings struct {
-	OpenRouterQuotes map[string]EndpointQuoteBook `json:"openrouter_quotes,omitempty"`
-	OutageOnly       map[string]OutageCeiling     `json:"outage_only,omitempty"`
+	MediaTasks []MediaTaskRule `json:"media_tasks,omitempty"`
+	// Empty until the operator has replayed and approved each combination.
+	StreamAggregation []StreamAggregationRule      `json:"stream_aggregation,omitempty"`
+	OpenRouterQuotes  map[string]EndpointQuoteBook `json:"openrouter_quotes,omitempty"`
+	OutageOnly        map[string]OutageCeiling     `json:"outage_only,omitempty"`
 
 	QuotaPacing *QuotaPacingConfig `json:"quota_pacing,omitempty"`
 	// CostMultiplier prices this source's upstream cost as the official list
@@ -159,11 +162,46 @@ type ChannelOtherSettings struct {
 	// form and still work: they map onto an envelope with OpenAI-shaped bodies.
 	VideoFamily string `json:"video_family,omitempty"`
 	// Opt in only for gateways that deduplicate submissions by Idempotency-Key.
+	VideoGatewayCancelPath  string               `json:"video_gateway_cancel_path,omitempty"`
 	VideoGatewayIdempotency bool                 `json:"video_gateway_idempotency,omitempty"`
+	VideoGatewayLookupPath  string               `json:"video_gateway_lookup_path,omitempty"`
 	VideoEnvelope           *VideoEnvelopeConfig `json:"video_envelope,omitempty"`
 	VideoStatusURLTemplate  string               `json:"video_status_url_template,omitempty"`
 	VideoContentURLTemplate string               `json:"video_content_url_template,omitempty"`
 	Capabilities            *ChannelCapabilities `json:"capabilities,omitempty"` // 路由能力声明，nil = 视为全能；详见 ChannelCapabilities
+}
+
+// MediaTaskRule selects a tested generation endpoint. A configured
+// provider task accepts Prefer: respond-async and a stable Idempotency-Key.
+// The status and optional receipt lookup are always same-origin GETs.
+type MediaTaskRule struct {
+	CancelPath string `json:"cancel_path,omitempty"`
+	Model      string `json:"model"`
+	Endpoint   string `json:"endpoint"`
+	StatusPath string `json:"status_path,omitempty"`
+	LookupPath string `json:"lookup_path,omitempty"`
+	MaxSeconds int    `json:"max_seconds,omitempty"`
+}
+
+func ValidMediaTaskPath(path string) bool {
+	return strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "//") && strings.Count(path, "{id}") == 1 && !strings.ContainsAny(path, "?#\\\r\n") && !strings.Contains(path, "..")
+}
+
+// StreamAggregationRule is scoped to one channel. A bridge has its own
+// client/upstream pair. Percent is explicit: zero provides an instant off
+// switch for new attempts. A shadow rule observes existing streams only.
+type StreamAggregationRule struct {
+	Model              string   `json:"model"`
+	Client             string   `json:"client"`
+	Upstream           string   `json:"upstream"`
+	Dialect            string   `json:"dialect"`
+	Features           []string `json:"features,omitempty"`
+	Percent            int      `json:"percent"`
+	IncludeUsage       bool     `json:"include_usage,omitempty"`
+	Shadow             bool     `json:"shadow,omitempty"`
+	MaxRequestBytes    int      `json:"max_request_bytes,omitempty"`
+	FirstOutputSeconds int      `json:"first_output_seconds,omitempty"`
+	IdleSeconds        int      `json:"idle_seconds,omitempty"`
 }
 
 // MaxFirstEventTimeoutSeconds bounds FirstEventTimeoutSeconds. A stream that
@@ -172,6 +210,25 @@ const MaxFirstEventTimeoutSeconds = 3600
 
 // ValidateStreamSettings checks the streamed-attempt timing settings.
 func (s ChannelOtherSettings) ValidateStreamSettings() error {
+	if s.VideoGatewayLookupPath != "" && (!s.VideoGatewayIdempotency || !ValidMediaTaskPath(s.VideoGatewayLookupPath)) {
+		return fmt.Errorf("a video lookup path requires idempotency and a same-origin {id} path")
+	}
+	if s.VideoGatewayCancelPath != "" && !ValidMediaTaskPath(s.VideoGatewayCancelPath) {
+		return fmt.Errorf("invalid video gateway cancellation path")
+	}
+	for _, r := range s.MediaTasks {
+		if r.CancelPath != "" && (r.StatusPath == "" || !ValidMediaTaskPath(r.CancelPath)) {
+			return fmt.Errorf("invalid media cancellation path")
+		}
+		if r.Model == "" || (r.Endpoint != "image" && r.Endpoint != "edit" && r.Endpoint != "audio" && r.Endpoint != "music") || r.MaxSeconds < 0 || r.MaxSeconds > 86400 || r.StatusPath != "" && !ValidMediaTaskPath(r.StatusPath) || r.LookupPath != "" && (r.StatusPath == "" || !ValidMediaTaskPath(r.LookupPath)) {
+			return fmt.Errorf("invalid media task model, endpoint or status path")
+		}
+	}
+	for _, r := range s.StreamAggregation {
+		if r.Model == "" || r.Client == "" || r.Upstream == "" || r.Dialect == "" || r.Percent < 0 || r.Percent > 100 || r.MaxRequestBytes < 0 || r.FirstOutputSeconds < 0 || r.FirstOutputSeconds > MaxFirstEventTimeoutSeconds || r.IdleSeconds < 0 || r.IdleSeconds > MaxFirstEventTimeoutSeconds {
+			return fmt.Errorf("invalid stream_aggregation scope, percentage or limits")
+		}
+	}
 	if s.FirstEventTimeoutSeconds < 0 || s.FirstEventTimeoutSeconds > MaxFirstEventTimeoutSeconds {
 		return fmt.Errorf("first_event_timeout_seconds must be between 0 and %d", MaxFirstEventTimeoutSeconds)
 	}

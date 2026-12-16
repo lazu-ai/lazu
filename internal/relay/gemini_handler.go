@@ -64,7 +64,6 @@ func GeminiHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 		}
-		logger.LogDebug(c, "Gemini request body: "+string(body))
 		requestBody = bytes.NewReader(body)
 	} else if bridged {
 		// hub: the IR encoded for the upstream the plan chose
@@ -129,8 +128,6 @@ func GeminiHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 		// attempt, after ParamOverride (internal/relay/wirepatch).
 		jsonData = wirepatch.Apply(wirepatch.ResolveDialect(info), jsonData)
 
-		logger.LogDebug(c, "Gemini request body: "+string(jsonData))
-
 		requestBody = bytes.NewReader(jsonData)
 	}
 
@@ -142,26 +139,14 @@ func GeminiHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
 
-	var httpResp *http.Response
-	if resp != nil {
-		httpResp = resp.(*http.Response)
-		info.IsStream = info.IsStream || strings.HasPrefix(httpResp.Header.Get("Content-Type"), "text/event-stream")
-		if httpResp.StatusCode != http.StatusOK {
-			lazuErr = service.RelayErrorHandler(c, httpResp, false)
-			// reset status code 重置状态码
-			service.ResetStatusCode(lazuErr, statusCodeMappingStr)
-			return lazuErr
-		}
-	}
-
-	usage, openaiErr := adaptor.DoResponse(c, resp.(*http.Response), info)
+	usage, openaiErr := receiveHTTP(c, info, adaptor, resp)
 	if openaiErr != nil {
-		settleTerminalProtocolStream(c, info, usage, lazuErr)
+		settleTerminalProtocolStream(c, info, usage, openaiErr)
 		service.ResetStatusCode(openaiErr, statusCodeMappingStr)
 		return openaiErr
 	}
 
-	postConsumeQuota(c, info, usage.(*dto.Usage), "")
+	postConsumeQuota(c, info, usage, "")
 	return nil
 }
 
@@ -234,7 +219,6 @@ func GeminiEmbeddingHandler(c *gin.Context, info *relaycommon.RelayInfo) (lazuEr
 			return types.NewError(err, types.ErrorCodeChannelParamOverrideInvalid, types.ErrOptionWithSkipRetry())
 		}
 	}
-	logger.LogDebug(c, "Gemini embedding request body: "+string(jsonData))
 	requestBody = bytes.NewReader(jsonData)
 
 	resp, err := adaptor.DoRequest(c, info, requestBody)
@@ -244,22 +228,13 @@ func GeminiEmbeddingHandler(c *gin.Context, info *relaycommon.RelayInfo) (lazuEr
 	}
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
-	var httpResp *http.Response
-	if resp != nil {
-		httpResp = resp.(*http.Response)
-		if httpResp.StatusCode != http.StatusOK {
-			lazuErr = service.RelayErrorHandler(c, httpResp, false)
-			service.ResetStatusCode(lazuErr, statusCodeMappingStr)
-			return lazuErr
-		}
-	}
 
-	usage, openaiErr := adaptor.DoResponse(c, resp.(*http.Response), info)
+	usage, openaiErr := receiveHTTP(c, info, adaptor, resp)
 	if openaiErr != nil {
 		service.ResetStatusCode(openaiErr, statusCodeMappingStr)
 		return openaiErr
 	}
 
-	postConsumeQuota(c, info, usage.(*dto.Usage), "")
+	postConsumeQuota(c, info, usage, "")
 	return nil
 }

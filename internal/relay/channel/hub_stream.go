@@ -29,7 +29,7 @@ import (
 //
 //   - Nothing is written before the first content. The start, turn and usage
 //     events are held, so a failure up to then reaches no client byte.
-//   - A failure before any output is retryable, classified by what the
+//   - A failure before any output is classified by what the
 //     upstream said (FirstEventFailure). After output it is written in the
 //     client's protocol (StreamFailureFrame), settled, and not replayed.
 //   - A stream that ends before the upstream said how the reply ended is cut
@@ -136,7 +136,11 @@ func RunHubStream(c *gin.Context, resp *http.Response, info *relaycommon.RelayIn
 	}, func() bool { return terminal })
 
 	if hub.Unreleased != nil {
-		col.Add(hub.Unreleased()...)
+		hidden := hub.Unreleased()
+		if d := info.LastDispatch(); d != nil && contentEvents(hidden) {
+			d.Generated = true
+		}
+		col.Add(hidden...)
 	}
 	settle := SettleHubUsage
 	if hub.Settle != nil {

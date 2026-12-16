@@ -27,4 +27,15 @@ import { ApiExplorer } from "../../components/mdx";
 
 長時間互動推理應使用串流回應；可能連續數分鐘無輸出的任務應採用非同步提交與輪詢，不應依賴無限閒置的 HTTP 連線。
 
+## 逾時後如何取得生成結果
+
+產生圖片、編輯圖片、語音合成與 `POST /v1/audio/music` 預設直接回傳結果，影片則預設回傳工作。啟用檔案儲存空間後，可以用 `Prefer: respond-async` 立即取得工作 ID，或用 `Prefer: wait=30` 等待結果，最多 30 秒。兩種方式擇一使用。
+
+1. 每次產生新作品時，請指定唯一的 `Idempotency-Key`。若未收到回應，沿用原本的 API 金鑰、輸入內容與冪等鍵，即可找回同一筆工作。沿用冪等鍵卻變更內容會收到 `409`，換用新鍵可能再次產生作品並計費。
+2. 即使等到逾時收到 `504`，也請保留 `Location` 和 `X-Lazu-Media-Job-Id`。透過 `GET /v1/media/jobs/{id}?wait=30` 查詢，或用 `GET /v1/media/jobs/{id}/events` 訂閱進度。若連線中斷前未收到 `done`，請再查詢一次。
+3. 狀態為 `succeeded` 時，使用 `GET /v1/media/jobs/{id}/result` 取得結果，或用 `GET /v1/media/jobs/{id}/content?index=0` 下載檔案。可用檔案從 0 開始編號，每次讀取都要附上金鑰。
+4. `POST /v1/media/jobs/{id}/cancel` 可提出取消要求。請確認最終狀態，取消生效前已完成的作品仍可能計費。
+
+文字請求指定 `stream: false` 時，會收到單一 JSON 回應。如需即時顯示文字，請使用該通訊協定的串流選項。
+
 <ApiExplorer />

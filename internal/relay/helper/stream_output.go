@@ -8,6 +8,7 @@ import "strings"
 // (delta), Claude content_block_delta (text, thinking, partial_json) and
 // Gemini parts (text).
 var streamOutputFields = []string{
+	`"refusal"`,
 	`"content"`,
 	`"reasoning_content"`,
 	`"reasoning"`,
@@ -35,6 +36,7 @@ func StreamEventCarriesOutput(data string) bool {
 // streamAnswerFields are the output fields that carry the answer rather than
 // reasoning: the list above without reasoning_content, reasoning and thinking.
 var streamAnswerFields = []string{
+	`"refusal"`,
 	`"content"`,
 	`"arguments"`,
 	`"delta"`,

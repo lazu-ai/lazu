@@ -41,7 +41,7 @@ func TestDoResponseServesEmbeddingsWithTheirOwnHandler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := usage.(*dto.Usage); got.PromptTokens != 3 || got.CompletionTokens != 0 {
+	if got := usage; got.PromptTokens != 3 || got.CompletionTokens != 0 {
 		t.Fatalf("usage = %+v, want 3 input tokens and no output", got)
 	}
 	written := recorder.Body.String()

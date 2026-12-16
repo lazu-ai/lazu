@@ -76,6 +76,7 @@ type LogRoutingOutcome struct {
 	UserRetriedWithin5Min *bool `gorm:"column:user_retried_within_5min"`
 	UserSwitchedModel     *bool
 	CreatedAt             *time.Time `gorm:"autoCreateTime:false"`
+	OutputSpanMs          *int
 }
 
 // LogRoutingDecision holds a RoutingDecision's fields as nullable columns. A
@@ -336,7 +337,12 @@ func routingFactViewSQL(layout routingFactLayout, parsed *schema.Schema) string 
 			continue
 		}
 		sqlType := routingSQLType(field.FieldType)
-		history = append(history, "old."+field.DBName+"::"+sqlType+" AS "+field.DBName)
+		if field.DBName == "output_span_ms" {
+			// Pre-cutover tables are frozen. Never update them to manufacture timing.
+			history = append(history, "NULL::"+sqlType+" AS "+field.DBName)
+		} else {
+			history = append(history, "old."+field.DBName+"::"+sqlType+" AS "+field.DBName)
+		}
 		if column, ok := byDB[field.DBName]; ok {
 			current = append(current, "logs."+column.column+"::"+sqlType+" AS "+field.DBName)
 			continue

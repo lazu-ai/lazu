@@ -119,6 +119,11 @@ func IsSupportedMediaArtifactMIME(kind string, rawMIME string) bool {
 		case "image/avif", "image/gif", "image/jpeg", "image/png", "image/webp":
 			return true
 		}
+	case model.MediaJobKindAudio:
+		switch mimeType {
+		case "audio/wav", "audio/wave", "audio/x-wav", "audio/mpeg", "audio/aac", "audio/flac", "audio/ogg", "audio/mp4", "audio/webm":
+			return true
+		}
 	case model.MediaJobKindVideo:
 		switch mimeType {
 		case "video/mp4", "video/ogg", "video/quicktime", "video/webm":

@@ -44,7 +44,9 @@ tags:
   - name: Images
     description: Image generation APIs.
   - name: Videos
-    description: Async video generation job APIs.
+    description: Video generation, status, progress and downloads.
+  - name: Media
+    description: Retrieve outputs or follow an existing image, video or audio job.
   - name: Responses
     description: OpenAI Responses-style inference APIs.
   - name: Decisions
@@ -1117,6 +1119,9 @@ paths:
       operationId: createImageGeneration
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/MediaDelivery"
+        - $ref: "#/components/parameters/MediaKey"
       requestBody:
         required: true
         content:
@@ -1124,8 +1129,15 @@ paths:
             schema:
               $ref: "#/components/schemas/ImageGenerationRequest"
       responses:
+        "202": { $ref: "#/components/responses/MediaAccepted" }
+        "409": { $ref: "#/components/responses/MediaConflict" }
+        "504": { $ref: "#/components/responses/MediaTimeout" }
         "200":
           description: Image generation response.
+          headers:
+            Location: { $ref: "#/components/headers/MediaLocation" }
+            X-Lazu-Media-Job-Id: { $ref: "#/components/headers/MediaJobID" }
+            Idempotency-Replayed: { $ref: "#/components/headers/MediaReplay" }
           content:
             application/json:
               schema:
@@ -1146,15 +1158,18 @@ paths:
     post:
       tags:
         - Videos
-      summary: Create an async video generation job.
+      summary: Start a video job
       description: |
-        Creates a video media job and submits prompt-only requests to the selected provider.
-        The response is asynchronous; poll `GET /v1/videos/{id}` until the job succeeds or fails.
-        Existing `artifact_file_id` and `artifact_url` inputs remain available for registering
-        an already-produced artifact without a provider submission.
+        Returns 202 by default. Use `Prefer: wait=30` to wait up to 30 seconds for the
+        finished job. Keep the Location header, including on 504. An existing
+        `artifact_file_id` or `artifact_url` registers a result without generating it.
+        The optional webhook_url is accepted for compatibility. Follow the status or events endpoint for updates.
       operationId: createVideoJob
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/MediaDelivery"
+        - $ref: "#/components/parameters/MediaKey"
       requestBody:
         required: true
         content:
@@ -1162,12 +1177,10 @@ paths:
             schema:
               $ref: "#/components/schemas/VideoGenerationRequest"
       responses:
-        "202":
-          description: Video job accepted.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MediaJobObject"
+        "202": { $ref: "#/components/responses/MediaAccepted" }
+        "409": { $ref: "#/components/responses/MediaConflict" }
+        "504": { $ref: "#/components/responses/MediaTimeout" }
+        "200": { $ref: "#/components/responses/MediaStatus" }
         "400":
           description: Invalid request.
           content:
@@ -1230,6 +1243,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: "#/components/parameters/MediaWait"
         - name: id
           in: path
           required: true
@@ -1254,6 +1268,148 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/videos/{id}/events:
+    get:
+      tags: [Videos]
+      summary: Follow video progress
+      operationId: streamVideoEvents
+      parameters:
+        - $ref: "#/components/parameters/MediaID"
+      responses:
+        "200": { $ref: "#/components/responses/MediaEvents" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/MediaNotFound" }
+  /v1/videos/{id}/content:
+    get:
+      tags: [Videos]
+      summary: Download a completed video
+      operationId: downloadVideo
+      parameters:
+        - $ref: "#/components/parameters/MediaID"
+      responses:
+        "200": { $ref: "#/components/responses/MediaContent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/MediaNotFound" }
+        "409": { $ref: "#/components/responses/MediaConflict" }
+  /v1/media/jobs:
+    get:
+      tags: [Media]
+      summary: List accessible media jobs
+      operationId: listMediaJobs
+      parameters:
+        - name: kind
+          in: query
+          schema: { type: string, enum: [image, video, audio] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, running, succeeded, failed] }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+      responses:
+        "200":
+          description: Latest jobs visible to this credential.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaJobListResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Media]
+      summary: Register an existing artifact
+      description: Use the image, audio or video generation endpoints to create new media.
+      operationId: registerMediaJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, model]
+              anyOf:
+                - required: [artifact_file_id]
+                - required: [artifact_url]
+              properties:
+                kind: { type: string, enum: [image, video, audio] }
+                model: { type: string }
+                artifact_file_id: { type: string }
+                artifact_url: { type: string, format: uri }
+                request: { type: object, additionalProperties: true }
+      responses:
+        "202": { $ref: "#/components/responses/MediaStatus" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/media/jobs/{id}:
+    get:
+      tags: [Media]
+      summary: Check a job or wait for a status change
+      operationId: retrieveMediaJob
+      parameters:
+        - $ref: "#/components/parameters/MediaID"
+        - $ref: "#/components/parameters/MediaWait"
+      responses:
+        "200": { $ref: "#/components/responses/MediaStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/MediaNotFound" }
+  /v1/media/jobs/{id}/events:
+    get:
+      tags: [Media]
+      summary: Follow media progress
+      operationId: streamMediaEvents
+      parameters:
+        - $ref: "#/components/parameters/MediaID"
+      responses:
+        "200": { $ref: "#/components/responses/MediaEvents" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/MediaNotFound" }
+  /v1/media/jobs/{id}/content:
+    get:
+      tags: [Media]
+      summary: Download one verified output
+      operationId: downloadMedia
+      parameters:
+        - $ref: "#/components/parameters/MediaID"
+        - name: index
+          in: query
+          description: Zero-based position among available files, in result order.
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200": { $ref: "#/components/responses/MediaContent" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/MediaNotFound" }
+        "409": { $ref: "#/components/responses/MediaConflict" }
+  /v1/media/jobs/{id}/result:
+    get:
+      tags: [Media]
+      summary: Retrieve a completed result without generating again
+      operationId: retrieveMediaResult
+      parameters:
+        - $ref: "#/components/parameters/MediaID"
+      responses:
+        "200":
+          description: Image JSON, binary audio or a video job. Temporary download links may change.
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: "#/components/schemas/ImageGenerationResponse"
+                  - $ref: "#/components/schemas/MediaJobObject"
+            audio/*:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/MediaNotFound" }
+        "409": { $ref: "#/components/responses/MediaConflict" }
+  /v1/media/jobs/{id}/cancel:
+    post:
+      tags: [Media]
+      summary: Request cancellation of an existing job
+      description: A request is not a confirmed cancellation. A racing success is still retrievable and billable. Read the terminal status for the outcome.
+      operationId: requestMediaCancellation
+      parameters:
+        - $ref: "#/components/parameters/MediaID"
+      responses:
+        "200": { $ref: "#/components/responses/MediaStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/MediaNotFound" }
   /v1/responses:
     post:
       tags:
@@ -1440,6 +1596,9 @@ paths:
       operationId: createAudioSpeech
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/MediaDelivery"
+        - $ref: "#/components/parameters/MediaKey"
       requestBody:
         required: true
         content:
@@ -1476,8 +1635,15 @@ paths:
                   input: Hello from Lazu
                   voice: alloy
       responses:
+        "202": { $ref: "#/components/responses/MediaAccepted" }
+        "409": { $ref: "#/components/responses/MediaConflict" }
+        "504": { $ref: "#/components/responses/MediaTimeout" }
         "200":
           description: Binary audio data.
+          headers:
+            Location: { $ref: "#/components/headers/MediaLocation" }
+            X-Lazu-Media-Job-Id: { $ref: "#/components/headers/MediaJobID" }
+            Idempotency-Replayed: { $ref: "#/components/headers/MediaReplay" }
           content:
             audio/mpeg:
               schema:
@@ -1486,6 +1652,46 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/RateLimited" }
+        "502": { $ref: "#/components/responses/UpstreamError" }
+  /v1/audio/music:
+    post:
+      tags: [Audio]
+      summary: Generate music with a configured audio model
+      description: Returns audio by default. Use the same key to recover a lost reply. Requires file storage.
+      operationId: createMusic
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/MediaDelivery"
+        - $ref: "#/components/parameters/MediaKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, input]
+              properties:
+                model: { type: string }
+                input: { type: string }
+                voice: { type: string }
+                instructions: { type: string }
+                response_format: { type: string }
+      responses:
+        "202": { $ref: "#/components/responses/MediaAccepted" }
+        "409": { $ref: "#/components/responses/MediaConflict" }
+        "504": { $ref: "#/components/responses/MediaTimeout" }
+        "200":
+          description: Completed music.
+          headers:
+            Location: { $ref: "#/components/headers/MediaLocation" }
+            X-Lazu-Media-Job-Id: { $ref: "#/components/headers/MediaJobID" }
+            Idempotency-Replayed: { $ref: "#/components/headers/MediaReplay" }
+          content:
+            audio/*:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "502": { $ref: "#/components/responses/UpstreamError" }
   /v1/audio/transcriptions:
     post:
@@ -1602,6 +1808,9 @@ paths:
       operationId: createImageEdit
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/MediaDelivery"
+        - $ref: "#/components/parameters/MediaKey"
       requestBody:
         required: true
         content:
@@ -1638,8 +1847,15 @@ paths:
                   enum: [url, b64_json]
                   default: url
       responses:
+        "202": { $ref: "#/components/responses/MediaAccepted" }
+        "409": { $ref: "#/components/responses/MediaConflict" }
+        "504": { $ref: "#/components/responses/MediaTimeout" }
         "200":
           description: Edited image URLs or base64 data.
+          headers:
+            Location: { $ref: "#/components/headers/MediaLocation" }
+            X-Lazu-Media-Job-Id: { $ref: "#/components/headers/MediaJobID" }
+            Idempotency-Replayed: { $ref: "#/components/headers/MediaReplay" }
           content:
             application/json:
               schema:
@@ -2004,6 +2220,36 @@ paths:
                   }
         "401": { $ref: "#/components/responses/Unauthorized" }
 components:
+  parameters:
+    MediaID:
+      name: id
+      in: path
+      required: true
+      description: Job ID returned by the original operation. Use the same authorized credential.
+      schema: { type: string }
+    MediaDelivery:
+      name: Prefer
+      in: header
+      description: |
+        Choose `respond-async` for a job or `wait=N` for a synchronous response with a wait budget of 1–60 seconds.
+        Video defaults to async. Images, edits, speech and music default to a synchronous response.
+        A completed synchronous request uses the original response format. A wait timeout returns 504.
+        Job delivery requires configured file storage. Transcription, translation and realtime are separate APIs.
+      schema: { type: string, pattern: '^(respond-async|wait=([1-9]|[1-5][0-9]|60))$' }
+      example: respond-async
+    MediaKey:
+      name: Idempotency-Key
+      in: header
+      description: |
+        Generate a unique key for each intended generation. Reuse the same key, body, operation and
+        credential after a lost reply. Identical input under a different key requests new work.
+        Keyed jobs require file storage. Changing only the delivery preference keeps the same job.
+      schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[!-~]+$' }
+    MediaWait:
+      name: wait
+      in: query
+      description: Wait up to this many seconds for a status change. A timeout returns 200 with the current job.
+      schema: { type: integer, minimum: 0, maximum: 60, default: 0 }
   securitySchemes:
     bearerAuth:
       type: http
@@ -2022,6 +2268,15 @@ components:
       in: query
       name: key
   headers:
+    MediaLocation:
+      description: Authorized status path for the existing operation, when one was created.
+      schema: { type: string, format: uri-reference }
+    MediaJobID:
+      description: Public ID of the existing job.
+      schema: { type: string }
+    MediaReplay:
+      description: True if this is the original job reused by its key.
+      schema: { type: string, enum: ["true"] }
     TextLimitRequests:
       description: Sustained text requests per minute for the paying account.
       schema: { type: integer, example: 2000 }
@@ -2035,6 +2290,55 @@ components:
       description: Unused concurrent text request slots at admission.
       schema: { type: integer, example: 59 }
   responses:
+    MediaStatus:
+      description: Current job. Check status even if HTTP succeeded.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/MediaJobObject" }
+    MediaAccepted:
+      description: Job accepted. Keep the ID and read the status URL.
+      headers:
+        Location: { $ref: "#/components/headers/MediaLocation" }
+        X-Lazu-Media-Job-Id: { $ref: "#/components/headers/MediaJobID" }
+        Idempotency-Replayed: { $ref: "#/components/headers/MediaReplay" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/MediaJobObject" }
+    MediaTimeout:
+      description: Wait budget exhausted. The job can still finish. Follow Location instead of submitting a new generation.
+      headers:
+        Location: { $ref: "#/components/headers/MediaLocation" }
+        X-Lazu-Media-Job-Id: { $ref: "#/components/headers/MediaJobID" }
+        x-should-retry: { schema: { type: string, enum: ["false"] } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    MediaEvents:
+      description: |
+        SSE status and progress events contain a job. A done event carries the final job on success or failure.
+        If the connection closes without done, query the job or reconnect. A subscription lasts at most 15 minutes.
+      content:
+        text/event-stream:
+          schema: { type: string }
+    MediaContent:
+      description: Binary file with its stored media type. An expired file cannot be downloaded.
+      content:
+        image/*:
+          schema: { type: string, format: binary }
+        audio/*:
+          schema: { type: string, format: binary }
+        video/*:
+          schema: { type: string, format: binary }
+    MediaNotFound:
+      description: Job or output unavailable to this credential.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    MediaConflict:
+      description: The key was used for different input or the requested output is unavailable in the current state.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
     BadRequest:
       description: Invalid request — bad parameters, malformed body, or upstream rejected the payload.
       content:
@@ -3799,6 +4103,9 @@ components:
         - model
         - prompt
       properties:
+        webhook_url:
+          type: string
+          description: Accepted for compatibility. Delivery is not scheduled.
         model:
           type: string
           example: veo-3
@@ -3879,6 +4186,18 @@ components:
           description: Optional existing artifact URL to register without provider execution.
         upstream_job_id:
           type: string
+    MediaArtifact:
+      type: object
+      properties:
+        file_id: { type: string }
+        url: { type: string }
+        url_expires_at: { type: integer, format: int64 }
+        expires_at: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+        mime_type: { type: string }
+        sha256: { type: string }
+        width: { type: integer }
+        height: { type: integer }
     MediaJobObject:
       type: object
       properties:
@@ -3892,6 +4211,12 @@ components:
           enum:
             - image
             - video
+            - audio
+        cancel_requested:
+          type: boolean
+          description: Cancellation was requested. Continue watching the status.
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        eta_seconds: { type: integer }
         source:
           type: string
         model:
@@ -3922,12 +4247,10 @@ components:
         request_id:
           type: string
         artifact:
-          type: object
-          properties:
-            file_id:
-              type: string
-            url:
-              type: string
+          $ref: "#/components/schemas/MediaArtifact"
+        artifacts:
+          type: array
+          items: { $ref: "#/components/schemas/MediaArtifact" }
         error:
           type: object
           properties:

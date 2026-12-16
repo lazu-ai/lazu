@@ -62,9 +62,6 @@ func RerankHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 		}
 	}
 
-	if common.DebugEnabled {
-		println(fmt.Sprintf("Rerank request body: %s", string(jsonData)))
-	}
 	requestBody = bytes.NewBuffer(jsonData)
 
 	resp, err := adaptor.DoRequest(c, info, requestBody)
@@ -73,23 +70,13 @@ func RerankHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 	}
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
-	var httpResp *http.Response
-	if resp != nil {
-		httpResp = resp.(*http.Response)
-		if httpResp.StatusCode != http.StatusOK {
-			lazuErr = service.RelayErrorHandler(c, httpResp, false)
-			// reset status code 重置状态码
-			service.ResetStatusCode(lazuErr, statusCodeMappingStr)
-			return lazuErr
-		}
-	}
 
-	usage, lazuErr := adaptor.DoResponse(c, httpResp, info)
+	usage, lazuErr := receiveHTTP(c, info, adaptor, resp)
 	if lazuErr != nil {
 		// reset status code 重置状态码
 		service.ResetStatusCode(lazuErr, statusCodeMappingStr)
 		return lazuErr
 	}
-	postConsumeQuota(c, info, usage.(*dto.Usage), "")
+	postConsumeQuota(c, info, usage, "")
 	return nil
 }

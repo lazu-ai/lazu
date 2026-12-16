@@ -3,6 +3,7 @@ package worker
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -165,6 +166,11 @@ func seedWorkerMediaJobPricing(t *testing.T, db *gorm.DB, modelName string) {
 	}
 }
 
+func workerTestPNG() []byte {
+	data, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAACXBIWXMAAAABAAAAAQBPJcTWAAAAFElEQVR4nGNkIBGwjGoY1TB8NQAAYgAAPn161xsAAAAASUVORK5CYII=")
+	return data
+}
+
 func TestMediaJobArtifactMimeUsesSignedURLPathExtension(t *testing.T) {
 	response := &http.Response{Header: http.Header{"Content-Type": []string{"application/octet-stream"}}}
 	got := mediaJobArtifactMime(response, nil, "https://cdn.example.com/video.mp4?token=secret")
@@ -193,7 +199,7 @@ func TestMediaJobPollerMarksArtifactJobsSucceededAndUnsupportedJobsFailed(t *tes
 	}()
 	artifactServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nmedia-job-artifact"))
+		_, _ = w.Write(workerTestPNG())
 	}))
 	defer artifactServer.Close()
 
@@ -398,7 +404,7 @@ func TestMediaJobPollerCleansURLArtifactWhenBillingFails(t *testing.T) {
 	artifactServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		downloadAttempts++
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nmedia-job-artifact"))
+		_, _ = w.Write(workerTestPNG())
 	}))
 	defer artifactServer.Close()
 
@@ -466,7 +472,7 @@ func TestCompleteMediaJobFromURLCleansDuplicateArtifactWhenAlreadyCompleted(t *t
 	}()
 	artifactServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write([]byte("\x89PNG\r\n\x1a\nduplicate-artifact"))
+		_, _ = w.Write(workerTestPNG())
 	}))
 	defer artifactServer.Close()
 

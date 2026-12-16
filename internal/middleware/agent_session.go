@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
@@ -410,7 +411,7 @@ func applyAgentSession(c *gin.Context, features *relayrouter.Features, tokenID i
 	common.SetContextKey(c, constant.ContextKeyThreadID, session.ThreadID)
 	common.SetContextKey(c, constant.ContextKeyParentThreadID, session.ParentThreadID)
 	common.SetContextKey(c, constant.ContextKeyRequestKind, session.Kind)
-	if common.ModelLogEnabled && session.Source != SessionSourceToken && len(body) > 0 {
+	if common.ModelLogEnabled && capture.Current() == nil && session.Source != SessionSourceToken && len(body) > 0 {
 		key := fmt.Sprintf("%d:%s", c.GetInt("id"), session.ID)
 		if markSessionSeen(key) {
 			if text := clipFirstMessage(firstUserMessageFromContext(c, body)); text != "" {

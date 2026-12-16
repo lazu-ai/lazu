@@ -62,6 +62,14 @@ type ChannelMeta struct {
 }
 
 type RelayInfo struct {
+	ParentMediaJobID          string `json:"-"`
+	MediaSubmissionKey        string `json:"-"`
+	Execution                 *Execution
+	ShadowEvent               func(string) `json:"-"`
+	BufferedUpstream          bool         // a completed JSON body framed for a streaming caller
+	Aggregating               bool         // private upstream; IsStream always describes the client
+	FirstReasoningTime        time.Time
+	LastAnswerTime            time.Time
 	RedisLedgerInput          *ledger.Input
 	LedgerSettlementFinalized bool
 	TokenCountMeta            *types.TokenCountMeta
@@ -470,6 +478,9 @@ func (info *RelayInfo) MarkOutputChunk(answer bool) {
 	if info.FirstOutputTime.IsZero() {
 		info.FirstOutputTime = now
 	}
+	if answer {
+		info.LastAnswerTime = now
+	}
 	if answer && info.FirstAnswerTime.IsZero() {
 		info.FirstAnswerTime = now
 	}
@@ -481,6 +492,21 @@ func (info *RelayInfo) MarkOutputChunk(answer bool) {
 	info.lastChunkAt = now
 }
 
+// ReceivedStream excludes completed JSON re-framed for a streaming caller.
+// A synchronous caller can still have a measured upstream stream.
+func (info *RelayInfo) ReceivedStream() bool {
+	return info != nil && !info.BufferedUpstream && info.HasSendResponse() && (info.UpstreamStreaming() || !info.FirstOutputTime.IsZero())
+}
+
+// OutputSpan excludes tail usage, downstream writes and settlement. Zero
+// explicitly records that a single chunk supplies no measurable window.
+func (info *RelayInfo) OutputSpan() time.Duration {
+	if !info.ReceivedStream() || info.FirstOutputTime.IsZero() || !info.lastChunkAt.After(info.FirstOutputTime) {
+		return 0
+	}
+	return info.lastChunkAt.Sub(info.FirstOutputTime)
+}
+
 // ResetFirstResponse re-arms the first-response marker for a new attempt.
 //
 // The marker is time-to-first-token for the attempt that ends up serving the
@@ -489,6 +515,12 @@ func (info *RelayInfo) MarkOutputChunk(answer bool) {
 // request, which both blocks further retries and suppresses the refund of a
 // reservation that bought nothing.
 func (info *RelayInfo) ResetFirstResponse() {
+	info.Aggregating = false
+	info.ShadowEvent = nil
+	info.BufferedUpstream = false
+	info.FinishReason = ""
+	info.FirstReasoningTime = time.Time{}
+	info.LastAnswerTime = time.Time{}
 	info.isFirstResponse = true
 	// A retried attempt must not inherit the abandoned one's stream shape
 	// either: its gaps belong to a response the client never saw.

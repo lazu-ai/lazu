@@ -621,6 +621,9 @@ func TestModelOpsQuotaRoutesRequireRootAuth(t *testing.T) {
 	engine.Use(sessions.Sessions("quota_fixture_session", cookie.NewStore([]byte("quota-fixture-secret"))))
 	SetApiRouter(engine)
 	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/api/log/capture/req_lazu_sample"},
+		{http.MethodPost, "/api/log/capture/req_lazu_sample/export/0"},
+		{http.MethodDelete, "/api/log/capture/req_lazu_sample"},
 		{http.MethodGet, "/api/model_ops/sources/1/quota_monitor?range=1h"},
 		{http.MethodPost, "/api/model_ops/sources/test_quota_status"},
 	} {

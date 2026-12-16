@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/storage"
 
@@ -103,7 +104,7 @@ type UploadSummary struct {
 // StartUploadScheduler starts the data archive job according to YAML config.
 func StartUploadScheduler() {
 	cfg := common.AppConfig
-	if !cfg.Upload.Enable {
+	if !cfg.Upload.Enable && !capture.RemoteEnabled() {
 		return
 	}
 	loc, err := time.LoadLocation(cfg.Upload.Timezone)
@@ -115,31 +116,32 @@ func StartUploadScheduler() {
 		cr.Stop()
 	}
 	cr = cron.New(cron.WithLocation(loc))
-	_, err = cr.AddFunc(cfg.Upload.Schedule, func() {
-		start := time.Now()
-		common.SysLog("object upload job started (cron)")
-		summary, err := UploadDataFolderOnce()
-		dur := time.Since(start)
+	if cfg.Upload.Enable {
+		_, err = cr.AddFunc(cfg.Upload.Schedule, func() {
+			start := time.Now()
+			common.SysLog("object upload job started (cron)")
+			summary, err := UploadDataFolderOnce()
+			dur := time.Since(start)
+			if err != nil {
+				common.SysError("object upload job error: " + err.Error())
+			}
+			uploaded := 0
+			failed := 0
+			if summary != nil {
+				uploaded = len(summary.Uploaded)
+				failed = len(summary.Failed)
+			}
+			common.SysLog(fmt.Sprintf("object upload job finished in %s: uploaded=%d failed=%d", dur.Truncate(time.Millisecond), uploaded, failed))
+			// Healthy scheduled runs are represented in the daily operations digest.
+			if e := SendScheduledUploadEmail(summary, err); e != nil {
+				common.SysError("failed to send upload email: " + e.Error())
+			}
+			// Feishu — failure-only by default to avoid hourly noise.
+			notifyUploadResult(summary, err)
+		})
 		if err != nil {
-			common.SysError("object upload job error: " + err.Error())
+			common.SysError("failed to schedule object upload job: " + err.Error())
 		}
-		uploaded := 0
-		failed := 0
-		if summary != nil {
-			uploaded = len(summary.Uploaded)
-			failed = len(summary.Failed)
-		}
-		common.SysLog(fmt.Sprintf("object upload job finished in %s: uploaded=%d failed=%d", dur.Truncate(time.Millisecond), uploaded, failed))
-		// Healthy scheduled runs are represented in the daily operations digest.
-		if e := SendScheduledUploadEmail(summary, err); e != nil {
-			common.SysError("failed to send upload email: " + e.Error())
-		}
-		// Feishu — failure-only by default to avoid hourly noise.
-		notifyUploadResult(summary, err)
-	})
-	if err != nil {
-		common.SysError("failed to schedule object upload job: " + err.Error())
-		return
 	}
 	if _, err = cr.AddFunc("30 4 * * *", runArchiveSweep); err != nil {
 		common.SysError("failed to schedule archive retention: " + err.Error())
@@ -192,6 +194,9 @@ func UploadDataFolderWithOptions(opts UploadOptions) (*UploadSummary, error) {
 	walkErr := filepath.Walk(dataDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
+		}
+		if info.IsDir() && info.Name() == capture.Directory {
+			return filepath.SkipDir
 		}
 		if !info.Mode().IsRegular() {
 			return nil

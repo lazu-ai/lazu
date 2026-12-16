@@ -23,6 +23,17 @@ const (
 )
 
 func GetRequestBody(c *gin.Context) ([]byte, error) {
+	body, err := ReadRequestBodyWithPartial(c)
+	if err != nil {
+		return nil, err
+	}
+	return body, nil
+}
+
+// ReadRequestBodyWithPartial exposes an incomplete prefix to the exchange
+// recorder only on the first read. Never cache or forward a failed request.
+// Parsers and relay paths must use GetRequestBody.
+func ReadRequestBodyWithPartial(c *gin.Context) ([]byte, error) {
 	if readError, ok := c.Get(keyRequestBodyError); ok {
 		return nil, readError.(error)
 	}
@@ -42,7 +53,7 @@ func GetRequestBody(c *gin.Context) ([]byte, error) {
 	_ = c.Request.Body.Close()
 	if err != nil {
 		c.Set(keyRequestBodyError, err)
-		return nil, err
+		return buffer.Bytes(), err
 	}
 	body := buffer.Bytes()
 	c.Set(KeyRequestBody, body)

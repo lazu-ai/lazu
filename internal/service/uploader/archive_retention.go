@@ -6,6 +6,7 @@ import (
 	"path"
 	"time"
 
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/storage"
 )
@@ -29,7 +30,10 @@ func SweepArchive(ctx context.Context, client storage.ObjectStorage, days int, n
 		return 0, nil
 	}
 	cutoff := now.UTC().AddDate(0, 0, -days).Format("2006-01-02")
-	deleted := 0
+	deleted, err := capture.SweepRemote(ctx, client, days, now)
+	if err != nil {
+		return deleted, err
+	}
 	for _, prefix := range archivePrefixes {
 		objects, err := client.ListByPrefix(ctx, prefix)
 		if err != nil {
@@ -58,7 +62,11 @@ func runArchiveSweep() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	deleted, err := SweepArchive(ctx, client, ArchiveRetentionDays(), time.Now())
+	sweep := SweepArchive
+	if !cfg.Upload.Enable {
+		sweep = capture.SweepRemote
+	}
+	deleted, err := sweep(ctx, client, ArchiveRetentionDays(), time.Now())
 	if err != nil {
 		common.SysError("archive retention: " + err.Error())
 	}

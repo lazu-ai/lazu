@@ -11,7 +11,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/types"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
+	"github.com/lazu-ai/lazu/internal/relay/channel"
 )
 
 func WssHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.LazuError) {
@@ -22,24 +22,21 @@ func WssHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.Lazu
 		return types.NewError(fmt.Errorf("invalid api type: %d", info.ApiType), types.ErrorCodeInvalidApiType, types.ErrOptionWithSkipRetry())
 	}
 	adaptor.Init(info)
-	//var requestBody io.Reader
-	//firstWssRequest, _ := c.Get("first_wss_request")
-	//requestBody = bytes.NewBuffer(firstWssRequest.([]byte))
-
+	handler, ok := adaptor.(interface {
+		Realtime(*gin.Context, *relaycommon.RelayInfo) (*types.LazuError, *dto.RealtimeUsage)
+	})
+	if !ok {
+		return types.NewError(fmt.Errorf("unsupported realtime adapter"), types.ErrorCodeInvalidApiType, types.ErrOptionWithSkipRetry())
+	}
 	statusCodeMappingStr := c.GetString("status_code_mapping")
-	resp, err := adaptor.DoRequest(c, info, nil)
+	ws, err := channel.DoWssRequest(adaptor, c, info, nil)
 	if err != nil {
 		return types.NewError(err, types.ErrorCodeAPIConnectionError)
 	}
-
-	if resp != nil {
-		info.TargetWs = resp.(*websocket.Conn)
-		defer info.TargetWs.Close()
-		defer service.ReleaseChannelReservation(c)
-	}
-
-	usage, lazuErr := adaptor.DoResponse(c, nil, info)
-	realtimeUsage, _ := usage.(*dto.RealtimeUsage)
+	info.TargetWs = ws
+	defer ws.Close()
+	defer service.ReleaseChannelReservation(c)
+	lazuErr, realtimeUsage := handler.Realtime(c, info)
 	if realtimeUsage != nil {
 		service.ReconcileChannelTokens(c, max(realtimeUsage.TotalTokens, realtimeUsage.InputTokens+realtimeUsage.OutputTokens))
 	}

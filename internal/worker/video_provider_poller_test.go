@@ -5,6 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -103,6 +106,9 @@ func TestPermanentVideoProviderPollErrorFailsJobImmediately(t *testing.T) {
 	var failed model.MediaJob
 	if err := db.First(&failed, job.ID).Error; err != nil {
 		t.Fatalf("reload failed video job: %v", err)
+	}
+	if strings.Contains(failed.ErrorMessage, "invalid provider key") {
+		t.Fatal("provider body leaked to job")
 	}
 	if failed.Status != model.MediaJobStatusFailed ||
 		failed.ErrorCode != "video_provider_poll_rejected" ||
@@ -350,6 +356,7 @@ func TestVideoProviderHTTPClientBlocksPrivateExternalArtifactThroughProxy(t *tes
 }
 
 func TestProviderDirectArtifactURLUsesProviderAwareCompletion(t *testing.T) {
+	clip := testVideoClip(t)
 	db := setupMediaJobWorkerTestDB(t)
 	seedWorkerMediaJobUserAndFile(t, db)
 	seedWorkerMediaJobPricing(t, db, "sora-direct-artifact")
@@ -371,7 +378,7 @@ func TestProviderDirectArtifactURLUsesProviderAwareCompletion(t *testing.T) {
 			t.Fatalf("provider artifact authorization=%q", got)
 		}
 		writer.Header().Set("Content-Type", "video/mp4")
-		_, _ = writer.Write([]byte("provider-video"))
+		_, _ = writer.Write(clip)
 	}))
 	defer provider.Close()
 
@@ -494,105 +501,133 @@ func TestCompletedVideoArtifactDownloadFailureIsRetried(t *testing.T) {
 }
 
 func TestCompletedVideoArtifactRecoveryHasIndependentAttemptBudget(t *testing.T) {
-	db := setupMediaJobWorkerTestDB(t)
-	seedWorkerMediaJobUserAndFile(t, db)
-	seedWorkerMediaJobPricing(t, db, "sora-late-completion")
-	fakeStorage := &mediaJobFakeStorage{objects: map[string][]byte{}}
-	restoreStorage := service.SetUserFileStorageClientForTest(fakeStorage)
-	defer restoreStorage()
-	fetchSetting := system_setting.GetFetchSetting()
-	previousFetchSetting := *fetchSetting
-	fetchSetting.EnableSSRFProtection = false
-	defer func() {
-		*fetchSetting = previousFetchSetting
-	}()
-
-	statusCalls := 0
-	artifactCalls := 0
-	var providerURL string
-	provider := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		switch request.URL.Path {
-		case "/v1/videos/upstream-late":
-			statusCalls++
-			writer.Header().Set("Content-Type", "application/json")
-			_, _ = writer.Write([]byte(`{"status":"completed","url":"` + providerURL + `/artifact.mp4"}`))
-		case "/artifact.mp4":
-			artifactCalls++
-			if artifactCalls == 1 {
-				http.Error(writer, "artifact is still propagating", http.StatusServiceUnavailable)
-				return
-			}
-			writer.Header().Set("Content-Type", "video/mp4")
-			_, _ = writer.Write([]byte("late-completed-video"))
-		default:
-			http.NotFound(writer, request)
+	clip := testVideoClip(t)
+	for _, expired := range []bool{false, true} {
+		name := "propagating"
+		if expired {
+			name = "expired-link"
 		}
-	}))
-	defer provider.Close()
-	providerURL = provider.URL
-	channel := &model.Channel{
-		Id:      4050,
-		Name:    "late completion provider",
-		Type:    constant.ChannelTypeOpenAI,
-		Key:     "provider-secret",
-		BaseURL: &providerURL,
-		Status:  common.ChannelStatusEnabled,
-	}
-	if err := db.Create(channel).Error; err != nil {
-		t.Fatalf("seed provider channel: %v", err)
-	}
-	channelID := channel.Id
-	job, err := model.CreateMediaJob(model.CreateMediaJobInput{
-		UserID:          1,
-		TokenID:         2,
-		ModelName:       "sora-late-completion",
-		Kind:            model.MediaJobKindVideo,
-		Provider:        "openai",
-		ChannelID:       &channelID,
-		RequestSnapshot: model.JSONValue(`{"_provider_execution":true}`),
-		UpstreamJobID:   "upstream-late",
-		RequestID:       "req-late-completion",
-		DeferProcessing: true,
-	})
-	if err != nil {
-		t.Fatalf("create late video job: %v", err)
-	}
-	if err := db.Model(job).Update("attempts", videoProviderMaxAttempts).Error; err != nil {
-		t.Fatalf("age video job: %v", err)
-	}
-	job.Attempts = videoProviderMaxAttempts
-	if err := processUpstreamVideoJob(context.Background(), *job, time.Now().UTC()); err != nil {
-		t.Fatalf("first completed-artifact recovery: %v", err)
-	}
-	var retryable model.MediaJob
-	if err := db.First(&retryable, job.ID).Error; err != nil {
-		t.Fatalf("reload retryable completed video: %v", err)
-	}
-	if !mediaJobProviderArtifactRecovery(retryable) ||
-		retryable.ArtifactURL != providerURL+"/artifact.mp4" ||
-		retryable.Status != model.MediaJobStatusRunning {
-		t.Fatalf("provider completion was not durably separated from polling: %+v", retryable)
-	}
-	if err := db.Model(&retryable).Update("attempts", videoProviderMaxAttempts+1).Error; err != nil {
-		t.Fatalf("advance recovery attempt: %v", err)
-	}
-	retryable.Attempts = videoProviderMaxAttempts + 1
-	if err := processUpstreamVideoJob(context.Background(), retryable, time.Now().UTC().Add(time.Minute)); err != nil {
-		t.Fatalf("artifact recovery after generation attempt limit: %v", err)
-	}
-	var completed model.MediaJob
-	if err := db.First(&completed, job.ID).Error; err != nil {
-		t.Fatalf("reload completed late video: %v", err)
-	}
-	if completed.Status != model.MediaJobStatusSucceeded || completed.ArtifactFileID == "" {
-		t.Fatalf("late completed artifact was timed out: %+v", completed)
-	}
-	if statusCalls != 1 || artifactCalls != 2 {
-		t.Fatalf("artifact recovery unexpectedly resumed provider polling: status=%d artifact=%d", statusCalls, artifactCalls)
+		t.Run(name, func(t *testing.T) {
+			db := setupMediaJobWorkerTestDB(t)
+			seedWorkerMediaJobUserAndFile(t, db)
+			seedWorkerMediaJobPricing(t, db, "sora-late-completion")
+			fakeStorage := &mediaJobFakeStorage{objects: map[string][]byte{}}
+			restoreStorage := service.SetUserFileStorageClientForTest(fakeStorage)
+			defer restoreStorage()
+			fetchSetting := system_setting.GetFetchSetting()
+			previousFetchSetting := *fetchSetting
+			fetchSetting.EnableSSRFProtection = false
+			defer func() {
+				*fetchSetting = previousFetchSetting
+			}()
+
+			statusCalls := 0
+			artifactCalls := 0
+			var providerURL string
+			provider := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				if request.Method != "GET" {
+					t.Errorf("unexpected resubmission: %s", request.Method)
+				}
+				switch request.URL.Path {
+				case "/v1/videos/upstream-late":
+					statusCalls++
+					writer.Header().Set("Content-Type", "application/json")
+					link := "/artifact.mp4"
+					if statusCalls > 1 && expired {
+						link = "/renewed.mp4"
+					}
+					_, _ = writer.Write([]byte(`{"status":"completed","url":"` + providerURL + link + `"}`))
+				case "/artifact.mp4", "/renewed.mp4":
+					artifactCalls++
+					if artifactCalls == 1 {
+						if expired {
+							http.Error(writer, "expired", http.StatusForbidden)
+							return
+						}
+						http.Error(writer, "artifact is still propagating", http.StatusServiceUnavailable)
+						return
+					}
+					if expired && request.URL.Path != "/renewed.mp4" {
+						t.Error("expired URL reused")
+					}
+					writer.Header().Set("Content-Type", "video/mp4")
+					_, _ = writer.Write(clip)
+				default:
+					http.NotFound(writer, request)
+				}
+			}))
+			defer provider.Close()
+			providerURL = provider.URL
+			channel := &model.Channel{
+				Id:      4050,
+				Name:    "late completion provider",
+				Type:    constant.ChannelTypeOpenAI,
+				Key:     "provider-secret",
+				BaseURL: &providerURL,
+				Status:  common.ChannelStatusEnabled,
+			}
+			if err := db.Create(channel).Error; err != nil {
+				t.Fatalf("seed provider channel: %v", err)
+			}
+			channelID := channel.Id
+			job, err := model.CreateMediaJob(model.CreateMediaJobInput{
+				UserID:          1,
+				TokenID:         2,
+				ModelName:       "sora-late-completion",
+				Kind:            model.MediaJobKindVideo,
+				Provider:        "openai",
+				ChannelID:       &channelID,
+				RequestSnapshot: model.JSONValue(`{"_provider_execution":true}`),
+				UpstreamJobID:   "upstream-late",
+				RequestID:       "req-late-completion",
+				DeferProcessing: true,
+			})
+			if err != nil {
+				t.Fatalf("create late video job: %v", err)
+			}
+			if err := db.Model(job).Update("attempts", videoProviderMaxAttempts).Error; err != nil {
+				t.Fatalf("age video job: %v", err)
+			}
+			job.Attempts = videoProviderMaxAttempts
+			if err := processUpstreamVideoJob(context.Background(), *job, time.Now().UTC()); err != nil {
+				t.Fatalf("first completed-artifact recovery: %v", err)
+			}
+			var retryable model.MediaJob
+			if err := db.First(&retryable, job.ID).Error; err != nil {
+				t.Fatalf("reload retryable completed video: %v", err)
+			}
+			wantURL, wantPolls := providerURL+"/artifact.mp4", 1
+			if expired {
+				wantURL, wantPolls = providerURL+"/renewed.mp4", 2
+			}
+			if !mediaJobProviderArtifactRecovery(retryable) ||
+				retryable.ArtifactURL != wantURL ||
+				retryable.Status != model.MediaJobStatusRunning {
+				t.Fatalf("provider completion was not durably separated from polling: %+v", retryable)
+			}
+			if err := db.Model(&retryable).Update("attempts", videoProviderMaxAttempts+1).Error; err != nil {
+				t.Fatalf("advance recovery attempt: %v", err)
+			}
+			retryable.Attempts = videoProviderMaxAttempts + 1
+			if err := processUpstreamVideoJob(context.Background(), retryable, time.Now().UTC().Add(time.Minute)); err != nil {
+				t.Fatalf("artifact recovery after generation attempt limit: %v", err)
+			}
+			var completed model.MediaJob
+			if err := db.First(&completed, job.ID).Error; err != nil {
+				t.Fatalf("reload completed late video: %v", err)
+			}
+			if completed.Status != model.MediaJobStatusSucceeded || completed.ArtifactFileID == "" {
+				t.Fatalf("late completed artifact was timed out: %+v", completed)
+			}
+			if statusCalls != wantPolls || artifactCalls != 2 {
+				t.Fatalf("artifact recovery unexpectedly resumed provider polling: status=%d artifact=%d", statusCalls, artifactCalls)
+			}
+		})
 	}
 }
 
 func TestCompletedVideoArtifactStorageFailureIsRetried(t *testing.T) {
+	clip := testVideoClip(t)
 	db := setupMediaJobWorkerTestDB(t)
 	seedWorkerMediaJobUserAndFile(t, db)
 	seedWorkerMediaJobPricing(t, db, "sora-storage-retry")
@@ -611,7 +646,7 @@ func TestCompletedVideoArtifactStorageFailureIsRetried(t *testing.T) {
 
 	provider := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "video/mp4")
-		_, _ = writer.Write([]byte("provider-video"))
+		_, _ = writer.Write(clip)
 	}))
 	defer provider.Close()
 	channel := &model.Channel{
@@ -654,6 +689,7 @@ func TestCompletedVideoArtifactStorageFailureIsRetried(t *testing.T) {
 }
 
 func TestCompletedVideoBillingSettlementFailureIsRetried(t *testing.T) {
+	clip := testVideoClip(t)
 	db := setupMediaJobWorkerTestDB(t)
 	seedWorkerMediaJobUserAndFile(t, db)
 	seedWorkerMediaJobPricing(t, db, "sora-billing-retry")
@@ -679,7 +715,7 @@ func TestCompletedVideoBillingSettlementFailureIsRetried(t *testing.T) {
 
 	provider := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "video/mp4")
-		_, _ = writer.Write([]byte("provider-video"))
+		_, _ = writer.Write(clip)
 	}))
 	defer provider.Close()
 	channel := &model.Channel{
@@ -791,5 +827,79 @@ func TestVideoDriverForKeepsLegacyFamilyForUnpinnedSeedanceJobs(t *testing.T) {
 	driver, _, err := videoDriverFor(job, channel)
 	if err != nil || driver.Family() != "gateway" {
 		t.Fatalf("legacy job family: %v %v", driver, err)
+	}
+}
+
+func TestRecoverVideoReceiptByOperationWithoutPosting(t *testing.T) {
+	db := setupMediaJobWorkerTestDB(t)
+	seedWorkerMediaJobUserAndFile(t, db)
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/receipts/mjob_lost" || r.Header.Get("Authorization") != "Bearer test-secret" {
+			t.Error("unexpected request to recover job")
+			w.WriteHeader(403)
+			return
+		}
+		w.Write([]byte(`{"id":"original","status":"processing"}`))
+	}))
+	defer provider.Close()
+	channel := &model.Channel{Id: 599, Name: "receipt", Type: constant.ChannelTypeOpenAI, Key: "test-secret", BaseURL: &provider.URL, Status: common.ChannelStatusEnabled}
+	if err := db.Create(channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := model.SnapshotWithVideoFamily(model.JSONValue(`{"_provider_execution":true}`), "gateway")
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := model.MediaOperation{Fingerprint: "digest", Endpoint: "video", Phase: "submitting", BoundOrigin: provider.URL, LookupPath: "/receipts/{id}", StatusPath: "/v1/videos/{id}"}
+	b, _ := common.Marshal(op)
+	job := model.MediaJob{UserID: 1, ChannelID: &channel.Id, PublicID: "mjob_lost", RequestSnapshot: snapshot, CostSnapshot: model.JSONValue("{}"), ModelName: "video-receipt", Kind: model.MediaJobKindVideo, Operation: b, Status: model.MediaJobStatusRunning, Attempts: 1, LockedAt: time.Now().Unix()}
+	if err := db.Create(&job).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := lookupVideoReceipt(context.Background(), &job, &op); err != nil {
+		t.Fatal(err)
+	}
+	var saved model.MediaJob
+	if err := db.First(&saved, job.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if saved.UpstreamJobID != "original" || saved.Status != model.MediaJobStatusPending || saved.OperationInfo().Phase != "accepted" {
+		t.Fatalf("not recovered: %s %s", saved.UpstreamJobID, saved.Status)
+	}
+}
+
+func testVideoClip(t *testing.T) []byte {
+	t.Helper()
+	path := t.TempDir() + "/clip.mp4"
+	cmd := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=32x24:rate=2:duration=1", "-an", "-c:v", "mpeg4", path)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build media fixture: %v %s", err, out)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestVideoProbeRejectsInvalidBytesAndChecksDimensions(t *testing.T) {
+	clip := testVideoClip(t)
+	path := t.TempDir() + "/probe.mp4"
+	for _, data := range [][]byte{[]byte("abc"), []byte(`{"error":"not a file"}`), clip[:len(clip)/2]} {
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err := service.ProbeTaskMedia(t.Context(), path, "video/mp4"); !errors.Is(err, service.ErrMediaArtifactInvalid) {
+			t.Fatalf("accepted invalid video: %v", err)
+		}
+	}
+	if err := os.WriteFile(path, clip, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if w, h, s, err := service.ProbeTaskMedia(t.Context(), path, "video/mp4"); w != 32 || h != 24 || s != 1 || err != nil {
+		t.Fatalf("clip %dx%d %ds: %v", w, h, s, err)
+	}
+	if _, _, _, err := service.ProbeTaskMedia(t.Context(), path, "audio/mp4"); !errors.Is(err, service.ErrMediaArtifactInvalid) {
+		t.Fatalf("video with no audio track accepted as audio: %v", err)
 	}
 }

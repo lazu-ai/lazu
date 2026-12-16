@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ type captureChatAdaptor struct {
 }
 
 func (a *captureChatAdaptor) Init(*relaycommon.RelayInfo) {}
-func (a *captureChatAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, body io.Reader) (interface{}, error) {
+func (a *captureChatAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, body io.Reader) (*http.Response, error) {
 	a.body, _ = io.ReadAll(body)
 	return nil, errors.New("stop after outbound capture")
 }

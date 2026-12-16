@@ -46,7 +46,7 @@ func TestInjectedClaudeEffortCarriesRequiredBeta(t *testing.T) {
 					server.Close()
 					t.Fatal(err)
 				}
-				response.(*http.Response).Body.Close()
+				response.Body.Close()
 				server.Close()
 			}
 		}

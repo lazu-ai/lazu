@@ -26,11 +26,11 @@ func (a *baseOnlyAdaptor) SetupRequestHeader(_ *gin.Context, _ *http.Header, _ *
 	return nil
 }
 
-func (a *baseOnlyAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, _ io.Reader) (any, error) {
+func (a *baseOnlyAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, _ io.Reader) (*http.Response, error) {
 	return nil, nil
 }
 
-func (a *baseOnlyAdaptor) DoResponse(_ *gin.Context, _ *http.Response, _ *relaycommon.RelayInfo) (any, *types.LazuError) {
+func (a *baseOnlyAdaptor) DoResponse(_ *gin.Context, _ *http.Response, _ *relaycommon.RelayInfo) (*dto.Usage, *types.LazuError) {
 	return nil, nil
 }
 

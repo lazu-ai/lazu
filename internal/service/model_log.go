@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
@@ -68,34 +69,35 @@ type ModelLogEntry struct {
 	// Cloudflare's CF-IPCountry header.
 	ClientCountry string `json:"client_country,omitempty"`
 	// RequestHost is the hostname the request was sent to.
-	RequestHost          string          `json:"request_host,omitempty"`
-	ChannelID            int             `json:"channel_id,omitempty"`
-	ChannelType          int             `json:"channel_type,omitempty"`
-	ChannelName          string          `json:"channel_name,omitempty"`
-	ProviderAPIType      int             `json:"provider_api_type,omitempty"`
-	ProviderFamily       string          `json:"provider_family,omitempty"`
-	RelayMode            int             `json:"relay_mode"`
-	RelayFormat          string          `json:"relay_format"`
-	RequestPath          string          `json:"request_path,omitempty"`
-	OriginModel          string          `json:"origin_model,omitempty"`
-	UpstreamModel        string          `json:"upstream_model,omitempty"`
-	RetryCount           int             `json:"retry_count,omitempty"`
-	FallbackHit          bool            `json:"fallback_hit,omitempty"`
-	Stream               bool            `json:"stream"`
-	StreamInterrupted    bool            `json:"stream_interrupted,omitempty"`
-	StatusCode           int             `json:"status_code,omitempty"`
-	DurationMs           int64           `json:"duration_ms,omitempty"`
-	FirstResponseLatency int64           `json:"first_response_latency_ms,omitempty"`
-	RequestBody          string          `json:"request_body,omitempty"`
-	RequestBodyEncoding  string          `json:"request_body_encoding,omitempty"`
-	RequestBodyBytes     int             `json:"request_body_bytes,omitempty"`
-	RequestBodyTruncated bool            `json:"request_body_truncated,omitempty"`
-	ResponseBody         string          `json:"response_body,omitempty"`
-	ResponseBodyEncoding string          `json:"response_body_encoding,omitempty"`
-	ResponseChunks       []string        `json:"response_chunks,omitempty"`
-	Usage                json.RawMessage `json:"usage,omitempty"`
-	Error                string          `json:"error,omitempty"`
-	Metadata             map[string]any  `json:"metadata,omitempty"`
+	RequestHost          string                 `json:"request_host,omitempty"`
+	ChannelID            int                    `json:"channel_id,omitempty"`
+	ChannelType          int                    `json:"channel_type,omitempty"`
+	ChannelName          string                 `json:"channel_name,omitempty"`
+	ProviderAPIType      int                    `json:"provider_api_type,omitempty"`
+	ProviderFamily       string                 `json:"provider_family,omitempty"`
+	RelayMode            int                    `json:"relay_mode"`
+	RelayFormat          string                 `json:"relay_format"`
+	RequestPath          string                 `json:"request_path,omitempty"`
+	OriginModel          string                 `json:"origin_model,omitempty"`
+	UpstreamModel        string                 `json:"upstream_model,omitempty"`
+	Dispatches           []relaycommon.Dispatch `json:"dispatches,omitempty"`
+	RetryCount           int                    `json:"retry_count,omitempty"`
+	FallbackHit          bool                   `json:"fallback_hit,omitempty"`
+	Stream               bool                   `json:"stream"`
+	StreamInterrupted    bool                   `json:"stream_interrupted,omitempty"`
+	StatusCode           int                    `json:"status_code,omitempty"`
+	DurationMs           int64                  `json:"duration_ms,omitempty"`
+	FirstResponseLatency int64                  `json:"first_response_latency_ms,omitempty"`
+	RequestBody          string                 `json:"request_body,omitempty"`
+	RequestBodyEncoding  string                 `json:"request_body_encoding,omitempty"`
+	RequestBodyBytes     int                    `json:"request_body_bytes,omitempty"`
+	RequestBodyTruncated bool                   `json:"request_body_truncated,omitempty"`
+	ResponseBody         string                 `json:"response_body,omitempty"`
+	ResponseBodyEncoding string                 `json:"response_body_encoding,omitempty"`
+	ResponseChunks       []string               `json:"response_chunks,omitempty"`
+	Usage                json.RawMessage        `json:"usage,omitempty"`
+	Error                string                 `json:"error,omitempty"`
+	Metadata             map[string]any         `json:"metadata,omitempty"`
 }
 
 const maxModelLogFileSize = 128 << 20 // 128 MiB
@@ -107,7 +109,7 @@ const modelLogBodyLimit = 8 << 20
 
 // modelLogDiskPause is the disk usage at which full-text capture stops. The
 // relay itself only refuses traffic at the (higher) performance threshold.
-const modelLogDiskPause = 85.0
+const modelLogDiskPause = capture.DiskPausePercent
 
 func modelLogPausedForDisk() bool {
 	return common.GetSystemStatus().DiskUsage >= modelLogDiskPause
@@ -180,7 +182,7 @@ func RecordModelExchange(c *gin.Context, payload *ModelLogPayload) {
 			c.Set("reported_reasoning_tokens", ReportedReasoningTokens(usage))
 		}
 	}
-	if c == nil || !common.ModelLogEnabled || isModelLogWritten(c) {
+	if c == nil || !common.ModelLogEnabled || capture.Current() != nil || isModelLogWritten(c) {
 		return
 	}
 	// Full-text capture is the one writer that can fill the disk. Stop it well
@@ -254,6 +256,9 @@ func RecordModelExchange(c *gin.Context, payload *ModelLogPayload) {
 		// that moved to another channel hit one.
 		entry.FallbackHit = DistinctChannelCount(useChannels) > 1
 	}
+	if entry.Dispatches = info.Dispatches(); len(entry.Dispatches) > 0 {
+		entry.RetryCount = len(entry.Dispatches) - 1
+	}
 	if info.HasSendResponse() {
 		latencyMs := info.FirstResponseTime.Sub(info.StartTime).Milliseconds()
 		if latencyMs > 0 {
@@ -293,9 +298,9 @@ func RecordModelExchange(c *gin.Context, payload *ModelLogPayload) {
 		infoSnapshot.ChannelMeta = &meta
 	}
 	payloadSnapshot := boundedModelLogPayload(payload)
-	enqueueModelLogCapture(modelLogCapture{entry: entry, info: infoSnapshot, request: requestBody, payload: payloadSnapshot})
-
-	markModelLogWritten(c)
+	if enqueueModelLogCapture(modelLogCapture{entry: entry, info: infoSnapshot, request: requestBody, payload: payloadSnapshot}) {
+		markModelLogWritten(c)
+	}
 }
 
 func appendModelLogEntry(entry ModelLogEntry) error {
@@ -466,7 +471,7 @@ func RequestDurationMS(c *gin.Context) int64 {
 // CaptureIncompleteModelResponse retains a bounded diagnostic fragment, not a
 // completed response or provider usage. The terminal hook supplies final status.
 func CaptureIncompleteModelResponse(c *gin.Context, body []byte, status int) {
-	if !common.ModelLogEnabled || isModelLogWritten(c) {
+	if !common.ModelLogEnabled || capture.Current() != nil || isModelLogWritten(c) {
 		return
 	}
 	const limit = 64 * 1024
@@ -484,7 +489,7 @@ func CaptureIncompleteModelResponse(c *gin.Context, body []byte, status int) {
 // RecordUnfinishedModelExchange reuses the existing exactly-once scheduling
 // guard. Middleware invokes it too, covering requests that never enter Relay.
 func RecordUnfinishedModelExchange(c *gin.Context) {
-	if !common.ModelLogEnabled || isModelLogWritten(c) {
+	if !common.ModelLogEnabled || capture.Current() != nil || isModelLogWritten(c) {
 		return
 	}
 	payload := extractModelLogPayload(c)

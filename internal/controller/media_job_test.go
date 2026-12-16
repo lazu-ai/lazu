@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/middleware"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
 	"github.com/lazu-ai/lazu/pkg/billing"
 	"gorm.io/gorm"
@@ -71,6 +73,11 @@ func setupMediaJobControllerTestDB(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := service.DrainRelayDiagnosticWork(ctx); err != nil {
+			t.Error(err)
+		}
 		sqlDB, _ := db.DB()
 		_ = sqlDB.Close()
 		model.SetCoreDB(originalDB)
@@ -381,5 +388,13 @@ func TestCreateMediaJobRejectsDeniedTokenVendor(t *testing.T) {
 	}
 	if count != 0 {
 		t.Fatalf("expected denied request to queue no media job, got %d", count)
+	}
+}
+
+func TestMediaSnapshotReservesServerFields(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	snap := mediaJobSnapshotWithContext(model.JSONValue(`{"_provider_submission_indeterminate":"x","_provider_execution":true,"_provider_facts":{"seconds":1},"_billing_reserved_quota_microusd":10,"channel_multi_key_index":3,"channel_group":"forged","final_group":"forged","prompt":"test"}`), c)
+	if string(snap) != `{"prompt":"test"}` {
+		t.Fatalf("trusted client metadata: %s", snap)
 	}
 }

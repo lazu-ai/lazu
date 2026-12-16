@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
@@ -49,7 +50,6 @@ type preparedVideoProviderRequest struct {
 
 type videoProviderSubmitError struct {
 	StatusCode int
-	RetrySafe  bool
 	Accepted   bool
 	Err        error
 }
@@ -153,6 +153,10 @@ func submitVideoProvider(c *gin.Context, prepared *preparedVideoProviderRequest)
 	if c != nil && c.Request != nil {
 		ctx = c.Request.Context()
 	}
+	if info := prepared.Info; info != nil {
+		info.Execution = &relaycommon.Execution{}
+		common.SetContextKey(c, constant.ContextKeyRelayInfo, info)
+	}
 	return sendVideoProviderSubmission(ctx, prepared)
 }
 
@@ -185,7 +189,19 @@ func sendVideoProviderSubmission(ctx context.Context, prepared *preparedVideoPro
 			request.Header.Add(name, value)
 		}
 	}
-	response, err := client.Do(request)
+	request.GetBody = nil
+	once := *client
+	once.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	var dispatch *relaycommon.Dispatch
+	if prepared.Info != nil {
+		dispatch, err = prepared.Info.BeginDispatch()
+		if err != nil {
+			return nil, err
+		}
+	}
+	request, finishTrace := dispatch.Trace(request)
+	response, err := capture.Do(&once, request)
+	finishTrace(response)
 	if err != nil {
 		return nil, &videoProviderSubmitError{
 			StatusCode: http.StatusBadGateway,
@@ -213,8 +229,7 @@ func sendVideoProviderSubmission(ctx context.Context, prepared *preparedVideoPro
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		return nil, &videoProviderSubmitError{
 			StatusCode: response.StatusCode,
-			RetrySafe:  videoProviderStatusRetrySafe(response.StatusCode),
-			Err:        fmt.Errorf("video provider returned status %d: %s", response.StatusCode, compactProviderError(responseBody)),
+			Err:        fmt.Errorf("video provider returned status %d", response.StatusCode),
 		}
 	}
 	receipt, err := prepared.Driver.ParseSubmit(prepared.Channel, responseBody)
@@ -277,27 +292,7 @@ func isSafeVideoProviderExtraField(key string) bool {
 	return !dto.IsInternalVideoRequestField(key)
 }
 
-func videoProviderStatusRetrySafe(status int) bool {
-	return status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable
-}
-
-func videoProviderSubmissionRetrySafe(err error) bool {
-	var providerErr *videoProviderSubmitError
-	return errors.As(err, &providerErr) && providerErr.RetrySafe
-}
-
 func videoProviderSubmissionAccepted(err error) bool {
 	var providerErr *videoProviderSubmitError
 	return errors.As(err, &providerErr) && providerErr.Accepted
-}
-
-func compactProviderError(body []byte) string {
-	text := strings.TrimSpace(string(body))
-	if len(text) > 500 {
-		text = text[:500]
-	}
-	if text == "" {
-		return "empty response"
-	}
-	return text
 }

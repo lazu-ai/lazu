@@ -27,8 +27,6 @@ GET /ja/terms.md  # browser: public page or its Markdown copy, linked from serve
 GET /metrics  # external-api: scraped by Prometheus
 GET /privacy.md  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
 GET /terms.md  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
-GET /v1/media/jobs  # external-api: OpenAI-compatible endpoint SDK clients call
-GET /v1/media/jobs/:id  # external-api: OpenAI-compatible endpoint SDK clients call
 GET /v1/realtime  # external-api: OpenAI-compatible endpoint SDK clients call
 GET /v1beta/openai/models  # external-api: OpenAI-compatible endpoint SDK clients call
 GET /zh-TW/models  # browser: public page or its Markdown copy, linked from server-rendered pages and crawlers
@@ -70,5 +68,4 @@ POST /api/stripe/webhook  # webhook: called by the payment or chat provider
 POST /api/telegram/webhook  # webhook: called by the payment or chat provider
 POST /v1/edits  # external-api: OpenAI-compatible endpoint SDK clients call
 POST /v1/engines/:model/embeddings  # external-api: OpenAI-compatible endpoint SDK clients call
-POST /v1/media/jobs  # external-api: OpenAI-compatible endpoint SDK clients call
 POST /v1/moderations  # external-api: OpenAI-compatible endpoint SDK clients call

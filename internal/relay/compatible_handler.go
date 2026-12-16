@@ -16,6 +16,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	openai_chat "github.com/lazu-ai/lazu/internal/protocol/textgen/codec/openai_chat"
+	"github.com/lazu-ai/lazu/internal/relay/channel"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/relay/helper"
 	"github.com/lazu-ai/lazu/internal/relay/wirepatch"
@@ -166,7 +167,6 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.Laz
 			// attempt, after ParamOverride (internal/relay/wirepatch).
 			jsonData = wirepatch.Apply(wirepatch.ResolveDialect(info), jsonData)
 
-			logger.LogDebug(c, fmt.Sprintf("text request body: %s", string(jsonData)))
 			requestBody = bytes.NewBuffer(jsonData)
 		}
 	}
@@ -195,11 +195,8 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.Laz
 		service.ResetStatusCode(lazuErr, statusCodeMappingStr)
 		return lazuErr
 	}
-	if httpResp != nil {
-		info.IsStream = info.IsStream || strings.HasPrefix(httpResp.Header.Get("Content-Type"), "text/event-stream")
-	}
 
-	usage, lazuErr := adaptor.DoResponse(c, httpResp, info)
+	usage, lazuErr := receiveHTTP(c, info, adaptor, httpResp)
 	if lazuErr != nil {
 		settleTerminalProtocolStream(c, info, usage, lazuErr)
 		// reset status code 重置状态码
@@ -208,9 +205,9 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.Laz
 	}
 
 	if strings.HasPrefix(info.OriginModelName, "gpt-4o-audio") {
-		service.PostAudioConsumeQuota(c, info, usage.(*dto.Usage), "")
+		service.PostAudioConsumeQuota(c, info, usage, "")
 	} else {
-		postConsumeQuota(c, info, usage.(*dto.Usage), "")
+		postConsumeQuota(c, info, usage, "")
 	}
 	return nil
 }
@@ -222,7 +219,7 @@ func applyExplicitStreamRequirement(body []byte, info *relaycommon.RelayInfo) ([
 	return relaycommon.SetExplicitStream(body, info.IsStream)
 }
 
-func settleTerminalProtocolStream(c *gin.Context, info *relaycommon.RelayInfo, rawUsage any, terminalErr *types.LazuError) {
+func settleTerminalProtocolStream(c *gin.Context, info *relaycommon.RelayInfo, usage *dto.Usage, terminalErr *types.LazuError) {
 	// The full result is captured atomically with financial settlement. Stamp
 	// the known failure before building that envelope, not in the controller
 	// after the settlement has already published it.
@@ -236,8 +233,7 @@ func settleTerminalProtocolStream(c *gin.Context, info *relaycommon.RelayInfo, r
 	// Consume the one-shot signal before settlement so a later error path can
 	// never apply the same usage twice.
 	common.SetContextKey(c, constant.ContextKeyProtocolStreamSettle, false)
-	usage, ok := rawUsage.(*dto.Usage)
-	if !ok || usage == nil {
+	if usage == nil {
 		usage = &dto.Usage{}
 	}
 	if info.RelayFormat == types.RelayFormatClaude {
@@ -510,4 +506,18 @@ func mergeClientUnknownFields(c *gin.Context, info *relaycommon.RelayInfo, body 
 		return nil, err
 	}
 	return relaycommon.MergeUnknownTopLevelFields(raw, body)
+}
+
+// receiveHTTP is shared by native handlers and protocol bridges. It records
+// the dispatch before any accounting snapshot can be published.
+func receiveHTTP(c *gin.Context, info *relaycommon.RelayInfo, adaptor channel.BaseAdaptor, resp *http.Response) (*dto.Usage, *types.LazuError) {
+	if resp == nil {
+		return nil, types.NewError(fmt.Errorf("empty upstream response"), types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, service.RelayErrorHandler(c, resp, false)
+	}
+	usage, err := adaptor.DoResponse(c, resp, info)
+	info.RecordDelivery(c, usage, err)
+	return usage, err
 }

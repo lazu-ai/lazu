@@ -182,12 +182,20 @@ func ListMediaJobs(c *gin.Context) {
 }
 
 func GetMediaJob(c *gin.Context) {
-	job, err := model.GetMediaJobByPublicIDAndUser(c.Param("id"), c.GetInt("id"), model.RequestResourcePrincipal(c))
-	if err != nil {
-		writeMediaJobLookupError(c, err, c.Param("id"))
+	wait, ok := parseVideoWait(c)
+	if !ok {
 		return
 	}
-	c.JSON(http.StatusOK, job.ToDTO(true))
+	job, ok := loadAuthorizedMedia(c)
+	if !ok {
+		return
+	}
+	job = waitForVideoJob(c.Request.Context(), job, time.Duration(wait)*time.Second, func() (*model.MediaJob, error) { return reloadMediaJob(c, job) })
+	if job == nil {
+		writeControlPlaneReadError(c, types.ErrorCodeInvalidAPIKey)
+		return
+	}
+	c.PureJSON(http.StatusOK, mediaView(c, job, true))
 }
 
 func writeMediaJobLookupError(c *gin.Context, err error, jobID string) {
@@ -218,6 +226,13 @@ func mediaJobSnapshotWithContext(snapshot model.JSONValue, c *gin.Context) model
 	var fields map[string]any
 	if err := common.Unmarshal(snapshot, &fields); err != nil || len(fields) == 0 {
 		return snapshot
+	}
+	// Server metadata is written only after this boundary. Neither arbitrary
+	// provider facts nor a caller-chosen credential index are trusted.
+	for name := range fields {
+		if strings.HasPrefix(name, "_") || name == "channel_multi_key_index" || name == "channel_group" || name == "final_group" {
+			delete(fields, name)
+		}
 	}
 	if lane != "" {
 		fields["final_group"] = lane

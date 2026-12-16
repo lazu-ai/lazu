@@ -1,10 +1,11 @@
 package gemini
 
 import (
-	geminicodec "github.com/lazu-ai/lazu/internal/protocol/textgen/codec/gemini"
 	"io"
 	"net/http"
 	"strings"
+
+	geminicodec "github.com/lazu-ai/lazu/internal/protocol/textgen/codec/gemini"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
@@ -27,10 +28,6 @@ func GeminiTextGenerationHandler(c *gin.Context, info *relaycommon.RelayInfo, re
 	responseBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
-	}
-
-	if common.DebugEnabled {
-		println(string(responseBody))
 	}
 
 	// 解析为 Gemini 原生响应格式
@@ -60,10 +57,6 @@ func NativeGeminiEmbeddingHandler(c *gin.Context, resp *http.Response, info *rel
 	responseBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
-	}
-
-	if common.DebugEnabled {
-		println(string(responseBody))
 	}
 
 	promptTokens := service.PromptTokensForUsage(c, info)

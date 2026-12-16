@@ -1,10 +1,15 @@
 package controller
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"gorm.io/gorm"
+
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/httperr"
 	"github.com/lazu-ai/lazu/internal/model"
@@ -237,4 +242,110 @@ func DeleteHistoryLogs(c *gin.Context) {
 		"data":    count,
 	})
 	return
+}
+
+// AdminExchange never accepts a storage key or a principal from the caller.
+// Metadata has counts and digests only. Raw content requires its own audited
+// POST and is always downloaded as an attachment with caching disabled.
+func AdminExchange(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	if c.GetInt("role") != common.RoleRootUser {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+	journal := capture.Current()
+	if journal == nil {
+		c.JSON(http.StatusOK, gin.H{"state": "disabled"})
+		return
+	}
+	ctx := c.Request.Context()
+	log, err := model.LookupCaptureOwner(ctx, c.Param("request_id"))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		if c.Request.Method == http.MethodDelete {
+			id := c.Param("request_id")
+			if err := model.WriteAdminAuditLog(c, "capture.delete", "request", id, "", nil, map[string]any{"unindexed": true}); err != nil {
+				writeInternalControlPlaneError(c, err)
+				return
+			}
+			err = journal.DeleteUnindexed(ctx, id)
+			if err == nil {
+				c.Status(http.StatusNoContent)
+				return
+			}
+			if !errors.Is(err, capture.ErrGone) && !errors.Is(err, capture.ErrInvalid) {
+				c.AbortWithStatus(http.StatusServiceUnavailable)
+				return
+			}
+		}
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		writeInternalControlPlaneError(c, err)
+		return
+	}
+	part, err := strconv.Atoi(c.DefaultQuery("part", "0"))
+	if err != nil || part < 0 || part > 999999 {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	ref := capture.Ref{ID: log.RequestID, Started: log.CreatedAt, Project: log.ProjectID, Actor: log.UserId, Token: log.TokenId, Part: part}
+	action := "inspect"
+	index := -1
+	switch c.Request.Method {
+	case http.MethodDelete:
+		action = "delete"
+	case http.MethodPost:
+		index, err = strconv.Atoi(c.Param("index"))
+		if err != nil || index < 0 {
+			c.AbortWithStatus(http.StatusBadRequest)
+			return
+		}
+		action = "export"
+	}
+	if err := model.WriteAdminAuditLog(c, "capture."+action, "request", log.RequestID, "", nil, map[string]any{"project_id": log.ProjectID, "part": part, "index": index}); err != nil {
+		writeInternalControlPlaneError(c, err)
+		return
+	}
+	if action == "delete" {
+		if err := journal.Delete(ctx, ref); err != nil {
+			c.AbortWithStatus(http.StatusServiceUnavailable)
+			return
+		}
+		c.Status(http.StatusNoContent)
+		return
+	}
+	manifest, err := journal.Inspect(ctx, ref)
+	if err != nil {
+		c.AbortWithStatus(http.StatusServiceUnavailable)
+		return
+	}
+	if action == "inspect" {
+		var parts []int
+		if part == 0 && c.Query("parts") == "1" {
+			if parts, err = journal.Parts(ctx, ref); err != nil {
+				c.AbortWithStatus(http.StatusServiceUnavailable)
+				return
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"state": manifest.State, "missing": manifest.Missing, "reason": manifest.Reason, "part": part, "parts": parts, "bodies": manifest.Bodies})
+		return
+	}
+	if index >= len(manifest.Bodies) {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	b := manifest.Bodies[index]
+	c.Header("Content-Type", "application/octet-stream")
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"capture-%d-%d.bin\"", part, index))
+	c.Header("Content-Length", strconv.FormatInt(b.Bytes, 10))
+	c.Header("X-Lazu-SHA256", b.Digest)
+	if err := journal.Export(ctx, ref, index, c.Writer); err != nil {
+		common.IncrementOperationalCounter("capture.export_failed")
+		if !c.Writer.Written() {
+			c.Header("Content-Length", "")
+			c.AbortWithStatus(http.StatusServiceUnavailable)
+		}
+	}
 }

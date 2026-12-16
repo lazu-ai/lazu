@@ -155,3 +155,21 @@ func TestNativeChatStreamFailureRetainsOnlyObservedUsage(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeChatMetadataDoesNotCompleteGeneration(t *testing.T) {
+	for _, data := range []string{
+		`{"choices":[{"index":0,"delta":{"role":"assistant"}}]}`,
+		`{"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":0,"total_tokens":8}}`,
+		`{"choices":[{"index":0,"delta":{"content":"first"},"finish_reason":"stop"},{"index":1,"delta":{"content":"partial"}}]}`,
+		`{"choices":[{"index":10000000,"delta":{"content":"bad"}}]}`,
+	} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatOpenAI, RelayMode: relayconstant.RelayModeChatCompletions, ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "test"}}
+		_, err := OaiStreamHandler(c, info, &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("data: " + data + "\n\ndata: [DONE]\n\n"))})
+		if err == nil || strings.Contains(w.Body.String(), "[DONE]") {
+			t.Errorf("reported success for %s", data)
+		}
+	}
+}

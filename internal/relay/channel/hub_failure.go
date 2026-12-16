@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/logger"
+	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
 )
@@ -35,11 +36,14 @@ func FirstEventFailure(c *gin.Context, upstreamError *types.OpenAIError) *types.
 	// customer as a busy model they should wait out or pay more to avoid.
 	code := types.ErrorCodeUpstreamError
 	if upstreamError != nil {
+		if d := relaycommon.RequestInfo(c).LastDispatch(); d != nil {
+			d.RejectCapacity(fmt.Sprint(upstreamError.Code))
+		}
 		if mapped, ok := StreamErrorCode(upstreamError); ok {
 			code = mapped
 		}
 	}
-	logger.LogError(c, fmt.Sprintf("upstream stream failed on its first event: %s", message))
+	logger.LogError(c, fmt.Sprintf("upstream stream failed on its first event: %s", code))
 	return types.NewErrorWithStatusCode(
 		fmt.Errorf("%s", message),
 		code,

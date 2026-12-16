@@ -432,7 +432,7 @@ func channelHealthOutcomeSourceSQL(db *gorm.DB) string {
 			health_eligible, health_failed, total_duration_ms,
 			ttft_ms, actual_output_tokens, was_streaming,
 			actual_input_tokens, stream_aborted, max_stall_ms,
-			answer_ttft_ms, reasoning_tokens, 'outcome' AS fact
+			answer_ttft_ms, reasoning_tokens, output_span_ms, 'outcome' AS fact
 		FROM routing_outcome
 		UNION ALL
 		SELECT request_id, outcome_at, decision_id, channel_id, final_group,
@@ -441,7 +441,7 @@ func channelHealthOutcomeSourceSQL(db *gorm.DB) string {
 			NULL AS ttft_ms, NULL AS actual_output_tokens,
 			NULL AS was_streaming, NULL AS actual_input_tokens,
 			NULL AS stream_aborted, NULL AS max_stall_ms,
-			NULL AS answer_ttft_ms, NULL AS reasoning_tokens, 'attempt' AS fact
+			NULL AS answer_ttft_ms, NULL AS reasoning_tokens, NULL AS output_span_ms, 'attempt' AS fact
 		FROM routing_attempt_outcome
 	) AS o`
 }
@@ -485,12 +485,15 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 	args := make([]any, 0, 3)
 	if channelHealthHasTable(db, &RoutingOutcome{}) && channelHealthHasTable(db, &RoutingDecision{}) {
 		streamedTokens := channelHealthStreamedTokensExpr("o.actual_output_tokens", "o.reasoning_tokens", "o.ttft_ms", "o.answer_ttft_ms")
+		// Historical rows preserve their original throughput convention. Every
+		// newly observed stream has an explicit span, including a buffered burst.
+		span := `COALESCE(o.output_span_ms, o.total_duration_ms - o.ttft_ms)`
 		decoded := `COALESCE(o.actual_output_tokens, 0) > 0
 				AND COALESCE(o.ttft_ms, 0) > 0
 				AND o.answer_ttft_ms IS NOT NULL
 				AND ` + streamedTokens + ` >= ` + channelHealthMinDecodeTokens + `
-				AND COALESCE(o.total_duration_ms, 0) - o.ttft_ms >= ` + channelHealthMinDecodeMs + `
-				AND ` + streamedTokens + ` <= (o.total_duration_ms - o.ttft_ms) * ` + channelHealthMaxTokensPerMs
+				AND ` + span + ` >= ` + channelHealthMinDecodeMs + `
+				AND ` + streamedTokens + ` <= ` + span + ` * ` + channelHealthMaxTokensPerMs
 		hasAttempts := channelHealthHasTable(db, &RoutingAttemptOutcome{})
 		source := channelHealthOutcomeSourceSQL(db)
 		decisionJoin := "LEFT JOIN routing_decision AS d ON d.id = o.decision_id"
@@ -524,10 +527,10 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 		CASE WHEN %[3]s = 0 AND COALESCE(o.ttft_ms, 0) > 0 THEN o.ttft_ms ELSE 0 END AS ttft_ms,
 		CASE WHEN %[3]s = 0 AND COALESCE(o.max_stall_ms, 0) > 0 THEN o.max_stall_ms ELSE 0 END AS max_stall_ms,
 		CASE WHEN %[6]s THEN `+streamedTokens+` ELSE 0 END AS output_tokens,
-		CASE WHEN %[6]s THEN o.total_duration_ms - o.ttft_ms ELSE 0 END AS decode_ms,
-		CASE WHEN COALESCE(o.was_streaming, FALSE) AND COALESCE(o.stream_aborted, FALSE)
+		CASE WHEN %[6]s THEN `+span+` ELSE 0 END AS decode_ms,
+		CASE WHEN (o.output_span_ms IS NOT NULL OR COALESCE(o.was_streaming, FALSE)) AND COALESCE(o.stream_aborted, FALSE)
 			AND COALESCE(o.actual_output_tokens, 0) > 0 THEN 1 ELSE 0 END AS interrupted,
-		CASE WHEN COALESCE(o.was_streaming, FALSE)
+		CASE WHEN (o.output_span_ms IS NOT NULL OR COALESCE(o.was_streaming, FALSE))
 			AND COALESCE(o.actual_output_tokens, 0) > 0 THEN 1 ELSE 0 END AS streamed
 	FROM %[4]s
 	%[8]s
@@ -854,7 +857,7 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, pop
 			snap.ro_ttft_ms AS ttft_ms, snap.ro_actual_output_tokens AS actual_output_tokens,
 			snap.ro_was_streaming AS was_streaming, snap.ro_actual_input_tokens AS actual_input_tokens,
 			snap.ro_stream_aborted AS stream_aborted, snap.ro_max_stall_ms AS max_stall_ms,
-			snap.ro_answer_ttft_ms AS answer_ttft_ms, snap.ro_reasoning_tokens AS reasoning_tokens,
+			snap.ro_answer_ttft_ms AS answer_ttft_ms, snap.ro_reasoning_tokens AS reasoning_tokens, snap.ro_output_span_ms AS output_span_ms,
 			'outcome'::text AS fact,
 			snap.rd_id IS NOT DISTINCT FROM snap.ro_decision_id AS decision_on_row,
 			snap.rd_resolved_model AS row_resolved_model, snap.rd_requested_model AS row_requested_model
@@ -872,7 +875,7 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, pop
 	if hasAttempts {
 		attemptSource := `SELECT request_id,outcome_at,decision_id,channel_id,final_group,status_code,error_code,error_type,
 				provider_attempted,health_eligible,health_failed,total_duration_ms,
-				NULL::bigint,NULL::bigint,NULL::boolean,NULL::bigint,NULL::boolean,NULL::bigint,NULL::bigint,NULL::bigint,
+				NULL::bigint,NULL::bigint,NULL::boolean,NULL::bigint,NULL::boolean,NULL::bigint,NULL::bigint,NULL::bigint,NULL::bigint,
 				'attempt'::text,FALSE,NULL::text,NULL::text
 			FROM routing_attempt_outcome WHERE ` + strings.ReplaceAll(population, "o.", "routing_attempt_outcome.")
 		window, attemptArgs := healthEventPartitions(attemptSource, "outcome_at", from, to)
@@ -887,7 +890,7 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, pop
 		SELECT old.request_id,old.outcome_at,old.decision_id,old.channel_id,old.final_group,old.status_code,
 			old.error_code,old.error_type,old.provider_attempted,old.health_eligible,old.health_failed,
 			old.total_duration_ms,old.ttft_ms,old.actual_output_tokens,old.was_streaming,old.actual_input_tokens,
-			old.stream_aborted,old.max_stall_ms,old.answer_ttft_ms,old.reasoning_tokens,'outcome'::text,
+			old.stream_aborted,old.max_stall_ms,old.answer_ttft_ms,old.reasoning_tokens,NULL::bigint,'outcome'::text,
 			FALSE,NULL::text,NULL::text
 		FROM routing_outcome_legacy old WHERE old.outcome_at >= ? AND old.outcome_at < ? AND ` + strings.ReplaceAll(population, "o.", "old.") + `
 			AND NOT EXISTS (SELECT 1 FROM logs newer WHERE newer.request_id=old.request_id
@@ -895,7 +898,7 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, pop
 	)
 	SELECT o.request_id,o.outcome_at,o.decision_id,o.channel_id,o.final_group,o.status_code,o.error_code,o.error_type,
 		o.provider_attempted,o.health_eligible,o.health_failed,o.total_duration_ms,o.ttft_ms,o.actual_output_tokens,
-		o.was_streaming,o.actual_input_tokens,o.stream_aborted,o.max_stall_ms,o.answer_ttft_ms,o.reasoning_tokens,o.fact,
+		o.was_streaming,o.actual_input_tokens,o.stream_aborted,o.max_stall_ms,o.answer_ttft_ms,o.reasoning_tokens,o.output_span_ms,o.fact,
 		CASE WHEN o.decision_on_row THEN o.row_resolved_model ELSE d.resolved_model END AS decision_resolved_model,
 		CASE WHEN o.decision_on_row THEN o.row_requested_model ELSE d.requested_model END AS decision_requested_model
 	FROM health_outcomes o LEFT JOIN LATERAL (SELECT * FROM (

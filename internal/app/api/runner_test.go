@@ -30,7 +30,7 @@ func TestAPIBackgroundTasksCanBeDisabled(t *testing.T) {
 
 func TestAPIBackgroundWorkerTasksIncludeChannelProbe(t *testing.T) {
 	tasks := apiBackgroundWorkerTasks()
-	want := []string{"channel_probe", "video_canary", "ability_audit", "models_dev_sync", "project_notifications", "usage_digests", "balance_runway", "mail_archive", "project_payment_documents", "dashboard_usage_rollup", "routing_retention", "route_health_rollup", "route_health_rollup_watch", "upstream_account_watch"}
+	want := []string{"media_job_poller", "channel_probe", "video_canary", "ability_audit", "models_dev_sync", "project_notifications", "usage_digests", "balance_runway", "mail_archive", "project_payment_documents", "dashboard_usage_rollup", "routing_retention", "route_health_rollup", "route_health_rollup_watch", "upstream_account_watch"}
 	if len(tasks) != len(want) {
 		t.Fatalf("background worker tasks = %d, want %v", len(tasks), want)
 	}
@@ -151,6 +151,12 @@ func TestRuntimeReadinessReflectsDependenciesAndDrain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open readiness database: %v", err)
 	}
+	t.Cleanup(func() {
+		pool, err := db.DB()
+		if err == nil {
+			_ = pool.Close()
+		}
+	})
 	previousDB := model.CoreDB()
 	previousLogDB := model.ConfiguredTelemetryDB()
 	previousRedisEnabled := common.RedisEnabled
@@ -196,10 +202,22 @@ func TestRuntimeReadinessChecksSeparateLogSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open primary database: %v", err)
 	}
+	t.Cleanup(func() {
+		pool, err := primary.DB()
+		if err == nil {
+			_ = pool.Close()
+		}
+	})
 	logDB, err := gorm.Open(sqlite.Open("file:runtime_log?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open log database: %v", err)
 	}
+	t.Cleanup(func() {
+		pool, err := logDB.DB()
+		if err == nil {
+			_ = pool.Close()
+		}
+	})
 	previousDB, previousLogDB := model.CoreDB(), model.ConfiguredTelemetryDB()
 	model.SetCoreDB(primary)
 	model.SetTelemetryDB(logDB)

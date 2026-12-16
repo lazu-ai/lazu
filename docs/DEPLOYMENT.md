@@ -625,20 +625,32 @@ refunds retain their own reconciliation jobs.
 
 ## Request content logging
 
-`model_log_enabled` (environment: `MODEL_LOG_ENABLED`) is off by default. When
-it is on, Lazu:
+`MODEL_LOG_ENABLED` defaults to false. Agree retention, access, deletion and incident ownership with your users before enabling content storage. Payloads can contain credentials or personal data even when transport headers are excluded. Use a private bucket, least-privilege credentials, encrypted volumes, audited backups and matching expiry of old versions and replicas. Keep raw exports out of ordinary logs and support tickets.
 
-- appends one JSON line per model call to `data/export/<model_log_filename>`
-  (rotated daily), holding the full response body or stream chunks together
-  with the user, project and token ids, client IP, country, user agent and the
-  agent session and thread ids;
-- stores a preview of the first user message of each agent session, which the
-  console's Sessions view shows and searches.
+With `LAZU_CAPTURE_MODE` unset, the existing option still enables daily JSONL files and the agent session preview. Local JSONL cleanup uses the existing file-retention policy. An explicit mode suppresses both legacy writes. Previously written files remain on their original retention schedule.
 
-These files hold your users' content. Turn the log on only if you need it for
-debugging or quality review, say so in your privacy policy, and keep the
-`upload` target (if enabled) private. Local JSONL files are deleted after 7
-days; anything uploaded follows the retention of the bucket it goes to.
+| Mode | Behavior |
+| --- | --- |
+| `available` | Queue bounded encrypted frames locally. Continue service if the journal cannot keep up, count missing data and pause rollout until reconciled. |
+| `durable` | Reserve a whole part before dispatch. Reject new eligible requests when admission or initial persistence fails. Sync observed chunks to local disk. This adds latency and write load. |
+| `read_only` | Stop new captures, keep recovery, expiry, authorized reads and erasure working. Keep the same key, storage and upload settings. |
+
+Both writing modes require `MODEL_LOG_ENABLED=true`. Provide `LAZU_CAPTURE_KEY` as 32 random bytes encoded with standard base64 through a secret store. Keep the key stable across restarts and back it up separately. A new key cannot read old shards. Every process must see the same private export volume with file locking and atomic hard links. Set identical limits on API and jobs. The [Compose integrations example](../platform/docker/docker-compose.integrations.example.yml) passes through these options.
+
+- `LAZU_CAPTURE_PROJECTS` accepts comma-separated internal project IDs. An empty allowlist includes every eligible project. Denies in `LAZU_CAPTURE_EXCLUDE_PROJECTS` and `LAZU_CAPTURE_EXCLUDE_USERS` take precedence. Validate exclusions on both request and recovery paths. Use a single consenting test project first.
+- Defaults are `LAZU_CAPTURE_MAX_MIB=512` per part, `LAZU_CAPTURE_DISK_MIB=8192` per shared volume, `LAZU_CAPTURE_QUEUE_MIB=64` and `LAZU_CAPTURE_SLOTS=64` per process. Budget separate worker and API memory, active buffers, compression, media verification and response assembly. Durable admission consumes the full part reservation until sealing. At the defaults, sixteen simultaneous durable reservations exhaust an otherwise empty volume budget. New capture pauses at 85% disk usage.
+- The journal stores HTTP entity bytes after transport decoding, including ordered event data. Each encrypted part includes a manifest of observed lengths, completion and SHA-256 digests. Part zero covers the incoming request and written response plus each upstream exchange. Recovery workers may add parts. Acknowledged writes cannot prove client receipt. Process death can leave an incomplete prefix. Bytes in flight, failed writes, over-limit bodies and total volume loss are outside the durability guarantee. Never resend generation to fill a gap.
+- `LAZU_CAPTURE_UPLOAD=true` uses the existing private S3 settings and the `archive/exchanges/v1/` prefix. Leave it off for local-only retention. A successful upload requires conditional creation, metadata verification and a matching ciphertext readback before local release. Include readback bandwidth, requests, private storage and read/export verification in cost estimates. Maintain one scheduled retention owner. In split deployments without an external scheduler use `LAZU_JOBS_SCHEDULED_MAINTENANCE=true` on one long-running jobs process only. This also starts the other scheduled maintenance tasks. Review their configuration first.
+- `R2_ARCHIVE_RETENTION_DAYS` defaults to 180 UTC calendar days for exchange content, independently of log retention. Inspect and export require a retained ownership log. Root access is audited before `GET /api/log/capture/{request_id}?parts=1`, `POST /api/log/capture/{request_id}/export/{index}?part=0` and `DELETE /api/log/capture/{request_id}`. GET returns metadata only. Verify downloads against their SHA-256. DELETE covers all parts, with tombstones preventing recovery from restoring deleted content. A canonical request ID still allows audited erasure after its log expires. Keep owner metadata as long as content for legacy aliases. Retry an unavailable delete after the volume or object store recovers. Separately enforce expiry on backups and the user-file service.
+- Monitor lost or rejected captures, upload failures, oldest ready age, queue bytes and remaining disk daily. Estimate hours of outage tolerance from free budget divided by measured net growth per hour. An upload stopped for 15 minutes triggers a backlog warning on the next monitoring interval. Inspect storage, restore connectivity, then verify remote digests and falling backlog before increasing traffic.
+
+### Staging delivery changes
+
+Apply the additive schema migration (version 47) before starting new writers. Upgrade both API and job readers with rules off, verify existing task recovery and only then enable [delivery rules](GATEWAY.md#delivery-plans). Keep proxy buffering off for SSE. Set proxy and client timeouts for the longest supported synchronous wait, and test cancellation propagation. Compose allows 120 seconds for API termination and 90 for jobs. Leave time for readiness withdrawal, HTTP drain and writer shutdown within those windows.
+
+First replay recorded fixtures offline. Use a shadow group, then a small explicitly approved sample. Increase through 1%, 5%, 25% and 100% for each qualified combination. Compare success on the first send, final delivery, interruption, cancellation, output timestamps, total latency percentiles, cost per success, unknown costs, usage gaps, SQL/Redis load, memory, disk and archive backlog. Stop a group on duplicate submission or charge, incomplete success, missing fields, leakage, lost content or crossed resource limits.
+
+For rollback, disable new rules, let active requests finish and keep compatible recovery and financial consumers running. Wait for all affected tasks to reach terminal state before reverting readers. A version 46 binary fails its schema check on version 47. Keep a compatible build for rollback and never reset the version marker. Rehearse a version 46 restore only against an isolated pre-upgrade test snapshot with matching queues. Use `read_only` to stop capture. Do not downgrade an active volume, clear a ledger, drop columns or remove an encryption key as part of rollback.
 
 ## Retention And Disk Maintenance
 

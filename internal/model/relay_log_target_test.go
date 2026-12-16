@@ -97,7 +97,7 @@ func TestRequestLogTargetManualRoutingAndFailedPublish(t *testing.T) {
 	c.Request = httptest.NewRequest("POST", "/v1/videos", nil)
 	c.Set(common.RequestIdKey, common.GenerateRequestID())
 	outcome := &RoutingOutcome{RequestID: c.GetString(common.RequestIdKey), OutcomeAt: time.Now().UTC()}
-	if err := PersistManualRoutingOutcome(c, outcome); err != nil {
+	if err := PersistManualRoutingOutcome(c, outcome, nil); err != nil {
 		t.Fatal(err)
 	}
 	if HasRequestLogTarget(c) {
@@ -112,7 +112,7 @@ func TestRequestLogTargetManualRoutingAndFailedPublish(t *testing.T) {
 	oldDialect := CoreDB().Dialector
 	CoreDB().Dialector = postgresBoundaryTestDialect{oldDialect}
 	defer func() { CoreDB().Dialector = oldDialect }()
-	if err := PersistManualRoutingOutcome(c, outcome); err == nil || HasRequestLogTarget(c) {
+	if err := PersistManualRoutingOutcome(c, outcome, nil); err == nil || HasRequestLogTarget(c) {
 		t.Fatal("failed media publication established a diagnostics target")
 	}
 	RecordConsumeLog(c, 0, RecordConsumeLogParams{ModelName: "target", AmountMicrousd: 123})

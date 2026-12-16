@@ -18,29 +18,24 @@ import (
 	"github.com/lazu-ai/lazu/pkg/billing"
 )
 
-// relayRetriesForExhaustedFailover is how many times the fallback channel is
-// reached when every channel keeps failing: one cross-channel switch, then the
-// attempts left in the retry budget, all against that same channel.
-const relayRetriesForExhaustedFailover = 3
-
 func TestFailedStreamsRefundOrFailOverWithoutDoubleCharging(t *testing.T) {
 	const content = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\n"
 	const usage = "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":15}}\n\n"
 	for _, tc := range []struct {
-		name, prefix                  string
-		reset, fallbackReset, perCall bool
-		wantFallback                  int32
-		wantCharge                    billing.MicroUSD
+		name, prefix                         string
+		reset, fallbackReset, perCall, tools bool
+		wantFallback                         int32
+		wantCharge                           billing.MicroUSD
 	}{
 		{name: "malformed", prefix: "data: not-json\n\n"},
 		{name: "metadata only", prefix: "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\n"},
 		{name: "heartbeat only", prefix: "data: \n\n"},
 		{name: "per-call malformed", prefix: "data: not-json\n\n", perCall: true},
-		{name: "reset before event", reset: true, wantFallback: 1, wantCharge: 60},
-		// Once the single channel switch is spent, the remaining attempts retry
-		// the channel in place rather than abandoning the request, so the
-		// fallback sees the switch plus the leftover same-channel retries.
-		{name: "all channels reset", reset: true, fallbackReset: true, wantFallback: relayRetriesForExhaustedFailover},
+		{name: "reset before event", reset: true},
+		{name: "ambiguous error", prefix: "data: {\"error\":{\"type\":\"server_error\",\"message\":\"overloaded\"}}\n\n"},
+		{name: "tools disable replay", prefix: "data: {\"error\":{\"type\":\"server_error\",\"code\":\"upstream_overloaded\",\"message\":\"overloaded\"}}\n\n", tools: true},
+		{name: "explicit rejection", prefix: "data: {\"error\":{\"type\":\"server_error\",\"code\":\"upstream_overloaded\",\"message\":\"overloaded\"}}\n\n", wantFallback: 1, wantCharge: 60},
+		{name: "no third send", prefix: "data: {\"error\":{\"type\":\"server_error\",\"code\":\"upstream_overloaded\",\"message\":\"overloaded\"}}\n\n", wantFallback: 1, fallbackReset: true},
 		{name: "reset after billable output", prefix: content + usage, reset: true, wantCharge: 60},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -127,7 +122,11 @@ func TestFailedStreamsRefundOrFailOverWithoutDoubleCharging(t *testing.T) {
 			SetRelayRouter(engine)
 			gateway := httptest.NewServer(engine)
 			defer gateway.Close()
-			req, _ := http.NewRequest(http.MethodPost, gateway.URL+"/v1/chat/completions", strings.NewReader(`{"model":"stream-fixture","messages":[{"role":"user","content":"hello"}],"stream":true,"max_tokens":100}`))
+			payload := `{"model":"stream-fixture","messages":[{"role":"user","content":"hello"}],"stream":true,"max_tokens":100}`
+			if tc.tools {
+				payload = strings.TrimSuffix(payload, "}") + `,"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`
+			}
+			req, _ := http.NewRequest(http.MethodPost, gateway.URL+"/v1/chat/completions", strings.NewReader(payload))
 			req.Header.Set("Authorization", "Bearer sk-"+key.Key)
 			req.Header.Set("Content-Type", "application/json")
 			resp, err := gateway.Client().Do(req)

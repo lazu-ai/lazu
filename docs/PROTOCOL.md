@@ -308,13 +308,26 @@ Claude 客户端的映射以真实录制的 Claude Code 请求为准（`testdata
 
 已接入 handler（2026-10-21，Responses 上游的 Chat 客户端）：`relay_responses.go` 里逐事件拼 Chat chunk 的兼容分支删除，改为 `openai.chatClientResponsesStream`：Responses decoder 解一次，Chat emitter 发出，规则与另两个 hub 相同（首个内容之前什么都不写，之前的失败可重试，之后告知客户端且不重放），计费所需的副作用（内置工具计数、图片生成、finish reason、交换日志）保留，失败帧仍用错误目录的 `streamFailureFrame`。行为变化：内容之前的 `response.failed` 由「写给客户端、不重试」改为可重试（与 native Responses 路径一致）。顺带修正：Responses decoder 对只有 done 事件的 function_call 先发 start；Chat emitter 每个调用的 id 和 name 只写一次，逐段拼接的客户端不会把名字拼成两遍。整段回复仍走 `ResponsesResponseToChat`（它保留 annotations）。
 
-派发统一（2026-10-21）：三个 hub 共用一个流运行器 `channel.RunHubStream`，各自只提供上游 decoder 和计费读的副作用，客户端协议的写出器由 `channel.HubClientFor` 按 plan 选（Chat、Responses、Messages）。运行器统一的规则：首个内容之前什么都不写（start、turn、usage 先扣住）；内容之前的失败按上游的话分类（`channel.FirstEventFailure`，只有暂时性失败重试）；之后的失败用错误目录的帧（`channel.StreamFailureFrame`）告诉客户端、结算、不重放；没有 stop 就结束的流按截断处理；读到终止事件就停，不等 provider 的 EOF；每个 hub 都记交换日志。请求侧只剩一个 `relay.BridgeBody`：上游协议的 codec 编码 IR，渠道 adaptor 转换，删禁用字段，打方言补丁；桥接上不再应用原始 `param_override`（类型化的覆盖由规划器作用在 IR 上，其它覆盖在规划时拒绝），桥接到 Chat 流时总是请求 usage，渠道探测走同一个函数。
+派发统一（2026-10-21）：三个 hub 共用一个流运行器 `channel.RunHubStream`，各自只提供上游 decoder 和计费读的副作用，客户端协议的写出器由 `channel.HubClientFor` 按 plan 选（Chat、Responses、Messages）。运行器统一的规则：首个内容之前什么都不写（start、turn、usage 先扣住）；内容之前的失败按上游的话分类（`channel.FirstEventFailure`，重试还须满足下述统一的未执行证据和次数限制）；之后的失败用错误目录的帧（`channel.StreamFailureFrame`）告诉客户端、结算、不重放；没有 stop 就结束的流按截断处理；读到终止事件就停，不等 provider 的 EOF；每个 hub 都记交换日志。请求侧只剩一个 `relay.BridgeBody`：上游协议的 codec 编码 IR，渠道 adaptor 转换，删禁用字段，打方言补丁；桥接上不再应用原始 `param_override`（类型化的覆盖由规划器作用在 IR 上，其它覆盖在规划时拒绝），桥接到 Chat 流时总是请求 usage，渠道探测走同一个函数。
 
 Gemini codec（2026-10-21，只有 codec，未接入）：`codec/gemini` 有请求 encoder（IR→generateContent，含 systemInstruction、function call/response、tools、toolConfig、responseSchema）、请求 decoder（Gemini 客户端→IR）、流 decoder、流 emitter 和整段 render。Gemini 的 schema 子集（`CleanFunctionParameters`、`CleanResponseSchema`）、usage 映射（`UsageOf`）和参数反转义（`UnescapeArguments`）从渠道移进 codec，渠道调用它们。thought signature 是绑定 `gemini` 方言的密封值：function call 上的签名随 `EventToolStart` 的 `Text`/`SealedBy` 走，文本上的签名是 `EventReasoningSignature`，只回到 Gemini。渠道策略（safety settings、按模型的 thinking、图片张数上限、response modalities）留在渠道。三个旧转换器接入前各由活的差分测试守住，接入时改为 golden（见下）。旧的流式回复转换器把 function call 的参数片段当成多个 functionCall 发出、丢掉推理，codec 的 emitter 不以它为准：一个调用结束时整体发出一次。
 
 Gemini 渠道接入（2026-10-26）：gemini 方言的快照带 `FeatureEndpointGemini`，规划器把 Chat、Responses、Claude 客户端在 Gemini 渠道上规划为到 Gemini 端点的 bridge（`bridgeOrder`，`geminiBridgeIssue`：按 id 引用的文件拒绝，Chat 客户端沿用旧路径的宽松，其他客户端按到 Chat 的规则判断）。请求侧 `gemini.EncodeBridgedRequest` 用 codec 编码，再加渠道策略：媒体 URL 取回内联、图片张数上限、response modalities、safety settings，以及 thinking——`extra_body.google.thinking_config` 照旧接受，否则目录为模型列出的 effort 映射为 `thinkingLevel`、budget 映射为 `thinkingBudget`，并返回思考内容。没有规划的 Chat 请求（`ConvertOpenAIRequest`）也先解码成 IR 再走同一个函数。响应侧 `bridgedStreamHandler` / `bridgedHandler` 用 Gemini decoder 解一次，按客户端协议发出；上游没报输出用量且回复带内联媒体时，用量按 Gemini 的规则估算（`HubStream.Settle`：每张图 258，音频按时长），不把 data URL 当文本计。Chat 客户端的 function call thought signature 经 `extra_content.google.thought_signature` 往返：回复中写在调用的首个分片，历史里读回 `InputItem.Opaque`。旧的 `CovertGemini2OpenAI`、`GeminiChatStreamHandler` / `GeminiChatHandler`、thinking adapter（`gemini.thinking_adapter_*` 设置与 `-thinking` 后缀）一起删除；旧转换器在它做对的用例上的输出存为 `channel/gemini/testdata/chat_to_gemini/`，由 `TestBridgedChatToGeminiMatchesTheGoldenFiles` 守住。旧的流式回复把 function call 的参数片段拆成多个调用、丢掉推理，新路径整体发出调用并返回推理。
 
 Gemini 客户端接入（2026-10-26）：`/v1beta/models/{model}:generateContent`（及 `/v1` 和 `streamGenerateContent`）先经 `middleware.GeminiClientParse` 解析成 IR（`runtime.ParseGemini`：模型和是否流式取自 URL），同一路由上的 embedContent 等动作不解析。规划与其他客户端相同：Gemini 渠道上是 native，上游拿到客户端自己的请求；其他渠道按 Chat、Responses、Messages 的顺序桥接（`bridgeOrder`），请求由上游协议的 encoder 编码（`GeminiHelper` → `BridgeBody`），回复由 hub 用 Gemini emitter 写出（`geminiHubClient`，整段回复 `gemini.Render`）。Gemini 客户端两条特有规则：`includeThoughts` 到 Chat 上游不拒（上游有推理就以 `reasoning_content` 返回，再成为 thought 部分）；最近一条用户消息之后带 thought signature 的请求不桥接（`geminiCurrentTurnSignature`），这一轮留在 Gemini 上游，已结束轮次的签名在其他厂商处没有意义，丢弃。解码器读 `parametersJsonSchema`（Gemini CLI 用它代替 `parameters`），旧转换器把这些工具的 schema 丢了。`internal/service/convert.go` 的 Gemini↔Chat 转换器、OpenAI adaptor 的 `ConvertGeminiRequest` 和 OpenAI handler 里的 Gemini 分支已删除；旧转换器在它做对的用例上的输出存为 `internal/service/testdata/gemini_to_chat/`（另加录下的 gemini-cli 请求，它的 golden 是新路径的输出）和 `internal/service/testdata/chat_to_gemini_reply/`。旧的流式回复把 function call 拆成多个 `functionCall` 发出并丢掉推理，新路径一次发出完整调用；Gemini 客户端看到的错误仍是 OpenAI 形状，和接入前一样。
+
+### 上游流式与客户交付（2026-12-16）
+
+客户协议、`stream` 选择和请求 IR 在入口确定。协议规划先选定原生或桥接路径。每次实际发送前，`channel.planAggregation` 再根据该次渠道、实际模型、协议对、方言、功能、请求大小和稳定分组决定是否改写出站副本。未声明的特性、有损降级、状态续轮、不透明扩展和服务端工具均保留原路径。不得以模型前缀推测能力。配置与逐组回退见 [GATEWAY.md](GATEWAY.md#delivery-plans)。
+
+| 客户交付 | 收到上游 JSON | 收到上游 SSE |
+| --- | --- | --- |
+| 一次 JSON | 同一份响应走原有校验和计费 | 已准入的组合交给上游协议的 assembler，完成后才走原有整段交付。未准入的异常流按协议失败 |
+| 实时 SSE | 校验整段后生成同协议事件，不把本地分帧计入首字或生成速度 | 实时解码写出。可旁路验证同一份流，旁路无写回和结算权 |
+
+读取器识别状态与有界前缀，恢复预读字节。空行、注释、角色、usage 和心跳均不能代替有效内容。聚合保留协议原有的 ID、候选、签名、参数、引用、停止原因与尾部用量。只有客户输出器能提交状态、SSE 头和 Flush。上游开始生成后，即使客户还没收到任何字节，也禁止再次生成。入口协议决定对客错误格式，采购证据保留原始状态。
+
+`internal/relay/channel/aggregation_test.go` 用四组录制的上游事件和故障样本验证结果。`internal/router/delivery_integration_test.go` 贯通 HTTP、交付、扣费和四处正文。增加适用范围前，按功能和协议方向验证下一轮历史能被对应 SDK 消费。
 
 ### 流式不变量（fixture 必须逐条覆盖）
 
@@ -438,6 +451,8 @@ Responses API 的 `store` 默认为 true；bridge 路径按取值区分，而不
 
 | 事项 | 裁决 |
 | --- | --- |
+| 执行与交付 | 每次发送独立决策。`IsStream` 只反映客户选择，`UpstreamStreaming()` 决定上游传输，实际格式以回包为准 |
+| 生成重放 | 全链路共用一次额外发送预算，仅明确未执行且可安全重放的文本可用。媒体提交后禁重发 |
 | `store` 在 bridge 路径 | 三态：false 接受；缺省接受 + request detail 标记；显式 true → 400 |
 | Warning 载体 | `X-Lazu-Warning` 头 + request detail，不改标准 body |
 | 跨协议未知字段 | 一律 400，接受"新字段需声明"的跟进成本 |

@@ -60,11 +60,11 @@ func SetRelayRouter(router *gin.Engine) {
 	relayV1Router := router.Group("/v1")
 	relayV1Router.Use(middleware.SystemPerformanceCheck())
 	relayV1Router.Use(middleware.RelayRequestBodyLimit())
-	relayV1Router.Use(middleware.TokenAuth())
+	relayV1Router.Use(middleware.TokenAuth(), middleware.CaptureExchange)
 	service.SetDecisionGenerationEngine(router)
 	{
 		decisionsRouter := router.Group("/v1")
-		decisionsRouter.Use(controller.DecisionsEnabled(), middleware.SystemPerformanceCheck(), middleware.RelayRequestBodyLimit(), middleware.TokenAuth(), controller.ParseDecisions(), middleware.ModelRequestRateLimit(), middleware.SuppressRelayTelemetry(), middleware.Distribute())
+		decisionsRouter.Use(controller.DecisionsEnabled(), middleware.SystemPerformanceCheck(), middleware.RelayRequestBodyLimit(), middleware.TokenAuth(), middleware.CaptureExchange, controller.ParseDecisions(), middleware.ModelRequestRateLimit(), middleware.SuppressRelayTelemetry(), middleware.Distribute())
 		decisionsRouter.POST("/decisions", controller.Decisions)
 	}
 	{
@@ -81,6 +81,10 @@ func SetRelayRouter(router *gin.Engine) {
 		mediaJobsRouter.Use(middleware.RejectEphemeralCredentialOutsideRelay())
 		mediaJobsRouter.GET("", controller.ListMediaJobs)
 		mediaJobsRouter.GET("/:id", controller.GetMediaJob)
+		mediaJobsRouter.GET("/:id/events", controller.StreamMediaJobEvents)
+		mediaJobsRouter.GET("/:id/content", controller.GetMediaJobContent)
+		mediaJobsRouter.GET("/:id/result", controller.GetMediaJobResult)
+		mediaJobsRouter.POST("/:id/cancel", controller.RequestMediaJobCancellation)
 	}
 	{
 		mediaJobCreateRouter := relayV1Router.Group("/media/jobs")
@@ -181,6 +185,7 @@ func SetRelayRouter(router *gin.Engine) {
 		httpRouter.POST("/audio/translations", func(c *gin.Context) {
 			controller.Relay(c, types.RelayFormatOpenAIAudio)
 		})
+		httpRouter.POST("/audio/music", func(c *gin.Context) { controller.Relay(c, types.RelayFormatOpenAIAudio) })
 		httpRouter.POST("/audio/speech", func(c *gin.Context) {
 			controller.Relay(c, types.RelayFormatOpenAIAudio)
 		})
@@ -204,7 +209,7 @@ func SetRelayRouter(router *gin.Engine) {
 	relayGeminiRouter := router.Group("/v1beta")
 	relayGeminiRouter.Use(middleware.SystemPerformanceCheck())
 	relayGeminiRouter.Use(middleware.RelayRequestBodyLimit())
-	relayGeminiRouter.Use(middleware.TokenAuth())
+	relayGeminiRouter.Use(middleware.TokenAuth(), middleware.CaptureExchange)
 	relayGeminiRouter.Use(middleware.ModelRequestRateLimit())
 	relayGeminiRouter.Use(middleware.GeminiClientParse())
 	relayGeminiRouter.Use(middleware.Distribute())

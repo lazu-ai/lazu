@@ -2,14 +2,15 @@ package controller
 
 import (
 	"fmt"
-	"github.com/lazu-ai/lazu/internal/httperr"
-	"github.com/lazu-ai/lazu/internal/logger"
 	"strings"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/httperr"
+	"github.com/lazu-ai/lazu/internal/logger"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/relay"
+	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/relay/helper"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
@@ -27,19 +28,20 @@ func writeRelayError(c *gin.Context, relayFormat types.RelayFormat, ws *websocke
 	if wire.ID != "" {
 		c.Header("X-Lazu-Error", wire.ID)
 	}
-	if wire.NoClientRetry {
+	info := relaycommon.RequestInfo(c)
+	if wire.NoClientRetry || info != nil && info.IsGeneration() && info.LastDispatch() != nil && !info.CanSendAgain() {
 		c.Header(httperr.HeaderShouldRetry, "false")
 	}
 	if wire.Audience != types.AudienceCustomer {
 		// Operator and internal causes are answered with a neutral sentence;
-		// keep the precise one next to the request ID for whoever reads logs.
+		// keep the catalog cause with the request ID for diagnostics.
 		logger.LogError(c.Request.Context(), fmt.Sprintf("%s %s request_id=%s cause=%s",
-			wire.ID, lazuErr.GetErrorCode(), requestID, lazuErr.MaskSensitiveError()))
+			wire.ID, lazuErr.GetErrorCode(), requestID, relayDiagnostic(lazuErr)))
 	}
 	// The retries are spent and this is what the customer's client will print,
 	// so it is the last chance to say what they can do about it.
 	annotateLaneFailure(c, lazuErr)
-	common.SetContextKey(c, constant.ContextKeyRequestErrorMessage, lazuErr.MaskSensitiveError())
+	common.SetContextKey(c, constant.ContextKeyRequestErrorMessage, relayDiagnostic(lazuErr))
 	common.SetContextKey(c, constant.ContextKeyRequestErrorCode, string(lazuErr.GetErrorCode()))
 	common.SetContextKey(c, constant.ContextKeyRequestErrorType, string(lazuErr.GetErrorType()))
 	if common.GetContextKeyBool(c, constant.ContextKeyProtocolStreamTerminal) {
@@ -111,7 +113,7 @@ func recordRelayRejection(c *gin.Context, lazuErr *types.LazuError) {
 	// (set by writeRelayError just above) and falls back to other["error_code"];
 	// either way the column holds the contract code, not a message.
 	if common.GetContextKeyInt(c, constant.ContextKeyProjectID) > 0 && model.TelemetryDB() != nil {
-		model.RecordErrorLog(c, userId, 0, modelName, tokenName, lazuErr.MaskSensitiveError(), tokenId, int(service.RequestDurationMS(c)/1000),
+		model.RecordErrorLog(c, userId, 0, modelName, tokenName, relayDiagnostic(lazuErr), tokenId, int(service.RequestDurationMS(c)/1000),
 			common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
 	}
 
@@ -128,7 +130,7 @@ func recordRelayRejection(c *gin.Context, lazuErr *types.LazuError) {
 		ModelName:         modelName,
 		TokenName:         tokenName,
 		TokenId:           tokenId,
-		Content:           lazuErr.Error(),
+		Content:           relayDiagnostic(lazuErr),
 		UseTime:           int(service.RequestDurationMS(c) / 1000),
 		IsStream:          common.GetContextKeyBool(c, constant.ContextKeyIsStream),
 		Group:             userGroup,
@@ -138,4 +140,10 @@ func recordRelayRejection(c *gin.Context, lazuErr *types.LazuError) {
 		Ip:    common.GetRealClientIP(c),
 		Other: other,
 	})
+}
+
+// Providers and decoders may echo credentials, prompts and signed URLs
+// in free-form errors. Only the encrypted exchange stores those bytes.
+func relayDiagnostic(err *types.LazuError) string {
+	return types.CatalogMessage(err.GetErrorCode(), nil)
 }

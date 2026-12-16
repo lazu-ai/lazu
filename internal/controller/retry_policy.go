@@ -17,14 +17,9 @@ import (
 )
 
 const (
-	// relayMaxRetries is the number of extra upstream attempts after the first
-	// one, so a request reaches its provider at most relayMaxRetries+1 times.
-	// Fixed on purpose: an operator-tunable count in the admin options was the
-	// only reason production ran with a single cross-channel retry and no
-	// same-channel retry at all. The SDKs clients already speak to us with
-	// (OpenAI, Anthropic) default to 2; LiteLLM to 2; Portkey and Cloudflare
-	// cap at 5. Three sits inside that band and the first-byte budget below is
-	// what actually bounds the user-visible wait.
+	// Bounds candidate selection, including local failures before dispatch.
+	// A generation must also pass RelayInfo.CanSendAgain at every send.
+	// This loop limit never grants a second or third generation.
 	relayMaxRetries = 3
 
 	// relayMaxChannelSwitches is how many of those retries may land on a
@@ -218,6 +213,11 @@ func planRelayRetry(c *gin.Context, err *types.LazuError, attempt int, elapsed t
 		}
 		return relayRetryPlan{}
 	}
+	if info := relaycommon.RequestInfo(c); info != nil && info.IsGeneration() {
+		if !info.CanSendAgain() || c.Request.Context().Err() != nil || types.IsSkipRetryError(err) || common.GetContextKeyBool(c, constant.ContextKeyProtocolStreamSettle) {
+			return relayRetryPlan{}
+		}
+	}
 	if c.Writer.Written() || !shouldRetry(c, err, relayMaxRetries-attempt) {
 		return relayRetryPlan{}
 	}
@@ -393,7 +393,9 @@ func shouldReturnPreConsumedQuota(info *relaycommon.RelayInfo, err *types.LazuEr
 	if info.FinalPreConsumedQuota == 0 {
 		return false
 	}
-	if info.StreamFailedWithoutUsage {
+	// No aggregate can be delivered before its terminal. A failed private
+	// stream releases the customer hold even after observed provider tokens.
+	if info.Aggregating || info.StreamFailedWithoutUsage {
 		return true
 	}
 	// Stream handlers settle provider-reported or gateway-observed usage before

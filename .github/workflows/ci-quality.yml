@@ -126,11 +126,13 @@ jobs:
             esac
           done <<< "$changed_files"
 
-          echo "backend=$backend" >> "$GITHUB_OUTPUT"
-          echo "web=$web" >> "$GITHUB_OUTPUT"
-          echo "web_dependencies=$web_dependencies" >> "$GITHUB_OUTPUT"
-          echo "docs=$docs" >> "$GITHUB_OUTPUT"
-          echo "security=$security" >> "$GITHUB_OUTPUT"
+          {
+            echo "backend=$backend"
+            echo "web=$web"
+            echo "web_dependencies=$web_dependencies"
+            echo "docs=$docs"
+            echo "security=$security"
+          } >> "$GITHUB_OUTPUT"
 
           echo "Selected gates: backend=$backend web=$web web_dependencies=$web_dependencies docs=$docs security=$security"
 
@@ -182,7 +184,7 @@ jobs:
       - name: Prepare isolated native integration fixtures
         run: |
           sudo apt-get update
-          sudo apt-get install -y redis-server postgresql-client
+          sudo apt-get install -y redis-server postgresql-client ffmpeg
           PGPASSWORD=postgres createdb -h localhost -U postgres lazu_test_telemetry # secret-scan: allow -- public credentials for disposable CI fixtures only
           PGPASSWORD=postgres createdb -h localhost -U postgres lazu_audit_test_backend # secret-scan: allow -- public credentials for disposable CI fixtures only
           redis-cli -h localhost CONFIG SET appendonly yes

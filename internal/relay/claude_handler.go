@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
@@ -118,9 +117,6 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 		// attempt, after ParamOverride (internal/relay/wirepatch).
 		jsonData = wirepatch.Apply(wirepatch.ResolveDialect(info), jsonData)
 
-		if common.DebugEnabled {
-			println("requestBody: ", string(jsonData))
-		}
 		requestBody = bytes.NewBuffer(jsonData)
 	}
 	if info.ChannelOtherSettings.ExplicitStreamRequired {
@@ -136,24 +132,12 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 	}
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
-	var httpResp *http.Response
 	resp, err := adaptor.DoRequest(c, info, requestBody)
 	if err != nil {
 		return types.NewOpenAIError(err, types.ErrorCodeAPIConnectionError, http.StatusInternalServerError)
 	}
 
-	if resp != nil {
-		httpResp = resp.(*http.Response)
-		info.IsStream = info.IsStream || strings.HasPrefix(httpResp.Header.Get("Content-Type"), "text/event-stream")
-		if httpResp.StatusCode != http.StatusOK {
-			lazuErr = service.RelayErrorHandler(c, httpResp, false)
-			// reset status code 重置状态码
-			service.ResetStatusCode(lazuErr, statusCodeMappingStr)
-			return lazuErr
-		}
-	}
-
-	usage, lazuErr := adaptor.DoResponse(c, httpResp, info)
+	usage, lazuErr := receiveHTTP(c, info, adaptor, resp)
 	if lazuErr != nil {
 		settleTerminalProtocolStream(c, info, usage, lazuErr)
 		// reset status code 重置状态码
@@ -161,7 +145,7 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 		return lazuErr
 	}
 
-	service.PostClaudeConsumeQuota(c, info, usage.(*dto.Usage))
+	service.PostClaudeConsumeQuota(c, info, usage)
 	return nil
 }
 

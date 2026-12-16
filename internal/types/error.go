@@ -178,6 +178,7 @@ type LazuError struct {
 	errorType      ErrorType
 	errorCode      ErrorCode
 	StatusCode     int
+	ClientStatus   int `json:"-"`
 }
 
 func (e *LazuError) GetErrorCode() ErrorCode {
@@ -289,6 +290,10 @@ func (e *LazuError) Wire() WireError {
 				w.Code = e.errorCode
 			}
 		}
+	}
+	if e.ClientStatus >= 400 && e.ClientStatus <= 599 {
+		w.Status = e.ClientStatus
+		w.MessagesStatus = e.ClientStatus
 	}
 	return w
 }

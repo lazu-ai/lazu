@@ -10,8 +10,10 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
+	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/relay/errmap"
 	"github.com/lazu-ai/lazu/internal/types"
+	"github.com/tidwall/gjson"
 
 	"github.com/gin-gonic/gin"
 )
@@ -46,6 +48,24 @@ func RelayErrorHandler(c *gin.Context, resp *http.Response, _ bool) (lazuErr *ty
 		detail["channel_type"] = channelType
 	}
 	reason := safeUpstreamErrorReason(responseBody)
+	// A status or a message alone does not establish non-execution.
+	if d := relaycommon.RequestInfo(c).LastDispatch(); d != nil && !truncated {
+		d.ErrorCode = code
+		if !gjson.GetBytes(responseBody, "usage").Exists() && !gjson.GetBytes(responseBody, "output").Exists() {
+			tag := gjson.GetBytes(responseBody, "error.code").String()
+			switch resp.StatusCode {
+			case 400:
+				d.Rejected = reason.Feature != ""
+			case 401, 403:
+				d.Rejected = tag == "invalid_api_key" || tag == "authentication_error" || tag == "permission_denied"
+			case 429, 502, 503:
+				d.RejectCapacity(tag)
+				if tag == "" {
+					d.RejectCapacity(gjson.GetBytes(responseBody, "error.type").String())
+				}
+			}
+		}
+	}
 	if code == types.ErrorCodeContextLengthExceeded && !strings.HasPrefix(reason.Message, "prompt is too long") {
 		// classified by words the reason does not render ("sequence too
 		// long", "maximum context"): still said as Claude Code compacts on
@@ -71,6 +91,11 @@ func RelayErrorHandler(c *gin.Context, resp *http.Response, _ bool) (lazuErr *ty
 	)
 	if resp.StatusCode != 0 {
 		lazuErr.StatusCode = resp.StatusCode
+	}
+	// A failed generation is never a client redirect. Preserve the wire
+	// status in operator evidence while returning a gateway error.
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		lazuErr.StatusCode = http.StatusBadGateway
 	}
 	if code == types.ErrorCodeUpstreamOverloaded {
 		lazuErr.StatusCode = types.StatusForCode(code, http.StatusBadGateway)
@@ -137,6 +162,8 @@ func ResetStatusCode(lazuErr *types.LazuError, statusCodeMappingStr string) {
 	codeStr := strconv.Itoa(lazuErr.StatusCode)
 	if _, ok := statusCodeMapping[codeStr]; ok {
 		intCode, _ := strconv.Atoi(statusCodeMapping[codeStr])
-		lazuErr.StatusCode = intCode
+		if intCode >= 400 && intCode <= 599 {
+			lazuErr.ClientStatus = intCode
+		}
 	}
 }

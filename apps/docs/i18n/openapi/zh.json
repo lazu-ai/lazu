@@ -11,6 +11,8 @@
     "Gemini": "Gemini 原生请求格式与发现接口。",
     "Embeddings": "向量嵌入生成接口。",
     "Images": "图像生成接口。",
+    "Videos": "生成和下载视频。",
+    "Media": "查询任务进度和取回结果。",
     "Responses": "OpenAI Responses 风格的推理接口。",
     "Rerank": "用于检索流程的重排序接口。",
     "Audio": "文字转语音、语音转文字、音频翻译。",
@@ -104,6 +106,67 @@
     "/v1/images/generations": {
       "post": {
         "summary": "根据文本提示生成图像"
+      }
+    },
+    "/v1/audio/music": {
+      "post": {
+        "summary": "生成音乐"
+      }
+    },
+    "/v1/videos": {
+      "post": {
+        "summary": "提交视频生成任务"
+      },
+      "get": {
+        "summary": "列出视频任务"
+      }
+    },
+    "/v1/videos/{id}": {
+      "get": {
+        "summary": "查询视频任务"
+      }
+    },
+    "/v1/videos/{id}/content": {
+      "get": {
+        "summary": "下载视频"
+      }
+    },
+    "/v1/videos/{id}/events": {
+      "get": {
+        "summary": "订阅视频进度"
+      }
+    },
+    "/v1/media/jobs": {
+      "post": {
+        "summary": "登记已有文件"
+      },
+      "get": {
+        "summary": "列出媒体任务"
+      }
+    },
+    "/v1/media/jobs/{id}": {
+      "get": {
+        "summary": "查询媒体任务"
+      }
+    },
+    "/v1/media/jobs/{id}/events": {
+      "get": {
+        "summary": "订阅生成进度"
+      }
+    },
+    "/v1/media/jobs/{id}/result": {
+      "get": {
+        "summary": "取回原任务结果"
+      }
+    },
+    "/v1/media/jobs/{id}/content": {
+      "get": {
+        "summary": "下载生成文件"
+      }
+    },
+    "/v1/media/jobs/{id}/cancel": {
+      "post": {
+        "summary": "申请取消任务"
       }
     },
     "/v1/responses": {

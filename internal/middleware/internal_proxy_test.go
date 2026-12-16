@@ -169,3 +169,36 @@ func TestProxyRejectionCarriesFreshRequestIDInEveryProtocol(t *testing.T) {
 		})
 	}
 }
+
+func TestMediaParentBindsOriginalOperation(t *testing.T) {
+	t.Setenv("INTERNAL_PROXY_SECRET", "test-parent-secret")
+	now := time.Unix(1800000000, 0)
+	r := httptest.NewRequest(http.MethodPost, "/v1/images/edits", nil)
+	r.Header.Set(proxyRequestIDHeader, "req-job")
+	r.Header.Set("Idempotency-Key", "mjob_original")
+	if err := SignInternalProxyRequest(r, now); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := MediaParent(r, 52, now); id != "" || err != nil {
+		t.Fatal("proxy alone conferred parent status")
+	}
+	if err := SignMediaParent(r, "mjob_original", 52, now); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := MediaParent(r, 52, now); id != "mjob_original" || err != nil {
+		t.Fatal(id, err)
+	}
+	if _, err := MediaParent(r, 52, now.Add(2*time.Minute)); err == nil {
+		t.Fatal("expired signature")
+	}
+	if _, err := MediaParent(r, 99, now); err == nil {
+		t.Fatal("other credential")
+	}
+	for _, name := range []string{proxyRequestIDHeader, "Idempotency-Key", parentSignatureHeader} {
+		changed := r.Clone(t.Context())
+		changed.Header.Set(name, "mjob_forged")
+		if _, err := MediaParent(changed, 52, now); err == nil {
+			t.Fatal("accepted altered signature field", name)
+		}
+	}
+}

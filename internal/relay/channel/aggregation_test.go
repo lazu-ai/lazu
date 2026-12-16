@@ -1,0 +1,245 @@
+package channel
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/protocol/textgen"
+	"github.com/lazu-ai/lazu/internal/protocol/textgen/fixtures"
+	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
+	"github.com/tidwall/gjson"
+)
+
+func assemblyFixture(t *testing.T, family textgen.ProtocolFamily) (*gin.Context, *httptest.ResponseRecorder, *relaycommon.RelayInfo) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/", nil)
+	p := textgen.Protocol{Family: family, Dialect: "fixture"}
+	info := &relaycommon.RelayInfo{
+		ChannelMeta:     &relaycommon.ChannelMeta{ChannelId: 9, UpstreamModelName: "model-fixture"},
+		ProtocolPlan:    &textgen.RelayPlan{Native: true, ClientProtocol: p, UpstreamProtocol: p, ChannelID: 9},
+		ProtocolRequest: &textgen.Request{}, Execution: &relaycommon.Execution{}, Aggregating: true,
+	}
+	if _, err := info.BeginDispatch(); err != nil {
+		t.Fatal(err)
+	}
+	return c, rec, info
+}
+
+func aggregateFixture(t *testing.T, family textgen.ProtocolFamily, stream string) ([]byte, error) {
+	t.Helper()
+	c, rec, info := assemblyFixture(t, family)
+	resp := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/plain"}, "Content-Length": {"12345"}, "Etag": {"old"}}, Body: io.NopCloser(strings.NewReader(stream))}
+	err := matchTextResponse(c, info, resp, nil)
+	if rec.Flushed || rec.Body.Len() != 0 || c.Writer.Written() || len(rec.Header()) > 0 {
+		t.Fatal("receiver committed client response")
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	out, err := io.ReadAll(resp.Body)
+	if !json.Valid(out) || resp.Header.Get("Content-Type") != "application/json" || resp.Header.Get("ETag") != "" || int64(len(out)) != resp.ContentLength {
+		t.Fatalf("invalid representation %s %v", out, resp.Header)
+	}
+	return out, err
+}
+func TestAggregateRecordings(t *testing.T) {
+	for _, tc := range []struct {
+		family textgen.ProtocolFamily
+		dir    string
+		cases  []string
+		usage  string
+	}{
+		{textgen.ProtocolOpenAIChat, "deepseek", []string{"chat_text", "chat_tool_call"}, "usage.total_tokens"},
+		{textgen.ProtocolOpenAIResponses, "deepseek", []string{"responses_text", "responses_tool_call", "responses_json_schema"}, "usage.output_tokens"},
+		{textgen.ProtocolOpenAIResponses, "openai", []string{"responses_cache_12h"}, "usage.output_tokens"},
+		{textgen.ProtocolAnthropic, "anthropic", []string{"text", "thinking_block", "thinking_adaptive", "json_schema", "tool_call"}, "usage.output_tokens"},
+		{textgen.ProtocolGemini, "gemini", []string{"text", "thinking", "parallel_tool_calls", "tool_call", "json_schema"}, "usageMetadata.totalTokenCount"},
+	} {
+		for _, name := range tc.cases {
+			t.Run(tc.dir+"/"+name, func(t *testing.T) {
+				input := fixtures.Raw(t, tc.dir+"/"+name+".sse")
+				out, err := aggregateFixture(t, tc.family, input)
+				if err != nil {
+					t.Fatal(err)
+				}
+				obj := gjson.ParseBytes(out)
+				if !obj.Get(tc.usage).Exists() {
+					t.Fatalf("missing usage %s", tc.usage)
+				}
+				if name == "chat_tool_call" && !json.Valid([]byte(obj.Get("choices.0.message.tool_calls.0.function.arguments").String())) {
+					t.Fatal("lost tool arguments")
+				}
+				if name == "thinking_block" && obj.Get("content.0.signature").String() == "" {
+					t.Fatal("lost thinking signature")
+				}
+				if name == "parallel_tool_calls" && obj.Get("candidates.0.content.parts.1.functionCall.name").String() == "" {
+					t.Fatal("lost parallel call")
+				}
+				if tc.family == textgen.ProtocolOpenAIResponses {
+					frames := fixtures.Events(t, tc.dir+"/"+name+".sse")
+					last := gjson.Get(frames[len(frames)-1].Data, "response")
+					if obj.Get("id").String() != last.Get("id").String() || obj.Get("output.#").Int() != last.Get("output.#").Int() {
+						t.Fatal("lost response identity or output")
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestAggregateRejectsPartialAndMalformed(t *testing.T) {
+	for _, input := range []string{
+		"data: [DONE]\n\n",
+		"data: {\"choices\":[{\"delta\":{\"content\":\"half\"}}]}\n\ndata: [DONE]\n\n",
+		"data: {\"choices\":[{\"delta\":{\"content\":\"half\"},\"finish_reason\":\"stop\"}]}\n\n",
+		"data: {\"choices\":[{\"index\":2000000000,\"delta\":{\"content\":\"a\"}}]}\n\n",
+		"data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\ndata: {\"error\":{\"message\":\"broken\"}}\n\n",
+		"data: {\"usage\":{\"total_tokens\":99}}\n\ndata: [DONE]\n\n",
+		"data: {\"choices\":[{\"finish_reason\":\"stop\",\"delta\":{\"role\":\"assistant\"}}]}\n\ndata: [DONE]\n\n",
+		"data: {\"choices\":[{\"finish_reason\":\"length\"},{\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+		"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":-1}]}}]}\n\n",
+		"{\"error\":{\"message\":\"failed\"}}", "<html>bad gateway</html>",
+	} {
+		if _, err := aggregateFixture(t, textgen.ProtocolOpenAIChat, input); err == nil {
+			t.Fatalf("accepted incomplete event: %q", input)
+		}
+	}
+}
+
+func TestAggregatePreservesParallelCallsAndMetadata(t *testing.T) {
+	input := strings.ReplaceAll(`: ping
+
+data: {"id":"unit","choices":[
+data: {"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":1,"id":"b","type":"function","function":{"name":"two","arguments":"{"}},{"index":0,"id":"a","type":"function","function":{"name":"one","arguments":"{}"}}]}}]}
+
+data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"function":{"arguments":"}"}}]},"finish_reason":"tool_calls","logprobs":null}]}
+
+data: {"choices":[],"usage":{"completion_tokens":0},"extension":9007199254740993}
+
+data: [DONE]
+
+`, "\n", "\r\n")
+	out, err := aggregateFixture(t, textgen.ProtocolOpenAIChat, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obj := gjson.ParseBytes(out)
+	for path, want := range map[string]string{"choices.0.message.tool_calls.0.id": "a", "choices.0.message.tool_calls.1.function.arguments": "{}", "extension": "9007199254740993", "choices.0.logprobs": "null", "usage.completion_tokens": "0", "choices.0.message.content": "null"} {
+		got := obj.Get(path)
+		if got.String() != want && got.Raw != want {
+			t.Errorf("%s = %v, want %s", path, got, want)
+		}
+	}
+}
+func TestAggregateClosesStalledReader(t *testing.T) {
+	c, rec, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
+	r, w := io.Pipe()
+	defer w.Close()
+	go func() {
+		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"half\"}}]}\n\n: ping\n\n")
+	}()
+	watch := &readWatch{body: r}
+	watch.arm(time.Second)
+	_, err := readAggregate(c, info, r, watch, 40*time.Millisecond)
+	if !watch.stop() || err == nil || rec.Flushed || c.Writer.Written() {
+		t.Fatalf("err=%v", err)
+	}
+	ctx, cancel := context.WithCancel(c.Request.Context())
+	cancel()
+	c.Request = c.Request.WithContext(ctx)
+	if err := matchTextResponse(c, info, &http.Response{Body: io.NopCloser(strings.NewReader("{}")), StatusCode: 200}, nil); err == nil {
+		t.Fatal("canceled stream succeeded")
+	}
+}
+func TestAggregationRuleIsScoped(t *testing.T) {
+	_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
+	rule := dto.StreamAggregationRule{Model: "model-fixture", Percent: 100, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", IncludeUsage: true}
+	info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
+	payload := []byte(`{"stream":false,"other":1}`)
+	r, matched, release, err := planAggregation(info, bytes.NewBuffer(payload))
+	defer release()
+	out, _ := io.ReadAll(r)
+	if err != nil || matched == nil || !gjson.GetBytes(out, "stream").Bool() || !gjson.GetBytes(out, "stream_options.include_usage").Bool() || info.IsStream || gjson.GetBytes(payload, "stream").Bool() {
+		t.Fatalf("bad plan %s %v", out, err)
+	}
+	info.ProtocolPlan.Features.Add(textgen.FeatureFunctionTools)
+	if aggregationRule(info, bytes.NewReader(payload)) != nil {
+		t.Fatal("inherited unapproved tool support")
+	}
+	info.ProtocolPlan.Features = 0
+	info.ProtocolPlan.UpstreamProtocol.Dialect = "different"
+	if aggregationRule(info, bytes.NewReader(payload)) != nil {
+		t.Fatal("inherited different dialect")
+	}
+}
+func FuzzAggregateChat(f *testing.F) {
+	f.Add("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"你好\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	f.Add("data: {\"choices\":[{\"index\":-1}]}\n\n")
+	f.Fuzz(func(t *testing.T, input string) {
+		if len(input) > 1<<16 {
+			return
+		}
+		_, _ = aggregateFixture(t, textgen.ProtocolOpenAIChat, input)
+	})
+}
+
+func TestBufferedNativeRepliesRoundTripThroughFrames(t *testing.T) {
+	for _, tc := range []struct {
+		family          textgen.ProtocolFamily
+		jsonText, field string
+	}{
+		{textgen.ProtocolOpenAIChat, `{"id":"chat","choices":[{"index":0,"message":{"role":"assistant","content":"hi","tool_calls":[{"id":"c","type":"function","function":{"name":"f","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`, "choices.0.message.tool_calls.0.id"},
+		{textgen.ProtocolOpenAIResponses, `{"id":"resp","status":"completed","output":[{"type":"message","id":"item","content":[{"type":"output_text","text":"yes","annotations":[]}]},{"type":"function_call","id":"item2","call_id":"call2","name":"f","arguments":"{}"}]}`, "output.1.call_id"},
+		{textgen.ProtocolAnthropic, `{"id":"msg","type":"message","content":[{"type":"thinking","thinking":"why","signature":"signature"},{"type":"tool_use","name":"f","id":"use","input":{"error":true}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"output_tokens":6}}`, "content.1.input.error"},
+		{textgen.ProtocolGemini, `{"candidates":[{"index":0,"finishReason":"STOP","content":{"role":"model","parts":[{"text":"hi","thoughtSignature":"signed"}]}}]}`, "candidates.0.content.parts.0.thoughtSignature"},
+	} {
+		t.Run(string(tc.family), func(t *testing.T) {
+			wire, err := frameCompletedJSON(tc.family, []byte(tc.jsonText))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := aggregateFixture(t, tc.family, string(wire))
+			if err != nil || gjson.GetBytes(result, tc.field).Raw != gjson.Get(tc.jsonText, tc.field).Raw {
+				t.Fatalf("framed value %v %.360s", err, result)
+			}
+		})
+	}
+}
+
+func TestNativeFormatMismatchCannotLeakSSE(t *testing.T) {
+	for _, raw := range []string{"data: [DONE]\n\n", "\ufeff  {\"id\":\"one\"}", " {\"id\":\"two\"}"} {
+		c, rec, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
+		info.Aggregating = false
+		resp := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json; charset=utf-8"}, "Content-Length": {"42"}}, Body: io.NopCloser(strings.NewReader(raw))}
+		err := matchTextResponse(c, info, resp, nil)
+		if rec.Body.Len() != 0 || c.Writer.Written() {
+			t.Fatal("committed response during detection")
+		}
+		if strings.HasPrefix(raw, "data:") {
+			if err == nil || info.CanSendAgain() {
+				t.Fatal("unverified stream leaked or retried")
+			}
+			continue
+		}
+		data, readErr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil || readErr != nil || string(data) != strings.TrimPrefix(raw, "\ufeff") {
+			t.Fatalf("native bytes %s %v %v", data, err, readErr)
+		}
+		if strings.HasPrefix(raw, "\ufeff") && resp.Header.Get("Content-Length") != "" {
+			t.Fatal("wrong length after decoding BOM")
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/httperr"
 	"github.com/lazu-ai/lazu/internal/middleware"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/relay/channel/video"
@@ -60,7 +62,20 @@ func SubmitVideoJob(c *gin.Context) {
 		})
 		return
 	}
+	preference, valid := mediaDeliveryPreference(c, true)
+	if !valid {
+		return
+	}
 	providerExecutionRequired := mediaJobProviderExecutionRequired(payload.ArtifactFileID, payload.ArtifactURL)
+	var operation model.MediaOperation
+	if providerExecutionRequired {
+		digest, digestErr := mediaFingerprint(c.ContentType(), body)
+		if digestErr != nil {
+			writeControlPlaneAPIError(c, types.NewRequestBodyError(digestErr))
+			return
+		}
+		operation = model.MediaOperation{Endpoint: "video", Fingerprint: digest}
+	}
 	routingOutcomeRecorded := false
 	if providerExecutionRequired {
 		defer func() {
@@ -114,17 +129,46 @@ func SubmitVideoJob(c *gin.Context) {
 		}
 		snapshot, rates := mediaJobAdmissionFromContext(c)
 		input.SetAdmission(snapshot, rates)
+		if providerExecutionRequired {
+			if err = input.SetOperation(c.GetHeader("Idempotency-Key"), operation); err != nil {
+				writeControlPlaneCatalogError(c, types.ErrorCodeInvalidRequest, types.D{"field": "Idempotency-Key", "reason": "expected 1 to 128 visible ASCII characters"})
+				return
+			}
+		}
 		job, err = model.CreateMediaJob(input)
+		if errors.Is(err, model.ErrMediaOperationConflict) {
+			writeControlPlaneReadError(c, types.ErrorCodeStateConflict)
+			return
+		}
 		if err != nil {
 			writeControlPlaneAPIError(c, mediaJobAdmissionError(c, err))
 			return
 		}
+	} else if providerExecutionRequired {
+		if err := job.BindPrecreatedMediaOperation(operation); err != nil {
+			if errors.Is(err, model.ErrMediaOperationConflict) {
+				writeControlPlaneReadError(c, types.ErrorCodeStateConflict)
+			} else {
+				writeInternalControlPlaneError(c, err)
+			}
+			return
+		}
+	}
+	if job.Reused {
+		routingOutcomeRecorded = true
+		deliverSubmission(c, job, preference)
+		return
 	}
 	var billingProbe *model.MediaJob
 	if providerExecutionRequired {
-		submission, probe, submitErr := submitVideoProviderWithRetry(c, payload, job)
+		submission, probe, submitErr := submitVideoProviderOnce(c, payload, job)
+		if common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
+			c.Header(httperr.HeaderShouldRetry, "false")
+			c.Header("Location", "/v1/videos/"+job.PublicID)
+			c.Header("X-Lazu-Media-Job-Id", job.PublicID)
+		}
 		if submitErr != nil {
-			if markErr := model.MarkMediaJobFailed(job.ID, string(submitErr.GetErrorCode()), submitErr.Error(), time.Now().UTC()); markErr != nil {
+			if markErr := model.MarkMediaJobFailed(job.ID, string(submitErr.GetErrorCode()), relayDiagnostic(submitErr), time.Now().UTC()); markErr != nil {
 				common.SysLog("failed to persist video submission failure: " + markErr.Error())
 			}
 			writeControlPlaneAPIError(c, submitErr)
@@ -134,7 +178,7 @@ func SubmitVideoJob(c *gin.Context) {
 		// Do not make the job runnable until its accepted submission outcome is
 		// durable. Otherwise a fast terminal poll can update zero rows while the
 		// queued 202 later arrives and permanently erases the provider failure.
-		if err := middleware.RecordManualRoutingOutcomeSync(c); err != nil {
+		if err := middleware.RecordManualRoutingOutcomeSync(c, probe); err != nil {
 			writeInternalControlPlaneError(c, err)
 			return
 		}
@@ -154,6 +198,7 @@ func SubmitVideoJob(c *gin.Context) {
 			errorMessage = submission.IndeterminateReason
 		}
 		job, err = updateMediaJobSubmissionWithRetry(job.ID, c.GetInt("id"), model.UpdateMediaJobSubmissionInput{
+			Operation:       probe.OperationInfo(),
 			Provider:        payload.Provider,
 			ChannelID:       probe.ChannelID,
 			RequestSnapshot: requestSnapshot,
@@ -169,16 +214,13 @@ func SubmitVideoJob(c *gin.Context) {
 			writeInternalControlPlaneError(c, err)
 			return
 		}
+	} else {
+		model.RecordMediaJobPendingLog(*job, time.Now().UTC())
 	}
-	// The job shows in the usage log from now on, as in progress; settlement
-	// completes the same row.
-	model.RecordMediaJobPendingLog(*job, time.Now().UTC())
-	response := job.ToDTO(false)
-	response.Object = "video"
-	c.JSON(http.StatusAccepted, response)
+	deliverSubmission(c, job, preference)
 }
 
-func submitVideoProviderWithRetry(c *gin.Context, payload dto.VideoRequest, job *model.MediaJob) (*videoProviderSubmission, *model.MediaJob, *types.LazuError) {
+func submitVideoProviderOnce(c *gin.Context, payload dto.VideoRequest, job *model.MediaJob) (*videoProviderSubmission, *model.MediaJob, *types.LazuError) {
 	group := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
 	originalModel := firstNonEmptyMediaJobValue(common.GetContextKeyString(c, constant.ContextKeyOriginalModel), payload.Model)
 	var lastProbe *model.MediaJob
@@ -186,23 +228,15 @@ func submitVideoProviderWithRetry(c *gin.Context, payload dto.VideoRequest, job 
 	var capacityChannel *model.Channel
 	var capacitySkipped []service.QuotaFallbackSource
 
-	// A video submission is a single long-running job, not a stream: a failed
-	// attempt prefers a different channel over the one that just refused it. If
-	// no other channel can serve the model, getChannel falls back to the same
-	// one, which submits a second job to it.
-	for attempt := 0; attempt <= relayMaxChannelSwitches; attempt++ {
+	// Capacity fallback is local. After dispatch even a 429/503 may
+	// represent paid work and must never trigger another submission.
+	for {
 		common.SetContextKey(c, constant.ContextKeyProviderAttempted, false)
-		pick := pickSameChannel
-		if attempt > 0 && common.GetContextKeyString(c, constant.ContextKeyUsingGroup) != model.ChannelLaneAgent {
-			// Same rule as the relay loop: another agent-lane channel may carry a
-			// different price than the one the customer chose.
-			pick = pickDifferentChannel
-		}
 		channel := capacityChannel
 		capacityChannel = nil
 		if channel == nil {
 			var channelErr *types.LazuError
-			channel, channelErr = getChannel(c, group, originalModel, attempt, pick)
+			channel, channelErr = getChannel(c, group, originalModel, 0, pickSameChannel)
 			if channelErr != nil {
 				lastError = channelErr
 				break
@@ -227,7 +261,6 @@ func submitVideoProviderWithRetry(c *gin.Context, payload dto.VideoRequest, job 
 				lastError = types.NewError(capacityErr, types.ErrorCodeUpstreamCapacity, types.ErrOptionWithSkipRetry())
 				break
 			}
-			attempt--
 			continue
 		}
 		defer reservation.Release()
@@ -244,14 +277,6 @@ func submitVideoProviderWithRetry(c *gin.Context, payload dto.VideoRequest, job 
 			)
 		}
 		alignVideoBillingProbeWithJob(probe, job)
-		if lastProbe != nil && lastProbe.LedgerInputJSON != "" {
-			// Safe upstream retries belong to the same admitted request. Keep
-			// its original price, rate charge and hold until the final outcome.
-			if err := model.CarryMediaJobBillingReservation(probe, lastProbe); err != nil {
-				refundVideoBillingProbe(lastProbe)
-				return nil, nil, types.NewErrorWithStatusCode(err, types.ErrorCodeUpdateDataError, http.StatusInternalServerError, types.ErrOptionWithSkipRetry())
-			}
-		}
 		if _, billingErr := model.ReserveMediaJobBillingBeforeSubmit(probe, time.Now().UTC()); billingErr != nil {
 			refundVideoBillingProbe(lastProbe)
 			model.ReleaseMediaJobSpendBudgetReservation(*probe)
@@ -263,7 +288,23 @@ func submitVideoProviderWithRetry(c *gin.Context, payload dto.VideoRequest, job 
 			probe.RequestSnapshot,
 			videoSubmissionPersistencePending,
 		)
+		op := job.OperationInfo()
+		if op != nil {
+			op.Phase = "submitting"
+			op.SubmittedAt = time.Now().Unix()
+			if prepared.Driver.Family() == dto.VideoFamilyGateway {
+				if u, parseErr := url.Parse(prepared.Channel.BaseURL); parseErr == nil && u.Host != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && (u.Scheme == "https" || u.Scheme == "http") {
+					op.BoundOrigin = u.Scheme + "://" + u.Host
+					op.StatusPath = strings.TrimRight(u.EscapedPath(), "/") + "/v1/videos/{id}"
+					op.CancelPath = prepared.Channel.Settings.VideoGatewayCancelPath
+					if prepared.Channel.Settings.VideoGatewayIdempotency {
+						op.LookupPath = prepared.Channel.Settings.VideoGatewayLookupPath
+					}
+				}
+			}
+		}
 		if _, persistErr := model.UpdateMediaJobSubmission(job.ID, job.UserID, model.UpdateMediaJobSubmissionInput{
+			Operation:       op,
 			Provider:        job.Provider,
 			ChannelID:       probe.ChannelID,
 			RequestSnapshot: probe.RequestSnapshot,
@@ -286,22 +327,43 @@ func submitVideoProviderWithRetry(c *gin.Context, payload dto.VideoRequest, job 
 		}
 		prepared.reservation = reservation
 		submission, submitErr := submitVideoProvider(c, prepared)
-		reservation.Release()
+		if op != nil {
+			op.Dispatch = prepared.Info.MediaEvidence("video")
+		}
 		if submitErr == nil {
 			middleware.RecordManualRelayPostCall(channel.Id, attemptStartedAt, http.StatusAccepted, "")
 			probe.RequestSnapshot = mediaJobSnapshotWithProviderExecution(probe.RequestSnapshot, true)
 			probe.RequestSnapshot = mediaJobSnapshotWithoutIndeterminateSubmission(probe.RequestSnapshot)
+			if op != nil {
+				op.Phase = "accepted"
+				probe.Operation = job.Operation
+				if b, err := common.Marshal(op); err == nil {
+					probe.Operation = b
+				}
+			}
 			return submission, probe, nil
 		}
 		if videoProviderSubmissionAccepted(submitErr) {
+			if op != nil {
+				if b, err := common.Marshal(op); err == nil {
+					probe.Operation = b
+				}
+			}
 			middleware.RecordManualRelayPostCall(channel.Id, attemptStartedAt, http.StatusAccepted, "")
 			probe.RequestSnapshot = mediaJobSnapshotWithProviderExecution(probe.RequestSnapshot, true)
-			probe.RequestSnapshot = mediaJobSnapshotWithIndeterminateSubmission(probe.RequestSnapshot, submitErr.Error())
+			probe.RequestSnapshot = mediaJobSnapshotWithIndeterminateSubmission(probe.RequestSnapshot, "The submission receipt could not be verified. No replacement was submitted.")
 			return &videoProviderSubmission{
 				ProviderName:        videoProviderName(prepared.Driver, prepared.Channel),
 				Indeterminate:       true,
-				IndeterminateReason: submitErr.Error(),
+				IndeterminateReason: "The submission receipt could not be verified. No replacement was submitted.",
 			}, probe, nil
+		}
+		if op != nil && op.Dispatch != nil {
+			if _, persistErr := model.UpdateMediaJobSubmission(job.ID, job.UserID, model.UpdateMediaJobSubmissionInput{
+				Operation: op, Provider: job.Provider, ChannelID: probe.ChannelID, RequestSnapshot: probe.RequestSnapshot, CostSnapshot: probe.CostSnapshot, Now: time.Now().UTC(),
+			}); persistErr != nil {
+				common.IncrementOperationalCounter("media.receipt.persist_failed")
+			}
 		}
 		lastError = videoProviderSubmissionLazuError(submitErr)
 		middleware.RecordManualRelayPostCall(
@@ -314,8 +376,6 @@ func submitVideoProviderWithRetry(c *gin.Context, payload dto.VideoRequest, job 
 		if fullChannel, loadErr := model.GetChannelById(channel.Id, true); loadErr == nil {
 			channel = fullChannel
 		}
-		retry := videoProviderSubmissionRetrySafe(submitErr) &&
-			shouldRetry(c, lastError, relayMaxChannelSwitches-attempt)
 		processChannelError(
 			c,
 			*types.NewChannelError(
@@ -327,23 +387,9 @@ func submitVideoProviderWithRetry(c *gin.Context, payload dto.VideoRequest, job 
 				channel.GetAutoBan(),
 			),
 			lastError,
-			retry,
+			false,
 		)
-		if !retry {
-			break
-		}
-		if lastProbe.LedgerInputJSON == "" {
-			if err := refundVideoBillingProbeBeforeRetry(lastProbe); err != nil {
-				return nil, nil, types.NewErrorWithStatusCode(
-					err,
-					types.ErrorCodeUpdateDataError,
-					http.StatusInternalServerError,
-					types.ErrOptionWithSkipRetry(),
-				)
-			}
-			lastProbe = nil
-		}
-		recordRetriedRoutingAttempt(c, channel.Id, attempt, attemptStartedAt, lastError)
+		break
 	}
 
 	refundVideoBillingProbe(lastProbe)
@@ -489,16 +535,6 @@ func refundVideoBillingProbe(probe *model.MediaJob) {
 	}
 }
 
-func refundVideoBillingProbeBeforeRetry(probe *model.MediaJob) error {
-	if probe == nil {
-		return nil
-	}
-	if err := model.RefundMediaJobBillingReservationDurably(*probe, time.Now().UTC()); err != nil {
-		return fmt.Errorf("refund video billing reservation before provider retry: %w", err)
-	}
-	return nil
-}
-
 func buildVideoMediaJobBillingProbe(c *gin.Context, payload dto.VideoRequest, body model.JSONValue, facts dto.VideoFacts, family string) (*model.MediaJob, error) {
 	modelName := firstNonEmptyMediaJobValue(c.GetString("original_model"), payload.Model)
 	channelID := common.GetContextKeyInt(c, constant.ContextKeyChannelId)
@@ -584,6 +620,9 @@ func videoProviderSubmissionLazuError(err error) *types.LazuError {
 	if errors.As(err, &providerErr) && providerErr.StatusCode > 0 {
 		status = providerErr.StatusCode
 	}
+	if status >= 300 && status < 400 {
+		status = http.StatusBadGateway
+	}
 	switch {
 	case status == http.StatusTooManyRequests:
 		code = types.ErrorCodeUpstreamRateLimited
@@ -622,8 +661,12 @@ func GetVideoJob(c *gin.Context) {
 		return
 	}
 	job = waitForVideoJob(c.Request.Context(), job, time.Duration(wait)*time.Second, func() (*model.MediaJob, error) {
-		return model.GetMediaJobByPublicIDAndUser(job.PublicID, c.GetInt("id"), model.RequestResourcePrincipal(c))
+		return reloadMediaJob(c, job)
 	})
+	if job == nil {
+		writeControlPlaneReadError(c, types.ErrorCodeInvalidAPIKey)
+		return
+	}
 	// PureJSON: a signed link keeps its "&"s, so it still works when someone
 	// copies it out of a terminal.
 	c.PureJSON(http.StatusOK, videoJobView(c.Request.Context(), *job, true, time.Now()))

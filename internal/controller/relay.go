@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/lazu-ai/lazu/internal/httperr"
 	"io"
 	"net/http"
 	"net/url"
@@ -16,6 +15,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/httperr"
 	"github.com/lazu-ai/lazu/internal/logger"
 	"github.com/lazu-ai/lazu/internal/middleware"
 	"github.com/lazu-ai/lazu/internal/model"
@@ -119,6 +119,8 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		lazuErr = types.NewError(err, types.ErrorCodeGenRelayInfoFailed)
 		return
 	}
+	relayInfo.Execution = &relaycommon.Execution{}
+	defer relayInfo.RecordTextOutcome()
 	common.SetContextKey(c, constant.ContextKeyRelayInfo, relayInfo)
 	relayInfo.InitChannelMeta(c)
 	if parsed, ok := common.GetContextKeyType[*textgen.ParsedRequest](c, constant.ContextKeyTextgenParsed); ok && parsed != nil {
@@ -184,6 +186,18 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 	relayInfo.SetPromptTokens(tokens)
 
+	if relayInfo.RelayMode == relayconstant.RelayModeImagesGenerations || relayInfo.RelayMode == relayconstant.RelayModeImagesEdits {
+		parent, err := middleware.MediaParent(c.Request, relayInfo.TokenId, time.Now())
+		if err != nil {
+			lazuErr = types.NewErrorWithStatusCode(err, types.ErrorCodeProxySignatureInvalid, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+			return
+		}
+		relayInfo.ParentMediaJobID = parent
+	}
+	if rule, managed := managedMediaRule(c, relayInfo); managed && internalCall == nil && relayInfo.ParentMediaJobID == "" {
+		submitManagedMedia(c, relayInfo, rule)
+		return
+	}
 	priceData, err := helper.PriceQuoteHelper(c, relayInfo, tokens, meta)
 	if err != nil {
 		lazuErr = types.NewError(err, types.ErrorCodePricingNotConfigured)
@@ -228,7 +242,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	}
 	pick := pickSameChannel
 	channelSwitchesUsed := 0
-	attemptsMade := 0
+	relayInfo.Execution.RetryDeadline = relayStartedAt.Add(relayFirstByteBudget)
 	var capacityChannel, alternate *model.Channel
 	var independentSwitch, waited, priorOutage bool
 	var capacitySkipped []service.QuotaFallbackSource
@@ -257,13 +271,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		// successful retry's exchange by handlers that do not build their own.
 		common.SetContextKey(c, constant.ContextKeyModelLogPayload, nil)
 		relayInfo.ResetFirstResponse()
-		attemptsMade = i + 1
-		if i > 0 {
-			// Set before the attempt runs: a streaming response flushes its
-			// headers on the first byte, so anything added after the loop would
-			// never reach the client.
-			c.Header("X-Lazu-Retries", strconv.Itoa(i))
-		}
+		routeStarted := time.Now()
 		channel := capacityChannel
 		capacityChannel = nil
 		if alternate != nil {
@@ -315,9 +323,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		addUsedChannel(c, channel.Id)
 		relayInfo.StreamFirstEventWait = relayStreamFirstEventWait(relayInfo.IsStream, attemptFirstEventTimeoutSeconds(c), channelSwitchesUsed)
-		if channelID := c.GetInt("channel_id"); channelID > 0 {
-			c.Header("X-Lazu-Channel-Id", strconv.Itoa(channelID))
-		}
+		relayInfo.Execution.RouteTime += time.Since(routeStarted)
 
 		channelType := c.GetInt("channel_type")
 		apiType, ok := common.ChannelType2APIType(channelType)
@@ -371,6 +377,12 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			lazuErr = relayHandler(c, relayInfo)
 		}
 		upstreamTimer.Finish(lazuErr)
+		if common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
+			relayInfo.FinishDispatch(lazuErr)
+			if d := relayInfo.LastDispatch(); d != nil && lazuErr != nil && d.Delivery == "" && c.Writer.Written() {
+				relayInfo.RecordDelivery(c, nil, lazuErr)
+			}
+		}
 
 		if lazuErr == nil {
 			return
@@ -445,7 +457,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 	}
 
-	if retries := attemptsMade - 1; retries > 0 {
+	if retries := len(relayInfo.Execution.Sends) - 1; retries > 0 {
 		// The per-channel retry rate and its success rate are what any later
 		// tuning of the fixed retry budget has to argue from.
 		logger.LogInfo(c, fmt.Sprintf("relay retries: %d (channels %s, elapsed %s)",
@@ -582,15 +594,7 @@ func recordRetriedRoutingAttempt(
 	if healthEligible && breakerStatus != http.StatusTooManyRequests && attemptModel != "" &&
 		model.ShouldRecordRouteHealthEvidence(attemptModel, finalGroup, channelID, !healthFailed) &&
 		(!healthFailed || model.ClaimRouteHealthFailure(c, attemptModel, finalGroup, channelID)) {
-		evidenceAt := now
-		common.SafeGo("route-breaker-attempt-evidence", func() {
-			if err := model.RecordRouteHealthEvidence(
-				attemptModel, finalGroup, channelID, !healthFailed, breakerStatus,
-				string(lazuErr.GetErrorCode()), evidenceAt,
-			); err != nil {
-				common.SysLog("failed to record retried attempt route health: " + err.Error())
-			}
-		})
+		service.RecordHealthAsync(attemptModel, finalGroup, channelID, !healthFailed, breakerStatus, string(lazuErr.GetErrorCode()), now)
 	}
 }
 
@@ -794,18 +798,15 @@ func shouldRetry(c *gin.Context, openaiErr *types.LazuError, retryTimes int) boo
 	// channels" is a billing rule about which channel serves the request, and a
 	// same-channel retry bills at the same price the customer picked. Channel
 	// switching stays gated at the call site.
-	if relayInfo, ok := common.GetContextKeyType[*relaycommon.RelayInfo](c, constant.ContextKeyRelayInfo); ok {
-		// Once response bytes are already sent to client, do not retry to avoid duplicate side effects.
-		//
-		// HasSendResponse is driven by the stream scanner, which timestamps the
-		// first event it reads from the upstream — that is a time-to-first-token
-		// measurement, not proof that anything was forwarded downstream. A stream
-		// whose first event was the provider's own failure trips it without the
-		// client having seen a byte. Only the handler knows the difference, so it
-		// says so explicitly and that verdict wins here.
-		if relayInfo != nil && relayInfo.HasSendResponse() &&
-			!common.GetContextKeyBool(c, constant.ContextKeyStreamFirstEventFailed) {
-			logger.LogWarn(c, "skip retry: response already started")
+	if c.Writer != nil && c.Writer.Written() {
+		return false
+	}
+	if info := relaycommon.RequestInfo(c); info != nil {
+		// Legacy callers without execution evidence remain conservative.
+		if info.LastDispatch() == nil && info.HasSendResponse() && !common.GetContextKeyBool(c, constant.ContextKeyStreamFirstEventFailed) {
+			return false
+		}
+		if !info.CanSendAgain() {
 			return false
 		}
 	}
@@ -821,7 +822,7 @@ func shouldRetry(c *gin.Context, openaiErr *types.LazuError, retryTimes int) boo
 // person who made it. If every attempt fails, the last one — which by definition
 // is not retried — writes that single row.
 func processChannelError(c *gin.Context, channelError types.ChannelError, err *types.LazuError, willRetry bool) {
-	logger.LogError(c, fmt.Sprintf("relay error (channel #%d, status code: %d): %s", channelError.ChannelId, err.StatusCode, err.Error()))
+	logger.LogError(c, fmt.Sprintf("relay error (channel #%d, status code: %d): %s", channelError.ChannelId, err.StatusCode, err.GetErrorCode()))
 	// 不要使用context获取渠道信息，异步处理时可能会出现渠道信息不一致的情况
 	// do not use context to get channel info, there may be inconsistent channel info when processing asynchronously
 	if service.ShouldDisableChannel(channelError.ChannelType, err) && channelError.AutoBan {
@@ -833,7 +834,7 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 			failed.Endpoint = string(constant.EndpointTypeOpenAIResponse)
 		}
 		common.SafeCtxGo(c.Request.Context(), "disable-channel-after-relay-error", func() {
-			service.DisableChannel(channelError, err.Error(), failed)
+			service.DisableChannel(channelError, relayDiagnostic(err), failed)
 		})
 	}
 
@@ -866,6 +867,13 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		other["channel_type"] = c.GetInt("channel_type")
 		adminInfo := make(map[string]interface{})
 		adminInfo["use_channel"] = c.GetStringSlice("use_channel")
+		if sends := relaycommon.RequestInfo(c).Dispatches(); len(sends) > 0 {
+			if !willRetry && sends[len(sends)-1].ClientStatus == 0 {
+				sends[len(sends)-1].ClientStatus = err.StatusCode
+				sends[len(sends)-1].Delivery = "error"
+			}
+			adminInfo["dispatches"] = sends
+		}
 		isMultiKey := common.GetContextKeyBool(c, constant.ContextKeyChannelIsMultiKey)
 		if isMultiKey {
 			adminInfo["is_multi_key"] = true
@@ -881,7 +889,7 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		// entry below is the operator's, and keeps every attempt — that per
 		// attempt trail is what upstream failures have to be diagnosed from.
 		if !willRetry {
-			model.RecordErrorLog(c, userId, channelId, modelName, tokenName, err.MaskSensitiveError(), tokenId, int(service.RequestDurationMS(c)/1000), common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
+			model.RecordErrorLog(c, userId, channelId, modelName, tokenName, relayDiagnostic(err), tokenId, int(service.RequestDurationMS(c)/1000), common.GetContextKeyBool(c, constant.ContextKeyIsStream), userGroup, other)
 		}
 
 		// 同时写入错误日志文件（复用上面获取的 clientIp，避免重复数据库查询）
@@ -894,7 +902,7 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 			ModelName:         modelName,
 			TokenName:         tokenName,
 			TokenId:           tokenId,
-			Content:           err.MaskSensitiveError(),
+			Content:           relayDiagnostic(err),
 			UseTime:           int(service.RequestDurationMS(c) / 1000),
 			IsStream:          common.GetContextKeyBool(c, constant.ContextKeyIsStream),
 			Group:             userGroup,

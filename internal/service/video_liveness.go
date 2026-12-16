@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/relay/channel/video"
 )
@@ -33,7 +34,7 @@ func DoVideoProviderRequest(ctx context.Context, method string, requestURL strin
 	if err != nil {
 		return nil, nil, err
 	}
-	response, err := client.Do(request)
+	response, err := capture.Do(client, request)
 	if err != nil {
 		return nil, nil, err
 	}

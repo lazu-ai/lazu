@@ -44,6 +44,7 @@ OpenAI-compatible audio endpoints:
 | Endpoint                        | Use for                           |
 | ------------------------------- | --------------------------------- |
 | `POST /v1/audio/speech`         | Text-to-speech audio bytes        |
+| `POST /v1/audio/music`          | Generate music on supported models |
 | `POST /v1/audio/transcriptions` | Whisper-compatible speech-to-text |
 | `POST /v1/audio/translations`   | Translate audio to English        |
 
@@ -78,5 +79,16 @@ provider paths.
 Gemini-native requests use
 `POST /v1beta/models/{model}:generateContent`. API keys can be supplied through
 the OpenAI-compatible bearer header, `?key=...`, or `x-goog-api-key`.
+
+## Retrieve a generation after a timeout
+
+Images, edits, speech and `POST /v1/audio/music` return the result by default. Video creation returns a job. On a deployment with file storage, set `Prefer: respond-async` to get a job ID immediately, or `Prefer: wait=30` to wait up to 30 seconds for a result. Use one preference per request.
+
+1. Create a unique `Idempotency-Key` for each intended generation. Use the same key, credential and input if the first reply is lost. Changing the input under that key returns `409`. A new key can start another paid generation.
+2. Keep `Location` and `X-Lazu-Media-Job-Id` even on a `504` wait timeout. Read `GET /v1/media/jobs/{id}?wait=30` or subscribe to `GET /v1/media/jobs/{id}/events`. If the stream closes without `done`, read the job again.
+3. After `succeeded`, fetch `GET /v1/media/jobs/{id}/result` or download a file with `GET /v1/media/jobs/{id}/content?index=0`. The index counts available files from zero. Reauthorize on every read.
+4. `POST /v1/media/jobs/{id}/cancel` requests cancellation. Check the final status. A result completed before cancellation can still be billed.
+
+`stream: false` on a text request still returns a single JSON response. For live text, use the protocol’s streaming option.
 
 <ApiExplorer />

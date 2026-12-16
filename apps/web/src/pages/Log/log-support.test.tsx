@@ -39,16 +39,7 @@ const makeRecord = (overrides: Partial<LogRecord> = {}): LogRecord => ({
 });
 
 describe('outputSpeed', () => {
-  it('counts visible tokens after the first token when that window is a second or more', () => {
-    expect(
-      outputSpeed(
-        makeRecord({
-          completion_tokens: 413,
-          otherParsed: { duration_ms: 12517, ttft_ms: 8949 },
-        }),
-      ),
-    ).toBe(116);
-    // Only answer time belongs in the visible-token denominator.
+  it('counts only visible output in a measured answer window', () => {
     expect(
       outputSpeed(
         makeRecord({
@@ -58,105 +49,61 @@ describe('outputSpeed', () => {
             reasoning_tokens: 506,
             ttft_ms: 1000,
             answer_ttft_ms: 15600,
+            answer_span_ms: 80000,
           },
         }),
       ),
-    ).toBe(52);
-  });
-
-  it('uses total time for reasoning records without an answer timestamp', () => {
-    expect(
-      outputSpeed(
-        makeRecord({
-          completion_tokens: 4862,
-          otherParsed: {
-            duration_ms: 100000,
-            reasoning_tokens: 506,
-            ttft_ms: 1000,
-          },
-        }),
-      ),
-    ).toBe(49);
-    expect(
-      outputSpeed(
-        makeRecord({
-          completion_tokens: 506,
-          otherParsed: {
-            duration_ms: 10000,
-            reasoning_tokens: 506,
-            ttft_ms: 1000,
-            answer_ttft_ms: 9000,
-          },
-        }),
-      ),
-    ).toBe(51);
-  });
-
-  it('falls back to the whole duration when the window after the first token is under a second', () => {
-    // 281 tokens landing 0.7 s after the first one is a burst, not a speed.
-    expect(outputSpeed(makeRecord())).toBe(29);
-    expect(
-      outputSpeed(
-        makeRecord({
-          completion_tokens: 354,
-          otherParsed: {
-            duration_ms: 11500,
-            reasoning_tokens: 187,
-            ttft_ms: 11200,
-          },
-        }),
-      ),
-    ).toBe(31);
-    expect(
-      outputSpeed(
-        makeRecord({
-          completion_tokens: 5,
-          otherParsed: { duration_ms: 1495, ttft_ms: 1495 },
-        }),
-      ),
-    ).toBe(3);
-  });
-
-  it('preserves sub-1 tok/s speeds with one decimal instead of rounding to 0', () => {
+    ).toBe(54);
     expect(
       outputSpeed(
         makeRecord({
           completion_tokens: 4,
-          otherParsed: { duration_ms: 12000, ttft_ms: 2000 },
+          otherParsed: {
+            duration_ms: 15000,
+            answer_ttft_ms: 2000,
+            answer_span_ms: 10000,
+          },
         }),
       ),
     ).toBe(0.4);
-    expect(
-      outputSpeed(
-        makeRecord({
-          completion_tokens: 1,
-          otherParsed: { duration_ms: 61000, ttft_ms: 1000 },
-        }),
-      ),
-    ).toBe(0.1);
   });
 
-  it('returns 0 without a second of measured time, output, or a consume log', () => {
-    expect(
-      outputSpeed(
-        makeRecord({
-          completion_tokens: 5,
-          otherParsed: { duration_ms: 800, ttft_ms: 700 },
-        }),
-      ),
-    ).toBe(0);
-    expect(outputSpeed(makeRecord({ type: 5 }))).toBe(0);
-    expect(outputSpeed(makeRecord({ completion_tokens: 0 }))).toBe(0);
-  });
-
-  it('counts a non-streamed answer over its whole duration, from one second up', () => {
-    expect(outputSpeed(makeRecord({ is_stream: false }))).toBe(29);
+  it('never substitutes first frame, one burst, missing data, or total duration', () => {
+    for (const timing of [
+      { frt: 1000 },
+      { ttft_ms: 1000 },
+      { answer_ttft_ms: 1000 },
+      { answer_ttft_ms: 1000, answer_span_ms: 700 },
+      { answer_ttft_ms: 3000, answer_span_ms: 9000 },
+    ]) {
+      expect(
+        outputSpeed(
+          makeRecord({ otherParsed: { duration_ms: 10000, ...timing } }),
+        ),
+      ).toBe(0);
+    }
+    const measured = {
+      duration_ms: 9000,
+      ttft_ms: 1000,
+      answer_ttft_ms: 1200,
+      answer_span_ms: 1400,
+    };
+    for (const row of [
+      { is_stream: false },
+      { type: 5 },
+      { completion_tokens: 0 },
+    ]) {
+      expect(outputSpeed(makeRecord({ ...row, otherParsed: measured }))).toBe(
+        0,
+      );
+    }
     expect(
       outputSpeed(
         makeRecord({
           is_stream: false,
-          completion_tokens: 20,
-          otherParsed: { duration_ms: 82 },
+          prompt_tokens: 14345,
+          completion_tokens: 39,
+          otherParsed: { duration_ms: 7032 },
         }),
       ),
     ).toBe(0);
@@ -225,7 +172,7 @@ describe('LogDetailPanel', () => {
       </QueryClientProvider>,
     );
 
-  it('shows TTFT and clamped upstream timing bars for single-chunk streams where ttft_ms equals duration_ms', () => {
+  it('shows measured TTFT and no fictional zero length generation', () => {
     const html = renderPanel(
       makeRecord({
         prompt_tokens: 25,
@@ -240,8 +187,8 @@ describe('LogDetailPanel', () => {
 
     expect(html).toContain('首字');
     expect(html).toContain('1.5s');
-    expect(html).toContain('0ms');
-    expect(html).toContain('left:99.0%;width:1.0%');
+    expect(html).toContain('完整响应');
+    expect(html).not.toContain('tok/s');
   });
 
   it('renders completion-only token counts', () => {
@@ -271,25 +218,79 @@ describe('LogDetailPanel', () => {
     expect(html).not.toContain('—');
   });
 
-  it('labels a non-streamed speed as over the total time', () => {
-    const html = renderPanel(makeRecord({ is_stream: false }));
-    expect(html).toContain('29 tok/s');
-    expect(html).toContain('按总用时');
+  it('shows a full response and total duration without a measured answer span', () => {
+    const html = renderPanel(
+      makeRecord({
+        is_stream: false,
+        prompt_tokens: 14345,
+        completion_tokens: 39,
+        otherParsed: { frt: 2, duration_ms: 7032 },
+      }),
+    );
+    expect(html).toContain('完整响应');
+    expect(html).toContain('7.0s');
+    expect(html).not.toContain('tok/s');
     expect(html).not.toContain('首字');
-  });
-
-  it('labels a streamed speed taken over the total time, and not one taken after the first token', () => {
-    const burst = renderPanel(makeRecord());
-    expect(burst).toContain('29 tok/s');
-    expect(burst).toContain('按总用时');
+    expect(html).not.toContain('>生成<');
+    const burst = renderPanel(
+      makeRecord({ otherParsed: { frt: 18, duration_ms: 1500 } }),
+    );
+    expect(burst).not.toContain('首字');
+    expect(burst).not.toContain('tok/s');
     const steady = renderPanel(
       makeRecord({
         completion_tokens: 413,
-        otherParsed: { duration_ms: 12517, ttft_ms: 8949 },
+        otherParsed: {
+          duration_ms: 15000,
+          ttft_ms: 8949,
+          answer_ttft_ms: 8949,
+          answer_span_ms: 3568,
+        },
       }),
     );
     expect(steady).toContain('116 tok/s');
-    expect(steady).not.toContain('按总用时');
+    expect(steady).toContain('3.6s');
+  });
+
+  it('reveals dispatch metadata only on the platform and never renders arbitrary fields', () => {
+    const row = makeRecord({
+      request_id: 'req-001',
+      otherParsed: {
+        duration_ms: 7100,
+        admin_info: {
+          dispatches: [
+            {
+              sequence: 1,
+              channel_id: 71,
+              model: 'private-route',
+              protocol: 'chat',
+              dialect: 'v1',
+              cost_state: 'estimated',
+              cost_usd: 0.123,
+              format: 'sse',
+              first_byte_us: 13000,
+              first_answer_ms: 4800,
+              last_answer_ms: 5800,
+              delivery: 'written',
+              body_written: true,
+              input_tokens: 7,
+              output_tokens: 32,
+              usage_source: { input: 'provider', output: 'provider' },
+              raw: 'do-not-show',
+            },
+          ],
+        },
+      },
+    });
+    const customer = renderPanel(row);
+    const admin = renderPanel(row, true);
+    expect(customer).not.toContain('private-route');
+    expect(customer).not.toContain('0.123');
+    expect(customer).not.toContain('13ms');
+    expect(admin).toContain('private-route');
+    expect(admin).toContain('0.123');
+    expect(admin).toContain('13ms');
+    expect(admin).not.toContain('do-not-show');
   });
 
   const ctx = {

@@ -69,3 +69,18 @@ func TestAPIVideosUseTheConfiguredRetention(t *testing.T) {
 		t.Fatalf("unset keeps the file default, got %d", got-now)
 	}
 }
+
+func TestImageVerificationReadsPixels(t *testing.T) {
+	for _, tc := range []struct{ mime, encoded string }{
+		{"image/avif", "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAAAWAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAAAQAAAAEAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAAAebWRhdAoGGAz/2gCAMgwYAAAAUAAAAKmOWNQ="},
+		{"image/png", "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAACXBIWXMAAAABAAAAAQBPJcTWAAAAFElEQVR4nGNkIBGwjGoY1TB8NQAAYgAAPn161xsAAAAASUVORK5CYII="},
+	} {
+		data, out, err := DecodeInlineImage(t.Context(), "data:"+tc.mime+";base64,"+tc.encoded)
+		if err != nil || out.Width != 16 || out.Height != 16 || out.MIME != tc.mime || len(out.SHA256) != 64 || out.Bytes != int64(len(data)) {
+			t.Fatalf("valid image %s: %+v %v", tc.mime, out, err)
+		}
+		if _, err := VerifyImageArtifact(t.Context(), data[:len(data)/2]); err == nil {
+			t.Fatalf("accepted a partial %s", tc.mime)
+		}
+	}
+}

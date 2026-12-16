@@ -42,7 +42,7 @@ func boundedModelLogPayload(payload *ModelLogPayload) *ModelLogPayload {
 	result.ResponseChunks = append([]string(nil), payload.ResponseChunks...)
 	return &result
 }
-func enqueueModelLogCapture(task modelLogCapture) {
+func enqueueModelLogCapture(task modelLogCapture) bool {
 	task.bytes = int64(len(task.request))
 	if task.payload != nil {
 		task.bytes += int64(len(task.payload.ResponseBody))
@@ -72,15 +72,17 @@ func enqueueModelLogCapture(task modelLogCapture) {
 	if modelLogCaptureBytes.Add(task.bytes) > modelLogQueueBytes {
 		modelLogCaptureBytes.Add(-task.bytes)
 		common.IncrementOperationalCounter("model_log.capture.dropped")
-		return
+		return false
 	}
 	modelLogCapturePending.Add(1)
 	select {
 	case modelLogCaptureQueue <- task:
+		return true
 	default:
 		modelLogCapturePending.Done()
 		modelLogCaptureBytes.Add(-task.bytes)
 		common.IncrementOperationalCounter("model_log.capture.dropped")
+		return false
 	}
 }
 func writeModelLogCapture(task modelLogCapture) {
@@ -98,6 +100,7 @@ func writeModelLogCapture(task modelLogCapture) {
 	// Store the reconstructed body once; raw SSE chunks are transient inputs.
 	task.entry.ResponseChunks = nil
 	if err := appendModelLogEntry(task.entry); err != nil {
+		common.IncrementOperationalCounter("model_log.capture.failed")
 		common.SysError("failed to append model log entry: " + err.Error())
 	}
 }

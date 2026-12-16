@@ -529,6 +529,9 @@ func migrateLOGDB() error {
 	if err := migrateRoutingFactColumns(telemetryDB); err != nil {
 		return err
 	}
+	if err := migrateRoutingOutputSpan(telemetryDB); err != nil {
+		return err
+	}
 	if err := migrateRouteHealthRollup(telemetryDB); err != nil {
 		return err
 	}

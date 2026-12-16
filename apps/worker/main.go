@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/logger"
 	"github.com/lazu-ai/lazu/internal/model"
@@ -432,6 +433,27 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	journal, err := capture.FromEnvironment()
+	if err != nil {
+		common.FatalLog("invalid capture configuration: " + err.Error())
+		return
+	}
+	if !oneShot {
+		// Includes process-local receipt alerts even without body retention.
+		service.StartDiskWatch()
+	}
+	if journal != nil {
+		common.StartSystemMonitor()
+		defer capture.Install(journal)()
+		common.SafeCtxGo(ctx, "capture-upload", func() { journal.Run(ctx) })
+		defer func() {
+			drain, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if err := journal.Drain(drain); err != nil {
+				common.SysError("capture drain timed out")
+			}
+		}()
+	}
 	if !oneShot && resources.databaseReady {
 		model.StartRelayEventConsumer(ctx)
 		if engine := model.GatewayLedger(); engine != nil {

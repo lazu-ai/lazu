@@ -22,7 +22,7 @@ type stubCompatAdaptor struct {
 	seen      []string
 }
 
-func (a *stubCompatAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, requestBody io.Reader) (any, error) {
+func (a *stubCompatAdaptor) DoRequest(_ *gin.Context, _ *relaycommon.RelayInfo, requestBody io.Reader) (*http.Response, error) {
 	raw, err := io.ReadAll(requestBody)
 	if err != nil {
 		return nil, err
@@ -188,7 +188,7 @@ func TestDoRequestWithCompatRetry_DowngradesMinimalEffort(t *testing.T) {
 	}
 }
 
-func TestDoRequestWithCompatRetry_BothRewritesInSingleRequest(t *testing.T) {
+func TestDoRequestWithCompatRetry_SecondRejectionExhaustsBudget(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -205,23 +205,13 @@ func TestDoRequestWithCompatRetry_BothRewritesInSingleRequest(t *testing.T) {
 	body := []byte(`{"model":"gpt-6.2-sol","reasoning":{"effort":"minimal"},"input":[{"type":"reasoning","id":"rs_1","encrypted_content":"gAAA=="},{"type":"message","role":"user","content":"hi"}]}`)
 
 	resp, lazuErr := doRequestWithCompatRetry(c, info, adaptor, body, true)
-	if lazuErr != nil {
-		t.Fatalf("unexpected error: %v", lazuErr)
+	if lazuErr == nil || resp != nil || len(adaptor.seen) != 2 {
+		t.Fatalf("unbounded compatibility replay: %v %v sends=%d", resp, lazuErr, len(adaptor.seen))
 	}
-	if resp == nil || resp.StatusCode != http.StatusOK {
-		t.Fatalf("unexpected response: %v", resp)
+	if got := gjson.Get(adaptor.seen[1], "reasoning.effort").Str; got != "low" {
+		t.Fatal(got)
 	}
-	defer resp.Body.Close()
 
-	if len(adaptor.seen) != 3 {
-		t.Fatalf("attempts = %d, want 3", len(adaptor.seen))
-	}
-	if got := gjson.Get(adaptor.seen[2], "reasoning.effort").Str; got != "low" {
-		t.Fatalf("final reasoning.effort = %q, want low", got)
-	}
-	if got := len(gjson.Get(adaptor.seen[2], "input").Array()); got != 1 {
-		t.Fatalf("final input len = %d, want 1", got)
-	}
 }
 
 func TestDoRequestWithCompatRetry_DoesNotLoopOrRetryCanceled(t *testing.T) {

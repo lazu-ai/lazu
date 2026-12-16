@@ -155,7 +155,16 @@ func settleRedisMediaJob(job MediaJob, now time.Time) (MediaJobBillingResult, er
 	}
 	// A crash before this projection is marked simply repeats the stable Redis
 	// operation. The worker cannot charge again.
-	if err := CoreDB().Transaction(func(tx *gorm.DB) error { return markMediaJobBillingSettledTx(tx, job.ID, result, now) }); err != nil {
+	if err := CoreDB().Transaction(func(tx *gorm.DB) error {
+		r := job.owned(tx).Updates(map[string]any{"billing_settled_at": now.Unix(), "cost_snapshot": jsonValueOrDefault(result.CostSnapshot, "{}")})
+		if r.Error != nil {
+			return r.Error
+		}
+		if r.RowsAffected != 1 {
+			return ErrMediaJobLeaseLost
+		}
+		return nil
+	}); err != nil {
 		return result, err
 	}
 	runMediaJobChargedHooks(job, result.CustomerCharge)
