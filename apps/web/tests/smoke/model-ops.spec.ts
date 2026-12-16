@@ -1328,3 +1328,73 @@ test('filters, paging, column preferences and shared quota details work together
   await expect(rows).toContainText('#101');
   await app.expectNoUnexpectedErrors();
 });
+
+test('pool comparison starts in shadow and restores the saved predecessor', async ({
+  page,
+}) => {
+  const tiers = [100, 85, 65, 40].map((flight, i) => ({
+    models: ['example-' + i],
+    flight,
+    rpm: flight,
+  }));
+  const previous = { enabled: true, tiers, borrow: false, revision: 1 };
+  const pool = { ...previous, borrow: true, revision: 2, previous };
+  const detail = {
+    id: 1,
+    name: 'Example',
+    tag: 'Example',
+    type: 1,
+    status: 1,
+    group: 'stable',
+    source_type: 'account_pool',
+    models: 'gpt-4o-mini',
+    priority: 1,
+    weight: 100,
+    base_url: 'https://api.example.com',
+    setting: JSON.stringify({ shared_limit_group: 'group-a' }),
+    settings: JSON.stringify({
+      quota_pacing: {
+        enabled: true,
+        source: 'status_url',
+        status_url: 'https://example.org/status',
+        sync_upstream_limits: true,
+        pool,
+      },
+    }),
+  };
+  const writes: Array<{ settings: string }> = [];
+  await setupMockedApp(page, {
+    consoleScope: 'platform:operations',
+    payloadFor: (url, request) => {
+      const path = new URL(url).pathname;
+      if (path === '/api/channel/1' && request.method() === 'GET')
+        return { success: true, message: '', data: detail };
+      if (path.startsWith('/api/channel') && request.method() === 'PUT') {
+        writes.push(request.postDataJSON());
+        return { success: true, message: '', data: detail };
+      }
+      return undefined;
+    },
+  });
+  await expectRouteReady(page, '/console/model-ops/sources/1');
+  const d = page.getByRole('dialog');
+  await d.getByText('对比上版 v1 与当前 v2').click();
+  await d.getByRole('button', { name: '恢复上一版' }).click();
+  await expect(
+    d.getByRole('switch', { name: '借用闲置容量', exact: true }),
+  ).not.toBeChecked();
+  await d.getByRole('switch', { name: '试运行策略' }).click();
+  await expect(d.getByRole('button', { name: '影子观测' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await d.getByRole('button', { name: '5%', exact: true }).click();
+  await d.getByLabel(/并发 · 85%/).fill('80');
+  await d.getByRole('button', { name: '保存', exact: true }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(JSON.parse(writes[0].settings).quota_pacing.pool).toMatchObject({
+    revision: 2,
+    borrow: false,
+    trial: { percent: 5, flight: [100, 80, 65, 40] },
+  });
+});

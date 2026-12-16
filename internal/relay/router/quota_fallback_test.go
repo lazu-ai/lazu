@@ -240,10 +240,35 @@ func TestPreferredPoolOverridesRoleAndFailsOver(t *testing.T) {
 		}
 	}
 	choose(main.Id)
-	r, err := service.ReserveChannelCapacity(service.WithPoolModel(ctx, name), main.Id, s, cfg, 1)
+	r, err := service.ReserveChannelCapacity(service.WithPoolModel(ctx, name, model.ChannelLaneStable), main.Id, s, cfg, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer r.Release()
 	choose(other.Id)
+}
+
+func TestAgentPoolRestrictionIncludesUngroupedAlternates(t *testing.T) {
+	defer setupRouterTestDB(t)()
+	name := "pool-guard-example"
+	s := dto.ChannelSettings{SharedLimitGroup: common.GenerateRequestID()}
+	cfg := &dto.QuotaPacingConfig{Enabled: true, Pool: &dto.PoolPolicy{Enabled: true, AgentOnlyPool: true}}
+	cfg.Pool.Tiers[0] = dto.PoolTier{Models: []string{name}, Flight: 100, RPM: 100}
+	_, other := quotaRouteFixture(t, model.ChannelLaneAgent, name, 798710, s, cfg)
+	service.InvalidateSharedChannelLimits()
+	defer service.InvalidateSharedChannelLimits()
+	for _, lane := range []string{model.ChannelLaneStable, model.ChannelLaneAgent} {
+		ctx := service.WithPoolModel(context.Background(), name, lane)
+		_, e := service.CheckChannelCapacity(ctx, other.Id, dto.ChannelSettings{}, nil, 1)
+		if (e != nil) != (lane == model.ChannelLaneAgent) {
+			t.Fatal(lane, e)
+		}
+		r, e := service.ReserveChannelCapacity(ctx, other.Id, dto.ChannelSettings{}, nil, 1)
+		if r != nil {
+			r.Release()
+		}
+		if (e != nil) != (lane == model.ChannelLaneAgent) {
+			t.Fatal(lane, e)
+		}
+	}
 }

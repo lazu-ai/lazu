@@ -201,7 +201,7 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 		ctx = c.Request.Context()
 	}
 	estimate := service.ChannelInputTokenEstimate(c)
-	ctx = service.WithPoolModel(ctx, modelName)
+	ctx = service.WithPoolModel(ctx, modelName, selectedGroup)
 	var skipped []service.QuotaFallbackSource
 	var deferred, saturated *model.Channel
 	alternatives := len(nativeCompatible) + len(bridgedCompatible) + len(degradedCompatible)

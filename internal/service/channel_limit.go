@@ -26,6 +26,8 @@ const (
 
 type channelLimitScope struct {
 	tier               poolTier
+	trial              *poolTier
+	useTrial           bool
 	key                string
 	rps, inFlight, rpm int
 	intervalMS         int64
@@ -81,8 +83,9 @@ type sharedQuotaGroup struct {
 
 var sharedLimitsCache struct {
 	sync.Mutex
-	until  time.Time
-	groups map[string]sharedQuotaGroup
+	until      time.Time
+	groups     map[string]sharedQuotaGroup
+	agentPools map[string]map[string]bool
 }
 
 func InvalidateSharedChannelLimits() {
@@ -116,11 +119,24 @@ func sharedChannelLimit(ctx context.Context, name string, setting dto.ChannelSet
 			}
 		}
 		groups := make(map[string]sharedQuotaGroup)
+		allowed := map[string]map[string]bool{}
 		for _, row := range rows {
 			s := row.GetSetting()
 			name := strings.TrimSpace(s.SharedLimitGroup)
 			if name == "" {
 				continue
+			}
+			// Keep the boundary even when a pool is temporarily disabled or empty.
+			cfg := row.GetOtherSettings().QuotaPacing
+			if cfg != nil && cfg.Enabled && cfg.Pool != nil && cfg.Pool.Enabled && cfg.Pool.AgentOnlyPool {
+				for _, tier := range cfg.Pool.Tiers {
+					for _, m := range tier.Models {
+						if allowed[m] == nil {
+							allowed[m] = map[string]bool{}
+						}
+						allowed[m][name] = true
+					}
+				}
 			}
 			g := groups[name]
 			g.limit.rps = minPositive(g.limit.rps, s.SharedMaxRPS)
@@ -128,14 +144,21 @@ func sharedChannelLimit(ctx context.Context, name string, setting dto.ChannelSet
 			g.limit.rpm = minPositive(g.limit.rpm, s.SharedMaxRPM)
 			g.members = append(g.members, row.Id)
 			if row.Status == common.ChannelStatusEnabled && (g.owner == 0 || row.Id < g.owner) {
-				if cfg := row.GetOtherSettings().QuotaPacing; cfg != nil && cfg.Enabled {
+				if cfg != nil && cfg.Enabled {
 					g.config, g.owner = cfg, row.Id
 				}
 			}
 			groups[name] = g
 		}
+		sharedLimitsCache.agentPools = allowed
 		sharedLimitsCache.groups = groups
 		sharedLimitsCache.until = time.Now().Add(5 * time.Second)
+	}
+	if req, ok := ctx.Value(poolModelKey{}).(poolRequest); ok && req.lane == model.ChannelLaneAgent {
+		owner := sharedLimitsCache.groups[name].config
+		if groups := sharedLimitsCache.agentPools[req.name]; len(groups) > 0 && (!groups[name] || owner == nil || owner.Pool == nil || !owner.Pool.AgentOnlyPool || owner.Pool.Rank(req.name) == 0) {
+			return result, &ChannelCapacityError{Trigger: CapacityQuotaPacing, RetryAfter: time.Second}
+		}
 	}
 	if g, ok := sharedLimitsCache.groups[name]; ok {
 		result.config, result.members = g.config, g.members
@@ -169,6 +192,12 @@ func channelCapacity(ctx context.Context, id int, setting dto.ChannelSettings, c
 	configScope := scope.key
 	members := []int{id}
 	var shared channelLimitScope
+	req, _ := ctx.Value(poolModelKey{}).(poolRequest)
+	if plan.group == "" && req.lane == model.ChannelLaneAgent {
+		if _, err := sharedChannelLimit(ctx, "", setting); err != nil {
+			return plan, err
+		}
+	}
 	if plan.group != "" {
 		g, err := sharedChannelLimit(ctx, plan.group, setting)
 		if err != nil {
@@ -197,9 +226,15 @@ func channelCapacity(ctx context.Context, id int, setting dto.ChannelSettings, c
 	cfg := plan.target.cfg
 	if shared.key != "" {
 		shared = effectiveQuotaLimits(shared, cfg, plan.quota.quotaRecord)
-		name, _ := ctx.Value(poolModelKey{}).(string)
+		name := req.name
 		if rank := cfg.Pool.Rank(name); rank > 0 {
-			shared.tier = makeTier(rank, shared, cfg.Pool, plan.quota, time.Now())
+			now := time.Now()
+			shared.tier = makeTier(rank, shared, cfg.Pool, plan.quota, now)
+			if rule := cfg.Pool.Trial; rule != nil {
+				trial := shared.tier.trial(shared, rule, plan.quota, now)
+				shared.trial = &trial
+				shared.useTrial = trialSelected(ctx, rule.Percent)
+			}
 			scope.pacingRejected = scope.pacingRejected || shared.tier.block
 		} else if cfg.Pool != nil && cfg.Pool.Enabled {
 			// Unclassified traffic retains its original route and stops lower tiers borrowing.
@@ -361,7 +396,7 @@ func (store *channelLimitStore) admission(scopes []channelLimitScope, lease stri
 	for _, scope := range scopes {
 		s := store.scopes[scope.key]
 		if s == nil {
-			if lease == "" {
+			if lease == "" && scopes[len(scopes)-1].trial == nil {
 				continue
 			}
 			s = &localChannelLimit{updated: now, leases: make(map[string]time.Time)}
@@ -395,6 +430,24 @@ func (store *channelLimitStore) admission(scopes []channelLimitScope, lease stri
 				last = max(last, s.demand[i])
 			}
 			mode := t.check(scope, len(s.leases), int(hits), ms-last, ms%60000)
+			if scope.trial != nil {
+				other := scope.trial.check(scope, len(s.leases), int(hits), ms-last, ms%60000)
+				if lease == "" && len(s.leases) < scope.inFlight && hits < int64(scope.rpm) {
+					if a := store.scopes[scopes[0].key]; a != nil {
+						m := a.minute(minute)
+						m.addWait("tier_compare", 1)
+						if mode == "protected" && other != "protected" {
+							m.addWait("tier_gain", 1)
+						}
+						if mode != "protected" && other == "protected" {
+							m.addWait("tier_loss", 1)
+						}
+					}
+				}
+				if scope.useTrial {
+					mode = other
+				}
+			}
 			metric = fmt.Sprintf("tier%d_%s", t.rank, mode)
 			if mode == "protected" {
 				if scopes[0].wait == nil {

@@ -2,12 +2,14 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -566,4 +568,193 @@ func TestPoolBorrowAndReclaim(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestPoolRevision(t *testing.T) {
+	edit := func(p *dto.PoolPolicy, old string) string {
+		b, _ := json.Marshal(dto.ChannelOtherSettings{QuotaPacing: &dto.QuotaPacingConfig{Pool: p}})
+		out, err := model.VersionPoolEdit(string(b), old)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	first := edit(&dto.PoolPolicy{Enabled: true}, "")
+	second := edit(&dto.PoolPolicy{Enabled: true, Revision: 1, Trial: &dto.PoolTrial{Percent: 5}}, first)
+	if _, e := model.VersionPoolEdit(first, second); e == nil {
+		t.Fatal("stale policy accepted")
+	}
+	view := (&model.Channel{OtherSettings: second}).QuotaPacingView().Pool
+	var prior dto.PoolPolicy
+	if view.Revision != 2 || json.Unmarshal(view.Previous, &prior) != nil || prior.Trial != nil || prior.Revision != 1 {
+		t.Fatal(second)
+	}
+	prior.Revision = view.Revision
+	restored := edit(&prior, second)
+	view = (&model.Channel{OtherSettings: restored}).QuotaPacingView().Pool
+	if view.Trial != nil || view.Revision != 3 || strings.Contains(string(view.Previous), "previous") {
+		t.Fatal(restored)
+	}
+	if edit(view, restored) != restored {
+		t.Fatal("unrelated edit advanced revision")
+	}
+}
+
+func TestPoolTrialStages(t *testing.T) {
+	cfg := dto.QuotaPacingConfig{Enabled: true, StatusURL: "https://example.org/status", SyncUpstreamLimits: true, Pool: &dto.PoolPolicy{Enabled: true, Trial: &dto.PoolTrial{Flight: [4]float64{100, 80, 70, 40}, RPM: [4]float64{100, 90, 80, 70}}}}
+	for i := range cfg.Pool.Tiers {
+		cfg.Pool.Tiers[i] = dto.PoolTier{Models: []string{strconv.Itoa(i)}, Flight: 100, RPM: 100}
+	}
+	for _, stage := range []int{0, 1, 5, 25, 100, 7} {
+		cfg.Pool.Trial.Percent = stage
+		if (cfg.Validate() != nil) != (stage == 7) {
+			t.Fatal(stage)
+		}
+	}
+	cfg.Pool.Trial.Percent = 0
+	cfg.Pool.Trial.RPM[2] = 99
+	if cfg.Validate() == nil {
+		t.Fatal("increasing RPM")
+	}
+	for n := 0; n < 1000; n++ {
+		ctx := context.WithValue(context.Background(), common.RequestIdKey, strconv.Itoa(n))
+		selected := false
+		for _, pct := range []int{0, 1, 5, 25, 100} {
+			hit := trialSelected(ctx, pct)
+			if (selected || pct == 100) && !hit || pct == 0 && hit {
+				t.Fatal(n, pct)
+			}
+			selected = hit
+		}
+	}
+}
+
+func TestPoolTrialAdmission(t *testing.T) {
+	ctx := context.Background()
+	for _, remote := range []bool{false, true} {
+		key := "trial:" + common.GenerateRequestID()
+		store := channelLimitStore{scopes: map[string]*localChannelLimit{}}
+		var client *redis.Client
+		if remote {
+			raw := os.Getenv("TEST_REDIS_URL")
+			if raw == "" {
+				continue
+			}
+			opt, e := redis.ParseURL(raw)
+			if e != nil {
+				t.Fatal(e)
+			}
+			client = redis.NewClient(opt)
+			defer client.Close()
+		}
+		admit := func(selected bool, id string) (*ChannelReservation, error) {
+			base := poolTier{rank: 3, flight: 1, rpm: 100}
+			trial := base.trial(channelLimitScope{inFlight: 2, rpm: 100}, &dto.PoolTrial{Flight: [4]float64{100, 100, 100, 50}, RPM: [4]float64{100, 100, 100, 50}}, quotaView{}, time.Now())
+			scopes := []channelLimitScope{{key: key, track: true}, {key: key + ":pool", inFlight: 2, rpm: 100, tier: base, trial: &trial, useTrial: selected}}
+			if remote {
+				return redisChannelAdmission(ctx, client, scopes, id, time.Minute, 1)
+			}
+			return store.admission(scopes, id, time.Minute, 1, time.Now())
+		}
+		a, e := admit(false, "a")
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer a.Release()
+		_, e = admit(false, "")
+		requireChannelRejection(t, e, CapacityQuotaPacing)
+		if _, e = admit(true, ""); e != nil {
+			t.Fatal(e)
+		}
+		b, e := admit(true, "b")
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer b.Release()
+		_, e = admit(true, "c")
+		requireChannelRejection(t, e, CapacityConcurrency)
+		if remote {
+			fields, e := client.HGetAll(ctx, quotaHourKey(key, time.Now().Unix()/3600)).Result()
+			if e != nil {
+				t.Fatal(e)
+			}
+			totals := map[string]int{}
+			for k, v := range fields {
+				n, _ := strconv.Atoi(v)
+				_, metric, _ := strings.Cut(k, ":")
+				totals[metric] += n
+			}
+			if totals["tier_gain"] != 2 || totals["tier_compare"] != 2 || totals["h"] != 2 {
+				t.Fatal(fields)
+			}
+		}
+	}
+}
+
+// Two independent clients contend for the same shared leases while the
+// upstream ceiling falls and recovers. Neither cohort has its own capacity.
+func TestPoolTrialSharedPressure(t *testing.T) {
+	raw := os.Getenv("TEST_REDIS_URL")
+	if raw == "" {
+		t.Skip("TEST_REDIS_URL not configured")
+	}
+	opts, e := redis.ParseURL(raw)
+	if e != nil {
+		t.Fatal(e)
+	}
+	clients := []*redis.Client{redis.NewClient(opts), redis.NewClient(opts)}
+	for _, c := range clients {
+		defer c.Close()
+	}
+	key := "pressure:" + common.GenerateRequestID()
+	ctx := context.Background()
+	scopes := func(i, cap int) []channelLimitScope {
+		tier := poolTier{rank: 1, flight: cap, rpm: 1000}
+		return []channelLimitScope{{key: key + strconv.Itoa(i%2), track: true}, {key: key, inFlight: cap, rpm: 1000, tier: tier, trial: &tier, useTrial: i%2 == 1}}
+	}
+	var held []*ChannelReservation
+	defer func() {
+		for _, r := range held {
+			r.Release()
+		}
+	}()
+	burst := func(cap, want int) {
+		t.Helper()
+		results := make(chan *ChannelReservation, 100)
+		start := make(chan struct{})
+		for i := 0; i < 100; i++ {
+			go func() {
+				<-start
+				r, err := redisChannelAdmission(ctx, clients[i%2], scopes(i, cap), common.GenerateRequestID(), time.Minute, 1)
+				var rejected *ChannelCapacityError
+				if err != nil && (!errors.As(err, &rejected) || rejected.Trigger != CapacityConcurrency) {
+					t.Errorf("unexpected rejection %v", err)
+				}
+				results <- r
+			}()
+		}
+		close(start)
+		for i := 0; i < 100; i++ {
+			if r := <-results; r != nil {
+				held = append(held, r)
+			}
+		}
+		if len(held) != want {
+			t.Fatalf("limit %d got %d want %d", cap, len(held), want)
+		}
+	}
+	burst(16, 16)
+	burst(8, 16) // already sent work drains naturally
+	for _, r := range held[6:] {
+		r.Release()
+	}
+	held = held[:6]
+	burst(8, 8)
+	burst(16, 16)
+	old, on := common.RDB, common.RedisEnabled
+	defer func() { common.RDB, common.RedisEnabled = old, on }()
+	clients[0].Close()
+	common.RDB, common.RedisEnabled = clients[0], true
+	_, err := channelAdmission(ctx, scopes(0, 16), "outage", time.Minute, 1)
+	requireChannelRejection(t, err, CapacityQuotaPacing)
 }

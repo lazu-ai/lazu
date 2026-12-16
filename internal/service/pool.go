@@ -2,15 +2,19 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"time"
 
+	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
 )
 
 type poolModelKey struct{}
 
-func WithPoolModel(ctx context.Context, name string) context.Context {
-	return context.WithValue(ctx, poolModelKey{}, name)
+type poolRequest struct{ name, lane string }
+
+func WithPoolModel(ctx context.Context, name, lane string) context.Context {
+	return context.WithValue(ctx, poolModelKey{}, poolRequest{name, lane})
 }
 
 // PoolPreferred does not change protocol or health eligibility.
@@ -72,4 +76,26 @@ func (t poolTier) check(s channelLimitScope, flight, hits int, idle, elapsed int
 		return "protected"
 	}
 	return "borrow"
+}
+
+// Routing, affinity and the final reservation share the gateway request ID.
+// A missing ID opts out of partial rollout. The hash never leaves this process.
+func trialSelected(ctx context.Context, percent int) bool {
+	if percent == 100 {
+		return true
+	}
+	id, _ := ctx.Value(common.RequestIdKey).(string)
+	if percent == 0 || id == "" {
+		return false
+	}
+	sum := sha256.Sum256([]byte(id))
+	return (int(sum[0])*256+int(sum[1]))%100 < percent
+}
+
+func (t poolTier) trial(s channelLimitScope, rule *dto.PoolTrial, v quotaView, now time.Time) poolTier {
+	i := t.rank - 1
+	t.flight = max(1, int(float64(s.inFlight)*rule.Flight[i]/100))
+	t.rpm = max(1, int(float64(s.rpm)*rule.RPM[i]/100))
+	t.borrow = rule.Borrow && v.State == QuotaNormal && windowPressure(v.Windows, now) < 10
+	return t
 }

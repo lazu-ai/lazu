@@ -364,10 +364,23 @@ type PoolTier struct {
 	Flight float64  `json:"flight"`
 	RPM    float64  `json:"rpm"`
 }
+
+// A trial may change watermarks and loans, never model eligibility or hard limits.
+type PoolTrial struct {
+	Percent int        `json:"percent"`
+	Borrow  bool       `json:"borrow"`
+	Flight  [4]float64 `json:"flight"`
+	RPM     [4]float64 `json:"rpm"`
+}
+
 type PoolPolicy struct {
-	Enabled bool        `json:"enabled"`
-	Borrow  bool        `json:"borrow"`
-	Tiers   [4]PoolTier `json:"tiers"`
+	Revision      uint64          `json:"revision,omitempty"`
+	Previous      json.RawMessage `json:"previous,omitempty"`
+	Trial         *PoolTrial      `json:"trial,omitempty"`
+	AgentOnlyPool bool            `json:"agent_only_pool,omitempty"`
+	Enabled       bool            `json:"enabled"`
+	Borrow        bool            `json:"borrow"`
+	Tiers         [4]PoolTier     `json:"tiers"`
 }
 
 func (p *PoolPolicy) Rank(name string) int {
@@ -493,6 +506,19 @@ func (c QuotaPacingConfig) Validate() error {
 	if p := c.Pool; p != nil && p.Enabled {
 		if c.Source != QuotaSourceStatusURL || !c.SyncUpstreamLimits {
 			return fmt.Errorf("pool requires synchronized limits")
+		}
+		if trial := p.Trial; trial != nil {
+			switch trial.Percent {
+			case 0, 1, 5, 25, 100:
+			default:
+				return fmt.Errorf("invalid pool rollout stage")
+			}
+			for i, f := range trial.Flight {
+				r := trial.RPM[i]
+				if f < 1 || r < 1 || i == 0 && (f != 100 || r != 100) || i > 0 && (f > trial.Flight[i-1] || r > trial.RPM[i-1]) {
+					return fmt.Errorf("invalid trial watermarks")
+				}
+			}
 		}
 		seen := map[string]bool{}
 		f, r := 100.0, 100.0

@@ -465,7 +465,7 @@ func reserveRelayChannel(c *gin.Context, ctx context.Context, info *common.Relay
 		common2.SetContextKey(c, appconstant.ContextKeyCapacityWaitChannel, 0)
 		reserve = service.WaitForChannelCapacity
 	}
-	reservation, err := reserve(service.WithPoolModel(ctx, info.OriginModelName), info.ChannelId, info.ChannelSetting,
+	reservation, err := reserve(service.WithPoolModel(ctx, info.OriginModelName, info.UsingGroup), info.ChannelId, info.ChannelSetting,
 		info.ChannelOtherSettings.QuotaPacing, service.ChannelInputTokenEstimate(c))
 	if err != nil {
 		if waiting && ctx.Err() != nil {
