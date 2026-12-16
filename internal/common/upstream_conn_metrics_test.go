@@ -16,6 +16,9 @@ func TestUpstreamClientTraceCountsNewAndReusedConnections(t *testing.T) {
 	client := &http.Client{Transport: &http.Transport{}}
 	defer client.CloseIdleConnections()
 
+	enabled := HotPathMetricsEnabled
+	HotPathMetricsEnabled = true
+	defer func() { HotPathMetricsEnabled = enabled }()
 	reusedBefore, openedBefore := UpstreamConnCounts()
 	timing := &RelayTiming{}
 	for range 2 {
@@ -30,6 +33,11 @@ func TestUpstreamClientTraceCountsNewAndReusedConnections(t *testing.T) {
 		}
 		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
+	}
+	for _, name := range []string{"gateway_get_conn_ms", "gateway_upstream_write_ms"} {
+		if _, ok := timing.Fields()[name].(float64); !ok {
+			t.Errorf("missing %s", name)
+		}
 	}
 	reused, opened := UpstreamConnCounts()
 	if opened-openedBefore != 1 || reused-reusedBefore != 1 {

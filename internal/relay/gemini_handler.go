@@ -46,11 +46,13 @@ func GeminiHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 
 	var requestBody io.Reader
 	if nativeConvertible && !bridged {
+		nativePhase := common.StartRelayPhase(c, "gateway_native_body_ms")
 		bodyTimer := common.StartHotPathStage(common.HotPathStageOutboundBody)
 		body := info.NativeBodyCache
 		if body == nil || info.NativeBodyChannelID != info.ChannelId {
 			body, err = common.GetRequestBody(c)
 			if err != nil {
+				nativePhase.Finish()
 				bodyTimer.Finish(err)
 				return types.NewRequestBodyError(err)
 			}
@@ -60,6 +62,7 @@ func GeminiHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 				info.NativeBodyChannelID = info.ChannelId
 			}
 		}
+		nativePhase.Finish()
 		bodyTimer.Finish(err)
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
