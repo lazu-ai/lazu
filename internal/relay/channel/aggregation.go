@@ -155,7 +155,20 @@ func planAggregation(info *relaycommon.RelayInfo, body io.Reader) (io.Reader, *d
 	if info.ProtocolPlan.UpstreamProtocol.Family == textgen.ProtocolGemini {
 		return body, rule, release, nil
 	}
-	raw, err := io.ReadAll(io.LimitReader(body, maxAggregateBytes+1))
+	// The relay already encoded this request. Borrow its unread bytes for
+	// validation and use only non-mutating edits: retries reuse the input.
+	var raw []byte
+	var err error
+	switch b := body.(type) {
+	case *bytes.Buffer:
+		raw = b.Bytes()
+	case *bytes.Reader:
+		// aggregationRule already bounded the unread length.
+		raw = make([]byte, b.Len())
+		_, err = io.ReadFull(b, raw)
+	default:
+		raw, err = io.ReadAll(io.LimitReader(body, maxAggregateBytes+1))
+	}
 	if err == nil && (len(raw) > maxAggregateBytes || !json.Valid(raw)) {
 		err = errors.New("invalid outbound request for aggregation")
 	}

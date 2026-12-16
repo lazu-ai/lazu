@@ -3,7 +3,6 @@ package relay
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/lazu-ai/lazu/internal/common"
@@ -68,14 +67,14 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 		relaycommon.WarnSamplingRefused(c, info, claudechannel.DropRefusedSampling(request, resolve))
 	}
 
-	var requestBody io.Reader
+	var requestBody []byte
 	if bridgesClaudeClient(info) {
 		// hub: the IR encoded for the OpenAI-shaped upstream the plan chose
 		body, _, bridgeErr := BridgeBody(c, info, adaptor)
 		if bridgeErr != nil {
 			return bridgeErr
 		}
-		requestBody = bytes.NewBuffer(body)
+		requestBody = body
 	} else {
 		claudeConverter, converterErr := requireClaudeRequestConverter(adaptor, info)
 		if converterErr != nil {
@@ -117,22 +116,17 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.L
 		// attempt, after ParamOverride (internal/relay/wirepatch).
 		jsonData = wirepatch.Apply(wirepatch.ResolveDialect(info), jsonData)
 
-		requestBody = bytes.NewBuffer(jsonData)
+		requestBody = jsonData
 	}
 	if info.ChannelOtherSettings.ExplicitStreamRequired {
-		body, readErr := io.ReadAll(requestBody)
-		if readErr != nil {
-			return types.NewRequestBodyError(readErr)
-		}
-		body, err = applyExplicitStreamRequirement(body, info)
+		requestBody, err = applyExplicitStreamRequirement(requestBody, info)
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 		}
-		requestBody = bytes.NewBuffer(body)
 	}
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
-	resp, err := adaptor.DoRequest(c, info, requestBody)
+	resp, err := adaptor.DoRequest(c, info, bytes.NewBuffer(requestBody))
 	if err != nil {
 		return types.NewOpenAIError(err, types.ErrorCodeAPIConnectionError, http.StatusInternalServerError)
 	}

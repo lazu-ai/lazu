@@ -1,10 +1,8 @@
 package relay
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -83,7 +81,7 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.Laz
 		return types.NewError(fmt.Errorf("invalid api type: %d", info.ApiType), types.ErrorCodeInvalidApiType, types.ErrOptionWithSkipRetry())
 	}
 	adaptor.Init(info)
-	var requestBody io.Reader
+	var outboundBody []byte
 
 	bridged := planBridges(info)
 	// A degraded native plan is sent encoded from the IR: the client's wire
@@ -120,14 +118,14 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.Laz
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 		}
-		requestBody = bytes.NewReader(body)
+		outboundBody = body
 	} else {
 		if bridged {
 			body, _, encodeErr := BridgeBody(c, info, adaptor)
 			if encodeErr != nil {
 				return encodeErr
 			}
-			requestBody = bytes.NewBuffer(body)
+			outboundBody = body
 		} else {
 			openAIConverter, converterErr := requireOpenAIRequestConverter(adaptor, info)
 			if converterErr != nil {
@@ -167,12 +165,8 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.Laz
 			// attempt, after ParamOverride (internal/relay/wirepatch).
 			jsonData = wirepatch.Apply(wirepatch.ResolveDialect(info), jsonData)
 
-			requestBody = bytes.NewBuffer(jsonData)
+			outboundBody = jsonData
 		}
-	}
-	outboundBody, readErr := io.ReadAll(requestBody)
-	if readErr != nil {
-		return types.NewRequestBodyError(readErr)
 	}
 	if info.ChannelOtherSettings.ResponsesSingleUserText {
 		outboundBody, err = normalizeSingleUserTextResponses(outboundBody, info)

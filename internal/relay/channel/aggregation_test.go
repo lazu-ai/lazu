@@ -19,7 +19,7 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-func assemblyFixture(t *testing.T, family textgen.ProtocolFamily) (*gin.Context, *httptest.ResponseRecorder, *relaycommon.RelayInfo) {
+func assemblyFixture(t testing.TB, family textgen.ProtocolFamily) (*gin.Context, *httptest.ResponseRecorder, *relaycommon.RelayInfo) {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -188,6 +188,59 @@ func TestAggregationSlotFallbackAndReuse(t *testing.T) {
 	first()
 	plan(true)
 	plan(false)()
+}
+
+func TestAggregationReusesOnlyUnreadRequestWithoutMutatingReplay(t *testing.T) {
+	const wire = `skip{"stream":false,"messages":[],"stream_options":{"other":42}}`
+	for _, data := range []string{wire, wire + "!"} {
+		raw := []byte(data)
+		for _, src := range []io.Reader{bytes.NewBuffer(raw), bytes.NewReader(raw)} {
+			_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
+			info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{{Model: "model-fixture", Percent: 100, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", IncludeUsage: true}}
+			if _, err := io.CopyN(io.Discard, src, 4); err != nil {
+				t.Fatal(err)
+			}
+			out, matched, release, err := planAggregation(info, src)
+			release()
+			if string(raw) != data {
+				t.Fatalf("%T modified the source used for replay", src)
+			}
+			if data != wire {
+				if err == nil || out != nil {
+					t.Fatalf("%T accepted trailing data", src)
+				}
+				continue
+			}
+			if err != nil || matched == nil {
+				t.Fatalf("%T failed planning: %v", src, err)
+			}
+			b, err := io.ReadAll(out)
+			if err != nil || !json.Valid(b) || !gjson.GetBytes(b, "stream").Bool() || !gjson.GetBytes(b, "stream_options.include_usage").Bool() || gjson.GetBytes(b, "stream_options.other").Int() != 42 {
+				t.Fatalf("%T bad stream request: %s %v", src, b, err)
+			}
+		}
+	}
+}
+
+func BenchmarkAggregationRequest(b *testing.B) {
+	_, _, info := assemblyFixture(b, textgen.ProtocolOpenAIChat)
+	info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{{Model: "model-fixture", Percent: 100, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", IncludeUsage: true}}
+	payload := []byte(`{"messages":[{"role":"user","content":"` + strings.Repeat("a", 1<<20) + `"}],"stream":false}`)
+	for name, reader := range map[string]func() io.Reader{
+		"buffer": func() io.Reader { return bytes.NewBuffer(payload) },
+		"reader": func() io.Reader { return bytes.NewReader(payload) },
+	} {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_, matched, release, err := planAggregation(info, reader())
+				release()
+				if err != nil || matched == nil {
+					b.Fatalf("unexpected plan: %v", err)
+				}
+			}
+		})
+	}
 }
 
 func TestAggregationRuleIsScoped(t *testing.T) {
