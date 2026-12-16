@@ -4,6 +4,7 @@ import {
   coverage,
   logChannelId,
   matchesChannel,
+  summarizeModelBrands,
   usagePressure,
 } from './channelInventory';
 import type { QuotaRuntimeSummary } from './quotaPacing';
@@ -57,6 +58,29 @@ describe('channel lookup and display', () => {
         in_flight: 3,
       } as QuotaRuntimeSummary),
     ).toBe(0.75);
+  });
+  it('groups models by author brand descending and counts unknown models separately', () => {
+    const summary = summarizeModelBrands([
+      'gpt-4o-mini',
+      'gpt-5',
+      'claude-sonnet-4',
+      'gemini-2.5-pro',
+      'gemini-2.5-flash',
+      'gemini-2.5-flash-lite',
+      'custom-internal-v1',
+    ]);
+    expect(summary.total).toBe(7);
+    expect(summary.unknownCount).toBe(1);
+    expect(summary.groups.map((g) => [g.brand.id, g.count])).toEqual([
+      ['google', 3],
+      ['openai', 2],
+      ['anthropic', 1],
+    ]);
+    expect(summarizeModelBrands([], 4)).toEqual({
+      groups: [],
+      unknownCount: 4,
+      total: 4,
+    });
   });
 });
 

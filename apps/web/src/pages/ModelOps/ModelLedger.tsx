@@ -15,6 +15,8 @@ import { emptyBuckets, ModelOpsBars, poolBuckets } from './healthBars';
 import { officialOf } from './ratioPricing';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import { resolveProviderBrand } from '../../components/ui/provider-brands';
+import { ProviderLogo } from '../../components/ui/provider-icons';
 import { groupByMaker, makerLabel, makerOf } from '../../lib/model-makers';
 import type { ModelView } from './modelView';
 import type { LanePrice } from './sellPrices';
@@ -309,18 +311,33 @@ export default function ModelLedger({
         }}
       >
         <td className='mo-table__name mo-table__top'>
-          <div className='sp-mono sp-ink'>{view.name}</div>
-          <div className='sp-sub'>
-            {t(`${ns}.supply.official`, { defaultValue: '官价' })}{' '}
-            <span className='sp-mono'>
-              {official
-                ? `${dollars(official.input)} / ${dollars(official.output)}`
-                : '—'}
-            </span>
-            {view.listed
-              ? null
-              : ` · ${t(`${ns}.supply.unlisted`, { defaultValue: '未上架' })}`}
-          </div>
+          {(() => {
+            const brand = resolveProviderBrand({
+              id: view.name,
+              owned_by: view.vendorName,
+            });
+            return (
+              <div className='sp-model-cell'>
+                {brand.logoSrc && (
+                  <ProviderLogo brand={brand} decorative size={20} />
+                )}
+                <div className='sp-model-cell__text'>
+                  <div className='sp-mono sp-ink'>{view.name}</div>
+                  <div className='sp-sub'>
+                    {t(`${ns}.supply.official`, { defaultValue: '官价' })}{' '}
+                    <span className='sp-mono'>
+                      {official
+                        ? `${dollars(official.input)} / ${dollars(official.output)}`
+                        : '—'}
+                    </span>
+                    {view.listed
+                      ? null
+                      : ` · ${t(`${ns}.supply.unlisted`, { defaultValue: '未上架' })}`}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </td>
         {LANES.map((lane) => {
           const price =

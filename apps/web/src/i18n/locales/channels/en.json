@@ -137,5 +137,13 @@
   "page.console.modelOps.supply.quota.state.trickle": "Low rate",
   "page.console.modelOps.supply.quota.statusStale": "Status unavailable",
   "page.console.modelOps.supply.quota.trendTitle": "Primary and fallback requests",
-  "page.console.modelOps.supply.quota.unlimited": "Unlimited"
+  "page.console.modelOps.supply.quota.unlimited": "Unlimited",
+  "page.console.modelOps.supply.inventory.searchModels": "Search {{count}} models…",
+  "page.console.modelOps.supply.inventory.rolePrimary": "Primary",
+  "page.console.modelOps.supply.inventory.roleBackup": "Fallback",
+  "page.console.modelOps.supply.inventory.testing": "Testing",
+  "page.console.modelOps.supply.inventory.retest": "Retest",
+  "page.console.modelOps.supply.inventory.showingModels": "Showing {{shown}} of {{total}} models",
+  "page.console.modelOps.supply.inventory.locateBanner": "Located channel #{{id}} ({{name}})",
+  "page.console.modelOps.supply.inventory.clearLocate": "Clear"
 }

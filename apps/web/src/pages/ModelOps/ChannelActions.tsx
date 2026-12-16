@@ -1,5 +1,11 @@
 import { useQueries } from '@tanstack/react-query';
-import { Copy, ArrowRight, CircleCheck, CircleAlert } from 'lucide-react';
+import {
+  Copy,
+  Check,
+  ArrowRight,
+  CircleCheck,
+  CircleAlert,
+} from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -17,6 +23,8 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Modal } from '../../components/ui/modal';
 import { PendingBlock } from '../../components/ui/pending';
+import { resolveProviderBrand } from '../../components/ui/provider-brands';
+import { ProviderLogo } from '../../components/ui/provider-icons';
 import { Select } from '../../components/ui/select';
 import { notify } from '../../components/ui/toast';
 import { offerUndo } from '../../components/ui/undo-toast';
@@ -66,21 +74,37 @@ export function ChannelId({ source }: { source: ModelOpsSource }) {
   const { t } = useTranslation(['channels', 'translation'], {
     nsMode: 'fallback',
   });
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number>();
+  useEffect(() => () => window.clearTimeout(timerRef.current), []);
   const id = source.internal_id;
   if (!id) return null;
   return (
     <button
-      className='sp-plain sp-id sp-mono'
+      className={'sp-plain sp-id sp-mono' + (copied ? ' is-copied' : '')}
       title={t('page.console.modelOps.supply.inventory.copyId')}
       type='button'
-      onClick={async () => {
-        if (await copy(String(id)))
+      onClick={async (event) => {
+        event.stopPropagation();
+        if (await copy(String(id))) {
+          setCopied(true);
+          window.clearTimeout(timerRef.current);
+          timerRef.current = window.setTimeout(() => setCopied(false), 1800);
           notify.success(t('page.console.tables.copied'));
-        else showError(t('page.console.tables.copyFailed'));
+        } else showError(t('page.console.tables.copyFailed'));
       }}
     >
-      #{id}
-      <Copy size={11} />
+      {copied ? (
+        <>
+          <Check size={11} />
+          <span>#{id}</span>
+        </>
+      ) : (
+        <>
+          <span>#{id}</span>
+          <Copy size={11} />
+        </>
+      )}
     </button>
   );
 }
@@ -267,84 +291,97 @@ function RouteCheck({
                   </>
                 )}
               </div>
-              {entries.map((e) => {
-                const id = String(e.channel_id);
-                const s = sources.find((item) => String(item.id) === id);
-                const removed = excluded.includes(id);
-                return (
-                  <div key={id} className='sp-item'>
-                    <div className='sp-flex'>
-                      <strong>{e.name}</strong>
-                      {s && <ChannelId source={s} />}
-                      <span className='sp-grow' />
-                      <span className='sp-chip'>
-                        {routeRoleLabel(
-                          entries.filter(
-                            (item) => item === e || available(item),
-                          ),
-                          e,
-                          t,
-                        )}
-                      </span>
-                    </div>
-                    <div className='sp-sub'>
-                      {[
-                        routeCondition(e, t),
-                        formatRate(e.health.success_rate),
-                        formatLatency(e.health.avg_latency_ms),
-                        ...usageLines(e.quota_runtime, t),
-                      ].join(' · ')}
-                    </div>
-                    <div className='sp-flex'>
-                      {!stopped && available(e) && (
-                        <Button
-                          size='sm'
-                          variant={removed ? 'soft-danger' : 'soft'}
-                          onClick={() =>
-                            setExcluded(
-                              removed
-                                ? excluded.filter((v) => v !== id)
-                                : [...excluded, id],
-                            )
-                          }
-                        >
-                          {removed
-                            ? t(
-                                'page.console.modelOps.supply.inventory.restore',
-                              )
-                            : t(
-                                'page.console.modelOps.supply.inventory.simulate',
-                              )}
-                        </Button>
-                      )}
-                      {s && (
-                        <>
-                          <span className='sp-grow' />
-                          <Link to={logPath(s, true)}>
-                            {t('page.console.modelOps.supply.inventory.errors')}
-                          </Link>
+              <div className='sp-rc-list'>
+                {entries.map((e) => {
+                  const id = String(e.channel_id);
+                  const s = sources.find((item) => String(item.id) === id);
+                  const removed = excluded.includes(id);
+                  return (
+                    <div
+                      key={id}
+                      className={'sp-rc-card' + (removed ? ' is-excluded' : '')}
+                    >
+                      <div className='sp-flex'>
+                        <strong>{e.name}</strong>
+                        {s && <ChannelId source={s} />}
+                        <span className='sp-grow' />
+                        <span className='sp-chip'>
+                          {routeRoleLabel(
+                            entries.filter(
+                              (item) => item === e || available(item),
+                            ),
+                            e,
+                            t,
+                          )}
+                        </span>
+                      </div>
+                      <div className='sp-sub sp-mono'>
+                        {[
+                          routeCondition(e, t),
+                          formatRate(e.health.success_rate),
+                          formatLatency(e.health.avg_latency_ms),
+                          ...usageLines(e.quota_runtime, t),
+                        ].join(' · ')}
+                      </div>
+                      <div className='sp-flex'>
+                        {!stopped && available(e) && (
                           <Button
                             size='sm'
-                            variant='ghost'
+                            variant={removed ? 'soft-danger' : 'soft'}
                             onClick={() =>
-                              onAction({ kind: 'test', source: s, model: name })
+                              setExcluded(
+                                removed
+                                  ? excluded.filter((v) => v !== id)
+                                  : [...excluded, id],
+                              )
                             }
                           >
-                            {t('page.console.modelOps.supply.test')}
+                            {removed
+                              ? t(
+                                  'page.console.modelOps.supply.inventory.restore',
+                                )
+                              : t(
+                                  'page.console.modelOps.supply.inventory.simulate',
+                                )}
                           </Button>
-                          <Button
-                            size='sm'
-                            variant='secondary'
-                            onClick={() => onLocate(s)}
-                          >
-                            {t('page.console.modelOps.supply.inventory.locate')}
-                          </Button>
-                        </>
-                      )}
+                        )}
+                        {s && (
+                          <>
+                            <span className='sp-grow' />
+                            <Link to={logPath(s, true)}>
+                              {t(
+                                'page.console.modelOps.supply.inventory.errors',
+                              )}
+                            </Link>
+                            <Button
+                              size='sm'
+                              variant='ghost'
+                              onClick={() =>
+                                onAction({
+                                  kind: 'test',
+                                  source: s,
+                                  model: name,
+                                })
+                              }
+                            >
+                              {t('page.console.modelOps.supply.test')}
+                            </Button>
+                            <Button
+                              size='sm'
+                              variant='secondary'
+                              onClick={() => onLocate(s)}
+                            >
+                              {t(
+                                'page.console.modelOps.supply.inventory.locate',
+                              )}
+                            </Button>
+                          </>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </>
           )}
         </div>
@@ -470,33 +507,87 @@ function ChannelTest({
           ) : (
             t('page.console.modelOps.supply.inventory.noModels')
           )}
-          {results.map((r) => (
-            <div key={r.model} className='sp-flex sp-item'>
-              <b className='sp-mono'>{r.model}</b>
-              <span className='sp-grow' />
-              {r.outcome === 'ok' ? (
-                <CircleCheck size={15} className='is-primary' />
-              ) : r.outcome === 'fail' ? (
-                <CircleAlert size={15} className='is-none' />
-              ) : null}
-              {r.detail}
-            </div>
-          ))}
-          <div role='status'>
-            {running
-              ? results.length + 1 + ' / ' + total + ' · ' + running
-              : stopped
-                ? t('page.console.modelOps.supply.inventory.aborted')
-                : results.length
-                  ? t('page.console.modelOps.testDone') +
+          {total > 0 && (
+            <div className='sp-prog'>
+              <div className='sp-prog__track'>
+                <div
+                  className='sp-prog__fill'
+                  style={{
+                    width: `${Math.min(100, Math.round((results.length / total) * 100))}%`,
+                  }}
+                />
+              </div>
+              <div className='sp-prog__meta' role='status'>
+                <span>
+                  {running ? (
+                    <span className='sp-flex'>
+                      <span className='sp-spin' aria-hidden='true' />
+                      <span className='sp-mono'>
+                        {results.length + 1} / {total} · {running}
+                      </span>
+                    </span>
+                  ) : stopped ? (
+                    t('page.console.modelOps.supply.inventory.aborted')
+                  ) : (
+                    t('page.console.modelOps.testDone') +
                     ' · ' +
                     results.length +
                     ' / ' +
                     t('page.console.modelOps.supply.inventory.failed') +
                     ' ' +
                     failures.length
-                  : null}
-          </div>
+                  )}
+                </span>
+                <span className='sp-mono'>
+                  {results.length} / {total}
+                </span>
+              </div>
+            </div>
+          )}
+          {(results.length > 0 || running) && (
+            <div className='sp-tlist'>
+              {results.map((r) => {
+                const brand = resolveProviderBrand({ id: r.model });
+                return (
+                  <div
+                    key={r.model}
+                    className={
+                      'sp-trow' + (r.outcome === 'fail' ? ' is-fail' : '')
+                    }
+                  >
+                    <div className='sp-trow__main'>
+                      {brand.logoSrc && (
+                        <ProviderLogo brand={brand} decorative size={18} />
+                      )}
+                      <b className='sp-mono'>{r.model}</b>
+                    </div>
+                    <div className='sp-trow__meta sp-mono'>
+                      {r.outcome === 'ok' ? (
+                        <CircleCheck size={14} className='is-primary' />
+                      ) : r.outcome === 'fail' ? (
+                        <CircleAlert size={14} className='is-none' />
+                      ) : null}
+                      <span>{r.detail}</span>
+                    </div>
+                  </div>
+                );
+              })}
+              {running && (
+                <div className='sp-trow is-run'>
+                  <div className='sp-trow__main'>
+                    <span className='sp-spin' aria-hidden='true' />
+                    <b className='sp-mono'>{running}</b>
+                  </div>
+                  <span className='sp-sub'>
+                    {t('page.console.modelOps.supply.inventory.testing', {
+                      defaultValue: '测试中…',
+                    })}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+          {!total && <div role='status' />}
         </div>
       }
       footer={
@@ -646,68 +737,146 @@ export function ChannelActions(props: Props) {
             <>
               {!names.length &&
                 t('page.console.modelOps.supply.inventory.noModels')}
-              {names.map((model) => {
-                const entries = pools.data[model]?.[source.lane] || [];
-                const self = entries.find(
-                  (e) => String(e.channel_id) === String(source.id),
-                );
-                return (
-                  <div className='sp-flex sp-item' key={model}>
-                    <button
-                      type='button'
-                      className='sp-plain sp-mono'
-                      onClick={() =>
-                        onAction({ kind: 'diagnose', model, lane: source.lane })
-                      }
-                    >
-                      {model}
-                    </button>
-                    <span className='sp-grow' />
-                    {health ? (
-                      <>
-                        {self
-                          ? formatRate(self.health.success_rate) +
-                            ' · ' +
-                            formatLatency(self.health.avg_latency_ms)
-                          : '—'}
-                        <Button
-                          variant='soft'
-                          size='sm'
-                          onClick={() =>
-                            onAction({ kind: 'test', source, model })
-                          }
-                        >
-                          {t('page.console.modelOps.supply.test')}
-                        </Button>
-                      </>
-                    ) : props.laneOptions.some(
-                        (l) => l.value === source.lane && l.stopped,
-                      ) ? (
-                      t('page.console.modelOps.lanes.stopped')
-                    ) : !self ? (
-                      t('page.console.modelOps.supply.inventory.unknown')
-                    ) : (
-                      <>
-                        {verdict(t, entries, [])}
-                        <ArrowRight size={13} />
-                        {verdict(t, entries, [String(source.id)])}
-                      </>
-                    )}
-                  </div>
-                );
-              })}
+              {!health &&
+                names.length > 0 &&
+                (() => {
+                  let crit = 0;
+                  let deg = 0;
+                  let ok = 0;
+                  for (const m of names) {
+                    const es = pools.data[m]?.[source.lane] || [];
+                    const after = coverage(es, [String(source.id)]);
+                    if (after === 'none') crit += 1;
+                    else if (after === 'backup') deg += 1;
+                    else ok += 1;
+                  }
+                  return (
+                    <div className='sp-flex sp-impact-pills'>
+                      {crit > 0 && (
+                        <span className='sp-pill is-bad'>
+                          <span className='sp-dot is-bad' />
+                          {t(
+                            'page.console.modelOps.supply.inventory.none',
+                          )}{' '}
+                          {crit}
+                        </span>
+                      )}
+                      {deg > 0 && (
+                        <span className='sp-pill is-warn'>
+                          <span className='sp-dot is-warn' />
+                          {t(
+                            'page.console.modelOps.supply.inventory.backup',
+                          )}{' '}
+                          {deg}
+                        </span>
+                      )}
+                      {ok > 0 && (
+                        <span className='sp-pill is-ok'>
+                          <span className='sp-dot is-ok' />
+                          {t(
+                            'page.console.modelOps.supply.inventory.primary',
+                          )}{' '}
+                          {ok}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+              {names.length > 0 && (
+                <div className='sp-tlist'>
+                  {names.map((model) => {
+                    const entries = pools.data[model]?.[source.lane] || [];
+                    const self = entries.find(
+                      (e) => String(e.channel_id) === String(source.id),
+                    );
+                    const brand = resolveProviderBrand({ id: model });
+                    const after =
+                      !health && self
+                        ? coverage(entries, [String(source.id)])
+                        : null;
+                    return (
+                      <div
+                        className={
+                          'sp-trow' + (after === 'none' ? ' is-fail' : '')
+                        }
+                        key={model}
+                      >
+                        <div className='sp-trow__main'>
+                          {brand.logoSrc && (
+                            <ProviderLogo brand={brand} decorative size={18} />
+                          )}
+                          <button
+                            type='button'
+                            className='sp-plain sp-mono sp-ink'
+                            onClick={() =>
+                              onAction({
+                                kind: 'diagnose',
+                                model,
+                                lane: source.lane,
+                              })
+                            }
+                          >
+                            {model}
+                          </button>
+                        </div>
+                        <div className='sp-trow__meta'>
+                          {health ? (
+                            <>
+                              <span className='sp-mono'>
+                                {self
+                                  ? formatRate(self.health.success_rate) +
+                                    ' · ' +
+                                    formatLatency(self.health.avg_latency_ms)
+                                  : '—'}
+                              </span>
+                              <Button
+                                variant='soft'
+                                size='sm'
+                                onClick={() =>
+                                  onAction({ kind: 'test', source, model })
+                                }
+                              >
+                                {t('page.console.modelOps.supply.test')}
+                              </Button>
+                            </>
+                          ) : props.laneOptions.some(
+                              (l) => l.value === source.lane && l.stopped,
+                            ) ? (
+                            t('page.console.modelOps.lanes.stopped')
+                          ) : !self ? (
+                            t('page.console.modelOps.supply.inventory.unknown')
+                          ) : (
+                            <>
+                              {verdict(t, entries, [])}
+                              <ArrowRight size={13} />
+                              {verdict(t, entries, [String(source.id)])}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </>
           ) : null}
           {remove && (
-            <label>
-              {t('page.console.modelOps.supply.inventory.typeId')}{' '}
-              <b>{source.internal_id}</b>
-              <Input
-                autoComplete='off'
-                inputMode='numeric'
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-              />
+            <label className='sp-guard-box'>
+              <span>
+                {t('page.console.modelOps.supply.inventory.typeId')}{' '}
+                <b className='sp-mono'>{source.internal_id}</b>
+              </span>
+              <div className='sp-guard-box__input'>
+                <Input
+                  autoComplete='off'
+                  inputMode='numeric'
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                />
+                {source.internal_id && typed === String(source.internal_id) ? (
+                  <Check size={15} className='is-primary' />
+                ) : null}
+              </div>
             </label>
           )}
         </div>
