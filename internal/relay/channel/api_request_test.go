@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lazu-ai/lazu/internal/capture"
 	common2 "github.com/lazu-ai/lazu/internal/common"
 	appconstant "github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
@@ -705,4 +706,95 @@ func TestCapacityWaitCanceledStreamStaysSilent(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Release()
+}
+
+func TestCapturedStreamTail(t *testing.T) {
+	const done = "data: [DONE]\n\n"
+	const tail = ": trailer\n\n"
+	for _, name := range []string{"completed", "aggregate", "disconnect", "truncated"} {
+		t.Run(name, func(t *testing.T) {
+			j, err := capture.New(capture.Config{Dir: t.TempDir() + "/capture", Key: make([]byte, 32), KeepDays: 7})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ref := capture.Ref{ID: common2.GenerateRequestID(), Actor: 1, Project: 1, Started: time.Now().Unix()}
+			s, err := j.Start(ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prefix := done
+			if name == "disconnect" {
+				prefix = "data: partial\n\n"
+			}
+			gate := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = io.WriteString(w, prefix)
+				w.(http.Flusher).Flush()
+				select {
+				case <-gate:
+					if name == "truncated" {
+						panic(http.ErrAbortHandler)
+					}
+					_, _ = io.WriteString(w, tail)
+				case <-r.Context().Done():
+				}
+			}))
+			defer server.Close()
+			ctx, cancel := context.WithTimeout(capture.WithSession(t.Context(), s), 3*time.Second)
+			defer cancel()
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/chat/completions", strings.NewReader("{}"))
+			req, err := http.NewRequest(http.MethodPost, server.URL, strings.NewReader("{}"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			info := &relaycommon.RelayInfo{IsStream: name != "aggregate", Aggregating: name == "aggregate", ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 9876591}}
+			resp, err := DoRequest(c, req, info)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = io.ReadFull(resp.Body, make([]byte, len(prefix))); err != nil {
+				t.Fatal(err)
+			}
+			if name != "disconnect" {
+				if name == "aggregate" {
+					replaceJSONBody(resp, []byte("{}"))
+					_ = resp.Body.Close()
+				} else {
+					service.RecycleCompletedResponse(resp)
+				}
+				// The HTTP handler exits before the provider finishes the transfer.
+				cancel()
+				s.End()
+				close(gate)
+			} else {
+				cancel()
+				if _, err = resp.Body.Read(make([]byte, 1)); !errors.Is(err, context.Canceled) {
+					t.Fatalf("disconnect lost: %v", err)
+				}
+				_ = resp.Body.Close()
+				s.End()
+			}
+			wait, stop := context.WithTimeout(t.Context(), 2*time.Second)
+			defer stop()
+			if err = j.Drain(wait); err != nil {
+				t.Fatal(err)
+			}
+			m, err := j.Inspect(wait, ref)
+			if err != nil || len(m.Bodies) != 2 {
+				t.Fatalf("manifest %v %+v", err, m)
+			}
+			for _, b := range m.Bodies {
+				if b.Side == capture.UpstreamResponse {
+					complete := name == "completed" || name == "aggregate"
+					if b.Complete != complete || complete && b.Bytes != int64(len(done+tail)) || !complete && b.Reason == "" {
+						t.Fatalf("unexpected upstream capture: %+v", b)
+					}
+					return
+				}
+			}
+			t.Fatal("no captured response")
+		})
+	}
 }
