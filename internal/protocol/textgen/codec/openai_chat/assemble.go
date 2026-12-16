@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen/codec/assembly"
 )
 
@@ -137,6 +138,66 @@ func (c *assembledChoice) add(choice assembly.Object) error {
 	return nil
 }
 
+// IsUsageTrailer recognizes a final metering frame that repeats the single
+// finished choice with an empty delta. Reject unknown choice fields: dropping
+// one could conceal late output, a tool call or changed completion metadata.
+func IsUsageTrailer(data []byte, responseID, finish, nativeFinish string) bool {
+	if responseID == "" || finish == "" {
+		return false
+	}
+	chunk, err := assembly.Decode(data)
+	if err != nil || chunk.Text("id") != responseID {
+		return false
+	}
+	var usage dto.Usage
+	if json.Unmarshal(chunk["usage"], &usage) != nil || usage.PromptTokens < 0 || usage.CompletionTokens < 0 || usage.InputTokens < 0 || usage.OutputTokens < 0 ||
+		(usage.PromptTokens == 0 && usage.CompletionTokens == 0 && usage.InputTokens == 0 && usage.OutputTokens == 0) {
+		return false
+	}
+	var choices []assembly.Object
+	if json.Unmarshal(chunk["choices"], &choices) != nil || len(choices) != 1 {
+		return false
+	}
+	c := choices[0]
+	if string(c["index"]) != "0" || c.Text("finish_reason") != finish {
+		return false
+	}
+	for k := range c {
+		switch k {
+		case "index", "finish_reason", "delta":
+		case "native_finish_reason":
+			if c.Has(k) && (c.Text(k) == "" || c.Text(k) != nativeFinish) {
+				return false
+			}
+		case "logprobs":
+			if c.Has(k) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	delta, err := assembly.Decode(c["delta"])
+	if err != nil {
+		return false
+	}
+	for k, v := range delta {
+		switch k {
+		case "role":
+			if delta.Text(k) != "assistant" {
+				return false
+			}
+		case "content", "reasoning", "reasoning_content", "refusal":
+			if delta.Has(k) && string(v) != `""` {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func (a *Assembler) Push(data []byte) (bool, error) {
 	if a.done {
 		return false, assembly.ErrInvalid
@@ -155,6 +216,12 @@ func (a *Assembler) Push(data []byte) (bool, error) {
 	}
 	if id := chunk.Text("id"); id != "" && a.envelope.Has("id") && id != a.envelope.Text("id") {
 		return false, assembly.ErrInvalid
+	}
+	if c := a.choices[0]; c != nil && len(a.choices) == 1 && c.meta.Has("finish_reason") &&
+		!a.envelope.Has("usage") && chunk.Has("usage") &&
+		IsUsageTrailer(data, a.envelope.Text("id"), c.meta.Text("finish_reason"), c.meta.Text("native_finish_reason")) {
+		a.envelope.Merge(chunk, "choices", "object")
+		return false, nil
 	}
 	a.envelope.Merge(chunk, "choices", "object")
 	var list []assembly.Object

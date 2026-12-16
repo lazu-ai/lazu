@@ -146,7 +146,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	var upstreamStreamError *types.LazuError
 	var terminal, receivedOutput bool
 	var seen, finished [128]bool
-	pendingChoices := 0
+	pendingChoices, seenChoices := 0, 0
 
 	scan := helper.StreamScannerHandler(c, resp, info, func(data string) bool {
 		if strings.TrimSpace(data) == "" {
@@ -171,6 +171,18 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			return false
 		}
 		if service.ValidUsage(chunk.Usage) {
+			// A metering trailer can echo the previous stop. Preserve its
+			// envelope but deliver just one finish, even without include_usage.
+			if !containStreamUsage && finished[0] && seenChoices == 1 && len(chunk.Choices) == 1 &&
+				openai_chat.IsUsageTrailer(common.StringToByteSlice(data), gjson.Get(lastStreamData, "id").String(),
+					info.FinishReason, gjson.Get(lastStreamData, "choices.0.native_finish_reason").String()) {
+				normalized, err := sjson.SetRaw(data, "choices", "[]")
+				if err != nil {
+					upstreamStreamError = types.NewError(err, types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
+					return false
+				}
+				data, chunk.Choices = normalized, nil
+			}
 			copyUsage := *chunk.Usage
 			copyUsage.MarkProviderUsage()
 			usage = &copyUsage
@@ -192,6 +204,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			}
 			if !seen[index] {
 				pendingChoices++
+				seenChoices++
 				seen[index] = true
 			}
 			if choice.FinishReason != nil && *choice.FinishReason != "" {
@@ -456,26 +469,18 @@ func bridgesChatToResponses(info *relaycommon.RelayInfo) bool {
 }
 
 func injectUsageCostIntoStreamData(streamData string, usage *dto.Usage, cost float64) string {
-	if strings.TrimSpace(streamData) == "" {
+	if usage == nil || !gjson.Get(streamData, "usage").IsObject() {
 		return streamData
 	}
-	var response dto.ChatCompletionsStreamResponse
-	if err := common.Unmarshal(common.StringToByteSlice(streamData), &response); err != nil {
-		return streamData
-	}
-	if response.Usage == nil {
-		return streamData
-	}
-	if usage != nil {
-		normalizedUsage := *usage
-		response.Usage = &normalizedUsage
-	}
-	response.Usage.Cost = cost
-	body, err := common.Marshal(response)
+	// Only replace usage. Re-encoding the entire chunk through the typed
+	// response would discard provider extensions on the final frame.
+	normalized := *usage
+	normalized.Cost = cost
+	body, err := sjson.Set(streamData, "usage", normalized)
 	if err != nil {
 		return streamData
 	}
-	return string(body)
+	return body
 }
 
 func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (*dto.Usage, *types.LazuError) {
