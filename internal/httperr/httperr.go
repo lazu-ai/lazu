@@ -58,12 +58,13 @@ func ClientAction(code types.ErrorCode, status int, blocked bool) string {
 	if types.NoClientRetry(code) {
 		return "check_balance"
 	}
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+		return "check_credentials"
+	}
 	if blocked || code == types.ErrorCodeUpstreamStreamFailed {
 		return "check_result"
 	}
 	switch status {
-	case 401, 403:
-		return "check_credentials"
 	case 400, 404, 413, 415, 422:
 		return "modify_request"
 	case 429, 503:
@@ -82,11 +83,11 @@ func ApplyAction(c *gin.Context, code types.ErrorCode, status int, blocked bool)
 	}
 	h := c.Writer.Header()
 	action := ClientAction(code, status, blocked || h.Get(HeaderShouldRetry) == "false")
-	if h.Get("X-Lazu-Action") == "poll" {
+	if h.Get("X-Lazu-Action") == "poll" && action != "check_credentials" {
 		action = "poll"
 	}
 	c.Header("X-Lazu-Action", action)
-	if action != "retry" && (blocked || action == "check_result" || action == "poll" || action == "check_balance" || status == 409) {
+	if action != "retry" && (blocked || action == "check_credentials" || action == "check_result" || action == "poll" || action == "check_balance" || status == 409) {
 		c.Header(HeaderShouldRetry, "false")
 		if action != "poll" {
 			h.Del("Retry-After")

@@ -504,6 +504,11 @@ func TestWriteModeCannotSilentlyLoseAllCaptures(t *testing.T) {
 	if _, err := FromEnvironment(); err == nil || !strings.Contains(err.Error(), "model logging") {
 		t.Fatalf("misconfiguration accepted: %v", err)
 	}
+	common.ModelLogEnabled = true
+	t.Setenv("LAZU_CAPTURE_PROJECTS", "  ")
+	if _, err := FromEnvironment(); err == nil || !strings.Contains(err.Error(), "LAZU_CAPTURE_PROJECTS") {
+		t.Fatalf("empty project scope accepted: %v", err)
+	}
 }
 
 func TestErasureOutlivesUsageLog(t *testing.T) {

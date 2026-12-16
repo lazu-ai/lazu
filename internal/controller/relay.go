@@ -169,7 +169,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	// for TPM admission and pre-consumption. Exact upstream usage remains the
 	// settlement source, while CountRequestToken stays available for explicit
 	// token-count utilities and shadow checks.
+	estimatePhase := common.StartRelayPhase(c, "gateway_estimate_ms")
 	tokens, err := service.EstimateRequestTPMTokens(meta, relayInfo)
+	estimatePhase.Finish()
 	if err != nil {
 		lazuErr = types.NewError(err, types.ErrorCodeTokenizationError)
 		return
@@ -218,7 +220,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 		logger.LogInfo(c, fmt.Sprintf("Model %s is free, skipping pre-consume quota", relayInfo.OriginModelName))
 	} else {
+		preconsumePhase := common.StartRelayPhase(c, "gateway_preconsume_ms")
 		lazuErr = service.PreConsumeEstimatedQuota(c, priceData.QuotaToPreConsume, relayInfo)
+		preconsumePhase.Finish()
 		if lazuErr != nil {
 			return
 		}

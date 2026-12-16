@@ -457,3 +457,18 @@ func TestReceiptAdviceAcrossMediaKinds(t *testing.T) {
 		}
 	}
 }
+
+func TestMediaWaitLosingAccessStopsPolling(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest("POST", "/v1/images/generations", nil)
+	mediaReceiptHeaders(c, &model.MediaJob{PublicID: "job_1", Status: "pending"})
+	writeControlPlaneReadError(c, types.ErrorCodeInvalidAPIKey)
+	h := w.Header()
+	if w.Code != http.StatusUnauthorized || h.Get("X-Lazu-Action") != "check_credentials" ||
+		h.Get("Retry-After") != "" || h.Get("X-Should-Retry") != "false" ||
+		h.Get("Location") != "/v1/media/jobs/job_1" || h.Get("X-Lazu-Media-Job-Id") != "job_1" ||
+		strings.Contains(w.Body.String(), "Poll the job") || !strings.Contains(w.Body.String(), "invalid_api_key") {
+		t.Fatalf("status=%d headers=%v body=%s", w.Code, h, w.Body.String())
+	}
+}

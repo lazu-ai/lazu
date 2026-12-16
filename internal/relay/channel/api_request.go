@@ -408,6 +408,7 @@ func requestContext(c *gin.Context) context.Context {
 }
 
 func reserveRelayChannel(c *gin.Context, ctx context.Context, info *common.RelayInfo) (*service.ChannelReservation, error) {
+	defer common2.StartRelayPhase(c, "gateway_channel_admission_ms").Finish()
 	reserve := service.ReserveChannelCapacity
 	waiting := info.ChannelId > 0 && common2.GetContextKeyInt(c, appconstant.ContextKeyCapacityWaitChannel) == info.ChannelId
 	if waiting {

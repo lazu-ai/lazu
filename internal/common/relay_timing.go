@@ -32,6 +32,8 @@ type RelayTiming struct {
 	started, outbound, firstByte, lastWrite, ended time.Time
 	phases                                         map[string]time.Duration
 	handlerEnded                                   time.Time
+	wireBytes, decodedBytes                        int64
+	encoding                                       string
 }
 
 type RelayPhaseTimer struct {
@@ -90,6 +92,17 @@ func RelayTimingFromContext(c *gin.Context) *RelayTiming {
 	}
 	return nil
 }
+
+// RecordIngress stores counters only. Wire reads can overlap auth or parsing
+// and do not include upload time buffered before the gateway receives headers.
+func (t *RelayTiming) RecordIngress(encoding string, wire, decoded int64, read, decode time.Duration) {
+	t.mu.Lock()
+	t.encoding, t.wireBytes, t.decodedBytes = encoding, wire, decoded
+	t.mu.Unlock()
+	t.AddPhase("gateway_wire_read_ms", read)
+	t.AddPhase("gateway_decompress_ms", decode)
+}
+
 func (t *RelayTiming) StartUpstream() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -117,6 +130,14 @@ func (t *RelayTiming) Fields() map[string]interface{} {
 	}
 	if HotPathMetricsEnabled && !t.handlerEnded.IsZero() && !t.ended.IsZero() {
 		fields[RelayPhaseMiddlewareFinish] = float64(t.ended.Sub(t.handlerEnded)) / float64(time.Millisecond)
+	}
+	if t.encoding != "" {
+		fields["gateway_wire_bytes"] = t.wireBytes
+		fields["gateway_decoded_bytes"] = t.decodedBytes
+		fields["gateway_content_encoding"] = t.encoding
+		if t.wireBytes > 0 {
+			fields["gateway_compression_ratio"] = float64(t.decodedBytes) / float64(t.wireBytes)
+		}
 	}
 	if !t.outbound.IsZero() {
 		fields["gateway_pre_ms"] = float64(t.outbound.Sub(t.started)) / float64(time.Millisecond)

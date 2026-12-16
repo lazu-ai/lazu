@@ -288,7 +288,10 @@ func Distribute() func(c *gin.Context) {
 					if priceFallback {
 						setLaneFallbackHeader(c, desiredLane, model.ChannelLaneStable)
 					}
+					routeEstimatePhase := common.StartRelayPhase(c, "gateway_route_estimate_ms")
 					setStructuredInputTokenEstimate(c, reqCtx, resolvedModel)
+					routeEstimatePhase.Finish()
+					selectPhase := common.StartRelayPhase(c, "gateway_route_select_ms")
 					routeTimer := common.StartHotPathStage(common.HotPathStageRoutingSelect)
 					// A session's previous channel comes first when it is
 					// still one the router would accept; otherwise the router
@@ -298,6 +301,7 @@ func Distribute() func(c *gin.Context) {
 					if d == nil {
 						d, err = selectedRouter.Select(c.Request.Context(), reqCtx)
 					}
+					selectPhase.Finish()
 					routeTimer.Finish(err)
 					if err == nil {
 						decision = d

@@ -77,7 +77,8 @@ func UpstreamConnCounts() (reused, opened int64) {
 // the dial and TLS handshake of a new one.
 func UpstreamClientTrace(timing *RelayTiming) *httptrace.ClientTrace {
 	// Atomic: dual-stack dialing can run connect callbacks concurrently.
-	var dialStarted, handshakeStarted atomic.Int64
+	var dialStarted, handshakeStarted, acquiring, writing atomic.Int64
+	detailed := HotPathMetricsEnabled && timing != nil
 	since := func(started *atomic.Int64) (time.Duration, bool) {
 		start := started.Load()
 		if start == 0 {
@@ -98,8 +99,32 @@ func UpstreamClientTrace(timing *RelayTiming) *httptrace.ClientTrace {
 				UpstreamTLSHandshakeDurations.observe(d)
 			}
 		},
-		GotConn:              recordUpstreamConn,
-		WroteHeaders:         timing.StartUpstream,
+		GetConn: func(string) {
+			if detailed {
+				acquiring.Store(time.Now().UnixNano())
+			}
+		},
+		GotConn: func(info httptrace.GotConnInfo) {
+			recordUpstreamConn(info)
+			if detailed {
+				if d, ok := since(&acquiring); ok {
+					timing.AddPhase("gateway_get_conn_ms", d)
+				}
+			}
+		},
+		WroteHeaders: func() {
+			timing.StartUpstream()
+			if detailed {
+				writing.Store(time.Now().UnixNano())
+			}
+		},
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			if detailed && info.Err == nil {
+				if d, ok := since(&writing); ok {
+					timing.AddPhase("gateway_upstream_write_ms", d)
+				}
+			}
+		},
 		GotFirstResponseByte: timing.FirstUpstreamByte,
 	}
 }

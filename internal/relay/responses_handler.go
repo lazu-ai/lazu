@@ -59,6 +59,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *type
 		ConvertNativeRequest([]byte, *relaycommon.RelayInfo, bool) ([]byte, error)
 	})
 	if nativeConvertible && !bridged && !degradedNative {
+		nativePhase := common.StartRelayPhase(c, "gateway_native_body_ms")
 		bodyTimer := common.StartHotPathStage(common.HotPathStageOutboundBody)
 		if info.NativeBodyCache != nil && info.NativeBodyChannelID == info.ChannelId {
 			outboundBody = info.NativeBodyCache
@@ -76,6 +77,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *type
 				relaycommon.SetProtocolWarningHeader(c, info.ProtocolPlan)
 			}
 		}
+		nativePhase.Finish()
 		bodyTimer.Finish(err)
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())

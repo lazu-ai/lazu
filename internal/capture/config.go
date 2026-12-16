@@ -34,9 +34,16 @@ func FromEnvironment() (*Journal, error) {
 	if err != nil || len(key) != 32 {
 		return nil, fmt.Errorf("LAZU_CAPTURE_KEY must encode 32 bytes in base64")
 	}
-	projects, err := ids("LAZU_CAPTURE_PROJECTS")
-	if err != nil {
-		return nil, err
+	var projects map[int]bool
+	all := strings.TrimSpace(os.Getenv("LAZU_CAPTURE_PROJECTS")) == "*"
+	if !all {
+		projects, err = ids("LAZU_CAPTURE_PROJECTS")
+		if err != nil {
+			return nil, err
+		}
+		if len(projects) == 0 && mode != "read_only" {
+			return nil, fmt.Errorf("LAZU_CAPTURE_PROJECTS requires project IDs or explicit * for all projects")
+		}
 	}
 	denied, err := ids("LAZU_CAPTURE_EXCLUDE_PROJECTS")
 	if err != nil {
@@ -53,7 +60,7 @@ func FromEnvironment() (*Journal, error) {
 		QueueBytes: int64(common.GetEnvOrDefault("LAZU_CAPTURE_QUEUE_MIB", 64)) << 20,
 		Slots:      common.GetEnvOrDefault("LAZU_CAPTURE_SLOTS", 64),
 		Allowed: func(r Ref) bool {
-			return !denied[r.Project] && !users[r.Actor] && (len(projects) == 0 || projects[r.Project])
+			return !denied[r.Project] && !users[r.Actor] && (all || projects[r.Project])
 		},
 		ReadOnly:   mode == "read_only",
 		DiskPaused: func() bool { return common.GetSystemStatus().DiskUsage >= DiskPausePercent },

@@ -17,7 +17,8 @@ const RATE_LIMIT_RETRY_MAX_SECONDS = 10;
 
 export const rateLimitRetryAfter = (error: unknown): number | null => {
   const info = readApiError(error);
-  if (info.status !== 429) return null;
+  if (info.status !== 429 || info.noRetry || info.type === 'insufficient_quota')
+    return null;
   const seconds = Number(info.details.retry_after_seconds);
   return Number.isFinite(seconds) && seconds > 0 ? seconds : 1;
 };

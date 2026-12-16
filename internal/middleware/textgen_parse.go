@@ -26,7 +26,9 @@ func TextgenParse(family textgen.ProtocolFamily) gin.HandlerFunc {
 			abortRequestBodyError(c, err)
 			return
 		}
+		parsePhase := common.StartRelayPhase(c, "gateway_parse_ms")
 		parsed, decodeErr := textgenruntime.Parse(family, body)
+		parsePhase.Finish()
 		if decodeErr != nil {
 			parseTimer.Finish(decodeErr)
 			if errors.Is(decodeErr, textgenruntime.ErrNoDecoder) {

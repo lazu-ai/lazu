@@ -366,10 +366,12 @@ func RootAuth() func(c *gin.Context) {
 
 func TokenAuth() func(c *gin.Context) {
 	return func(c *gin.Context) {
+		authPhase := common.StartRelayPhase(c, "gateway_auth_inclusive_ms")
 		authTimer := common.StartHotPathStage(common.HotPathStageAuthAdmission)
 		authFinished := false
 		defer func() {
 			if !authFinished {
+				authPhase.Finish()
 				authTimer.FinishFailed(true)
 			}
 		}()
@@ -555,7 +557,9 @@ func TokenAuth() func(c *gin.Context) {
 		// Authenticate the credential before reading its body. Unknown keys
 		// must not make the gateway buffer or wait for an unauthenticated upload.
 		// Verified operational rejections still retain the requested model.
+		peekPhase := common.StartRelayPhase(c, "gateway_model_peek_ms")
 		peekRequestedModel(c)
+		peekPhase.Finish()
 		if c.IsAborted() {
 			return
 		}
@@ -673,6 +677,7 @@ func TokenAuth() func(c *gin.Context) {
 		}
 		// Stop the authentication clock before the relay runs. A deferred-only
 		// timer would incorrectly include the upstream and settlement waits.
+		authPhase.Finish()
 		authTimer.Finish(nil)
 		authFinished = true
 		c.Next()

@@ -99,6 +99,7 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.Laz
 		ConvertNativeRequest([]byte, *relaycommon.RelayInfo, bool) ([]byte, error)
 	})
 	if nativeConvertible && !bridged && !degradedNative && (info.ProtocolRequest == nil || !openai_chat.HasOSSURLHint(info.ProtocolRequest)) {
+		nativePhase := common.StartRelayPhase(c, "gateway_native_body_ms")
 		bodyTimer := common.StartHotPathStage(common.HotPathStageOutboundBody)
 		body := info.NativeBodyCache
 		if body == nil || info.NativeBodyChannelID != info.ChannelId {
@@ -114,6 +115,7 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *types.Laz
 				relaycommon.SetProtocolWarningHeader(c, info.ProtocolPlan)
 			}
 		}
+		nativePhase.Finish()
 		bodyTimer.Finish(err)
 		if err != nil {
 			return types.NewError(err, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
