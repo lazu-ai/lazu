@@ -163,6 +163,33 @@ func TestAggregateClosesStalledReader(t *testing.T) {
 		t.Fatal("canceled stream succeeded")
 	}
 }
+func TestAggregationSlotFallbackAndReuse(t *testing.T) {
+	const payload = `{"stream":false}`
+	plan := func(want bool) func() {
+		t.Helper()
+		_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
+		info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{{Model: "model-fixture", Percent: 100, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture"}}
+		r, rule, release, err := planAggregation(info, strings.NewReader(payload))
+		t.Cleanup(release)
+		if err != nil || (rule != nil) != want || info.Aggregating != want || info.IsStream {
+			t.Fatalf("want aggregation=%t, rule=%v err=%v", want, rule, err)
+		}
+		b, err := io.ReadAll(r)
+		if err != nil || gjson.GetBytes(b, "stream").Bool() != want || (!want && string(b) != payload) {
+			t.Fatalf("bad outbound body: %q %v", b, err)
+		}
+		return release
+	}
+	first := plan(true)
+	for i := 1; i < cap(aggregateSlots); i++ {
+		plan(true)
+	}
+	plan(false)()
+	first()
+	plan(true)
+	plan(false)()
+}
+
 func TestAggregationRuleIsScoped(t *testing.T) {
 	_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
 	rule := dto.StreamAggregationRule{Model: "model-fixture", Percent: 100, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", IncludeUsage: true}

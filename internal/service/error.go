@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
@@ -17,6 +18,77 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+// ObserveUpstreamRejection is shared by HTTP failures and in-band errors.
+// Only the original provider envelope can establish a rejection. An error
+// extracted by a codec may have lost output, usage or tool evidence.
+func ObserveUpstreamRejection(d *relaycommon.Dispatch, status int, raw, feature string) {
+	if d == nil || d.HasUsage || d.Generated || len(raw) > maxUpstreamErrorBytes || !utf8.ValidString(raw) || !gjson.Valid(raw) {
+		return
+	}
+	obj := gjson.Parse(raw)
+	if !rejectionFields(obj, false) {
+		// Retain observed usage even though a conflicting error cannot
+		// establish whether the provider billed the attempt.
+		for _, path := range []string{"usage", "usageMetadata", "message.usage", "response.usage", "error.usage"} {
+			if obj.Get(path).IsObject() {
+				d.HasUsage = true
+				break
+			}
+		}
+		return
+	}
+	tag := obj.Get("error.code").String()
+	switch status {
+	case http.StatusBadRequest:
+		d.Rejected = feature != ""
+	case http.StatusUnauthorized, http.StatusForbidden:
+		d.Rejected = tag == "invalid_api_key" || tag == "authentication_error" || tag == "permission_denied"
+	case http.StatusOK, http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable:
+		if tag == "" {
+			tag = obj.Get("error.type").String()
+		}
+		if tag == "" && status == http.StatusOK && obj.Get("type").String() == "error" {
+			tag = obj.Get("code").String()
+		}
+		switch tag {
+		case "rate_limit_exceeded", "rate_limit_error", "insufficient_quota", "upstream_overloaded", "server_is_overloaded", "overloaded_error":
+			d.Rejected = true
+		}
+	}
+}
+
+// Restrict automatic replay to known error fields. Extra fields, duplicate
+// keys or an unexpected structure leave execution and cost unconfirmed.
+func rejectionFields(obj gjson.Result, nested bool) bool {
+	if !obj.IsObject() {
+		return false
+	}
+	seen := make(map[string]bool)
+	valid := true
+	obj.ForEach(func(key, value gjson.Result) bool {
+		name := key.String()
+		if seen[name] {
+			valid = false
+			return false
+		}
+		seen[name] = true
+		switch name {
+		case "error":
+			valid = !nested && (value.Type == gjson.String || rejectionFields(value, true))
+		case "type":
+			valid = value.Type == gjson.Null || value.Type == gjson.String && (nested || value.Str == "error")
+		case "code":
+			valid = value.Type == gjson.String || value.Type == gjson.Null || value.Type == gjson.Number
+		case "message", "param", "field", "request_id":
+			valid = value.Type == gjson.String || value.Type == gjson.Null
+		default:
+			valid = false
+		}
+		return valid
+	})
+	return valid
+}
 
 // RelayErrorHandler classifies an upstream HTTP failure into a Lazu
 // error. Accepts *gin.Context so it can look up the active channel type
@@ -51,20 +123,7 @@ func RelayErrorHandler(c *gin.Context, resp *http.Response, _ bool) (lazuErr *ty
 	// A status or a message alone does not establish non-execution.
 	if d := relaycommon.RequestInfo(c).LastDispatch(); d != nil && !truncated {
 		d.ErrorCode = code
-		if !gjson.GetBytes(responseBody, "usage").Exists() && !gjson.GetBytes(responseBody, "output").Exists() {
-			tag := gjson.GetBytes(responseBody, "error.code").String()
-			switch resp.StatusCode {
-			case 400:
-				d.Rejected = reason.Feature != ""
-			case 401, 403:
-				d.Rejected = tag == "invalid_api_key" || tag == "authentication_error" || tag == "permission_denied"
-			case 429, 502, 503:
-				d.RejectCapacity(tag)
-				if tag == "" {
-					d.RejectCapacity(gjson.GetBytes(responseBody, "error.type").String())
-				}
-			}
-		}
+		ObserveUpstreamRejection(d, resp.StatusCode, string(responseBody), reason.Feature)
 	}
 	if code == types.ErrorCodeContextLengthExceeded && !strings.HasPrefix(reason.Message, "prompt is too long") {
 		// classified by words the reason does not render ("sequence too

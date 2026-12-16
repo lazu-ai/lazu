@@ -186,13 +186,11 @@ func RunHubStream(c *gin.Context, resp *http.Response, info *relaycommon.RelayIn
 		}
 		return usage, types.NewError(writeErr, types.ErrorCodeConvertRequestFailed, types.ErrOptionWithSkipRetry())
 	case failure != nil && !forwarded:
-		// nothing reached the client: a pre-stream failure, retryable when
-		// what the upstream said is transient. The gateway absorbs the
-		// attempt, so it is refunded even when the failure carried usage,
-		// and its exchange is not logged: a retry's is the request's.
+		// A pre-delivery failure refunds the hold. Only a proven
+		// rejection without usage or output can authorize another send.
 		info.StreamFailedWithoutUsage = true
 		common.SetContextKey(c, constant.ContextKeyStreamFirstEventFailed, true)
-		return usage, FirstEventFailure(c, openAIErrorOf(failure))
+		return usage, FirstEventFailure(c, openAIErrorOf(failure), lastData)
 	case failure != nil:
 		return failAfterOutput(types.ErrorCodeUpstreamStreamFailed, openAIErrorOf(failure), http.StatusBadGateway, nil)
 	case decodeErr != nil:

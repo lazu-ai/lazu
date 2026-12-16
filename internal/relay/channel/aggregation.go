@@ -469,7 +469,7 @@ func wireFailure(c *gin.Context, data string) *types.LazuError {
 	if !e.IsObject() {
 		return nil
 	}
-	return FirstEventFailure(c, &types.OpenAIError{Type: e.Get("type").String(), Code: e.Get("code").String(), Message: e.Get("message").String()})
+	return FirstEventFailure(c, &types.OpenAIError{Type: e.Get("type").String(), Code: e.Get("code").String(), Message: e.Get("message").String()}, data)
 }
 
 func readAggregate(c *gin.Context, info *relaycommon.RelayInfo, r io.Reader, watch *readWatch, idle time.Duration) ([]byte, error) {

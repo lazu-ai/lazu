@@ -32,7 +32,7 @@ type deliveryFixture struct {
 	sends   atomic.Int32
 }
 
-func newDeliveryFixture(t *testing.T, channelType int, settings string, fixed bool, respond http.HandlerFunc) *deliveryFixture {
+func newDeliveryFixture(t *testing.T, channelType int, settings string, fixed bool, responders ...http.HandlerFunc) *deliveryFixture {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	cleanup := setupModelCatalogRouteTestDB(t)
@@ -55,9 +55,6 @@ func newDeliveryFixture(t *testing.T, channelType int, settings string, fixed bo
 	}
 
 	d := &deliveryFixture{}
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { d.sends.Add(1); respond(w, r) }))
-	t.Cleanup(upstream.Close)
-	allowLocalRelayUpstream(t, upstream.URL)
 	if err := model.CoreDB().Create(&model.User{Id: 991, Username: "stream-accounting", Status: common.UserStatusEnabled, Role: common.RoleCommonUser, Quota: billing.USD(1)}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +62,14 @@ func newDeliveryFixture(t *testing.T, channelType int, settings string, fixed bo
 	if err := key.Insert(); err != nil {
 		t.Fatal(err)
 	}
-	for i, url := range []string{upstream.URL} {
+	for i, respond := range responders {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			d.sends.Add(1)
+			respond(w, r)
+		}))
+		t.Cleanup(upstream.Close)
+		url := upstream.URL
+		allowLocalRelayUpstream(t, url)
 		priority, noBan := int64(10-i*10), 0
 		channel := model.Channel{Id: 991 + i, Type: channelType, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("stream-%d", i), Models: "delivery-fixture", Group: model.ChannelLaneStable, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: settings}
 		if err := model.CoreDB().Create(&channel).Error; err != nil {
@@ -163,6 +167,71 @@ func (f *deliveryFixture) ledger(t *testing.T, charge billing.MicroUSD, sends in
 
 const syncChatRequest = `{"model":"delivery-fixture","messages":[{"role":"user","content":"hello"}],"stream":false,"max_tokens":100}`
 const deliveryChatSettings = `{"protocol_dialect":"openai_chat_compatible","stream_aggregation":[{"model":"delivery-fixture","client":"openai_chat","upstream":"openai_chat","dialect":"openai_chat_compatible","include_usage":true,"percent":100}]}`
+
+// The second server must be live: a one-channel fixture cannot show whether
+// an ambiguous first attempt prevented a second generation.
+func TestTwoChannelGenerationEvidence(t *testing.T) {
+	const rejected = `{"error":{"code":"rate_limit_exceeded","message":"busy"}}`
+	const partial = `data: {"id":"first","choices":[{"index":0,"delta":{"content":"partial"}}]}` + "\n\n"
+	const answer = `{"id":"second","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`
+	for _, tc := range []struct {
+		name                  string
+		status                int
+		first                 string
+		failover, rejectAgain bool
+	}{
+		{"explicit refusal", 429, rejected, true, false},
+		{"two refusals", 429, rejected, true, true},
+		{"status alone", 429, `{"error":{"message":"busy"}}`, false, false},
+		{"partial JSON", 429, `{"error":{"code":"rate_limit_exceeded"},"usag`, false, false},
+		{"mixed choices", 429, `{"error":{"code":"rate_limit_exceeded"},"choices":[{"message":{"content":"partial"}}]}`, false, false},
+		{"other usage", 503, `{"error":{"code":"overloaded_error"},"usageMetadata":{"candidatesTokenCount":8000}}`, false, false},
+		{"nested result", 429, `{"error":{"code":"rate_limit_exceeded"},"response":{"output":[{"type":"message"}],"usage":{"output_tokens":8000}}}`, false, false},
+		{"usage after output", 200, partial + `data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":8000,"total_tokens":8010}}` + "\n\n", false, false},
+		{"no usage after output", 200, partial, false, false},
+		{"mixed stream error", 200, `data: {"error":{"code":"rate_limit_exceeded","message":"busy","usage":{"output_tokens":8000}}}` + "\n\n", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var backup atomic.Int32
+			f := newDeliveryFixture(t, constant.ChannelTypeOpenAI, deliveryChatSettings, false, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if tc.status == http.StatusOK {
+					w.Header().Set("Content-Type", "text/event-stream")
+				}
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.first)
+			}, func(w http.ResponseWriter, _ *http.Request) {
+				backup.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				if tc.rejectAgain {
+					w.WriteHeader(http.StatusTooManyRequests)
+					_, _ = io.WriteString(w, rejected)
+					return
+				}
+				_, _ = io.WriteString(w, answer)
+			})
+			status, h, b := f.call(t, "/v1/chat/completions", syncChatRequest)
+			var extra int32
+			if tc.failover {
+				extra = 1
+			}
+			if backup.Load() != extra || strings.Contains(h.Get("Content-Type"), "event-stream") {
+				t.Fatalf("backup sends=%d, want %d, status=%d", backup.Load(), extra, status)
+			}
+			if tc.failover && !tc.rejectAgain {
+				if status != http.StatusOK || gjson.GetBytes(b, "choices.0.message.content").String() != "ok" {
+					t.Fatalf("backup result %d %.80s", status, b)
+				}
+				f.balance(t, 60, 2)
+				return
+			}
+			if status < 400 || bytes.Contains(b, []byte("partial")) {
+				t.Fatalf("unexpected delivery %d %.80s", status, b)
+			}
+			f.balance(t, 0, 1+extra)
+		})
+	}
+}
 
 func TestSyncDeliveryAndSettlement(t *testing.T) {
 	const partial = "data: {\"id\":\"chat_fixture\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"hello\"}}]}\n\n"

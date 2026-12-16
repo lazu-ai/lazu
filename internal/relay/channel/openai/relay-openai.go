@@ -26,6 +26,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	openai_chat "github.com/lazu-ai/lazu/internal/protocol/textgen/codec/openai_chat"
 	openai_responses "github.com/lazu-ai/lazu/internal/protocol/textgen/codec/openai_responses"
+	"github.com/lazu-ai/lazu/internal/relay/channel"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	relayconstant "github.com/lazu-ai/lazu/internal/relay/constant"
 	"github.com/lazu-ai/lazu/internal/relay/helper"
@@ -159,20 +160,11 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 			return false
 		}
 		if upstreamErr := chunk.GetOpenAIError(); upstreamErr != nil {
-			// A chat stream also reports failure in-band under a 200. When it
-			// happens before any chunk has been forwarded, the attempt never
-			// became a response, so it is retryable like a pre-stream failure.
-			// Once the client has seen output, replaying would duplicate it.
-			//
-			// "Forwarded" has to be judged from this handler's own state.
-			// info.HasSendResponse() is already true here — the scanner stamps
-			// it when the first UPSTREAM event arrives, before this callback
-			// runs — and c.Writer.Written() is true as soon as a keep-alive ping
-			// has gone out, which says nothing about content. lastStreamData is
-			// empty until this handler has accepted a provider chunk.
+			// Test acceptance by this handler. An upstream event or a
+			// keep-alive alone does not establish a completed delivery.
 			if lastStreamData == "" {
 				common.SetContextKey(c, constant.ContextKeyStreamFirstEventFailed, true)
-				upstreamStreamError = chatFirstEventLazuError(c, upstreamErr)
+				upstreamStreamError = channel.FirstEventFailure(c, upstreamErr, data)
 				return false
 			}
 			upstreamStreamError = types.WithOpenAIError(*upstreamErr, http.StatusOK, types.ErrOptionWithSkipRetry())

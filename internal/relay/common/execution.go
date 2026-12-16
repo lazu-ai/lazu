@@ -231,18 +231,6 @@ func RequestInfo(c *gin.Context) *RelayInfo {
 	return info
 }
 
-// RejectCapacity permits re-selection only for explicit non-execution codes.
-// An HTTP status, an English error message or a missing first byte is insufficient.
-func (d *Dispatch) RejectCapacity(tag string) {
-	if d == nil || d.HasUsage || d.Generated {
-		return
-	}
-	switch tag {
-	case "rate_limit_exceeded", "rate_limit_error", "insufficient_quota", "upstream_overloaded", "server_is_overloaded", "overloaded_error":
-		d.Rejected = true
-	}
-}
-
 func (info *RelayInfo) RecordDelivery(c *gin.Context, usage *dto.Usage, err *types.LazuError) {
 	d := info.LastDispatch()
 	if d == nil {

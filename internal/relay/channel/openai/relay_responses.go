@@ -142,6 +142,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			// one is exactly when this hold matters most.
 			if !nativeStreamStarted && isResponsesFailureEvent(&streamResponse) {
 				nativeFirstEventFailed = true
+				lastData = data
 				nativeFirstEventError = responsesStreamFailureError(&streamResponse)
 				conversionTimer.Finish(nil)
 				return false
@@ -231,14 +232,10 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		return usage, canceledErr
 	}
 	if nativeFirstEventFailed {
-		// Nothing reached the client, so this is indistinguishable from a
-		// pre-stream failure: retryable, and recorded as an error rather than a
-		// zero-token "consumption". Map it onto the upstream status it stands
-		// for so the retry classifier treats it like the overload it is.
 		service.PromptTokensForUsage(c, info)
 		info.StreamFailedWithoutUsage = true
 		common.SetContextKey(c, constant.ContextKeyStreamFirstEventFailed, true)
-		return usage, channel.FirstEventFailure(c, nativeFirstEventError)
+		return usage, channel.FirstEventFailure(c, nativeFirstEventError, lastData)
 	}
 
 	if usage.CompletionTokens == 0 {
@@ -415,13 +412,4 @@ func countResponsesBuiltInToolCalls(info *relaycommon.RelayInfo, outputs []dto.R
 			incrementResponsesBuiltInToolCall(info, dto.BuildInToolFileSearch)
 		}
 	}
-}
-
-// chatFirstEventLazuError converts an in-band chat-stream failure that reached
-// no client byte into a normal relay error, so it is retried, recorded and
-// counted against channel health like any other upstream failure. Shares the
-// Responses classifier: both protocols carry the same provider text under a
-// transport-level 200.
-func chatFirstEventLazuError(c *gin.Context, upstreamError *types.OpenAIError) *types.LazuError {
-	return channel.FirstEventFailure(c, upstreamError)
 }

@@ -13,32 +13,16 @@ import (
 	"github.com/lazu-ai/lazu/internal/types"
 )
 
-// How a stream's in-band failure is classified and shown. The transport said
-// 200, so the upstream's words are the only signal: these decide whether the
-// attempt is retried (a failure before any output) and what the client is
-// told (a failure after). Shared by the native passthroughs and the protocol
-// hubs.
-
-// FirstEventFailure converts an in-band stream failure that reached
-// no client byte into a normal relay error. The upstream's own message is kept
-// (it is what the client will display) but the status is re-derived locally: the
-// transport said 200, which would otherwise classify as success and suppress
-// both the retry and the error row.
-func FirstEventFailure(c *gin.Context, upstreamError *types.OpenAIError) *types.LazuError {
+// FirstEventFailure maps an in-band error to a client status. Replay also
+// requires an explicit rejection in the complete original event.
+func FirstEventFailure(c *gin.Context, upstreamError *types.OpenAIError, raw string) *types.LazuError {
 	message := "upstream stream failed before sending any output"
 	if upstreamError != nil && strings.TrimSpace(upstreamError.Message) != "" {
 		message = strings.TrimSpace(upstreamError.Message)
 	}
-	// Default to a generic upstream failure, NOT to "overloaded". Only a text
-	// that actually names a transient condition earns a retry: a provider that
-	// reports a blocked prompt or an oversized context in-band would otherwise
-	// be re-sent three times to fail identically, and be described to the
-	// customer as a busy model they should wait out or pay more to avoid.
 	code := types.ErrorCodeUpstreamError
 	if upstreamError != nil {
-		if d := relaycommon.RequestInfo(c).LastDispatch(); d != nil {
-			d.RejectCapacity(fmt.Sprint(upstreamError.Code))
-		}
+		service.ObserveUpstreamRejection(relaycommon.RequestInfo(c).LastDispatch(), http.StatusOK, raw, "")
 		if mapped, ok := StreamErrorCode(upstreamError); ok {
 			code = mapped
 		}
