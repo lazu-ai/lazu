@@ -1759,7 +1759,7 @@ export function LogDetailPanel({
       </Link>
     ) : null;
   const upstreamText =
-    isFailed && !notSent && !mediaJobId && record.content
+    isAdminUser && isFailed && !notSent && !mediaJobId && record.content
       ? String(record.content)
       : '';
 

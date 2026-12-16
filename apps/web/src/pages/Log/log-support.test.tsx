@@ -349,6 +349,19 @@ describe('LogDetailPanel', () => {
     expect(html).toContain('logv2-modelcell__note--bad');
   });
 
+  it('keeps operator diagnostics out of customer advice', () => {
+    const row = makeRecord({
+      type: 5,
+      content: 'Operator diagnostic',
+      otherParsed: {
+        any_provider_attempted: true,
+        status_code: 502,
+        error_code: 'upstream_invalid_response',
+      },
+    });
+    expect(renderPanel(row)).not.toContain('Operator diagnostic');
+    expect(renderPanel(row, true)).toContain('Operator diagnostic');
+  });
   it('distinguishes the response from the gateway failure without inferring payment', ({
     onTestFinished,
   }) => {
