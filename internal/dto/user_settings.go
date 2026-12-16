@@ -19,10 +19,10 @@ type TextLimits struct {
 func (p TextCapacity) Effective(now int64) TextLimits {
 	rpm, concurrency := p.RPM, p.Concurrency
 	if rpm == 0 {
-		rpm = 2000
+		rpm = 1200
 	}
 	if concurrency == 0 {
-		concurrency = 60
+		concurrency = 50
 	}
 	if p.BoostUntil > now {
 		rpm = max(rpm, p.BoostRPM)
