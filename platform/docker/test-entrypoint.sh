@@ -10,10 +10,17 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 docker volume create "$volume" >/dev/null
-docker run --rm \
+# Seed the volume as root without running the ownership repair. Reuse
+# the tested Alpine runtime so validation never pulls a separate image.
+docker run --rm --user 0:0 --entrypoint /bin/sh \
   -v "$volume:/data" \
-  alpine:3.22 \
-  /bin/sh -c 'mkdir -p /data/logs && touch /data/logs/legacy.jsonl && chown -R 0:0 /data'
+  "$image" -ec '
+    test ! -e /data/.lazu-owned-v1
+    mkdir -p /data/logs
+    touch /data/logs/legacy.jsonl
+    chown -R 0:0 /data
+    test "$(stat -c %u:%g /data/logs/legacy.jsonl)" = 0:0
+  '
 
 docker run --rm \
   -v "$volume:/data" \
