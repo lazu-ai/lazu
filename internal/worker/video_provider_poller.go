@@ -287,7 +287,8 @@ func pollVideoProvider(ctx context.Context, job model.MediaJob, channel *model.C
 	if err != nil {
 		return nil, err
 	}
-	statusRequest, err := driver.BuildStatus(ch, video.Job{UpstreamID: job.UpstreamJobID, ArtifactURL: job.ArtifactURL, Model: job.ModelName})
+	original := video.Job{UpstreamID: job.UpstreamJobID, ArtifactURL: job.ArtifactURL, Model: job.ModelName}
+	statusRequest, err := driver.BuildStatus(ch, original)
 	if err != nil {
 		if errors.Is(err, video.ErrConfiguration) {
 			return nil, fmt.Errorf("%w: %v", errVideoProviderConfiguration, err)
@@ -303,7 +304,7 @@ func pollVideoProvider(ctx context.Context, job model.MediaJob, channel *model.C
 			StatusCode: response.StatusCode,
 		}
 	}
-	parsed, err := driver.ParseStatus(ch, body)
+	parsed, err := driver.ParseStatus(ch, original, body)
 	if err != nil {
 		return nil, err
 	}

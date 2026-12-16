@@ -138,10 +138,10 @@ func (geminiDriver) BuildStatus(ch Channel, job Job) (*StatusRequest, error) {
 	return &StatusRequest{URL: base + "/v1beta/" + upstreamID, Headers: geminiHeaders(ch)}, nil
 }
 
-func (geminiDriver) ParseStatus(_ Channel, body []byte) (*StatusResult, error) {
-	payload, ok := decodeObject(body)
+func (geminiDriver) ParseStatus(_ Channel, job Job, body []byte) (*StatusResult, error) {
+	payload, ok := decodeStatus(body, job, "name", "id")
 	if !ok {
-		return nil, fmt.Errorf("decode video status: not a JSON object")
+		return nil, fmt.Errorf("invalid or mismatched video status")
 	}
 	return parseGeminiStatus(payload), nil
 }

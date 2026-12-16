@@ -76,10 +76,10 @@ func (gatewayDriver) BuildStatus(ch Channel, job Job) (*StatusRequest, error) {
 	}, nil
 }
 
-func (gatewayDriver) ParseStatus(_ Channel, body []byte) (*StatusResult, error) {
-	payload, ok := decodeObject(body)
+func (gatewayDriver) ParseStatus(_ Channel, job Job, body []byte) (*StatusResult, error) {
+	payload, ok := decodeStatus(body, job, gatewayJobIDPaths...)
 	if !ok {
-		return nil, fmt.Errorf("decode video status: not a JSON object")
+		return nil, fmt.Errorf("invalid or mismatched video status")
 	}
 	return parseOpenAIStatus(payload), nil
 }
@@ -108,7 +108,7 @@ func parseOpenAIStatus(payload map[string]any) *StatusResult {
 	case "queued", "pending", "submitted":
 		return &StatusResult{State: StateQueued}
 	default:
-		if artifactURL != "" {
+		if status == "" && artifactURL != "" {
 			return &StatusResult{State: StateSucceeded, ArtifactURL: artifactURL, Facts: facts}
 		}
 		return &StatusResult{State: StateRunning}

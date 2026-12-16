@@ -82,6 +82,12 @@ func ProcessMediaJob(ctx context.Context, job model.MediaJob) error {
 	default:
 	}
 	now := time.Now().UTC()
+	// A claim fences the original submitter. Every generation POST requires
+	// a durable transition out of reserved, so this particular crash window
+	// has no provider side effect to look up or wait for.
+	if op := job.OperationInfo(); job.Attempts > 0 && op != nil && op.Phase == "reserved" && op.SubmittedAt == 0 && op.Dispatch == nil && job.UpstreamJobID == "" && job.ArtifactFileID == "" && job.ArtifactURL == "" {
+		return failMediaJob(job, "submission_interrupted", "The operation was not submitted.", now)
+	}
 	if capture.Enabled() && capture.From(ctx) == nil && job.RequestID != "" && job.Attempts > 0 && job.ArtifactFileID == "" {
 		token := 0
 		if job.TokenID != nil {

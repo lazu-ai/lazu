@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -84,8 +83,8 @@ func managedMediaRule(c *gin.Context, info *relaycommon.RelayInfo) (dto.MediaTas
 			return rule, true
 		}
 	}
-	prefer := strings.ToLower(c.GetHeader("Prefer"))
-	return dto.MediaTaskRule{Endpoint: endpoint, Model: info.OriginModelName}, endpoint == "music" || c.GetHeader("Idempotency-Key") != "" || strings.Contains(prefer, "respond-async") || strings.Contains(prefer, "wait=")
+	h := c.Request.Header
+	return dto.MediaTaskRule{Endpoint: endpoint, Model: info.OriginModelName}, endpoint == "music" || len(h.Values("Idempotency-Key")) != 0 || len(mediaDeliveryOptions(h)) != 0
 }
 
 func submitManagedMedia(c *gin.Context, info *relaycommon.RelayInfo, rule dto.MediaTaskRule) {

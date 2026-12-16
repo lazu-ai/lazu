@@ -97,7 +97,7 @@ func reserveRedisMediaJob(job *MediaJob, result MediaJobBillingResult, now time.
 	}
 	job.CostSnapshot = result.CostSnapshot
 	if job.ID > 0 {
-		r := CoreDB().Model(&MediaJob{}).Where("id = ? AND status IN ?", job.ID, []string{MediaJobStatusPending, MediaJobStatusRunning}).Updates(map[string]interface{}{"ledger_input_json": job.LedgerInputJSON, "request_snapshot": job.RequestSnapshot, "cost_snapshot": job.CostSnapshot})
+		r := job.owned(CoreDB()).Where("user_id = ?", job.UserID).Updates(map[string]interface{}{"ledger_input_json": job.LedgerInputJSON, "request_snapshot": job.RequestSnapshot, "cost_snapshot": job.CostSnapshot})
 		if r.Error != nil {
 			return result, r.Error
 		}

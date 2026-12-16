@@ -339,8 +339,14 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 		op.Dispatch.CompleteMS = max(1, time.Since(op.Dispatch.Started).Milliseconds())
 	}
 	var result mediaTaskResult
+	// An initial lookup by our operation key needs a provider receipt to
+	// bind it. An id-less error or blob cannot settle an unknown submission.
+	lookup := !submit && job.UpstreamJobID == ""
 	var binary []byte
 	if job.Kind == model.MediaJobKindAudio && !strings.Contains(resp.Header.Get("Content-Type"), "json") && !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+		if lookup || resp.StatusCode == http.StatusAccepted {
+			return ErrMediaReceiptUnknown
+		}
 		binary = raw
 		result.Data = []mediaTaskOutput{{}}
 	} else {
@@ -355,17 +361,34 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 		if op.StatusPath != "" && result.ID != "" && job.UpstreamJobID != "" && result.ID != job.UpstreamJobID {
 			return ErrMediaReceiptUnknown
 		}
+		if lookup && result.ID == "" {
+			return ErrMediaReceiptUnknown
+		}
+		hasError := len(result.Error) > 0 && string(result.Error) != "null"
+		hasOutput := len(result.Data) > 0 || result.URL != ""
 		pending, terminal := false, false
 		result.Status = strings.ToLower(strings.TrimSpace(result.Status))
 		switch result.Status {
 		case "running", "queued", "pending", "processing", "in_progress", "starting", "submitted", "accepted":
+			if hasError {
+				return ErrMediaReceiptUnknown
+			}
 			pending = true
 		case "completed", "succeeded", "success", "done", "ok", "partial", "partially_succeeded":
+			if hasError {
+				return ErrMediaReceiptUnknown
+			}
 			terminal = true
 		case "canceled", "cancelled", "failed", "error", "rejected":
+			if hasOutput {
+				return ErrMediaReceiptUnknown
+			}
 			terminal = true
 		case "":
-			terminal = len(result.Data) > 0 || result.URL != "" || len(result.Error) > 0 && string(result.Error) != "null"
+			if hasOutput && hasError {
+				return ErrMediaReceiptUnknown
+			}
+			terminal = hasOutput || hasError
 		default:
 			return ErrMediaReceiptUnknown
 		}
@@ -382,7 +405,7 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 		if result.Status == "cancelled" || result.Status == "canceled" {
 			return ErrMediaCanceled
 		}
-		if len(result.Error) > 0 && string(result.Error) != "null" || result.Status == "failed" || result.Status == "error" || result.Status == "rejected" {
+		if hasError || result.Status == "failed" || result.Status == "error" || result.Status == "rejected" {
 			return ErrMediaGenerationFailed
 		}
 		if result.URL != "" && len(result.Data) == 0 {
@@ -392,11 +415,11 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 			if op.Phase == "storing" {
 				return ErrMediaArtifactUnavailable
 			}
-			if op.StatusPath == "" || (job.UpstreamJobID == "" && result.ID == "") {
-				return ErrMediaArtifactInvalid
-			}
 			if terminal {
 				return ErrMediaArtifactInvalid
+			}
+			if op.StatusPath == "" || (job.UpstreamJobID == "" && result.ID == "") {
+				return ErrMediaReceiptUnknown
 			}
 			op.Phase = "accepted"
 			return job.OperationCheckpoint(op, result.ID, submit)

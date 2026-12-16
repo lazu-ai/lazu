@@ -398,3 +398,36 @@ func TestMediaSnapshotReservesServerFields(t *testing.T) {
 		t.Fatalf("trusted client metadata: %s", snap)
 	}
 }
+
+func TestMediaDeliveryHeaders(t *testing.T) {
+	for _, tc := range []struct {
+		name                   string
+		prefer, keys           []string
+		explicit, valid, async bool
+		wait                   time.Duration
+	}{
+		{"unknown", []string{"x-respond-async, otherwait=5"}, nil, false, true, false, 0},
+		{"quoted comma", []string{`extension="value, respond-async, wait=8"`}, nil, false, true, false, 0},
+		{"second field", []string{"return=minimal", "Respond-Async"}, nil, true, true, true, 0},
+		{"bounded wait", []string{"return=representation, Wait = 3; ext=1"}, nil, true, true, false, 3 * time.Second},
+		{"two lines conflict", []string{"respond-async", "wait=9"}, nil, true, false, false, 0},
+		{"two waits", []string{"wait=4", "wait=3"}, nil, true, false, false, 0},
+		{"bad wait", []string{"wait=+3"}, nil, true, false, false, 0},
+		{"empty key", nil, []string{""}, false, false, false, 0},
+		{"duplicate keys", nil, []string{"", "second"}, false, false, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/generations", nil)
+			c.Request.Header["Prefer"] = tc.prefer
+			c.Request.Header["Idempotency-Key"] = tc.keys
+			if got := len(mediaDeliveryOptions(c.Request.Header)) > 0; got != tc.explicit {
+				t.Fatalf("explicit = %v", got)
+			}
+			p, ok := mediaDeliveryPreference(c, false)
+			if ok != tc.valid || ok && (p.async != tc.async || tc.wait != 0 && p.wait != tc.wait) {
+				t.Fatalf("delivery = %+v, valid=%v", p, ok)
+			}
+		})
+	}
+}

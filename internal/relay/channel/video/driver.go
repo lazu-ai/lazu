@@ -99,7 +99,7 @@ type Driver interface {
 	BuildSubmit(ch Channel, req dto.VideoRequest, upstreamModel string) (*SubmitRequest, error)
 	ParseSubmit(ch Channel, body []byte) (*SubmitReceipt, error)
 	BuildStatus(ch Channel, job Job) (*StatusRequest, error)
-	ParseStatus(ch Channel, body []byte) (*StatusResult, error)
+	ParseStatus(ch Channel, job Job, body []byte) (*StatusResult, error)
 	BuildDownload(ch Channel, job Job, artifactURL string) (*DownloadRequest, error)
 	// EstimateFacts reads the billing dimensions off the final outbound body,
 	// so a channel's parameter override is priced, not the client's wish.

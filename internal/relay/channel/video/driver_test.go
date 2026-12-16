@@ -44,6 +44,38 @@ func TestSelectPicksFamilyFromChannelAndModel(t *testing.T) {
 	}
 }
 
+func TestVideoStatusChecksJobAndWaitsForFinalArtifact(t *testing.T) {
+	ch := Channel{Settings: dto.ChannelOtherSettings{VideoStatusURLTemplate: "/jobs/{id}"}}
+	for _, tc := range []struct {
+		driver Driver
+		body   string
+	}{
+		{gatewayDriver{}, `{"id":"other","status":"completed","url":"bad"}`},
+		{arkDriver{}, `{"id":"other","status":"failed"}`},
+		{geminiDriver{}, `{"name":"other","done":true}`},
+		{envelopeDriver{}, `{"id":"other","status":"failed"}`},
+		{gatewayDriver{}, `{"id":"job","status":"completed"} {"status":"failed"}`},
+	} {
+		if r, err := tc.driver.ParseStatus(ch, Job{UpstreamID: "job"}, []byte(tc.body)); err == nil || r != nil {
+			t.Errorf("%s accepted ambiguous poll %s: %+v", tc.driver.Family(), tc.body, r)
+		}
+	}
+	for _, driver := range []Driver{gatewayDriver{}, envelopeDriver{}} {
+		for _, status := range []string{"in_progress", "processing", "running", "unknown"} {
+			r, err := driver.ParseStatus(ch, Job{UpstreamID: "job"}, []byte(`{"id":"job","status":"`+status+`","url":"preview.mp4"}`))
+			if err != nil || r.State != StateRunning || r.ArtifactURL != "" || r.Facts != nil {
+				t.Errorf("%s published a preview for %s: %+v, %v", driver.Family(), status, r, err)
+			}
+		}
+		for _, raw := range []string{`{"id":"job","status":"completed","url":"clip.mp4"}`, `{"url":"clip.mp4"}`} {
+			r, err := driver.ParseStatus(ch, Job{UpstreamID: "job"}, []byte(raw))
+			if err != nil || r.State != StateSucceeded || r.ArtifactURL != "clip.mp4" {
+				t.Errorf("final %v %v", r, err)
+			}
+		}
+	}
+}
+
 func TestGatewayLifecycle(t *testing.T) {
 	ch := Channel{Type: channelTypeOpenAI, BaseURL: "https://gateway.ai.cloudflare.com/account/gateway/openai", Key: "secret", HeaderOverride: map[string]any{"X-Extra": "v {api_key}"}}
 	driver := gatewayDriver{}
@@ -77,15 +109,15 @@ func TestGatewayLifecycle(t *testing.T) {
 	if err != nil || status.URL != "https://gateway.ai.cloudflare.com/account/gateway/openai/videos/video%2F42" {
 		t.Fatalf("status url: %+v %v", status, err)
 	}
-	pending, _ := driver.ParseStatus(ch, []byte(`{"status":"in_progress"}`))
+	pending, _ := driver.ParseStatus(ch, Job{}, []byte(`{"status":"in_progress"}`))
 	if pending.State != StateRunning {
 		t.Fatalf("pending: %+v", pending)
 	}
-	done, _ := driver.ParseStatus(ch, []byte(`{"status":"completed","video":{"url":"https://cdn.example.com/v.mp4"},"seconds":"8","usage":{"cost":0.42}}`))
+	done, _ := driver.ParseStatus(ch, Job{}, []byte(`{"status":"completed","video":{"url":"https://cdn.example.com/v.mp4"},"seconds":"8","usage":{"cost":0.42}}`))
 	if done.State != StateSucceeded || done.ArtifactURL != "https://cdn.example.com/v.mp4" || done.Facts == nil || done.Facts.Seconds != 8 || done.Facts.ProviderCostUSD == nil || !done.Facts.Reported {
 		t.Fatalf("completed: %+v facts=%+v", done, done.Facts)
 	}
-	failed, _ := driver.ParseStatus(ch, []byte(`{"status":"failed","error":{"code":"moderation_blocked","message":"blocked"}}`))
+	failed, _ := driver.ParseStatus(ch, Job{}, []byte(`{"status":"failed","error":{"code":"moderation_blocked","message":"blocked"}}`))
 	if failed.State != StateFailed || failed.ErrorCode != "moderation_blocked" {
 		t.Fatalf("failed: %+v", failed)
 	}
@@ -148,17 +180,17 @@ func TestArkLifecycle(t *testing.T) {
 	if err != nil || status.URL != "https://gateway.example/ark/api/v3/contents/generations/tasks/cgt-2026-abc" || status.Headers.Get("Authorization") != "Bearer ark-key" {
 		t.Fatalf("status: %+v %v", status, err)
 	}
-	done, err := driver.ParseStatus(ch, []byte(`{"id":"cgt","status":"succeeded","content":{"video_url":"https://ark-content.tos.volces.com/x.mp4"},"usage":{"completion_tokens":108900,"total_tokens":108900},"resolution":"720p","ratio":"16:9","duration":5,"framespersecond":24,"generate_audio":true}`))
+	done, err := driver.ParseStatus(ch, Job{}, []byte(`{"id":"cgt","status":"succeeded","content":{"video_url":"https://ark-content.tos.volces.com/x.mp4"},"usage":{"completion_tokens":108900,"total_tokens":108900},"resolution":"720p","ratio":"16:9","duration":5,"framespersecond":24,"generate_audio":true}`))
 	if err != nil || done.State != StateSucceeded || done.ArtifactURL == "" || done.Facts == nil ||
 		done.Facts.OutputTokens != 108900 || done.Facts.Seconds != 5 || done.Facts.Resolution != "720p" || done.Facts.FPS != 24 || !done.Facts.Audio || !done.Facts.Reported {
 		t.Fatalf("succeeded: %+v facts=%+v err=%v", done, done.Facts, err)
 	}
-	running, _ := driver.ParseStatus(ch, []byte(`{"status":"running"}`))
-	queued, _ := driver.ParseStatus(ch, []byte(`{"status":"queued"}`))
+	running, _ := driver.ParseStatus(ch, Job{}, []byte(`{"status":"running"}`))
+	queued, _ := driver.ParseStatus(ch, Job{}, []byte(`{"status":"queued"}`))
 	if running.State != StateRunning || queued.State != StateQueued {
 		t.Fatalf("states: %+v %+v", running, queued)
 	}
-	failed, _ := driver.ParseStatus(ch, []byte(`{"status":"failed","error":{"code":"SensitiveContent","message":"nope"}}`))
+	failed, _ := driver.ParseStatus(ch, Job{}, []byte(`{"status":"failed","error":{"code":"SensitiveContent","message":"nope"}}`))
 	if failed.State != StateFailed || failed.ErrorCode != "SensitiveContent" {
 		t.Fatalf("failed: %+v", failed)
 	}
@@ -185,11 +217,11 @@ func TestGeminiStatusURLGuardsOrigin(t *testing.T) {
 	if err != nil || status.URL != "https://generativelanguage.googleapis.com/v1beta/models/veo-3/operations/op-1" || status.Headers.Get("x-goog-api-key") != "g" {
 		t.Fatalf("status: %+v %v", status, err)
 	}
-	done, _ := driver.ParseStatus(ch, []byte(`{"done":true,"response":{"generateVideoResponse":{"generatedSamples":[{"video":{"uri":"https://example.com/video.mp4"}}]}}}`))
+	done, _ := driver.ParseStatus(ch, Job{}, []byte(`{"done":true,"response":{"generateVideoResponse":{"generatedSamples":[{"video":{"uri":"https://example.com/video.mp4"}}]}}}`))
 	if done.State != StateSucceeded || done.ArtifactURL != "https://example.com/video.mp4" {
 		t.Fatalf("done: %+v", done)
 	}
-	pending, _ := driver.ParseStatus(ch, []byte(`{"done":false}`))
+	pending, _ := driver.ParseStatus(ch, Job{}, []byte(`{"done":false}`))
 	if pending.State != StateRunning {
 		t.Fatalf("pending: %+v", pending)
 	}
@@ -255,19 +287,19 @@ func TestEnvelopeTasksPreset(t *testing.T) {
 	if err != nil || status.URL != "https://aggregator.example/v1/tasks/task_01KM" {
 		t.Fatalf("status url: %+v %v", status, err)
 	}
-	processing, _ := driver.ParseStatus(ch, []byte(`{"code":200,"data":{"status":"processing","progress":40}}`))
+	processing, _ := driver.ParseStatus(ch, Job{}, []byte(`{"code":200,"data":{"status":"processing","progress":40}}`))
 	if processing.State != StateRunning {
 		t.Fatalf("processing: %+v", processing)
 	}
-	done, _ := driver.ParseStatus(ch, []byte(`{"code":200,"data":{"status":"completed","cost":0.15,"result":{"videos":[{"url":["https://cdn.aggregator.example/v.mp4"]}]}}}`))
+	done, _ := driver.ParseStatus(ch, Job{}, []byte(`{"code":200,"data":{"status":"completed","cost":0.15,"result":{"videos":[{"url":["https://cdn.aggregator.example/v.mp4"]}]}}}`))
 	if done.State != StateSucceeded || done.ArtifactURL != "https://cdn.aggregator.example/v.mp4" || done.Facts == nil || done.Facts.ProviderCostUSD == nil || *done.Facts.ProviderCostUSD != 0.15 || !done.Facts.Reported {
 		t.Fatalf("completed: %+v facts=%+v", done, done.Facts)
 	}
-	failed, _ := driver.ParseStatus(ch, []byte(`{"code":200,"data":{"status":"failed","error":{"code":1001,"message":"nsfw"}}}`))
+	failed, _ := driver.ParseStatus(ch, Job{}, []byte(`{"code":200,"data":{"status":"failed","error":{"code":1001,"message":"nsfw"}}}`))
 	if failed.State != StateFailed || failed.ErrorCode != "1001" || failed.ErrorMessage != "nsfw" {
 		t.Fatalf("failed: %+v", failed)
 	}
-	cancelled, _ := driver.ParseStatus(ch, []byte(`{"code":200,"data":{"status":"cancelled"}}`))
+	cancelled, _ := driver.ParseStatus(ch, Job{}, []byte(`{"code":200,"data":{"status":"cancelled"}}`))
 	if cancelled.State != StateCancelled {
 		t.Fatalf("cancelled: %+v", cancelled)
 	}
@@ -324,12 +356,12 @@ func TestLookupWalksArrays(t *testing.T) {
 
 func TestReviewFixes(t *testing.T) {
 	// Terminal length and tier are the provider's own report.
-	done, _ := gatewayDriver{}.ParseStatus(Channel{}, []byte(`{"status":"completed","url":"https://cdn.example.com/v.mp4","seconds":6,"resolution":"720p"}`))
+	done, _ := gatewayDriver{}.ParseStatus(Channel{}, Job{}, []byte(`{"status":"completed","url":"https://cdn.example.com/v.mp4","seconds":6,"resolution":"720p"}`))
 	if done.Facts == nil || done.Facts.Seconds != 6 || !done.Facts.Reported {
 		t.Fatalf("gateway duration should count as reported: %+v", done.Facts)
 	}
 	ch := Channel{Type: channelTypeCustom, BaseURL: "https://video.example.com/x", Settings: dto.ChannelOtherSettings{VideoStatusURLTemplate: "/jobs/{id}"}}
-	env, _ := envelopeDriver{}.ParseStatus(ch, []byte(`{"status":"completed","url":"https://cdn.example.com/v.mp4","seconds":4}`))
+	env, _ := envelopeDriver{}.ParseStatus(ch, Job{}, []byte(`{"status":"completed","url":"https://cdn.example.com/v.mp4","seconds":4}`))
 	if env.Facts == nil || env.Facts.Seconds != 4 || !env.Facts.Reported {
 		t.Fatalf("envelope duration should count as reported: %+v", env.Facts)
 	}
@@ -381,15 +413,15 @@ func TestEnvelopeLegacyCustomReadsDataStatus(t *testing.T) {
 	ch := Channel{Type: channelTypeCustom, BaseURL: "https://video.example.com/generate", Key: "k",
 		Settings: dto.ChannelOtherSettings{VideoStatusURLTemplate: "/jobs/{id}", VideoContentURLTemplate: "/jobs/{id}/content"}}
 	driver := envelopeDriver{}
-	failed, err := driver.ParseStatus(ch, []byte(`{"data":{"status":"failed"}}`))
+	failed, err := driver.ParseStatus(ch, Job{}, []byte(`{"data":{"status":"failed"}}`))
 	if err != nil || failed.State != StateFailed {
 		t.Fatalf("data.status failed must fail the job: %+v %v", failed, err)
 	}
-	done, err := driver.ParseStatus(ch, []byte(`{"data":{"status":"completed"}}`))
+	done, err := driver.ParseStatus(ch, Job{}, []byte(`{"data":{"status":"completed"}}`))
 	if err != nil || done.State != StateSucceeded {
 		t.Fatalf("data.status completed must succeed (the clip comes from the content template): %+v %v", done, err)
 	}
-	top, _ := driver.ParseStatus(ch, []byte(`{"status":"queued","data":{"status":"completed"}}`))
+	top, _ := driver.ParseStatus(ch, Job{}, []byte(`{"status":"queued","data":{"status":"completed"}}`))
 	if top.State != StateQueued {
 		t.Fatalf("a top-level status still wins: %+v", top)
 	}
@@ -397,7 +429,7 @@ func TestEnvelopeLegacyCustomReadsDataStatus(t *testing.T) {
 
 func TestArkResultWithoutBillingFactsHasNoFacts(t *testing.T) {
 	ch := Channel{Type: channelTypeOpenAI, BaseURL: "https://ark.cn-beijing.volces.com/api/v3", Key: "k"}
-	done, err := arkDriver{}.ParseStatus(ch, []byte(`{"id":"cgt","status":"succeeded","content":{"video_url":"https://ark-content.tos.volces.com/x.mp4"}}`))
+	done, err := arkDriver{}.ParseStatus(ch, Job{}, []byte(`{"id":"cgt","status":"succeeded","content":{"video_url":"https://ark-content.tos.volces.com/x.mp4"}}`))
 	if err != nil || done.State != StateSucceeded {
 		t.Fatalf("status: %+v %v", done, err)
 	}
@@ -525,7 +557,7 @@ func TestGatewayCanvasPresetsPreserveTierAndNominalRatio(t *testing.T) {
 			t.Fatalf("incorrect estimate: %+v", estimate)
 		}
 		finished := []byte(`{"status":"completed","seconds":"5","resolution":"` + tc.resolution + `","aspect_ratio":"` + tc.ratio + `"}`)
-		result, err := driver.ParseStatus(Channel{}, finished)
+		result, err := driver.ParseStatus(Channel{}, Job{}, finished)
 		if err != nil || result.Facts == nil || result.Facts.Resolution != tc.resolution || result.Facts.Ratio != tc.ratio {
 			t.Fatalf("incorrect completed result: %+v, %v", result, err)
 		}

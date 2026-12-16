@@ -348,7 +348,7 @@ func pollVideoCanary(ctx context.Context, prepared *preparedVideoProviderRequest
 			return "", "", "", false
 		}
 	}
-	parsed, err := prepared.Driver.ParseStatus(prepared.Channel, body)
+	parsed, err := prepared.Driver.ParseStatus(prepared.Channel, job, body)
 	if err != nil {
 		return "", "", "", false
 	}

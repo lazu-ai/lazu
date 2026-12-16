@@ -124,9 +124,32 @@ func TestMediaPurchaseRequiresCumulativeReceipt(t *testing.T) {
 	}
 }
 
+func TestMediaLookupNeedsSubmissionIdentity(t *testing.T) {
+	job := model.MediaJob{Kind: model.MediaJobKindImage, Operation: model.JSONValue(`{"phase":"submitting","endpoint":"image","fingerprint":"fixture","status_path":"/jobs/{id}","lookup_path":"/receipts/{id}","dispatch":{"sequence":1,"cost_state":"unknown"}}`)}
+	for _, raw := range []string{`{"status":"failed"}`, `{"status":"canceled"}`, `{"status":"succeeded","data":[{}]}`, `{"status":"queued"}`} {
+		resp := &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(raw))}
+		if err := AcceptMediaResult(t.Context(), &job, resp, false); !errors.Is(err, ErrMediaReceiptUnknown) {
+			t.Errorf("unbound lookup %s, error %v", raw, err)
+		}
+	}
+	resp := &http.Response{StatusCode: 202, Body: io.NopCloser(strings.NewReader(`{"status":"processing"}`))}
+	if err := AcceptMediaResult(t.Context(), &job, resp, true); !errors.Is(err, ErrMediaReceiptUnknown) {
+		t.Errorf("accepted without a receipt: %v", err)
+	}
+	// A provider can omit the id when queried by an already bound task id.
+	job.UpstreamJobID = "known"
+	resp = &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"status":"failed"}`))}
+	if err := AcceptMediaResult(t.Context(), &job, resp, false); !errors.Is(err, ErrMediaGenerationFailed) {
+		t.Errorf("bound terminal status: %v", err)
+	}
+}
+
 func TestMediaAmbiguousStatusCannotPublishOrPrice(t *testing.T) {
 	job := model.MediaJob{UpstreamJobID: "original", Kind: model.MediaJobKindImage, Operation: model.JSONValue(`{"phase":"accepted","endpoint":"image","fingerprint":"fixture","status_path":"/jobs/{id}","debit_usd_path":"cost","dispatch":{"sequence":1,"cost_state":"pending"}}`)}
 	for _, raw := range []string{
+		`{"id":"original","status":"pending","error":{"message":"retry later"}}`,
+		`{"id":"original","status":"succeeded","error":{"message":"conflicting receipt"},"cost":2}`,
+		`{"id":"original","status":"failed","artifact_url":"unavailable","cost":2}`,
 		`{"id":"original","status":"unrecognized","data":[{"url":"unavailable"}],"cost":2}`,
 		`{"id":"another","status":"completed","cost":2}`,
 		`{"id":"original","task_id":"another","status":"completed","cost":2}`,

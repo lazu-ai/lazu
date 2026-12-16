@@ -35,29 +35,64 @@ type mediaPreference struct {
 	wait  time.Duration
 }
 
+// Read all field lines, including those separated by an intermediary. A
+// quoted value may itself contain commas or a string like "wait=5".
+func mediaDeliveryOptions(h http.Header) []string {
+	var options []string
+	for _, line := range h.Values("Prefer") {
+		start := 0
+		quoted, escaped := false, false
+		for i := 0; i <= len(line); i++ {
+			if i == len(line) || line[i] == ',' && !quoted {
+				item, _, _ := strings.Cut(line[start:i], ";")
+				name, value, hasValue := strings.Cut(item, "=")
+				switch strings.ToLower(strings.TrimSpace(name)) {
+				case "respond-async":
+					if !hasValue {
+						options = append(options, "respond-async")
+					}
+				case "wait":
+					options = append(options, "wait="+strings.TrimSpace(value))
+				}
+				start = i + 1
+			} else if escaped {
+				escaped = false
+			} else if quoted && line[i] == '\\' {
+				escaped = true
+			} else if line[i] == '"' {
+				quoted = !quoted
+			}
+		}
+	}
+	return options
+}
+
+func validMediaOperationHeader(h http.Header) bool {
+	keys := h.Values("Idempotency-Key")
+	return len(keys) == 0 || len(keys) == 1 && strings.TrimSpace(keys[0]) != ""
+}
+
 func mediaDeliveryPreference(c *gin.Context, asyncDefault bool) (mediaPreference, bool) {
 	p := mediaPreference{async: asyncDefault}
-	async, wait := false, false
-	for _, option := range strings.Split(strings.ToLower(c.GetHeader("Prefer")), ",") {
-		option = strings.TrimSpace(option)
+	options := mediaDeliveryOptions(c.Request.Header)
+	if len(options) > 1 || !validMediaOperationHeader(c.Request.Header) {
+		writeControlPlaneCatalogError(c, types.ErrorCodeInvalidRequest, types.D{"field": "headers", "reason": "use one delivery preference and one nonempty idempotency key"})
+		return p, false
+	}
+	for _, option := range options {
 		switch {
 		case option == "respond-async":
-			async = true
 			p.async = true
 		case strings.HasPrefix(option, "wait="):
-			seconds, err := strconv.Atoi(strings.TrimPrefix(option, "wait="))
-			if err != nil || seconds < 1 || seconds > videoWaitMax || wait {
+			raw := strings.TrimPrefix(option, "wait=")
+			seconds, err := strconv.Atoi(raw)
+			if err != nil || seconds < 1 || seconds > videoWaitMax || strings.HasPrefix(raw, "+") {
 				writeControlPlaneReadError(c, types.ErrorCodeInvalidWait, types.D{"field": "Prefer", "max": strconv.Itoa(videoWaitMax)})
 				return p, false
 			}
-			wait = true
 			p.async = false
 			p.wait = time.Duration(seconds) * time.Second
 		}
-	}
-	if async && wait || len(c.Request.Header.Values("Idempotency-Key")) > 1 {
-		writeControlPlaneCatalogError(c, types.ErrorCodeInvalidRequest, types.D{"field": "headers", "reason": "use one delivery preference and one idempotency key"})
-		return p, false
 	}
 	if !p.async && p.wait == 0 {
 		p.wait = time.Duration(common.NormalizeRelayTimeoutSeconds(common.RelayTimeout)) * time.Second
