@@ -666,6 +666,9 @@ func GetVideoJob(c *gin.Context) {
 		writeControlPlaneReadError(c, types.ErrorCodeInvalidAPIKey)
 		return
 	}
+	if !videoJobFinished(job) {
+		mediaReceiptHeaders(c, job)
+	}
 	// PureJSON: a signed link keeps its "&"s, so it still works when someone
 	// copies it out of a terminal.
 	c.PureJSON(http.StatusOK, videoJobView(c.Request.Context(), *job, true, time.Now()))

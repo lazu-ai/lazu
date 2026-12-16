@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   LogDetailPanel,
   PhoneLogCard,
@@ -349,6 +349,37 @@ describe('LogDetailPanel', () => {
     expect(html).toContain('logv2-modelcell__note--bad');
   });
 
+  it('distinguishes the response from the gateway failure without inferring payment', ({
+    onTestFinished,
+  }) => {
+    vi.stubGlobal('localStorage', { getItem: () => null });
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const html = renderPanel(
+      makeRecord({
+        type: 5,
+        otherParsed: {
+          client_status: 503,
+          gateway_status: 502,
+          client_action: 'check_result',
+          delivery_status: 'failed',
+        },
+      }),
+    );
+    for (const fact of ['503', '502', 'result.check_result', 'result.failed'])
+      expect(html).toContain(fact);
+    expect(html).not.toContain('result.charged');
+    expect(
+      renderPanel(
+        makeRecord({
+          type: 2,
+          amount_microusd: 42,
+          otherParsed: { delivery_status: 'interrupted' },
+        }),
+      ),
+    ).toContain('result.charged');
+  });
   it('keeps the charge visible on interrupted 200 streams', () => {
     const record = makeRecord({
       type: 2,

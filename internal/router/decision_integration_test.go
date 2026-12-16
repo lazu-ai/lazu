@@ -213,7 +213,7 @@ func TestDecisionIntegration(t *testing.T) {
 			case "validation", "generator-capability":
 				want = 400
 			case "budget-denied":
-				want = 429
+				want = 402
 			case "disabled":
 				want = 404
 			}

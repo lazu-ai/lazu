@@ -19,7 +19,7 @@ func TestEphemeralCredentialRemapsStateAndPreservesCause(t *testing.T) {
 		{model.ErrTokenExpired, types.ErrorCodeTokenExpired, http.StatusUnauthorized},
 		{model.ErrTokenDisabled, types.ErrorCodeTokenDisabled, http.StatusUnauthorized},
 		{model.ErrTokenAccessInactive, types.ErrorCodeTokenDisabled, http.StatusUnauthorized},
-		{model.ErrTokenBudgetExhausted, types.ErrorCodePreConsumeTokenQuotaFailed, http.StatusTooManyRequests},
+		{model.ErrTokenBudgetExhausted, types.ErrorCodePreConsumeTokenQuotaFailed, http.StatusPaymentRequired},
 	} {
 		t.Run(string(types.ErrCode(tc.cause)), func(t *testing.T) {
 			cause := fmt.Errorf("credential issuance: %w", tc.cause)

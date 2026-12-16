@@ -1597,6 +1597,17 @@ func completePendingMediaJobLogTx(tx *gorm.DB, pending *Log, final *Log) error {
 // independent of any charge (or refund) on the original purchase.
 func mediaJobLogOther(job MediaJob, cost *float64, extra map[string]any) string {
 	other := map[string]any{"source": mediaJobSource(job), "media_job_id": job.PublicID, "kind": job.Kind}
+	// An artifact being ready does not prove that the client downloaded it.
+	switch {
+	case extra["pending"] == true:
+		other["generation_status"] = "pending"
+		other["client_action"] = "poll"
+	case extra["refunded"] == true:
+		other["generation_status"] = "failed"
+		other["client_action"] = "check_result"
+	default:
+		other["generation_status"] = "succeeded"
+	}
 	for k, v := range extra {
 		other[k] = v
 	}

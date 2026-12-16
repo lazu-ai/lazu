@@ -601,7 +601,10 @@ export function renderLogCell(
           >
             {' · '}
             {[
-              Number(record.otherParsed?.status_code) || '',
+              Number(
+                record.otherParsed?.client_status ||
+                  record.otherParsed?.status_code,
+              ) || '',
               failureLabel(record, t),
             ]
               .filter(Boolean)
@@ -1288,7 +1291,45 @@ export function LogDetailPanel({
   const decisionMeta = isUnknownRecord(other.decision) ? other.decision : null;
   const generationId = String(decisionMeta?.generation_request_id || '');
   const parentId = String(other.parent_request_id || '');
-  const statusCode = Number(other.status_code) || 0;
+  const D = 'page.console.log.d';
+  const statusCode = Number(other.client_status || other.status_code) || 0;
+  const gatewayStatus = Number(other.gateway_status) || 0;
+  const delivery = String(other.delivery_status || '');
+  const next = String(
+    other.client_action || (pending && mediaJobId ? 'poll' : ''),
+  );
+  const settlement = record.isRefund
+    ? 'refunded'
+    : pending
+      ? 'pending'
+      : isConsume && Number(record.amount_microusd) > 0
+        ? 'charged'
+        : isConsume && record.amount_microusd === 0
+          ? 'zero'
+          : '';
+  const facts: [string, string][] = [];
+  const generation = String(other.generation_status || '');
+  if (['pending', 'succeeded', 'failed'].includes(generation))
+    facts.push(['generation', t(`${D}.result.job_${generation}`)]);
+  if (Number(other.client_status) > 0)
+    facts.push(['clientHttp', String(statusCode)]);
+  if (gatewayStatus && gatewayStatus !== statusCode)
+    facts.push(['gatewayHttp', String(gatewayStatus)]);
+  if (['interrupted', 'written', 'failed'].includes(delivery))
+    facts.push(['deliveryState', t(`${D}.result.${delivery}`)]);
+  if (settlement) facts.push(['settlement', t(`${D}.result.${settlement}`)]);
+  if (
+    [
+      'retry',
+      'check_result',
+      'poll',
+      'check_balance',
+      'modify_request',
+      'check_credentials',
+      'none',
+    ].includes(next)
+  )
+    facts.push(['next', t(`${D}.result.${next}`)]);
   const reason = typeof record.reason === 'string' ? record.reason : '';
   const upstream = String(other.upstream_model_name || '');
   const chargeLabel = record.isRefund
@@ -1339,7 +1380,6 @@ export function LogDetailPanel({
             .join(' · ')
         : undefined;
   const M = 'page.console.log.media';
-  const D = 'page.console.log.d';
   const taskFailed = task?.status === 'failed';
   const taskDone = task?.status === 'succeeded';
   const trail = channelTrail(record);
@@ -1752,6 +1792,16 @@ export function LogDetailPanel({
         </div>
       ) : null}
 
+      {facts.length > 0 ? (
+        <div className='logv2-d__foot'>
+          {facts.map(([label, value]) => (
+            <span className='logv2-d__fact' key={label}>
+              <span className='logv2-d__k'>{t(`${D}.result.${label}`)}</span>
+              {value}
+            </span>
+          ))}
+        </div>
+      ) : null}
       {compact ? (
         <div className='logv2-d__foot'>
           {keyFact}

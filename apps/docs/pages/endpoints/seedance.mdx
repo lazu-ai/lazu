@@ -93,7 +93,7 @@ while job["status"] in ("pending", "running"):
     # wait=60 answers as soon as the job finishes, or after 60 s.
     response = requests.get(BASE + "/v1/videos/" + job_id, params={"wait": 60},
                             headers=headers, timeout=90)
-    if response.status_code in (429, 503):
+    if response.status_code in (429, 503) and response.headers.get("x-should-retry") != "false":
         retry_after = response.headers.get("Retry-After", "15")
         time.sleep(float(retry_after) if retry_after.isdecimal() else 15)
         continue
@@ -303,7 +303,7 @@ Provider limits on references:
 }
 ```
 
-A balance too low for the hold returns HTTP 429 with `insufficient_quota`; see [Errors](/errors#lz-3101).
+A balance too low for the hold returns HTTP 402 with `insufficient_quota`; see [Errors](/errors#lz-3101).
 
 ## Response objects
 

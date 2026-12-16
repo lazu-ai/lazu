@@ -134,8 +134,8 @@ func TestGatewayBodyInsufficientQuotaPerWire(t *testing.T) {
 		typ    string
 	}{
 		{"/v1/messages", http.StatusPaymentRequired, "billing_error"},
-		{"/v1/chat/completions", http.StatusTooManyRequests, "insufficient_quota"},
-		{"/v1/responses", http.StatusTooManyRequests, "insufficient_quota"},
+		{"/v1/chat/completions", http.StatusPaymentRequired, "insufficient_quota"},
+		{"/v1/responses", http.StatusPaymentRequired, "insufficient_quota"},
 	} {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
@@ -188,5 +188,34 @@ func TestProxySafeJSONStatus(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestActionPrecedence(t *testing.T) {
+	for _, tc := range []struct {
+		status  int
+		blocked bool
+		action  string
+	}{{429, false, "retry"}, {429, true, "check_result"}, {503, true, "check_result"}, {502, false, "check_result"}, {409, false, "check_result"}} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Header("Retry-After", "7")
+		ApplyAction(c, types.ErrorCodeUpstreamError, tc.status, tc.blocked)
+		if w.Header().Get("X-Lazu-Action") != tc.action || (w.Header().Get(HeaderShouldRetry) == "false") != (tc.action != "retry") || (w.Header().Get("Retry-After") != "") != (tc.action == "retry") {
+			t.Fatal(w.Header())
+		}
+	}
+}
+
+func TestBlockedAdviceDoesNotEncourageAnotherSubmission(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Header(HeaderShouldRetry, "false")
+	if got := SafeMessage(c, "Please try again."); strings.Contains(got, "try again") {
+		t.Fatal(got)
+	}
+	c.Header("X-Lazu-Action", "poll")
+	if got := SafeMessage(c, "timeout"); !strings.Contains(got, "Location") {
+		t.Fatal(got)
 	}
 }

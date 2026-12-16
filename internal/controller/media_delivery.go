@@ -233,7 +233,7 @@ func mediaView(c *gin.Context, job *model.MediaJob, include bool) dto.MediaJobOb
 	return views[0]
 }
 
-func deliverSubmission(c *gin.Context, job *model.MediaJob, p mediaPreference) {
+func mediaReceiptHeaders(c *gin.Context, job *model.MediaJob) {
 	base := "/v1/media/jobs/"
 	if job.Kind == model.MediaJobKindVideo {
 		base = "/v1/videos/"
@@ -245,6 +245,14 @@ func deliverSubmission(c *gin.Context, job *model.MediaJob, p mediaPreference) {
 	if job.Reused {
 		c.Header("Idempotency-Replayed", "true")
 	}
+	if !videoJobFinished(job) {
+		c.Header("X-Lazu-Action", "poll")
+		c.Header("Retry-After", "5")
+	}
+}
+
+func deliverSubmission(c *gin.Context, job *model.MediaJob, p mediaPreference) {
+	mediaReceiptHeaders(c, job)
 	if p.async {
 		obj := job.ToDTO(false)
 		if job.Kind == model.MediaJobKindVideo {
@@ -272,6 +280,8 @@ func deliverSubmission(c *gin.Context, job *model.MediaJob, p mediaPreference) {
 		}
 		job = next
 	}
+	c.Writer.Header().Del("Retry-After")
+	c.Writer.Header().Del("X-Lazu-Action")
 	if job.Status != model.MediaJobStatusSucceeded {
 		writeControlPlaneReadError(c, types.ErrorCodeBadResponseBody)
 		return

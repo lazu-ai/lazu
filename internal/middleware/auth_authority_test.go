@@ -260,7 +260,7 @@ func TestTokenAuthMissingAndInactiveCredentialsKeepContract(t *testing.T) {
 			case "disabled_parent", "disabled_session_token":
 				expectedCode = "token_disabled"
 			case "exhausted_parent", "exhausted_session_token":
-				expectedStatus, expectedCode = http.StatusTooManyRequests, "key_budget_exceeded"
+				expectedStatus, expectedCode = http.StatusPaymentRequired, "key_budget_exceeded"
 			}
 			var payload map[string]any
 			if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {

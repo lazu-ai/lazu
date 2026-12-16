@@ -3,6 +3,10 @@ package dto
 import "encoding/json"
 
 type MediaJobObject struct {
+	ReceiptStatus   string             `json:"receipt_status,omitempty"`
+	NextAction      string             `json:"next_action,omitempty"`
+	PollAfter       int                `json:"poll_after_seconds,omitempty"`
+	Guidance        string             `json:"guidance,omitempty"`
 	Artifacts       []MediaJobArtifact `json:"artifacts,omitempty"`
 	CancelRequested bool               `json:"cancel_requested,omitempty"`
 	ID              string             `json:"id"`

@@ -57,6 +57,7 @@ func CORS() gin.HandlerFunc {
 			"X-Lazu-Region",
 			"X-Lazu-Request-Id",
 			"X-Lazu-Original-Status",
+			"X-Lazu-Action", "Location", "X-Lazu-Media-Job-Id",
 			"X-Should-Retry",
 			"X-Lazu-Warning",
 			"X-Request-Id",

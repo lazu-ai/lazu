@@ -795,6 +795,14 @@ func (job MediaJob) ToDTO(includeRequest bool) dto.MediaJobObject {
 		AgentID:     job.AgentID,
 		RequestID:   job.RequestID,
 	}
+	if job.Status == MediaJobStatusPending || job.Status == MediaJobStatusRunning {
+		out.NextAction = "poll"
+		out.PollAfter = 5
+		if job.ErrorCode == "submission_unverified" || job.ErrorCode == "video_submission_response_incomplete" {
+			out.ReceiptStatus = "unverified"
+			out.Guidance = "Checking the original submission. Poll this job only. Resubmitting may incur another charge."
+		}
+	}
 	out.CancelRequested = job.CancelRequestedAt > 0
 	if op := job.OperationInfo(); op != nil && job.Status == MediaJobStatusSucceeded {
 		for _, file := range op.Files {

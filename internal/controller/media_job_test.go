@@ -431,3 +431,29 @@ func TestMediaDeliveryHeaders(t *testing.T) {
 		})
 	}
 }
+
+func TestReceiptAdviceAcrossMediaKinds(t *testing.T) {
+	for _, kind := range []string{"image", "audio", "video"} {
+		for _, code := range []string{"submission_unverified", "video_submission_response_incomplete"} {
+			job := model.MediaJob{Kind: kind, PublicID: "mjob_test", Status: model.MediaJobStatusPending, ErrorCode: code}
+			obj := job.ToDTO(false)
+			if obj.NextAction != "poll" || obj.ReceiptStatus != "unverified" || obj.PollAfter != 5 || obj.Guidance == "" {
+				t.Fatal(obj)
+			}
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			mediaReceiptHeaders(c, &job)
+			path := "/v1/media/jobs/mjob_test"
+			if kind == "video" {
+				path = "/v1/videos/mjob_test"
+			}
+			if w.Header().Get("Location") != path || w.Header().Get("X-Lazu-Action") != "poll" || w.Header().Get("Retry-After") != "5" || w.Header().Get("x-should-retry") != "false" {
+				t.Fatal(w.Header())
+			}
+			job.Status = model.MediaJobStatusFailed
+			if dto := job.ToDTO(false); dto.NextAction != "" || dto.ReceiptStatus != "" || dto.PollAfter != 0 {
+				t.Fatal(dto)
+			}
+		}
+	}
+}

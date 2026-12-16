@@ -25,18 +25,13 @@ func writeControlPlaneReadError(c *gin.Context, code types.ErrorCode, details ..
 
 func writeControlPlaneAPIErrorWithLog(c *gin.Context, err error, logged bool) {
 	status, body := httperr.Resolve(c, err)
+	httperr.ApplyAction(c, types.ErrorCode(body.Code), status, false)
 	if logged && common.GetContextKeyInt(c, constant.ContextKeyProjectID) > 0 && model.TelemetryDB() != nil {
 		common.SetContextKey(c, constant.ContextKeyRequestErrorCode, body.Code)
-		model.RecordErrorLog(c, c.GetInt("id"), 0, c.GetString("model"), c.GetString("token_name"), body.Message, c.GetInt("token_id"), 0, false, c.GetString("group"), map[string]interface{}{"error_code": body.Code, "status_code": status})
+		model.RecordErrorLog(c, c.GetInt("id"), 0, c.GetString("model"), c.GetString("token_name"), body.Message, c.GetInt("token_id"), 0, false, c.GetString("group"), map[string]interface{}{"error_code": body.Code, "status_code": status, "gateway_status": status, "client_status": httperr.ClientStatus(status), "client_action": c.Writer.Header().Get("X-Lazu-Action")})
 	}
-	if body.RequestID != "" {
-		c.Header("X-Request-Id", body.RequestID)
-	}
-	if body.Lazu != "" {
-		c.Header(httperr.HeaderLazuError, body.Lazu)
-	}
-	httperr.MarkNoRetry(c, body.Code)
-	c.JSON(status, gin.H{"error": body})
+	httperr.WriteGatewayBody(c, status, body)
+
 }
 
 // writeControlPlaneCatalogError is writeControlPlaneAPIError for a code.

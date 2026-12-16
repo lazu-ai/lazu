@@ -29,9 +29,7 @@ func writeRelayError(c *gin.Context, relayFormat types.RelayFormat, ws *websocke
 		c.Header("X-Lazu-Error", wire.ID)
 	}
 	info := relaycommon.RequestInfo(c)
-	if wire.NoClientRetry || info != nil && info.IsGeneration() && info.LastDispatch() != nil && !info.CanSendAgain() {
-		c.Header(httperr.HeaderShouldRetry, "false")
-	}
+	httperr.ApplyAction(c, wire.Code, wire.Status, info != nil && info.IsGeneration() && info.LastDispatch() != nil && !info.CanSendAgain())
 	if wire.Audience != types.AudienceCustomer {
 		// Operator and internal causes are answered with a neutral sentence;
 		// keep the catalog cause with the request ID for diagnostics.
@@ -55,6 +53,7 @@ func writeRelayError(c *gin.Context, relayFormat types.RelayFormat, ws *websocke
 	case types.RelayFormatOpenAIRealtime:
 		openAIError := lazuErr.ToOpenAIError()
 		openAIError.RequestID = requestID
+		openAIError.Message = httperr.SafeMessage(c, openAIError.Message)
 		helper.WssError(c, ws, openAIError)
 	case types.RelayFormatClaude:
 		relay.WriteClaudeError(c, wire.MessagesStatus, lazuErr)
@@ -66,9 +65,32 @@ func writeRelayError(c *gin.Context, relayFormat types.RelayFormat, ws *websocke
 		}
 		openAIError := lazuErr.ToOpenAIError()
 		openAIError.RequestID = requestID
+		openAIError.Message = httperr.SafeMessage(c, openAIError.Message)
 		c.JSON(httperr.JSONStatus(c, wire.Status), gin.H{
 			"error": openAIError,
 		})
+	}
+}
+
+func stampRelayResult(c *gin.Context, other map[string]any, err *types.LazuError) {
+	w := err.Wire()
+	status := w.Status
+	if c.Request != nil && strings.HasPrefix(c.Request.URL.Path, "/v1/messages") {
+		status = w.MessagesStatus
+	}
+	other["gateway_status"] = status
+	client := httperr.ClientStatus(status)
+	if c.Writer != nil && c.Writer.Written() {
+		client = c.Writer.Status()
+	}
+	other["client_status"] = client
+	info := relaycommon.RequestInfo(c)
+	blocked := info != nil && info.IsGeneration() && info.LastDispatch() != nil && !info.CanSendAgain()
+	other["client_action"] = httperr.ClientAction(w.Code, status, blocked)
+	if client == 200 {
+		other["delivery_status"] = "interrupted"
+	} else {
+		other["delivery_status"] = "failed"
 	}
 }
 
@@ -108,6 +130,7 @@ func recordRelayRejection(c *gin.Context, lazuErr *types.LazuError) {
 	other["error_type"] = string(lazuErr.GetErrorType())
 	other["error_code"] = string(lazuErr.GetErrorCode())
 	other["status_code"] = lazuErr.StatusCode
+	stampRelayResult(c, other, lazuErr)
 
 	// RecordErrorLog reads RejectionReason from ContextKeyRequestErrorCode
 	// (set by writeRelayError just above) and falls back to other["error_code"];

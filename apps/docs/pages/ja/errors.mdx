@@ -65,7 +65,7 @@ Anthropic 互換のルート（`/v1/messages`）は Anthropic の形式とタイ
 | `authentication_error` | 401 | API キーを修正してください。無効・期限切れ・無効化はそれぞれ別の code です。 |
 | `permission_error` | 403 | キーまたはアカウントにこの操作が許可されていません（IP、モデル、ベンダー、プロジェクトの範囲）。 |
 | `not_found_error` | 404 | パス、モデル、ID が正しくありません。 |
-| `insufficient_quota` | 429, 402 | 残高または予算が尽きました。チャージするか予算を上げてください。再試行では解決しません。`/v1/messages` は Anthropic と同じく 402 `billing_error` を返します。 |
+| `insufficient_quota` | 402 | 残高または予算が尽きました。チャージするか予算を上げてください。再試行では解決しません。`/v1/messages` は Anthropic と同じく 402 `billing_error` を返します。 |
 | `rate_limit_error` | 429 | `Retry-After` の時間を待ってから再試行してください。 |
 | `content_policy_violation_error` | 400 | モデルが内容を拒否しました。内容を変更してください。 |
 | `overloaded_error` | 503 | 混雑しています。バックオフして後で再試行してください。 |
@@ -77,7 +77,7 @@ Anthropic 互換のルート（`/v1/messages`）は Anthropic の形式とタイ
 
 ## retry 方針
 
-出力をまだ受信しておらず、安全に再送できるリクエストだけを再試行してください。429 は一時的な制限と `insufficient_quota` を区別します。残高不足は再試行では解決しません。`Retry-After` があれば従い、一時障害には回数を制限したバックオフを使います。実行状態が不明な場合、SDK の自動再試行は別のモデル呼び出しになることがあります。ゲートウェイのフェイルオーバーとクライアントの再試行は別の判断です。
+残高や予算が不足すると 402 が返ります。互換モードでは Messages 以外で 429 が返ることがあります。`x-should-retry: false` の場合は再送しないでください。`X-Lazu-Action` が `poll` の場合は、`Retry-After` の時間が経ってから `Location` で元のジョブを確認してください。再送すると追加料金が発生する場合があります。
 
 ## ストリーム
 
@@ -196,12 +196,12 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 
 | 番号 | Code | HTTP | タイプ | 意味と対処 |
 | --- | --- | --- | --- | --- |
-| <a id="lz-3101"></a>`LZ-3101` | `insufficient_quota` | 429; `/v1/messages`: 402 | `insufficient_quota` | ウォレットの残高が不足しているため、このリクエストを実行できません。チャージしてから続けてください。 |
-| <a id="lz-3201"></a>`LZ-3201` | `key_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | この API キーの予算ではリクエストをまかなえないため、送信されませんでした。キーの予算を上げるか、出力上限を下げてください。 |
-| <a id="lz-3202"></a>`LZ-3202` | `pre_consume_token_quota_failed` | 429; `/v1/messages`: 402 | `insufficient_quota` | この API キーの残り利用枠ではリクエストをまかなえません。利用枠を増やすか、別のキーを使ってください。 |
-| <a id="lz-3301"></a>`LZ-3301` | `member_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | 今月のメンバー予算を使い切りました。プロジェクト管理者に調整を依頼してください。 |
-| <a id="lz-3401"></a>`LZ-3401` | `project_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | プロジェクトの予算を使い切りました。プロジェクト管理者に調整を依頼してください。 |
-| <a id="lz-3501"></a>`LZ-3501` | `platform_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | プラットフォームの支出上限に達しました。プラットフォーム管理者に連絡してください。 |
+| <a id="lz-3101"></a>`LZ-3101` | `insufficient_quota` | 402 | `insufficient_quota` | ウォレットの残高が不足しているため、このリクエストを実行できません。チャージしてから続けてください。 |
+| <a id="lz-3201"></a>`LZ-3201` | `key_budget_exceeded` | 402 | `insufficient_quota` | この API キーの予算ではリクエストをまかなえないため、送信されませんでした。キーの予算を上げるか、出力上限を下げてください。 |
+| <a id="lz-3202"></a>`LZ-3202` | `pre_consume_token_quota_failed` | 402 | `insufficient_quota` | この API キーの残り利用枠ではリクエストをまかなえません。利用枠を増やすか、別のキーを使ってください。 |
+| <a id="lz-3301"></a>`LZ-3301` | `member_budget_exceeded` | 402 | `insufficient_quota` | 今月のメンバー予算を使い切りました。プロジェクト管理者に調整を依頼してください。 |
+| <a id="lz-3401"></a>`LZ-3401` | `project_budget_exceeded` | 402 | `insufficient_quota` | プロジェクトの予算を使い切りました。プロジェクト管理者に調整を依頼してください。 |
+| <a id="lz-3501"></a>`LZ-3501` | `platform_budget_exceeded` | 402 | `insufficient_quota` | プラットフォームの支出上限に達しました。プラットフォーム管理者に連絡してください。 |
 | <a id="lz-3601"></a>`LZ-3601` | `pricing_not_configured` | 503 | `api_error` | このモデルは選択したレーンでまだ価格が設定されていないため、利用できません。別のモデルを選んでください。 |
 
 ### LZ-4xxx · モデルとレーン
@@ -228,22 +228,22 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 | <a id="lz-5003"></a>`LZ-5003` | `total_request_rate_limit_exceeded` | 429 | `rate_limit_error` | リクエストの総数が上限に達しました。少し待ってからお試しください。 |
 | <a id="lz-5004"></a>`LZ-5004` | `concurrency_limit_exceeded` | 429 | `rate_limit_error` | テキストの同時リクエスト数が上限に達しました。Retry-After が示す時間を待って再試行するか、サポートに上限の引き上げを申請してください。 |
 | <a id="lz-5005"></a>`LZ-5005` | `text_rpm_exceeded` | 429 | `rate_limit_error` | テキストリクエストが RPM の上限に達しました。Retry-After が示す時間を待って再試行するか、サポートに RPM の引き上げを申請してください。 |
-| <a id="lz-5101"></a>`LZ-5101` | `gateway_overloaded` | 503 | `overloaded_error` | ゲートウェイが混み合っています。少し待ってからお試しください。 |
-| <a id="lz-5201"></a>`LZ-5201` | `upstream_rate_limited` | 429 | `rate_limit_error` | このモデルは現在リクエストを制限しています。少し待ってからお試しください。 |
+| <a id="lz-5101"></a>`LZ-5101` | `gateway_overloaded` | 503 | `overloaded_error` | ゲートウェイが混み合っています。重複を防ぐため、まず結果と使用量をご確認ください。 |
+| <a id="lz-5201"></a>`LZ-5201` | `upstream_rate_limited` | 429 | `rate_limit_error` | モデルのリクエスト上限に達しました。重複を防ぐため、まず結果と使用量をご確認ください。 |
 | <a id="lz-5301"></a>`LZ-5301` | `too_many_attempts` | 429 | `rate_limit_error` | 試行回数が多すぎます。少し待ってからお試しください。 |
 
 ### LZ-6xxx · プロバイダー
 
 | 番号 | Code | HTTP | タイプ | 意味と対処 |
 | --- | --- | --- | --- | --- |
-| <a id="lz-6001"></a>`LZ-6001` | `upstream_error` | 502 | `api_error` | モデルがエラーを返しました。しばらくしてからお試しください。 |
-| <a id="lz-6002"></a>`LZ-6002` | `upstream_invalid_response` | 502 | `api_error` | モデルの応答を利用できませんでした。結果が生成されていないか確認してから再試行してください。 |
-| <a id="lz-6003"></a>`LZ-6003` | `upstream_stream_failed` | 502 | `api_error` | モデルがストリーミング中にエラーで停止しました。途中までの出力を確認してから再試行してください。 |
-| <a id="lz-6101"></a>`LZ-6101` | `upstream_timeout` | 504 | `timeout_error` | モデルの応答がタイムアウトしたため、結果は未確認です。再送する前に利用ログを確認してください。 |
-| <a id="lz-6201"></a>`LZ-6201` | `upstream_network_error` | 502 | `api_connection_error` | モデルへの接続に失敗しました。少し待ってからお試しください。 |
-| <a id="lz-6202"></a>`LZ-6202` | `upstream_overloaded` | 503 | `overloaded_error` | モデルが混み合っています。少し待ってからお試しください。 |
-| <a id="lz-6301"></a>`LZ-6301` | `upstream_auth_failed` | 502 | `api_error` | このモデルは一時的に利用できず、リクエストは完了しませんでした。しばらくしてからお試しください。 |
-| <a id="lz-6302"></a>`LZ-6302` | `upstream_billing_failed` | 502 | `api_error` | このモデルは一時的に利用できず、リクエストは完了しませんでした。しばらくしてからお試しください。 |
+| <a id="lz-6001"></a>`LZ-6001` | `upstream_error` | 502 | `api_error` | モデルでエラーが発生しました。重複を防ぐため、まず結果と使用量をご確認ください。 |
+| <a id="lz-6002"></a>`LZ-6002` | `upstream_invalid_response` | 502 | `api_error` | モデルの応答を処理できませんでした。重複を防ぐため、まず結果と使用量をご確認ください。 |
+| <a id="lz-6003"></a>`LZ-6003` | `upstream_stream_failed` | 502 | `api_error` | 出力が途中で停止しました。重複を防ぐため、まず結果と使用量をご確認ください。 |
+| <a id="lz-6101"></a>`LZ-6101` | `upstream_timeout` | 504 | `timeout_error` | モデルの応答がタイムアウトしました。重複を防ぐため、まず結果と使用量をご確認ください。 |
+| <a id="lz-6201"></a>`LZ-6201` | `upstream_network_error` | 502 | `api_connection_error` | モデルに接続できませんでした。重複を防ぐため、まず結果と使用量をご確認ください。 |
+| <a id="lz-6202"></a>`LZ-6202` | `upstream_overloaded` | 503 | `overloaded_error` | モデルが混み合っています。重複を防ぐため、まず結果と使用量をご確認ください。 |
+| <a id="lz-6301"></a>`LZ-6301` | `upstream_auth_failed` | 502 | `api_error` | 現在このモデルは利用できません。重複を防ぐため、まず結果と使用量をご確認ください。 |
+| <a id="lz-6302"></a>`LZ-6302` | `upstream_billing_failed` | 502 | `api_error` | 現在このモデルは利用できません。重複を防ぐため、まず結果と使用量をご確認ください。 |
 
 ### LZ-7xxx · コンソール
 

@@ -862,6 +862,9 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		other["error_type"] = err.GetErrorType()
 		other["error_code"] = err.GetErrorCode()
 		other["status_code"] = err.StatusCode
+		if !willRetry {
+			stampRelayResult(c, other, err)
+		}
 		other["channel_id"] = channelId
 		other["channel_name"] = c.GetString("channel_name")
 		other["channel_type"] = c.GetInt("channel_type")
@@ -869,7 +872,7 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		adminInfo["use_channel"] = c.GetStringSlice("use_channel")
 		if sends := relaycommon.RequestInfo(c).Dispatches(); len(sends) > 0 {
 			if !willRetry && sends[len(sends)-1].ClientStatus == 0 {
-				sends[len(sends)-1].ClientStatus = err.StatusCode
+				sends[len(sends)-1].ClientStatus, _ = other["client_status"].(int)
 				sends[len(sends)-1].Delivery = "error"
 			}
 			adminInfo["dispatches"] = sends

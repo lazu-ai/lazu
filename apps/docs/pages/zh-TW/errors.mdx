@@ -65,7 +65,7 @@ Anthropic 相容介面（`/v1/messages`）使用 Anthropic 的結構與類型：
 | `authentication_error` | 401 | 修正 API Key：無效、過期、停用各有自己的 code。 |
 | `permission_error` | 403 | Key 或帳號不允許這個操作：IP、模型、供應商或專案範圍。 |
 | `not_found_error` | 404 | 路徑、模型或 ID 不正確。 |
-| `insufficient_quota` | 429, 402 | 餘額或某項預算用完。儲值或調高預算，重試無效。`/v1/messages` 與 Anthropic 一致，回傳 402 `billing_error`。 |
+| `insufficient_quota` | 402 | 餘額或某項預算用完。儲值或調高預算，重試無效。`/v1/messages` 與 Anthropic 一致，回傳 402 `billing_error`。 |
 | `rate_limit_error` | 429 | 等待 `Retry-After` 後再試。 |
 | `content_policy_violation_error` | 400 | 模型拒絕了內容，需要修改內容。 |
 | `overloaded_error` | 503 | 忙碌中，稍後退避重試。 |
@@ -77,7 +77,7 @@ Anthropic 相容介面（`/v1/messages`）使用 Anthropic 的結構與類型：
 
 ## 重試策略
 
-只在尚未收到輸出、且請求可安全重播時重試。429 要區分暫時限流與 `insufficient_quota`：餘額不足需要處理額度，不能靠重試解決。有 `Retry-After` 時遵循它；暫時性網關/上游故障採用有限次退避。執行狀態不明時，SDK 自動重試可能產生另一次呼叫，應明確設定。網關切換通道與客戶端重試是兩個決定。
+餘額或預算不足時會回傳 402。啟用相容模式後，Messages 以外的介面可能回傳 429。若收到 `x-should-retry: false`，請勿重新送出。當 `X-Lazu-Action` 為 `poll` 時，請依照 `Retry-After` 指定的間隔，到 `Location` 查詢原任務。重複送出可能會再次收費。
 
 ## 串流回應
 
@@ -196,12 +196,12 @@ X-Lazu-Request-Id: req_lazu_01KSBV4MC6THZ9TCZEM38KPYRX
 
 | 編號 | Code | HTTP | 類型 | 含義與處理 |
 | --- | --- | --- | --- | --- |
-| <a id="lz-3101"></a>`LZ-3101` | `insufficient_quota` | 429; `/v1/messages`: 402 | `insufficient_quota` | 錢包餘額不足，無法完成這次請求。請儲值後繼續。 |
-| <a id="lz-3201"></a>`LZ-3201` | `key_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | 這把 API Key 的預算不足以涵蓋本次請求，請求沒有送出。請調高 Key 預算或降低輸出上限。 |
-| <a id="lz-3202"></a>`LZ-3202` | `pre_consume_token_quota_failed` | 429; `/v1/messages`: 402 | `insufficient_quota` | 這把 API Key 的剩餘額度不足以支應本次請求。請調高額度或改用其他 Key。 |
-| <a id="lz-3301"></a>`LZ-3301` | `member_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | 你本月的成員預算已用完。請聯絡專案管理員調整。 |
-| <a id="lz-3401"></a>`LZ-3401` | `project_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | 專案預算已用完。請聯絡專案管理員調整。 |
-| <a id="lz-3501"></a>`LZ-3501` | `platform_budget_exceeded` | 429; `/v1/messages`: 402 | `insufficient_quota` | 平台支出已達上限。請聯絡平台管理員。 |
+| <a id="lz-3101"></a>`LZ-3101` | `insufficient_quota` | 402 | `insufficient_quota` | 錢包餘額不足，無法完成這次請求。請儲值後繼續。 |
+| <a id="lz-3201"></a>`LZ-3201` | `key_budget_exceeded` | 402 | `insufficient_quota` | 這把 API Key 的預算不足以涵蓋本次請求，請求沒有送出。請調高 Key 預算或降低輸出上限。 |
+| <a id="lz-3202"></a>`LZ-3202` | `pre_consume_token_quota_failed` | 402 | `insufficient_quota` | 這把 API Key 的剩餘額度不足以支應本次請求。請調高額度或改用其他 Key。 |
+| <a id="lz-3301"></a>`LZ-3301` | `member_budget_exceeded` | 402 | `insufficient_quota` | 你本月的成員預算已用完。請聯絡專案管理員調整。 |
+| <a id="lz-3401"></a>`LZ-3401` | `project_budget_exceeded` | 402 | `insufficient_quota` | 專案預算已用完。請聯絡專案管理員調整。 |
+| <a id="lz-3501"></a>`LZ-3501` | `platform_budget_exceeded` | 402 | `insufficient_quota` | 平台支出已達上限。請聯絡平台管理員。 |
 | <a id="lz-3601"></a>`LZ-3601` | `pricing_not_configured` | 503 | `api_error` | 這個模型在所選線路上還沒有定價，暫時無法使用。請改用其他模型。 |
 
 ### LZ-4xxx · 模型與線路
@@ -228,22 +228,22 @@ X-Lazu-Request-Id: req_lazu_01KSBV4MC6THZ9TCZEM38KPYRX
 | <a id="lz-5003"></a>`LZ-5003` | `total_request_rate_limit_exceeded` | 429 | `rate_limit_error` | 請求總量超出限制。請稍後再試。 |
 | <a id="lz-5004"></a>`LZ-5004` | `concurrency_limit_exceeded` | 429 | `rate_limit_error` | 帳戶的文字請求已達並行上限。請依 Retry-After 指示稍候再試，或聯絡客服申請提高並行數。 |
 | <a id="lz-5005"></a>`LZ-5005` | `text_rpm_exceeded` | 429 | `rate_limit_error` | 帳戶的文字請求已達 RPM 上限。請依 Retry-After 指示稍候再試，或聯絡客服申請提高 RPM。 |
-| <a id="lz-5101"></a>`LZ-5101` | `gateway_overloaded` | 503 | `overloaded_error` | 閘道暫時忙碌。請稍後再試。 |
-| <a id="lz-5201"></a>`LZ-5201` | `upstream_rate_limited` | 429 | `rate_limit_error` | 模型目前正在限流。請稍後再試。 |
+| <a id="lz-5101"></a>`LZ-5101` | `gateway_overloaded` | 503 | `overloaded_error` | 閘道忙碌中。請先查看結果與用量，避免重複送出。 |
+| <a id="lz-5201"></a>`LZ-5201` | `upstream_rate_limited` | 429 | `rate_limit_error` | 已達模型請求上限。請先查看結果與用量，避免重複送出。 |
 | <a id="lz-5301"></a>`LZ-5301` | `too_many_attempts` | 429 | `rate_limit_error` | 操作過於頻繁。請稍等片刻再試。 |
 
 ### LZ-6xxx · 上游模型服務
 
 | 編號 | Code | HTTP | 類型 | 含義與處理 |
 | --- | --- | --- | --- | --- |
-| <a id="lz-6001"></a>`LZ-6001` | `upstream_error` | 502 | `api_error` | 模型回傳了錯誤。請稍後再試。 |
-| <a id="lz-6002"></a>`LZ-6002` | `upstream_invalid_response` | 502 | `api_error` | 模型回傳的結果無法使用。請先確認是否已有結果，再決定是否重試。 |
-| <a id="lz-6003"></a>`LZ-6003` | `upstream_stream_failed` | 502 | `api_error` | 模型在輸出過程中出錯並中斷。請先查看已輸出的內容，再決定是否重試。 |
-| <a id="lz-6101"></a>`LZ-6101` | `upstream_timeout` | 504 | `timeout_error` | 模型回應逾時，結果尚未確認。請先查看用量記錄，再決定是否重送。 |
-| <a id="lz-6201"></a>`LZ-6201` | `upstream_network_error` | 502 | `api_connection_error` | 連線模型失敗。請稍後再試。 |
-| <a id="lz-6202"></a>`LZ-6202` | `upstream_overloaded` | 503 | `overloaded_error` | 模型目前忙碌。請稍後再試。 |
-| <a id="lz-6301"></a>`LZ-6301` | `upstream_auth_failed` | 502 | `api_error` | 這個模型暫時無法使用，請求沒有完成。請稍後再試。 |
-| <a id="lz-6302"></a>`LZ-6302` | `upstream_billing_failed` | 502 | `api_error` | 這個模型暫時無法使用，請求沒有完成。請稍後再試。 |
+| <a id="lz-6001"></a>`LZ-6001` | `upstream_error` | 502 | `api_error` | 模型回傳錯誤。請先查看結果與用量，避免重複送出。 |
+| <a id="lz-6002"></a>`LZ-6002` | `upstream_invalid_response` | 502 | `api_error` | 無法使用模型傳回的結果。請先查看結果與用量，避免重複送出。 |
+| <a id="lz-6003"></a>`LZ-6003` | `upstream_stream_failed` | 502 | `api_error` | 輸出中斷。請先查看結果與用量，避免重複送出。 |
+| <a id="lz-6101"></a>`LZ-6101` | `upstream_timeout` | 504 | `timeout_error` | 等候模型回應逾時。請先查看結果與用量，避免重複送出。 |
+| <a id="lz-6201"></a>`LZ-6201` | `upstream_network_error` | 502 | `api_connection_error` | 無法連線至模型。請先查看結果與用量，避免重複送出。 |
+| <a id="lz-6202"></a>`LZ-6202` | `upstream_overloaded` | 503 | `overloaded_error` | 模型忙碌中。請先查看結果與用量，避免重複送出。 |
+| <a id="lz-6301"></a>`LZ-6301` | `upstream_auth_failed` | 502 | `api_error` | 暫時無法使用這個模型。請先查看結果與用量，避免重複送出。 |
+| <a id="lz-6302"></a>`LZ-6302` | `upstream_billing_failed` | 502 | `api_error` | 暫時無法使用這個模型。請先查看結果與用量，避免重複送出。 |
 
 ### LZ-7xxx · 主控台
 

@@ -97,6 +97,7 @@ func CreateMediaJob(c *gin.Context) {
 		return
 	}
 	model.RecordMediaJobPendingLog(*job, time.Now().UTC())
+	mediaReceiptHeaders(c, job)
 	c.JSON(http.StatusAccepted, job.ToDTO(false))
 }
 
@@ -194,6 +195,9 @@ func GetMediaJob(c *gin.Context) {
 	if job == nil {
 		writeControlPlaneReadError(c, types.ErrorCodeInvalidAPIKey)
 		return
+	}
+	if !videoJobFinished(job) {
+		mediaReceiptHeaders(c, job)
 	}
 	c.PureJSON(http.StatusOK, mediaView(c, job, true))
 }

@@ -82,11 +82,7 @@ type ErrorSpec struct {
 	// status is inherited from an upstream and would mislead a caller, such as
 	// an upstream 401 caused by Lazu's own provider key.
 	WireStatus int
-	// MessagesStatus, when set, is the status written on the Anthropic
-	// Messages wire in place of the one every other wire gets. The two
-	// vendors disagree on a few statuses (an empty balance is 402
-	// billing_error at Anthropic and 429 insufficient_quota at OpenAI), and
-	// each vendor's clients act on that vendor's status.
+	// MessagesStatus is also honored in legacy billing compatibility mode.
 	MessagesStatus int
 	// NoClientRetry marks errors a client cannot cure by retrying. Writers
 	// add `x-should-retry: false`, which the Anthropic and OpenAI SDKs obey
@@ -189,6 +185,14 @@ func RenderWire(code ErrorCode, details map[string]any, runtimeStatus int) WireE
 	}
 	if status == 0 {
 		status = http.StatusInternalServerError
+	}
+	// Change the public response only. Routing and ledger callers retain
+	// their internal status, and Messages keeps its native billing status.
+	if pspec.MessagesStatus == http.StatusPaymentRequired {
+		status = http.StatusPaymentRequired
+		if common.GetEnvOrDefaultBool("LAZU_LEGACY_BILLING_429", false) {
+			status = http.StatusTooManyRequests
+		}
 	}
 	messagesStatus := status
 	if pspec.MessagesStatus != 0 {
@@ -516,12 +520,7 @@ var gatewayCatalog = map[ErrorCode]ErrorSpec{
 	},
 
 	// ── LZ-3xxx · wallet and budgets ───────────────────────────────────
-	// Retrying cannot refill a wallet or raise a budget, but a 429 reads as
-	// a rate limit and coding agents back off and retry it for minutes before
-	// printing the message. These rows keep 429 insufficient_quota where
-	// OpenAI uses it (Codex stops at once on that pair), answer 402
-	// billing_error on the Messages wire as Anthropic does, and ask every
-	// client not to retry.
+	// Wallet and budget failures are terminal on every protocol.
 	ErrorCodeInsufficientQuota: {
 		ID: "LZ-3101", HTTPStatus: http.StatusTooManyRequests, MessagesStatus: http.StatusPaymentRequired, NoClientRetry: true, Type: ErrorTypeInsufficientQuota, Audience: AudienceCustomer,
 		Template: "Wallet balance is too low for this request. Top up{site_wallet_at|} to continue.{site_community_hint|}",
@@ -665,12 +664,12 @@ var gatewayCatalog = map[ErrorCode]ErrorSpec{
 	},
 	ErrorCodeGatewayOverloaded: {
 		ID: "LZ-5101", HTTPStatus: http.StatusServiceUnavailable, Type: ErrorTypeOverloaded, Audience: AudienceCustomer,
-		Template: "Gateway is temporarily overloaded; retry after a delay.",
+		Template: "The gateway is temporarily overloaded. Check the retry instructions for this request.",
 		Retry:    true, FallbackCat: FallbackNone,
 	},
 	ErrorCodeUpstreamRateLimited: {
 		ID: "LZ-5201", HTTPStatus: http.StatusTooManyRequests, Type: ErrorTypeRateLimit, Audience: AudienceCustomer,
-		Template: "This model is rate-limiting requests right now. Please retry in a moment.",
+		Template: "The model rate limit was reached. Check the request status before sending another request.",
 		Retry:    true, FallbackCat: FallbackGeneral,
 	},
 	ErrorCodeTooManyAttempts: {
@@ -710,12 +709,12 @@ var gatewayCatalog = map[ErrorCode]ErrorSpec{
 	},
 	ErrorCodeUpstreamStreamFailed: {
 		ID: "LZ-6003", HTTPStatus: http.StatusBadGateway, Type: ErrorTypeAPI, Audience: AudienceCustomer,
-		Template: "The model stopped the stream with an error. Check any partial output before retrying.",
+		Template: "The stream ended early. Check the partial output and usage.",
 		Retry:    true, FallbackCat: FallbackGeneral,
 	},
 	ErrorCodeUpstreamTimeout: {
 		ID: "LZ-6101", HTTPStatus: http.StatusGatewayTimeout, Type: ErrorTypeTimeout, Audience: AudienceCustomer,
-		Template: "This model did not respond in time. Please retry.",
+		Template: "The model timed out. Check the result and usage before sending another request.",
 		Retry:    true, FallbackCat: FallbackGeneral,
 	},
 	ErrorCodeChannelResponseTimeExceeded: {
@@ -725,7 +724,7 @@ var gatewayCatalog = map[ErrorCode]ErrorSpec{
 	},
 	ErrorCodeUpstreamNetworkError: {
 		ID: "LZ-6201", HTTPStatus: http.StatusBadGateway, Type: ErrorTypeAPIConnection, Audience: AudienceCustomer,
-		Template: "The connection to this model failed. Please retry.",
+		Template: "The model connection failed. Check the result and usage before sending another request.",
 		Retry:    true, FallbackCat: FallbackGeneral,
 	},
 	ErrorCodeAPIConnectionError: {
@@ -735,7 +734,7 @@ var gatewayCatalog = map[ErrorCode]ErrorSpec{
 	},
 	ErrorCodeUpstreamOverloaded: {
 		ID: "LZ-6202", HTTPStatus: http.StatusBadGateway, WireStatus: http.StatusServiceUnavailable, Type: ErrorTypeOverloaded, Audience: AudienceCustomer,
-		Template: "This model is busy right now. Please retry in a moment.",
+		Template: "The model is busy. Check the request status before sending another request.",
 		Retry:    true, FallbackCat: FallbackGeneral,
 	},
 	ErrorCodeUpstreamAuthFailed: {
