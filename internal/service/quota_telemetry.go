@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-redis/redis/v8"
+	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
 )
@@ -240,14 +241,50 @@ func enqueueQuotaWrite(write func()) bool {
 		go func() {
 			for job := range quotaWrites {
 				job()
+				diagnosticWork.Done()
 			}
 		}()
 	})
+	diagnosticWork.Add(1)
 	select {
 	case quotaWrites <- write:
 		return true
 	default:
+		diagnosticWork.Done()
 		return false
+	}
+}
+
+// observeChannel dispatches only the detailed monitor for channels without
+// limits, a shared pool, quota pacing or cooldown. No send decision depends
+// on this write. Use the existing bounded FIFO and its captured client, never
+// the request or a mutable global. Backpressure falls back to inline work.
+func observeChannel(client *redis.Client, scope channelLimitScope, ttl time.Duration, estimate int) *ChannelReservation {
+	ready := make(chan struct{})
+	var recorded *ChannelReservation
+	start := func() {
+		defer close(ready)
+		var err error
+		scopes := []channelLimitScope{scope}
+		id := common.GenerateRequestID()
+		recorded, err = redisChannelAdmission(context.Background(), client, scopes, id, ttl, estimate)
+		if err != nil {
+			recorded, _ = channelLimits.admission(scopes, id, ttl, estimate, time.Time{})
+		}
+	}
+	// Leave room for release and reconciliation as well as quota updates.
+	if len(quotaWrites) >= cap(quotaWrites)/4 || !enqueueQuotaWrite(start) {
+		return nil
+	}
+	after := func(fn func()) {
+		if !enqueueQuotaWrite(fn) {
+			<-ready
+			fn()
+		}
+	}
+	return &ChannelReservation{
+		release:   sync.OnceFunc(func() { after(func() { recorded.Release() }) }),
+		reconcile: func(n int) { after(func() { recorded.ReconcileTPM(n) }) },
 	}
 }
 

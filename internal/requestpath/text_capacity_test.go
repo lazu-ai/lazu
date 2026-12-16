@@ -221,3 +221,52 @@ func TestTextAdmissionRefillsSmoothly(t *testing.T) {
 		t.Fatal(w)
 	}
 }
+
+// A slow poller must have first claim on both resources without serializing
+// every other request behind its next timer once capacity has recovered.
+func TestTextAdmissionQueueRecovery(t *testing.T) {
+	db, id := textFixture(t)
+	ctx := context.Background()
+	keys := textKeys(id)
+	check := func(ticket string, slots, burst int) []int64 {
+		t.Helper()
+		r, err := textAdmission.Run(ctx, db, keys, ticket, 60000, slots, burst, 60000, 3000, 100).Int64Slice()
+		if err != nil || len(r) != 5 {
+			t.Fatalf("admission: %v %v", r, err)
+		}
+		return r
+	}
+	if r := check("holder", 1, 100); r[0] != 0 {
+		t.Fatal(r)
+	}
+	for i := range textQueueLimit {
+		if r := check(fmt.Sprint(i), 1, 100); r[0] != 1 || r[3] != int64(i) {
+			t.Fatalf("queue at %d: %v", i, r)
+		}
+	}
+	db.ZRem(ctx, keys[1], "holder")
+	// Neither scarce slots nor scarce tokens can be taken from earlier tickets.
+	if r := check("1", 1, 100); r[0] != 1 {
+		t.Fatalf("stole first slot: %v", r)
+	}
+	if r := check("1", 100, 1); r[0] != 2 {
+		t.Fatalf("stole first token: %v", r)
+	}
+	if r := check("newcomer", 100, 100); r[3] != -1 {
+		t.Fatalf("passed a full queue: %v", r)
+	}
+	// Resume all polls in reverse order. One round is enough if there are
+	// as many free slots and tokens as waiting clients.
+	db.Del(ctx, keys[0])
+	for i := textQueueLimit - 1; i >= 0; i-- {
+		if r := check(fmt.Sprint(i), 100, 100); r[0] != 0 || r[2] != int64(i) {
+			t.Fatalf("ready ticket %d blocked behind a timer: %v", i, r)
+		}
+	}
+	if r := check("0", 100, 100); r[0] != 0 {
+		t.Fatalf("lost reply could not be retried: %v", r)
+	}
+	if s := textStatus(ctx, db, keys); s == nil || s.Waiting != 0 || s.Active != 100 || s.Queued != 100 || s.Rejected != 1 {
+		t.Fatalf("recovery: %+v", s)
+	}
+}

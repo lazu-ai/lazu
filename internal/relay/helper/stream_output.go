@@ -2,21 +2,24 @@ package helper
 
 import "strings"
 
-// streamOutputFields are the JSON string fields through which the streaming
-// protocols we relay deliver generated output: chat deltas (content,
-// reasoning_content, reasoning, tool-call arguments), Responses deltas
-// (delta), Claude content_block_delta (text, thinking, partial_json) and
-// Gemini parts (text).
-var streamOutputFields = []string{
-	`"refusal"`,
-	`"content"`,
-	`"reasoning_content"`,
-	`"reasoning"`,
-	`"arguments"`,
-	`"delta"`,
-	`"text"`,
-	`"thinking"`,
-	`"partial_json"`,
+// Check common generated fields first. Responses and Gemini can reuse the
+// same string fields for reasoning, so the event type also matters.
+var streamAnswerFields = []string{
+	`"delta"`, `"content"`, `"text"`, `"arguments"`, `"partial_json"`, `"refusal"`,
+}
+var streamReasoningFields = []string{`"reasoning_content"`, `"reasoning"`, `"thinking"`}
+
+// streamOutput classifies each chunk once for both the first-output clock
+// and the answer clock. A role, comment or usage frame starts neither.
+func streamOutput(data string) (output, answer bool) {
+	if !anyNonEmptyStringField(data, streamAnswerFields) {
+		return anyNonEmptyStringField(data, streamReasoningFields), false
+	}
+	reasoning := strings.Contains(data, "reasoning") &&
+		(hasStringFieldWithPrefix(data, `"type"`, "response.reasoning") ||
+			hasStringFieldWithPrefix(data, `"type"`, "reasoning"))
+	thought := strings.Contains(data, `"thought":true`) || strings.Contains(data, `"thought": true`)
+	return true, !reasoning && !thought
 }
 
 // StreamEventCarriesOutput reports whether one SSE data payload contains
@@ -30,18 +33,8 @@ var streamOutputFields = []string{
 // false positive costs a slightly early first-token time; a false negative
 // only drops one sample from the stall measurement.
 func StreamEventCarriesOutput(data string) bool {
-	return anyNonEmptyStringField(data, streamOutputFields)
-}
-
-// streamAnswerFields are the output fields that carry the answer rather than
-// reasoning: the list above without reasoning_content, reasoning and thinking.
-var streamAnswerFields = []string{
-	`"refusal"`,
-	`"content"`,
-	`"arguments"`,
-	`"delta"`,
-	`"text"`,
-	`"partial_json"`,
+	output, _ := streamOutput(data)
+	return output
 }
 
 // StreamEventCarriesAnswer reports whether one SSE data payload carries
@@ -58,12 +51,8 @@ var streamAnswerFields = []string{
 // "text" on their done events), so they are recognised by event or item type
 // first; Gemini marks a thought part with "thought": true.
 func StreamEventCarriesAnswer(data string) bool {
-	if hasStringFieldWithPrefix(data, `"type"`, "response.reasoning") ||
-		hasStringFieldWithPrefix(data, `"type"`, "reasoning") ||
-		strings.Contains(data, `"thought":true`) || strings.Contains(data, `"thought": true`) {
-		return false
-	}
-	return anyNonEmptyStringField(data, streamAnswerFields)
+	_, answer := streamOutput(data)
+	return answer
 }
 
 func anyNonEmptyStringField(data string, fields []string) bool {

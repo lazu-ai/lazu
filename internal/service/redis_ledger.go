@@ -286,7 +286,7 @@ func redisAdmissionError(err error, snapshot *model.IdentitySnapshot) *types.Laz
 	return types.NewErrorWithStatusCode(err, code, status, types.ErrOptionWithSkipRetry())
 }
 func settleRedisLedger(info *relaycommon.RelayInfo, actual billing.MicroUSD, release bool) error {
-	return settleRedisLedgerEnvelope(info, actual, release, "")
+	return settleRedisLedgerEnvelope(nil, info, actual, release, "")
 }
 
 // SettleRedisLedgerWithFacts commits the already captured consume/routing facts
@@ -302,11 +302,7 @@ func SettleRedisLedgerWithFacts(c *gin.Context, info *relaycommon.RelayInfo, act
 		// Financial durability remains independent of optional rich telemetry.
 		return errors.Join(envelopeErr, settleRedisLedger(info, actual, false))
 	}
-	var timing *common.RelayTiming
-	if common.HotPathMetricsEnabled && c != nil {
-		timing = common.RelayTimingFromContext(c)
-	}
-	if err := settleRedisLedgerEnvelope(info, actual, false, envelope, timing); err != nil {
+	if err := settleRedisLedgerEnvelope(c, info, actual, false, envelope); err != nil {
 		return err
 	}
 	if complete {
@@ -315,7 +311,7 @@ func SettleRedisLedgerWithFacts(c *gin.Context, info *relaycommon.RelayInfo, act
 	return nil
 }
 
-func settleRedisLedgerEnvelope(info *relaycommon.RelayInfo, actual billing.MicroUSD, release bool, envelope string, timings ...*common.RelayTiming) error {
+func settleRedisLedgerEnvelope(c *gin.Context, info *relaycommon.RelayInfo, actual billing.MicroUSD, release bool, envelope string) error {
 	if info.RedisLedgerInput == nil {
 		return errors.New("accepted request has no immutable ledger input")
 	}
@@ -327,10 +323,17 @@ func settleRedisLedgerEnvelope(info *relaycommon.RelayInfo, actual billing.Micro
 	input.PricingVersion = info.PriceData.PricingVersion
 	ctx, cancel := context.WithTimeout(common.WithRequestRedisMetrics(context.Background()), 2*time.Second)
 	defer cancel()
-	if common.HotPathMetricsEnabled && len(timings) > 0 && timings[0] != nil {
-		ctx = common.WithRedisDispatchObserver(ctx, func(duration time.Duration) {
-			timings[0].AddPhase(common.RelayPhaseSettleEval, duration)
-		})
+	if c != nil {
+		if lease, ok := common.GetContextKeyType[*requestpath.TextLease](c, constant.ContextKeyTextLease); ok && lease != nil {
+			ctx = lease.WithSettlement(ctx)
+		}
+		if common.HotPathMetricsEnabled {
+			if timing := common.RelayTimingFromContext(c); timing != nil {
+				ctx = common.WithRedisDispatchObserver(ctx, func(duration time.Duration) {
+					timing.AddPhase(common.RelayPhaseSettleEval, duration)
+				})
+			}
+		}
 	}
 	kind := "settle"
 	var err error

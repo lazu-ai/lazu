@@ -89,6 +89,7 @@ func Distribute() func(c *gin.Context) {
 				return
 			}
 			defer lease.Release()
+			common.SetContextKey(c, constant.ContextKeyTextLease, lease)
 		}
 		if ok {
 			id, err := strconv.Atoi(channelId.(string))

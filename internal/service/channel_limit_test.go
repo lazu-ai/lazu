@@ -758,3 +758,61 @@ func TestPoolTrialSharedPressure(t *testing.T) {
 	_, err := channelAdmission(ctx, scopes(0, 16), "outage", time.Minute, 1)
 	requireChannelRejection(t, err, CapacityQuotaPacing)
 }
+
+func TestChannelObservationDrainsAndKeepsActualUsage(t *testing.T) {
+	raw := os.Getenv("TEST_REDIS_URL")
+	if raw == "" {
+		t.Skip("TEST_REDIS_URL not configured")
+	}
+	opts, err := redis.ParseURL(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := redis.NewClient(opts)
+	defer client.Close()
+	old, enabled := common.RDB, common.RedisEnabled
+	common.RDB, common.RedisEnabled = client, true
+	defer func() { common.RDB, common.RedisEnabled = old, enabled }()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	id := int(time.Now().UnixNano())
+	scope := channelScope(id)
+	defer func() {
+		hour := time.Now().Unix() / 3600
+		client.Del(context.Background(), scope+":leases", scope+":rate", quotaHourKey(scope, hour), quotaHourKey(scope, hour-1))
+	}()
+	var calls []*ChannelReservation
+	for range 16 {
+		r, err := ReserveChannelCapacity(ctx, id, dto.ChannelSettings{}, nil, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		calls = append(calls, r)
+	}
+	if err := DrainRelayDiagnosticWork(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := client.ZCard(ctx, scope+":leases").Val(); n != 16 {
+		t.Fatalf("missing observations: %d", n)
+	}
+	for _, r := range calls {
+		r.Release()
+		r.ReconcileTPM(7)
+		r.Release()
+		r.ReconcileTPM(13)
+	}
+	if err := DrainRelayDiagnosticWork(ctx); err != nil {
+		t.Fatal(err)
+	}
+	history := quotaHistoryFor(ctx, scope, time.Now(), 2, true)
+	if history.flight != 0 || history.hits24h != 16 {
+		t.Fatalf("flight=%d hits=%d", history.flight, history.hits24h)
+	}
+	var tokens int64
+	for _, m := range history.minutes {
+		tokens += m.tokens
+	}
+	if tokens != 16*7 {
+		t.Fatalf("wrong token correction: %d", tokens)
+	}
+}

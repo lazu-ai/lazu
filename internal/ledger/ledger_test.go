@@ -1069,3 +1069,44 @@ func TestCompactSettlementIntegration(t *testing.T) {
 		t.Fatal("retry changed balance, queried storage or republished")
 	}
 }
+
+func TestSettlementLeaseAcknowledgementIntegration(t *testing.T) {
+	client := testRedis(t)
+	engine := testEngine(client, newMemoryStorage(1000, 1000))
+	key := Prefix + "test-leases"
+	ctx := context.Background()
+	var ack int
+	settle := WithSettlementLease(ctx, client, key, "owner", func() { ack++ })
+	for _, member := range []string{"owner", "other"} {
+		if err := client.ZAdd(ctx, key, &redis.Z{Score: 10, Member: member}).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	input := testInput("lease-ok", 100)
+	if err := engine.Reserve(ctx, input); err != nil {
+		t.Fatal(err)
+	}
+	client.Set(ctx, Stream, "not a stream", 0)
+	if err := engine.Settle(settle, input, 80); err == nil || ack != 0 || client.ZCard(ctx, key).Val() != 2 {
+		t.Fatalf("failed settlement acknowledged release: %v, ack %d", err, ack)
+	}
+	client.Del(ctx, Stream)
+	if err := engine.Settle(settle, input, 80); err != nil || ack != 1 || client.ZCard(ctx, key).Val() != 1 || client.ZScore(ctx, key, "other").Val() != 10 {
+		t.Fatalf("settlement release: %v, ack %d", err, ack)
+	}
+	if err := engine.Settle(settle, input, 80); err != nil || ack != 1 {
+		t.Fatalf("duplicate release: %v, ack %d", err, ack)
+	}
+	// Wrong-type cleanup must not trigger spool replay after XADD.
+	input = testInput("lease-wrongtype", 100)
+	if err := engine.Reserve(ctx, input); err != nil {
+		t.Fatal(err)
+	}
+	client.Set(ctx, key, "not a sorted set", 0)
+	if err := engine.Settle(settle, input, 70); err != nil || ack != 1 {
+		t.Fatalf("cleanup error masked charge: %v, ack %d", err, ack)
+	}
+	if redisAvailable(t, client) != 850 || client.XLen(ctx, Stream).Val() != 2 {
+		t.Fatal("lost or duplicated financial event")
+	}
+}

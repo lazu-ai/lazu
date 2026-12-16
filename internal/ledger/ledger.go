@@ -451,6 +451,22 @@ func (e *Engine) Refund(ctx context.Context, input Input, amount int64, operatio
 func (e *Engine) finish(ctx context.Context, input Input, amount int64, kind string) error {
 	return e.finishWithTelemetry(ctx, input, amount, kind, "")
 }
+
+type settlementLeaseKey struct{}
+
+type settlementLease struct {
+	client      *redis.Client
+	key, member string
+	released    func()
+}
+
+// WithSettlementLease lets the final settlement retire a live sorted-set
+// lease in the same dispatch. Never serialize a lease into financial events:
+// spool replay and duplicate settlements do not own the request lifecycle.
+func WithSettlementLease(ctx context.Context, client *redis.Client, key, member string, released func()) context.Context {
+	return context.WithValue(ctx, settlementLeaseKey{}, settlementLease{client, key, member, released})
+}
+
 func (e *Engine) finishWithTelemetry(ctx context.Context, input Input, amount int64, kind string, envelope string) error {
 	input = normalize(input)
 	if input.PayerID <= 0 || input.RequestID == "" {
@@ -474,12 +490,22 @@ func (e *Engine) finishWithTelemetry(ctx context.Context, input Input, amount in
 	if telemetryMaxLength < 1 {
 		telemetryMaxLength = 100000
 	}
+	keys := []string{wallet(input.PayerID), token(input.TokenID), request(input.RequestID), fence(input.PayerID), Stream, Prefix + "expiry", Prefix + "exposure"}
+	lease, _ := ctx.Value(settlementLeaseKey{}).(settlementLease)
+	var member string
+	if kind == "settle" && lease.client == e.Redis && lease.released != nil && lease.member != "" && lease.key != "" {
+		keys = append(keys, lease.key)
+		member = lease.member
+	}
 	for attempt := 0; attempt < 3; attempt++ {
-		result, err := e.eval(ctx, finishScript, []string{wallet(input.PayerID), token(input.TokenID), request(input.RequestID), fence(input.PayerID), Stream, Prefix + "expiry", Prefix + "exposure"}, string(encoded), Prefix, amount, kind, map[bool]string{false: "0", true: "1"}[allowUnknown], e.TelemetryStream, telemetry, envelope, telemetryMaxLength)
+		result, err := e.eval(ctx, finishScript, keys, string(encoded), Prefix, amount, kind, map[bool]string{false: "0", true: "1"}[allowUnknown], e.TelemetryStream, telemetry, envelope, telemetryMaxLength, member)
 		if err != nil {
 			return err
 		}
 		switch result {
+		case "ok|released":
+			lease.released()
+			return nil
 		case "ok":
 			return nil
 		case "rebuilding":
@@ -707,6 +733,9 @@ redis.call('HSET',KEYS[3],'state',kind=='release' and 'released' or 'settled','i
 -- operation gets its retention TTL in the acknowledgement script.
 if kind=='release' then redis.call('EXPIRE',KEYS[3],172800) end
 redis.call('ZREM',KEYS[6],e.request_id)
+-- A cleanup error must never mask a committed charge. The caller retains
+-- its ordinary deferred release unless this exact operation acknowledged it.
+if KEYS[8] and type(redis.pcall('ZREM',KEYS[8],ARGV[10]))=='number' then return 'ok|released' end
 return 'ok'
 `
 const creditScript = decimalLua + `

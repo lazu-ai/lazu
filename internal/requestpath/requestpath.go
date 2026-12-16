@@ -13,11 +13,14 @@
 //     cold/recovery admission may read a consistent financial snapshot, and an
 //     unknown settlement consults permanent financial identity;
 //   - text capacity: payer overrides ride on the existing identity join.
-//     One Redis admission and one release per text request, bounded FIFO
-//     waits under contention and lease renewal on long streams. No SQL.
+//     One Redis admission. Acknowledged final settlement also releases the
+//     lease. Other exits use a separate ZREM. Bounded FIFO waits under
+//     contention and lease renewal on long streams. No SQL.
 //   - channel capacity: Redis peek, reservation, release and token reconciliation;
 //     peek and reservation check cooldown in the same Redis script. Upstream 429
-//     responses publish a bounded, expiring cooldown write;
+//     responses publish a bounded, expiring cooldown write. Unrestricted
+//     channel observation (start, release and token correction) runs on a
+//     bounded queue with synchronous fallback. No admission is deferred;
 //     use the channel routing snapshot for shared configuration. Cache-disabled
 //     installations refresh group configuration from Core. Quota status and
 //     rolling budget reads run in bounded background polls;

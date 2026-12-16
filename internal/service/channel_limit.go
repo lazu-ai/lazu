@@ -318,9 +318,16 @@ func ReserveChannelCapacity(ctx context.Context, channelID int, setting dto.Chan
 		if channelID <= 0 {
 			return &ChannelReservation{}, nil
 		}
-		// Unrestricted channels still contribute to the detailed monitor.
-		// They have no pre-routing Redis check.
-		plan.scopes = append(plan.scopes, channelLimitScope{key: channelScope(channelID)})
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		scope := channelLimitScope{key: channelScope(channelID)}
+		if client := quotaRedis(); client != nil {
+			if observation := observeChannel(client, scope, channelLeaseTTL(ctx), max(1, estimate)); observation != nil {
+				return observation, nil
+			}
+		}
+		plan.scopes = append(plan.scopes, scope)
 	}
 	ttl := channelLeaseTTL(ctx)
 	reservation, err := channelAdmission(ctx, plan.scopes, common.GenerateRequestID(), ttl, max(1, estimate))

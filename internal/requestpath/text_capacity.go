@@ -10,6 +10,7 @@ import (
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/ledger"
 )
 
 const (
@@ -20,8 +21,8 @@ const (
 )
 
 // The keys share a cluster slot per payer, across projects, credentials
-// and gateway replicas. Only the head can consume a token AND a slot. A poll
-// never buys a place in line, and repeating a lost admission is idempotent.
+// and gateway replicas. Each earlier waiter has first claim on one token
+// AND one slot. A poll cannot buy priority or duplicate an admission.
 // One token is 60,000 units, refilled by exactly RPM units per millisecond.
 var textAdmission = redis.NewScript(`
 local state, leases, queue, stats = KEYS[1], KEYS[2], KEYS[3], KEYS[4]
@@ -38,9 +39,14 @@ local active = redis.call('ZCARD',leases)
 local left = math.floor(units/60000)
 local free = math.max(0,cap-active)
 if redis.call('ZSCORE',leases,id) then return {0,left,free,0,0} end
-local head = redis.call('ZRANGE',queue,0,0)[1]
-if free>0 and left>0 and (not head or head==id) then
- if head then redis.call('ZREM',queue,id) end
+local waiting = redis.call('ZCARD',queue)
+local position = waiting>0 and redis.call('ZRANK',queue,id)
+local ahead = position or waiting
+-- The first min(free,left) tickets are all entitled to run. Reserve both
+-- resources for every earlier ticket, even when its poller is asleep. No
+-- lease or RPM is charged for a waiter that cancels before claiming it.
+if free>ahead and left>ahead then
+ if position then redis.call('ZREM',queue,id) end
  local sameMinute = math.floor((tonumber(bucket[2]) or 0)/60000)==math.floor(now/60000)
  local starts = sameMinute and (tonumber(bucket[3]) or 0) or 0
  redis.call('HSET',state,'units',units-60000,'updated',now,'started',starts+1)
@@ -49,10 +55,7 @@ if free>0 and left>0 and (not head or head==id) then
  redis.call('PEXPIRE',leases,ttl)
  return {0,left-1,free-1,0,0}
 end
-local position = redis.call('ZRANK',queue,id)
-local ahead = position or redis.call('ZCARD',queue)
--- Between a refill and the head's next poll, earlier tickets have first
--- claim on those tokens. Report RPM when it is the tighter constraint.
+-- Report RPM when it is the tighter constraint.
 if left<free and left<=ahead then left=0 end
 local reason = left==0 and 2 or 1
 local refill = math.max(0,math.ceil((60000-units)/rpm))
@@ -259,12 +262,22 @@ func (l *TextLease) renew() {
 	}
 }
 
+func (l *TextLease) stop() {
+	l.mu.Lock()
+	l.closed = true
+	l.timer.Stop()
+	l.mu.Unlock()
+}
+
+// WithSettlement lets an acknowledged final charge replace the deferred
+// ZREM. No acknowledgement (including a lost reply) keeps Release armed.
+func (l *TextLease) WithSettlement(ctx context.Context) context.Context {
+	return ledger.WithSettlementLease(ctx, l.client, l.keys[1], l.id, func() { l.once.Do(l.stop) })
+}
+
 func (l *TextLease) Release() {
 	l.once.Do(func() {
-		l.mu.Lock()
-		l.closed = true
-		l.timer.Stop()
-		l.mu.Unlock()
+		l.stop()
 		l.remove(false, "")
 	})
 }

@@ -73,10 +73,10 @@ func ObserveStreamProgress(info *relaycommon.RelayInfo, data string) bool {
 		(gjson.Get(data, "usage").Exists() || gjson.Get(data, "response.usage").Exists() || gjson.Get(data, "usageMetadata").Exists() || gjson.Get(data, "message.usage").Exists()) {
 		d.HasUsage = true
 	}
-	if !StreamEventCarriesOutput(data) {
+	output, answer := streamOutput(data)
+	if !output {
 		return false
 	}
-	answer := StreamEventCarriesAnswer(data)
 	if !answer && info.FirstReasoningTime.IsZero() {
 		info.FirstReasoningTime = time.Now()
 	}
