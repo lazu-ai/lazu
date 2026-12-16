@@ -353,7 +353,11 @@ describe('LogDetailPanel', () => {
     const record = makeRecord({
       type: 2,
       amount_microusd: 10000,
-      otherParsed: { status_code: 200, delivery_status: 'interrupted' },
+      otherParsed: {
+        status_code: 200,
+        duration_ms: 66,
+        delivery_status: 'interrupted',
+      },
     });
     for (const html of [
       cell('model', record),
@@ -364,6 +368,10 @@ describe('LogDetailPanel', () => {
       expect(html).not.toContain('page.console.log.status.ok');
     }
     expect(cell('cost', record)).toContain('0.01');
+    expect(renderPanel(record)).not.toContain('完整响应');
+    expect(renderPanel(record)).toContain('page.console.log.status.interrupted');
+    record.otherParsed.admin_info = { use_channel: ['1', '2'] };
+    expect(renderPanel(record, true)).not.toContain('page.console.log.status.ok');
   });
 
   it('distinguishes missing dispatch evidence from a confirmed pre-dispatch cancel', () => {

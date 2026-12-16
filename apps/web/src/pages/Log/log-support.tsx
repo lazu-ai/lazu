@@ -1632,7 +1632,11 @@ export function LogDetailPanel({
         </h4>
         <div className='logv2-d__timings'>
           <TimingRow
-            label={t(`${D}.fullResponse`, { defaultValue: '完整响应' })}
+            label={
+              interruptedStream(record)
+                ? t('page.console.log.status.interrupted')
+                : t(`${D}.fullResponse`, { defaultValue: '完整响应' })
+            }
             left={0}
             tone='ink'
             value={formatDuration(total)}
@@ -1951,7 +1955,9 @@ function AttemptList({
       {trail.map((channel, index) => {
         const last = index === trail.length - 1;
         const canceled = last && isClientCancel(record);
-        const failed = !last || (Number(record.type) === 5 && !canceled);
+        const interrupted = last && interruptedStream(record);
+        const failed =
+          !last || interrupted || (Number(record.type) === 5 && !canceled);
         return (
           <li key={`${channel}-${index}`}>
             <span className='logv2-d__k'>
@@ -1964,11 +1970,13 @@ function AttemptList({
               {t(`${D}.channelN`, { defaultValue: '渠道 {{id}}', id: channel })}
             </span>
             <span data-tone={failed ? 'bad' : undefined}>
-              {canceled
-                ? failureLabel(record, t)
-                : failed
-                  ? t('page.console.log.status.failed')
-                  : t('page.console.log.status.ok')}
+              {interrupted
+                ? t('page.console.log.status.interrupted')
+                : canceled
+                  ? failureLabel(record, t)
+                  : failed
+                    ? t('page.console.log.status.failed')
+                    : t('page.console.log.status.ok')}
             </span>
           </li>
         );
