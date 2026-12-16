@@ -7,9 +7,9 @@ description: "生产环境里怎么处理 Lazu API 的请求错误：哪些失�
 
 ## 文本请求限制
 
-同一账户付费的所有项目和 API Keys 默认共享 **60 个并发和每分钟 2,000 次请求（RPM）**。适用于 Chat Completions、Responses、Messages、旧版 Completions，以及 Gemini 的 `generateContent` 和 `streamGenerateContent`。其他已启用的账户或 Key 限制仍然生效。
+同一账户付费的所有项目和 API Keys 默认共享 **50 个并发和每分钟 1,200 次请求（RPM）**。适用于 Chat Completions、Responses、Messages、旧版 Completions，以及 Gemini 的 `generateContent` 和 `streamGenerateContent`。其他已启用的账户或 Key 限制仍然生效。
 
-流式请求会占用一个并发名额，直到流结束。令牌桶每秒补充约 33 个请求名额，最多积累 100 个。短时突发时，某一分钟内可能放行超过 2,000 次。网关内部切换线路时，同一个请求只消耗一个名额。
+流式请求会占用一个并发名额，直到流结束。令牌桶每秒补充 20 个请求名额，最多积累 100 个。短时突发时，某一分钟内可能放行超过 1,200 次。网关内部切换线路时，同一个请求只消耗一个名额。
 
 每个账户最多排队 100 个请求，先到先服务。等待账户和线路容量合计最多 3 秒，生成时间另计。队列已满或确定无法及时补充名额时，可能立即拒绝。等待账户名额期间不会预扣费用。
 
