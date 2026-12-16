@@ -36,17 +36,23 @@ func RecycleCompletedResponse(resp *http.Response) {
 			go func() {
 				buffer := make([]byte, 4096)
 				for body := range completedResponseBodies.queue {
-					timer := time.AfterFunc(responseRecycleTimeout, func() { _ = body.Close() })
+					closeBody := sync.OnceFunc(func() { _ = body.Close() })
+					timer := time.AfterFunc(responseRecycleTimeout, closeBody)
 					_, _ = io.CopyBuffer(io.Discard, io.LimitReader(body, responseRecycleBytes+1), buffer)
 					timer.Stop()
-					_ = body.Close()
+					closeBody()
+					diagnosticWork.Done()
 				}
 			}()
 		}
 	})
+	// Closing may release a channel observation. Join that producer before
+	// the diagnostic writer and Redis client shut down.
+	diagnosticWork.Add(1)
 	select {
 	case completedResponseBodies.queue <- body:
 	default:
 		_ = body.Close()
+		diagnosticWork.Done()
 	}
 }

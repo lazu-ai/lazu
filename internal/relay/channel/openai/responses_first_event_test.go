@@ -120,14 +120,43 @@ func TestResponsesStreamFailureAfterOutputIsNotHeld(t *testing.T) {
 		Header:     make(http.Header),
 		Body:       io.NopCloser(strings.NewReader(body)),
 	})
-	if err != nil {
-		t.Fatalf("a stream that produced output must stay a passthrough: %v", err)
+	if err == nil || !types.IsSkipRetryError(err) || !common.GetContextKeyBool(c, constant.ContextKeyProtocolStreamTerminal) || !common.GetContextKeyBool(c, constant.ContextKeyProtocolStreamSettle) {
+		t.Fatalf("a visible failure must be recorded and settled once without replay: %v", err)
+	}
+	if strings.Count(w.Body.String(), "event: response.failed\n") != 1 {
+		t.Fatal("expected exactly one native failure event")
 	}
 	if !strings.Contains(w.Body.String(), "partial answer") {
 		t.Fatalf("dropped output the client had already been promised: %s", w.Body)
 	}
 	if common.GetContextKeyBool(c, constant.ContextKeyStreamFirstEventFailed) {
 		t.Fatal("marked a mid-stream failure as a first-event failure")
+	}
+}
+
+func TestResponsesInterruptedStreamRequiresTerminal(t *testing.T) {
+	service.InitTokenEncoders()
+	for _, tc := range []struct {
+		payload  string
+		observed bool
+	}{
+		{`{"type":"response.created","response":{"id":"resp"}}`, false},
+		{`{"type":"response.output_text.delta","delta":"partial answer"}`, true},
+		{`{"type":"response.completed"}`, false},
+		{`{"type":"response.completed","response":{"status":"failed"}}`, false},
+	} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+		info := nativeResponsesInfo()
+		body := "data: " + tc.payload + "\n\ndata: [DONE]\n\n"
+		usage, err := OaiResponsesStreamHandler(c, info, &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))})
+		if err == nil || info.StreamFailedWithoutUsage == tc.observed || common.GetContextKeyBool(c, constant.ContextKeyProtocolStreamSettle) != tc.observed || (tc.observed && (!types.IsSkipRetryError(err) || usage.CompletionTokens == 0)) {
+			t.Errorf("unproven terminal %s: %v, usage %+v", tc.payload, err, usage)
+		}
+		if strings.Contains(w.Body.String(), "response.completed") {
+			t.Error("malformed completion sent as success")
+		}
 	}
 }
 

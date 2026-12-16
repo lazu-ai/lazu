@@ -382,7 +382,9 @@ func matchTextResponse(c *gin.Context, info *relaycommon.RelayInfo, resp *http.R
 		if failed := wireFailure(c, string(raw)); failed != nil {
 			return failed
 		}
-		if !nativeJSONShape(info, raw) {
+		// FrameCompletion performs the same terminal validation for Responses.
+		framingResponses := info.IsStream && info.ProtocolPlan.UpstreamProtocol.Family == textgen.ProtocolOpenAIResponses
+		if !framingResponses && !nativeJSONShape(info, raw) {
 			return assembly.ErrIncomplete
 		}
 		if d != nil {
@@ -436,17 +438,60 @@ func frameCompletedJSON(family textgen.ProtocolFamily, raw []byte) ([]byte, erro
 	return nil, assembly.ErrInvalid
 }
 
+// A provider that ignored stream=true must still supply a *terminal*
+// response for every requested candidate. Never turn a queued job, a
+// cancelled response or a truncated second choice into a billed success.
 func nativeJSONShape(info *relaycommon.RelayInfo, raw []byte) bool {
 	obj := gjson.ParseBytes(raw)
-	switch info.ProtocolPlan.UpstreamProtocol.Family {
-	case textgen.ProtocolOpenAIChat:
-		return obj.Get("choices.0.message").IsObject() || obj.Get("choices.0.finish_reason").String() == "content_filter"
+	family := info.ProtocolPlan.UpstreamProtocol.Family
+	switch family {
 	case textgen.ProtocolOpenAIResponses:
-		return obj.Get("status").String() == "incomplete" || obj.Get("output").IsArray() && obj.Get("status").String() != "failed" && obj.Get("status").String() != "in_progress"
+		_, _, err := openai_responses.DecodeCompletion(raw)
+		return err == nil
 	case textgen.ProtocolAnthropic:
-		return obj.Get("content").IsArray() && obj.Get("stop_reason").String() != ""
-	case textgen.ProtocolGemini:
-		return obj.Get("candidates.0.finishReason").String() != "" || obj.Get("promptFeedback.blockReason").String() != ""
+		stop := obj.Get("stop_reason")
+		return obj.Get("content").IsArray() && stop.Type == gjson.String && stop.Str != ""
+	case textgen.ProtocolOpenAIChat, textgen.ProtocolGemini:
+		choices := obj.Get("choices")
+		if family == textgen.ProtocolGemini {
+			choices = obj.Get("candidates")
+			if obj.Get("promptFeedback.blockReason").String() != "" && !choices.Get("0").Exists() {
+				return true
+			}
+		}
+		if !choices.IsArray() {
+			return false
+		}
+		var seen [128]bool
+		count, highest, valid := 0, -1, true
+		choices.ForEach(func(_, item gjson.Result) bool {
+			i := count
+			if index := item.Get("index"); index.Exists() {
+				var err error
+				i, err = strconv.Atoi(index.Raw)
+				if err != nil {
+					valid = false
+					return false
+				}
+			}
+			if i < 0 || i >= len(seen) || seen[i] {
+				valid = false
+				return false
+			}
+			seen[i] = true
+			highest = max(highest, i)
+			count++
+			if family == textgen.ProtocolOpenAIChat {
+				stop := item.Get("finish_reason")
+				valid = stop.Type == gjson.String && stop.Str != "" && (item.Get("message").IsObject() || stop.Str == "content_filter")
+			} else {
+				stop := item.Get("finishReason")
+				valid = stop.Type == gjson.String && stop.Str != "" && stop.Str != "FINISH_REASON_UNSPECIFIED" && (stop.Str != "STOP" || item.Get("content.parts.0").IsObject())
+			}
+			return valid
+		})
+		want := info.ProtocolRequest.Sampling.N.Value
+		return valid && count > 0 && highest == count-1 && (want <= 0 || count == want)
 	}
 	return false
 }

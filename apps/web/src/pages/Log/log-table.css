@@ -1154,9 +1154,8 @@
   color: var(--lazu-text-muted);
   font-size: 12px;
   margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .logv2-d__cols {

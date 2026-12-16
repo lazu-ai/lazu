@@ -217,8 +217,11 @@ func TestResponsesLogicalTerminalCompletesBeforeProviderEOF(t *testing.T) {
 				if bridge {
 					assertTerminalChatFrames(t, string(body), tc, result.err)
 				} else {
-					if result.err != nil {
-						t.Fatalf("native passthrough semantics changed: %v", result.err)
+					// A provider failure stays byte-for-byte passthrough while
+					// also recording a failed delivery without a second error frame.
+					failed := tc.event == "error" || tc.event == "response.failed"
+					if (result.err != nil) != failed || failed && !types.IsSkipRetryError(result.err) {
+						t.Fatalf("native terminal classification %s: %v", tc.event, result.err)
 					}
 					if string(body) != responsesNativeFrames(frames) {
 						t.Fatalf("native terminal frames were truncated, rewritten, duplicated or reordered: %s", body)

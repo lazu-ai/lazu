@@ -122,7 +122,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	var nativeFirstEventError *types.OpenAIError
 	logicalTerminal := false
 
-	helper.StreamScannerHandlerWithTerminal(c, resp, info, func(data string) bool {
+	scan := helper.StreamScannerHandlerWithTerminal(c, resp, info, func(data string) bool {
 		conversionTimer := common.StartHotPathStage(common.HotPathStageProtocolStreamEvent)
 
 		// 检查当前数据是否包含终止状态和 usage 信息
@@ -147,10 +147,19 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 				conversionTimer.Finish(nil)
 				return false
 			}
+			if streamResponse.Type == "response.completed" || streamResponse.Type == "response.incomplete" {
+				r := streamResponse.Response
+				if r == nil || r.Status != "" && "response."+r.Status != streamResponse.Type || r.GetOpenAIError() != nil {
+					lastData = data
+					conversionTimer.Finish(fmt.Errorf("invalid Responses terminal"))
+					return false
+				}
+			}
 			nativeStreamStarted = true
 			sendResponsesStreamData(c, streamResponse, data)
 			switch streamResponse.Type {
-			case "error":
+			case "error", "response.cancelled", "response.canceled":
+				terminalType = streamResponse.Type
 				// a content-bearing native failure stays passthrough; it is a
 				// protocol end and need not wait for the HTTP transfer EOF
 				logicalTerminal = true
@@ -168,13 +177,8 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 						c.Set("image_generation_call_size", streamResponse.Response.GetSize())
 					}
 				}
-				// Failure is authoritative by event type even when its optional
-				// response/error payload is absent. Success requires its response
-				// object so a malformed completion cannot claim a drained stream.
-				if streamResponse.Response != nil || streamResponse.Type == "response.failed" {
-					logicalTerminal = true
-					stopAfterEvent = true
-				}
+				logicalTerminal = true
+				stopAfterEvent = true
 			case "response.output_text.delta":
 				// 处理输出文本
 				responseTextBuilder.WriteString(streamResponse.Delta)
@@ -219,23 +223,39 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			conversionTimer.Finish(err)
 			logger.LogError(c, "failed to unmarshal stream response: "+err.Error())
 		}
-		streamLog.Add(data)
 		lastData = data
-		return true
+		return false
 	}, func() bool { return logicalTerminal })
-	if canceledErr := streamClientCanceledError(c); canceledErr != nil {
-		if !service.ValidUsage(usage) {
-			service.PromptTokensForUsage(c, info)
-		}
-		observed := observedResponsesStreamUsage(info, usage, responseTextBuilder.String(), functionCallCount)
-		markCanceledStreamForSettlement(c, observed)
-		return usage, canceledErr
-	}
-	if nativeFirstEventFailed {
+	terminalErr := streamClientCanceledError(c)
+	if terminalErr == nil && nativeFirstEventFailed {
 		service.PromptTokensForUsage(c, info)
 		info.StreamFailedWithoutUsage = true
 		common.SetContextKey(c, constant.ContextKeyStreamFirstEventFailed, true)
 		return usage, channel.FirstEventFailure(c, nativeFirstEventError, lastData)
+	}
+	if logicalTerminal && terminalType != "response.completed" && terminalType != "response.incomplete" {
+		// The client already received the provider failure verbatim. Report
+		// an interrupted delivery without appending a second terminal frame.
+		common.SetContextKey(c, constant.ContextKeyProtocolStreamTerminal, true)
+		if terminalErr == nil {
+			terminalErr = types.NewErrorWithStatusCode(fmt.Errorf("upstream Responses stream failed"), types.ErrorCodeUpstreamStreamFailed, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+		}
+	}
+	if terminalErr == nil {
+		terminalErr = scan.RelayError(nativeStreamStarted || c.Writer.Written())
+	}
+	if terminalErr == nil && !logicalTerminal {
+		// A bare [DONE] cannot complete a Responses stream.
+		terminalErr = types.NewErrorWithStatusCode(fmt.Errorf("missing Responses terminal"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+	}
+	if terminalErr != nil {
+		if !service.ValidUsage(usage) {
+			service.PromptTokensForUsage(c, info)
+		}
+		observed := observedResponsesStreamUsage(info, usage, responseTextBuilder.String(), functionCallCount)
+		info.StreamFailedWithoutUsage = !observed
+		markCanceledStreamForSettlement(c, observed)
+		return usage, terminalErr
 	}
 
 	if usage.CompletionTokens == 0 {
@@ -279,7 +299,7 @@ func isResponsesFailureEvent(event *dto.ResponsesStreamResponse) bool {
 		return false
 	}
 	switch event.Type {
-	case "error", "response.failed":
+	case "error", "response.failed", "response.cancelled", "response.canceled":
 		return true
 	}
 	return false

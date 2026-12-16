@@ -8,6 +8,19 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func TestStringDataMultilinePreservesOneEvent(t *testing.T) {
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	ClaudeFrame(c, "content_block_delta", []byte("{\r\n  \"delta\":\"ok\"\n}"))
+	if err := StringData(c, "{\n\"delta\":1\n}"); err != nil {
+		t.Fatal(err)
+	}
+	want := "event: content_block_delta\ndata: {\ndata:   \"delta\":\"ok\"\ndata: }\n\ndata: {\ndata: \"delta\":1\ndata: }\n\n"
+	if rec.Body.String() != want {
+		t.Fatalf("multiline frames %q", rec.Body)
+	}
+}
+
 func TestStringDataWritesDataFramesAndDone(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()

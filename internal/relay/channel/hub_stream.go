@@ -444,8 +444,7 @@ func (w *anthropicHubClient) write(c *gin.Context, frames []anthropic_messages.F
 		if err != nil {
 			return err
 		}
-		c.Render(-1, helper.CustomEvent{Data: "event: " + frame.Event + "\n"})
-		c.Render(-1, helper.CustomEvent{Data: "data: " + string(service.RestorePublicModel(c, data))})
+		c.Render(-1, helper.CustomEvent{Event: frame.Event, Data: string(service.RestorePublicModel(c, data))})
 		_ = helper.FlushWriter(c)
 	}
 	return nil

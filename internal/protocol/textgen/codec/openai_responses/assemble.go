@@ -73,13 +73,8 @@ func (a *Assembler) Push(data []byte) (bool, error) {
 				return false, assembly.ErrInvalid
 			}
 		}
-		if len(list) == 0 && kind == "response.completed" {
-			return false, assembly.ErrIncomplete
-		}
-		for _, item := range list {
-			if item.Text("type") == "" || item.Text("type") == "function_call" && (item.Text("call_id") == "" || item.Text("name") == "" || !item.Has("arguments")) {
-				return false, assembly.ErrIncomplete
-			}
+		if err := validateItems(list, kind == "response.incomplete"); err != nil {
+			return false, err
 		}
 		a.terminal = r
 		return true, nil
@@ -93,19 +88,65 @@ func (a *Assembler) Result() ([]byte, error) {
 	return json.Marshal(a.terminal)
 }
 
-func FrameCompletion(raw []byte, out *assembly.Frames) ([]byte, error) {
+// A native terminal and an assembled one must meet the same contract.
+// Preserve opaque items and a genuine incomplete result (including no
+// visible output). A missing function identity cannot be reconstructed.
+func validateItems(items []assembly.Object, incomplete bool) error {
+	if len(items) > 4096 || len(items) == 0 && !incomplete {
+		return assembly.ErrIncomplete
+	}
+	for _, item := range items {
+		switch item.Text("type") {
+		case "":
+			return assembly.ErrInvalid
+		case "function_call":
+			if item.Text("call_id") == "" || item.Text("name") == "" || !stringField(item, "arguments") {
+				return assembly.ErrIncomplete
+			}
+		case "message":
+			var parts []assembly.Object
+			if json.Unmarshal(item["content"], &parts) != nil || parts == nil || len(parts) > 4096 || len(parts) == 0 && !incomplete {
+				return assembly.ErrIncomplete
+			}
+			for _, p := range parts {
+				kind := p.Text("type")
+				if kind == "" || kind == "output_text" && !stringField(p, "text") || kind == "refusal" && !stringField(p, "refusal") {
+					return assembly.ErrIncomplete
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func stringField(o assembly.Object, name string) bool {
+	raw := o[name]
+	return len(raw) >= 2 && raw[0] == '"'
+}
+
+// DecodeCompletion validates a buffered reply even when no framing is needed.
+func DecodeCompletion(raw []byte) (assembly.Object, []assembly.Object, error) {
 	response, err := assembly.Decode(raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	terminal := response.Text("status")
+	if terminal != "completed" && terminal != "incomplete" {
+		return nil, nil, assembly.ErrIncomplete
+	}
+	var items []assembly.Object
+	if json.Unmarshal(response["output"], &items) != nil || items == nil {
+		return nil, nil, assembly.ErrInvalid
+	}
+	return response, items, validateItems(items, terminal == "incomplete")
+}
+
+func FrameCompletion(raw []byte, out *assembly.Frames) ([]byte, error) {
+	response, items, err := DecodeCompletion(raw)
 	if err != nil {
 		return nil, err
 	}
 	terminal := response.Text("status")
-	if terminal != "completed" && terminal != "incomplete" {
-		return nil, assembly.ErrIncomplete
-	}
-	var items []assembly.Object
-	if json.Unmarshal(response["output"], &items) != nil || len(items) > 4096 {
-		return nil, assembly.ErrInvalid
-	}
 	start := assembly.Object{}
 	start.Merge(response, "usage", "completed_at", "incomplete_details")
 	start["output"] = json.RawMessage("[]")
@@ -113,9 +154,6 @@ func FrameCompletion(raw []byte, out *assembly.Frames) ([]byte, error) {
 	event := func(kind string, o assembly.Object) { out.Event("response."+kind, o, true) }
 	event("created", assembly.Object{"response": assembly.Raw(start)})
 	for i, item := range items {
-		if item.Text("type") == "" {
-			return nil, assembly.ErrInvalid
-		}
 		index := assembly.Raw(i)
 		initial := assembly.Object{}
 		initial.Merge(item)
@@ -170,9 +208,6 @@ func FrameCompletion(raw []byte, out *assembly.Frames) ([]byte, error) {
 				event("content_part.done", done)
 			}
 		case "function_call":
-			if !item.Has("arguments") || item.Text("call_id") == "" || item.Text("name") == "" {
-				return nil, assembly.ErrIncomplete
-			}
 			delta := fields()
 			delta["delta"] = item["arguments"]
 			event("function_call_arguments.delta", delta)

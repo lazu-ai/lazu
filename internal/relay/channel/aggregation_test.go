@@ -270,3 +270,49 @@ func TestNativeFormatMismatchCannotLeakSSE(t *testing.T) {
 		}
 	}
 }
+
+func TestResponsesTerminalParity(t *testing.T) {
+	for _, tc := range []struct {
+		status, output string
+		ok             bool
+	}{
+		{"completed", `[{}]`, false},
+		{"completed", `[{"type":"message","content":[]}]`, false},
+		{"completed", `[{"type":"message","content":[{"type":"output_text"}]}]`, false},
+		{"completed", `[{"type":"function_call","arguments":"{}","name":"read"}]`, false},
+		{"completed", `[{"type":"function_call","call_id":"call","name":"read","arguments":{}}]`, false},
+		{"completed", `[{"type":"message","content":[{"type":"refusal","refusal":"blocked"}]}]`, true},
+		{"completed", `[{"type":"function_call","call_id":"call","name":"read","arguments":"{}"}]`, true},
+		{"completed", `[{"type":"reasoning","encrypted_content":"opaque"}]`, true},
+		{"incomplete", `[]`, true},
+		{"incomplete", `[{"type":"message","content":[]}]`, true},
+	} {
+		raw := `{"status":"` + tc.status + `","output":` + tc.output + `}`
+		for _, body := range []string{raw, "data: " + `{"type":"response.` + tc.status + `","response":` + raw + `}` + "\n\n"} {
+			if _, err := aggregateFixture(t, textgen.ProtocolOpenAIResponses, body); (err == nil) != tc.ok {
+				t.Errorf("%s: %v", body, err)
+			}
+		}
+	}
+}
+
+func TestBufferedRepliesRequireTerminalResults(t *testing.T) {
+	for _, tc := range []struct {
+		family textgen.ProtocolFamily
+		raw    string
+	}{
+		{textgen.ProtocolOpenAIChat, `{"choices":[{"message":{"content":"half"},"finish_reason":null}]}`},
+		{textgen.ProtocolOpenAIChat, `{"choices":[{"message":{"content":"yes"},"finish_reason":"stop"},{"message":{"content":"half"}}]}`},
+		{textgen.ProtocolOpenAIChat, `{"choices":[{"index":1,"message":{},"finish_reason":"stop"}]}`},
+		{textgen.ProtocolOpenAIResponses, `{"status":"cancelled","output":[]}`},
+		{textgen.ProtocolOpenAIResponses, `{"status":"queued","output":[]}`},
+		{textgen.ProtocolOpenAIResponses, `{"status":"completed","output":[]}`},
+		{textgen.ProtocolOpenAIResponses, `{"status":"incomplete"}`},
+		{textgen.ProtocolGemini, `{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"ok"}]}},{"content":{"parts":[{"text":"half"}]}}]}`},
+		{textgen.ProtocolGemini, `{"candidates":[{"finishReason":"FINISH_REASON_UNSPECIFIED"}]}`},
+	} {
+		if _, err := aggregateFixture(t, tc.family, tc.raw); err == nil {
+			t.Fatalf("accepted nonterminal %s: %s", tc.family, tc.raw)
+		}
+	}
+}
