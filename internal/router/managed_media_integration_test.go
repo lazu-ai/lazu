@@ -120,11 +120,11 @@ const managedImageBody = `{"model":"delivery-fixture","prompt":"first","response
 
 func TestManagedImageIdempotencyAndPartial(t *testing.T) {
 	sample := sampleImage(t)
-	f := taskFixture(t, "{}", func(w http.ResponseWriter, r *http.Request) {
+	f := taskFixture(t, `{"media_tasks":[{"model":"delivery-fixture","endpoint":"image","debit_usd_path":"billing.debit","refund_usd_path":"billing.refund"}]}`, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.URL.Path != "/v1/images/generations" {
 			t.Errorf("unexpected upstream %s", r.URL.Path)
 		}
-		fmt.Fprintf(w, `{"data":[{"b64_json":"%s"},{"b64_json":"YmFk"}]}`, base64.StdEncoding.EncodeToString(sample))
+		fmt.Fprintf(w, `{"billing":{"debit":0.027,"refund":0.007},"data":[{"b64_json":"%s"},{"b64_json":"YmFk"}]}`, base64.StdEncoding.EncodeToString(sample))
 	})
 	status, h, raw := f.call(t, "/v1/images/generations", managedImageBody, "Prefer", "respond-async", "Idempotency-Key", "same-job")
 	if status != 202 {
@@ -145,7 +145,14 @@ func TestManagedImageIdempotencyAndPartial(t *testing.T) {
 	if err := model.TelemetryDB().Where("request_id = ? AND type = ?", job.RequestID, model.LogTypeConsume).First(&log).Error; err != nil || log.AmountMicrousd != 10000 || gjson.Get(log.Other, "pending").Exists() || gjson.Get(log.Other, "admin_info.dispatches.0.http_status").Int() != 200 || !gjson.Get(log.Other, "admin_info.dispatches.0.generated").Bool() {
 		t.Fatalf("missing log evidence %v %s", err, log.Other)
 	}
+	evidence := gjson.Get(log.Other, "admin_info.dispatches.0")
+	if evidence.Get("cost_state").String() != "reported" || evidence.Get("debit_usd").Float() != .027 || evidence.Get("refund_usd").Float() != .007 || evidence.Get("cost_usd").Float() != .02 || gjson.Get(log.UsageFact, "provider_cost_usd").Float() != .02 {
+		t.Fatalf("receipt or net provider cost missing %s %s", evidence, log.UsageFact)
+	}
 	status, h, raw = f.call(t, "/v1/images/generations", managedImageBody, "Idempotency-Key", "same-job")
+	if strings.Contains(string(raw), "debit") || strings.Contains(string(raw), "refund") {
+		t.Fatal("provider receipt leaked to client")
+	}
 	if status != 200 || h.Get("Idempotency-Replayed") != "true" || gjson.GetBytes(raw, "data.0.b64_json").String() != base64.StdEncoding.EncodeToString(sample) {
 		t.Fatalf("replay=%d %s", status, raw)
 	}
@@ -681,7 +688,7 @@ func TestManagedMediaProcessRecovery(t *testing.T) {
 
 	var posts, reads atomic.Int32
 	sample := sampleImage(t)
-	f := taskFixture(t, `{"media_tasks":[{"model":"delivery-fixture","endpoint":"image","status_path":"/tasks/{id}","lookup_path":"/receipts/{id}"}]}`, func(w http.ResponseWriter, r *http.Request) {
+	f := taskFixture(t, `{"media_tasks":[{"model":"delivery-fixture","endpoint":"image","status_path":"/tasks/{id}","lookup_path":"/receipts/{id}","debit_usd_path":"invoice.total"}]}`, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost:
 			posts.Add(1)
@@ -703,7 +710,7 @@ func TestManagedMediaProcessRecovery(t *testing.T) {
 			_, _ = io.WriteString(w, `{"status":"running","id":"original"}`)
 		case r.URL.Path == "/tasks/original":
 			reads.Add(1)
-			_, _ = fmt.Fprintf(w, `{"id":"original","status":"succeeded","data":[{"b64_json":%q}]}`, base64.StdEncoding.EncodeToString(sample))
+			_, _ = fmt.Fprintf(w, `{"id":"original","status":"succeeded","invoice":{"total":0.011},"data":[{"b64_json":%q}]}`, base64.StdEncoding.EncodeToString(sample))
 		default:
 			t.Errorf("unexpected call %s", r.URL.Path)
 		}
@@ -740,5 +747,45 @@ func TestManagedMediaProcessRecovery(t *testing.T) {
 	if err := db.Where("request_id = ? AND type = ?", last.RequestID, model.LogTypeConsume).Find(&rows).Error; err != nil || len(rows) != 1 || rows[0].AmountMicrousd != 10000 {
 		t.Fatalf("lost or duplicated settlement: rows=%d err=%v", len(rows), err)
 	}
+	proof := gjson.Get(rows[0].Other, "admin_info.dispatches.0")
+	if proof.Get("cost_usd").Float() != .011 || proof.Get("cost_state").String() != "reported" || !proof.Get("receipt_confirmed").Bool() || proof.Get("headers_written").Bool() || proof.Get("http_status").Int() != 0 {
+		t.Fatalf("receipt recovery lost evidence or invented HTTP state %s", rows[0].Other)
+	}
 	f.balance(t, 10000, 3)
+}
+
+func TestFailedMediaPurchaseIsIndependentOfHoldRefund(t *testing.T) {
+	for _, credit := range []string{"0", "0.027"} {
+		t.Run("credit_"+credit, func(t *testing.T) {
+			f := taskFixture(t, `{"media_tasks":[{"model":"delivery-fixture","endpoint":"image","debit_usd_path":"billing.debit","refund_usd_path":"billing.credit"}]}`, func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprintf(w, `{"status":"failed","error":{"message":"no output"},"billing":{"debit":0.027,"credit":%s}}`, credit)
+			})
+			status, _, raw := f.call(t, "/v1/images/generations", managedImageBody, "Prefer", "respond-async", "Idempotency-Key", "no-output")
+			if status != 202 {
+				t.Fatalf("submit %d %s", status, raw)
+			}
+			job := runMediaWorker(t, gjson.GetBytes(raw, "id").String(), model.MediaJobStatusFailed)
+			f.balance(t, 0, 1)
+			deadline := time.Now().Add(3 * time.Second)
+			var row model.Log
+			for {
+				var rows []model.Log
+				if err := model.TelemetryDB().Where("request_id = ? AND type = ?", job.RequestID, model.LogTypeError).Find(&rows).Error; err != nil {
+					t.Fatal(err)
+				}
+				if len(rows) == 1 {
+					row = rows[0]
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("expected one terminal failure row, got %d", len(rows))
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			d := gjson.Get(row.Other, "admin_info.dispatches.0")
+			if row.AmountMicrousd != 0 || !gjson.Get(row.Other, "refunded").Bool() || d.Get("cost_state").String() != "reported" || d.Get("debit_usd").Float() != .027 || d.Get("refund_usd").Raw != credit || d.Get("cost_usd").Float() != .027-gjson.Parse(credit).Float() {
+				t.Fatalf("customer and provider refunds conflated %s", row.Other)
+			}
+		})
+	}
 }

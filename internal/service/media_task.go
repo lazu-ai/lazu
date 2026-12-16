@@ -29,6 +29,8 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/pkg/billing"
+	"github.com/tidwall/gjson"
 	_ "golang.org/x/image/webp"
 )
 
@@ -55,6 +57,44 @@ type mediaTaskResult struct {
 	Data   []mediaTaskOutput `json:"data"`
 	URL    string            `json:"artifact_url"`
 	Usage  *dto.Usage        `json:"usage"`
+}
+
+// A rule names the provider's cumulative debit and (optionally) credit.
+// Never derive either from our own reservation, a 2xx or a task status.
+// The caller has already checked the source, task identity and JSON envelope.
+func observeMediaPurchase(op *model.MediaOperation, raw []byte) bool {
+	if op.DebitUSDPath == "" || op.Dispatch == nil || !dto.ValidReceiptPaths(op.DebitUSDPath, op.RefundUSDPath) {
+		return false
+	}
+	amount := func(path string) (float64, bool) {
+		n := gjson.GetBytes(raw, path)
+		return n.Num, n.Type == gjson.Number && n.Num >= 0 && n.Num < 1e9
+	}
+	debit, valid := amount(op.DebitUSDPath)
+	var refund float64
+	if valid && op.RefundUSDPath != "" {
+		refund, valid = amount(op.RefundUSDPath)
+	}
+	if !valid || refund > debit {
+		common.IncrementOperationalCounter("media.receipt.invalid_cost")
+		return false
+	}
+	d := op.Dispatch
+	if d.DebitUSD != nil {
+		if *d.DebitUSD != debit || d.RefundUSD != nil && *d.RefundUSD > refund {
+			common.IncrementOperationalCounter("media.receipt.conflicting_cost")
+			return false
+		}
+		if d.RefundUSD == nil && refund == 0 || d.RefundUSD != nil && *d.RefundUSD == refund {
+			return false
+		}
+	}
+	net := (billing.USD(debit) - billing.USD(refund)).Dollars()
+	d.CostUSD, d.DebitUSD, d.CostState = &net, &debit, "reported"
+	if op.RefundUSDPath != "" {
+		d.RefundUSD = &refund
+	}
+	return true
 }
 
 func readTaskBytes(body io.Reader, limit int64) ([]byte, error) {
@@ -309,27 +349,53 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 		}
 		if result.ID == "" {
 			result.ID = result.TaskID
+		} else if result.TaskID != "" && result.ID != result.TaskID {
+			return ErrMediaReceiptUnknown
 		}
 		if op.StatusPath != "" && result.ID != "" && job.UpstreamJobID != "" && result.ID != job.UpstreamJobID {
 			return ErrMediaReceiptUnknown
 		}
+		pending, terminal := false, false
+		result.Status = strings.ToLower(strings.TrimSpace(result.Status))
+		switch result.Status {
+		case "running", "queued", "pending", "processing", "in_progress", "starting", "submitted", "accepted":
+			pending = true
+		case "completed", "succeeded", "success", "done", "ok", "partial", "partially_succeeded":
+			terminal = true
+		case "canceled", "cancelled", "failed", "error", "rejected":
+			terminal = true
+		case "":
+			terminal = len(result.Data) > 0 || result.URL != "" || len(result.Error) > 0 && string(result.Error) != "null"
+		default:
+			return ErrMediaReceiptUnknown
+		}
+		if !submit && result.ID != "" {
+			op.ConfirmReceipt()
+		}
+		// Bind financial evidence only to this submission or a matching
+		// receipt, before a terminal failure can release the customer hold.
+		if terminal && (submit || result.ID != "") && observeMediaPurchase(op, raw) {
+			if err := job.OperationCheckpoint(op, "", false); err != nil {
+				return err
+			}
+		}
 		if result.Status == "cancelled" || result.Status == "canceled" {
 			return ErrMediaCanceled
 		}
-		if len(result.Error) > 0 && string(result.Error) != "null" || result.Status == "failed" {
+		if len(result.Error) > 0 && string(result.Error) != "null" || result.Status == "failed" || result.Status == "error" || result.Status == "rejected" {
 			return ErrMediaGenerationFailed
 		}
 		if result.URL != "" && len(result.Data) == 0 {
 			result.Data = []mediaTaskOutput{{URL: result.URL}}
 		}
-		if result.Status == "running" || result.Status == "queued" || result.Status == "pending" || result.Status == "processing" || len(result.Data) == 0 {
+		if pending || len(result.Data) == 0 {
 			if op.Phase == "storing" {
 				return ErrMediaArtifactUnavailable
 			}
 			if op.StatusPath == "" || (job.UpstreamJobID == "" && result.ID == "") {
 				return ErrMediaArtifactInvalid
 			}
-			if result.Status == "completed" || result.Status == "succeeded" {
+			if terminal {
 				return ErrMediaArtifactInvalid
 			}
 			op.Phase = "accepted"

@@ -45,6 +45,8 @@ type Dispatch = {
   usage_source?: { input: string; output: string };
   cost_state: string;
   cost_usd?: number;
+  debit_usd?: number;
+  refund_usd?: number;
   route_us?: number;
   capacity_us?: number;
   connect_us?: number;
@@ -81,6 +83,9 @@ const words = (t: TFunction): Record<string, string> => ({
   actual: t('page.console.log.d.actual'),
   observedUsage: t('page.console.log.d.observedUsage'),
   purchase: t('page.console.log.d.purchase'),
+  debit: t('page.console.log.d.providerDebit'),
+  credit: t('page.console.log.d.providerRefund'),
+  netPurchase: t('page.console.log.d.netPurchase'),
   deliveryState: t('page.console.log.d.deliveryState'),
   retryReason: t('page.console.log.d.retryReason'),
   archive: t('page.console.log.d.archive'),
@@ -126,6 +131,10 @@ const ms = (value?: number) =>
       : `${(value / 1000).toFixed(2)}s`;
 const us = (value?: number) =>
   value == null ? undefined : value < 1000 ? `${value}μs` : ms(value / 1000);
+const usd = (value?: number) =>
+  value == null
+    ? undefined
+    : '$' + value.toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
 type Pair = [string, string | undefined];
 
 function Send({
@@ -144,10 +153,7 @@ function Send({
       : name
         ? (labels[name] ?? name)
         : labels.unknown;
-  const cost =
-    s.cost_usd == null
-      ? ''
-      : ' · $' + s.cost_usd.toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
+  const cost = usd(s.cost_usd);
   const facts: Pair[] = [
     [
       labels.planned,
@@ -169,7 +175,12 @@ function Send({
           ? `${s.input_tokens ?? 0} (${translate(usage.input)}) → ${s.output_tokens ?? 0} (${translate(usage.output)})`
           : labels.noUsage,
     ],
-    [labels.purchase, translate(s.cost_state) + cost],
+    [
+      s.debit_usd == null ? labels.purchase : labels.netPurchase,
+      [translate(s.cost_state), cost].filter(Boolean).join(' · '),
+    ],
+    [labels.debit, usd(s.debit_usd)],
+    [labels.credit, usd(s.refund_usd)],
     [labels.retryReason, s.retry_reason],
     [labels.shadow, s.shadow],
     [labels.route, us(s.route_us)],

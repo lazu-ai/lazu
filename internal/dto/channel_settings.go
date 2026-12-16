@@ -175,12 +175,22 @@ type ChannelOtherSettings struct {
 // provider task accepts Prefer: respond-async and a stable Idempotency-Key.
 // The status and optional receipt lookup are always same-origin GETs.
 type MediaTaskRule struct {
-	CancelPath string `json:"cancel_path,omitempty"`
-	Model      string `json:"model"`
-	Endpoint   string `json:"endpoint"`
-	StatusPath string `json:"status_path,omitempty"`
-	LookupPath string `json:"lookup_path,omitempty"`
-	MaxSeconds int    `json:"max_seconds,omitempty"`
+	// Optional exact paths to cumulative USD amounts in the provider's
+	// terminal response. A refund is never inferred from task failure.
+	DebitUSDPath  string `json:"debit_usd_path,omitempty"`
+	RefundUSDPath string `json:"refund_usd_path,omitempty"`
+	CancelPath    string `json:"cancel_path,omitempty"`
+	Model         string `json:"model"`
+	Endpoint      string `json:"endpoint"`
+	StatusPath    string `json:"status_path,omitempty"`
+	LookupPath    string `json:"lookup_path,omitempty"`
+	MaxSeconds    int    `json:"max_seconds,omitempty"`
+}
+
+var receiptField = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9]*(\.[a-zA-Z_][a-zA-Z_0-9]*){0,5}$`)
+
+func ValidReceiptPaths(debit, refund string) bool {
+	return len(debit) <= 128 && receiptField.MatchString(debit) && (refund == "" || refund != debit && len(refund) <= 128 && receiptField.MatchString(refund))
 }
 
 func ValidMediaTaskPath(path string) bool {
@@ -217,6 +227,9 @@ func (s ChannelOtherSettings) ValidateStreamSettings() error {
 		return fmt.Errorf("invalid video gateway cancellation path")
 	}
 	for _, r := range s.MediaTasks {
+		if (r.DebitUSDPath != "" || r.RefundUSDPath != "") && !ValidReceiptPaths(r.DebitUSDPath, r.RefundUSDPath) {
+			return fmt.Errorf("invalid media debit or refund path")
+		}
 		if r.CancelPath != "" && (r.StatusPath == "" || !ValidMediaTaskPath(r.CancelPath)) {
 			return fmt.Errorf("invalid media cancellation path")
 		}

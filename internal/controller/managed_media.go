@@ -107,7 +107,11 @@ func submitManagedMedia(c *gin.Context, info *relaycommon.RelayInfo, rule dto.Me
 		writeControlPlaneAPIError(c, types.NewRequestBodyError(err))
 		return
 	}
-	op := model.MediaOperation{Endpoint: rule.Endpoint, Fingerprint: digest, StatusPath: rule.StatusPath, LookupPath: rule.LookupPath, CancelPath: rule.CancelPath}
+	op := model.MediaOperation{
+		Endpoint: rule.Endpoint, Fingerprint: digest, StatusPath: rule.StatusPath,
+		LookupPath: rule.LookupPath, CancelPath: rule.CancelPath,
+		DebitUSDPath: rule.DebitUSDPath, RefundUSDPath: rule.RefundUSDPath,
+	}
 	snapshot := map[string]any{"model": info.OriginModelName}
 	var adaptor channel.BaseAdaptor
 	var requestBody io.Reader
@@ -220,8 +224,7 @@ func submitManagedMedia(c *gin.Context, info *relaycommon.RelayInfo, rule dto.Me
 		return
 	}
 	op = *job.OperationInfo()
-	op.Phase = "submitting"
-	op.SubmittedAt = now.Unix()
+	op.BeginSubmission(now, info.UpstreamModelName, channelID, common.GetContextKeyInt(c, constant.ContextKeyChannelMultiKeyIndex))
 	saved, err := model.UpdateMediaJobSubmission(job.ID, job.UserID, model.UpdateMediaJobSubmissionInput{Operation: &op, RequestSnapshot: job.RequestSnapshot, CostSnapshot: job.CostSnapshot, ChannelID: job.ChannelID, Now: now})
 	if err != nil {
 		if model.RefundMediaJobBillingReservationDurably(*job, now) == nil {

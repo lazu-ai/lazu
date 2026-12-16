@@ -93,7 +93,9 @@ const rows = [
             output_tokens: 486,
             usage_source: { input: 'provider', output: 'provider' },
             cost_usd: 0.0024,
-            cost_state: 'estimated',
+            cost_state: 'reported',
+            debit_usd: 0.0034,
+            refund_usd: 0.001,
             route_us: 800,
             capacity_us: 40,
             connect_us: 20000,
@@ -553,6 +555,15 @@ for (const mobile of [false, true]) {
     );
     await panel.locator('summary').filter({ hasText: '实际发送' }).click();
     await expect(panel).toContainText('chat-example');
+    for (const [label, amount] of [
+      ['上游扣款', '$0.0034'],
+      ['上游退款', '$0.001'],
+      ['采购净额', '$0.0024'],
+    ]) {
+      const term = panel.getByText(label, { exact: true });
+      await expect(term).toBeVisible();
+      await expect(term.locator('..')).toContainText(amount);
+    }
     expect(operations).toEqual([]);
     await panel.getByRole('button', { name: '查看归档' }).click();
     await expect(panel).toContainText('远端已校验');

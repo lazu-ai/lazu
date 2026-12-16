@@ -10,6 +10,7 @@ import (
 // contains neither request headers nor message bodies. A received HTTP status,
 // a generation outcome and the status rendered to the client are distinct.
 type Dispatch struct {
+	ReceiptConfirmed bool              `json:"receipt_confirmed,omitempty"`
 	ReplaySafe       bool              `json:"replay_safe"`
 	RouteUS          int64             `json:"route_us"`
 	CapacityUS       int64             `json:"capacity_us,omitempty"`
@@ -29,6 +30,8 @@ type Dispatch struct {
 	Input            int               `json:"input_tokens,omitempty"`
 	Output           int               `json:"output_tokens,omitempty"`
 	UsageSource      *UsageMeasurement `json:"usage_source,omitempty"`
+	DebitUSD         *float64          `json:"debit_usd,omitempty"`
+	RefundUSD        *float64          `json:"refund_usd,omitempty"`
 	CostUSD          *float64          `json:"cost_usd,omitempty"`
 	Shadow           string            `json:"shadow,omitempty"`
 	Format           string            `json:"format,omitempty"`
@@ -56,6 +59,8 @@ type Dispatch struct {
 	CostState        string            `json:"cost_state"`
 }
 
-// Sent distinguishes observed writes from local failures (dial, credentials,
+// Sent distinguishes observed writes or confirmed receipts from local failures (dial, credentials,
 // cancellation). Missing evidence doesn't grant permission to submit again.
-func (d Dispatch) Sent() bool { return d.HeadersWritten || d.SentBody || d.HTTPStatus != 0 }
+func (d Dispatch) Sent() bool {
+	return d.HeadersWritten || d.SentBody || d.HTTPStatus != 0 || d.ReceiptConfirmed
+}

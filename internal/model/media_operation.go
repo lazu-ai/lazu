@@ -21,6 +21,8 @@ import (
 // caller's JSON. Its only binary references are protected file IDs. The
 // input and provider credentials do not belong here.
 type MediaOperation struct {
+	DebitUSDPath    string        `json:"debit_usd_path,omitempty"`
+	RefundUSDPath   string        `json:"refund_usd_path,omitempty"`
 	Dispatch        *dto.Dispatch `json:"dispatch,omitempty"`
 	CancelPath      string        `json:"cancel_path,omitempty"`
 	CancelSentAt    int64         `json:"cancel_sent_at,omitempty"`
@@ -168,6 +170,25 @@ func (job *MediaJob) BindPrecreatedMediaOperation(op MediaOperation) error {
 	*job = current
 	job.Reused = true
 	return nil
+}
+
+// Pin the selected identity with the submission intent. In the absence of a
+// trace or receipt the intent alone is not evidence of a network send.
+func (op *MediaOperation) BeginSubmission(now time.Time, model string, channelID, slot int) {
+	op.Phase = "submitting"
+	op.SubmittedAt = now.Unix()
+	op.Dispatch = &dto.Dispatch{Sequence: 1, Started: now, ChannelID: channelID, KeyIndex: slot, Model: model, Protocol: op.Endpoint, CostState: "unknown"}
+}
+
+// A verified lookup can outlive the process that sent the request. It
+// confirms acceptance, but cannot reconstruct the original HTTP response.
+func (op *MediaOperation) ConfirmReceipt() {
+	if d := op.Dispatch; d != nil {
+		d.ReceiptConfirmed = true
+		if d.CostState == "unknown" {
+			d.CostState = "pending"
+		}
+	}
 }
 
 // OperationCheckpoint fences asynchronous recovery by claim generation.

@@ -124,6 +124,7 @@ func SettleMediaJobBilling(job MediaJob, now time.Time) (MediaJobBillingResult, 
 		result = settlementMediaJobBilling(job, reserved, reservedQuota, reserved.CustomerQuote.PricingVersion, mediaJobBudgetOccurredAt(job, now))
 	} else {
 		result, quoteErr = quoteMediaJobBilling(job)
+		result.applyMediaPurchase(job.OperationInfo())
 	}
 	result.CostSnapshot = buildMediaJobCostSnapshot(result)
 	if quoteErr != nil {
@@ -289,16 +290,46 @@ func SettleMediaJobBilling(job MediaJob, now time.Time) (MediaJobBillingResult, 
 	return result, nil
 }
 
-// settlementMediaJobBilling decides what a held job settles at, on both
+// Apply a verified purchase after selecting the customer's quote. A refund
+// on the provider side changes only our cost and margin, never that quote.
+func (r *MediaJobBillingResult) applyMediaPurchase(op *MediaOperation) {
+	if op == nil || op.Dispatch == nil {
+		return
+	}
+	d := op.Dispatch
+	if d.CostState != "reported" || d.DebitUSD == nil || d.CostUSD == nil {
+		return
+	}
+	cost := billing.USD(*d.CostUSD)
+	net := cost.Dollars()
+	margin := (r.CustomerCharge - cost).Dollars()
+	r.ProviderCost = cost
+	r.UsageFact.ProviderCostUSD = &net
+	r.UsageFact.GrossMarginUSD = &margin
+	r.UsageFact.MissingCostDimensions = nil
+	r.ProviderQuote = billing.QuoteResult{
+		SubtotalMicrousd: cost, TotalMicrousd: cost,
+		LineItems: []billing.LineItem{{Dimension: "provider_net_cost", Quantity: 1, UnitMicrousd: cost, AmountMicrousd: cost}},
+	}
+}
+
+func settlementMediaJobBilling(job MediaJob, reserved MediaJobBillingResult, hold billing.MicroUSD, holdVersion int64, admittedAt time.Time) MediaJobBillingResult {
+	op := job.OperationInfo()
+	result := mediaJobSettlementQuote(job, op, reserved, hold, holdVersion, admittedAt)
+	result.applyMediaPurchase(op)
+	return result
+}
+
+// mediaJobSettlementQuote decides what a held job settles at, on both
 // ledgers. The hold is final unless the provider reported a billing
 // dimension of its own (Ark tokens, an aggregator's cost, the delivered
 // length). Then the job is re-quoted on the sheet as it stood at admission,
 // and the fresh quote replaces the hold only when it prices every dimension,
 // comes from the same price version as the hold, is not zero against a real
 // hold, and stays within mediaJobRequoteMaxFactor of it.
-func settlementMediaJobBilling(job MediaJob, reserved MediaJobBillingResult, hold billing.MicroUSD, holdVersion int64, admittedAt time.Time) MediaJobBillingResult {
+func mediaJobSettlementQuote(job MediaJob, op *MediaOperation, reserved MediaJobBillingResult, hold billing.MicroUSD, holdVersion int64, admittedAt time.Time) MediaJobBillingResult {
 	reported := MediaJobHasReportedFacts(job)
-	if op := job.OperationInfo(); op != nil && job.Kind != MediaJobKindVideo && len(op.Files) > 0 {
+	if op != nil && job.Kind != MediaJobKindVideo && len(op.Files) > 0 {
 		reported = true
 	}
 	estimate, _ := mediaJobSnapshotFacts(job, MediaJobProviderFactsEstimateSnapshotKey)
@@ -1572,7 +1603,7 @@ func mediaJobLogOther(job MediaJob, cost *float64, extra map[string]any) string 
 	op := job.OperationInfo()
 	if op != nil && op.Dispatch != nil {
 		d := *op.Dispatch
-		if cost != nil && *cost >= 0 {
+		if d.CostState != "reported" && cost != nil && *cost >= 0 {
 			d.CostUSD = cost
 			d.CostState = "estimated"
 		}
@@ -1586,6 +1617,9 @@ func mediaJobLogOther(job MediaJob, cost *float64, extra map[string]any) string 
 				d.Output = int(facts.OutputTokens)
 				d.UsageSource = &dto.UsageMeasurement{Input: dto.UsageSourceUnavailable, Output: dto.UsageSourceProvider}
 			}
+		}
+		if d.CostState == "pending" && job.ErrorCode == "receipt_unverified" {
+			d.CostState = "unknown"
 		}
 		d.Generated = len(op.Files) > 0 || job.ArtifactFileID != ""
 		d.Complete = job.Status == MediaJobStatusSucceeded || extra == nil && d.Generated

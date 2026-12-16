@@ -290,8 +290,7 @@ func submitVideoProviderOnce(c *gin.Context, payload dto.VideoRequest, job *mode
 		)
 		op := job.OperationInfo()
 		if op != nil {
-			op.Phase = "submitting"
-			op.SubmittedAt = time.Now().Unix()
+			op.BeginSubmission(time.Now(), prepared.Info.UpstreamModelName, channel.Id, common.GetContextKeyInt(c, constant.ContextKeyChannelMultiKeyIndex))
 			if prepared.Driver.Family() == dto.VideoFamilyGateway {
 				if u, parseErr := url.Parse(prepared.Channel.BaseURL); parseErr == nil && u.Host != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && (u.Scheme == "https" || u.Scheme == "http") {
 					op.BoundOrigin = u.Scheme + "://" + u.Host

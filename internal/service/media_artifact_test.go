@@ -1,9 +1,14 @@
 package service
 
 import (
+	"errors"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
 )
 
@@ -81,6 +86,54 @@ func TestImageVerificationReadsPixels(t *testing.T) {
 		}
 		if _, err := VerifyImageArtifact(t.Context(), data[:len(data)/2]); err == nil {
 			t.Fatalf("accepted a partial %s", tc.mime)
+		}
+	}
+}
+
+func TestMediaPurchaseRequiresCumulativeReceipt(t *testing.T) {
+	d := &dto.Dispatch{CostState: "pending"}
+	op := &model.MediaOperation{Dispatch: d}
+	valid := []byte(`{"cost":{"debit":0.1,"credit":0.02}}`)
+	if observeMediaPurchase(op, valid) {
+		t.Fatal("unconfigured cost accepted")
+	}
+	op.DebitUSDPath = "cost.debit"
+	op.RefundUSDPath = "cost.credit"
+	for _, raw := range []string{`{}`, `{"cost":{"debit":null,"credit":0}}`, `{"cost":{"debit":"0.1","credit":0}}`, `{"cost":{"debit":0.1}}`, `{"cost":{"debit":0.1,"credit":0.2}}`, `{"cost":{"debit":0.1,"credit":-1}}`, `{"cost":{"debit":1e300,"credit":0}}`} {
+		if observeMediaPurchase(op, []byte(raw)) || d.CostUSD != nil || d.CostState != "pending" {
+			t.Fatalf("invalid cost %s", raw)
+		}
+	}
+	if !observeMediaPurchase(op, valid) || d.CostUSD == nil || *d.CostUSD != .08 || observeMediaPurchase(op, valid) {
+		t.Fatal("repeated cumulative receipt changed net debit")
+	}
+	if !observeMediaPurchase(op, []byte(`{"cost":{"debit":0.1,"credit":0.1}}`)) || *d.CostUSD != 0 || *d.RefundUSD != .1 || observeMediaPurchase(op, valid) || *d.CostUSD != 0 {
+		t.Fatal("older receipt undid refund")
+	}
+	op.Dispatch = &dto.Dispatch{}
+	op.RefundUSDPath = ""
+	if !observeMediaPurchase(op, []byte(`{"cost":{"debit":0}}`)) || op.Dispatch.CostState != "reported" || op.Dispatch.DebitUSD == nil || *op.Dispatch.DebitUSD != 0 || op.Dispatch.RefundUSD != nil {
+		t.Fatal("explicit zero confused with refund")
+	}
+	for _, fields := range [][2]string{{"", "refund"}, {"charge", "charge"}, {"charge", "@this"}, {"..debit", ""}, {"price.*", ""}, {"cost|@pretty", ""}} {
+		rule := dto.MediaTaskRule{Model: "m", Endpoint: "image", DebitUSDPath: fields[0], RefundUSDPath: fields[1]}
+		settings := dto.ChannelOtherSettings{MediaTasks: []dto.MediaTaskRule{rule}}
+		if settings.ValidateStreamSettings() == nil {
+			t.Fatalf("invalid mapping accepted %q", fields)
+		}
+	}
+}
+
+func TestMediaAmbiguousStatusCannotPublishOrPrice(t *testing.T) {
+	job := model.MediaJob{UpstreamJobID: "original", Kind: model.MediaJobKindImage, Operation: model.JSONValue(`{"phase":"accepted","endpoint":"image","fingerprint":"fixture","status_path":"/jobs/{id}","debit_usd_path":"cost","dispatch":{"sequence":1,"cost_state":"pending"}}`)}
+	for _, raw := range []string{
+		`{"id":"original","status":"unrecognized","data":[{"url":"unavailable"}],"cost":2}`,
+		`{"id":"another","status":"completed","cost":2}`,
+		`{"id":"original","task_id":"another","status":"completed","cost":2}`,
+	} {
+		resp := &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(raw))}
+		if err := AcceptMediaResult(t.Context(), &job, resp, false); !errors.Is(err, ErrMediaReceiptUnknown) || job.OperationInfo().Dispatch.CostUSD != nil {
+			t.Fatalf("ambiguous receipt %s, error %v", raw, err)
 		}
 	}
 }

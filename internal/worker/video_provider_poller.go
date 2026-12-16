@@ -243,6 +243,7 @@ func lookupVideoReceipt(ctx context.Context, job *model.MediaJob, op *model.Medi
 		return err
 	}
 	op.Phase = "accepted"
+	op.ConfirmReceipt()
 	return job.OperationCheckpoint(op, receipt.UpstreamID, true)
 }
 
