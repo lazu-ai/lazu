@@ -4,6 +4,10 @@ import {
   hasConfiguredLimits,
   pacingStateLabel,
 } from './quotaPacing';
+import {
+  resolveProviderBrand,
+  type ProviderBrand,
+} from '../../components/ui/provider-brands';
 import type { QuotaRuntimeSummary } from './quotaPacing';
 import type {
   ModelOpsSource,
@@ -129,4 +133,38 @@ export function usagePressure(rt?: QuotaRuntimeSummary) {
     rt.effective_max_in_flight ? rt.in_flight / rt.effective_max_in_flight : 0,
     rt.effective_max_rpm ? rt.current_rpm / rt.effective_max_rpm : 0,
   );
+}
+
+type ModelBrandGroup = {
+  brand: ProviderBrand;
+  count: number;
+};
+
+/** Group a channel's models by model author/brand so wide channels render as
+ *  compact single-line logo pills instead of overflowing tags. */
+export function summarizeModelBrands(
+  modelNames: string[] | undefined,
+  fallbackCount = 0,
+): { groups: ModelBrandGroup[]; unknownCount: number; total: number } {
+  const names = modelNames ?? [];
+  const total = names.length || fallbackCount;
+  if (!names.length) return { groups: [], unknownCount: total, total };
+  const byId = new Map<string, ModelBrandGroup>();
+  let unknownCount = 0;
+  for (const name of names) {
+    const brand = resolveProviderBrand({ id: name });
+    if (!brand.logoSrc) {
+      unknownCount += 1;
+      continue;
+    }
+    const existing = byId.get(brand.id);
+    if (existing) existing.count += 1;
+    else byId.set(brand.id, { brand, count: 1 });
+  }
+  const groups = [...byId.values()].sort(
+    (a, b) =>
+      b.count - a.count ||
+      a.brand.companyName.localeCompare(b.brand.companyName),
+  );
+  return { groups, unknownCount, total };
 }

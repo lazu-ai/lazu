@@ -360,8 +360,8 @@ test('渠道 tab finds IDs in logs, groups on demand and opens a row to its mode
 
   await expect(page.getByRole('columnheader')).toContainText([
     '渠道',
-    '线路',
     '模型',
+    '线路',
     '成本规则',
     '成功率 · 48 小时',
     '限额与用量',
