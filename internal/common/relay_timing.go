@@ -132,6 +132,9 @@ func (t *RelayTiming) Fields() map[string]interface{} {
 		fields["gateway_wire_bytes"] = t.wireBytes
 		fields["gateway_decoded_bytes"] = t.decodedBytes
 		fields["gateway_content_encoding"] = t.encoding
+		if t.wireBytes > 0 {
+			fields["gateway_compression_ratio"] = float64(t.decodedBytes) / float64(t.wireBytes)
+		}
 	}
 	if !t.outbound.IsZero() {
 		fields["gateway_pre_ms"] = float64(t.outbound.Sub(t.started)) / float64(time.Millisecond)
