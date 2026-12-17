@@ -36,7 +36,7 @@ Top up online through Stripe with a card (Visa, Mastercard and others) or Alipay
 
 ## Does Lazu train on my data? How is it stored?
 
-No. Lazu never trains on your data. Request and response content is recorded in request logs and kept for 180 days, so we can look into a specific request with you, and is then deleted. Usage records keep metadata only (time, model, token counts, cost, status and request_id) for 90 days.
+No. Lazu never uses your data to train models or sells it. To help troubleshoot a request, we keep its content and the response for up to 30 days for requests made from December 18, 2026 (UTC). The limit for earlier requests is 180 days. We keep usage metadata such as the request ID, time, model, token counts, cost and status for 90 days.
 
 ## Are streaming responses supported?
 

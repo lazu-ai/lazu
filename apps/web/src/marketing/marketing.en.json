@@ -365,7 +365,7 @@
         },
         {
           "q": "How is my data protected, and why are request logs kept?",
-          "a": "Lazu does not train models and does not sell data to third parties. Request logs are kept for 180 days so you can pull up any request by its ID and track down errors and bugs; usage metadata is kept for 90 days. If everything must stay private, self-host from the AGPL-3.0 source."
+          "a": "Lazu never trains models on your data or sells it. We can use a request ID to investigate an issue. We keep request and response content for up to 30 days for requests made from December 18, 2026 (UTC), and up to 180 days for earlier requests. We keep usage metadata for 90 days. You can also self-host Lazu under AGPL-3.0."
         },
         {
           "q": "Can I self-host Lazu?",
@@ -506,7 +506,7 @@
       },
       {
         "q": "Does Lazu train on my data? How is it stored?",
-        "a": "No. Lazu never trains on your data. Request and response content is recorded in request logs and kept for 180 days, so we can look into a specific request with you, and is then deleted. Usage records keep metadata only (time, model, token counts, cost, status and request_id) for 90 days."
+        "a": "No. Lazu never uses your data to train models or sells it. To help troubleshoot a request, we keep its content and the response for up to 30 days for requests made from December 18, 2026 (UTC). The limit for earlier requests is 180 days. We keep usage metadata such as the request ID, time, model, token counts, cost and status for 90 days."
       },
       {
         "q": "Are streaming responses supported?",

@@ -87,7 +87,7 @@ No. The maximum cost is held on submit. Success is charged at the actual cost, a
 
 ### How is my data protected, and why are request logs kept?
 
-Lazu does not train models and does not sell data to third parties. Request logs are kept for 180 days so you can pull up any request by its ID and track down errors and bugs; usage metadata is kept for 90 days. If everything must stay private, self-host from the AGPL-3.0 source.
+Lazu never trains models on your data or sells it. We can use a request ID to investigate an issue. We keep request and response content for up to 30 days for requests made from December 18, 2026 (UTC), and up to 180 days for earlier requests. We keep usage metadata for 90 days. You can also self-host Lazu under AGPL-3.0.
 
 ### Can I self-host Lazu?
 

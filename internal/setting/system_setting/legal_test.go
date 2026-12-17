@@ -26,6 +26,7 @@ func TestEmbeddedLegalDefaultsCoverOAuthAndPayments(t *testing.T) {
 				"Stripe",
 				"support@lazu.ai",
 				policy.web3Disclosure,
+				"UTC", "30 ", "90 ", "180 ",
 			} {
 				if !strings.Contains(policy.content, required) {
 					t.Fatalf("embedded %s privacy policy is missing %q", locale, required)
