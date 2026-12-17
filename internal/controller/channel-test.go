@@ -333,7 +333,7 @@ func testChannelForLaneWithRequest(
 		if bridgeErr != nil {
 			return testResult{context: c, localErr: bridgeErr, lazuErr: bridgeErr}
 		}
-		jsonData = body
+		jsonData, err = probeExplicitStream(body, info)
 	} else {
 		var convertedRequest any
 		convertedRequest, err = convertProbeRequest(c, info, adaptor, request)
@@ -344,16 +344,8 @@ func testChannelForLaneWithRequest(
 				lazuErr:  types.NewError(err, types.ErrorCodeConvertRequestFailed),
 			}
 		}
-		jsonData, err = json.Marshal(convertedRequest)
-		if err != nil {
-			return testResult{
-				context:  c,
-				localErr: err,
-				lazuErr:  types.NewError(err, types.ErrorCodeJsonMarshalFailed),
-			}
-		}
+		jsonData, err = marshalChannelTestRequest(convertedRequest, info)
 	}
-	jsonData, err = probeExplicitStream(jsonData, info)
 	if err != nil {
 		return testResult{
 			context:  c,
@@ -613,17 +605,15 @@ func marshalChannelTestRequest(convertedRequest any, info *relaycommon.RelayInfo
 	if err != nil {
 		return nil, err
 	}
-	if info == nil || info.ChannelMeta == nil || !info.ChannelOtherSettings.ExplicitStreamRequired {
-		return jsonData, nil
-	}
-	switch info.RelayMode {
-	case relayconstant.RelayModeChatCompletions, relayconstant.RelayModeCompletions, relayconstant.RelayModeResponses:
-	default:
-		if info.RelayFormat != types.RelayFormatClaude {
-			return jsonData, nil
+	// BridgeBody already applies overrides. Native probes must honor the
+	// same routing restrictions, exactly once, before dispatch.
+	if info != nil && info.ChannelMeta != nil {
+		jsonData, err = relaycommon.ApplyParamOverride(jsonData, info.ParamOverride)
+		if err != nil {
+			return nil, err
 		}
 	}
-	return relaycommon.SetExplicitStream(jsonData, info.IsStream)
+	return probeExplicitStream(jsonData, info)
 }
 
 // probePrompt asks for a reply that is certain to run past the output cap, so

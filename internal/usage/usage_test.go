@@ -563,3 +563,33 @@ func TestFactCacheInclusivePromptTokens(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenRouterFailureEvidence(t *testing.T) {
+	c := NewOpenRouterCapture(7, 0)
+	c.ObserveFailure(`{"id":"gen-123-test","error":{"code":429,"metadata":{"provider_name":"Example AI","raw":"private"}},"usage":{"cost":9}}`, "req-abc")
+	d := dto.Dispatch{ChannelID: 7, HTTPStatus: 503}
+	c.FailureEvidence(&d)
+	if d.UpstreamRequestID != "req-abc" || d.GenerationID != "gen-123-test" || d.ReportedProvider != "Example AI" || d.UpstreamCode != 429 || d.HTTPStatus != 503 || d.FailureScope != "provider_reported" || c.Snapshot().ChargedUSD != nil {
+		t.Fatalf("failure attribution %+v", d)
+	}
+	other := dto.Dispatch{ChannelID: 8}
+	c.FailureEvidence(&other)
+	if other.FailureScope != "" {
+		t.Fatal("attribution crossed channels")
+	}
+	c = NewOpenRouterCapture(7, 0)
+	c.ObserveFailure(`{"id":"sk-private","error":{"code":402,"metadata":{"provider_name":"bad\nlabel"}}}`, "sk-private")
+	d = dto.Dispatch{ChannelID: 7, HTTPStatus: 402}
+	c.FailureEvidence(&d)
+	if d.FailureScope != "billing_unattributed" || d.ReportedProvider != "" || d.GenerationID != "" || d.UpstreamRequestID != "" {
+		t.Fatalf("unsafe evidence %+v", d)
+	}
+	c = NewOpenRouterCapture(7, 0)
+	c.Observe(`{"id":"gen-456","provider":"Example AI"}`)
+	c.Observe(`{"error":{"code":503}}`)
+	d = dto.Dispatch{ChannelID: 7, HTTPStatus: 200}
+	c.FailureEvidence(&d)
+	if d.GenerationID != "gen-456" || d.UpstreamCode != 503 || d.ReportedProvider != "Example AI" {
+		t.Fatalf("lost stream evidence %+v", d)
+	}
+}

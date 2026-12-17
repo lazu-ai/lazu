@@ -91,3 +91,17 @@ func TestMarshalChannelTestRequestHonorsExplicitStreamForClaude(t *testing.T) {
 		t.Fatalf("Claude probe stream=%v present=%v, want explicit false", value, ok)
 	}
 }
+
+func TestNativeProbePinsEndpointAndRejectsInvalidOverride(t *testing.T) {
+	info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ParamOverride: map[string]any{
+		"provider": map[string]any{"only": []string{"fixture/fast"}, "allow_fallbacks": false},
+	}}}
+	body, err := marshalChannelTestRequest(map[string]string{"model": "fixture"}, info)
+	if err != nil || string(body) != `{"model":"fixture","provider":{"allow_fallbacks":false,"only":["fixture/fast"]}}` {
+		t.Fatalf("unexpected probe %s: %v", body, err)
+	}
+	info.ParamOverride = map[string]any{"operations": []any{map[string]any{"mode": "invalid", "path": "provider"}}}
+	if _, err := marshalChannelTestRequest(struct{}{}, info); err == nil {
+		t.Fatal("invalid override allowed unrestricted probe")
+	}
+}

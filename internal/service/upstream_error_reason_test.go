@@ -7,7 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/types"
+	"github.com/lazu-ai/lazu/internal/usage"
 )
 
 func TestRelayErrorHandlerSafeReasons(t *testing.T) {
@@ -141,5 +146,24 @@ func TestRelayErrorHandlerCompatRejectedFeature(t *testing.T) {
 				t.Fatalf("rejected_feature = %q, want %q", got, tc.wantFeature)
 			}
 		})
+	}
+}
+
+func TestRelayErrorHandlerPrivateAttribution(t *testing.T) {
+	c, _ := gin.CreateTestContext(nil)
+	capture := usage.NewOpenRouterCapture(17, 0)
+	common.SetContextKey(c, constant.ContextKeyOpenRouterReceipt, capture)
+	body := `{"error":{"code":429,"message":"private message","metadata":{"provider_name":"Fixture AI","raw":"secret text"}},"id":"gen-123-test"}`
+	resp := &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{"X-Request-Id": {"req-123"}}}
+	e := RelayErrorHandler(c, resp, false)
+	d := dto.Dispatch{ChannelID: 17}
+	capture.FailureEvidence(&d)
+	if d.UpstreamRequestID != "req-123" || d.GenerationID != "gen-123-test" || d.ReportedProvider != "Fixture AI" {
+		t.Fatalf("missing evidence %+v", d)
+	}
+	for _, s := range []string{"Fixture AI", "req-123", "gen-123-test", "secret text", "private message"} {
+		if strings.Contains(e.Error(), s) {
+			t.Fatal("diagnostic leaked upstream attribution")
+		}
 	}
 }
