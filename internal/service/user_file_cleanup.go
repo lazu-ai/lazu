@@ -20,16 +20,13 @@ func StartUserFileCleanup() {
 	if userFileCleanupCron != nil {
 		return
 	}
-	// Align with the other backup/maintenance jobs so all cron slots
-	// are reasoned about in one timezone. 04:30 sits between the hourly
-	// JSONL upload (:00) and pg_dump (05:30) so they do not contend
-	// for the same R2 connection burst.
+	// Keep expiry checks off the top-of-hour upload and daily backup slots.
 	loc, err := time.LoadLocation(common.AppConfig.Upload.Timezone)
 	if err != nil || loc == nil {
 		loc = time.FixedZone("Asia/Shanghai", 8*3600)
 	}
 	userFileCleanupCron = cron.New(cron.WithLocation(loc))
-	_, _ = userFileCleanupCron.AddFunc("30 4 * * *", func() {
+	_, _ = userFileCleanupCron.AddFunc("15 * * * *", func() {
 		_ = RunUserFileCleanupOnce(NowUnix())
 	})
 	userFileCleanupCron.Start()

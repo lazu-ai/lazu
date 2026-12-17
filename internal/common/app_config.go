@@ -63,6 +63,7 @@ type AppConfigStruct struct {
 		// APIVideoTTLHours keeps videos generated through /v1/videos for this
 		// many hours instead of the 30-day file default. Videos made by an
 		// extension (Studio) keep the default. 0 leaves the default.
+		APIMediaTTLHours int              `yaml:"api_media_ttl_hours"`
 		APIVideoTTLHours int              `yaml:"api_video_ttl_hours"`
 		S3               storage.S3Config `yaml:"s3"`
 	} `yaml:"artifact_storage"`
@@ -553,6 +554,9 @@ func loadConfigFile(found string) {
 		}
 		if userCfg.ArtifactStorage.PublicBaseURL != "" {
 			AppConfig.ArtifactStorage.PublicBaseURL = strings.TrimRight(userCfg.ArtifactStorage.PublicBaseURL, "/")
+		}
+		if hours := userCfg.ArtifactStorage.APIMediaTTLHours; hours > 0 && hours <= 365*24 {
+			AppConfig.ArtifactStorage.APIMediaTTLHours = hours
 		}
 		if userCfg.ArtifactStorage.APIVideoTTLHours > 0 {
 			AppConfig.ArtifactStorage.APIVideoTTLHours = userCfg.ArtifactStorage.APIVideoTTLHours

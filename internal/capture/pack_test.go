@@ -940,3 +940,45 @@ func TestPackedRequestChunksStaySeparateUntilNeeded(t *testing.T) {
 		r.uncharge(r.charged)
 	}
 }
+
+func TestMediaExchangeKeepsOnlyInputAndOutputEvidence(t *testing.T) {
+	j := packedJournal(t, testConfig(t))
+	r := testRef()
+	s, err := j.Start(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.MediaResults()
+	input := []byte(`{"prompt":"draw a tree"}`)
+	b := s.Begin(ClientRequest, 0, 0)
+	if err = b.Observe(input); err != nil {
+		t.Fatal(err)
+	}
+	b.Finish(0, "")
+	output := bytes.Repeat([]byte("data: malformed secret signed link\n"), 8192)
+	sum := sha256.Sum256(output)
+	digest := hex.EncodeToString(sum[:])
+	for _, side := range []string{UpstreamResponse, ClientResponse} {
+		b = s.Begin(side, 1, 200)
+		b.EventStream()
+		if err = b.Observe(output); err != nil {
+			t.Fatal(err)
+		}
+		b.Finish(200, "closed_early")
+	}
+	RecordFile(WithSession(t.Context(), s), 0, "file-test", "image/png", digest, int64(len(output)), 8, 9)
+	s.End()
+	drain(t, j)
+	m, err := j.Inspect(t.Context(), r)
+	if err != nil || len(m.Bodies) != 4 || m.Missing || !bytes.Equal(exportPacked(t, j, r, 0), input) {
+		t.Fatal(err, m)
+	}
+	for i, b := range m.Bodies[1:] {
+		if b.Representation != "media_metadata" || b.Bytes != 0 || b.ObservedDigest != digest || b.Received != int64(len(output)) || len(exportPacked(t, j, r, i+1)) != 0 {
+			t.Fatal(b)
+		}
+	}
+	if m.Bodies[3].FileID != "file-test" || m.Bodies[3].Width != 8 || m.Bodies[3].Height != 9 {
+		t.Fatal(m.Bodies[3])
+	}
+}

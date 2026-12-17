@@ -499,9 +499,7 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 			unavailable = unavailable || errors.Is(err, ErrMediaArtifactUnavailable)
 			continue
 		}
-		if err := capture.RecordFile(ctx, index, data); err != nil {
-			common.IncrementOperationalCounter("capture.artifact_failed")
-		}
+
 		out.Index = index
 		var stored *model.File
 		for attempt := 0; attempt < 3; attempt++ {
@@ -523,6 +521,7 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 			continue
 		}
 		out.FileID = stored.ID
+		capture.RecordFile(ctx, index, out.FileID, out.MIME, out.SHA256, out.Bytes, out.Width, out.Height)
 		op.Files = append(op.Files, out)
 		slices.SortFunc(op.Files, func(a, b model.MediaOutput) int { return a.Index - b.Index })
 		op.OutputCount = len(op.Files)

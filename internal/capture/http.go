@@ -109,18 +109,24 @@ func (r *observedReader) Close() error {
 	return err
 }
 
-func RecordFile(ctx context.Context, index int, data []byte) error {
+// RecordFile stores verified file metadata only. The delivery store owns the bytes.
+func RecordFile(ctx context.Context, index int, id, mime, digest string, size int64, width, height int) {
 	s := From(ctx)
-	if s == nil {
-		return nil
-	}
 	b := s.Begin(Artifact, index, 0)
-	if err := b.Observe(data); err != nil && s.j.cfg.Durable {
-		b.Finish(0, "storage")
-		return err
+	if b == nil {
+		return
 	}
-	b.Finish(0, "")
-	return nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b.meta.Representation = "media_metadata"
+	b.meta.FileID = id
+	b.meta.MIME = mime
+	b.meta.Width = width
+	b.meta.Height = height
+	b.meta.ObservedDigest = digest
+	b.meta.Received = size
+	b.meta.Complete = true
+	b.closed = true
 }
 
 var configured atomic.Pointer[Journal]

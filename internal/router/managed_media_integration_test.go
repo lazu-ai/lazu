@@ -251,7 +251,7 @@ func TestManagedReceiptRecoveryNeverReposts(t *testing.T) {
 		}
 		if part == job.Attempts {
 			last := m.Bodies[len(m.Bodies)-1]
-			if last.Side != capture.Artifact || last.Digest != job.OperationInfo().Files[0].SHA256 {
+			if last.Side != capture.Artifact || last.ObservedDigest != job.OperationInfo().Files[0].SHA256 || last.Bytes != 0 || last.FileID != job.OperationInfo().Files[0].FileID {
 				t.Fatal("artifact did not match")
 			}
 		}

@@ -8,10 +8,12 @@ import (
 	"mime"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/google/uuid"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/model"
 )
@@ -52,6 +54,9 @@ func StoreMediaJobArtifactFromReader(
 	nowUnix := now.Unix()
 	expiresAtPointer := mediaJobArtifactExpiresAt(job, nowUnix)
 	storageKey := BuildUserFileStorageKey(user.PublicID, purpose, now)
+	if common.AppConfig.ArtifactStorage.APIMediaTTLHours > 0 && !model.IsExtensionMediaJobSource(job.Source) {
+		storageKey = path.Join("media/outputs", now.Format(time.DateOnly), strconv.Itoa(job.ProjectID), uuid.NewString())
+	}
 	if err := storageClient.Put(ctx, storageKey, reader, mimeType); err != nil {
 		return nil, err
 	}
@@ -99,13 +104,18 @@ func DeleteMediaJobArtifact(ctx context.Context, file *model.File) error {
 }
 
 // mediaJobArtifactExpiresAt is when a generated artifact is deleted: the
-// file default, or artifact_storage.api_video_ttl_hours for a video made
-// through the API. An extension's videos (Studio works a user may still
-// publish) keep the default.
+// configured API lifetime for new results only. Keep the old video-only
+// setting as a fallback. Extensions own their retention independently.
 func mediaJobArtifactExpiresAt(job model.MediaJob, nowUnix int64) *int64 {
 	expiresAt := DefaultFileExpiresAt(nowUnix)
-	hours := common.AppConfig.ArtifactStorage.APIVideoTTLHours
-	if job.Kind == model.MediaJobKindVideo && hours > 0 && !model.IsExtensionMediaJobSource(job.Source) {
+	if model.IsExtensionMediaJobSource(job.Source) {
+		return &expiresAt
+	}
+	hours := common.AppConfig.ArtifactStorage.APIMediaTTLHours
+	if hours == 0 && job.Kind == model.MediaJobKindVideo {
+		hours = common.AppConfig.ArtifactStorage.APIVideoTTLHours
+	}
+	if hours > 0 {
 		expiresAt = nowUnix + int64(hours)*3600
 	}
 	return &expiresAt

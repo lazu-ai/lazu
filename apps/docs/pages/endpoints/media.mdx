@@ -5,6 +5,8 @@ description: "Generate images, submit and poll video jobs, and create or transcr
 
 # Images, video and audio
 
+Download new API-generated images, video and audio stored by lazu.ai within 24 hours. Check the file expiry for existing results. Signed links can expire earlier.
+
 For images and video, query the [model catalog](/models/catalog) with your key and inspect the exact endpoint, parameters and example. For audio, use the model-selection guidance below. Availability and options depend on the model and deployment; one model need not support all media types. Examples require Python 3 and the `requests` package (`python -m pip install requests`). Set `LAZU_API_KEY` and the model variables below.
 
 ## Generate an image
@@ -130,7 +132,7 @@ response = requests.post(origin + "/v1/videos", headers=headers, json={
 
 A succeeded job carries `usage` with what the provider reported: `seconds`, `resolution`, `fps` and, for token-billed models such as Seedance, `output_tokens`. The charge on `cost_snapshot` follows that report, so a clip that comes back shorter or longer than asked is billed as delivered, at the prices in effect when the job was submitted. A report that leaves out a dimension keeps the submission's estimate for it, and a report that would charge more than twice the amount held at submission is billed at the held amount. A request with a reference video holds for the longest reference the model accepts (30 seconds for Seedance 2.5), because providers bill reference video by the second along with the output; the job then settles at what the provider reports and the rest of the hold is released.
 
-Lazu stores the finished video itself, so the provider's short-lived link never reaches you: download it with `GET /v1/files/{artifact.file_id}/content` using the same key. Videos generated through the API are kept for a limited time (three days on lazu.ai), then deleted; save the file if you need it longer.
+Lazu stores the finished video itself, so the provider's short-lived link never reaches you: download it with `GET /v1/files/{artifact.file_id}/content` using the same key. Videos generated through the API are kept for a limited time (24 hours for new files on lazu.ai), then deleted; save the file if you need it longer.
 
 For Seedance 2.5 (reference syntax, prices, holds and limits), see [Seedance 2.5](/endpoints/seedance).
 

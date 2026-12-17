@@ -74,6 +74,11 @@ func (r Ref) key() string {
 func (r Ref) name() string { return fmt.Sprintf("%s.%06d", r.key(), r.Part) }
 
 type Body struct {
+	ObservedDigest string `json:"observed_sha256,omitempty"`
+	FileID         string `json:"file_id,omitempty"`
+	MIME           string `json:"mime,omitempty"`
+	Width          int    `json:"width,omitempty"`
+	Height         int    `json:"height,omitempty"`
 	Representation string `json:"representation,omitempty"`
 	Side           string `json:"side"`
 	Send           int    `json:"send"`
@@ -219,6 +224,7 @@ type piece struct {
 }
 
 type Session struct {
+	media      bool
 	packed     bool
 	dispatches []DispatchEvidence
 	j          *Journal
@@ -241,13 +247,14 @@ type Session struct {
 }
 
 type Stream struct {
-	sse     bool
-	s       *Session
-	tag     uint32
-	pending []byte
-	meta    Body
-	hash    hash.Hash
-	closed  bool
+	observedHash hash.Hash
+	sse          bool
+	s            *Session
+	tag          uint32
+	pending      []byte
+	meta         Body
+	hash         hash.Hash
+	closed       bool
 }
 
 func (j *Journal) acquire() string {
@@ -404,6 +411,17 @@ func (s *Session) NextSend() int {
 	return s.sends
 }
 
+// MediaResults marks this exchange before response observers are created.
+// Never queue response bytes, including malformed output and signed URLs.
+func (s *Session) MediaResults() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.media = true
+}
+
 func (s *Session) Begin(side string, send, status int) *Stream {
 	if s == nil {
 		return nil
@@ -420,6 +438,10 @@ func (s *Session) Begin(side string, send, status int) *Stream {
 	b := &Stream{s: s, tag: bodyTag(len(s.bodies)+1, side, send), meta: Body{Side: side, Send: send, Status: status}}
 	if !s.packed {
 		b.hash = sha256.New()
+	}
+	if s.media && (side == Artifact || side == ClientResponse || side == UpstreamResponse) {
+		b.meta.Representation = "media_metadata"
+		b.observedHash = sha256.New()
 	}
 	s.bodies = append(s.bodies, b)
 	return b
@@ -489,6 +511,10 @@ func (b *Stream) Observe(data []byte) error {
 		return io.ErrClosedPipe
 	}
 	b.meta.Received += int64(len(data))
+	if b.observedHash != nil {
+		_, _ = b.observedHash.Write(data)
+		return nil
+	}
 	s.observed += int64(len(data))
 	if s.observed > s.j.cfg.MaxBytes {
 		s.miss("body_limit")
@@ -524,6 +550,10 @@ func (b *Stream) Finish(status int, reason string) {
 	if b.closed || s.refs <= 0 {
 		return
 	}
+	if b.observedHash != nil {
+		b.meta.ObservedDigest = hex.EncodeToString(b.observedHash.Sum(nil))
+		b.sse = false
+	}
 	b.flush()
 	if status != 0 {
 		b.meta.Status = status
@@ -537,7 +567,7 @@ func (b *Stream) Finish(status int, reason string) {
 		}
 	}
 	b.closed = true
-	b.meta.Complete = reason == "" && b.meta.Bytes == b.meta.Received
+	b.meta.Complete = reason == "" && (b.observedHash != nil || b.meta.Bytes == b.meta.Received)
 	b.meta.Reason = reason
 }
 func (s *Session) End() {
