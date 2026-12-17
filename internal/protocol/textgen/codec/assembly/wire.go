@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -107,6 +109,16 @@ func Ordered[T any](indexed map[int]T) ([]T, error) {
 		result[i] = v
 	}
 	return result, nil
+}
+
+// Observed returns a sparse prefix in index order for diagnostics only.
+// Completion validators must use Ordered to reject missing elements.
+func Observed[T any](indexed map[int]T) []T {
+	result := make([]T, 0, len(indexed))
+	for _, i := range slices.Sorted(maps.Keys(indexed)) {
+		result = append(result, indexed[i])
+	}
+	return result
 }
 
 // Frames serializes a completed native reply to the SSE representation a

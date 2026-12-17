@@ -246,9 +246,21 @@ func (s *s3Storage) ListByPrefix(ctx context.Context, prefix string) ([]ObjectIn
 
 // VisitPrefix retains one page at a time, even for historical archives.
 func (s *s3Storage) VisitPrefix(ctx context.Context, prefix string, visit func(ObjectInfo) error) error {
-	var token *string
+	return s.VisitPrefixAfter(ctx, prefix, "", visit)
+}
+
+// VisitPrefixAfter skips older, still-protected partitions on a retention change.
+func (s *s3Storage) VisitPrefixAfter(ctx context.Context, prefix, after string, visit func(ObjectInfo) error) error {
+	var start, token *string
+	if after != "" {
+		if !strings.HasPrefix(after, prefix) {
+			return fmt.Errorf("invalid archive cursor")
+		}
+		start = aws.String(after)
+	}
 	for {
 		page, err := s.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
+			StartAfter:        start,
 			Bucket:            aws.String(s.bucket),
 			Prefix:            aws.String(prefix),
 			ContinuationToken: token,
@@ -274,6 +286,10 @@ func (s *s3Storage) VisitPrefix(ctx context.Context, prefix string, visit func(O
 		if page.IsTruncated == nil || !*page.IsTruncated {
 			break
 		}
+		if page.NextContinuationToken == nil || *page.NextContinuationToken == "" || token != nil && *token == *page.NextContinuationToken {
+			return fmt.Errorf("storage listing did not advance")
+		}
+		start = nil
 		token = page.NextContinuationToken
 	}
 	return nil
@@ -299,6 +315,32 @@ func (s *s3Storage) CreateArchive(ctx context.Context, key string, body io.ReadS
 	}
 	if head.ContentLength == nil || *head.ContentLength != size || head.Metadata["sha256"] != digest {
 		return fmt.Errorf("archive verification mismatch for %s", key)
+	}
+	return nil
+}
+
+// DeleteBatch reports partial service errors even when HTTP returns success.
+// On failure the next retention run lists and retries the remaining objects.
+func (s *s3Storage) DeleteBatch(ctx context.Context, keys []string) error {
+	if len(keys) == 0 || len(keys) > 1000 {
+		return fmt.Errorf("invalid deletion batch size")
+	}
+	ids := make([]s3types.ObjectIdentifier, 0, len(keys))
+	for _, key := range keys {
+		if key == "" {
+			return fmt.Errorf("empty object key")
+		}
+		ids = append(ids, s3types.ObjectIdentifier{Key: aws.String(key)})
+	}
+	result, err := s.client.DeleteObjects(ctx, &s3.DeleteObjectsInput{
+		Bucket: aws.String(s.bucket),
+		Delete: &s3types.Delete{Objects: ids, Quiet: aws.Bool(true)},
+	})
+	if err != nil {
+		return err
+	}
+	if len(result.Errors) > 0 {
+		return fmt.Errorf("failed to expire %d objects", len(result.Errors))
 	}
 	return nil
 }

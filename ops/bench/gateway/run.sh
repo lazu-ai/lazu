@@ -22,7 +22,7 @@ import pathlib,sys
 out=pathlib.Path(sys.argv[1])
 # A failed run must never leave a previous run's PASS artifacts beside its
 # partial measurements. Explicit RTT comparison snapshots are preserved.
-names=('results.json','results.md','stress.json','failed-case.json','accounting.json',
+names=('packed.json','results.json','results.md','stress.json','failed-case.json','accounting.json',
        'settlement-visibility.json','writers-paused.json','sql-statements.json','model-responses.jsonl',
        'cold-warm.json','timing-profiles.json','timing-facts.json','case-keys.json','acceptance.json',
        'migrate.log','ledger-bootstrap.log','gateway-seed.log','gateway.log','worker.log','mock.log','pgdelay.log',
@@ -99,6 +99,12 @@ session_secret=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
 metrics_token=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
 printf '{}\n' > "$out/config.yaml"
 base_env=(env -i "PATH=$PATH" "GOCACHE=$GOCACHE" "APP_CONFIG_FILE=$out/config.yaml" "DATABASE_URL=postgres://lazu:example-local-bench-password@127.0.0.1:$pg_port/lazu?sslmode=disable" "TELEMETRY_DATABASE_URL=postgres://lazu:example-local-bench-password@127.0.0.1:$pg_port/telemetry?sslmode=disable" "REDIS_CONN_STRING=redis://127.0.0.1:$redis_port/0" "ROOT_USERNAME=benchroot" "ROOT_PASSWORD=$root_password" "SESSION_SECRET=$session_secret" "SQL_MAX_OPEN_CONNS=6" "SQL_MAX_IDLE_CONNS=6" "LOG_SQL_MAX_OPEN_CONNS=6" "LOG_SQL_MAX_IDLE_CONNS=6" "GOGC=50" "GOMEMLIMIT=384MiB" "MEMORY_CACHE_ENABLED=true" "PRICING_SNAPSHOT_ENABLED=true" "MODEL_LOG_ENABLED=true" "MODEL_LOG_PATH=$out/model-responses.jsonl" "LEDGER_SPOOL_DIR=$out/spool" "NODE_NAME=local-bench" "LAZU_BIND_HOST=127.0.0.1" "SHUTDOWN_DRAIN_DELAY_SECONDS=0")
+# Exercise the actual producer and shared local index without object storage.
+# Each run has its own opaque directory and disposable key.
+if [[ "${LAZU_BENCH_PACKED:-false}" == true ]]; then
+  printf 'data:\n  export_subdir: packed-%s\n' "$(python3 -c 'import secrets; print(secrets.token_hex(12))')" > "$out/config.yaml"
+  base_env+=("LAZU_CAPTURE_MODE=packed" "LAZU_CAPTURE_PACK_PERCENT=100" "LAZU_CAPTURE_PROJECTS=*" "LAZU_CAPTURE_SLOTS=1024" "LAZU_CAPTURE_QUEUE_MIB=128" "LAZU_CAPTURE_KEY=$(python3 -c 'import base64,secrets;print(base64.b64encode(secrets.token_bytes(32)).decode())')")
+fi
 # Redis pool size under test (experiments); default is the gateway's own.
 if [ -n "${LAZU_BENCH_REDIS_POOL_SIZE:-}" ]; then base_env+=("REDIS_POOL_SIZE=$LAZU_BENCH_REDIS_POOL_SIZE"); fi
 cd "$out"

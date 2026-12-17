@@ -133,7 +133,7 @@ func Run() {
 	}
 	if journal != nil {
 		defer capture.Install(journal)()
-		common.SafeCtxGo(signalContext, "capture-upload", func() { journal.Run(signalContext) })
+		common.SafeCtxGo(signalContext, "capture-journal", func() { journal.RunAPI(signalContext, apiBackgroundTasksEnabled()) })
 	}
 	startBenchmarkSync(signalContext)
 	common.SafeCtxGo(signalContext, "quota-monitor", func() { service.RunQuotaMonitoring(signalContext) })

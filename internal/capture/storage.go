@@ -34,6 +34,9 @@ func (j *Journal) deleted(key string) bool {
 }
 func (j *Journal) expired(name string, now time.Time) bool {
 	day, _, ok := strings.Cut(name, "/")
+	if j.cfg.ShortFrom != "" && day >= j.cfg.ShortFrom {
+		return !ok || day <= now.UTC().AddDate(0, 0, -min(j.cfg.KeepDays, packRetention)).Format(time.DateOnly)
+	}
 	return !ok || day < now.UTC().AddDate(0, 0, -j.cfg.KeepDays).Format(time.DateOnly)
 }
 func (j *Journal) remoteDeleted(ctx context.Context, key string) (bool, error) {
@@ -75,6 +78,11 @@ func (j *Journal) DeleteUnindexed(ctx context.Context, id string) error {
 		}
 		key = candidate
 		return nil
+	}
+	if j.packs != nil {
+		if err := j.packs.requestNames(ctx, locator, accept); err != nil {
+			return err
+		}
 	}
 	paths, err := filepath.Glob(j.path(locator + "*.*"))
 	if err != nil {
@@ -212,17 +220,29 @@ func (j *Journal) open(ctx context.Context, r Ref) (io.ReadCloser, string, error
 	return remote, "verified", nil
 }
 
-// Inspect reads the authenticated manifest and verifies all four body
-// digests before an operator can export an exact body by index.
+// Inspect authenticates the manifest. Compact records resolve the index
+// first and verify content digests when exporting the requested body.
 func (j *Journal) Inspect(ctx context.Context, r Ref) (Manifest, error) {
-	return j.read(ctx, r, nil)
+	return j.read(ctx, r, -1, nil)
 }
-func (j *Journal) read(ctx context.Context, r Ref, receive receiver) (Manifest, error) {
+
+type writerFunc func([]byte) (int, error)
+
+func (w writerFunc) Write(p []byte) (int, error) { return w(p) }
+func (j *Journal) read(ctx context.Context, r Ref, index int, receive receiver) (Manifest, error) {
 	select {
 	case j.reads <- struct{}{}:
 		defer func() { <-j.reads }()
 	default:
 		return Manifest{}, ErrFull
+	}
+	if j.packs != nil {
+		if m, found, err := j.packs.resolve(ctx, r); found || err != nil {
+			if err == nil && m.packed != nil && receive != nil {
+				err = m.packed.export(ctx, index, writerFunc(func(data []byte) (int, error) { return len(data), receive(index, data) }))
+			}
+			return m, err
+		}
 	}
 	reader, state, err := j.open(ctx, r)
 	if errors.Is(err, ErrGone) {
@@ -246,7 +266,7 @@ func (j *Journal) Export(ctx context.Context, r Ref, index int, w io.Writer) err
 	if index < 0 || index >= maxStreams {
 		return ErrInvalid
 	}
-	m, err := j.read(ctx, r, func(i int, data []byte) error {
+	m, err := j.read(ctx, r, index, func(i int, data []byte) error {
 		if index != i {
 			return nil
 		}
@@ -435,6 +455,9 @@ func (j *Journal) process(ctx context.Context, name string, now time.Time) error
 
 func (j *Journal) walk(ctx context.Context, fn func(string) error) error {
 	return filepath.WalkDir(j.cfg.Dir, func(path string, d os.DirEntry, err error) error {
+		if err == nil && d.IsDir() && path == j.path(packDir) {
+			return filepath.SkipDir
+		}
 		if err != nil || d.IsDir() {
 			return err
 		}
@@ -455,6 +478,9 @@ func (j *Journal) walk(ctx context.Context, fn func(string) error) error {
 // Recover replays storage work only. No callback can restart execution.
 func (j *Journal) Recover(ctx context.Context, now time.Time) error {
 	var failure error
+	if j.packs != nil {
+		failure = j.packs.maintain(ctx, now)
+	}
 	err := j.walk(ctx, func(name string) error {
 		if err := j.process(ctx, name, now); err != nil {
 			failure = err
@@ -464,12 +490,58 @@ func (j *Journal) Recover(ctx context.Context, now time.Time) error {
 	return errors.Join(err, failure)
 }
 
+// RunAPI leaves recovery and upload to jobs on split installations.
+func (j *Journal) RunAPI(ctx context.Context, allInOne bool) {
+	if allInOne || j.packs == nil {
+		j.Run(ctx)
+		return
+	}
+	j.readerOnly.Store(true)
+	j.sampleCapacity(ctx)
+}
+func (j *Journal) sampleCapacity(ctx context.Context) {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	var before int64
+	var since time.Time
+	for {
+		if err := j.withQuota(false, nil); err != nil {
+			common.IncrementOperationalCounter("capture.storage_failed")
+		}
+		now := time.Now()
+		j.packs.refresh()
+		if since.IsZero() || now.Sub(since) >= time.Minute {
+			used := j.used.Load() + j.packs.indexBytes.Load()
+			if !since.IsZero() {
+				j.packs.growth.Store(max(0, (used-before)/max(1, int64(now.Sub(since).Seconds()))))
+			}
+			before, since = used, now
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
 // Run consumes the bounded fast queue and periodically rescans durable
 // shards. A failed upload or a full in-memory queue never unlinks a capture.
 func (j *Journal) Run(ctx context.Context) {
 	var wg sync.WaitGroup
+	period := time.Minute
+	workers := 4
+	if j.packs != nil {
+		wg.Go(func() { j.packs.run(ctx) })
+		wg.Go(func() { j.sampleCapacity(ctx) })
+		if j.cfg.PackPercent < 100 {
+			// Keep the combined legacy upload budget during a partial cutover.
+			workers = 8
+			period = 3 * time.Second
+		}
+	}
 	defer wg.Wait()
-	for range 4 {
+	for range workers {
 		wg.Go(func() {
 			for {
 				select {
@@ -486,11 +558,13 @@ func (j *Journal) Run(ctx context.Context) {
 			}
 		})
 	}
-	ticker := time.NewTicker(time.Minute)
+	ticker := time.NewTicker(period)
 	defer ticker.Stop()
 	for {
-		if err := j.withQuota(false, nil); err != nil {
-			common.IncrementOperationalCounter("capture.storage_failed")
+		if j.packs == nil {
+			if err := j.withQuota(false, nil); err != nil {
+				common.IncrementOperationalCounter("capture.storage_failed")
+			}
 		}
 		var oldest, backlog int64
 		scanTime := time.Now()
@@ -545,28 +619,101 @@ func SweepRemote(ctx context.Context, dst storage.ObjectStorage, days int, now t
 	if dst == nil || days <= 0 {
 		return 0, nil
 	}
-	cutoff := prefix + now.UTC().AddDate(0, 0, -days).Format(time.DateOnly) + "/"
+	cutover, err := retentionCutover()
+	if err != nil {
+		return 0, err
+	}
+	shortEnd := now.UTC().AddDate(0, 0, 1-min(days, packRetention)).Format(time.DateOnly)
+	legacyEnd := now.UTC().AddDate(0, 0, -days).Format(time.DateOnly)
+	total, err := sweepWindow(ctx, dst, packPrefix, "", shortEnd)
+	if err != nil {
+		return total, err
+	}
+	if cutover != "" && cutover < shortEnd {
+		if cutover <= legacyEnd {
+			legacyEnd = shortEnd
+		} else {
+			n, err := sweepWindow(ctx, dst, prefix, cutover, shortEnd)
+			total += n
+			if err != nil {
+				return total, err
+			}
+		}
+	}
+	n, err := sweepWindow(ctx, dst, prefix, "", legacyEnd)
+	return total + n, err
+}
+
+type cursorVisitor interface {
+	VisitPrefixAfter(context.Context, string, string, func(storage.ObjectInfo) error) error
+}
+type batchDeleter interface {
+	DeleteBatch(context.Context, []string) error
+}
+
+// Expire only UTC partitions in the half-open interval [from,until).
+// The server-side cursor is an optimization, not authorization to delete.
+func sweepWindow(ctx context.Context, dst storage.ObjectStorage, root, from, until string) (int, error) {
+	var pending []string
 	count := 0
-	_, ordered := dst.(visitor)
-	err := visit(ctx, dst, prefix, func(o storage.ObjectInfo) error {
-		if !strings.HasPrefix(o.Key, prefix) {
+	remove := func() error {
+		if len(pending) == 0 {
 			return nil
 		}
-		if o.Key >= cutoff {
+		if batch, ok := dst.(batchDeleter); ok {
+			if err := batch.DeleteBatch(ctx, pending); err != nil {
+				return err
+			}
+			count += len(pending)
+		} else {
+			for _, key := range pending {
+				if err := dst.Delete(ctx, key); err != nil {
+					return err
+				}
+				count++
+			}
+		}
+		pending = pending[:0]
+		return nil
+	}
+	_, ordered := dst.(visitor)
+	collect := func(o storage.ObjectInfo) error {
+		name, ok := strings.CutPrefix(o.Key, root)
+		if !ok {
+			return nil
+		}
+		day, _, ok := strings.Cut(name, "/")
+		if !ok || day < from {
+			return nil
+		}
+		if _, err := time.Parse(time.DateOnly, day); err != nil {
+			return nil
+		}
+		if day >= until {
 			if ordered {
 				return endOfExpiredDays
 			}
 			return nil
 		}
-		if err := dst.Delete(ctx, o.Key); err != nil {
-			return err
+		if root == packPrefix && !validPackName(name) {
+			return nil
 		}
-		count++
+		pending = append(pending, o.Key)
+		if len(pending) == 500 {
+			return remove()
+		}
 		return nil
-	})
-	if errors.Is(err, endOfExpiredDays) {
-		err = nil
 	}
+	var err error
+	if cursor, ok := dst.(cursorVisitor); ok && from != "" {
+		err = cursor.VisitPrefixAfter(ctx, root, root+from+"/", collect)
+	} else {
+		err = visit(ctx, dst, root, collect)
+	}
+	if err != nil && !errors.Is(err, endOfExpiredDays) {
+		return count, err
+	}
+	err = remove()
 	return count, err
 }
 
@@ -599,6 +746,11 @@ func (j *Journal) Parts(ctx context.Context, r Ref) ([]int, error) {
 			return ErrFull
 		}
 		return nil
+	}
+	if j.packs != nil {
+		if err := j.packs.requestNames(ctx, key+".", observe); err != nil {
+			return nil, err
+		}
 	}
 	local, err := filepath.Glob(j.path(key + ".*"))
 	if err != nil {

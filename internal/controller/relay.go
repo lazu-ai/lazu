@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
@@ -122,6 +123,13 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	}
 	relayInfo.Execution = &relaycommon.Execution{}
 	defer relayInfo.RecordTextOutcome()
+	if session := capture.From(c.Request.Context()); session != nil && session.Packed() {
+		defer func() {
+			for _, item := range relayInfo.Dispatches() {
+				session.RecordDispatch(dto.Dispatch(item))
+			}
+		}()
+	}
 	common.SetContextKey(c, constant.ContextKeyRelayInfo, relayInfo)
 	relayInfo.InitChannelMeta(c)
 	if parsed, ok := common.GetContextKeyType[*textgen.ParsedRequest](c, constant.ContextKeyTextgenParsed); ok && parsed != nil {

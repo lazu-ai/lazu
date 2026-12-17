@@ -63,6 +63,9 @@ func CaptureExchange(c *gin.Context) {
 		if w.reason == "" && c.Request.Context().Err() != nil {
 			w.reason = "client_canceled"
 		}
+		if strings.HasPrefix(strings.ToLower(w.Header().Get("Content-Type")), "text/event-stream") {
+			w.b.EventStream()
+		}
 		w.b.Finish(w.Status(), w.reason)
 		c.Writer = w.ResponseWriter
 	}()

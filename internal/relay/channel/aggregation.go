@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -134,13 +133,12 @@ func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAgg
 				info.AggregationDecision = "missing_id"
 				return nil
 			}
-			key = info.RequestID + ":" + rule.Model
+			key = info.RequestID
 		} else {
 			// Preserve existing cohorts across upgrades.
 			key = fmt.Sprintf("%d/%d/%d/%s/%s/%s/%d", info.UserId, info.TokenId, info.ChannelId, rule.Model, rule.Client, rule.Upstream, f)
 		}
-		sum := sha256.Sum256([]byte(key))
-		if (int(sum[0])<<8|int(sum[1]))%100 >= rule.Percent {
+		if common.RolloutBucket(key) >= rule.Percent {
 			info.AggregationDecision = "sample_miss"
 			return nil
 		}

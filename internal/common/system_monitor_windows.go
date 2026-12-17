@@ -7,9 +7,8 @@ import (
 	"unsafe"
 )
 
-// GetDiskSpaceInfo 获取采样路径所在磁盘空间信息（Windows）。
-func GetDiskSpaceInfo() DiskSpaceInfo {
-	path := GetSystemMonitorDiskPath()
+// DiskSpaceAt samples the volume hosting path.
+func DiskSpaceAt(path string) DiskSpaceInfo {
 	info := DiskSpaceInfo{Path: path}
 
 	kernel32 := syscall.NewLazyDLL("kernel32.dll")

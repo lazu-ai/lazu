@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/storage"
@@ -24,7 +25,7 @@ func FromEnvironment() (*Journal, error) {
 	if mode == "" {
 		return nil, nil
 	}
-	if mode != "available" && mode != "durable" && mode != "read_only" {
+	if mode != "available" && mode != "packed" && mode != "durable" && mode != "read_only" {
 		return nil, fmt.Errorf("invalid LAZU_CAPTURE_MODE")
 	}
 	if mode != "read_only" && !common.ModelLogEnabled {
@@ -53,18 +54,48 @@ func FromEnvironment() (*Journal, error) {
 	if err != nil {
 		return nil, err
 	}
+	cutover, err := retentionCutover()
+	if err != nil {
+		return nil, err
+	}
 	cfg := Config{
-		Key: key, Dir: filepath.Join(common.GetExportDir(), Directory), Durable: mode == "durable", KeepDays: common.RequestContentRetentionDays(),
-		MaxBytes:   int64(common.GetEnvOrDefault("LAZU_CAPTURE_MAX_MIB", 512)) << 20,
-		DiskBytes:  int64(common.GetEnvOrDefault("LAZU_CAPTURE_DISK_MIB", 8192)) << 20,
-		QueueBytes: int64(common.GetEnvOrDefault("LAZU_CAPTURE_QUEUE_MIB", 64)) << 20,
-		Slots:      common.GetEnvOrDefault("LAZU_CAPTURE_SLOTS", 64),
+		ShortFrom: cutover,
+		Key:       key, Dir: filepath.Join(common.GetExportDir(), Directory), Durable: mode == "durable", KeepDays: common.RequestContentRetentionDays(),
 		Allowed: func(r Ref) bool {
 			return !denied[r.Project] && !users[r.Actor] && (all || projects[r.Project])
 		},
 		ReadOnly:   mode == "read_only",
 		DiskPaused: func() bool { return common.GetSystemStatus().DiskUsage >= DiskPausePercent },
 	}
+	if mode == "packed" {
+		n, err := captureNumber("LAZU_CAPTURE_PACK_PERCENT", 0, 1, 100)
+		if err != nil {
+			return nil, err
+		}
+		cfg.PackPercent = int(n)
+	}
+	for _, limit := range []struct {
+		key               string
+		value             *int64
+		fallback, minimum int64
+	}{
+		{"LAZU_CAPTURE_RESERVE_MIB", &cfg.ReserveBytes, 0, 0},
+		{"LAZU_CAPTURE_FREE_MIB", &cfg.MinFreeBytes, 0, 0},
+		{"LAZU_CAPTURE_DISK_MIB", &cfg.DiskBytes, 8192, 1},
+		{"LAZU_CAPTURE_QUEUE_MIB", &cfg.QueueBytes, 64, 1},
+		{"LAZU_CAPTURE_MAX_MIB", &cfg.MaxBytes, 512, 1},
+	} {
+		n, err := captureNumber(limit.key, limit.fallback, limit.minimum, 1<<42-1)
+		if err != nil {
+			return nil, err
+		}
+		*limit.value = n << 20
+	}
+	slots, err := captureNumber("LAZU_CAPTURE_SLOTS", 64, 1, int64(cfg.maxSlots()))
+	if err != nil {
+		return nil, err
+	}
+	cfg.Slots = int(slots)
 	if RemoteEnabled() {
 		cfg.Remote, err = storage.NewClient(common.AppConfig.Upload.S3)
 		if err != nil {
@@ -87,4 +118,26 @@ func ids(key string) (map[int]bool, error) {
 		result[n] = true
 	}
 	return result, nil
+}
+
+func captureNumber(key string, fallback, low, high int64) (int64, error) {
+	raw := os.Getenv(key)
+	if raw == "" && fallback >= low && fallback <= high {
+		return fallback, nil
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < low || n > high {
+		return 0, fmt.Errorf("invalid %s", key)
+	}
+	return n, nil
+}
+
+func retentionCutover() (string, error) {
+	raw := os.Getenv("LAZU_CAPTURE_30D_FROM")
+	if raw != "" {
+		if _, err := time.Parse(time.DateOnly, raw); err != nil {
+			return "", fmt.Errorf("invalid LAZU_CAPTURE_30D_FROM")
+		}
+	}
+	return raw, nil
 }

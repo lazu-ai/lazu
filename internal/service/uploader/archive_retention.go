@@ -70,5 +70,5 @@ func runArchiveSweep() {
 	if err != nil {
 		common.SysError("archive retention: " + err.Error())
 	}
-	common.SysLog(fmt.Sprintf("archive retention removed %d objects older than %d days", deleted, ArchiveRetentionDays()))
+	common.SysLog(fmt.Sprintf("archive retention removed %d expired objects", deleted))
 }
