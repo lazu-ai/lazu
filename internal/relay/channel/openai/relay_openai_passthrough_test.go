@@ -1551,3 +1551,20 @@ func TestOpenRouterChannelFundingFee(t *testing.T) {
 		}
 	}
 }
+
+func TestFailedReasoningSettlement(t *testing.T) {
+	for _, extra := range []string{"", `{"type":"response.output_text.delta","delta":"answer"}`, `{"type":"response.output_item.done","item":{"type":"function_call","name":"test","arguments":"{}"}}`} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
+		info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "m"}, FinalPreConsumedQuota: 50}
+		body := "data: " + `{"type":"response.reasoning_text.delta","delta":"thinking"}` + "\n\n"
+		if extra != "" {
+			body += "data: " + extra + "\n\n"
+		}
+		body += "data: " + `{"type":"response.failed","response":{"status":"failed","error":{"type":"server_error","message":"failed"},"usage":{"input_tokens":12,"output_tokens":3,"total_tokens":15}}}` + "\n\n"
+		usage, e := OaiResponsesStreamHandler(c, info, &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))})
+		if e == nil || !types.IsSkipRetryError(e) || usage == nil || usage.TotalTokens != 15 || info.StreamFailedWithoutUsage != (extra == "") || common.GetContextKeyBool(c, constant.ContextKeyProtocolStreamSettle) != (extra != "") {
+			t.Fatalf("extra=%s usage=%+v err=%v refund=%v", extra, usage, e, info.StreamFailedWithoutUsage)
+		}
+	}
+}

@@ -369,3 +369,33 @@ func TestBufferedRepliesRequireTerminalResults(t *testing.T) {
 		}
 	}
 }
+
+func TestCanaryScopeAndShadowUsage(t *testing.T) {
+	_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
+	rule := dto.StreamAggregationRule{Model: "model-fixture", ClientModel: "alias", Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", CanaryProjectID: 17}
+	info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
+	match := func() bool { return aggregationRule(info, strings.NewReader("{}")) != nil }
+	info.ProjectID = 17
+	if match() {
+		t.Fatal("wrong alias admitted")
+	}
+	info.OriginModelName = "alias"
+	if !match() {
+		t.Fatal("canary rejected")
+	}
+	info.ProjectID = 18
+	if match() {
+		t.Fatal("public project admitted")
+	}
+	info.IsStream = true
+	rule.Shadow = true
+	rule.RequestUsage = true
+	rule.Percent = 100
+	info.ChannelOtherSettings.StreamAggregation[0] = rule
+	r, m, release, err := planAggregation(info, strings.NewReader(`{"stream":true,"stream_options":{"other":true}}`))
+	defer release()
+	b, _ := io.ReadAll(r)
+	if err != nil || m == nil || info.Aggregating || !gjson.GetBytes(b, "stream_options.include_usage").Bool() || !gjson.GetBytes(b, "stream_options.other").Bool() {
+		t.Fatalf("usage opt-in %s %v", b, err)
+	}
+}

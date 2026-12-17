@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/common"
@@ -61,6 +62,8 @@ type HubStream struct {
 	// ReadPastStop keeps reading after the stop event, for an upstream
 	// whose usage arrives after it (Chat's include_usage chunk).
 	ReadPastStop bool
+	// End recognizes a separate protocol trailer after the stop reason.
+	End func(string) bool
 	// Unreleased is what the decoder still holds when the stream ends (a
 	// Responses call whose fate the terminal event would have decided):
 	// never written, but billed when the stream was cut off.
@@ -85,6 +88,11 @@ func RunHubStream(c *gin.Context, resp *http.Response, info *relaycommon.RelayIn
 		// event for the controller's terminal hook
 		service.CaptureIncompleteModelResponse(c, []byte(lastData), resp.StatusCode)
 	}()
+	// Some protocols send a short trailer after a usable stop reason.
+	// Bound that wait independently of the normal generation idle timeout.
+	waitingTail := false
+	tail := readWatch{body: resp.Body}
+	defer tail.stop()
 	var col textgen.Collector
 	var held []textgen.Event
 	forwarded, terminal := false, false
@@ -97,6 +105,10 @@ func RunHubStream(c *gin.Context, resp *http.Response, info *relaycommon.RelayIn
 			timer.Finish(err)
 			decodeErr = err
 			return false
+		}
+		if hub.End != nil && hub.End(data) {
+			tail.stop()
+			terminal = true
 		}
 		log.Add(data)
 		lastData = data
@@ -115,6 +127,10 @@ func RunHubStream(c *gin.Context, resp *http.Response, info *relaycommon.RelayIn
 				terminal = true
 			case textgen.EventStop:
 				terminal = terminal || !hub.ReadPastStop
+				if !terminal && hub.End != nil && !waitingTail {
+					waitingTail = true
+					tail.arm(500 * time.Millisecond)
+				}
 			}
 		}
 		timer.Finish(nil)
@@ -192,7 +208,13 @@ func RunHubStream(c *gin.Context, resp *http.Response, info *relaycommon.RelayIn
 		common.SetContextKey(c, constant.ContextKeyStreamFirstEventFailed, true)
 		return usage, FirstEventFailure(c, openAIErrorOf(failure), lastData)
 	case failure != nil:
-		return failAfterOutput(types.ErrorCodeUpstreamStreamFailed, openAIErrorOf(failure), http.StatusBadGateway, nil)
+		u, e := failAfterOutput(types.ErrorCodeUpstreamStreamFailed, openAIErrorOf(failure), http.StatusBadGateway, nil)
+		if onlyReasoning(col.Result().Parts) {
+			common.SetContextKey(c, constant.ContextKeyProtocolStreamSettle, false)
+			info.StreamFailedWithoutUsage = true
+			common.IncrementOperationalCounter("stream.reasoning_only_failure")
+		}
+		return u, e
 	case decodeErr != nil:
 		if !forwarded {
 			// the upstream's stream is corrupt, not the request: a
@@ -209,7 +231,9 @@ func RunHubStream(c *gin.Context, resp *http.Response, info *relaycommon.RelayIn
 		common.SetContextKey(c, constant.ContextKeyProtocolStreamSettle, true)
 		return usage, types.NewError(fmt.Errorf("decode upstream stream event: %w", decodeErr), types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
 	}
-	if relayErr := scan.RelayError(forwarded); relayErr != nil {
+	// The deadline only terminates optional trailer collection. A shadow
+	// without its required trailer still fails assembly independently.
+	if relayErr := scan.RelayError(forwarded); relayErr != nil && !tail.stop() {
 		if !forwarded {
 			return usage, relayErr
 		}
@@ -499,4 +523,17 @@ func (w *geminiHubClient) Fail(c *gin.Context, frame types.OpenAIError, _ *dto.U
 	if payload := w.emitter.Fail(&textgen.SemanticError{Type: frame.Type, Message: frame.Message}); payload != nil {
 		_ = helper.ObjectData(c, payload)
 	}
+}
+
+func onlyReasoning(parts []textgen.Part) bool {
+	seen := false
+	for _, p := range parts {
+		switch p.Kind {
+		case textgen.PartReasoning, textgen.PartSealed:
+			seen = seen || p.Text != "" || len(p.Sealed) > 0
+		default:
+			return false
+		}
+	}
+	return seen
 }

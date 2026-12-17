@@ -118,6 +118,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	// Native passthrough only: whether any event has been forwarded yet, and the
 	// failure carried by a stream that failed before forwarding any.
 	nativeStreamStarted := false
+	reasoning, delivered := false, false
 	nativeFirstEventFailed := false
 	var nativeFirstEventError *types.OpenAIError
 	logicalTerminal := false
@@ -155,6 +156,19 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 					return false
 				}
 			}
+			// A failed response can report paid reasoning without delivering a result.
+			// Inspect protocol events, never the best-effort latency timestamps.
+			switch streamResponse.Type {
+			case "response.reasoning_text.delta", "response.reasoning_summary_text.delta":
+				reasoning = reasoning || streamResponse.Delta != ""
+			case "response.output_text.delta", "response.refusal.delta", "response.function_call_arguments.delta", "response.audio.delta":
+				delivered = delivered || streamResponse.Delta != ""
+			case "response.output_text.done", "response.refusal.done", "response.image_generation_call.partial_image":
+				delivered = delivered || helper.StreamEventCarriesAnswer(data) || streamResponse.Type == "response.image_generation_call.partial_image"
+			}
+			if it := streamResponse.Item; it != nil {
+				delivered = delivered || resultItem(*it)
+			}
 			nativeStreamStarted = true
 			sendResponsesStreamData(c, streamResponse, data)
 			switch streamResponse.Type {
@@ -165,6 +179,11 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 				logicalTerminal = true
 				stopAfterEvent = true
 			case "response.completed", "response.incomplete", "response.failed":
+				if streamResponse.Type == "response.failed" && streamResponse.Response != nil {
+					for _, it := range streamResponse.Response.Output {
+						delivered = delivered || resultItem(it)
+					}
+				}
 				terminalType = streamResponse.Type
 				if streamResponse.Response != nil {
 					recordResponsesFinishReason(info, streamResponse.Response)
@@ -253,6 +272,10 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			service.PromptTokensForUsage(c, info)
 		}
 		observed := observedResponsesStreamUsage(info, usage, responseTextBuilder.String(), functionCallCount)
+		if (terminalType == "response.failed" || terminalType == "error") && terminalErr.GetErrorCode() == types.ErrorCodeUpstreamStreamFailed && reasoning && !delivered {
+			observed = false
+			common.IncrementOperationalCounter("stream.reasoning_only_failure")
+		}
 		info.StreamFailedWithoutUsage = !observed
 		markCanceledStreamForSettlement(c, observed)
 		return usage, terminalErr
@@ -431,5 +454,21 @@ func countResponsesBuiltInToolCalls(info *relaycommon.RelayInfo, outputs []dto.R
 		case dto.BuildInCallFileSearchCall:
 			incrementResponsesBuiltInToolCall(info, dto.BuildInToolFileSearch)
 		}
+	}
+}
+
+func resultItem(it dto.ResponsesOutput) bool {
+	switch it.Type {
+	case "reasoning":
+		return false
+	case "message":
+		for _, part := range it.Content {
+			if part.Text != "" || part.Refusal != "" || part.Type != "output_text" && part.Type != "refusal" {
+				return true
+			}
+		}
+		return false
+	default:
+		return true
 	}
 }

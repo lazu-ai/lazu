@@ -196,23 +196,32 @@ type Stream struct {
 	closed  bool
 }
 
-func (j *Journal) acquire() bool {
+func (j *Journal) acquire() string {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.closing {
-		return false
+		return "closing"
 	}
 	select {
 	case j.slots <- struct{}{}:
 		j.active.Add(1)
-		return true
+		return ""
 	default:
-		return false
+		return "slots"
 	}
 }
 func (j *Journal) release() { <-j.slots; j.active.Done() }
 
-func (j *Journal) Start(r Ref) (*Session, error) {
+func (j *Journal) Start(r Ref) (session *Session, failure error) {
+	reason := "storage"
+	defer func() {
+		if failure != nil {
+			if errors.Is(failure, ErrGone) {
+				reason = "gone"
+			}
+			common.IncrementOperationalCounter("capture.admission." + reason)
+		}
+	}()
 	if !j.Allows(r) || j.cfg.ReadOnly {
 		return nil, nil
 	}
@@ -220,13 +229,16 @@ func (j *Journal) Start(r Ref) (*Session, error) {
 		r.Started = time.Now().Unix()
 	}
 	if r.ID == "" || len(r.ID) > 128 || r.Part < 0 || r.Part > 999999 || r.Actor <= 0 {
+		reason = "invalid"
 		return nil, ErrInvalid
 	}
 	if j.cfg.DiskPaused != nil && j.cfg.DiskPaused() {
+		reason = "disk"
 		common.IncrementOperationalCounter("capture.disk_paused")
 		return nil, ErrFull
 	}
-	if !j.acquire() {
+	if refusal := j.acquire(); refusal != "" {
+		reason = refusal
 		return nil, ErrFull
 	}
 	ok := false
