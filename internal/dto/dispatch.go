@@ -10,6 +10,13 @@ import (
 // contains neither request headers nor message bodies. A received HTTP status,
 // a generation outcome and the status rendered to the client are distinct.
 type Dispatch struct {
+	// Operator-only evidence from the response, never inferred from route order.
+	ReportedProvider  string `json:"reported_provider,omitempty"`
+	UpstreamRequestID string `json:"upstream_request_id,omitempty"`
+	GenerationID      string `json:"generation_id,omitempty"`
+	FailureScope      string `json:"failure_scope,omitempty"`
+	UpstreamCode      int    `json:"upstream_code,omitempty"`
+
 	ReceiptConfirmed bool              `json:"receipt_confirmed,omitempty"`
 	ReplaySafe       bool              `json:"replay_safe"`
 	RouteUS          int64             `json:"route_us"`

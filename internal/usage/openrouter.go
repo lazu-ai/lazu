@@ -66,9 +66,12 @@ func (r *OpenRouterReceipt) SetCharge(cost gjson.Result, provider gjson.Result, 
 // One capture per attempt. A scanner callback may outlive a disconnected
 // client, so settlement takes a snapshot rather than sharing mutable state.
 type OpenRouterCapture struct {
-	mu        sync.Mutex
-	ChannelID int
-	receipt   OpenRouterReceipt
+	mu            sync.Mutex
+	ChannelID     int
+	receipt       OpenRouterReceipt
+	requestID     string
+	errorCode     int
+	errorProvider string
 }
 
 func NewOpenRouterCapture(channelID, feeBPS int) *OpenRouterCapture {
@@ -83,12 +86,69 @@ func (c *OpenRouterCapture) Snapshot() *OpenRouterReceipt {
 	return &copy
 }
 
+var providerLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._()/+-]{0,79}$`)
+var traceID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$`)
+
+// ObserveFailure never accepts a debit, free-form message or raw metadata.
+func (c *OpenRouterCapture) ObserveFailure(raw, requestID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if traceID.MatchString(requestID) && !strings.HasPrefix(strings.ToLower(requestID), "sk-") {
+		c.requestID = strings.Clone(requestID)
+	}
+	if !gjson.Valid(raw) {
+		return
+	}
+	obj := gjson.Parse(raw)
+	c.observeErrorFields(obj)
+	if c.errorProvider == "" {
+		if name := obj.Get("provider").Str; providerLabel.MatchString(name) {
+			c.errorProvider = strings.Clone(name)
+		}
+	}
+	if id := obj.Get("id").Str; generationID.MatchString(id) {
+		c.receipt.GenerationID = strings.Clone(id)
+	}
+}
+func (c *OpenRouterCapture) observeErrorFields(obj gjson.Result) {
+	if v := obj.Get("error.metadata.provider_name").Str; providerLabel.MatchString(v) {
+		c.errorProvider = strings.Clone(v)
+	}
+	if code := obj.Get("error.code"); code.Type == gjson.Number && code.Num >= 400 && code.Num <= 599 && float64(code.Int()) == code.Num {
+		c.errorCode = int(code.Int())
+	}
+}
+
+// A billing rejection without a named provider is not proof that any
+// particular backend failed. Keep HTTP status and in-band code separate.
+func (c *OpenRouterCapture) FailureEvidence(d *dto.Dispatch) {
+	if c == nil || d == nil || d.ChannelID != c.ChannelID {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	d.UpstreamRequestID = c.requestID
+	d.GenerationID = c.receipt.GenerationID
+	d.UpstreamCode = c.errorCode
+	name := c.errorProvider
+	if name == "" {
+		name = c.receipt.Provider
+	}
+	d.FailureScope = "unattributed"
+	if providerLabel.MatchString(name) && !strings.HasPrefix(strings.ToLower(name), "sk-") {
+		d.ReportedProvider = name
+		d.FailureScope = "provider_reported"
+	} else if d.HTTPStatus == 402 || c.errorCode == 402 {
+		d.FailureScope = "billing_unattributed"
+	}
+}
+
 func (c *OpenRouterCapture) Observe(data string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	r := &c.receipt
 	// No content buffering, and no JSON work on ordinary token deltas.
-	if (r.GenerationID != "" || !strings.Contains(data, `"gen-`)) && (r.Provider != "" || !strings.Contains(data, `"provider"`)) && !strings.Contains(data, `"cost"`) {
+	if (r.GenerationID != "" || !strings.Contains(data, `"gen-`)) && (r.Provider != "" || !strings.Contains(data, `"provider"`)) && !strings.Contains(data, `"cost"`) && !strings.Contains(data, `"error"`) {
 		return
 	}
 	obj := gjson.Parse(data)
@@ -102,6 +162,9 @@ func (c *OpenRouterCapture) Observe(data string) {
 		if id := obj.Get("id"); id.Type == gjson.String && generationID.MatchString(id.Str) {
 			r.GenerationID = strings.Clone(id.Str)
 		}
+	}
+	if obj.Get("error").IsObject() {
+		c.observeErrorFields(obj)
 	}
 	provider := obj.Get("provider")
 	if !provider.Exists() {

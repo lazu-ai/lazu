@@ -29,6 +29,7 @@ import (
 	relayrouter "github.com/lazu-ai/lazu/internal/relay/router"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
+	"github.com/lazu-ai/lazu/internal/usage"
 	"github.com/lazu-ai/lazu/packages/domain/providercap"
 
 	"github.com/gin-gonic/gin"
@@ -263,6 +264,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		// Per-attempt signals: a hint, marker or captured payload left by an
 		// earlier attempt must not influence how this one is paced, classified,
 		// billed or logged.
+		common.SetContextKey(c, constant.ContextKeyOpenRouterReceipt, nil)
 		common.SetContextKey(c, constant.ContextKeyUpstreamRetryAfter, 0)
 		common.SetContextKey(c, constant.ContextKeyStreamFirstEventFailed, false)
 		common.SetContextKey(c, constant.ContextKeyProtocolStreamTerminal, false)
@@ -382,6 +384,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 		upstreamTimer.Finish(lazuErr)
 		if common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
+			if lazuErr != nil {
+				capture, _ := common.GetContextKeyType[*usage.OpenRouterCapture](c, constant.ContextKeyOpenRouterReceipt)
+				capture.FailureEvidence((*dto.Dispatch)(relayInfo.LastDispatch()))
+			}
 			relayInfo.FinishDispatch(lazuErr)
 			if d := relayInfo.LastDispatch(); d != nil && lazuErr != nil && d.Delivery == "" && c.Writer.Written() {
 				relayInfo.RecordDelivery(c, nil, lazuErr)

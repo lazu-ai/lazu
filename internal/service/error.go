@@ -15,6 +15,7 @@ import (
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/relay/errmap"
 	"github.com/lazu-ai/lazu/internal/types"
+	"github.com/lazu-ai/lazu/internal/usage"
 	"github.com/tidwall/gjson"
 
 	"github.com/gin-gonic/gin"
@@ -132,6 +133,11 @@ func RelayErrorHandler(c *gin.Context, resp *http.Response, _ bool) (lazuErr *ty
 		responseBody = nil
 	}
 
+	if c != nil {
+		if capture, _ := common.GetContextKeyType[*usage.OpenRouterCapture](c, constant.ContextKeyOpenRouterReceipt); capture != nil {
+			capture.ObserveFailure(string(responseBody), resp.Header.Get("X-Request-Id"))
+		}
+	}
 	code, args := errmap.MapByChannelType(channelType, resp.StatusCode, responseBody)
 	detail := map[string]any{"status_code": resp.StatusCode, "upstream_status": resp.StatusCode,
 		"origin": "upstream", "attempt_provider_attempted": true, "error_body_truncated": truncated}
