@@ -767,6 +767,9 @@ func TestCapturedStreamTail(t *testing.T) {
 				// The HTTP handler exits before the provider finishes the transfer.
 				cancel()
 				s.End()
+				if name == "completed" {
+					time.Sleep(100 * time.Millisecond)
+				}
 				close(gate)
 			} else {
 				cancel()
