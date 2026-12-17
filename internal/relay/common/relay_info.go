@@ -67,7 +67,8 @@ type RelayInfo struct {
 	Execution                 *Execution
 	ShadowEvent               func(string) `json:"-"`
 	BufferedUpstream          bool         // a completed JSON body framed for a streaming caller
-	Aggregating               bool         // private upstream; IsStream always describes the client
+	AggregationDecision       string
+	Aggregating               bool // private upstream; IsStream always describes the client
 	FirstReasoningTime        time.Time
 	LastAnswerTime            time.Time
 	RedisLedgerInput          *ledger.Input
@@ -516,6 +517,7 @@ func (info *RelayInfo) OutputSpan() time.Duration {
 // reservation that bought nothing.
 func (info *RelayInfo) ResetFirstResponse() {
 	info.Aggregating = false
+	info.AggregationDecision = ""
 	info.ShadowEvent = nil
 	info.BufferedUpstream = false
 	info.FinishReason = ""

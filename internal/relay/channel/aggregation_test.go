@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/lazu-ai/lazu/internal/types"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -431,5 +433,107 @@ func TestMappedAggregationRequiresBothNames(t *testing.T) {
 	rule.Model = "other"
 	if match() {
 		t.Fatal("changed provider model accepted")
+	}
+}
+
+func TestRequestSamplingWithinOneCohort(t *testing.T) {
+	_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
+	rule := dto.StreamAggregationRule{Model: "model-fixture", Percent: 5, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", RolloutScope: "request", MaxRequestBytes: 100}
+	info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
+	match := func() bool { return aggregationRule(info, strings.NewReader("{}")) != nil }
+	if match() || info.AggregationDecision != "missing_id" {
+		t.Fatal("untrusted sample")
+	}
+	hits := 0
+	for i := 0; i < 10000; i++ {
+		info.RequestID = "req_" + strconv.Itoa(i)
+		got := match()
+		if got != match() {
+			t.Fatal("unstable selection")
+		}
+		if got {
+			hits++
+		}
+	}
+	if hits < 420 || hits > 580 {
+		t.Fatalf("sample=%d", hits)
+	}
+	for _, scope := range []string{"", "cohort", "request", "user"} {
+		info.ChannelOtherSettings.StreamAggregation[0].RolloutScope = scope
+		if (info.ChannelOtherSettings.ValidateStreamSettings() == nil) != (scope != "user") {
+			t.Fatalf("validation %s", scope)
+		}
+		if scope == "" || scope == "cohort" {
+			same := match()
+			for i := 0; i < 200; i++ {
+				info.RequestID = strconv.Itoa(i)
+				if same != match() {
+					t.Fatal("legacy cohort changed")
+				}
+			}
+		}
+	}
+	info.ChannelOtherSettings.StreamAggregation[0] = rule
+	info.ChannelOtherSettings.StreamAggregation[0].MaxRequestBytes = 1
+	if match() || info.AggregationDecision != "size" {
+		t.Fatal("size check bypassed")
+	}
+	info.Execution = &relaycommon.Execution{}
+	d, err := info.BeginDispatch()
+	if err != nil || d.Aggregation != "size" {
+		t.Fatalf("decision missing: %v %+v", err, d)
+	}
+}
+
+func TestShadowPressureCannotChangeUsageOrBlockRecovery(t *testing.T) {
+	rule := dto.StreamAggregationRule{Model: "model-fixture", Percent: 100, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", Shadow: true, RequestUsage: true}
+	const full = `{"choices":[{"index":0,"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}],"model":"m","id":"a"}`
+	for i := 0; i <= cap(shadowSlots); i++ {
+		c, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
+		info.IsStream = true
+		info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
+		body, r, release, e := planAggregation(info, bytes.NewBufferString(`{"stream":true,"stream_options":{"other":42}}`))
+		t.Cleanup(release)
+		if e != nil {
+			t.Fatal(e)
+		}
+		busy := i == cap(shadowSlots)
+		data, _ := io.ReadAll(body)
+		if busy != (r == nil) || busy != (info.ShadowEvent == nil) || busy != (info.AggregationDecision == "shadow_busy") || !gjson.GetBytes(data, "stream_options.include_usage").Bool() || gjson.GetBytes(data, "stream_options.other").Int() != 42 {
+			t.Fatalf("%d: %s %s", i, data, info.AggregationDecision)
+		}
+		resp := &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(full))}
+		if err := matchTextResponse(c, info, resp, r); err != nil || !info.BufferedUpstream || len(fallbackSlots) != 1 {
+			t.Fatalf("JSON recovery: %v", err)
+		}
+		resp.Body.Close()
+		resp.Body.Close()
+		if len(fallbackSlots) != 0 || len(aggregateSlots) != 0 {
+			t.Fatal("lease leak")
+		}
+	}
+	_, _, syncInfo := assemblyFixture(t, textgen.ProtocolOpenAIChat)
+	rule.Shadow, rule.RequestUsage = false, false
+	syncInfo.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
+	_, r, release, e := planAggregation(syncInfo, strings.NewReader("{}"))
+	defer release()
+	if e != nil || r == nil || !syncInfo.Aggregating {
+		t.Fatalf("unexpected native plan: %v", e)
+	}
+}
+func TestBufferedJSONCapacityIsLocal(t *testing.T) {
+	for i := 0; i < cap(fallbackSlots); i++ {
+		fallbackSlots <- struct{}{}
+		defer func() { <-fallbackSlots }()
+	}
+	c, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
+	info.IsStream = true
+	resp := &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{}"))}
+	err, ok := matchTextResponse(c, info, resp, nil).(*types.LazuError)
+	if !ok || err.GetErrorCode() != types.ErrorCodeGatewayOverloaded || !types.IsSkipRetryError(err) {
+		t.Fatalf("bad capacity error %v", err)
+	}
+	if eligible, _ := types.ChannelHealthVerdict(err.StatusCode, err.GetErrorCode(), true); eligible {
+		t.Fatal("local capacity counted against upstream")
 	}
 }
