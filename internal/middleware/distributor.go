@@ -263,6 +263,7 @@ func Distribute() func(c *gin.Context) {
 					}
 					if !model.IsModelRequestable(resolvedModel) {
 						if desiredLane == model.ChannelLaneAgent {
+							common.SetContextKey(c, constant.ContextKeyUsingGroup, desiredLane)
 							abortWithCodeStatus(c, http.StatusNotFound, types.ErrorCodePreferredLaneUnavailable, types.D{"model": resolvedModel})
 							return
 						}
@@ -279,6 +280,7 @@ func Distribute() func(c *gin.Context) {
 					}
 					modelsTried = append(modelsTried, resolvedModel)
 					if desiredLane == model.ChannelLaneAgent && len(candidates) == 0 {
+						common.SetContextKey(c, constant.ContextKeyUsingGroup, desiredLane)
 						abortUnavailableAgentModel(c, resolvedModel, true)
 						return
 					}
@@ -309,6 +311,11 @@ func Distribute() func(c *gin.Context) {
 						winningDesiredLane = desiredLane
 						winningResolvedModel = resolvedModel
 						break
+					}
+					// Agent selection errors are terminal. Both rejection logs read
+					// the group before the successful route would replace the Key default.
+					if desiredLane == model.ChannelLaneAgent {
+						common.SetContextKey(c, constant.ContextKeyUsingGroup, desiredLane)
 					}
 					var capacity *service.ChannelCapacityError
 					if errors.As(err, &capacity) && capacity.Trigger == service.CapacityModelCooldown {
