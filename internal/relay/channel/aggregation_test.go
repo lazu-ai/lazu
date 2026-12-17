@@ -399,3 +399,37 @@ func TestCanaryScopeAndShadowUsage(t *testing.T) {
 		t.Fatalf("usage opt-in %s %v", b, err)
 	}
 }
+
+func TestMappedAggregationRequiresBothNames(t *testing.T) {
+	_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
+	info.OriginModelName = "alias"
+	info.ProtocolPlan.UpstreamModel = "alias"
+	info.IsModelMapped = true
+	rule := dto.StreamAggregationRule{Model: "model-fixture", ClientModel: "alias", Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", Percent: 100}
+	match := func() bool {
+		info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
+		return aggregationRule(info, strings.NewReader("{}")) != nil
+	}
+	if !match() {
+		t.Fatal("explicit mapped pair did not match")
+	}
+	info.IsModelMapped = false
+	if match() {
+		t.Fatal("unverified mapping accepted")
+	}
+	info.IsModelMapped = true
+	info.ProtocolPlan.UpstreamModel = "stale"
+	if match() {
+		t.Fatal("stale plan accepted")
+	}
+	info.ProtocolPlan.UpstreamModel = "alias"
+	rule.ClientModel = ""
+	if match() {
+		t.Fatal("mapped alias was not pinned")
+	}
+	rule.ClientModel = "alias"
+	rule.Model = "other"
+	if match() {
+		t.Fatal("changed provider model accepted")
+	}
+}

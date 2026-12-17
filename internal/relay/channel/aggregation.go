@@ -59,7 +59,7 @@ func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAgg
 		return nil
 	}
 	p := info.ProtocolPlan
-	if len(p.Warnings) > 0 || p.ChannelID != 0 && p.ChannelID != info.ChannelId || p.UpstreamModel != "" && p.UpstreamModel != info.UpstreamModelName {
+	if len(p.Warnings) > 0 || p.ChannelID != 0 && p.ChannelID != info.ChannelId {
 		return nil
 	}
 	// Opaque extensions, server state and hosted tools need native execution.
@@ -82,7 +82,16 @@ func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAgg
 	features := f.Names()
 	for i := range info.ChannelOtherSettings.StreamAggregation {
 		rule := &info.ChannelOtherSettings.StreamAggregation[i]
-		if rule.ClientModel != "" && rule.ClientModel != info.OriginModelName || rule.Shadow != info.IsStream || rule.Model != info.UpstreamModelName || rule.Dialect != p.UpstreamProtocol.Dialect || rule.Client != string(p.ClientProtocol.Family) || rule.Upstream != string(p.UpstreamProtocol.Family) || rule.MaxRequestBytes > 0 && size.Len() > rule.MaxRequestBytes {
+		// Planning uses the incoming model before the adaptor maps it.
+		// Admit a mapped plan only when the rule pins both names.
+		if rule.ClientModel != "" && rule.ClientModel != info.OriginModelName {
+			continue
+		}
+		if p.UpstreamModel != "" && p.UpstreamModel != info.UpstreamModelName &&
+			(!info.IsModelMapped || rule.ClientModel != p.UpstreamModel) {
+			continue
+		}
+		if rule.Shadow != info.IsStream || rule.Model != info.UpstreamModelName || rule.Dialect != p.UpstreamProtocol.Dialect || rule.Client != string(p.ClientProtocol.Family) || rule.Upstream != string(p.UpstreamProtocol.Family) || rule.MaxRequestBytes > 0 && size.Len() > rule.MaxRequestBytes {
 			continue
 		}
 		if slices.ContainsFunc(features, func(name string) bool { return !slices.Contains(rule.Features, name) }) {

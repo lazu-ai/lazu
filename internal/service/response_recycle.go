@@ -15,9 +15,14 @@ const (
 	responseRecycleTimeout = 50 * time.Millisecond
 )
 
+type responseTail struct {
+	body  io.ReadCloser
+	until time.Time
+}
+
 var completedResponseBodies struct {
 	once  sync.Once
-	queue chan io.ReadCloser
+	queue chan responseTail
 }
 
 type responseDrainKey struct{}
@@ -54,21 +59,26 @@ func RecycleCompletedResponse(resp *http.Response) {
 	if resp == nil || resp.Body == nil || resp.Body == http.NoBody {
 		return
 	}
+	timeout := responseRecycleTimeout
 	if resp.Request != nil {
 		if stop, ok := resp.Request.Context().Value(responseDrainKey{}).(func() bool); ok {
 			stop()
+			// A capture needs transfer EOF after the protocol trailer. Budget
+			// queue time too so abandoned connections cannot retain slots indefinitely.
+			timeout = 500 * time.Millisecond
 		}
 	}
 	body := resp.Body
 	resp.Body = http.NoBody
 	completedResponseBodies.once.Do(func() {
-		completedResponseBodies.queue = make(chan io.ReadCloser, responseRecycleQueue)
+		completedResponseBodies.queue = make(chan responseTail, responseRecycleQueue)
 		for i := 0; i < responseRecycleWorkers; i++ {
 			go func() {
 				buffer := make([]byte, 4096)
-				for body := range completedResponseBodies.queue {
+				for tail := range completedResponseBodies.queue {
+					body := tail.body
 					closeBody := sync.OnceFunc(func() { _ = body.Close() })
-					timer := time.AfterFunc(responseRecycleTimeout, closeBody)
+					timer := time.AfterFunc(time.Until(tail.until), closeBody)
 					_, _ = io.CopyBuffer(io.Discard, io.LimitReader(body, responseRecycleBytes+1), buffer)
 					timer.Stop()
 					closeBody()
@@ -81,7 +91,7 @@ func RecycleCompletedResponse(resp *http.Response) {
 	// the diagnostic writer and Redis client shut down.
 	diagnosticWork.Add(1)
 	select {
-	case completedResponseBodies.queue <- body:
+	case completedResponseBodies.queue <- responseTail{body: body, until: time.Now().Add(timeout)}:
 	default:
 		_ = body.Close()
 		diagnosticWork.Done()
