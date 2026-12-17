@@ -337,6 +337,10 @@ func AdminExchange(c *gin.Context) {
 		return
 	}
 	b := manifest.Bodies[index]
+	if b.Representation == "media_metadata" {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
 	c.Header("Content-Type", "application/octet-stream")
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"capture-%d-%d.bin\"", part, index))
 	c.Header("Content-Length", strconv.FormatInt(b.Bytes, 10))

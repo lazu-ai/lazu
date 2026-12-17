@@ -110,7 +110,7 @@ func (r *observedReader) Close() error {
 }
 
 // RecordFile stores verified file metadata only. The delivery store owns the bytes.
-func RecordFile(ctx context.Context, index int, id, mime, digest string, size int64, width, height int) {
+func RecordFile(ctx context.Context, index int, id, mime, digest string, size int64, width, height int, expiresAt *int64) {
 	s := From(ctx)
 	b := s.Begin(Artifact, index, 0)
 	if b == nil {
@@ -120,6 +120,7 @@ func RecordFile(ctx context.Context, index int, id, mime, digest string, size in
 	defer s.mu.Unlock()
 	b.meta.Representation = "media_metadata"
 	b.meta.FileID = id
+	b.meta.ExpiresAt = expiresAt
 	b.meta.MIME = mime
 	b.meta.Width = width
 	b.meta.Height = height

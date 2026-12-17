@@ -389,7 +389,7 @@ func completeUpstreamVideoJob(ctx context.Context, job model.MediaJob, channel *
 		return rescheduleCompletedVideoArtifact(job, now, "storage", err)
 	}
 	output := model.MediaOutput{FileID: file.ID, Bytes: size, MIME: mimeType, Width: width, Height: height, SHA256: hex.EncodeToString(digest.Sum(nil))}
-	capture.RecordFile(ctx, 0, file.ID, mimeType, output.SHA256, size, width, height)
+	capture.RecordFile(ctx, 0, file.ID, mimeType, output.SHA256, size, width, height, file.ExpiresAt)
 	if err := job.CheckpointArtifact(output, seconds); err != nil {
 		// Only a definite ownership conflict proves that this new, private
 		// artifact was not attached. Leave ambiguous commits to retention.

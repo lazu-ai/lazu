@@ -629,6 +629,11 @@ func SweepRemote(ctx context.Context, dst storage.ObjectStorage, days int, now t
 	if err != nil {
 		return total, err
 	}
+	removed, err := sweepWindow(ctx, dst, inputPrefix, "", shortEnd)
+	total += removed
+	if err != nil {
+		return total, err
+	}
 	if cutover != "" && cutover < shortEnd {
 		if cutover <= legacyEnd {
 			legacyEnd = shortEnd
@@ -693,6 +698,9 @@ func sweepWindow(ctx context.Context, dst storage.ObjectStorage, root, from, unt
 			if ordered {
 				return endOfExpiredDays
 			}
+			return nil
+		}
+		if root == inputPrefix && !validInputName(name) {
 			return nil
 		}
 		if root == packPrefix && !validPackName(name) {

@@ -69,6 +69,11 @@ type recordBuilder struct {
 	err          error
 }
 type bodyBuilder struct {
+	media                *inputWriter
+	wire                 hash.Hash
+	output               bool
+	lookback             []byte
+	external             bool
 	raw                  []byte
 	input                [][]byte
 	buffered             int
@@ -256,11 +261,23 @@ func (r *recordBuilder) splitMedia(b *bodyBuilder, tag byte, data []byte, final 
 			if n%4 == 0 && !bytes.ContainsAny(encoded, "\r\n") {
 				binary, err := base64.StdEncoding.Strict().AppendDecode(nil, encoded)
 				if err == nil {
-					r.add(b, 'b', binary)
+					if b.media != nil || b.external && inputMedia(binary) {
+						if r.err = r.stageInput(b, binary); r.err != nil {
+							return nil
+						}
+					} else {
+						r.add(b, 'b', binary)
+					}
 				} else {
+					if b.media != nil {
+						r.err = r.finishInput(b)
+					}
 					r.add(b, tag, encoded)
 				}
 			} else {
+				if b.media != nil {
+					r.err = r.finishInput(b)
+				}
 				r.add(b, tag, encoded)
 			}
 			data = data[n:]
@@ -268,6 +285,9 @@ func (r *recordBuilder) splitMedia(b *bodyBuilder, tag byte, data []byte, final 
 		}
 		if more {
 			return data
+		}
+		if b.media != nil && r.err == nil {
+			r.err = r.finishInput(b)
 		}
 		b.inBinary = false
 	}
@@ -308,6 +328,14 @@ func looksStream(p []byte) bool {
 	return false
 }
 
+func generatedPayload(raw []byte) bool {
+	for _, marker := range []string{`"inlineData"`, `"inline_data"`, `"b64_json"`, `"bytesBase64Encoded"`, `"image_generation_call"`, `"response.image_generation_call.partial_image"`, `"response.audio.delta"`, `"response.output_audio.delta"`, `"data:image/`, `"data:video/`, `"data:audio/`, `"partial_image_b64"`, `"audioContent"`} {
+		if bytes.Contains(raw, []byte(marker)) {
+			return true
+		}
+	}
+	return bytes.Contains(raw, []byte(`"audio"`)) && bytes.Contains(raw, []byte(`"data"`))
+}
 func (r *recordBuilder) ingest(piece piece) {
 	if r.err != nil {
 		return
@@ -319,12 +347,36 @@ func (r *recordBuilder) ingest(piece piece) {
 	}
 	b := r.streams[i-1]
 	if b == nil {
-		b = &bodyBuilder{artifact: meta.Side == Artifact, response: meta.Side == UpstreamResponse || meta.Side == ClientResponse, digest: sha256.New()}
+		b = &bodyBuilder{external: r.p.j.cfg.ExternalInputs && (meta.Side == ClientRequest || meta.Side == UpstreamRequest), artifact: meta.Side == Artifact, response: meta.Side == UpstreamResponse || meta.Side == ClientResponse, digest: sha256.New()}
 		r.streams[i-1] = b
 	}
 	if b.finished {
 		r.err = ErrInvalid
 		return
+	}
+	// Detect embedded generated assets before the fold can retain a
+	// malformed tail or a large response can spill to a pack.
+	if b.response && len(piece.data) > 0 {
+		if b.wire == nil {
+			b.wire = sha256.New()
+		}
+		b.wire.Write(piece.data)
+		if b.output {
+			return
+		}
+		prefix := piece.data[:min(len(piece.data), 128)]
+		b.output = generatedPayload(piece.data) || generatedPayload(append(b.lookback, prefix...))
+		if b.output {
+			r.uncharge(int64(len(b.raw)) + b.streamed)
+			b.raw = nil
+			b.fold = nil
+			b.recipe = recipe{}
+			b.digest = sha256.New()
+			b.size = 0
+			return
+		}
+		b.lookback = append(b.lookback, piece.data[max(0, len(piece.data)-128):]...)
+		b.lookback = append(b.lookback[:0], b.lookback[max(0, len(b.lookback)-128):]...)
 	}
 	b.hint = b.hint || piece.sse
 	if !r.charge(len(piece.data)) {
@@ -412,6 +464,9 @@ func (r *recordBuilder) finishBody(b *bodyBuilder) {
 		return
 	}
 	b.finished = true
+	if b.output {
+		return
+	}
 	b.joinInput()
 	if b.fragmented {
 		r.fragment(b)
@@ -477,6 +532,12 @@ func (s *Session) runPacked() {
 				s.j.queued.Add(-int64(cap(piece.data)))
 			}
 		}
+		for _, b := range r.streams {
+			if b.media != nil {
+				b.media.f.Close()
+				_ = p.j.remove(b.media.f.Name())
+			}
+		}
 		r.uncharge(r.charged)
 		if r.err != nil {
 			common.IncrementOperationalCounter("capture.storage_failed")
@@ -509,6 +570,10 @@ func (s *Session) runPacked() {
 			b = &bodyBuilder{digest: sha256.New(), hint: stream.sse}
 		}
 		r.finishBody(b)
+		if b.output {
+			meta.Representation = "media_metadata"
+			meta.ObservedDigest = hex.EncodeToString(b.wire.Sum(nil))
+		}
 		meta.Bytes = b.size
 		meta.Digest = hex.EncodeToString(b.digest.Sum(nil))
 		if !stream.closed {
@@ -531,8 +596,14 @@ func (s *Session) runPacked() {
 				meta.Reason = ""
 			}
 		}
+		for _, ref := range b.recipe.Refs {
+			if len(ref) > 0 && ref[0] == 'a' {
+				meta.InputFiles++
+			}
+		}
 		if alias, ok := seen[meta.Digest]; ok {
 			b.recipe = recipe{Alias: &alias}
+			meta.InputFiles = rec.Bodies[alias].InputFiles
 		} else {
 			seen[meta.Digest] = i
 		}
