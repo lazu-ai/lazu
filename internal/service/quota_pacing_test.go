@@ -674,3 +674,21 @@ func TestQuotaPacingRedisReadsSharedHysteresisAfterLocalCacheMiss(t *testing.T) 
 		t.Fatalf("lost shared hysteresis after local cache eviction: %+v", got)
 	}
 }
+
+func TestModelAvailabilityInStatusSnapshot(t *testing.T) {
+	now := time.Now()
+	cfg := &dto.QuotaPacingConfig{Enabled: true, Source: dto.QuotaSourceStatusURL, SyncUpstreamLimits: true}
+	const id = 881117
+	target := newQuotaTarget(channelScope(id), []int{id}, cfg)
+	ctx := WithPoolModel(context.Background(), "example", "stable")
+	used := 1.0
+	for i, tc := range []modelAvailability{{1, now.Unix() + 30}, {0, now.Unix() - 1}, {0, now.Unix() + 30}} {
+		publishQuota(ctx, target, quotaSnapshot{UsedPercent: &used, ModelAvailability: map[string]modelAvailability{"example": tc}}, now.Add(time.Duration(i)*time.Millisecond))
+		_, err := CheckChannelCapacity(ctx, id, dto.ChannelSettings{}, cfg, 1)
+		if i == 2 {
+			requireChannelRejection(t, err, CapacityModelCooldown)
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+}

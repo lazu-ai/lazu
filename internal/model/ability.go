@@ -637,3 +637,66 @@ func channelObservesNewRoutes(channel *Channel) bool {
 	settings := channel.GetOtherSettings()
 	return settings.ObserveNewRoutes && !settings.CodexClientOnly
 }
+
+// CheckRoutePricesTx reads the editor's uncommitted prices, never the serving
+// snapshot. Only new routes may be parked automatically.
+func CheckRoutePricesTx(tx *gorm.DB, id int, lane string, names []string, park bool) error {
+	if len(names) == 0 {
+		return nil
+	}
+	keys := append([]string{}, names...)
+	for _, name := range names {
+		if alias := NormalizePricingModelName(name); alias != "" && alias != name {
+			keys = append(keys, alias)
+		}
+	}
+	var sales, costs []string
+	if err := tx.Model(&ModelSellPrice{}).Where("model_name IN ? AND channel_group = ? AND active = ?", keys, lane, true).Pluck("model_name", &sales).Error; err != nil {
+		return err
+	}
+	if err := tx.Model(&ProviderCostPrice{}).Where("model_name IN ? AND channel_id IN ?", keys, []int{0, id}).Distinct().Pluck("model_name", &costs).Error; err != nil {
+		return err
+	}
+	index := func(rows []string) map[string]bool {
+		m := make(map[string]bool, len(rows))
+		for _, n := range rows {
+			m[n] = true
+		}
+		return m
+	}
+	sold, priced := index(sales), index(costs)
+	var missing []string
+	for _, name := range names {
+		alias := NormalizePricingModelName(name)
+		if !(sold[name] || sold[alias]) || !(priced[name] || priced[alias]) {
+			if !park {
+				return types.Err(types.ErrorCodePricingNotConfigured, types.D{"model": name, "lane": lane})
+			}
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return tx.Model(&Ability{}).Where("channel_id = ? AND model IN ?", id, missing).Where(abilityGroupCol()+" = ?", lane).Update("role", AbilityRoleInventory).Error
+}
+
+func (channel *Channel) ParkUnpricedAdditionsTx(tx *gorm.DB, before *Channel) error {
+	for _, lane := range channel.GetGroups() {
+		names := channel.GetModels()
+		for i := range names {
+			names[i] = strings.TrimSpace(names[i])
+		}
+		if before != nil && lo.Contains(before.GetGroups(), lane) {
+			old := before.GetModels()
+			for i := range old {
+				old[i] = strings.TrimSpace(old[i])
+			}
+			names, _ = lo.Difference(names, old)
+		}
+		if err := CheckRoutePricesTx(tx, channel.Id, lane, names, true); err != nil {
+			return err
+		}
+	}
+	return nil
+}

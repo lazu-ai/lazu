@@ -103,6 +103,9 @@ func UpdateChannelHealthRouteRole(c *gin.Context) {
 			return types.Err(types.ErrorCodeChannelRouteNotFound, routeNotFound)
 		}
 		if role != model.AbilityRoleInventory {
+			if err := model.CheckRoutePricesTx(tx, channelID, lane, routed, false); err != nil {
+				return err
+			}
 			if err := model.EndRouteObservations(tx, channelID, lane, routed); err != nil {
 				return err
 			}

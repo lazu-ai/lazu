@@ -467,6 +467,9 @@ func AddChannel(c *gin.Context) {
 			if err := model.ReplaceProviderCostPricesForChannelTx(tx, created.Id, created.ProviderCostPrices); err != nil {
 				return err
 			}
+			if err := created.ParkUnpricedAdditionsTx(tx, nil); err != nil {
+				return err
+			}
 		}
 		return model.WriteAdminAuditLogTx(tx, c, "channel.create", "channel", "batch", addChannelRequest.Channel.Name, nil, gin.H{
 			"mode":     addChannelRequest.Mode,
@@ -692,6 +695,9 @@ func UpdateChannel(c *gin.Context) {
 			if err != nil {
 				return err
 			}
+		}
+		if err := channel.ParkUnpricedAdditionsTx(tx, originChannel); err != nil {
+			return err
 		}
 		return model.WriteAdminAuditLogTx(tx, c, "channel.update", "channel", originChannel.PublicID, originChannel.Name, originChannel, channel.Channel)
 	})

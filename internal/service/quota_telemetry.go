@@ -174,7 +174,7 @@ type QuotaMonitor struct {
 	RecentEvents     []QuotaFallbackEvent `json:"recent_events"`
 }
 
-var quotaFallbackReasons = [...]string{CapacityRPM, CapacityConcurrency, CapacityTPM, CapacityQuotaPacing, CapacityUpstream429}
+var quotaFallbackReasons = [...]string{CapacityRPM, CapacityConcurrency, CapacityTPM, CapacityQuotaPacing, CapacityUpstream429, CapacityModelCooldown}
 
 type quotaMinute struct {
 	wait                     map[string]int64
@@ -691,7 +691,7 @@ func ChannelQuotaMonitor(ctx context.Context, channel *model.Channel, period str
 	monitor.P95TPM, monitor.PeakTPM = quotaPercentile(tpm)
 	monitor.FallbackRatePct = quotaPercentage(monitor.FallbackTotal, hits+monitor.FallbackTotal)
 	for i, key := range quotaFallbackReasons {
-		if key == CapacityTPM && reasons[i] == 0 {
+		if (key == CapacityTPM || key == CapacityModelCooldown) && reasons[i] == 0 {
 			continue
 		}
 		monitor.Reasons = append(monitor.Reasons, QuotaMonitorReason{

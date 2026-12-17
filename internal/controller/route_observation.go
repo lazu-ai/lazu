@@ -1100,6 +1100,9 @@ func GoLiveModelOpsSource(c *gin.Context) {
 	}
 	err = model.CoreDB().Transaction(func(tx *gorm.DB) error {
 		for lane, models := range byLane {
+			if err := model.CheckRoutePricesTx(tx, channelID, lane, models, false); err != nil {
+				return err
+			}
 			if err := tx.Model(&model.Ability{}).
 				Where("channel_id = ? AND model IN ? AND role = ?", channelID, models, model.AbilityRoleInventory).
 				Where(modelOpsAbilityGroupColumn()+" = ?", lane).

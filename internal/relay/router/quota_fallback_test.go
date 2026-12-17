@@ -272,3 +272,30 @@ func TestAgentPoolRestrictionIncludesUngroupedAlternates(t *testing.T) {
 		}
 	}
 }
+
+func TestCoolingModelBeforeDispatch(t *testing.T) {
+	defer setupRouterTestDB(t)()
+	name, lane := "cooling-model", model.ChannelLaneStable
+	cfg := &dto.QuotaPacingConfig{Enabled: true, Source: dto.QuotaSourceStatusURL, SyncUpstreamLimits: true}
+	settings := dto.ChannelSettings{MaxRPM: 30}
+	primary, backup := quotaRouteFixture(t, lane, name, 787777, settings, cfg)
+	ctx := service.WithPoolModel(context.Background(), name, lane)
+	r, err := service.ReserveChannelCapacity(ctx, primary.Id, settings, cfg, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.ObserveUpstreamResponse(503, http.Header{"Retry-After": {"45"}, "X-Capacity-Reason": {"model_cooldown"}})
+	r.Release()
+	c := quotaRoutingRequest(name)
+	ch, _, err := SelectProtocolCompatibleChannel(c, lane, name, nil)
+	if err != nil || ch == nil || ch.Id != backup.Id || common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
+		t.Fatalf("selection %+v %v", ch, err)
+	}
+	_, _, err = SelectProtocolCompatibleChannel(c, lane, name, map[int]struct{}{backup.Id: {}})
+	if e, ok := err.(*service.ChannelCapacityError); !ok || e.RetryAfter < 43*time.Second || e.RetryAfter > 45*time.Second {
+		t.Fatalf("cooldown %v", err)
+	}
+	if _, err = service.CheckChannelCapacity(service.WithPoolModel(ctx, "other", lane), primary.Id, settings, cfg, 1); err != nil {
+		t.Fatal(err)
+	}
+}

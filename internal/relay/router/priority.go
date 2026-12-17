@@ -203,6 +203,7 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 	estimate := service.ChannelInputTokenEstimate(c)
 	ctx = service.WithPoolModel(ctx, modelName, selectedGroup)
 	var skipped []service.QuotaFallbackSource
+	var cooling *service.ChannelCapacityError
 	var deferred, saturated *model.Channel
 	alternatives := len(nativeCompatible) + len(bridgedCompatible) + len(degradedCompatible)
 	for _, tier := range [][]model.RoutingCandidate{nativeCompatible, bridgedCompatible, degradedCompatible} {
@@ -233,6 +234,9 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 			share, err := service.CheckChannelCapacity(ctx, ch.Id, setting, ch.GetOtherSettings().QuotaPacing, estimate)
 			var exhausted *service.ChannelCapacityError
 			if errors.As(err, &exhausted) {
+				if exhausted.Trigger == service.CapacityModelCooldown && (cooling == nil || exhausted.RetryAfter < cooling.RetryAfter) {
+					cooling = exhausted
+				}
 				// Keep one last resort only for initial text selection. A
 				// dispatch retry must never reselect an excluded channel.
 				if saturated == nil && exhausted.Trigger == service.CapacityConcurrency && excluded == nil && !agentBackup &&
@@ -268,6 +272,9 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 	}
 	if saturated != nil {
 		return saturated, selectedGroup, nil
+	}
+	if cooling != nil {
+		return nil, selectedGroup, cooling
 	}
 	if len(skipped) == 0 && lastPlanError != nil {
 		return nil, selectedGroup, fmt.Errorf("no protocol-compatible channel: %w", lastPlanError)

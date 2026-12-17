@@ -174,8 +174,17 @@ func setupRouteObservationControllerTestDB(t *testing.T) *gorm.DB {
 	gin.SetMode(gin.TestMode)
 	useTestSourceChecks(t)
 	db := setupModelOpsControllerTestDB(t)
-	if err := db.AutoMigrate(&model.RouteObservation{}, &model.RouteObservationCheck{}, &model.AdminAuditLog{}); err != nil {
+	if err := db.AutoMigrate(&model.RouteObservation{}, &model.RouteObservationCheck{}, &model.AdminAuditLog{}, &model.ModelSellPrice{}, &model.ProviderCostPrice{}); err != nil {
 		t.Fatalf("migrate: %v", err)
+	}
+	for _, name := range []string{"gpt-6-sol", "claude-fable-5-1"} {
+		price := 1.0
+		if err := db.Create(&model.ModelSellPrice{ModelName: name, ChannelGroup: model.ChannelLaneAgent, Active: true, InputPerMtok: &price}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Create(&model.ProviderCostPrice{ModelName: name, ChannelID: 40, InputPerMtok: &price}).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := db.Create(&model.Channel{
 		Id: 40, PublicID: "ch-relay", Key: "k", Name: "Relay", Status: common.ChannelStatusEnabled,
@@ -521,5 +530,16 @@ func TestRouteRolePromotesBackupToPrimary(t *testing.T) {
 	}
 	if role := roleOf(t, db); role != model.AbilityRolePrimary {
 		t.Fatalf("role = %q, want primary", role)
+	}
+}
+
+func TestRoutePromotionRequiresCost(t *testing.T) {
+	db := setupRouteObservationControllerTestDB(t)
+	seedPassedObservation(t, db, time.Now().Add(-8*24*time.Hour))
+	if err := db.Where("channel_id = ?", 40).Delete(&model.ProviderCostPrice{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if w := putRole(model.AbilityRoleBackup); w.Code == 200 || roleOf(t, db) != model.AbilityRoleInventory {
+		t.Fatalf("unpriced promotion: %d", w.Code)
 	}
 }
