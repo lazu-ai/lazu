@@ -31,6 +31,13 @@ LAZU_BENCH_OUT_DIR=.local-results/gateway-bench/server-0ms ./ops/bench/gateway/r
 LAZU_BENCH_OUT_DIR=.local-results/gateway-bench/server-35ms LAZU_BENCH_PG_RTT_MS=35 ./ops/bench/gateway/run.sh
 ```
 
+Set `LAZU_BENCH_PACKED=true` to run the same streaming matrix with local
+encrypted packs, 1024 capture slots and a 128 MiB queue. The 500 RPS
+fixture holds about 650 concurrent streams before commit. Size other
+deployments from their own duration distribution and memory budget.
+A fresh key and directory isolate each run. The optional gate checks admission, local
+commits and stream faults in `packed.json`. It exercises no remote storage.
+
 For the non-streaming Decisions request path, opt in explicitly:
 
 ```sh

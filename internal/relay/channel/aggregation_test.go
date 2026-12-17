@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/lazu-ai/lazu/internal/types"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,10 +13,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen/fixtures"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
+	"github.com/lazu-ai/lazu/internal/types"
 	"github.com/tidwall/gjson"
 )
 
@@ -448,7 +449,7 @@ func TestRequestSamplingWithinOneCohort(t *testing.T) {
 	for i := 0; i < 10000; i++ {
 		info.RequestID = "req_" + strconv.Itoa(i)
 		got := match()
-		if got != match() {
+		if got != match() || got != (common.RolloutBucket(info.RequestID) < rule.Percent) {
 			t.Fatal("unstable selection")
 		}
 		if got {

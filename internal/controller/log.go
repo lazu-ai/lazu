@@ -245,7 +245,7 @@ func DeleteHistoryLogs(c *gin.Context) {
 }
 
 // AdminExchange never accepts a storage key or a principal from the caller.
-// Metadata has counts and digests only. Raw content requires its own audited
+// Metadata omits body content. Raw content requires its own audited
 // POST and is always downloaded as an attachment with caching disabled.
 func AdminExchange(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
@@ -329,7 +329,7 @@ func AdminExchange(c *gin.Context) {
 				return
 			}
 		}
-		c.JSON(http.StatusOK, gin.H{"state": manifest.State, "missing": manifest.Missing, "reason": manifest.Reason, "part": part, "parts": parts, "bodies": manifest.Bodies})
+		c.JSON(http.StatusOK, gin.H{"version": manifest.Version, "dispatches": manifest.Dispatches, "state": manifest.State, "missing": manifest.Missing, "reason": manifest.Reason, "part": part, "parts": parts, "bodies": manifest.Bodies})
 		return
 	}
 	if index >= len(manifest.Bodies) {
@@ -341,7 +341,7 @@ func AdminExchange(c *gin.Context) {
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"capture-%d-%d.bin\"", part, index))
 	c.Header("Content-Length", strconv.FormatInt(b.Bytes, 10))
 	c.Header("X-Lazu-SHA256", b.Digest)
-	if err := journal.Export(ctx, ref, index, c.Writer); err != nil {
+	if err := journal.ExportManifest(ctx, manifest, index, c.Writer); err != nil {
 		common.IncrementOperationalCounter("capture.export_failed")
 		if !c.Writer.Written() {
 			c.Header("Content-Length", "")

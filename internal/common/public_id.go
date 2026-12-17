@@ -1,6 +1,7 @@
 package common
 
 import (
+	"crypto/sha256"
 	"strings"
 
 	"github.com/oklog/ulid/v2"
@@ -37,6 +38,13 @@ func GenerateFileID() string {
 
 func GenerateRequestID() string {
 	return RequestIDPrefix + GenerateULID()
+}
+
+// RolloutBucket maps a trusted key to [0,100). Request-scoped features
+// share the gateway request ID so equal percentages select the same calls.
+func RolloutBucket(key string) int {
+	sum := sha256.Sum256([]byte(key))
+	return (int(sum[0])<<8 | int(sum[1])) % 100
 }
 
 func NormalizeAPIKey(raw string) string {

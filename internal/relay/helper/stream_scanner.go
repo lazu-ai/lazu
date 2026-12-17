@@ -14,6 +14,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/logger"
+	"github.com/lazu-ai/lazu/internal/protocol/textgen/codec/assembly"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/setting/operation_setting"
@@ -25,7 +26,7 @@ import (
 const (
 	InitialScannerBufferSize = 64 << 10 // 64KB (64*1024)
 	maxStreamBytes           = 128 << 20
-	MaxScannerBufferSize     = 10 << 20 // 10MB (10*1024*1024)
+	MaxScannerBufferSize     = assembly.MaxEventBytes // 10MB (10*1024*1024)
 	DefaultPingInterval      = 15 * time.Second
 	DefaultStreamingTimeout  = time.Duration(constant.DefaultStreamingTimeoutSeconds) * time.Second
 )

@@ -156,10 +156,26 @@ func (a *Assembler) Result() ([]byte, error) {
 	if !a.done {
 		return nil, assembly.ErrIncomplete
 	}
-	if a.blocks == nil {
-		a.blocks = []assembly.Object{}
+	return a.Partial()
+}
+
+// Partial includes unfinished tool JSON as a fragment, never as valid input.
+func (a *Assembler) Partial() ([]byte, error) {
+	if a.message == nil {
+		return nil, assembly.ErrIncomplete
 	}
-	a.message["content"] = assembly.Raw(a.blocks)
+	blocks := a.blocks
+	if blocks == nil {
+		blocks = []assembly.Object{}
+	}
+	if a.current != nil {
+		a.fragments.Apply(a.current)
+		if len(a.citations) > 0 {
+			a.current["citations"] = assembly.Raw(a.citations)
+		}
+		blocks = append(blocks, a.current)
+	}
+	a.message["content"] = assembly.Raw(blocks)
 	if len(a.usage) > 0 {
 		a.message["usage"] = assembly.Raw(a.usage)
 	}

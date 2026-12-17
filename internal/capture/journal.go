@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/storage"
 	"github.com/oklog/ulid/v2"
 )
@@ -73,26 +74,51 @@ func (r Ref) key() string {
 func (r Ref) name() string { return fmt.Sprintf("%s.%06d", r.key(), r.Part) }
 
 type Body struct {
-	Side     string `json:"side"`
-	Send     int    `json:"send"`
-	Status   int    `json:"status,omitempty"`
-	Bytes    int64  `json:"bytes"`
-	Received int64  `json:"observed_bytes"`
-	Digest   string `json:"sha256"`
-	Complete bool   `json:"complete"`
-	Reason   string `json:"reason,omitempty"`
+	Representation string `json:"representation,omitempty"`
+	Side           string `json:"side"`
+	Send           int    `json:"send"`
+	Status         int    `json:"status,omitempty"`
+	Bytes          int64  `json:"bytes"`
+	Received       int64  `json:"observed_bytes"`
+	Digest         string `json:"sha256"`
+	Complete       bool   `json:"complete"`
+	Reason         string `json:"reason,omitempty"`
+}
+
+// DispatchEvidence is the observation at response time. The usage log
+// owns channel identities, prices and any later accounting corrections.
+type DispatchEvidence struct {
+	Sequence      int                   `json:"sequence"`
+	PlannedStream bool                  `json:"planned_stream"`
+	Aggregation   string                `json:"aggregation,omitempty"`
+	HTTPStatus    int                   `json:"http_status,omitempty"`
+	ClientStatus  int                   `json:"client_status,omitempty"`
+	Generated     bool                  `json:"generated"`
+	Complete      bool                  `json:"complete"`
+	Canceled      bool                  `json:"canceled,omitempty"`
+	HasUsage      bool                  `json:"has_usage"`
+	Input         int                   `json:"input_tokens,omitempty"`
+	Output        int                   `json:"output_tokens,omitempty"`
+	UsageSource   *dto.UsageMeasurement `json:"usage_source,omitempty"`
 }
 
 type Manifest struct {
-	Version int    `json:"version"`
-	Ref     Ref    `json:"ref"`
-	State   string `json:"state"`
-	Missing bool   `json:"missing"`
-	Reason  string `json:"reason,omitempty"`
-	Bodies  []Body `json:"bodies"`
+	packed     *packedRead
+	Dispatches []DispatchEvidence `json:"dispatches,omitempty"`
+	Version    int                `json:"version"`
+	Ref        Ref                `json:"ref"`
+	State      string             `json:"state"`
+	Missing    bool               `json:"missing"`
+	Reason     string             `json:"reason,omitempty"`
+	Bodies     []Body             `json:"bodies"`
 }
 
 type Config struct {
+	// A positive percent selects version 2 for new parts by request ID.
+	// Unselected requests retain the existing availability policy.
+	PackPercent                     int
+	ShortFrom                       string // first UTC day covered by the shorter policy on legacy parts
+	ReserveBytes, MinFreeBytes      int64
 	ReadOnly                        bool
 	Dir                             string
 	Key                             []byte
@@ -105,6 +131,8 @@ type Config struct {
 }
 
 type Journal struct {
+	readerOnly      atomic.Bool
+	packs           *packStore
 	cfg             Config
 	cipher          cipher.AEAD
 	mu, quotaMu     sync.Mutex
@@ -117,9 +145,21 @@ type Journal struct {
 	reads           chan struct{}
 }
 
+func (cfg Config) maxSlots() int {
+	if cfg.PackPercent == 100 {
+		return 1024
+	}
+	return 512
+}
+
 func New(cfg Config) (*Journal, error) {
 	if cfg.Dir == "" || len(cfg.Key) != 32 || cfg.KeepDays < 1 || cfg.KeepDays > 36500 {
 		return nil, ErrInvalid
+	}
+	if cfg.ShortFrom != "" {
+		if _, err := time.Parse(time.DateOnly, cfg.ShortFrom); err != nil {
+			return nil, ErrInvalid
+		}
 	}
 	if cfg.MaxBytes == 0 {
 		cfg.MaxBytes = 512 << 20
@@ -133,7 +173,7 @@ func New(cfg Config) (*Journal, error) {
 	if cfg.Slots == 0 {
 		cfg.Slots = 64
 	}
-	if cfg.DiskBytes < cfg.MaxBytes || cfg.MaxBytes < 2*chunkSize || cfg.MaxBytes > 4<<30 || cfg.Slots < 1 || cfg.Slots > 512 || cfg.QueueBytes < 1 {
+	if cfg.DiskBytes < cfg.MaxBytes || cfg.MaxBytes < 2*chunkSize || cfg.MaxBytes > 4<<30 || cfg.Slots < 1 || cfg.Slots > cfg.maxSlots() || cfg.QueueBytes < 1 {
 		return nil, ErrInvalid
 	}
 	block, err := aes.NewCipher(cfg.Key)
@@ -144,6 +184,10 @@ func New(cfg Config) (*Journal, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cfg.PackPercent < 0 || cfg.PackPercent > 100 || cfg.PackPercent > 0 && cfg.Durable || cfg.ReserveBytes < 0 || cfg.ReserveBytes >= cfg.DiskBytes || cfg.MinFreeBytes < 0 {
+		return nil, ErrInvalid
+	}
+	key := cfg.Key
 	cfg.Key = nil
 	if err := os.MkdirAll(cfg.Dir, 0700); err != nil {
 		return nil, err
@@ -156,6 +200,12 @@ func New(cfg Config) (*Journal, error) {
 	if err := j.withQuota(true, nil); err != nil {
 		return nil, err
 	}
+	if cfg.PackPercent > 0 || j.exists(packDir) || cfg.ReadOnly && cfg.Remote != nil {
+		j.packs, err = newPackStore(j, key)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return j, nil
 }
 
@@ -163,14 +213,17 @@ func (j *Journal) Allows(r Ref) bool { return j != nil && (j.cfg.Allowed == nil 
 func (j *Journal) Durable() bool     { return j != nil && j.cfg.Durable }
 
 type piece struct {
-	tag  uint32
-	data []byte
+	finish, sse bool
+	tag         uint32
+	data        []byte
 }
 
 type Session struct {
-	j    *Journal
-	ref  Ref
-	file *os.File
+	packed     bool
+	dispatches []DispatchEvidence
+	j          *Journal
+	ref        Ref
+	file       *os.File
 	// A session may outlive a 202 response while a detached submission
 	// finishes. Request, transport and delivery own independent references.
 	mu          sync.Mutex
@@ -188,6 +241,7 @@ type Session struct {
 }
 
 type Stream struct {
+	sse     bool
 	s       *Session
 	tag     uint32
 	pending []byte
@@ -212,6 +266,11 @@ func (j *Journal) acquire() string {
 }
 func (j *Journal) release() { <-j.slots; j.active.Done() }
 
+// SelectPacked keeps all parts of an operation in the same sample.
+func (j *Journal) SelectPacked(r Ref) bool {
+	return r.ID != "" && common.RolloutBucket(r.ID) < j.cfg.PackPercent
+}
+
 func (j *Journal) Start(r Ref) (session *Session, failure error) {
 	reason := "storage"
 	defer func() {
@@ -232,7 +291,7 @@ func (j *Journal) Start(r Ref) (session *Session, failure error) {
 		reason = "invalid"
 		return nil, ErrInvalid
 	}
-	if j.cfg.DiskPaused != nil && j.cfg.DiskPaused() {
+	if j.cfg.DiskPaused != nil && j.cfg.DiskPaused() || j.packs != nil && j.packs.pressure.Load() {
 		reason = "disk"
 		common.IncrementOperationalCounter("capture.disk_paused")
 		return nil, ErrFull
@@ -247,6 +306,17 @@ func (j *Journal) Start(r Ref) (session *Session, failure error) {
 			j.release()
 		}
 	}()
+	if j.cfg.PackPercent > 0 && j.SelectPacked(r) {
+		if j.packs.expired(r.name(), time.Now()) {
+			return nil, ErrGone
+		}
+		s := &Session{j: j, ref: r, refs: 1, packed: true, queue: make(chan piece, 256)}
+		go s.runPacked()
+		ok = true
+		common.IncrementOperationalCounter("capture.queued")
+		common.IncrementOperationalCounter("capture.pack.selected")
+		return s, nil
+	}
 	if j.deleted(r.key()) || j.expired(r.key(), time.Now()) {
 		return nil, ErrGone
 	}
@@ -311,6 +381,7 @@ func (j *Journal) Start(r Ref) (session *Session, failure error) {
 	return s, nil
 }
 
+func (s *Session) Packed() bool { return s != nil && s.packed }
 func (s *Session) Hold() func() {
 	if s == nil {
 		return func() {}
@@ -346,7 +417,10 @@ func (s *Session) Begin(side string, send, status int) *Stream {
 		s.miss("stream_limit")
 		return nil
 	}
-	b := &Stream{s: s, tag: bodyTag(len(s.bodies)+1, side, send), meta: Body{Side: side, Send: send, Status: status}, hash: sha256.New()}
+	b := &Stream{s: s, tag: bodyTag(len(s.bodies)+1, side, send), meta: Body{Side: side, Send: send, Status: status}}
+	if !s.packed {
+		b.hash = sha256.New()
+	}
 	s.bodies = append(s.bodies, b)
 	return b
 }
@@ -368,7 +442,7 @@ func (s *Session) Missing() bool {
 
 func (b *Stream) flush() {
 	s := b.s
-	p := piece{tag: b.tag, data: b.pending}
+	p := piece{tag: b.tag, data: b.pending, sse: b.sse}
 	if len(p.data) == 0 {
 		return
 	}
@@ -398,7 +472,9 @@ func (b *Stream) flush() {
 			return
 		}
 	}
-	_, _ = b.hash.Write(p.data)
+	if !s.packed {
+		_, _ = b.hash.Write(p.data)
+	}
 	b.meta.Bytes += int64(len(p.data))
 }
 
@@ -419,7 +495,7 @@ func (b *Stream) Observe(data []byte) error {
 	}
 	for len(data) > 0 && s.lost == "" && !s.frameFailed.Load() {
 		n := min(chunkSize-len(b.pending), len(data))
-		if !s.j.cfg.Durable && cap(b.pending) < chunkSize && len(b.pending)+n >= 32<<10 {
+		if !s.j.cfg.Durable && cap(b.pending) < chunkSize && len(b.pending)+n >= 32<<10 && (!s.packed || len(b.pending)+n > 64<<10) {
 			// Bound growth to exactly one frame. Geometric slice growth
 			// otherwise spends the byte budget on unused capacity.
 			next := make([]byte, len(b.pending), chunkSize)
@@ -428,7 +504,7 @@ func (b *Stream) Observe(data []byte) error {
 		}
 		b.pending = append(b.pending, data[:n]...)
 		data = data[n:]
-		if len(b.pending) == chunkSize || s.j.cfg.Durable {
+		if len(b.pending) == chunkSize || s.j.cfg.Durable || s.packed && (b.meta.Side == UpstreamResponse || b.meta.Side == ClientResponse) && len(b.pending) >= 32<<10 {
 			b.flush()
 		}
 	}
@@ -451,6 +527,14 @@ func (b *Stream) Finish(status int, reason string) {
 	b.flush()
 	if status != 0 {
 		b.meta.Status = status
+	}
+	if s.packed {
+		// A saturated queue can defer finalization until End. The consumer
+		// processes the accepted prefix even when no finish marker fits.
+		select {
+		case s.queue <- piece{tag: b.tag, finish: true, sse: b.sse}:
+		default:
+		}
 	}
 	b.closed = true
 	b.meta.Complete = reason == "" && b.meta.Bytes == b.meta.Received
@@ -501,7 +585,7 @@ func (s *Session) seal() {
 			common.IncrementOperationalCounter("capture.storage_failed")
 			return
 		}
-		if publish && s.j.cfg.Remote != nil {
+		if publish && s.j.cfg.Remote != nil && !s.j.readerOnly.Load() {
 			select {
 			case s.j.uploads <- s.ref.name() + ".ready":
 			default:
@@ -550,7 +634,13 @@ func (j *Journal) Drain(ctx context.Context) error {
 	j.closing = true
 	j.mu.Unlock()
 	done := make(chan struct{})
-	go func() { j.active.Wait(); close(done) }()
+	go func() {
+		j.active.Wait()
+		if j.packs != nil {
+			j.packs.drain()
+		}
+		close(done)
+	}()
 	select {
 	case <-done:
 		return nil
@@ -566,10 +656,27 @@ func (j *Journal) Gauges() map[string]int64 {
 	if epoch := j.oldest.Load(); epoch > 0 {
 		age = max(0, time.Now().Unix()-epoch)
 	}
-	return map[string]int64{
+	g := map[string]int64{
 		"backlog_files": j.backlog.Load(), "oldest_ready_seconds": age,
 		"bytes": max(0, j.used.Load()), "limit_bytes": j.cfg.DiskBytes,
 		"queued_bytes": j.queued.Load(), "queue_limit_bytes": j.cfg.QueueBytes,
 		"active": int64(len(j.slots)), "slots": int64(cap(j.slots)), "pending_uploads": int64(len(j.uploads)),
 	}
+	if p := j.packs; p != nil {
+		g["bytes"] += p.indexBytes.Load()
+		g["pack_buffer_bytes"] = p.resident.Load()
+		g["pack_committing"] = p.committing.Load()
+		g["pack_index_bytes"] = p.indexBytes.Load()
+		g["backlog_files"] += p.backlog.Load()
+		if stamp := p.since.Load(); stamp > 0 {
+			g["oldest_ready_seconds"] = max(g["oldest_ready_seconds"], time.Now().Unix()-stamp)
+		}
+		g["reserve_bytes"] = j.cfg.ReserveBytes
+		g["free_bytes"] = p.free.Load()
+		g["growth_bytes_per_second"] = p.growth.Load()
+		if p.pressure.Load() {
+			g["pressure"] = 1
+		}
+	}
+	return g
 }

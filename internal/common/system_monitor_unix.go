@@ -4,9 +4,8 @@ package common
 
 import "golang.org/x/sys/unix"
 
-// GetDiskSpaceInfo 获取采样路径所在磁盘空间信息（Unix/Linux/macOS）。
-func GetDiskSpaceInfo() DiskSpaceInfo {
-	path := GetSystemMonitorDiskPath()
+// DiskSpaceAt samples the volume hosting path.
+func DiskSpaceAt(path string) DiskSpaceInfo {
 	info := DiskSpaceInfo{Path: path}
 
 	var stat unix.Statfs_t

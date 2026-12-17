@@ -303,6 +303,28 @@ if globals().get('decision_mode', False):
         'settlement_visibility': visibility['passed'],
         'accounting': accounting['passed'],
     }
+if os.environ.get('LAZU_BENCH_PACKED') == 'true':
+    request = urllib.request.Request(gateway + '/metrics', headers={'Authorization': 'Bearer ' + os.environ['LAZU_BENCH_METRICS_TOKEN']})
+    committed = False
+    for _ in range(30):
+        with urllib.request.urlopen(request, timeout=5) as response:
+            text = response.read().decode()
+        values = {name:int(float(v)) for name,v in re.findall(r'^lazu_hot_path_counter_total\{name="(capture\.[^"]+)"\} (\S+)', text, re.M)}
+        if all(re.search(r'^lazu_capture_' + gauge + r' 0(?:\.0+)?$', text, re.M)
+               for gauge in ('active','pack_committing','queued_bytes','pack_buffer_bytes')):
+            committed = True
+            break
+        time.sleep(1)
+    lost = sum(values.get('capture.' + name, 0) for name in ('admission_failed', 'missing', 'storage_failed', 'pack.fault'))
+    selected = values.get('capture.pack.selected', 0)
+    checks['packed_delivery'] = (committed and selected >= len(lags) > 0 and lost == 0
+                                 and values.get('capture.local') == selected == values.get('capture.queued')
+                                 and values.get('capture.pack.committed') == selected
+                                 and values.get('capture.pack.observed_bytes', 0) > 0
+                                 and values.get('capture.pack.logical_bytes', 0) > 0
+                                 and (decision_mode or values.get('capture.pack.folded_bodies') == 2 * selected)
+                                 and not values.get('capture.pack.partial_bodies', 0))
+    (out / 'packed.json').write_text(json.dumps(values, indent=2))
 (out / 'acceptance.json').write_text(json.dumps({'checks':checks,'all_numeric_checks_passed':all(checks.values()),
     'stress_covered':len(stress_results)==2,'stress_window_p95_requires_review':True,
     'note':'This fixture does not certify production migration, recovery, history, or the separate 35ms comparison.'}, indent=2))

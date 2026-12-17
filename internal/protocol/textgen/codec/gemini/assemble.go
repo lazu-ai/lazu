@@ -77,20 +77,33 @@ func (a *Assembler) Push(data []byte) (bool, error) {
 	return false, nil
 }
 func (a *Assembler) Result() ([]byte, error) {
-	if a.blocked && len(a.candidates) == 0 {
+	return a.render(false)
+}
+
+// Partial preserves the received candidate parts without inventing a stop.
+func (a *Assembler) Partial() ([]byte, error) { return a.render(true) }
+
+func (a *Assembler) render(partial bool) ([]byte, error) {
+	if a.envelope == nil {
+		return nil, assembly.ErrIncomplete
+	}
+	if (a.blocked || partial) && len(a.candidates) == 0 {
 		return json.Marshal(a.envelope)
 	}
-	if len(a.candidates) == 0 || a.WantChoices > 0 && len(a.candidates) != a.WantChoices {
+	if len(a.candidates) == 0 || !partial && a.WantChoices > 0 && len(a.candidates) != a.WantChoices {
 		return nil, assembly.ErrIncomplete
 	}
 	ordered, err := assembly.Ordered(a.candidates)
+	if partial {
+		ordered, err = assembly.Observed(a.candidates), nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	list := make([]assembly.Object, len(ordered))
 	for i, c := range ordered {
 		reason := c.meta.Text("finishReason")
-		if reason == "" || reason == "FINISH_REASON_UNSPECIFIED" || reason == "STOP" && len(c.parts) == 0 {
+		if !partial && (reason == "" || reason == "FINISH_REASON_UNSPECIFIED" || reason == "STOP" && len(c.parts) == 0) {
 			return nil, assembly.ErrIncomplete
 		}
 		if len(c.parts) > 0 {

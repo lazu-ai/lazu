@@ -20,6 +20,10 @@ type DiskSpaceInfo struct {
 }
 
 // SystemStatus 为最近一次采样的系统资源概览。
+func GetDiskSpaceInfo() DiskSpaceInfo {
+	return DiskSpaceAt(GetSystemMonitorDiskPath())
+}
+
 type SystemStatus struct {
 	CPUUsage    float64 `json:"cpu_usage"`
 	MemoryUsage float64 `json:"memory_usage"`

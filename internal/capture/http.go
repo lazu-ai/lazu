@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -45,6 +46,9 @@ func Do(client *http.Client, req *http.Request) (*http.Response, error) {
 		return resp, err
 	}
 	in := s.Begin(UpstreamResponse, send, resp.StatusCode)
+	if strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
+		in.EventStream()
+	}
 	if resp.Body == nil || resp.Body == http.NoBody {
 		in.Finish(0, "")
 	} else {

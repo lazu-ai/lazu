@@ -56,6 +56,9 @@ func (j *Journal) withQuota(recount bool, fn func(*os.File, int64) error) error 
 			if !d.Type().IsRegular() {
 				return ErrInvalid
 			}
+			if filepath.Dir(path) == j.path(packDir) && strings.HasPrefix(d.Name(), "catalog.db") {
+				return nil
+			}
 			if d.Name() == quotaFile || strings.HasPrefix(d.Name(), ".claim-") {
 				return nil
 			}
@@ -106,7 +109,14 @@ func (j *Journal) resize(f *os.File, size int64) error {
 			return nil
 		}
 		if delta > 0 {
-			if delta > j.cfg.DiskBytes-used {
+			limit := j.cfg.DiskBytes
+			if j.packs != nil {
+				limit -= j.packs.indexBytes.Load()
+				if j.cfg.MinFreeBytes > 0 && int64(common.DiskSpaceAt(j.packs.dir).Free)-delta < j.cfg.MinFreeBytes {
+					return ErrFull
+				}
+			}
+			if delta > limit-used {
 				return ErrFull
 			}
 			if err = j.setQuota(q, used+delta); err != nil {

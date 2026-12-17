@@ -245,22 +245,25 @@ func (a *Assembler) Push(data []byte) (bool, error) {
 	return false, nil
 }
 
-func (c *assembledChoice) result() (assembly.Object, error) {
+func (c *assembledChoice) result(partial bool) (assembly.Object, error) {
 	reason := c.meta.Text("finish_reason")
-	if reason == "" {
+	if !partial && reason == "" {
 		return nil, assembly.ErrIncomplete
 	}
 	m := c.message
 	c.text.Apply(m)
 	if len(c.tools) > 0 {
 		ordered, err := assembly.Ordered(c.tools)
+		if partial {
+			ordered, err = assembly.Observed(c.tools), nil
+		}
 		if err != nil {
 			return nil, err
 		}
 		result := make([]assembly.Object, len(ordered))
 		for i, t := range ordered {
 			t.fragments.Apply(t.function)
-			if t.meta.Text("id") == "" || t.function.Text("name") == "" {
+			if !partial && (t.meta.Text("id") == "" || t.function.Text("name") == "") {
 				return nil, assembly.ErrIncomplete
 			}
 			t.meta["function"] = assembly.Raw(t.function)
@@ -283,13 +286,13 @@ func (c *assembledChoice) result() (assembly.Object, error) {
 		}
 		c.meta["logprobs"] = assembly.Raw(c.logprobs)
 	}
-	if reason == "tool_calls" && len(c.tools) == 0 || reason == "function_call" && c.legacy == nil {
+	if !partial && (reason == "tool_calls" && len(c.tools) == 0 || reason == "function_call" && c.legacy == nil) {
 		return nil, assembly.ErrIncomplete
 	}
-	if reason == "stop" && m.Text("content") == "" && m.Text("refusal") == "" && m.Text("reasoning_content") == "" && m.Text("reasoning") == "" && len(c.tools) == 0 && c.legacy == nil {
+	if !partial && reason == "stop" && m.Text("content") == "" && m.Text("refusal") == "" && m.Text("reasoning_content") == "" && m.Text("reasoning") == "" && len(c.tools) == 0 && c.legacy == nil {
 		return nil, assembly.ErrIncomplete
 	}
-	if !m.Has("role") {
+	if !partial && !m.Has("role") {
 		m["role"] = assembly.Raw("assistant")
 	}
 	c.meta["message"] = assembly.Raw(m)
@@ -297,16 +300,26 @@ func (c *assembledChoice) result() (assembly.Object, error) {
 }
 
 func (a *Assembler) Result() ([]byte, error) {
-	if !a.done || len(a.choices) == 0 || a.WantChoices > 0 && len(a.choices) != a.WantChoices {
+	return a.render(false)
+}
+
+// Partial is a diagnostic snapshot. It cannot establish a successful result.
+func (a *Assembler) Partial() ([]byte, error) { return a.render(true) }
+
+func (a *Assembler) render(partial bool) ([]byte, error) {
+	if a.envelope == nil || !partial && (!a.done || len(a.choices) == 0 || a.WantChoices > 0 && len(a.choices) != a.WantChoices) {
 		return nil, assembly.ErrIncomplete
 	}
 	choices, err := assembly.Ordered(a.choices)
+	if partial {
+		choices, err = assembly.Observed(a.choices), nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	list := make([]assembly.Object, len(choices))
 	for i, c := range choices {
-		list[i], err = c.result()
+		list[i], err = c.result(partial)
 		if err != nil {
 			return nil, err
 		}

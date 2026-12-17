@@ -445,7 +445,9 @@ func main() {
 	if journal != nil {
 		common.StartSystemMonitor()
 		defer capture.Install(journal)()
-		common.SafeCtxGo(ctx, "capture-upload", func() { journal.Run(ctx) })
+		if !oneShot {
+			common.SafeCtxGo(ctx, "capture-upload", func() { journal.Run(ctx) })
+		}
 		defer func() {
 			drain, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
