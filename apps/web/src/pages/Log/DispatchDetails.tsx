@@ -11,6 +11,7 @@ type Body = {
   status?: number;
   bytes: number;
   observed_bytes: number;
+  representation?: string;
   sha256: string;
   complete: boolean;
   reason?: string;
@@ -91,6 +92,7 @@ const words = (t: TFunction): Record<string, string> => ({
   archive: t('page.console.log.d.archive'),
   archiveInfo: t('page.console.log.d.archiveInfo'),
   download: t('page.console.log.d.download'),
+  exportCapture: t('page.console.log.d.exportCapture'),
   part: t('page.console.log.d.part'),
   unavailable: t('page.console.log.d.unavailable'),
   disabled: t('page.console.log.d.disabled'),
@@ -105,6 +107,8 @@ const words = (t: TFunction): Record<string, string> => ({
   upstream_request: t('page.console.log.d.upstream_request'),
   upstream_response: t('page.console.log.d.upstream_response'),
   artifact: t('page.console.log.d.artifact'),
+  folded_json: t('page.console.log.d.folded_json'),
+  fault_fragment: t('page.console.log.d.fault_fragment'),
   incomplete: t('page.console.log.d.incomplete'),
   written: t('page.console.log.d.written'),
   interrupted: t('page.console.log.d.interrupted'),
@@ -338,10 +342,15 @@ function Archive({
                 <p className='logv2-d__v'>
                   {[
                     labels[body.side],
+                    body.representation === 'folded_json'
+                      ? `SSE ${body.observed_bytes.toLocaleString()} B → ${labels.folded_json}`
+                      : null,
                     body.send ? `#${body.send}` : null,
                     body.status,
                     `${body.bytes.toLocaleString()} B`,
-                    !body.complete ? labels.incomplete : null,
+                    !body.complete && body.side !== 'fault_fragment'
+                      ? labels.incomplete
+                      : null,
                     body.reason,
                   ]
                     .filter(Boolean)
@@ -362,7 +371,7 @@ function Archive({
                   void run(() => exportBody(id, part, index, body))
                 }
               >
-                {labels.download}
+                {body.representation ? labels.exportCapture : labels.download}
               </Button>
             </div>
           ))}

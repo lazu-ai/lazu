@@ -526,7 +526,9 @@ for (const mobile of [false, true]) {
       operations.push(route.request().method());
       if (route.request().method() === 'POST')
         return route.fulfill({
-          body: 'abc',
+          body: new URL(route.request().url()).pathname.endsWith('/export/1')
+            ? '{}'
+            : 'abc',
           contentType: 'application/octet-stream',
         });
       return route.fulfill({
@@ -536,10 +538,29 @@ for (const mobile of [false, true]) {
           parts: [0, 2],
           bodies: [
             {
-              side: 'upstream_response',
-              send: 1,
+              side: 'client_request',
+              send: 0,
               bytes: 3,
               complete: true,
+              sha256:
+                'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+            },
+            {
+              side: 'upstream_response',
+              representation: 'folded_json',
+              send: 1,
+              bytes: 2,
+              observed_bytes: 540,
+              complete: false,
+              sha256:
+                '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a',
+            },
+            {
+              side: 'fault_fragment',
+              representation: 'raw_fragment',
+              send: 1,
+              bytes: 3,
+              complete: false,
               sha256:
                 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
             },
@@ -567,11 +588,27 @@ for (const mobile of [false, true]) {
     expect(operations).toEqual([]);
     await panel.getByRole('button', { name: '查看归档' }).click();
     await expect(panel).toContainText('远端已校验');
+    await expect(panel).toContainText('SSE 540 B → 合并后的 JSON');
+    await expect(panel).toContainText('原始故障片段');
+    await expect(panel.getByRole('button', { name: '导出内容' })).toHaveCount(
+      2,
+    );
     expect(operations).toEqual(['GET']);
     const download = page.waitForEvent('download');
     await panel.getByRole('button', { name: '导出原文' }).click();
     expect((await download).suggestedFilename()).toBe('capture-0-0.bin');
     expect(operations).toEqual(['GET', 'POST']);
+    for (const index of [1, 2]) {
+      const content = page.waitForEvent('download');
+      await panel
+        .getByRole('button', { name: '导出内容' })
+        .nth(index - 1)
+        .click();
+      expect((await content).suggestedFilename()).toBe(
+        `capture-0-${index}.bin`,
+      );
+    }
+    expect(operations).toEqual(['GET', 'POST', 'POST', 'POST']);
     expect(
       await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
     ).toBe(true);

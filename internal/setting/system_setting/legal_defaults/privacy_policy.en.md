@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: October 2, 2026
+Last updated: December 17, 2026
 
 Lazu is an AI model API aggregation, routing, usage, and billing service provided and operated by DUBRIO LLC ("DUBRIO," "we," "us," or "our"). This Privacy Policy explains what information we process when you visit `https://lazu.ai`, create a Lazu account, use Lazu APIs or console features, or contact us.
 
@@ -79,7 +79,7 @@ Google account information is used only for user-facing authentication, account 
 
 ## 5. Retention and Deletion
 
-- Request logs, which include the content of API requests and responses, are retained for 180 days so that we can look into a specific request with you, investigate incidents and prevent abuse, and are then deleted.
+- We use API request and response content, including any inline images, to investigate issues with you and prevent abuse. For requests made on or after December 18, 2026 (UTC), we keep this content for up to 30 days. For earlier requests, the limit is 180 days. Access ends when the retention period expires. Scheduled cleanup then removes the stored data.
 - Usage records (request identifiers, model, token usage, cost, status and timing, without request or response content) are retained for 90 days.
 - Account, identity, balance, ledger, payment, security, and audit records are retained while the account is active and afterward as reasonably necessary for account closure, fraud prevention, dispute resolution, accounting, tax, and legal obligations.
 - If an onchain payment option is enabled, related transaction hashes and reconciliation records may be retained for the same purposes. Information written to a public blockchain cannot be deleted or changed by Lazu.
