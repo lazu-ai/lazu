@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/capture"
@@ -521,7 +522,10 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 			continue
 		}
 		out.FileID = stored.ID
-		capture.RecordFile(ctx, index, out.FileID, out.MIME, out.SHA256, out.Bytes, out.Width, out.Height)
+		if submit {
+			rememberInline(ctx, out.FileID, data)
+		}
+		capture.RecordFile(ctx, index, out.FileID, out.MIME, out.SHA256, out.Bytes, out.Width, out.Height, stored.ExpiresAt)
 		op.Files = append(op.Files, out)
 		slices.SortFunc(op.Files, func(a, b model.MediaOutput) int { return a.Index - b.Index })
 		op.OutputCount = len(op.Files)
@@ -639,4 +643,42 @@ func ProbeTaskMedia(ctx context.Context, name, mimeType string) (width, height i
 // truncated error remains an explicitly incomplete upstream response.
 func drainTaskError(resp *http.Response) {
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, (2<<20)+1))
+}
+
+// A synchronous caller can reuse the just-stored bytes after the normal
+// ownership, completion and expiry checks. No process-wide result cache.
+type inlineDeliveryKey struct{}
+type inlineDelivery struct {
+	sync.Mutex
+	remaining int
+	files     map[string][]byte
+}
+
+func WithInlineDelivery(ctx context.Context) (context.Context, func()) {
+	d := &inlineDelivery{remaining: 16 << 20, files: make(map[string][]byte)}
+	return context.WithValue(ctx, inlineDeliveryKey{}, d), func() { d.Lock(); defer d.Unlock(); d.files = nil }
+}
+func rememberInline(ctx context.Context, id string, data []byte) {
+	d, _ := ctx.Value(inlineDeliveryKey{}).(*inlineDelivery)
+	if d == nil {
+		return
+	}
+	d.Lock()
+	defer d.Unlock()
+	if d.files == nil || len(data) == 0 || cap(data) > d.remaining {
+		return
+	}
+	d.files[id] = data
+	d.remaining -= cap(data)
+}
+func TakeInlineDelivery(ctx context.Context, id string) []byte {
+	d, _ := ctx.Value(inlineDeliveryKey{}).(*inlineDelivery)
+	if d == nil {
+		return nil
+	}
+	d.Lock()
+	defer d.Unlock()
+	raw := d.files[id]
+	delete(d.files, id)
+	return raw
 }

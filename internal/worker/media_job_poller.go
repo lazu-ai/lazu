@@ -257,7 +257,7 @@ func completeMediaJobFromURL(ctx context.Context, job model.MediaJob, now time.T
 		}
 		return failMediaJob(job, "artifact_storage_failed", "File storage failed.", now)
 	}
-	capture.RecordFile(ctx, 0, file.ID, mimeType, verified.SHA256, file.Bytes, verified.Width, verified.Height)
+	capture.RecordFile(ctx, 0, file.ID, mimeType, verified.SHA256, file.Bytes, verified.Width, verified.Height, file.ExpiresAt)
 	costSnapshot := job.CostSnapshot
 	if !retryArtifact {
 		if err := job.Renew(time.Now(), time.Minute); err != nil {

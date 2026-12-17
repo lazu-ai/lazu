@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
 import { API } from '../../helpers/api';
@@ -11,6 +11,13 @@ type Body = {
   status?: number;
   bytes: number;
   observed_bytes: number;
+  observed_sha256?: string;
+  mime?: string;
+  file_id?: string;
+  width?: number;
+  height?: number;
+  expires_at?: number;
+  input_files?: number;
   representation?: string;
   sha256: string;
   complete: boolean;
@@ -92,6 +99,12 @@ const words = (t: TFunction): Record<string, string> => ({
   archive: t('page.console.log.d.archive'),
   archiveInfo: t('page.console.log.d.archiveInfo'),
   download: t('page.console.log.d.download'),
+  mediaMetadata: t('page.console.log.d.mediaMetadata'),
+  previewImages: t('page.console.log.d.previewImages'),
+  hideImages: t('page.console.log.d.hideImages'),
+  noImages: t('page.console.log.d.noImages'),
+  expiresAt: t('page.console.log.d.expiresAt'),
+  inputFiles: t('page.console.log.d.inputFiles'),
   exportCapture: t('page.console.log.d.exportCapture'),
   part: t('page.console.log.d.part'),
   unavailable: t('page.console.log.d.unavailable'),
@@ -229,7 +242,7 @@ function Send({
   );
 }
 
-async function exportBody(
+async function verifiedBody(
   requestId: string,
   part: number,
   index: number,
@@ -248,6 +261,15 @@ async function exportBody(
     ).join('') !== body.sha256
   )
     throw new Error('invalid digest');
+  return data;
+}
+async function exportBody(
+  requestId: string,
+  part: number,
+  index: number,
+  body: Body,
+) {
+  const data = await verifiedBody(requestId, part, index, body);
   const link = document.createElement('a');
   link.download = `capture-${part}-${index}.bin`;
   link.href = URL.createObjectURL(data);
@@ -255,6 +277,66 @@ async function exportBody(
   window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 
+// Parse only the manually requested, digest-verified export. Never fetch URLs.
+function inputImages(value: unknown) {
+  const found: Blob[] = [];
+  const visit = (v: unknown, depth: number, mime?: string) => {
+    if (depth > 64 || found.length >= 12) return;
+    if (typeof v === 'string') {
+      const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,/i.exec(v);
+      const type = match?.[1] ?? mime;
+      if (!type || !/^image\/(png|jpeg|webp|gif)$/i.test(type)) return;
+      try {
+        const raw = atob(v.slice(match?.[0].length ?? 0));
+        if (raw.length > 0)
+          found.push(
+            new Blob([Uint8Array.from(raw, (c) => c.charCodeAt(0))], { type }),
+          );
+      } catch {
+        return;
+      }
+    } else if (v && typeof v === 'object') {
+      const obj = v as Record<string, unknown>;
+      const kind = obj.mime_type ?? obj.mimeType ?? obj.media_type;
+      for (const [key, item] of Object.entries(obj))
+        visit(
+          item,
+          depth + 1,
+          key === 'data' && typeof kind === 'string' ? kind : undefined,
+        );
+    }
+  };
+  visit(value, 0);
+  return found;
+}
+function ImagePreview({
+  images,
+  labels,
+}: {
+  images: Blob[];
+  labels: Record<string, string>;
+}) {
+  const [urls, setUrls] = useState<string[]>([]);
+  useEffect(() => {
+    const links = images.map((image) => URL.createObjectURL(image));
+    setUrls(links);
+    return () => links.forEach((url) => URL.revokeObjectURL(url));
+  }, [images]);
+  return (
+    <div className='flex w-full flex-wrap gap-2'>
+      {images.length === 0
+        ? labels.noImages
+        : urls.map((url, i) => (
+            <img
+              key={url}
+              src={url}
+              className='max-h-48 max-w-full object-contain'
+              alt={labels.previewImages + ' ' + (i + 1)}
+            />
+          ))}
+    </div>
+  );
+}
 function Archive({
   id,
   labels,
@@ -268,7 +350,8 @@ function Archive({
   const [failed, setFailed] = useState(false);
   const base = `/api/log/capture/${encodeURIComponent(id)}`;
   const part = manifest?.part ?? 0;
-  // No prefetch, shared query cache, inline preview or implicit export.
+  const [preview, setPreview] = useState<{ index: number; images: Blob[] }>();
+  // Each explicit preview uses the same audited POST as download.
   const run = async (action: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
@@ -283,6 +366,7 @@ function Archive({
   };
   const inspect = (selected: number) =>
     void run(async () => {
+      setPreview(undefined);
       const { data } = await API.get<Manifest>(
         base + (selected ? `?part=${selected}` : '?parts=1'),
         { skipErrorHandler: true, disableDuplicate: true },
@@ -342,12 +426,28 @@ function Archive({
                 <p className='logv2-d__v'>
                   {[
                     labels[body.side],
+                    body.representation === 'media_metadata'
+                      ? labels.mediaMetadata
+                      : null,
+                    body.mime,
+                    body.file_id,
+                    body.width && body.height
+                      ? String(body.width) + ' × ' + body.height
+                      : null,
+                    body.expires_at
+                      ? labels.expiresAt +
+                        ' ' +
+                        new Date(body.expires_at * 1000).toLocaleString()
+                      : null,
+                    body.input_files
+                      ? labels.inputFiles + ' ' + body.input_files
+                      : null,
                     body.representation === 'folded_json'
                       ? `SSE ${body.observed_bytes.toLocaleString()} B → ${labels.folded_json}`
                       : null,
                     body.send ? `#${body.send}` : null,
                     body.status,
-                    `${body.bytes.toLocaleString()} B`,
+                    `${(body.representation === 'media_metadata' ? body.observed_bytes : body.bytes).toLocaleString()} B`,
                     !body.complete && body.side !== 'fault_fragment'
                       ? labels.incomplete
                       : null,
@@ -357,22 +457,52 @@ function Archive({
                     .join(' · ')}
                 </p>
                 <p
-                  title={body.sha256}
+                  title={body.observed_sha256 || body.sha256}
                   className='logv2-d__k logv2-mono truncate'
                 >
-                  SHA-256 {body.sha256}
+                  SHA-256 {body.observed_sha256 || body.sha256}
                 </p>
               </div>
-              <Button
-                variant='link'
-                size='xs'
-                disabled={busy}
-                onClick={() =>
-                  void run(() => exportBody(id, part, index, body))
-                }
-              >
-                {body.representation ? labels.exportCapture : labels.download}
-              </Button>
+              {body.input_files && body.bytes <= 16 * 1024 * 1024 ? (
+                <Button
+                  size='xs'
+                  variant='link'
+                  disabled={busy}
+                  onClick={() => {
+                    if (preview?.index === index) {
+                      setPreview(undefined);
+                      return;
+                    }
+                    void run(async () => {
+                      setPreview(undefined);
+                      const data = await verifiedBody(id, part, index, body);
+                      setPreview({
+                        index,
+                        images: inputImages(JSON.parse(await data.text())),
+                      });
+                    });
+                  }}
+                >
+                  {preview?.index === index
+                    ? labels.hideImages
+                    : labels.previewImages}
+                </Button>
+              ) : null}
+              {body.representation !== 'media_metadata' ? (
+                <Button
+                  variant='link'
+                  size='xs'
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() => exportBody(id, part, index, body))
+                  }
+                >
+                  {body.representation ? labels.exportCapture : labels.download}
+                </Button>
+              ) : null}
+              {preview?.index === index ? (
+                <ImagePreview images={preview.images} labels={labels} />
+              ) : null}
             </div>
           ))}
         </div>

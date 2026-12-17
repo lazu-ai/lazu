@@ -254,6 +254,11 @@ func submitManagedMedia(c *gin.Context, info *relaycommon.RelayInfo, rule dto.Me
 	}
 	// Use a detached copy only after admission and the immutable submission
 	// intent have committed. The worker can recover by GET, never another POST.
+	if !pref.async && op.Format == "b64_json" {
+		ctx, release := service.WithInlineDelivery(c.Request.Context())
+		defer release()
+		c.Request = c.Request.WithContext(ctx)
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 10*time.Minute)
 	child := c.Copy()
 	child.Writer = &submissionWriter{ResponseWriter: child.Writer, header: make(http.Header)}

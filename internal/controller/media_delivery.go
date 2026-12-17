@@ -406,6 +406,9 @@ func readManagedFile(c *gin.Context, f model.File, item model.MediaOutput) ([]by
 		writeControlPlaneReadError(c, types.ErrorCodeFileStorageFailed, types.D{"operation": "verify"})
 		return nil, false
 	}
+	if raw := service.TakeInlineDelivery(c.Request.Context(), f.ID); int64(len(raw)) == f.Bytes && fmt.Sprintf("%x", sha256.Sum256(raw)) == item.SHA256 {
+		return raw, true
+	}
 	store, err := service.EnsureUserFileStorageClient()
 	if err != nil {
 		writeControlPlaneReadError(c, types.ErrorCodeStorageNotConfigured)

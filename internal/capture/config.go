@@ -73,6 +73,7 @@ func FromEnvironment() (*Journal, error) {
 			return nil, err
 		}
 		cfg.PackPercent = int(n)
+		cfg.ExternalInputs = common.GetEnvOrDefaultBool("LAZU_CAPTURE_INPUT_FILES", false)
 		minutes, err := captureNumber("LAZU_CAPTURE_PACK_MINUTES", 1440, 1, 1440)
 		if err != nil {
 			return nil, err

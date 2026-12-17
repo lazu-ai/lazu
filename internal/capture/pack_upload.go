@@ -227,6 +227,11 @@ func (p *packStore) publish(ctx context.Context) error {
 	for {
 		var v packFile
 		err := p.db.QueryRowContext(ctx, "SELECT seq,name,bytes,items FROM volumes WHERE published=0 AND sealed>0 ORDER BY seq LIMIT 1").Scan(&v.number, &v.name, &v.size, &v.count)
+		if err == nil || errors.Is(err, sql.ErrNoRows) {
+			if e := p.publishInputs(ctx); e != nil {
+				return e
+			}
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -254,6 +259,16 @@ func (p *packStore) restore(ctx context.Context) error {
 	}
 	var done int
 	if err := p.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM recovery").Scan(&done); err != nil || done > 0 {
+		return err
+	}
+	if err := visit(ctx, remote, inputPrefix, func(o storage.ObjectInfo) error {
+		name := strings.TrimPrefix(o.Key, inputPrefix)
+		if !validInputName(name) || p.expired(name, time.Now()) {
+			return nil
+		}
+		_, e := p.db.ExecContext(ctx, "INSERT OR IGNORE INTO inputs(name,published) VALUES(?,1)", name)
+		return e
+	}); err != nil {
 		return err
 	}
 	if err := visit(ctx, remote, packPrefix, func(o storage.ObjectInfo) error {
@@ -338,6 +353,29 @@ func (p *packStore) restore(ctx context.Context) error {
 
 func (p *packStore) expire(ctx context.Context, now time.Time) error {
 	cutoff := p.cutoff(now)
+	for {
+		var name string
+		err := p.db.QueryRowContext(ctx, "SELECT name FROM inputs WHERE name<? ORDER BY name LIMIT 1", cutoff+"0").Scan(&name)
+		if errors.Is(err, sql.ErrNoRows) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if !validInputName(name) {
+			return ErrInvalid
+		}
+		if _, e := os.Stat(p.path(name)); e == nil {
+			if e = p.j.remove(p.path(name)); e != nil {
+				return e
+			}
+		} else if !errors.Is(e, os.ErrNotExist) {
+			return e
+		}
+		if _, err = p.db.ExecContext(ctx, "DELETE FROM inputs WHERE name=?", name); err != nil {
+			return err
+		}
+	}
 	for {
 		var seq int64
 		var name string
@@ -434,6 +472,13 @@ func (p *packStore) reconcile(ctx context.Context, now time.Time) error {
 		return err
 	}
 	for _, d := range days {
+		if d.Type().IsRegular() && (strings.HasPrefix(d.Name(), ".input-") || strings.HasPrefix(d.Name(), ".reindex-")) {
+			if info, e := d.Info(); e == nil && now.Sub(info.ModTime()) > 48*time.Hour {
+				if e = p.j.remove(p.path(d.Name())); e != nil {
+					return e
+				}
+			}
+		}
 		if !d.IsDir() {
 			continue
 		}
@@ -446,6 +491,36 @@ func (p *packStore) reconcile(ctx context.Context, now time.Time) error {
 		}
 		for _, file := range files {
 			name := d.Name() + "/" + file.Name()
+			if file.IsDir() && len(file.Name()) == 2 {
+				shards, e := os.ReadDir(p.path(name))
+				if e != nil {
+					return e
+				}
+				for _, item := range shards {
+					path := name + "/" + item.Name()
+					if !item.Type().IsRegular() || !validInputName(path) {
+						continue
+					}
+					if d.Name() > cutoff {
+						var published int
+						e = p.db.QueryRowContext(ctx, "SELECT published FROM inputs WHERE name=?", path).Scan(&published)
+						if errors.Is(e, sql.ErrNoRows) {
+							common.IncrementOperationalCounter("capture.input.orphan")
+							continue
+						}
+						if e != nil {
+							return e
+						}
+						if published == 0 {
+							continue
+						}
+					}
+					if e = p.j.remove(p.path(path)); e != nil {
+						return e
+					}
+				}
+				continue
+			}
 			if !file.Type().IsRegular() || !validPackName(name) {
 				continue
 			}

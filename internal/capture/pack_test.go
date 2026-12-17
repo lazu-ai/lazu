@@ -968,7 +968,7 @@ func TestMediaExchangeKeepsOnlyInputAndOutputEvidence(t *testing.T) {
 		}
 		b.Finish(200, "closed_early")
 	}
-	RecordFile(WithSession(t.Context(), s), 0, "file-test", "image/png", digest, int64(len(output)), 8, 9)
+	RecordFile(WithSession(t.Context(), s), 0, "file-test", "image/png", digest, int64(len(output)), 8, 9, nil)
 	s.End()
 	drain(t, j)
 	m, err := j.Inspect(t.Context(), r)
@@ -1047,5 +1047,118 @@ func TestPagedIndexRecoveryAndUTCSeal(t *testing.T) {
 	}
 	if err := broken.packs.db.QueryRow("SELECT count(*) FROM entries").Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
+	}
+}
+
+func TestExternalInputsAreScopedDurableAndPublishedFirst(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.ExternalInputs = true
+	dst := newPackRemote()
+	cfg.Remote = dst
+	j := packedJournal(t, cfg)
+	r := testRef()
+	image := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte("private-photo"), 90000)...)
+	data := []byte("data:image/png;base64," + base64.StdEncoding.EncodeToString(image))
+	input := []byte(fmt.Sprintf(`{"images":["%s","%s"]}`, data, data))
+	packedFixture(t, j, r, input, []byte("{}"), "")
+	other := testRef()
+	other.Project++
+	packedFixture(t, j, other, input, []byte("{}"), "")
+	drain(t, j)
+	if !bytes.Equal(exportPacked(t, j, r, 0), input) {
+		t.Fatal("local mismatch")
+	}
+	var n int
+	if err := j.packs.db.QueryRow("SELECT count(*) FROM inputs").Scan(&n); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	dst.fail = true
+	if err := j.Recover(t.Context(), time.Now().Add(20*time.Minute)); err == nil || len(dst.entries) != 0 {
+		t.Fatal("broken dependency was published", err)
+	}
+	dst.fail = false
+	worker := packedJournal(t, cfg)
+	if err := worker.Recover(t.Context(), time.Now().Add(20*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if len(dst.entries) != 3 {
+		t.Fatal(len(dst.entries))
+	}
+	for _, raw := range dst.entries {
+		if bytes.Contains(raw, []byte("private-photo")) {
+			t.Fatal("unprotected media")
+		}
+	}
+	cfg.Dir = testConfig(t).Dir
+	rebuilt := packedJournal(t, cfg)
+	if err := rebuilt.Recover(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(exportPacked(t, rebuilt, r, 0), input) {
+		t.Fatal("restored mismatch")
+	}
+	if err := rebuilt.Delete(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(exportPacked(t, rebuilt, other, 0), input) {
+		t.Fatal("scope leak")
+	}
+	if _, err := SweepRemote(t.Context(), dst, 180, time.Now().AddDate(0, 0, 30)); err != nil {
+		t.Fatal(err)
+	}
+	for k := range dst.entries {
+		if strings.HasPrefix(k, inputPrefix) {
+			t.Fatal("expired input left behind")
+		}
+	}
+}
+
+func TestGeneratedPayloadCannotEnterFaultTail(t *testing.T) {
+	for _, raw := range []string{`{"candidates":[{"inlineData":{"data":"abcdef"}}]}`, "data: {\"type\":\"response.image_generation_call.partial_image\",\"partial_image_b64\":\"secret", `{"data":[{"b64_json":"private"}]}`} {
+		j := packedJournal(t, testConfig(t))
+		ref := testRef()
+		packedFixture(t, j, ref, []byte("{}"), []byte(raw), "read_error")
+		drain(t, j)
+		m, err := j.Inspect(t.Context(), ref)
+		if err != nil || len(m.Bodies) != 4 {
+			t.Fatal(err, len(m.Bodies))
+		}
+		for _, b := range m.Bodies[2:] {
+			if b.Representation != "media_metadata" || b.Bytes != 0 || b.ObservedDigest != fmt.Sprintf("%x", sha256.Sum256([]byte(raw))) {
+				t.Fatal(b)
+			}
+		}
+	}
+}
+
+func TestExternalInputCorruptionStopsPublication(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.ExternalInputs = true
+	dst := newPackRemote()
+	cfg.Remote = dst
+	j := packedJournal(t, cfg)
+	ref := testRef()
+	data := []byte(`{"images":["data:image/png;base64,iVBORw0KGgo=","data:image/png;base64,iVBORw0KGgo="]}`)
+	packedFixture(t, j, ref, data, []byte("{}"), "")
+	drain(t, j)
+	m, err := j.Inspect(t.Context(), ref)
+	if err != nil || len(m.Bodies) != 4 || m.Bodies[0].InputFiles != 2 || m.Bodies[1].InputFiles != 2 {
+		t.Fatal(err, m.Bodies)
+	}
+	var name string
+	if err := j.packs.db.QueryRow("SELECT name FROM inputs").Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(j.packs.path(name), 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Recover(t.Context(), time.Now().Add(20*time.Minute)); err == nil || len(dst.entries) != 0 {
+		t.Fatal(err, len(dst.entries))
+	}
+	if _, err := j.packs.db.Exec("DELETE FROM inputs"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.Inspect(t.Context(), ref); err == nil {
+		t.Fatal("dangling input accepted")
 	}
 }

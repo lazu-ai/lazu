@@ -74,6 +74,8 @@ func (r Ref) key() string {
 func (r Ref) name() string { return fmt.Sprintf("%s.%06d", r.key(), r.Part) }
 
 type Body struct {
+	InputFiles     int    `json:"input_files,omitempty"`
+	ExpiresAt      *int64 `json:"expires_at,omitempty"`
 	ObservedDigest string `json:"observed_sha256,omitempty"`
 	FileID         string `json:"file_id,omitempty"`
 	MIME           string `json:"mime,omitempty"`
@@ -119,8 +121,9 @@ type Manifest struct {
 }
 
 type Config struct {
-	PackAge    time.Duration
-	PackTarget int64
+	ExternalInputs bool
+	PackAge        time.Duration
+	PackTarget     int64
 	// A positive percent selects version 2 for new parts by request ID.
 	// Unselected requests retain the existing availability policy.
 	PackPercent                     int

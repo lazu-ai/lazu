@@ -174,6 +174,7 @@ func (p *packStore) resolve(ctx context.Context, r Ref) (Manifest, bool, error) 
 	if json.Unmarshal(b.data, rec) != nil || rec.Version != 2 || rec.Ref.name() != id || len(rec.Bodies) != len(rec.Content) || len(rec.Content) > maxStreams {
 		return Manifest{}, true, ErrInvalid
 	}
+	inputs := make(map[string]struct{})
 	ids := make(map[string]struct{})
 	for i, part := range rec.Content {
 		body := rec.Bodies[i]
@@ -191,6 +192,10 @@ func (p *packStore) resolve(ctx context.Context, r Ref) (Manifest, bool, error) 
 				return Manifest{}, true, ErrInvalid
 			}
 			if ref[0] == '=' {
+				continue
+			}
+			if ref[0] == 'a' && len(ref) == 65 && validInputName(inputName(id[:10], ref[1:])) {
+				inputs[inputName(id[:10], ref[1:])] = struct{}{}
 				continue
 			}
 			if len(ref) != 23 || !strings.ContainsRune("rmtb", rune(ref[0])) {
@@ -232,6 +237,22 @@ func (p *packStore) resolve(ctx context.Context, r Ref) (Manifest, bool, error) 
 		}
 		args = args[:0]
 		return nil
+	}
+	left := len(inputs)
+	for key := range inputs {
+		left--
+		args = append(args, key)
+		if len(args) < cap(args) && left > 0 {
+			continue
+		}
+		var count, ready int
+		if err := p.db.QueryRowContext(ctx, "SELECT COUNT(*),COALESCE(MIN(published),0) FROM inputs WHERE name IN ("+strings.Repeat("?,", len(args)-1)+"?)", args...).Scan(&count, &ready); err != nil {
+			return Manifest{}, true, err
+		}
+		if count != len(args) || published != 0 && ready == 0 {
+			return Manifest{}, true, ErrInvalid
+		}
+		args = args[:0]
 	}
 	for key := range ids {
 		args = append(args, key)
@@ -309,6 +330,27 @@ func (rd *packedRead) export(ctx context.Context, index int, w io.Writer) error 
 	}
 	for _, part := range recipe.Refs {
 		var data []byte
+		if part[0] == 'a' {
+			if len(buffer) > 0 {
+				if err := flush(buffer); err != nil {
+					return err
+				}
+				buffer = buffer[:0]
+			}
+			err := rd.p.readInput(ctx, day, part[1:], scope, func(raw []byte) error {
+				encoded := base64.StdEncoding.AppendEncode(nil, raw)
+				remaining -= int64(len(encoded))
+				if remaining < 0 {
+					return ErrInvalid
+				}
+				_, _ = sum.Write(encoded)
+				return flush(encoded)
+			})
+			if err != nil {
+				return err
+			}
+			continue
+		}
 		if part[0] == '=' {
 			data = []byte(part[1:])
 		} else {

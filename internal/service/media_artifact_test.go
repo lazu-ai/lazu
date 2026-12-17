@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -177,5 +178,20 @@ func TestAPIOutputLifetimeLeavesUploadsAndExtensionFilesAlone(t *testing.T) {
 		if got := *mediaJobArtifactExpiresAt(job, now); got != DefaultFileExpiresAt(now) || got != now+30*86400 {
 			t.Fatal(kind, got)
 		}
+	}
+}
+
+func TestInlineDeliveryScope(t *testing.T) {
+	ctx, release := WithInlineDelivery(t.Context())
+	child := context.WithoutCancel(ctx)
+	rememberInline(child, "a", []byte("bytes"))
+	if TakeInlineDelivery(t.Context(), "a") != nil || TakeInlineDelivery(ctx, "b") != nil || string(TakeInlineDelivery(ctx, "a")) != "bytes" || TakeInlineDelivery(ctx, "a") != nil {
+		t.Fatal("invalid delivery scope")
+	}
+	rememberInline(child, "b", []byte("b"))
+	release()
+	rememberInline(child, "c", []byte("c"))
+	if TakeInlineDelivery(ctx, "b") != nil || TakeInlineDelivery(ctx, "c") != nil {
+		t.Fatal("retained beyond request")
 	}
 }

@@ -85,7 +85,7 @@ func (a *deliveryAlerts) check(now time.Time) {
 		return
 	}
 	gauges := j.Gauges()
-	lost := counts["capture.artifact_failed"] + counts["capture.missing"] + counts["capture.admission_failed"] + counts["capture.storage_failed"] + counts["capture.worker_failed"] + counts["capture.interrupted"]
+	lost := counts["capture.artifact_failed"] + counts["capture.missing"] + counts["capture.admission_failed"] + counts["capture.storage_failed"] + counts["capture.worker_failed"] + counts["capture.interrupted"] + counts["capture.input.orphan"] + counts["capture.pack.orphan"]
 	uploads := counts["capture.upload_failed"] + counts["capture.scan_failed"]
 	used, limit := gauges["bytes"], gauges["limit_bytes"]
 	remaining := limit - used
@@ -104,7 +104,7 @@ func (a *deliveryAlerts) check(now time.Time) {
 			{Label: "新增缺失或写入异常", Value: fmt.Sprint(lost - a.lost)},
 			{Label: "进程累计准入失败", Value: fmt.Sprintf("并发 %d · 磁盘 %d · 存储 %d · 无效 %d · 过期或删除 %d · 正在关闭 %d", counts["capture.admission.slots"], counts["capture.admission.disk"], counts["capture.admission.storage"], counts["capture.admission.invalid"], counts["capture.admission.gone"], counts["capture.admission.closing"])},
 			{Label: "新增扫描或上传失败", Value: fmt.Sprint(uploads - a.uploads)},
-			{Label: "最早待上传分片已等待", Value: (time.Duration(gauges["oldest_ready_seconds"]) * time.Second).String()},
+			{Label: "最早待上传分片或附件已等待", Value: (time.Duration(gauges["oldest_ready_seconds"]) * time.Second).String()},
 			{Label: "本地暂存", Value: fmt.Sprintf("%.1f / %.1f GiB", float64(used)/(1<<30), float64(limit)/(1<<30))},
 			{Label: "应急预留", Value: fmt.Sprintf("%.1f GiB", float64(gauges["reserve_bytes"])/(1<<30))},
 			{Label: "近期净增长", Value: fmt.Sprintf("%.2f MiB/s", float64(gauges["growth_bytes_per_second"])/(1<<20))},

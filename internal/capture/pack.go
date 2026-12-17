@@ -127,6 +127,8 @@ func newPackStore(j *Journal, key []byte) (*packStore, error) {
 		}
 	}()
 	if _, err = db.Exec(`
+        CREATE TABLE IF NOT EXISTS inputs(seq INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, published INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT (unixepoch()), bytes INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS pending_inputs ON inputs(published,seq);
         CREATE TABLE IF NOT EXISTS volumes (
             seq INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, name TEXT UNIQUE NOT NULL,
             created INTEGER NOT NULL, bytes INTEGER NOT NULL DEFAULT 0, items INTEGER NOT NULL DEFAULT 0,
@@ -242,6 +244,13 @@ func (p *packStore) refresh() {
 		p.j.cfg.DiskPaused != nil && info.UsedPercent >= DiskPausePercent)
 	var count, stamp int64
 	if err := p.db.QueryRow("SELECT COUNT(*),COALESCE(MIN(sealed),0) FROM volumes WHERE published=0 AND sealed>0").Scan(&count, &stamp); err == nil {
+		var inputs, first int64
+		if err := p.db.QueryRow("SELECT COUNT(*),COALESCE(MIN(created),0) FROM inputs WHERE published=0").Scan(&inputs, &first); err == nil {
+			count += inputs
+			if first > 0 && (stamp == 0 || first < stamp) {
+				stamp = first
+			}
+		}
 		p.backlog.Store(count)
 		p.since.Store(stamp)
 	}
