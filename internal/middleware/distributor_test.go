@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,9 +17,11 @@ import (
 	gormsqlite "github.com/glebarez/sqlite"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/relay/metrics"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
 	"gorm.io/gorm"
 )
@@ -1042,11 +1045,13 @@ func TestDistribute_PreservesBodyWhenModelComesFromGeminiPath(t *testing.T) {
 
 func TestDistributeAgentLaneNeverFallsBack(t *testing.T) {
 	for _, tc := range []struct {
-		name              string
-		priced, available bool
+		name                       string
+		priced, available, cooling bool
 	}{
 		{name: "missing_price"},
 		{name: "no_cheap_channel", priced: true},
+		{name: "agent_cooling", priced: true, available: true, cooling: true},
+		{name: "agent_missing_tariff", available: true},
 		{name: "cheap_available", priced: true, available: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1128,6 +1133,17 @@ func TestDistributeAgentLaneNeverFallsBack(t *testing.T) {
 				agent.Id = 4502
 				agent.PublicID = ""
 				agent.Group = model.ChannelLaneAgent
+				if tc.cooling {
+					cfg := &dto.QuotaPacingConfig{Enabled: true, Source: dto.QuotaSourceStatusURL, SyncUpstreamLimits: true, StatusToken: common.GenerateRequestID()}
+					agent.SetOtherSettings(dto.ChannelOtherSettings{QuotaPacing: cfg})
+					ctx := service.WithPoolModel(context.Background(), agent.Models, agent.Group)
+					r, err := service.ReserveChannelCapacity(ctx, agent.Id, agent.GetSetting(), cfg, 1)
+					if err != nil {
+						t.Fatal(err)
+					}
+					r.ObserveUpstreamResponse(http.StatusServiceUnavailable, http.Header{"Retry-After": {"42"}, "X-Capacity-Reason": {"model_cooldown"}})
+					r.Release()
+				}
 				if err := model.CoreDB().Create(&agent).Error; err != nil {
 					t.Fatal(err)
 				}
@@ -1165,6 +1181,27 @@ func TestDistributeAgentLaneNeverFallsBack(t *testing.T) {
 			w := httptest.NewRecorder()
 			engine.ServeHTTP(w, req)
 
+			if tc.cooling || !tc.available || !tc.priced {
+				var row model.Log
+				if err := model.TelemetryDB().Where("request_id = ?", "req-agent-lane-fallback").First(&row).Error; err != nil {
+					t.Fatal(err)
+				}
+				if row.Group != model.ChannelLaneAgent || row.ChannelId != 0 || row.AmountMicrousd != 0 {
+					t.Fatalf("rejection lane=%q channel=%d charge=%d", row.Group, row.ChannelId, row.AmountMicrousd)
+				}
+			}
+			if tc.cooling {
+				if w.Code != http.StatusTooManyRequests || !slices.Contains([]string{"41", "42"}, w.Header().Get("Retry-After")) {
+					t.Fatalf("cooldown %d %v", w.Code, w.Header())
+				}
+				return
+			}
+			if tc.available && !tc.priced {
+				if w.Code != http.StatusServiceUnavailable {
+					t.Fatalf("pricing status %d", w.Code)
+				}
+				return
+			}
 			if tc.available {
 				if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"group":"agent"`) {
 					t.Fatalf("expected agent-lane route, got %d %s", w.Code, w.Body.String())
