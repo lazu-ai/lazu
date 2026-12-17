@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen/codec/anthropic_messages"
@@ -37,7 +38,13 @@ const maxAggregateEvents = 65536
 
 // Reserve before dispatch. Saturation keeps the native JSON plan, and can
 // never cause a second POST. Includes partial events and decompressed bytes.
-var aggregateSlots = make(chan struct{}, 16)
+var (
+	aggregateSlots = make(chan struct{}, 16)
+	shadowSlots    = make(chan struct{}, 8)
+	// Only used after receiving an unexpected complete JSON response.
+	// Shadow observation must never consume this recovery budget.
+	fallbackSlots = make(chan struct{}, 8)
+)
 
 func assembler(info *relaycommon.RelayInfo) assembly.Assembler {
 	n := info.ProtocolRequest.Sampling.N.Value
@@ -55,9 +62,14 @@ func assembler(info *relaycommon.RelayInfo) assembly.Assembler {
 }
 
 func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAggregationRule {
-	if info == nil || info.ChannelMeta == nil || info.ProtocolPlan == nil || info.ProtocolRequest == nil || info.Execution == nil || len(info.ChannelOtherSettings.StreamAggregation) == 0 {
+	if info == nil || info.ChannelMeta == nil || info.ProtocolPlan == nil || info.ProtocolRequest == nil || info.Execution == nil {
 		return nil
 	}
+	info.AggregationDecision = "unconfigured"
+	if len(info.ChannelOtherSettings.StreamAggregation) == 0 {
+		return nil
+	}
+	info.AggregationDecision = "unsafe"
 	p := info.ProtocolPlan
 	if len(p.Warnings) > 0 || p.ChannelID != 0 && p.ChannelID != info.ChannelId {
 		return nil
@@ -74,12 +86,14 @@ func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAgg
 	}
 	size, ok := body.(interface{ Len() int })
 	if !ok || size.Len() > maxAggregateBytes {
+		info.AggregationDecision = "size"
 		return nil
 	}
 	for _, id := range []textgen.FeatureID{textgen.FeatureEndpointChat, textgen.FeatureEndpointResponses, textgen.FeatureEndpointMessages, textgen.FeatureEndpointGemini, textgen.FeatureStream, textgen.FeatureStreamUsage, textgen.FeatureInputText, textgen.FeatureMaxOutput} {
 		f &^= 1 << id
 	}
 	features := f.Names()
+	info.AggregationDecision = "scope"
 	for i := range info.ChannelOtherSettings.StreamAggregation {
 		rule := &info.ChannelOtherSettings.StreamAggregation[i]
 		// Planning uses the incoming model before the adaptor maps it.
@@ -91,21 +105,46 @@ func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAgg
 			(!info.IsModelMapped || rule.ClientModel != p.UpstreamModel) {
 			continue
 		}
-		if rule.Shadow != info.IsStream || rule.Model != info.UpstreamModelName || rule.Dialect != p.UpstreamProtocol.Dialect || rule.Client != string(p.ClientProtocol.Family) || rule.Upstream != string(p.UpstreamProtocol.Family) || rule.MaxRequestBytes > 0 && size.Len() > rule.MaxRequestBytes {
+		if rule.Shadow != info.IsStream || rule.Model != info.UpstreamModelName || rule.Dialect != p.UpstreamProtocol.Dialect || rule.Client != string(p.ClientProtocol.Family) || rule.Upstream != string(p.UpstreamProtocol.Family) {
+			continue
+		}
+		if rule.MaxRequestBytes > 0 && size.Len() > rule.MaxRequestBytes {
+			info.AggregationDecision = "size"
 			continue
 		}
 		if slices.ContainsFunc(features, func(name string) bool { return !slices.Contains(rule.Features, name) }) {
+			info.AggregationDecision = "features"
 			continue
 		}
-		if rule.CanaryProjectID > 0 && info.ProjectID == rule.CanaryProjectID && rule.Percent >= 0 && rule.Percent <= 100 {
-			return rule
-		}
-		// Stable per principal, model, protocol, channel and feature cohort.
-		key := fmt.Sprintf("%d/%d/%d/%s/%s/%s/%d", info.UserId, info.TokenId, info.ChannelId, rule.Model, rule.Client, rule.Upstream, f)
-		sum := sha256.Sum256([]byte(key))
-		if rule.Percent <= 0 || rule.Percent > 100 || (int(sum[0])<<8|int(sum[1]))%100 >= rule.Percent {
+		if rule.Percent < 0 || rule.Percent > 100 || (rule.RolloutScope != "" && rule.RolloutScope != "request" && rule.RolloutScope != "cohort") {
+			info.AggregationDecision = "invalid"
 			return nil
 		}
+		if rule.CanaryProjectID > 0 && info.ProjectID == rule.CanaryProjectID {
+			info.AggregationDecision = "canary"
+			return rule
+		}
+		if rule.Percent == 0 {
+			info.AggregationDecision = "disabled"
+			return nil
+		}
+		var key string
+		if rule.RolloutScope == "request" {
+			if info.RequestID == "" {
+				info.AggregationDecision = "missing_id"
+				return nil
+			}
+			key = info.RequestID + ":" + rule.Model
+		} else {
+			// Preserve existing cohorts across upgrades.
+			key = fmt.Sprintf("%d/%d/%d/%s/%s/%s/%d", info.UserId, info.TokenId, info.ChannelId, rule.Model, rule.Client, rule.Upstream, f)
+		}
+		sum := sha256.Sum256([]byte(key))
+		if (int(sum[0])<<8|int(sum[1]))%100 >= rule.Percent {
+			info.AggregationDecision = "sample_miss"
+			return nil
+		}
+		info.AggregationDecision = "sample_hit"
 		return rule
 	}
 	return nil
@@ -114,20 +153,45 @@ func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAgg
 func planAggregation(info *relaycommon.RelayInfo, body io.Reader) (io.Reader, *dto.StreamAggregationRule, func(), error) {
 	info.Aggregating = false
 	info.ShadowEvent = nil
+	info.AggregationDecision = ""
+	defer func() {
+		if info.AggregationDecision != "" {
+			mode := "sync"
+			if info.IsStream {
+				mode = "stream"
+			}
+			common.IncrementOperationalCounter("aggregation." + mode + "." + info.AggregationDecision)
+		}
+	}()
 	rule := aggregationRule(info, body)
 	if rule == nil {
 		return body, nil, func() {}, nil
 	}
 	a := assembler(info)
 	if a == nil {
+		info.AggregationDecision = "unsupported"
 		return body, nil, func() {}, nil
 	}
+	slots := aggregateSlots
+	if rule.Shadow {
+		slots = shadowSlots
+	}
+	release := func() {}
 	select {
-	case aggregateSlots <- struct{}{}:
+	case slots <- struct{}{}:
+		release = sync.OnceFunc(func() { <-slots })
 	default:
-		return body, nil, func() {}, nil
+		if !rule.Shadow {
+			info.AggregationDecision = "aggregate_busy"
+			return body, nil, release, nil
+		}
+		info.AggregationDecision = "shadow_busy"
+		if !rule.RequestUsage {
+			return body, nil, release, nil
+		}
+		// An opted-in usage request is independent of the observer budget.
+		a = nil
 	}
-	release := sync.OnceFunc(func() { <-aggregateSlots })
 	if rule.Shadow && !rule.RequestUsage {
 		return observeAggregation(info, body, rule, a, release)
 	}
@@ -163,6 +227,9 @@ func planAggregation(info *relaycommon.RelayInfo, body io.Reader) (io.Reader, *d
 	if err != nil {
 		release()
 		return nil, nil, func() {}, err
+	}
+	if a == nil {
+		return bytes.NewReader(raw), nil, release, nil
 	}
 	if rule.Shadow {
 		return observeAggregation(info, bytes.NewReader(raw), rule, a, release)
@@ -353,14 +420,14 @@ func matchTextResponse(c *gin.Context, info *relaycommon.RelayInfo, resp *http.R
 			}
 			return nil
 		}
-		if info.IsStream && rule == nil {
-			// A provider can ignore stream=true for every concurrent caller.
-			// Bound these complete replies by the same pool as hidden streams.
+		if info.IsStream {
 			select {
-			case aggregateSlots <- struct{}{}:
-				release = func() { <-aggregateSlots }
+			case fallbackSlots <- struct{}{}:
+				release = func() { <-fallbackSlots }
+				common.IncrementOperationalCounter("aggregation.fallback.json")
 			default:
-				return types.NewErrorWithStatusCode(errors.New("reply buffering unavailable"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
+				common.IncrementOperationalCounter("aggregation.fallback.busy")
+				return types.NewErrorWithStatusCode(errors.New("reply buffering unavailable"), types.ErrorCodeGatewayOverloaded, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
 			}
 		}
 		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, maxAggregateBytes+1))

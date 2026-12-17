@@ -202,8 +202,11 @@ func ValidMediaTaskPath(path string) bool {
 // switch for new attempts. A shadow rule observes existing streams only.
 type StreamAggregationRule struct {
 	// CanaryProjectID enrolls one authenticated project even at zero public rollout.
-	CanaryProjectID int    `json:"canary_project_id,omitempty"`
-	ClientModel     string `json:"client_model,omitempty"`
+	CanaryProjectID int `json:"canary_project_id,omitempty"`
+	// RolloutScope defaults to a stable principal cohort. Request sampling
+	// uses the trusted gateway request ID, even on a second dispatch.
+	RolloutScope string `json:"rollout_scope,omitempty"`
+	ClientModel  string `json:"client_model,omitempty"`
 	// RequestUsage explicitly opts compatible Chat streams into provider usage.
 	RequestUsage       bool     `json:"request_usage,omitempty"`
 	Model              string   `json:"model"`
@@ -243,6 +246,9 @@ func (s ChannelOtherSettings) ValidateStreamSettings() error {
 		}
 	}
 	for _, r := range s.StreamAggregation {
+		if r.RolloutScope != "" && r.RolloutScope != "cohort" && r.RolloutScope != "request" {
+			return fmt.Errorf("stream_aggregation rollout_scope must be cohort or request")
+		}
 		if r.CanaryProjectID < 0 || r.RequestUsage && (!r.Shadow || r.Upstream != "openai_chat") || r.Model == "" || r.Client == "" || r.Upstream == "" || r.Dialect == "" || r.Percent < 0 || r.Percent > 100 || r.MaxRequestBytes < 0 || r.FirstOutputSeconds < 0 || r.FirstOutputSeconds > MaxFirstEventTimeoutSeconds || r.IdleSeconds < 0 || r.IdleSeconds > MaxFirstEventTimeoutSeconds {
 			return fmt.Errorf("invalid stream_aggregation scope, percentage or limits")
 		}

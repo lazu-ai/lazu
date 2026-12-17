@@ -74,6 +74,7 @@ func (info *RelayInfo) BeginDispatch() (*Dispatch, error) {
 		record.ChannelID = info.ChannelId
 	}
 	if p := info.ProtocolPlan; p != nil {
+		record.Aggregation = info.AggregationDecision
 		record.Protocol = string(p.UpstreamProtocol.Family)
 		record.Dialect = p.UpstreamProtocol.Dialect
 	}

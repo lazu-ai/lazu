@@ -40,6 +40,7 @@ type Dispatch struct {
 	DebitUSD         *float64          `json:"debit_usd,omitempty"`
 	RefundUSD        *float64          `json:"refund_usd,omitempty"`
 	CostUSD          *float64          `json:"cost_usd,omitempty"`
+	Aggregation      string            `json:"aggregation,omitempty"`
 	Shadow           string            `json:"shadow,omitempty"`
 	Format           string            `json:"format,omitempty"`
 	Sequence         int               `json:"sequence"`
