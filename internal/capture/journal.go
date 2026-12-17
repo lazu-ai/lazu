@@ -119,6 +119,8 @@ type Manifest struct {
 }
 
 type Config struct {
+	PackAge    time.Duration
+	PackTarget int64
 	// A positive percent selects version 2 for new parts by request ID.
 	// Unselected requests retain the existing availability policy.
 	PackPercent                     int

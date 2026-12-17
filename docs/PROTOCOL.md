@@ -711,3 +711,10 @@ the console's dialect select and URL inference under `apps/web/src`.
 | ID | Dialects | Reason | Source |
 | --- | --- | --- | --- |
 | `deepseek_tool_patterns` | `deepseek` | DeepSeek's schema validator rejects the ECMAScript null escape `\0` inside tool JSON-schema `pattern` fields ("Invalid schema for function ... is not a 'regex'"); `\u0000` is accepted. Rewritten in place under `tools[].function.parameters` (Chat) and `tools[].parameters` (Responses), following `properties`, `$defs`, `items` and the combinators; descriptions, enum values and anything outside `tools` are untouched. | [magpie `deepseek_schema.go`](https://github.com/yetone/magpie/blob/main/internal/gateway/deepseek_schema.go) (MIT) |
+
+
+### 加密归档的分片与恢复
+
+启用 packed 后，`LAZU_CAPTURE_PACK_MINUTES` 默认 1440（1–1440），`LAZU_CAPTURE_PACK_MIB` 默认 512（1–512）。本地写入仍按秒提交。到达目标大小、最长时长、UTC 日期边界、条目保护阈值或磁盘压力阈值后封包。最后一批数据与加密索引会令实际文件略大于目标值。进程重启沿用持久化目录，主机丢失时尚未发布的数据无法从远端恢复。
+
+封包后追加独立认证的索引页和版本 3 的页目录。小索引仍使用原来的单页格式。正常读取按本地目录定位数据页，恢复时按顺序验证索引、偏移和总条目数。恢复只在隔离的空目录中使用原密钥进行。旧二进制无法恢复分页目录，发布后回退须保留支持分页读取的版本。

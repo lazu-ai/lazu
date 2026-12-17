@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"cmp"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -32,7 +33,8 @@ const (
 	packTarget    = 128 << 20
 	packAge       = 15 * time.Minute
 	maxFrame      = 2 << 20
-	maxItems      = 65536
+	maxItems      = 1 << 20
+	indexBatch    = 4096
 	maxFooter     = 24 << 20
 	packRetention = 30
 )
@@ -158,7 +160,7 @@ func newPackStore(j *Journal, key []byte) (*packStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &packStore{j: j, db: db, dir: dir, secret: secret, cipher: aead, encoder: enc, decoder: dec, target: packTarget, age: packAge, writes: make(chan batch, j.cfg.Slots), finished: make(chan struct{})}
+	p := &packStore{j: j, db: db, dir: dir, secret: secret, cipher: aead, encoder: enc, decoder: dec, target: cmp.Or(j.cfg.PackTarget, int64(packTarget)), age: cmp.Or(j.cfg.PackAge, packAge), writes: make(chan batch, j.cfg.Slots), finished: make(chan struct{})}
 	p.refresh()
 	ok = true
 	go p.writeLoop()
@@ -395,7 +397,7 @@ func (p *packStore) append(day string, blocks []block) error {
 		n, total := 0, 0
 		for _, b := range unique {
 			cost := len(b.id) + len(b.data) + 22
-			if total+cost > maxFrame {
+			if total+cost > maxFrame || n >= indexBatch {
 				break
 			}
 			n++
@@ -417,7 +419,7 @@ func (p *packStore) append(day string, blocks []block) error {
 		v.count += n
 		unique = unique[n:]
 	}
-	if v.size >= p.target || v.count >= maxItems {
+	if v.size >= p.target || v.count >= maxItems || p.pressure.Load() {
 		if err = p.finish(tx, &v, f, time.Now()); err != nil {
 			return err
 		}
@@ -488,35 +490,66 @@ func unseen(tx *sql.Tx, blocks []block) ([]block, error) {
 // An authenticated footer makes the local catalog disposable after upload.
 // A pack is sealed in the same transaction that commits its last page.
 func (p *packStore) finish(tx *sql.Tx, v *packFile, f *os.File, now time.Time) error {
-	rows, err := tx.Query("SELECT id,proof,off,sz FROM entries WHERE volume=? ORDER BY off,id", v.number)
+	rows, err := tx.Query("SELECT id,proof,off,sz FROM entries WHERE volume=? ORDER BY off", v.number)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	var locs []location
+	// The authenticated root commits to the ordered index ranges. Never
+	// split a data page across index pages. This also bounds upload validation.
+	root := packRoot{Version: 3, Items: v.count, DataEnd: v.size}
+	locs := make([]location, 0, indexBatch)
+	write := func(value any, tail bool) error {
+		raw, e := json.Marshal(value)
+		if e != nil || len(raw) > maxFooter {
+			return ErrFull
+		}
+		page := p.sealPage(v.name, v.size, raw)
+		if tail {
+			page = binary.BigEndian.AppendUint32(page, uint32(len(page)))
+		} else {
+			root.Pages = append(root.Pages, indexSpan{Offset: v.size, Size: len(page)})
+		}
+		if e = p.grow(f, v.size, page); e != nil {
+			return e
+		}
+		v.size += int64(len(page))
+		return nil
+	}
+	count := 0
 	for rows.Next() {
 		var l location
 		if err = rows.Scan(&l.ID, &l.Proof, &l.Off, &l.Size); err != nil {
 			return err
 		}
+		if len(locs) >= indexBatch && locs[len(locs)-1].Off != l.Off {
+			if err = write(locs, false); err != nil {
+				return err
+			}
+			locs = locs[:0]
+		}
 		locs = append(locs, l)
+		count++
 	}
 	if err = rows.Err(); err != nil {
 		return err
 	}
-	if len(locs) != v.count {
+	if count != v.count || count == 0 {
 		return ErrInvalid
 	}
-	plain, err := json.Marshal(locs)
-	if err != nil || len(plain) > maxFooter {
-		return ErrFull
+	if len(root.Pages) == 0 {
+		// Small packs keep the original representation.
+		if err = write(locs, true); err != nil {
+			return err
+		}
+	} else {
+		if err = write(locs, false); err != nil {
+			return err
+		}
+		if err = write(root, true); err != nil {
+			return err
+		}
 	}
-	sealed := p.sealPage(v.name, v.size, plain)
-	sealed = binary.BigEndian.AppendUint32(sealed, uint32(len(sealed)))
-	if err = p.grow(f, v.size, sealed); err != nil {
-		return err
-	}
-	v.size += int64(len(sealed))
 	_, err = tx.Exec("UPDATE volumes SET bytes=?,items=?,sealed=? WHERE seq=?", v.size, v.count, now.Unix(), v.number)
 	return err
 }
@@ -528,7 +561,7 @@ func (p *packStore) sealDue(ctx context.Context, now time.Time) error {
 			return err
 		}
 		var day string
-		err = tx.QueryRow("SELECT day FROM volumes WHERE sealed=0 AND created<=? ORDER BY day LIMIT 1", now.Add(-p.age).Unix()).Scan(&day)
+		err = tx.QueryRow("SELECT day FROM volumes WHERE sealed=0 AND (created<=? OR day<? OR ?) ORDER BY day LIMIT 1", now.Add(-p.age).Unix(), now.UTC().Format(time.DateOnly), p.pressure.Load()).Scan(&day)
 		if err != nil {
 			tx.Rollback()
 			if errors.Is(err, sql.ErrNoRows) {

@@ -21,49 +21,99 @@ import (
 	"github.com/lazu-ai/lazu/internal/storage"
 )
 
-// An authenticated table of contents occupies the final page of each pack.
-func (p *packStore) footer(ctx context.Context, name string, n int64, remoteOnly bool) ([]location, int64, error) {
+type indexSpan struct {
+	Offset int64 `json:"o"`
+	Size   int   `json:"n"`
+}
+type packRoot struct {
+	Version int         `json:"version"`
+	Items   int         `json:"items"`
+	DataEnd int64       `json:"end"`
+	Pages   []indexSpan `json:"pages"`
+}
+
+// walkIndex supports legacy single-page tables and authenticated paged roots.
+// The visitor consumes one complete group of data pages at a time.
+func (p *packStore) walkIndex(ctx context.Context, name string, n int64, remoteOnly bool, visit func([]location) error) (int, int64, error) {
 	if n <= 4 {
-		return nil, 0, ErrInvalid
+		return 0, 0, ErrInvalid
 	}
 	tail, err := p.rangeBytes(ctx, pageKey{name, n - 4, 4}, remoteOnly)
 	if err != nil {
-		return nil, 0, err
+		return 0, 0, err
 	}
 	size := int(binary.BigEndian.Uint32(tail))
 	off := n - int64(size) - 4
-	if off <= 0 || size <= 0 || size > maxFooter+1<<20 {
-		return nil, 0, ErrInvalid
+	if off <= 0 {
+		return 0, 0, ErrInvalid
 	}
-	sealed, err := p.rangeBytes(ctx, pageKey{name, off, size}, remoteOnly)
+	read := func(offset int64, length int) ([]byte, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		sealed, e := p.rangeBytes(ctx, pageKey{name, offset, length}, remoteOnly)
+		if e != nil {
+			return nil, e
+		}
+		return p.openPage(name, offset, sealed, maxFooter)
+	}
+	raw, err := read(off, size)
 	if err != nil {
-		return nil, 0, err
-	}
-	raw, err := p.openPage(name, off, sealed, maxFooter)
-	if err != nil {
-		return nil, 0, err
-	}
-	var items []location
-	if json.Unmarshal(raw, &items) != nil || len(items) == 0 {
-		return nil, 0, ErrInvalid
+		return 0, 0, err
 	}
 	var pos int64
-	var last location
-	for _, l := range items {
-		if len(l.Proof) != 16 || !strings.HasPrefix(l.ID, name[:11]) || l.Off < 0 || l.Size <= 0 || l.Size > maxFrame+1<<20 {
-			return nil, 0, ErrInvalid
+	count := 0
+	consume := func(data []byte) error {
+		var items []location
+		if json.Unmarshal(data, &items) != nil || len(items) == 0 {
+			return ErrInvalid
 		}
-		if l.Off == pos {
-			pos += int64(l.Size)
-		} else if last.Off != l.Off || last.Size != l.Size {
-			return nil, 0, ErrInvalid
+		var last location
+		for i, l := range items {
+			if len(l.Proof) != 16 || !strings.HasPrefix(l.ID, name[:11]) || l.Off < 0 || l.Size <= 0 || l.Size > maxFrame+1<<20 {
+				return ErrInvalid
+			}
+			if l.Off == pos {
+				pos += int64(l.Size)
+			} else if i == 0 || last.Off != l.Off || last.Size != l.Size {
+				return ErrInvalid
+			}
+			last = l
 		}
-		last = l
+		count += len(items)
+		return visit(items)
 	}
-	if pos != off {
-		return nil, 0, ErrInvalid
+	if len(raw) > 0 && raw[0] == '[' {
+		if err = consume(raw); err != nil {
+			return 0, 0, err
+		}
+		if pos != off {
+			return 0, 0, ErrInvalid
+		}
+		return count, off, nil
 	}
-	return items, off, nil
+	var root packRoot
+	if json.Unmarshal(raw, &root) != nil || root.Version != 3 || root.Items <= 0 || root.DataEnd <= 0 || root.DataEnd >= off || len(root.Pages) < 2 || len(root.Pages) > 2048 {
+		return 0, 0, ErrInvalid
+	}
+	next := root.DataEnd
+	for _, span := range root.Pages {
+		if span.Offset != next || span.Size <= 0 || int64(span.Size) > off-next {
+			return 0, 0, ErrInvalid
+		}
+		data, e := read(next, span.Size)
+		if e != nil {
+			return 0, 0, e
+		}
+		if e = consume(data); e != nil {
+			return 0, 0, e
+		}
+		next += int64(span.Size)
+	}
+	if next != off || pos != root.DataEnd || count != root.Items {
+		return 0, 0, ErrInvalid
+	}
+	return count, root.DataEnd, nil
 }
 
 func (p *packStore) checkSource(ctx context.Context, v packFile, f *os.File) ([]byte, string, error) {
@@ -71,40 +121,45 @@ func (p *packStore) checkSource(ctx context.Context, v packFile, f *os.File) ([]
 	if err != nil || st.Size() != v.size {
 		return nil, "", ErrInvalid
 	}
-	locs, off, err := p.footer(ctx, v.name, v.size, false)
-	if err != nil || len(locs) != v.count {
-		return nil, "", ErrInvalid
-	}
 	sha, md := sha256.New(), md5.New()
 	source := io.TeeReader(f, io.MultiWriter(sha, md))
-	for len(locs) > 0 {
-		if err = ctx.Err(); err != nil {
-			return nil, "", err
-		}
-		first := locs[0]
-		page := make([]byte, first.Size)
-		if _, err = io.ReadFull(source, page); err != nil {
-			return nil, "", err
-		}
-		plain, err := p.openPage(v.name, first.Off, page, maxFrame)
-		if err != nil {
-			return nil, "", err
-		}
-		records := map[string][16]byte{}
-		for len(locs) > 0 && locs[0].Off == first.Off {
-			records[locs[0].ID] = [16]byte(locs[0].Proof)
-			locs = locs[1:]
-		}
-		err = decodePage(plain, func(b block) error {
-			if proof, ok := records[b.id]; !ok || proof != b.proof {
+	count, off, err := p.walkIndex(ctx, v.name, v.size, false, func(locs []location) error {
+		for len(locs) > 0 {
+			if err = ctx.Err(); err != nil {
+				return err
+			}
+			first := locs[0]
+			page := make([]byte, first.Size)
+			if _, err = io.ReadFull(source, page); err != nil {
+				return err
+			}
+			plain, err := p.openPage(v.name, first.Off, page, maxFrame)
+			if err != nil {
+				return err
+			}
+			records := map[string][16]byte{}
+			for len(locs) > 0 && locs[0].Off == first.Off {
+				records[locs[0].ID] = [16]byte(locs[0].Proof)
+				locs = locs[1:]
+			}
+			err = decodePage(plain, func(b block) error {
+				if proof, ok := records[b.id]; !ok || proof != b.proof {
+					return ErrInvalid
+				}
+				delete(records, b.id)
+				return nil
+			})
+			if err != nil || len(records) != 0 {
 				return ErrInvalid
 			}
-			delete(records, b.id)
-			return nil
-		})
-		if err != nil || len(records) != 0 {
-			return nil, "", ErrInvalid
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	if count != v.count {
+		return nil, "", ErrInvalid
 	}
 	if n, err := io.Copy(io.Discard, source); err != nil || n != v.size-off {
 		return nil, "", ErrInvalid
@@ -181,7 +236,7 @@ func (p *packStore) publish(ctx context.Context) error {
 		if !validPackName(v.name) || p.expired(v.name, time.Now()) {
 			return ErrInvalid
 		}
-		call, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		call, cancel := context.WithTimeout(ctx, 15*time.Minute)
 		err = p.upload(call, v)
 		cancel()
 		if err != nil {
@@ -217,8 +272,19 @@ func (p *packStore) restore(ctx context.Context) error {
 			}
 			o.Size = meta.ContentLength
 		}
-		locs, _, err := p.footer(ctx, name, o.Size, true)
+		// Stage opaque locations locally so no SQL write lock spans a remote read.
+		tmp, err := os.CreateTemp(p.dir, ".reindex-*")
 		if err != nil {
+			return err
+		}
+		defer os.Remove(tmp.Name())
+		defer tmp.Close()
+		enc := json.NewEncoder(tmp)
+		total, _, err := p.walkIndex(ctx, name, o.Size, true, func(page []location) error { return enc.Encode(page) })
+		if err != nil {
+			return err
+		}
+		if _, err = tmp.Seek(0, io.SeekStart); err != nil {
 			return err
 		}
 		tx, err := p.db.BeginTx(ctx, nil)
@@ -226,7 +292,7 @@ func (p *packStore) restore(ctx context.Context) error {
 			return err
 		}
 		defer tx.Rollback()
-		res, err := tx.Exec("INSERT INTO volumes(day,name,created,bytes,items,sealed,published) VALUES(?,?,?,?,?,?,1)", name[:10], name, o.LastModified.Unix(), o.Size, len(locs), max(1, o.LastModified.Unix()))
+		res, err := tx.Exec("INSERT INTO volumes(day,name,created,bytes,items,sealed,published) VALUES(?,?,?,?,?,?,1)", name[:10], name, o.LastModified.Unix(), o.Size, total, max(1, o.LastModified.Unix()))
 		if err != nil {
 			return err
 		}
@@ -239,15 +305,26 @@ func (p *packStore) restore(ctx context.Context) error {
 			return err
 		}
 		defer stmt.Close()
-		for _, l := range locs {
-			res, err := stmt.Exec(l.ID, l.Proof, seq, l.Off, l.Size)
-			if err != nil {
+		decoder := json.NewDecoder(tmp)
+		for remaining := total; remaining > 0; {
+			var locs []location
+			if err := decoder.Decode(&locs); err != nil {
 				return err
 			}
-			if changed, _ := res.RowsAffected(); changed == 0 {
-				var guard []byte
-				if err := tx.QueryRow("SELECT proof FROM entries WHERE id=?", l.ID).Scan(&guard); err != nil || !bytes.Equal(guard, l.Proof) {
-					return ErrInvalid
+			if len(locs) == 0 || len(locs) > remaining {
+				return ErrInvalid
+			}
+			remaining -= len(locs)
+			for _, l := range locs {
+				res, err := stmt.Exec(l.ID, l.Proof, seq, l.Off, l.Size)
+				if err != nil {
+					return err
+				}
+				if changed, _ := res.RowsAffected(); changed == 0 {
+					var guard []byte
+					if err := tx.QueryRow("SELECT proof FROM entries WHERE id=?", l.ID).Scan(&guard); err != nil || !bytes.Equal(guard, l.Proof) {
+						return ErrInvalid
+					}
 				}
 			}
 		}
@@ -378,7 +455,7 @@ func (p *packStore) reconcile(ctx context.Context, now time.Time) error {
 				if errors.Is(err, sql.ErrNoRows) {
 					// Initial appends create a file before committing the row.
 					info, e := file.Info()
-					if e == nil && now.Sub(info.ModTime()) > p.age {
+					if e == nil && now.Sub(info.ModTime()) > 15*time.Minute {
 						common.IncrementOperationalCounter("capture.pack.orphan")
 					}
 					continue

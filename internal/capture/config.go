@@ -73,6 +73,16 @@ func FromEnvironment() (*Journal, error) {
 			return nil, err
 		}
 		cfg.PackPercent = int(n)
+		minutes, err := captureNumber("LAZU_CAPTURE_PACK_MINUTES", 1440, 1, 1440)
+		if err != nil {
+			return nil, err
+		}
+		mib, err := captureNumber("LAZU_CAPTURE_PACK_MIB", 512, 1, 512)
+		if err != nil {
+			return nil, err
+		}
+		cfg.PackAge = time.Duration(minutes) * time.Minute
+		cfg.PackTarget = mib << 20
 	}
 	for _, limit := range []struct {
 		key               string
