@@ -92,8 +92,12 @@ func TestRefusalIsVisibleAndScopeIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	before := common.SnapshotHotPathMetrics().Counters["capture.admission.slots"]
 	if _, err := j.Start(testRef()); !errors.Is(err, ErrFull) {
 		t.Fatalf("no slot error: %v", err)
+	}
+	if common.SnapshotHotPathMetrics().Counters["capture.admission.slots"] != before+1 {
+		t.Fatal("missing slot refusal")
 	}
 	b := s.Begin(ClientRequest, 0, 0)
 	b.Observe([]byte("raw secret\nnever log this string"))

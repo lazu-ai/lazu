@@ -99,6 +99,7 @@ func (a *deliveryAlerts) check(now time.Time) {
 		Preheader: "暂停扩大流量，检查归档队列和存储空间",
 		Blocks: []common.MailBlock{{Facts: []common.MailFact{
 			{Label: "新增缺失或写入异常", Value: fmt.Sprint(lost - a.lost)},
+			{Label: "进程累计准入失败", Value: fmt.Sprintf("并发 %d · 磁盘 %d · 存储 %d · 无效 %d · 过期或删除 %d · 正在关闭 %d", counts["capture.admission.slots"], counts["capture.admission.disk"], counts["capture.admission.storage"], counts["capture.admission.invalid"], counts["capture.admission.gone"], counts["capture.admission.closing"])},
 			{Label: "新增扫描或上传失败", Value: fmt.Sprint(uploads - a.uploads)},
 			{Label: "最早待上传分片已等待", Value: (time.Duration(gauges["oldest_ready_seconds"]) * time.Second).String()},
 			{Label: "本地暂存", Value: fmt.Sprintf("%.1f MiB", float64(gauges["bytes"])/(1<<20))},

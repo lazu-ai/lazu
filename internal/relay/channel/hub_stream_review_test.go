@@ -50,6 +50,8 @@ func scripted(data string) ([]textgen.Event, error) {
 	switch data {
 	case "start":
 		return []textgen.Event{{Kind: textgen.EventStart}}, nil
+	case "reasoning":
+		return []textgen.Event{{Kind: textgen.EventReasoning, Text: "thinking"}}, nil
 	case "reasoning-start":
 		return []textgen.Event{{Kind: textgen.EventReasoningStart, ItemID: "rs_1"}}, nil
 	case "text":
@@ -187,5 +189,12 @@ func TestContentEventsWaitsForTheToolID(t *testing.T) {
 	}
 	if !contentEvents([]textgen.Event{{Kind: textgen.EventToolStart, ToolName: "Read", ToolCallID: "c"}}) {
 		t.Fatal("a named call with its id is output")
+	}
+}
+
+func TestFailedReasoningBridge(t *testing.T) {
+	c, info, u, e := runScripted(t, HubStream{}, &fakeClient{}, "reasoning", "failed")
+	if e == nil || !types.IsSkipRetryError(e) || u == nil || u.PromptTokens != 12 || !info.StreamFailedWithoutUsage || common.GetContextKeyBool(c, constant.ContextKeyProtocolStreamSettle) {
+		t.Fatalf("usage=%+v err=%v refund=%v", u, e, info.StreamFailedWithoutUsage)
 	}
 }

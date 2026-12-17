@@ -82,11 +82,14 @@ func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAgg
 	features := f.Names()
 	for i := range info.ChannelOtherSettings.StreamAggregation {
 		rule := &info.ChannelOtherSettings.StreamAggregation[i]
-		if rule.Shadow != info.IsStream || rule.Model != info.UpstreamModelName || rule.Dialect != p.UpstreamProtocol.Dialect || rule.Client != string(p.ClientProtocol.Family) || rule.Upstream != string(p.UpstreamProtocol.Family) || rule.MaxRequestBytes > 0 && size.Len() > rule.MaxRequestBytes {
+		if rule.ClientModel != "" && rule.ClientModel != info.OriginModelName || rule.Shadow != info.IsStream || rule.Model != info.UpstreamModelName || rule.Dialect != p.UpstreamProtocol.Dialect || rule.Client != string(p.ClientProtocol.Family) || rule.Upstream != string(p.UpstreamProtocol.Family) || rule.MaxRequestBytes > 0 && size.Len() > rule.MaxRequestBytes {
 			continue
 		}
 		if slices.ContainsFunc(features, func(name string) bool { return !slices.Contains(rule.Features, name) }) {
 			continue
+		}
+		if rule.CanaryProjectID > 0 && info.ProjectID == rule.CanaryProjectID && rule.Percent >= 0 && rule.Percent <= 100 {
+			return rule
 		}
 		// Stable per principal, model, protocol, channel and feature cohort.
 		key := fmt.Sprintf("%d/%d/%d/%s/%s/%s/%d", info.UserId, info.TokenId, info.ChannelId, rule.Model, rule.Client, rule.Upstream, f)
@@ -116,42 +119,12 @@ func planAggregation(info *relaycommon.RelayInfo, body io.Reader) (io.Reader, *d
 		return body, nil, func() {}, nil
 	}
 	release := sync.OnceFunc(func() { <-aggregateSlots })
-	if rule.Shadow {
-		// The client receives its unmodified live stream. The observer sees only
-		// decoded events, has no writer and cannot change billing or replay policy.
-		size, count := 0, 0
-		info.ShadowEvent = func(event string) {
-			if a == nil {
-				return
-			}
-			d := info.LastDispatch()
-			if d == nil {
-				return
-			}
-			size += len(event)
-			count++
-			var err error
-			done := event == ""
-			if size > maxAggregateBytes || count > maxAggregateEvents {
-				err = assembly.ErrInvalid
-			} else if !done {
-				done, err = a.Push([]byte(event))
-			}
-			if done && err == nil {
-				_, err = a.Result()
-			}
-			if err != nil || done {
-				d.Shadow = "ok"
-				if err != nil {
-					d.Shadow = "invalid"
-				}
-				a = nil
-				release()
-			}
-		}
-		return body, rule, release, nil
+	if rule.Shadow && !rule.RequestUsage {
+		return observeAggregation(info, body, rule, a, release)
 	}
-	info.Aggregating = true
+	if !rule.Shadow {
+		info.Aggregating = true
+	}
 	if info.ProtocolPlan.UpstreamProtocol.Family == textgen.ProtocolGemini {
 		return body, rule, release, nil
 	}
@@ -175,12 +148,15 @@ func planAggregation(info *relaycommon.RelayInfo, body io.Reader) (io.Reader, *d
 	if err == nil {
 		raw, err = relaycommon.SetExplicitStream(raw, true)
 	}
-	if err == nil && rule.IncludeUsage && info.ProtocolPlan.UpstreamProtocol.Family == textgen.ProtocolOpenAIChat {
+	if err == nil && (rule.IncludeUsage || rule.RequestUsage) && info.ProtocolPlan.UpstreamProtocol.Family == textgen.ProtocolOpenAIChat {
 		raw, err = sjson.SetBytes(raw, "stream_options.include_usage", true)
 	}
 	if err != nil {
 		release()
 		return nil, nil, func() {}, err
+	}
+	if rule.Shadow {
+		return observeAggregation(info, bytes.NewReader(raw), rule, a, release)
 	}
 	return bytes.NewReader(raw), rule, release, nil
 }
@@ -594,4 +570,40 @@ func readAggregate(c *gin.Context, info *relaycommon.RelayInfo, r io.Reader, wat
 		return nil, assembly.ErrInvalid
 	}
 	return result, err
+}
+
+func observeAggregation(info *relaycommon.RelayInfo, body io.Reader, rule *dto.StreamAggregationRule, a assembly.Assembler, release func()) (io.Reader, *dto.StreamAggregationRule, func(), error) {
+	// The client receives its unmodified live stream. The observer sees only
+	// decoded events, has no writer and cannot change billing or replay policy.
+	size, count := 0, 0
+	info.ShadowEvent = func(event string) {
+		if a == nil {
+			return
+		}
+		d := info.LastDispatch()
+		if d == nil {
+			return
+		}
+		size += len(event)
+		count++
+		var err error
+		done := event == ""
+		if size > maxAggregateBytes || count > maxAggregateEvents {
+			err = assembly.ErrInvalid
+		} else if !done {
+			done, err = a.Push([]byte(event))
+		}
+		if done && err == nil {
+			_, err = a.Result()
+		}
+		if err != nil || done {
+			d.Shadow = "ok"
+			if err != nil {
+				d.Shadow = "invalid"
+			}
+			a = nil
+			release()
+		}
+	}
+	return body, rule, release, nil
 }

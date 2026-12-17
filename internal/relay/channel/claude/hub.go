@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
@@ -189,6 +190,8 @@ func HubStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 	decoder := &anthropic_messages.StreamDecoder{}
 	summarized := asksSummary(info)
 	return channel.RunHubStream(c, resp, info, channel.HubStream{
+		ReadPastStop: info.ShadowEvent != nil || c.Request != nil && capture.From(c.Request.Context()) != nil,
+		End:          func(data string) bool { return gjson.Get(data, "type").Str == "message_stop" },
 		Decode: func(data string) ([]textgen.Event, error) {
 			events, err := decoder.Decode(data)
 			return markSummary(events, summarized), err
