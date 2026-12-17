@@ -51,7 +51,7 @@ curl -N https://api.lazu.ai/v1/videos/mjob_.../events \
   -H "Authorization: Bearer $LAZU_API_KEY"
 ```
 
-`status` 變為 `succeeded` 後，`artifact.url` 是影片 MP4 的連結，1 小時內不帶金鑰也能存取：可以直接放進 `<video>` 標籤、轉給別人或下載。過期後重新查詢任務即可取得新連結。`artifact.expires_at` 是檔案刪除時間，即生成後 3 天。也可以帶金鑰下載：
+`status` 變為 `succeeded` 後，`artifact.url` 是影片 MP4 的連結，1 小時內不帶金鑰也能存取：可以直接放進 `<video>` 標籤、轉給別人或下載。過期後重新查詢任務即可取得新連結。`artifact.expires_at` 是檔案刪除時間，即生成後 24 小時。也可以帶金鑰下載：
 
 ```bash
 curl --fail https://api.lazu.ai/v1/videos/mjob_.../content \
@@ -365,4 +365,4 @@ Lazu 依字節跳動 BytePlus 官方牌價收費，單位為美元／秒。
 }
 ```
 
-成品影片由 Lazu 下載並保存，模型供應商的臨時連結不會交給你。透過 API 生成的影片保留 3 天後刪除，需要長期使用請及時下載保存。
+成品影片由 Lazu 下載並保存，模型供應商的臨時連結不會交給你。透過 API 生成的影片保留 24 小時後刪除，需要長期使用請及時下載保存。

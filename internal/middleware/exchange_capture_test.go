@@ -80,3 +80,37 @@ func TestCaptureIncompleteRequestCannotBecomeReplayable(t *testing.T) {
 		t.Fatalf("partial bytes %v %q", err, b.String())
 	}
 }
+
+func TestMediaCaptureKeepsInputWithoutCopyingResponse(t *testing.T) {
+	j, err := capture.New(capture.Config{Dir: t.TempDir() + "/capture", Key: bytes.Repeat([]byte("k"), 32), KeepDays: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer capture.Install(j)()
+	old := common.ModelLogEnabled
+	common.ModelLogEnabled = true
+	defer func() { common.ModelLogEnabled = old }()
+	g := gin.New()
+	g.Use(RequestId(), func(c *gin.Context) { c.Set("id", 1); c.Next() }, CaptureExchange)
+	reply := []byte(`{"data":[{"b64_json":"cHJpdmF0ZQ==","url":"https://example.invalid/?sig=private"}]}`)
+	input := []byte(`{"prompt":"hello"}`)
+	var refs []capture.Ref
+	for _, route := range []string{"/v1/images/generations", "/v1/images/edits", "/v1/videos", "/v1/audio/music", "/v1/audio/speech", "/v1/media/jobs"} {
+		g.POST(route, func(c *gin.Context) { c.Data(200, "application/json", reply) })
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, httptest.NewRequest(http.MethodPost, route, bytes.NewReader(input)))
+		if !bytes.Equal(w.Body.Bytes(), reply) {
+			t.Fatal("delivery changed")
+		}
+		refs = append(refs, capture.Ref{ID: w.Header().Get("X-Request-Id"), Actor: 1})
+	}
+	if err := j.Drain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range refs {
+		m, err := j.Inspect(t.Context(), ref)
+		if err != nil || m.Missing || len(m.Bodies) != 2 || m.Bodies[0].Bytes != int64(len(input)) || m.Bodies[1].Bytes != 0 || m.Bodies[1].ObservedDigest == "" || m.Bodies[1].Received != int64(len(reply)) {
+			t.Fatal(err, m)
+		}
+	}
+}

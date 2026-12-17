@@ -101,6 +101,7 @@ func ProcessMediaJob(ctx context.Context, job model.MediaJob) error {
 			}
 		}
 		if session != nil {
+			session.MediaResults()
 			defer session.End()
 			ctx = capture.WithSession(ctx, session)
 		}
@@ -231,6 +232,7 @@ func completeMediaJobFromURL(ctx context.Context, job model.MediaJob, now time.T
 		return failMediaJob(job, "artifact_too_large", fmt.Sprintf("artifact exceeds maximum allowed size: %dMB", maxSize), now)
 	}
 	mimeType := mediaJobArtifactMime(resp, data, job.ArtifactURL)
+	var verified model.MediaOutput
 	if job.Kind == model.MediaJobKindImage {
 		output, e := service.VerifyImageArtifact(ctx, data)
 		if e != nil {
@@ -243,9 +245,7 @@ func completeMediaJobFromURL(ctx context.Context, job model.MediaJob, now time.T
 			return failMediaJob(job, "artifact_invalid", "Image verification failed.", now)
 		}
 		mimeType = output.MIME
-		if e = capture.RecordFile(ctx, 0, data); e != nil {
-			common.IncrementOperationalCounter("capture.artifact_failed")
-		}
+		verified = output
 	}
 	if err := job.Renew(time.Now(), time.Minute); err != nil {
 		return err
@@ -257,6 +257,7 @@ func completeMediaJobFromURL(ctx context.Context, job model.MediaJob, now time.T
 		}
 		return failMediaJob(job, "artifact_storage_failed", "File storage failed.", now)
 	}
+	capture.RecordFile(ctx, 0, file.ID, mimeType, verified.SHA256, file.Bytes, verified.Width, verified.Height)
 	costSnapshot := job.CostSnapshot
 	if !retryArtifact {
 		if err := job.Renew(time.Now(), time.Minute); err != nil {

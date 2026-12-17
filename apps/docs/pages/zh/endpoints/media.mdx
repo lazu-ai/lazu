@@ -5,6 +5,8 @@ description: "用同一个 API Key 在 Lazu 上生成图片、提交并轮询视
 
 # 图片、视频与音频
 
+lazu.ai 托管的新 API 生成图片、视频和音频保留 24 小时，请及时下载。已有结果以文件到期时间为准，签名链接可能更早失效。
+
 图片和视频先用密钥查询[模型目录](/zh/models/catalog)，检查具体端点、参数与示例；音频模型按下方说明选择。可用性和选项取决于模型及部署，一个模型不一定支持所有媒体类型。示例需要 Python 3 和 `requests`（`python -m pip install requests`）；请设置 `LAZU_API_KEY` 及下文模型变量。
 
 ## 生成图片

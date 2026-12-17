@@ -43,6 +43,10 @@ func CaptureExchange(c *gin.Context) {
 		return
 	}
 	defer s.End()
+	switch strings.TrimSuffix(c.Request.URL.Path, "/") {
+	case "/v1/images/generations", "/v1/images/edits", "/v1/audio/speech", "/v1/audio/music", "/v1/videos", "/v1/media/jobs":
+		s.MediaResults()
+	}
 	c.Request = c.Request.WithContext(capture.WithSession(c.Request.Context(), s))
 	b := s.Begin(capture.ClientRequest, 0, 0)
 	data, readErr := common.ReadRequestBodyWithPartial(c)

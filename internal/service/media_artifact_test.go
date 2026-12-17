@@ -160,3 +160,22 @@ func TestMediaAmbiguousStatusCannotPublishOrPrice(t *testing.T) {
 		}
 	}
 }
+
+func TestAPIOutputLifetimeLeavesUploadsAndExtensionFilesAlone(t *testing.T) {
+	old := common.AppConfig.ArtifactStorage
+	t.Cleanup(func() { common.AppConfig.ArtifactStorage = old })
+	common.AppConfig.ArtifactStorage.APIMediaTTLHours = 24
+	common.AppConfig.ArtifactStorage.APIVideoTTLHours = 72
+	model.RegisterMediaJobSource("retention-test-extension")
+	now := int64(1700000000)
+	for _, kind := range []string{model.MediaJobKindAudio, model.MediaJobKindImage, model.MediaJobKindVideo} {
+		job := model.MediaJob{Kind: kind, Source: model.MediaJobSourceAPI}
+		if got := *mediaJobArtifactExpiresAt(job, now); got != now+86400 {
+			t.Fatal(kind, got)
+		}
+		job.Source = "retention-test-extension"
+		if got := *mediaJobArtifactExpiresAt(job, now); got != DefaultFileExpiresAt(now) || got != now+30*86400 {
+			t.Fatal(kind, got)
+		}
+	}
+}

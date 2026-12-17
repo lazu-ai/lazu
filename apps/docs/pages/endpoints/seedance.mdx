@@ -51,7 +51,7 @@ curl -N https://api.lazu.ai/v1/videos/mjob_.../events \
   -H "Authorization: Bearer $LAZU_API_KEY"
 ```
 
-When `status` is `succeeded`, `artifact.url` is a link to the MP4 that works for an hour without your key: put it in a `<video>` tag, hand it on, or download it. Read the job again for a fresh link. `artifact.expires_at` is when the file is deleted, three days after the video was made. To download with your key instead:
+When `status` is `succeeded`, `artifact.url` is a link to the MP4 that works for an hour without your key: put it in a `<video>` tag, hand it on, or download it. Read the job again for a fresh link. `artifact.expires_at` is when the file is deleted, 24 hours after generation for new videos. To download with your key instead:
 
 ```bash
 curl --fail https://api.lazu.ai/v1/videos/mjob_.../content \
@@ -365,4 +365,4 @@ A balance too low for the hold returns HTTP 402 with `insufficient_quota`; see [
 }
 ```
 
-Lazu downloads and stores the finished video itself; the provider's short-lived link never reaches you. Videos generated through the API are kept for 3 days, then deleted. Save the file if you need it longer.
+Lazu downloads and stores the finished video itself; the provider's short-lived link never reaches you. Videos generated through the API are kept for 24 hours, then deleted. Save the file if you need it longer.
