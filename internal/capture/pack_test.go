@@ -207,7 +207,7 @@ func TestPackedRoundTripAndErasure(t *testing.T) {
 	}
 	// An independent worker seals the shared volume across process restarts.
 	worker := packedJournal(t, cfg)
-	if err = worker.Recover(t.Context(), time.Now().Add(14*time.Minute)); err != nil || remote.puts != 0 {
+	if err = worker.Recover(t.Context(), time.Now()); err != nil || remote.puts != 0 {
 		t.Fatal("early publish", err)
 	}
 	if err = worker.Recover(t.Context(), time.Now().Add(16*time.Minute)); err != nil || remote.puts != 1 || remote.gets != 1 {
@@ -678,6 +678,8 @@ func TestPackedConfigRejectsUnsafeDefaults(t *testing.T) {
 	t.Setenv("LAZU_CAPTURE_PROJECTS", "*")
 	for key, bad := range map[string]string{
 		"LAZU_CAPTURE_PACK_PERCENT": "five",
+		"LAZU_CAPTURE_PACK_MINUTES": "1441",
+		"LAZU_CAPTURE_PACK_MIB":     "513",
 		"LAZU_CAPTURE_QUEUE_MIB":    "-1",
 		"LAZU_CAPTURE_30D_FROM":     "2025-02-29",
 		"LAZU_CAPTURE_RESERVE_MIB":  "20g",
@@ -980,5 +982,70 @@ func TestMediaExchangeKeepsOnlyInputAndOutputEvidence(t *testing.T) {
 	}
 	if m.Bodies[3].FileID != "file-test" || m.Bodies[3].Width != 8 || m.Bodies[3].Height != 9 {
 		t.Fatal(m.Bodies[3])
+	}
+}
+
+func TestPagedIndexRecoveryAndUTCSeal(t *testing.T) {
+	cfg := testConfig(t)
+	remote := newPackRemote()
+	cfg.Remote = remote
+	cfg.PackAge = 24 * time.Hour
+	cfg.PackTarget = 512 << 20
+	j := packedJournal(t, cfg)
+	p := j.packs
+	r := testRef()
+	day := r.name()[:10]
+	var blocks []block
+	for i := 0; i < indexBatch*3+11; i++ {
+		blocks = append(blocks, contentBlock(p.scope(r), day, []byte(fmt.Sprint(i))))
+	}
+	if err := p.append(day, blocks); err != nil {
+		t.Fatal(err)
+	}
+	input := []byte(`{"messages":[{"role":"user","content":"restore me"}]}`)
+	packedFixture(t, j, r, input, []byte("ok"), "")
+	drain(t, j)
+	midnight, _ := time.Parse(time.DateOnly, day)
+	midnight = midnight.Add(24 * time.Hour)
+	if err := p.sealDue(t.Context(), midnight.Add(-time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.publish(t.Context()); err != nil || remote.puts != 0 {
+		t.Fatal("premature publication", err)
+	}
+	if !bytes.Equal(exportPacked(t, j, r, 0), input) {
+		t.Fatal("local read")
+	}
+	if err := p.sealDue(t.Context(), midnight); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.publish(t.Context()); err != nil || remote.puts != 1 {
+		t.Fatal("publication", err)
+	}
+	cfg.Dir = testConfig(t).Dir
+	rebuilt := packedJournal(t, cfg)
+	if err := rebuilt.packs.restore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(exportPacked(t, rebuilt, r, 0), input) {
+		t.Fatal("remote rebuild")
+	}
+	var n int
+	if err := rebuilt.packs.db.QueryRow("SELECT count(*) FROM entries").Scan(&n); err != nil || n < len(blocks) {
+		t.Fatal(n, err)
+	}
+	for key, data := range remote.entries {
+		if !strings.HasSuffix(key, ".pack") {
+			continue
+		}
+		data[len(data)-5] ^= 1
+	}
+	cfg.Dir = testConfig(t).Dir
+	broken := packedJournal(t, cfg)
+	if err := broken.packs.restore(t.Context()); err == nil {
+		t.Fatal("accepted damaged root")
+	}
+	if err := broken.packs.db.QueryRow("SELECT count(*) FROM entries").Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
 	}
 }
