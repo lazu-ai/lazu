@@ -42,14 +42,20 @@ type quotaWindow struct {
 	Reset   int64   `json:"reset"`
 	Seconds int64   `json:"seconds"`
 }
+type modelAvailability struct {
+	Available int   `json:"available"`
+	RetryAt   int64 `json:"retry_at"`
+}
+
 type quotaSnapshot struct {
-	Windows             []quotaWindow `json:"windows,omitempty"`
-	UsedPercent         *float64      `json:"used_percent"`
-	MaxInFlight         int           `json:"max_in_flight"`
-	MaxRPM              int           `json:"max_rpm"`
-	MaxTPM              int           `json:"max_tpm"`
-	ResetAt             int64         `json:"reset_at"`
-	MaxInFlightReported bool          `json:"max_in_flight_reported,omitempty"`
+	ModelAvailability   map[string]modelAvailability `json:"model_availability,omitempty"`
+	Windows             []quotaWindow                `json:"windows,omitempty"`
+	UsedPercent         *float64                     `json:"used_percent"`
+	MaxInFlight         int                          `json:"max_in_flight"`
+	MaxRPM              int                          `json:"max_rpm"`
+	MaxTPM              int                          `json:"max_tpm"`
+	ResetAt             int64                        `json:"reset_at"`
+	MaxInFlightReported bool                         `json:"max_in_flight_reported,omitempty"`
 }
 
 func (s quotaSnapshot) valid() bool {
@@ -140,6 +146,7 @@ func quotaRecordFor(previous quotaRecord, snapshot quotaSnapshot, cfg dto.QuotaP
 }
 
 type quotaTarget struct {
+	modelScope string
 	key        string
 	cfg        dto.QuotaPacingConfig
 	channels   []int

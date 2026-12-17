@@ -25,6 +25,15 @@ func quotaRetryAfter(raw string, now time.Time) time.Duration {
 
 func (r *ChannelReservation) ObserveUpstreamResponse(statusCode int, headers http.Header) {
 	r.ObserveQuotaHeaders(headers)
+	// Only a managed status source can attest that the entire model pool is cooling.
+	if r != nil && r.quota.modelScope != "" && (statusCode == 429 || statusCode == 503) && headers.Get("X-Capacity-Reason") != "" {
+		if seconds, err := strconv.Atoi(headers.Get("Retry-After")); err == nil && seconds > 0 && headers.Get("X-Capacity-Reason") == "model_cooldown" {
+			now := time.Now()
+			channelLimits.setCooldown(r.quota.modelScope, now.Unix()+int64(min(seconds, 3600)), now)
+			refreshQuotaStatus(r.quota, now)
+		}
+		return
+	}
 	if r == nil || r.cooldownScope == "" || statusCode != http.StatusTooManyRequests {
 		return
 	}

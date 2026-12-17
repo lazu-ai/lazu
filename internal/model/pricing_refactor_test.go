@@ -1168,3 +1168,34 @@ func TestDeepSeekCostFactUsesRequestTime(t *testing.T) {
 		t.Fatal("provider-reported cost must not be multiplied again")
 	}
 }
+
+func TestParkNewUnpricedRoutes(t *testing.T) {
+	db := withPricingTestDB(t, t.Name())
+	ch := Channel{Id: 123, Group: "agent", Models: "old,new"}
+	for _, n := range ch.GetModels() {
+		if err := db.Create(&Ability{Group: "agent", Model: n, ChannelId: 123, Role: AbilityRolePrimary}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ch.ParkUnpricedAdditionsTx(db, &Channel{Models: "old", Group: "agent"}); err != nil {
+		t.Fatal(err)
+	}
+	var rows []Ability
+	if err := db.Order("model").Find(&rows).Error; err != nil || len(rows) != 2 || rows[0].Role != AbilityRoleInventory || rows[1].Role != AbilityRolePrimary {
+		t.Fatalf("%v %+v", err, rows)
+	}
+	price := 1.0
+	check := func() error { return CheckRoutePricesTx(db, 123, "agent", []string{"new"}, false) }
+	if err := db.Create(&ModelSellPrice{ModelName: "new", ChannelGroup: "agent", Active: true, InputPerMtok: &price}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if check() == nil {
+		t.Fatal("missing cost")
+	}
+	if err := db.Create(&ProviderCostPrice{ModelName: "new", InputPerMtok: &price}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := check(); err != nil {
+		t.Fatal(err)
+	}
+}

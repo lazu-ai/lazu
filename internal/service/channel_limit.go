@@ -17,11 +17,12 @@ import (
 )
 
 const (
-	CapacityConcurrency = "concurrency"
-	CapacityRPM         = "rpm"
-	CapacityTPM         = "tpm"
-	CapacityQuotaPacing = "quota_pacing"
-	CapacityUpstream429 = "upstream_429"
+	CapacityConcurrency   = "concurrency"
+	CapacityRPM           = "rpm"
+	CapacityTPM           = "tpm"
+	CapacityQuotaPacing   = "quota_pacing"
+	CapacityModelCooldown = "model_cooldown"
+	CapacityUpstream429   = "upstream_429"
 )
 
 type channelLimitScope struct {
@@ -214,6 +215,20 @@ func channelCapacity(ctx context.Context, id int, setting dto.ChannelSettings, c
 	}
 	plan.target = newQuotaTarget(configScope, members, config)
 	plan.quota = resolveQuota(ctx, plan.target)
+	if req.name != "" && plan.target.cfg.Source == dto.QuotaSourceStatusURL && plan.target.cfg.SyncUpstreamLimits {
+		plan.target.modelScope = plan.target.key + ":model:" + req.name
+		now := time.Now()
+		var wait time.Duration
+		if availability, ok := plan.quota.ModelAvailability[req.name]; ok && availability.Available == 0 && availability.RetryAt > now.Unix() {
+			wait = min(time.Unix(availability.RetryAt, 0).Sub(now), time.Hour)
+		}
+		if hit := channelLimits.cooldown(plan.target.modelScope, now); hit != nil {
+			wait = max(wait, hit.RetryAfter)
+		}
+		if wait > 0 {
+			return plan, &ChannelCapacityError{Trigger: CapacityModelCooldown, RetryAfter: wait}
+		}
+	}
 	scope.cooldown = scope.limited() || shared.limited() || plan.target.key != ""
 	scope.track = scope.active() || plan.target.key != ""
 	if plan.quota.paused(plan.target.cfg) {

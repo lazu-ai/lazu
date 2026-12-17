@@ -214,6 +214,7 @@ func Distribute() func(c *gin.Context) {
 				// and abort immediately.
 				var decision *relayrouter.Decision
 				var lastErr error
+				var cooling time.Duration
 				var lastNoChan *relayrouter.NoChannelError
 				var lastUnsupported *textgen.UnsupportedFeatureError
 				var winningDesiredLane string
@@ -309,6 +310,16 @@ func Distribute() func(c *gin.Context) {
 						winningResolvedModel = resolvedModel
 						break
 					}
+					var capacity *service.ChannelCapacityError
+					if errors.As(err, &capacity) && capacity.Trigger == service.CapacityModelCooldown {
+						if cooling == 0 || cooling > capacity.RetryAfter {
+							cooling = capacity.RetryAfter
+						}
+						if desiredLane == model.ChannelLaneAgent {
+							break
+						}
+						continue
+					}
 					if desiredLane == model.ChannelLaneAgent {
 						var unsupported *textgen.UnsupportedFeatureError
 						if errors.As(err, &unsupported) {
@@ -334,6 +345,11 @@ func Distribute() func(c *gin.Context) {
 					return
 				}
 				if decision == nil {
+					if cooling > 0 {
+						c.Header("Retry-After", strconv.Itoa(int((cooling+time.Second-1)/time.Second)))
+						abortWithCode(c, types.ErrorCodeUpstreamCapacity)
+						return
+					}
 					if lastUnsupported != nil {
 						abortProtocolUnsupported(c, lastUnsupported)
 						return
