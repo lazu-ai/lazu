@@ -215,6 +215,20 @@ func TestProviderSharedLimitHints(t *testing.T) {
 	if !openRouterLimit(raw, "alpha", "lab/text") {
 		t.Fatal("missed provider limit")
 	}
+	withCode := strings.Replace(raw, `"provider_name"`, `"provider_error_code":"rate_limit_exceeded","provider_name"`, 1)
+	if !openRouterLimit(withCode, "alpha", "lab/text") {
+		t.Fatal("missed upstream pool refusal with provider error code")
+	}
+	for _, extra := range []string{
+		`"provider_error_code":"rate_limit_exceeded"`,
+		`"provider_code":"insufficient_quota"`,
+		`"provider_code":{"code":429}`,
+		`"provider_code":null`,
+	} {
+		if openRouterLimit(strings.Replace(withCode, `"provider_name"`, extra+`,"provider_name"`, 1), "alpha", "lab/text") {
+			t.Fatalf("accepted duplicate or conflicting evidence %s", extra)
+		}
+	}
 	for _, pair := range [][2]string{
 		{"upstream_provider_shared_pool", "platform"}, {"display_hint", "remedy_hint"}, {"display_hint", "usage"}, {`"later"`, `{"id":"gen-1"}`}, {"lab/text", "other"}, {"false", "true"}, {"Alpha", "Beta"}, {"byok", "invalid"},
 	} {

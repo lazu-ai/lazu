@@ -190,7 +190,7 @@ func openRouterLimit(raw string, pin, upstreamModel string) bool {
 	e := obj.Get("error")
 	m := e.Get("metadata")
 	if !fields(obj, false, "error", "user_id") || !fields(e, false, "code", "message", "metadata") ||
-		!fields(m, true, "limit_source", "provider_name", "error_type", "provider_code", "raw", "is_byok") ||
+		!fields(m, true, "limit_source", "provider_name", "error_type", "provider_code", "provider_error_code", "raw", "is_byok") ||
 		e.Get("code").Raw != "429" || e.Get("message").Type != gjson.String ||
 		!MatchesOpenRouterPin(m.Get("provider_name").Str, pin) {
 		return false
@@ -204,8 +204,12 @@ func openRouterLimit(raw string, pin, upstreamModel string) bool {
 	if b := m.Get("is_byok"); b.Exists() && b.Type != gjson.False {
 		return false
 	}
-	if code := m.Get("provider_code"); code.Exists() && code.Raw != "429" && code.Str != "rate_limited" && code.Str != "rate_limit_exceeded" {
-		return false
+	// Both spellings are in use. A conflicting secondary code invalidates
+	// the refusal even if the other spelling explicitly reports throttling.
+	for _, key := range []string{"provider_code", "provider_error_code"} {
+		if code := m.Get(key); code.Exists() && code.Raw != "429" && code.Str != "rate_limited" && code.Str != "rate_limit_exceeded" {
+			return false
+		}
 	}
 	kind := m.Get("error_type")
 	if kind.Exists() && kind.Str != "rate_limit_exceeded" {
