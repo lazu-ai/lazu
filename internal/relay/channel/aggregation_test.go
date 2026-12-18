@@ -654,3 +654,96 @@ func TestResponseFormatPaddingDoesNotResetWatch(t *testing.T) {
 		t.Fatalf("padding should time out without committing: %v", err)
 	}
 }
+
+func TestStatelessAggregationProfiles(t *testing.T) {
+	for _, family := range []textgen.ProtocolFamily{textgen.ProtocolOpenAIChat, textgen.ProtocolOpenAIResponses, textgen.ProtocolAnthropic, textgen.ProtocolGemini} {
+		t.Run(string(family), func(t *testing.T) {
+			_, _, info := assemblyFixture(t, family)
+			info.OriginModelName = "alias"
+			info.IsModelMapped = true
+			p := info.ProtocolPlan
+			p.UpstreamModel = "alias"
+			rule := dto.StreamAggregationRule{ModelPairs: map[string]string{"alias": "model-fixture", "other": "different"}, Client: string(family), Upstream: string(family), Dialect: "fixture", Percent: 100, Stateless: true, IncludeUsage: family == textgen.ProtocolOpenAIChat, MaxRequestBytes: 4 << 20}
+			info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
+			if err := info.ChannelOtherSettings.ValidateStreamSettings(); err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range []textgen.FeatureID{textgen.FeatureDeveloperRole, textgen.FeatureTemperature, textgen.FeatureTopP, textgen.FeatureFunctionTools, textgen.FeatureToolResult, textgen.FeatureParallelTools, textgen.FeatureStrictSchema, textgen.FeatureJSONSchema, textgen.FeatureInputImage, textgen.FeatureReasoningEffort} {
+				p.Features.Add(id)
+			}
+			match := func() bool { return aggregationRule(info, strings.NewReader("{}")) != nil }
+			if !match() {
+				t.Fatal(info.AggregationDecision)
+			}
+			before := p.Features
+			for _, id := range []textgen.FeatureID{textgen.FeatureConversation, textgen.FeatureUnknownField, textgen.FeatureInputReference, textgen.FeaturePreviousResponse, textgen.FeatureStore, textgen.FeatureHostedWebSearch, textgen.FeatureHostedToolNativeOnly, textgen.FeatureLogProbs, textgen.FeatureN, 63} {
+				p.Features.Add(id)
+				if match() {
+					t.Fatalf("unexpected feature %v", id)
+				}
+				p.Features = before
+			}
+			info.OriginModelName = "other"
+			if match() {
+				t.Fatal("unapproved pair")
+			}
+			info.OriginModelName = "alias"
+			info.UpstreamModelName = "changed"
+			if match() {
+				t.Fatal("remap")
+			}
+			info.UpstreamModelName = "model-fixture"
+			p.UpstreamProtocol.Dialect = "changed"
+			if match() {
+				t.Fatal("dialect")
+			}
+			p.UpstreamProtocol.Dialect = "fixture"
+			info.IsStream = true
+			if match() {
+				t.Fatal("live stream")
+			}
+			info.IsStream = false
+			info.ChannelOtherSettings.StreamAggregation = append([]dto.StreamAggregationRule{{Model: "model-fixture", ClientModel: "alias", Client: string(family), Upstream: string(family), Dialect: "fixture", Stateless: true}}, rule)
+			if match() || info.AggregationDecision != "disabled" {
+				t.Fatal("explicit override")
+			}
+			info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
+			if aggregationRule(info, bytes.NewReader(make([]byte, 4<<20+1))) != nil || info.AggregationDecision != "size" {
+				t.Fatal("size")
+			}
+		})
+	}
+}
+
+func TestStatelessLargeBodyReplay(t *testing.T) {
+	for _, family := range []textgen.ProtocolFamily{textgen.ProtocolOpenAIChat, textgen.ProtocolOpenAIResponses} {
+		_, _, info := assemblyFixture(t, family)
+		info.OriginModelName = "model-fixture"
+		info.ProtocolPlan.Features.Add(textgen.FeatureFunctionTools)
+		info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{{ModelPairs: map[string]string{"model-fixture": "model-fixture"}, Client: string(family), Upstream: string(family), Dialect: "fixture", Percent: 100, Stateless: true, IncludeUsage: true, MaxRequestBytes: 4 << 20}}
+		const start = `{"stream":false,"tools":[{"type":"function"}],"input":"`
+		const end = `"}`
+		raw := start + strings.Repeat("a", (4<<20)-len(start)-len(end)) + end
+		b := bytes.NewBufferString(raw)
+		r, rule, release, err := planAggregation(info, b)
+		defer release()
+		if err != nil || rule == nil || !info.Aggregating || info.IsStream || b.String() != raw {
+			t.Fatal(err, info.AggregationDecision)
+		}
+		out, err := io.ReadAll(r)
+		if err != nil || !gjson.GetBytes(out, "stream").Bool() || gjson.GetBytes(out, "stream_options.include_usage").Bool() != (family == textgen.ProtocolOpenAIChat) || gjson.GetBytes(out, "tools.0.type").Str != "function" || len(gjson.GetBytes(out, "input").Str) != (4<<20)-len(start)-len(end) {
+			t.Fatal("bad rewrite")
+		}
+	}
+}
+
+func TestAggregationPairConfig(t *testing.T) {
+	for _, r := range []dto.StreamAggregationRule{{}, {ModelPairs: map[string]string{}}, {ModelPairs: map[string]string{"": "x"}}, {ModelPairs: map[string]string{"a": ""}}, {ClientModel: "a", ModelPairs: map[string]string{"a": "b"}}, {Model: "b", ModelPairs: map[string]string{"a": "b"}}} {
+		r.Client = "openai_chat"
+		r.Upstream = r.Client
+		r.Dialect = "fixture"
+		if (dto.ChannelOtherSettings{StreamAggregation: []dto.StreamAggregationRule{r}}).ValidateStreamSettings() == nil {
+			t.Fatal("ambiguous model scope")
+		}
+	}
+}
