@@ -495,12 +495,15 @@ func TestDoRequestAbandonsStreamWhoseHeadersMissTheStartDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	info := &relaycommon.RelayInfo{IsStream: true, StreamStartDeadline: time.Now().Add(100 * time.Millisecond), ChannelMeta: &relaycommon.ChannelMeta{}}
+	info := &relaycommon.RelayInfo{Execution: &relaycommon.Execution{}, IsStream: true, StreamStartDeadline: time.Now().Add(100 * time.Millisecond), ChannelMeta: &relaycommon.ChannelMeta{}}
 
 	started := time.Now()
 	_, err = doRequest(c, req, info)
 	if elapsed := time.Since(started); elapsed > 2*time.Second {
 		t.Fatalf("waited %s for headers past the deadline", elapsed)
+	}
+	if d := info.LastDispatch(); d == nil || d.TimeoutPhase != "headers" {
+		t.Fatal("missing header timeout")
 	}
 	var lazuErr *types.LazuError
 	if !errors.As(err, &lazuErr) {

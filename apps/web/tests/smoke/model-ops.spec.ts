@@ -858,6 +858,9 @@ test('来源表单 edits request overrides and keeps the stored ones on save', a
     },
   });
   await expectRouteReady(page, '/console/model-ops/sources/1?tab=routing');
+  const wait = page.locator('#channel-first-event-timeout');
+  await expect(wait).toHaveValue('');
+  await expect(wait).toHaveAttribute('placeholder', '1200');
   await page
     .getByRole('navigation', { name: '线路设置分段' })
     .getByRole('button', { name: '上游高级设置' })

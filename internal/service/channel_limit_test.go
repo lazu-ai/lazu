@@ -816,3 +816,31 @@ func TestChannelObservationDrainsAndKeepsActualUsage(t *testing.T) {
 		t.Fatalf("wrong token correction: %d", tokens)
 	}
 }
+
+func TestChannelLeaseCoversFirstOutputWait(t *testing.T) {
+	ctx := context.Background()
+	wait := 20 * time.Minute
+	stream := WithFirstOutputWait(ctx, wait)
+	store := channelLimitStore{scopes: make(map[string]*localChannelLimit)}
+	scope := []channelLimitScope{{key: "stream", inFlight: 1}}
+	now := time.Now()
+	release, err := store.acquire(scope, "slow", channelLeaseTTL(stream), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := now.Add(wait + time.Minute)
+	if _, err = store.acquire(scope, "extra", time.Minute, later); err == nil {
+		t.Fatal("slot reused during stream")
+	}
+	release()
+	next, err := store.acquire(scope, "next", time.Minute, later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next()
+	bounded, cancel := context.WithTimeout(stream, time.Minute)
+	defer cancel()
+	if channelLeaseTTL(bounded) > 2*time.Minute {
+		t.Fatal("lease ignored request deadline")
+	}
+}

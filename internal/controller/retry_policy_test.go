@@ -464,7 +464,7 @@ func TestRelayStreamFirstEventWait(t *testing.T) {
 		channel int
 		want    time.Duration
 	}{
-		{true, 0, 600 * time.Second},
+		{true, 0, 1200 * time.Second},
 		{true, 20, 20 * time.Second},
 		{true, 900, 900 * time.Second},
 		{false, 0, 0},

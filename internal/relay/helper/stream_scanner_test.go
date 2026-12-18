@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -550,5 +551,39 @@ func TestStreamRoleAndUsageDoNotDisarmStartDeadline(t *testing.T) {
 	result := StreamScannerHandler(c, &http.Response{Body: body}, info, func(string) bool { return true })
 	if result.Done || !errors.Is(result.Err, relaycommon.ErrStreamStartDeadline) || !info.FirstOutputTime.IsZero() {
 		t.Fatalf("%+v", result)
+	}
+}
+
+func TestStreamTimeoutPhases(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		output  bool
+		phase   string
+		elapsed time.Duration
+	}{
+		{"heartbeats", false, "first_output", 20 * time.Minute},
+		{"late output then stall", true, "idle", 31 * time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c, _ := gin.CreateTestContext(httptest.NewRecorder())
+				c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+				r, w := io.Pipe()
+				defer w.Close()
+				info := &relaycommon.RelayInfo{IsStream: true, StreamFirstEventWait: relaycommon.DefaultFirstOutputWait, Execution: &relaycommon.Execution{Sends: []relaycommon.Dispatch{{}}}}
+				go func() {
+					time.Sleep(16 * time.Minute)
+					if tc.output {
+						_, _ = io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"x\"}\n\n")
+					}
+					_, _ = io.WriteString(w, ": keepalive\n\n")
+				}()
+				start := time.Now()
+				result := StreamScannerHandler(c, &http.Response{Body: r}, info, func(string) bool { return true })
+				if got := time.Since(start); got != tc.elapsed || result.Done || info.LastDispatch().TimeoutPhase != tc.phase || result.RelayError(false).GetErrorCode() != types.ErrorCodeUpstreamTimeout {
+					t.Fatalf("after %s: %+v, phase %q", got, result, info.LastDispatch().TimeoutPhase)
+				}
+			})
+		})
 	}
 }

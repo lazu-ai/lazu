@@ -16,17 +16,19 @@ import (
 	"github.com/lazu-ai/lazu/internal/middleware"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/pkg/billing"
+	"github.com/tidwall/gjson"
 )
 
 func TestFailedStreamsRefundOrFailOverWithoutDoubleCharging(t *testing.T) {
 	const content = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"}}]}\n\n"
 	const usage = "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":15}}\n\n"
 	for _, tc := range []struct {
-		name, prefix                                    string
-		reset, fallbackReset, perCall, tools, responses bool
-		wantFallback                                    int32
-		wantCharge                                      billing.MicroUSD
+		name, prefix                                           string
+		reset, fallbackReset, perCall, tools, responses, stall bool
+		wantFallback                                           int32
+		wantCharge                                             billing.MicroUSD
 	}{
+		{name: "responses first output timeout", responses: true, stall: true, prefix: ": keepalive\n\n"},
 		{name: "responses metadata then drop", responses: true, prefix: "data: " + `{"type":"response.created","response":{"id":"resp"}}` + "\n\n"},
 		{name: "responses failed after output", responses: true, prefix: "data: " + `{"type":"response.output_text.delta","delta":"partial"}` + "\n\ndata: " + `{"type":"response.failed","response":{"status":"failed","error":{"message":"stopped"},"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}}}` + "\n\n", wantCharge: 60},
 		{name: "malformed", prefix: "data: not-json\n\n"},
@@ -41,6 +43,11 @@ func TestFailedStreamsRefundOrFailOverWithoutDoubleCharging(t *testing.T) {
 		{name: "reset after billable output", prefix: content + usage, reset: true, wantCharge: 60},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.stall {
+				old := constant.ErrorLogEnabled
+				constant.ErrorLogEnabled = true
+				defer func() { constant.ErrorLogEnabled = old }()
+			}
 			cleanup := setupModelCatalogRouteTestDB(t)
 			defer cleanup()
 			oldLog, oldSQLite, oldMemory := model.ConfiguredTelemetryDB(), common.UsingSQLite, common.MemoryCacheEnabled
@@ -77,6 +84,13 @@ func TestFailedStreamsRefundOrFailOverWithoutDoubleCharging(t *testing.T) {
 			primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				primaryCalls.Add(1)
 				respond(w, tc.prefix, tc.reset)
+				if tc.stall {
+					select {
+					case <-r.Context().Done():
+					case <-time.After(5 * time.Second):
+						t.Error("upstream not released on first output timeout")
+					}
+				}
 			}))
 			defer primary.Close()
 			fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -102,6 +116,9 @@ func TestFailedStreamsRefundOrFailOverWithoutDoubleCharging(t *testing.T) {
 				channel := model.Channel{Id: 991 + i, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("stream-%d", i), Models: "stream-fixture", Group: model.ChannelLaneStable, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`}
 				if tc.responses {
 					channel.OtherSettings = `{"protocol_dialect":"openai","capabilities":{"supports_responses":true}}`
+				}
+				if tc.stall {
+					channel.OtherSettings = `{"protocol_dialect":"openai","capabilities":{"supports_responses":true},"first_event_timeout_seconds":1}`
 				}
 				if err := model.CoreDB().Create(&channel).Error; err != nil {
 					t.Fatal(err)
@@ -181,6 +198,16 @@ func TestFailedStreamsRefundOrFailOverWithoutDoubleCharging(t *testing.T) {
 					t.Fatalf("reservation leaked or double settled: user=%d key=%d ledger=%d entries=%d want charge=%d", user.Quota, token.RemainQuota, net, entries, tc.wantCharge)
 				}
 				time.Sleep(10 * time.Millisecond)
+			}
+			if tc.stall {
+				drainRelayDiagnosticFixture(t)
+				var row model.Log
+				if err := model.CoreDB().Where("type = ?", model.LogTypeError).First(&row).Error; err != nil {
+					t.Fatal(err)
+				}
+				if gjson.Get(row.Other, "admin_info.dispatches.0.timeout_phase").String() != "first_output" || strings.Contains(string(body), "timeout_phase") {
+					t.Fatalf("expected timeout phase only in dispatch diagnostics: %s %s", row.Other, body)
+				}
 			}
 		})
 	}

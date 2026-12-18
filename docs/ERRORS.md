@@ -171,14 +171,15 @@ Probe-only health must not invent request throughput or completed job success.
 ### Stream start deadline
 
 A streamed request has 90 seconds from arrival to receive upstream response
-headers across attempts. Once headers arrive, the gateway waits up to 600
+headers across attempts. Once headers arrive, the gateway waits up to 1200
 seconds for the first generated output, including after a source switch.
 Set `first_event_timeout_seconds` on the source to override that wait (1 to
-3600 seconds). Zero inherits the default. Internal aggregation rules can
-override the source with a positive `first_output_seconds`.
+3600 seconds). Zero inherits the default.
 
 Keep-alive comments do not extend the first-output deadline. The native
-`STREAMING_TIMEOUT` idle limit can end a silent stream sooner. Clients and
+`STREAMING_TIMEOUT` idle limit starts at the first generated output. Aggregation keeps its
+90-second idle limit. Dispatch records distinguish `headers`, `first_output`, `idle` and
+`total` in `timeout_phase` while the public timeout code stays the same. Clients and
 intermediaries may also impose shorter deadlines.
 
 ### Source account failures

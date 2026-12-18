@@ -257,16 +257,18 @@ type readWatch struct {
 	mu               sync.Mutex
 	timer            *time.Timer
 	expires          time.Time
+	phase            string
 	stopped, expired bool
 	body             io.Closer
 }
 
-func (w *readWatch) arm(delay time.Duration) {
+func (w *readWatch) arm(delay time.Duration, phase string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.expired || w.stopped {
 		return
 	}
+	w.phase = phase
 	w.expires = time.Now().Add(delay)
 	if w.timer == nil {
 		w.timer = time.AfterFunc(delay, w.check)
@@ -332,12 +334,15 @@ func matchTextResponse(c *gin.Context, info *relaycommon.RelayInfo, resp *http.R
 	// prefix without shortening an existing native request's wait budget.
 	watch := &readWatch{body: resp.Body}
 	if info.UpstreamStreaming() {
-		watch.arm(firstOutputLimit(info))
+		watch.arm(firstOutputLimit(info), "first_output")
 	}
 	var result []byte
 	var release func()
 	defer func() {
 		if watch.stop() {
+			if d := info.LastDispatch(); d != nil {
+				d.TimeoutPhase = watch.phase
+			}
 			err = context.DeadlineExceeded
 		}
 		if ctxErr := requestContext(c).Err(); ctxErr != nil {
@@ -580,7 +585,7 @@ func readAggregate(c *gin.Context, info *relaycommon.RelayInfo, r io.Reader, wat
 		if data != "[DONE]" {
 			helper.ObserveReceipt(c, data)
 			if helper.ObserveStreamProgress(info, data) {
-				watch.arm(idle)
+				watch.arm(idle, "idle")
 			}
 			if failure := wireFailure(c, data); failure != nil {
 				return nil, failure

@@ -574,7 +574,7 @@ startup.
 | `MEMORY_CACHE_ENABLED`               | `false`                       | Keeps channels in memory. Redis or PostgreSQL turns it on regardless.                                                     |
 | `CHANNEL_TEST_FREQUENCY`             | unset                         | Minutes between automatic channel tests. A positive value overrides the console's monitor setting and turns the tests on. |
 | `RELAY_TIMEOUT`                      | `600`                         | Seconds an outbound relay or webhook request may take. `0` or less means the default.                                     |
-| `STREAMING_TIMEOUT`                  | `900`                         | Seconds a stream may go without a line from the upstream before it is ended.                                              |
+| `STREAMING_TIMEOUT`                  | `900`                         | Native stream idle seconds between generated outputs after the first output.                                              |
 | `FORCE_STREAM_OPTION`                | `true`                        | Adds `stream_options.include_usage` to streamed Chat requests on channels that support it, so the upstream reports usage. |
 | `GET_MEDIA_TOKEN`                    | `true`                        | Estimates prompt tokens locally when a streamed response carries no usage. Off, such a response bills no prompt tokens.   |
 | `GET_MEDIA_TOKEN_NOT_STREAM`         | `true`                        | The same estimate for non-streamed responses. It applies only while `GET_MEDIA_TOKEN` is on.                              |
