@@ -215,7 +215,7 @@ func processHeaderOverride(info *common.RelayInfo) (map[string]string, error) {
 }
 
 func DoApiRequest(a BaseAdaptor, c *gin.Context, info *common.RelayInfo, requestBody io.Reader) (*http.Response, error) {
-	requestBody, rule, release, err := planAggregation(info, requestBody)
+	requestBody, release, err := planAggregation(info, requestBody)
 	if err != nil {
 		return nil, err
 	}
@@ -269,10 +269,10 @@ func DoApiRequest(a BaseAdaptor, c *gin.Context, info *common.RelayInfo, request
 	if err != nil {
 		return nil, fmt.Errorf("do request failed: %w", err)
 	}
-	if err := matchTextResponse(c, info, resp, rule); err != nil {
+	if err := matchTextResponse(c, info, resp); err != nil {
 		return nil, err
 	}
-	if rule != nil {
+	if info.Aggregating {
 		resp.Body = &capacityReadCloser{ReadCloser: resp.Body, release: release}
 		handedOff = true
 	}

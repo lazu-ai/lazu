@@ -190,7 +190,7 @@ func HubStreamHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 	decoder := &anthropic_messages.StreamDecoder{}
 	summarized := asksSummary(info)
 	return channel.RunHubStream(c, resp, info, channel.HubStream{
-		ReadPastStop: info.ShadowEvent != nil || c.Request != nil && capture.From(c.Request.Context()) != nil,
+		ReadPastStop: c.Request != nil && capture.From(c.Request.Context()) != nil,
 		End:          func(data string) bool { return gjson.Get(data, "type").Str == "message_stop" },
 		Decode: func(data string) ([]textgen.Event, error) {
 			events, err := decoder.Decode(data)

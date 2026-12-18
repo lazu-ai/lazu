@@ -14,7 +14,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/common"
-	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen/fixtures"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
@@ -43,7 +42,7 @@ func aggregateFixture(t *testing.T, family textgen.ProtocolFamily, stream string
 	t.Helper()
 	c, rec, info := assemblyFixture(t, family)
 	resp := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/plain"}, "Content-Length": {"12345"}, "Etag": {"old"}}, Body: io.NopCloser(strings.NewReader(stream))}
-	err := matchTextResponse(c, info, resp, nil)
+	err := matchTextResponse(c, info, resp)
 	if rec.Flushed || rec.Body.Len() != 0 || c.Writer.Written() || len(rec.Header()) > 0 {
 		t.Fatal("receiver committed client response")
 	}
@@ -165,7 +164,7 @@ func TestAggregateClosesStalledReader(t *testing.T) {
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	cancel()
 	c.Request = c.Request.WithContext(ctx)
-	if err := matchTextResponse(c, info, &http.Response{Body: io.NopCloser(strings.NewReader("{}")), StatusCode: 200}, nil); err == nil {
+	if err := matchTextResponse(c, info, &http.Response{Body: io.NopCloser(strings.NewReader("{}")), StatusCode: 200}); err == nil {
 		t.Fatal("canceled stream succeeded")
 	}
 }
@@ -174,11 +173,10 @@ func TestAggregationSlotFallbackAndReuse(t *testing.T) {
 	plan := func(want bool) func() {
 		t.Helper()
 		_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
-		info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{{Model: "model-fixture", Percent: 100, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture"}}
-		r, rule, release, err := planAggregation(info, strings.NewReader(payload))
+		r, release, err := planAggregation(info, strings.NewReader(payload))
 		t.Cleanup(release)
-		if err != nil || (rule != nil) != want || info.Aggregating != want || info.IsStream {
-			t.Fatalf("want aggregation=%t, rule=%v err=%v", want, rule, err)
+		if err != nil || info.Aggregating != want || info.IsStream {
+			t.Fatalf("want aggregation=%t, rule=%v err=%v", want, info.AggregationDecision, err)
 		}
 		b, err := io.ReadAll(r)
 		if err != nil || gjson.GetBytes(b, "stream").Bool() != want || (!want && string(b) != payload) {
@@ -202,11 +200,10 @@ func TestAggregationReusesOnlyUnreadRequestWithoutMutatingReplay(t *testing.T) {
 		raw := []byte(data)
 		for _, src := range []io.Reader{bytes.NewBuffer(raw), bytes.NewReader(raw)} {
 			_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
-			info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{{Model: "model-fixture", Percent: 100, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", IncludeUsage: true}}
 			if _, err := io.CopyN(io.Discard, src, 4); err != nil {
 				t.Fatal(err)
 			}
-			out, matched, release, err := planAggregation(info, src)
+			out, release, err := planAggregation(info, src)
 			release()
 			if string(raw) != data {
 				t.Fatalf("%T modified the source used for replay", src)
@@ -217,7 +214,7 @@ func TestAggregationReusesOnlyUnreadRequestWithoutMutatingReplay(t *testing.T) {
 				}
 				continue
 			}
-			if err != nil || matched == nil {
+			if err != nil || !info.Aggregating {
 				t.Fatalf("%T failed planning: %v", src, err)
 			}
 			b, err := io.ReadAll(out)
@@ -230,7 +227,6 @@ func TestAggregationReusesOnlyUnreadRequestWithoutMutatingReplay(t *testing.T) {
 
 func BenchmarkAggregationRequest(b *testing.B) {
 	_, _, info := assemblyFixture(b, textgen.ProtocolOpenAIChat)
-	info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{{Model: "model-fixture", Percent: 100, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", IncludeUsage: true}}
 	payload := []byte(`{"messages":[{"role":"user","content":"` + strings.Repeat("a", 1<<20) + `"}],"stream":false}`)
 	for name, reader := range map[string]func() io.Reader{
 		"buffer": func() io.Reader { return bytes.NewBuffer(payload) },
@@ -239,9 +235,9 @@ func BenchmarkAggregationRequest(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				_, matched, release, err := planAggregation(info, reader())
+				_, release, err := planAggregation(info, reader())
 				release()
-				if err != nil || matched == nil {
+				if err != nil || !info.Aggregating {
 					b.Fatalf("unexpected plan: %v", err)
 				}
 			}
@@ -249,25 +245,18 @@ func BenchmarkAggregationRequest(b *testing.B) {
 	}
 }
 
-func TestAggregationRuleIsScoped(t *testing.T) {
+func TestProtocolDefaultRewrite(t *testing.T) {
 	_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
-	rule := dto.StreamAggregationRule{Model: "model-fixture", Percent: 100, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", IncludeUsage: true}
-	info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
 	payload := []byte(`{"stream":false,"other":1}`)
-	r, matched, release, err := planAggregation(info, bytes.NewBuffer(payload))
+	r, release, err := planAggregation(info, bytes.NewBuffer(payload))
 	defer release()
 	out, _ := io.ReadAll(r)
-	if err != nil || matched == nil || !gjson.GetBytes(out, "stream").Bool() || !gjson.GetBytes(out, "stream_options.include_usage").Bool() || info.IsStream || gjson.GetBytes(payload, "stream").Bool() {
+	if err != nil || !info.Aggregating || !gjson.GetBytes(out, "stream").Bool() || !gjson.GetBytes(out, "stream_options.include_usage").Bool() || info.IsStream || gjson.GetBytes(payload, "stream").Bool() {
 		t.Fatalf("bad plan %s %v", out, err)
 	}
-	info.ProtocolPlan.Features.Add(textgen.FeatureFunctionTools)
-	if aggregationRule(info, bytes.NewReader(payload)) != nil {
-		t.Fatal("inherited unapproved tool support")
-	}
-	info.ProtocolPlan.Features = 0
-	info.ProtocolPlan.UpstreamProtocol.Dialect = "different"
-	if aggregationRule(info, bytes.NewReader(payload)) != nil {
-		t.Fatal("inherited different dialect")
+	info.ProtocolPlan.Features.Add(textgen.FeatureHostedWebSearch)
+	if aggregationDecision(info, bytes.NewReader(payload), 100) != "unsafe" {
+		t.Fatal("hosted tool")
 	}
 }
 func FuzzAggregateChat(f *testing.F) {
@@ -309,7 +298,7 @@ func TestNativeFormatMismatchCannotLeakSSE(t *testing.T) {
 		c, rec, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
 		info.Aggregating = false
 		resp := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json; charset=utf-8"}, "Content-Length": {"42"}}, Body: io.NopCloser(strings.NewReader(raw))}
-		err := matchTextResponse(c, info, resp, nil)
+		err := matchTextResponse(c, info, resp)
 		if rec.Body.Len() != 0 || c.Writer.Written() {
 			t.Fatal("committed response during detection")
 		}
@@ -376,155 +365,61 @@ func TestBufferedRepliesRequireTerminalResults(t *testing.T) {
 	}
 }
 
-func TestCanaryScopeAndShadowUsage(t *testing.T) {
+func TestProtocolDefaultsAndExceptions(t *testing.T) {
 	_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
-	rule := dto.StreamAggregationRule{Model: "model-fixture", ClientModel: "alias", Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", CanaryProjectID: 17}
-	info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
-	match := func() bool { return aggregationRule(info, strings.NewReader("{}")) != nil }
-	info.ProjectID = 17
-	if match() {
-		t.Fatal("wrong alias admitted")
+	info.OriginModelName = "new-alias"
+	info.UpstreamModelName = "new-provider-name"
+	info.ProtocolPlan.UpstreamModel = info.OriginModelName
+	info.IsModelMapped = true
+	body := strings.NewReader("{}")
+	check := func(p int, want string) {
+		t.Helper()
+		if got := aggregationDecision(info, body, p); got != want {
+			t.Fatalf("got %s want %s", got, want)
+		}
 	}
-	info.OriginModelName = "alias"
-	if !match() {
-		t.Fatal("canary rejected")
+	check(100, "sample_hit")
+	check(0, "disabled")
+	check(101, "disabled")
+	info.ChannelOtherSettings.DisableStreamAggregation = true
+	check(100, "disabled")
+	info.ChannelOtherSettings.DisableStreamAggregation = false
+	for _, name := range []string{info.OriginModelName, info.UpstreamModelName} {
+		info.ChannelOtherSettings.StreamAggregationExcludeModels = []string{name}
+		check(100, "disabled")
 	}
-	info.ProjectID = 18
-	if match() {
-		t.Fatal("public project admitted")
+	info.ChannelOtherSettings.StreamAggregationExcludeModels = []string{"another"}
+	check(100, "sample_hit")
+	info.ChannelOtherSettings.StreamAggregationExcludeModels = []string{" "}
+	if info.ChannelOtherSettings.ValidateStreamSettings() == nil {
+		t.Fatal("empty exception")
 	}
+	info.ChannelOtherSettings.StreamAggregationExcludeModels = nil
+	for i := 0; i < 1000; i++ {
+		info.RequestID = strconv.Itoa(i)
+		want := "sample_miss"
+		if common.RolloutBucket(info.RequestID) < 5 {
+			want = "sample_hit"
+		}
+		check(5, want)
+		info.ChannelId++
+		info.ProtocolPlan.ChannelID = info.ChannelId
+		check(5, want)
+	}
+	info.ProtocolPlan.UpstreamProtocol.Family = "unknown"
+	check(100, "unsupported")
+	info.ProtocolPlan.UpstreamProtocol.Family = textgen.ProtocolOpenAIChat
+	info.ProtocolPlan.Features.Add(textgen.FeatureN)
+	info.ProtocolPlan.Features.Add(textgen.FeatureLogProbs)
+	check(100, "sample_hit")
 	info.IsStream = true
-	rule.Shadow = true
-	rule.RequestUsage = true
-	rule.Percent = 100
-	info.ChannelOtherSettings.StreamAggregation[0] = rule
-	r, m, release, err := planAggregation(info, strings.NewReader(`{"stream":true,"stream_options":{"other":true}}`))
+	r, release, err := planAggregation(info, body)
 	defer release()
-	b, _ := io.ReadAll(r)
-	if err != nil || m == nil || info.Aggregating || !gjson.GetBytes(b, "stream_options.include_usage").Bool() || !gjson.GetBytes(b, "stream_options.other").Bool() {
-		t.Fatalf("usage opt-in %s %v", b, err)
+	if err != nil || info.Aggregating || r != body || info.AggregationDecision != "native_stream" {
+		t.Fatal("changed client stream")
 	}
 }
 
-func TestMappedAggregationRequiresBothNames(t *testing.T) {
-	_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
-	info.OriginModelName = "alias"
-	info.ProtocolPlan.UpstreamModel = "alias"
-	info.IsModelMapped = true
-	rule := dto.StreamAggregationRule{Model: "model-fixture", ClientModel: "alias", Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", Percent: 100}
-	match := func() bool {
-		info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
-		return aggregationRule(info, strings.NewReader("{}")) != nil
-	}
-	if !match() {
-		t.Fatal("explicit mapped pair did not match")
-	}
-	info.IsModelMapped = false
-	if match() {
-		t.Fatal("unverified mapping accepted")
-	}
-	info.IsModelMapped = true
-	info.ProtocolPlan.UpstreamModel = "stale"
-	if match() {
-		t.Fatal("stale plan accepted")
-	}
-	info.ProtocolPlan.UpstreamModel = "alias"
-	rule.ClientModel = ""
-	if match() {
-		t.Fatal("mapped alias was not pinned")
-	}
-	rule.ClientModel = "alias"
-	rule.Model = "other"
-	if match() {
-		t.Fatal("changed provider model accepted")
-	}
-}
-
-func TestRequestSamplingWithinOneCohort(t *testing.T) {
-	_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
-	rule := dto.StreamAggregationRule{Model: "model-fixture", Percent: 5, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", RolloutScope: "request", MaxRequestBytes: 100}
-	info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
-	match := func() bool { return aggregationRule(info, strings.NewReader("{}")) != nil }
-	if match() || info.AggregationDecision != "missing_id" {
-		t.Fatal("untrusted sample")
-	}
-	hits := 0
-	for i := 0; i < 10000; i++ {
-		info.RequestID = "req_" + strconv.Itoa(i)
-		got := match()
-		if got != match() || got != (common.RolloutBucket(info.RequestID) < rule.Percent) {
-			t.Fatal("unstable selection")
-		}
-		if got {
-			hits++
-		}
-	}
-	if hits < 420 || hits > 580 {
-		t.Fatalf("sample=%d", hits)
-	}
-	for _, scope := range []string{"", "cohort", "request", "user"} {
-		info.ChannelOtherSettings.StreamAggregation[0].RolloutScope = scope
-		if (info.ChannelOtherSettings.ValidateStreamSettings() == nil) != (scope != "user") {
-			t.Fatalf("validation %s", scope)
-		}
-		if scope == "" || scope == "cohort" {
-			same := match()
-			for i := 0; i < 200; i++ {
-				info.RequestID = strconv.Itoa(i)
-				if same != match() {
-					t.Fatal("legacy cohort changed")
-				}
-			}
-		}
-	}
-	info.ChannelOtherSettings.StreamAggregation[0] = rule
-	info.ChannelOtherSettings.StreamAggregation[0].MaxRequestBytes = 1
-	if match() || info.AggregationDecision != "size" {
-		t.Fatal("size check bypassed")
-	}
-	info.Execution = &relaycommon.Execution{}
-	d, err := info.BeginDispatch()
-	if err != nil || d.Aggregation != "size" {
-		t.Fatalf("decision missing: %v %+v", err, d)
-	}
-}
-
-func TestShadowPressureCannotChangeUsageOrBlockRecovery(t *testing.T) {
-	rule := dto.StreamAggregationRule{Model: "model-fixture", Percent: 100, Client: "openai_chat", Upstream: "openai_chat", Dialect: "fixture", Shadow: true, RequestUsage: true}
-	const full = `{"choices":[{"index":0,"message":{"role":"assistant","content":"OK"},"finish_reason":"stop"}],"model":"m","id":"a"}`
-	for i := 0; i <= cap(shadowSlots); i++ {
-		c, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
-		info.IsStream = true
-		info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
-		body, r, release, e := planAggregation(info, bytes.NewBufferString(`{"stream":true,"stream_options":{"other":42}}`))
-		t.Cleanup(release)
-		if e != nil {
-			t.Fatal(e)
-		}
-		busy := i == cap(shadowSlots)
-		data, _ := io.ReadAll(body)
-		if busy != (r == nil) || busy != (info.ShadowEvent == nil) || busy != (info.AggregationDecision == "shadow_busy") || !gjson.GetBytes(data, "stream_options.include_usage").Bool() || gjson.GetBytes(data, "stream_options.other").Int() != 42 {
-			t.Fatalf("%d: %s %s", i, data, info.AggregationDecision)
-		}
-		resp := &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(full))}
-		if err := matchTextResponse(c, info, resp, r); err != nil || !info.BufferedUpstream || len(fallbackSlots) != 1 {
-			t.Fatalf("JSON recovery: %v", err)
-		}
-		resp.Body.Close()
-		resp.Body.Close()
-		if len(fallbackSlots) != 0 || len(aggregateSlots) != 0 {
-			t.Fatal("lease leak")
-		}
-	}
-	_, _, syncInfo := assemblyFixture(t, textgen.ProtocolOpenAIChat)
-	rule.Shadow, rule.RequestUsage = false, false
-	syncInfo.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
-	_, r, release, e := planAggregation(syncInfo, strings.NewReader("{}"))
-	defer release()
-	if e != nil || r == nil || !syncInfo.Aggregating {
-		t.Fatalf("unexpected native plan: %v", e)
-	}
-}
 func TestBufferedJSONCapacityIsLocal(t *testing.T) {
 	for i := 0; i < cap(fallbackSlots); i++ {
 		fallbackSlots <- struct{}{}
@@ -533,7 +428,7 @@ func TestBufferedJSONCapacityIsLocal(t *testing.T) {
 	c, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
 	info.IsStream = true
 	resp := &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{}"))}
-	err, ok := matchTextResponse(c, info, resp, nil).(*types.LazuError)
+	err, ok := matchTextResponse(c, info, resp).(*types.LazuError)
 	if !ok || err.GetErrorCode() != types.ErrorCodeGatewayOverloaded || !types.IsSkipRetryError(err) {
 		t.Fatalf("bad capacity error %v", err)
 	}
@@ -563,20 +458,18 @@ func TestAggregateLongChatAndInterruptedStream(t *testing.T) {
 
 func TestFirstOutputLimit(t *testing.T) {
 	_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
-	check := func(want time.Duration, rule *dto.StreamAggregationRule) {
+	check := func(want time.Duration) {
 		t.Helper()
-		if got := firstOutputLimit(info, rule); got != want {
+		if got := firstOutputLimit(info); got != want {
 			t.Fatalf("first output wait %s, want %s", got, want)
 		}
 	}
-	check(600*time.Second, nil)
-	check(600*time.Second, &dto.StreamAggregationRule{IdleSeconds: 90})
+	check(600 * time.Second)
 	info.ChannelOtherSettings.FirstEventTimeoutSeconds = 300
-	check(300*time.Second, nil)
-	check(45*time.Second, &dto.StreamAggregationRule{FirstOutputSeconds: 45})
+	check(300 * time.Second)
 	info.IsStream = true
 	info.StreamFirstEventWait = 2 * time.Second
-	check(2*time.Second, nil)
+	check(2 * time.Second)
 }
 func TestResponseFormatPadding(t *testing.T) {
 	for _, n := range []int{0, 511, 512, 1320, 4096, 16384, maxFormatPrefix - 1, maxFormatPrefix} {
@@ -614,7 +507,7 @@ func TestNativePaddedJSONWaitsWithoutCommitting(t *testing.T) {
 	defer pr.Close()
 	res := &http.Response{StatusCode: 200, Header: http.Header{"Content-Length": {"12"}, "Digest": {"old"}}, Body: pr}
 	done := make(chan error, 1)
-	go func() { done <- matchTextResponse(c, info, res, nil) }()
+	go func() { done <- matchTextResponse(c, info, res) }()
 	go func() {
 		for _, fragment := range []string{"\xef", "\xbb", "\xbf", strings.Repeat(" \r\n\t", 330), "{"} {
 			if _, err := io.WriteString(pw, fragment); err != nil {
@@ -649,7 +542,7 @@ func TestResponseFormatPaddingDoesNotResetWatch(t *testing.T) {
 	go func() { _, _ = io.WriteString(w, strings.Repeat(" ", 1320)) }()
 	timer := time.AfterFunc(4*time.Second, func() { _ = w.Close() })
 	defer timer.Stop()
-	err := matchTextResponse(c, info, res, nil)
+	err := matchTextResponse(c, info, res)
 	if err == nil || c.Writer.Written() || info.LastDispatch().Generated || !timer.Stop() {
 		t.Fatalf("padding should time out without committing: %v", err)
 	}
@@ -663,20 +556,18 @@ func TestStatelessAggregationProfiles(t *testing.T) {
 			info.IsModelMapped = true
 			p := info.ProtocolPlan
 			p.UpstreamModel = "alias"
-			rule := dto.StreamAggregationRule{ModelPairs: map[string]string{"alias": "model-fixture", "other": "different"}, Client: string(family), Upstream: string(family), Dialect: "fixture", Percent: 100, Stateless: true, IncludeUsage: family == textgen.ProtocolOpenAIChat, MaxRequestBytes: 4 << 20}
-			info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
 			if err := info.ChannelOtherSettings.ValidateStreamSettings(); err != nil {
 				t.Fatal(err)
 			}
 			for _, id := range []textgen.FeatureID{textgen.FeatureDeveloperRole, textgen.FeatureTemperature, textgen.FeatureTopP, textgen.FeatureFunctionTools, textgen.FeatureToolResult, textgen.FeatureParallelTools, textgen.FeatureStrictSchema, textgen.FeatureJSONSchema, textgen.FeatureInputImage, textgen.FeatureReasoningEffort} {
 				p.Features.Add(id)
 			}
-			match := func() bool { return aggregationRule(info, strings.NewReader("{}")) != nil }
+			match := func() bool { return aggregationDecision(info, strings.NewReader("{}"), 100) == "sample_hit" }
 			if !match() {
 				t.Fatal(info.AggregationDecision)
 			}
 			before := p.Features
-			for _, id := range []textgen.FeatureID{textgen.FeatureConversation, textgen.FeatureUnknownField, textgen.FeatureInputReference, textgen.FeaturePreviousResponse, textgen.FeatureStore, textgen.FeatureHostedWebSearch, textgen.FeatureHostedToolNativeOnly, textgen.FeatureLogProbs, textgen.FeatureN, 63} {
+			for _, id := range []textgen.FeatureID{textgen.FeatureConversation, textgen.FeatureUnknownField, textgen.FeatureInputReference, textgen.FeaturePreviousResponse, textgen.FeatureStore, textgen.FeatureHostedWebSearch, textgen.FeatureHostedToolNativeOnly, 63} {
 				p.Features.Add(id)
 				if match() {
 					t.Fatalf("unexpected feature %v", id)
@@ -685,30 +576,20 @@ func TestStatelessAggregationProfiles(t *testing.T) {
 			}
 			info.OriginModelName = "other"
 			if match() {
-				t.Fatal("unapproved pair")
+				t.Fatal("stale plan")
 			}
 			info.OriginModelName = "alias"
 			info.UpstreamModelName = "changed"
-			if match() {
-				t.Fatal("remap")
-			}
-			info.UpstreamModelName = "model-fixture"
 			p.UpstreamProtocol.Dialect = "changed"
-			if match() {
-				t.Fatal("dialect")
+			if !match() {
+				t.Fatal("new mapping should inherit protocol defaults")
 			}
-			p.UpstreamProtocol.Dialect = "fixture"
 			info.IsStream = true
 			if match() {
 				t.Fatal("live stream")
 			}
 			info.IsStream = false
-			info.ChannelOtherSettings.StreamAggregation = append([]dto.StreamAggregationRule{{Model: "model-fixture", ClientModel: "alias", Client: string(family), Upstream: string(family), Dialect: "fixture", Stateless: true}}, rule)
-			if match() || info.AggregationDecision != "disabled" {
-				t.Fatal("explicit override")
-			}
-			info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{rule}
-			if aggregationRule(info, bytes.NewReader(make([]byte, 4<<20+1))) != nil || info.AggregationDecision != "size" {
+			if aggregationDecision(info, bytes.NewReader(make([]byte, 4<<20+1)), 100) != "size" {
 				t.Fatal("size")
 			}
 		})
@@ -720,30 +601,18 @@ func TestStatelessLargeBodyReplay(t *testing.T) {
 		_, _, info := assemblyFixture(t, family)
 		info.OriginModelName = "model-fixture"
 		info.ProtocolPlan.Features.Add(textgen.FeatureFunctionTools)
-		info.ChannelOtherSettings.StreamAggregation = []dto.StreamAggregationRule{{ModelPairs: map[string]string{"model-fixture": "model-fixture"}, Client: string(family), Upstream: string(family), Dialect: "fixture", Percent: 100, Stateless: true, IncludeUsage: true, MaxRequestBytes: 4 << 20}}
 		const start = `{"stream":false,"tools":[{"type":"function"}],"input":"`
 		const end = `"}`
 		raw := start + strings.Repeat("a", (4<<20)-len(start)-len(end)) + end
 		b := bytes.NewBufferString(raw)
-		r, rule, release, err := planAggregation(info, b)
+		r, release, err := planAggregation(info, b)
 		defer release()
-		if err != nil || rule == nil || !info.Aggregating || info.IsStream || b.String() != raw {
+		if err != nil || !info.Aggregating || info.IsStream || b.String() != raw {
 			t.Fatal(err, info.AggregationDecision)
 		}
 		out, err := io.ReadAll(r)
 		if err != nil || !gjson.GetBytes(out, "stream").Bool() || gjson.GetBytes(out, "stream_options.include_usage").Bool() != (family == textgen.ProtocolOpenAIChat) || gjson.GetBytes(out, "tools.0.type").Str != "function" || len(gjson.GetBytes(out, "input").Str) != (4<<20)-len(start)-len(end) {
 			t.Fatal("bad rewrite")
-		}
-	}
-}
-
-func TestAggregationPairConfig(t *testing.T) {
-	for _, r := range []dto.StreamAggregationRule{{}, {ModelPairs: map[string]string{}}, {ModelPairs: map[string]string{"": "x"}}, {ModelPairs: map[string]string{"a": ""}}, {ClientModel: "a", ModelPairs: map[string]string{"a": "b"}}, {Model: "b", ModelPairs: map[string]string{"a": "b"}}} {
-		r.Client = "openai_chat"
-		r.Upstream = r.Client
-		r.Dialect = "fixture"
-		if (dto.ChannelOtherSettings{StreamAggregation: []dto.StreamAggregationRule{r}}).ValidateStreamSettings() == nil {
-			t.Fatal("ambiguous model scope")
 		}
 	}
 }

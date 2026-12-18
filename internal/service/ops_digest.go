@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
-	"github.com/lazu-ai/lazu/internal/dto"
+
 	"github.com/lazu-ai/lazu/internal/model"
 	relaymetrics "github.com/lazu-ai/lazu/internal/relay/metrics"
 	"github.com/lazu-ai/lazu/internal/service/alerting"
@@ -50,7 +50,7 @@ func RegisterOpsDigestSections() {
 	alerting.RegisterDigestSection("昨日业务", buildBusinessDigestSection)
 	alerting.RegisterDigestSection("数据与容量", buildCapacityDigestSection)
 	alerting.RegisterDigestSection("网关交付", func(context.Context, time.Time) (alerting.DigestSection, error) {
-		return gatewayDigest(common.SnapshotHotPathMetrics(), model.CachedAggregationRoutes()), nil
+		return gatewayDigest(common.SnapshotHotPathMetrics()), nil
 	})
 }
 
@@ -553,77 +553,12 @@ func formatDigestBytes(b int64) string {
 	return fmt.Sprintf("%.1f %ciB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
-// Compare client coverage across enabled primary and backup routes. A gap
-// calls for a probe, never automatic enrollment of an unverified route.
-func aggregationGaps(routes []model.AggregationRoute) []string {
-	type pair struct{ model, client string }
-	type target struct {
-		id int
-		pair
-	}
-	expected := map[string]map[string]bool{}
-	covered := map[target]bool{}
-	settings := map[int]dto.ChannelOtherSettings{}
-	mapping := map[int]map[string]string{}
-	for _, r := range routes {
-		s, ok := settings[r.ChannelID]
-		if !ok {
-			if r.Settings != "" && json.Unmarshal([]byte(r.Settings), &s) != nil {
-				continue
-			}
-			var names map[string]string
-			if r.Mapping != "" && json.Unmarshal([]byte(r.Mapping), &names) != nil {
-				continue
-			}
-			settings[r.ChannelID] = s
-			mapping[r.ChannelID] = names
-		}
-		upstream := mapping[r.ChannelID][r.Model]
-		if upstream == "" {
-			upstream = r.Model
-		}
-		for _, rule := range s.StreamAggregation {
-			if rule.Shadow || rule.Percent <= 0 || rule.Client == "" {
-				continue
-			}
-			resolved := rule.Model
-			if rule.ModelPairs != nil {
-				resolved = rule.ModelPairs[r.Model]
-			} else if rule.ClientModel != "" && rule.ClientModel != r.Model {
-				continue
-			}
-			if resolved == "" || (rule.ModelPairs == nil && rule.ClientModel == "" && resolved != upstream) {
-				continue
-			}
-			if expected[r.Model] == nil {
-				expected[r.Model] = map[string]bool{}
-			}
-			expected[r.Model][rule.Client] = true
-			if resolved == upstream && (s.ProtocolDialect == "" || rule.Dialect == s.ProtocolDialect) {
-				covered[target{r.ChannelID, pair{r.Model, rule.Client}}] = true
-			}
-		}
-	}
-	gaps := []string{}
-	for _, r := range routes {
-		for client := range expected[r.Model] {
-			key := target{r.ChannelID, pair{r.Model, client}}
-			if !covered[key] {
-				gaps = append(gaps, fmt.Sprintf("#%d %s %s", r.ChannelID, r.Model, client))
-				covered[key] = true
-			}
-		}
-	}
-	sort.Strings(gaps)
-	return gaps
-}
-
-func gatewayDigest(snapshot common.HotPathMetricsSnapshot, routes []model.AggregationRoute) alerting.DigestSection {
+func gatewayDigest(snapshot common.HotPathMetricsSnapshot) alerting.DigestSection {
 	s := alerting.DigestSection{Title: "网关交付（当前实例，自启动以来）"}
 	c := snapshot.Counters
 	sum := func(name string) int64 {
 		var n int64
-		for _, mode := range []string{"sync", "stream", "aggregate", "shadow"} {
+		for _, mode := range []string{"sync", "stream", "aggregate"} {
 			n += c["delivery."+mode+"."+name]
 		}
 		return n
@@ -642,14 +577,13 @@ func gatewayDigest(snapshot common.HotPathMetricsSnapshot, routes []model.Aggreg
 	if n := sum("switched"); n > 0 {
 		s.Lines = append(s.Lines, fmt.Sprintf("跨渠道后成功交付 %d/%d", sum("switch_delivered"), n))
 	}
-	s.Lines = append(s.Lines, fmt.Sprintf("未聚合次数 · 并发或容量 %d，大小 %d，特性 %d，规则范围 %d，未配置 %d，安全限制 %d", busy, c["aggregation.sync.size"], c["aggregation.sync.features"], c["aggregation.sync.scope"], c["aggregation.sync.unconfigured"], c["aggregation.sync.unsafe"]))
+	unsupported := c["aggregation.sync.unsupported"]
+	s.Lines = append(s.Lines, fmt.Sprintf("未聚合次数 · 并发或容量 %d，大小 %d，特性 %d，已关闭 %d，协议不支持 %d，安全限制 %d，未抽中 %d", busy, c["aggregation.sync.size"], c["aggregation.sync.features"], c["aggregation.sync.disabled"], unsupported, c["aggregation.sync.unsafe"], c["aggregation.sync.sample_miss"]))
 	if busy > 0 {
 		s.Attention = append(s.Attention, "出现聚合容量回退，请检查并发和内存预算")
 	}
-	if routes == nil {
-		s.Lines = append(s.Lines, "无路由快照，未检查规则覆盖")
-	} else if gaps := aggregationGaps(routes); len(gaps) > 0 {
-		s.Attention = append(s.Attention, fmt.Sprintf("同模型渠道间有 %d 项转换规则差异，需验证 %s", len(gaps), strings.Join(gaps[:min(5, len(gaps))], "、")))
+	if unsupported > 0 {
+		s.Attention = append(s.Attention, "出现无法聚合的文本协议，请检查交付计划")
 	}
 	return s
 }

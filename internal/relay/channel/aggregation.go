@@ -6,7 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+
 	"io"
 	"net/http"
 	"slices"
@@ -18,7 +18,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/common"
-	"github.com/lazu-ai/lazu/internal/dto"
+
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen/codec/anthropic_messages"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen/codec/assembly"
@@ -41,14 +41,13 @@ const maxAggregateEvents = 65536
 var (
 	aggregateSlots    = make(chan struct{}, 24)
 	reservedAggregate atomic.Int64
-	shadowSlots       = make(chan struct{}, 8)
 	// Only used after receiving an unexpected complete JSON response.
-	// Shadow observation must never consume this recovery budget.
+
 	fallbackSlots = make(chan struct{}, 8)
 )
 
 // Reserve the response wire limit plus two request-sized rewrite buffers.
-// This limits admitted bytes, not heap use by codecs or shadow observers.
+// This limits admitted bytes, not heap use by codecs.
 const aggregateBudget = 400 << 20
 
 func reserveAggregate(size int) (func(), bool) {
@@ -84,178 +83,92 @@ func assembler(info *relaycommon.RelayInfo) assembly.Assembler {
 	return nil
 }
 
-// Stateless profiles are scoped by protocol pair and dialect. Only admit
-// known features; new feature bits require an explicit compatibility review.
-func aggregationFeatures(f textgen.FeatureSet, rule *dto.StreamAggregationRule) bool {
-	for id := textgen.FeatureID(0); f != 0; id, f = id+1, f>>1 {
-		if f&1 == 0 {
-			continue
-		}
-		if rule.Stateless {
-			switch id {
-			case textgen.FeatureDeveloperRole, textgen.FeatureInputImage,
-				textgen.FeatureFunctionTools, textgen.FeatureParallelTools, textgen.FeatureToolResult,
-				textgen.FeatureJSONOutput, textgen.FeatureJSONSchema, textgen.FeatureStrictSchema,
-				textgen.FeatureReasoningEffort, textgen.FeatureReasoningSummary, textgen.FeatureReasoningBudget,
-				textgen.FeatureTemperature, textgen.FeatureTopP, textgen.FeatureTopK, textgen.FeatureSeed, textgen.FeatureStop:
-				continue
-			}
-		}
-		if id > textgen.FeatureEndpointGemini || !slices.Contains(rule.Features, id.String()) {
-			return false
-		}
-	}
-	return true
-}
+// One request bucket survives channel switches. Zero disables conversion.
+var aggregationPercent = common.GetEnvOrDefault("LAZU_STREAM_AGGREGATION_PERCENT", 100)
 
-func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAggregationRule {
-	if info == nil || info.ChannelMeta == nil || info.ProtocolPlan == nil || info.ProtocolRequest == nil || info.Execution == nil {
-		return nil
+func aggregationDecision(info *relaycommon.RelayInfo, body io.Reader, percent int) string {
+	if info.IsStream {
+		return "native_stream"
 	}
-	info.AggregationDecision = "unconfigured"
-	if len(info.ChannelOtherSettings.StreamAggregation) == 0 {
-		return nil
+	settings := &info.ChannelOtherSettings
+	if percent <= 0 || percent > 100 || settings.DisableStreamAggregation ||
+		slices.Contains(settings.StreamAggregationExcludeModels, info.OriginModelName) ||
+		slices.Contains(settings.StreamAggregationExcludeModels, info.UpstreamModelName) {
+		return "disabled"
 	}
-	info.AggregationDecision = "unsafe"
 	p := info.ProtocolPlan
-	if len(p.Warnings) > 0 || p.ChannelID != 0 && p.ChannelID != info.ChannelId {
-		return nil
+	if len(p.Warnings) > 0 || p.ChannelID != 0 && p.ChannelID != info.ChannelId ||
+		p.UpstreamModel != "" && p.UpstreamModel != info.UpstreamModelName && (!info.IsModelMapped || p.UpstreamModel != info.OriginModelName) ||
+		info.ProtocolRequest.Lifecycle.Store.Value || len(info.ProtocolRequest.Raw.UnknownFields) > 0 {
+		return "unsafe"
 	}
-	// Opaque extensions, server state and hosted tools need native execution.
-	f := p.Features
-	for _, id := range []textgen.FeatureID{textgen.FeatureUnknownField, textgen.FeatureInputReference, textgen.FeatureHostedToolNativeOnly, textgen.FeatureHostedWebSearch, textgen.FeatureStore, textgen.FeaturePreviousResponse, textgen.FeatureConversation, textgen.FeaturePromptTemplate, textgen.FeatureOpaqueInputItem, textgen.FeatureIncludeUnsupported} {
-		if f.Has(id) {
-			return nil
-		}
+	if assembler(info) == nil {
+		return "unsupported"
 	}
-	if info.ProtocolRequest.Lifecycle.Store.Value || len(info.ProtocolRequest.Raw.UnknownFields) > 0 {
-		return nil
+	switch p.ClientProtocol.Family {
+	case textgen.ProtocolOpenAIChat, textgen.ProtocolOpenAIResponses, textgen.ProtocolAnthropic, textgen.ProtocolGemini:
+	default:
+		return "unsupported"
 	}
 	size, ok := body.(interface{ Len() int })
-	if !ok || size.Len() > maxAggregateBytes {
-		info.AggregationDecision = "size"
-		return nil
+	if !ok || size.Len() < 0 || size.Len() > 4<<20 {
+		return "size"
 	}
-	for _, id := range []textgen.FeatureID{textgen.FeatureEndpointChat, textgen.FeatureEndpointResponses, textgen.FeatureEndpointMessages, textgen.FeatureEndpointGemini, textgen.FeatureStream, textgen.FeatureStreamUsage, textgen.FeatureInputText, textgen.FeatureMaxOutput} {
-		f &^= 1 << id
-	}
-
-	info.AggregationDecision = "scope"
-	for i := range info.ChannelOtherSettings.StreamAggregation {
-		rule := &info.ChannelOtherSettings.StreamAggregation[i]
-		// Planning uses the incoming model before the adaptor maps it.
-		// Admit a mapped plan only when the rule pins both names.
-		client, model := rule.ClientModel, rule.Model
-		if rule.ModelPairs != nil {
-			client = info.OriginModelName
-			model = rule.ModelPairs[client]
-			if client == "" || model == "" || rule.Model != "" || rule.ClientModel != "" {
-				continue
+	// Only stateless features with a lossless assembler are portable.
+	for id, bits := textgen.FeatureID(0), p.Features; bits != 0; id, bits = id+1, bits>>1 {
+		if bits&1 == 0 {
+			continue
+		}
+		switch id {
+		case textgen.FeatureEndpointChat, textgen.FeatureEndpointResponses, textgen.FeatureEndpointMessages, textgen.FeatureEndpointGemini,
+			textgen.FeatureStream, textgen.FeatureStreamUsage, textgen.FeatureInputText, textgen.FeatureMaxOutput,
+			textgen.FeatureDeveloperRole, textgen.FeatureInputImage, textgen.FeatureFunctionTools, textgen.FeatureParallelTools, textgen.FeatureToolResult,
+			textgen.FeatureJSONOutput, textgen.FeatureJSONSchema, textgen.FeatureStrictSchema, textgen.FeatureReasoningEffort, textgen.FeatureReasoningSummary,
+			textgen.FeatureReasoningBudget, textgen.FeatureTemperature, textgen.FeatureTopP, textgen.FeatureTopK, textgen.FeatureSeed, textgen.FeatureStop:
+		case textgen.FeatureN, textgen.FeatureLogProbs:
+			if p.UpstreamProtocol.Family != textgen.ProtocolOpenAIChat || p.ClientProtocol.Family != textgen.ProtocolOpenAIChat {
+				return "features"
 			}
-		}
-		if client != "" && client != info.OriginModelName {
-			continue
-		}
-		if p.UpstreamModel != "" && p.UpstreamModel != info.UpstreamModelName &&
-			(!info.IsModelMapped || client != p.UpstreamModel) {
-			continue
-		}
-		if rule.Shadow != info.IsStream || model != info.UpstreamModelName || rule.Dialect != p.UpstreamProtocol.Dialect || rule.Client != string(p.ClientProtocol.Family) || rule.Upstream != string(p.UpstreamProtocol.Family) {
-			continue
-		}
-		if rule.MaxRequestBytes > 0 && size.Len() > rule.MaxRequestBytes {
-			info.AggregationDecision = "size"
-			continue
-		}
-		if !aggregationFeatures(f, rule) {
-			info.AggregationDecision = "features"
-			continue
-		}
-		if rule.Percent < 0 || rule.Percent > 100 || (rule.RolloutScope != "" && rule.RolloutScope != "request" && rule.RolloutScope != "cohort") {
-			info.AggregationDecision = "invalid"
-			return nil
-		}
-		if rule.CanaryProjectID > 0 && info.ProjectID == rule.CanaryProjectID {
-			info.AggregationDecision = "canary"
-			return rule
-		}
-		if rule.Percent == 0 {
-			info.AggregationDecision = "disabled"
-			return nil
-		}
-		var key string
-		if rule.RolloutScope == "request" {
-			if info.RequestID == "" {
-				info.AggregationDecision = "missing_id"
-				return nil
+		case textgen.FeatureOpaqueReasoningItem:
+			if p.ClientProtocol.Family != textgen.ProtocolOpenAIResponses || p.UpstreamProtocol.Family != textgen.ProtocolOpenAIChat {
+				return "unsafe"
 			}
-			key = info.RequestID
-		} else {
-			// Preserve existing cohorts across upgrades.
-			key = fmt.Sprintf("%d/%d/%d/%s/%s/%s/%d", info.UserId, info.TokenId, info.ChannelId, model, rule.Client, rule.Upstream, f)
+		default:
+			return "unsafe"
 		}
-		if common.RolloutBucket(key) >= rule.Percent {
-			info.AggregationDecision = "sample_miss"
-			return nil
-		}
-		info.AggregationDecision = "sample_hit"
-		return rule
 	}
-	return nil
+	if percent < 100 && (info.RequestID == "" || common.RolloutBucket(info.RequestID) >= percent) {
+		return "sample_miss"
+	}
+	return "sample_hit"
 }
 
-func planAggregation(info *relaycommon.RelayInfo, body io.Reader) (io.Reader, *dto.StreamAggregationRule, func(), error) {
+func planAggregation(info *relaycommon.RelayInfo, body io.Reader) (io.Reader, func(), error) {
+	noop := func() {}
 	info.Aggregating = false
-	info.ShadowEvent = nil
 	info.AggregationDecision = ""
+	if info.ChannelMeta == nil || info.ProtocolPlan == nil || info.ProtocolRequest == nil || info.Execution == nil {
+		return body, noop, nil
+	}
+	info.AggregationDecision = aggregationDecision(info, body, aggregationPercent)
 	defer func() {
-		if info.AggregationDecision != "" {
-			mode := "sync"
-			if info.IsStream {
-				mode = "stream"
-			}
-			common.IncrementOperationalCounter("aggregation." + mode + "." + info.AggregationDecision)
+		mode := "sync"
+		if info.IsStream {
+			mode = "stream"
 		}
+		common.IncrementOperationalCounter("aggregation." + mode + "." + info.AggregationDecision)
 	}()
-	rule := aggregationRule(info, body)
-	if rule == nil {
-		return body, nil, func() {}, nil
+	if info.AggregationDecision != "sample_hit" {
+		return body, noop, nil
 	}
-	a := assembler(info)
-	if a == nil {
-		info.AggregationDecision = "unsupported"
-		return body, nil, func() {}, nil
+	release, ok := reserveAggregate(body.(interface{ Len() int }).Len())
+	if !ok {
+		info.AggregationDecision = "aggregate_busy"
+		return body, noop, nil
 	}
-	release := func() {}
-	if !rule.Shadow {
-		// aggregationRule only admits readers with a known, bounded length.
-		free, ok := reserveAggregate(body.(interface{ Len() int }).Len())
-		if !ok {
-			info.AggregationDecision = "aggregate_busy"
-			return body, nil, release, nil
-		}
-		release = free
-	} else {
-		select {
-		case shadowSlots <- struct{}{}:
-			release = sync.OnceFunc(func() { <-shadowSlots })
-		default:
-			info.AggregationDecision = "shadow_busy"
-			if !rule.RequestUsage {
-				return body, nil, release, nil
-			}
-			// An opted-in usage request is independent of the observer budget.
-			a = nil
-		}
-	}
-	if rule.Shadow && !rule.RequestUsage {
-		return observeAggregation(info, body, rule, a, release)
-	}
-	if !rule.Shadow {
-		info.Aggregating = true
-	}
+	info.Aggregating = true
 	if info.ProtocolPlan.UpstreamProtocol.Family == textgen.ProtocolGemini {
-		return body, rule, release, nil
+		return body, release, nil
 	}
 	// The relay already encoded this request. Borrow its unread bytes for
 	// validation and use only non-mutating edits: retries reuse the input.
@@ -265,7 +178,7 @@ func planAggregation(info *relaycommon.RelayInfo, body io.Reader) (io.Reader, *d
 	case *bytes.Buffer:
 		raw = b.Bytes()
 	case *bytes.Reader:
-		// aggregationRule already bounded the unread length.
+		// aggregationDecision already bounded the unread length.
 		raw = make([]byte, b.Len())
 		_, err = io.ReadFull(b, raw)
 	default:
@@ -277,20 +190,16 @@ func planAggregation(info *relaycommon.RelayInfo, body io.Reader) (io.Reader, *d
 	if err == nil {
 		raw, err = relaycommon.SetExplicitStream(raw, true)
 	}
-	if err == nil && (rule.IncludeUsage || rule.RequestUsage) && info.ProtocolPlan.UpstreamProtocol.Family == textgen.ProtocolOpenAIChat {
+	if err == nil && info.ProtocolPlan.UpstreamProtocol.Family == textgen.ProtocolOpenAIChat {
 		raw, err = sjson.SetBytes(raw, "stream_options.include_usage", true)
 	}
 	if err != nil {
 		release()
-		return nil, nil, func() {}, err
+		info.Aggregating = false
+		info.AggregationDecision = "invalid"
+		return nil, noop, err
 	}
-	if a == nil {
-		return bytes.NewReader(raw), nil, release, nil
-	}
-	if rule.Shadow {
-		return observeAggregation(info, bytes.NewReader(raw), rule, a, release)
-	}
-	return bytes.NewReader(raw), rule, release, nil
+	return bytes.NewReader(raw), release, nil
 }
 
 type prefixedBody struct {
@@ -403,10 +312,7 @@ func replaceJSONBody(resp *http.Response, result []byte) {
 	resp.Header.Set("Content-Type", "application/json")
 }
 
-func firstOutputLimit(info *relaycommon.RelayInfo, rule *dto.StreamAggregationRule) time.Duration {
-	if rule != nil && rule.FirstOutputSeconds > 0 {
-		return time.Duration(rule.FirstOutputSeconds) * time.Second
-	}
+func firstOutputLimit(info *relaycommon.RelayInfo) time.Duration {
 	if info.StreamFirstEventWait > 0 {
 		return info.StreamFirstEventWait
 	}
@@ -418,7 +324,7 @@ func firstOutputLimit(info *relaycommon.RelayInfo, rule *dto.StreamAggregationRu
 
 // matchTextResponse is called exactly once per HTTP response. There is no
 // fallback POST. JSON clients receive no data or headers from this function.
-func matchTextResponse(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response, rule *dto.StreamAggregationRule) (err error) {
+func matchTextResponse(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (err error) {
 	if resp.StatusCode != http.StatusOK || info.ProtocolPlan == nil || info.ProtocolRequest == nil {
 		return nil
 	}
@@ -426,7 +332,7 @@ func matchTextResponse(c *gin.Context, info *relaycommon.RelayInfo, resp *http.R
 	// prefix without shortening an existing native request's wait budget.
 	watch := &readWatch{body: resp.Body}
 	if info.UpstreamStreaming() {
-		watch.arm(firstOutputLimit(info, rule))
+		watch.arm(firstOutputLimit(info))
 	}
 	var result []byte
 	var release func()
@@ -539,9 +445,6 @@ func matchTextResponse(c *gin.Context, info *relaycommon.RelayInfo, resp *http.R
 		return assembly.ErrInvalid
 	}
 	idle := 90 * time.Second
-	if rule != nil && rule.IdleSeconds > 0 {
-		idle = time.Duration(rule.IdleSeconds) * time.Second
-	}
 	result, err = readAggregate(c, info, resp.Body, watch, idle)
 	return err
 }
@@ -705,40 +608,4 @@ func readAggregate(c *gin.Context, info *relaycommon.RelayInfo, r io.Reader, wat
 		return nil, assembly.ErrInvalid
 	}
 	return result, err
-}
-
-func observeAggregation(info *relaycommon.RelayInfo, body io.Reader, rule *dto.StreamAggregationRule, a assembly.Assembler, release func()) (io.Reader, *dto.StreamAggregationRule, func(), error) {
-	// The client receives its unmodified live stream. The observer sees only
-	// decoded events, has no writer and cannot change billing or replay policy.
-	size, count := 0, 0
-	info.ShadowEvent = func(event string) {
-		if a == nil {
-			return
-		}
-		d := info.LastDispatch()
-		if d == nil {
-			return
-		}
-		size += len(event)
-		count++
-		var err error
-		done := event == ""
-		if size > maxAggregateBytes || count > maxAggregateEvents {
-			err = assembly.ErrInvalid
-		} else if !done {
-			done, err = a.Push([]byte(event))
-		}
-		if done && err == nil {
-			_, err = a.Result()
-		}
-		if err != nil || done {
-			d.Shadow = "ok"
-			if err != nil {
-				d.Shadow = "invalid"
-			}
-			a = nil
-			release()
-		}
-	}
-	return body, rule, release, nil
 }

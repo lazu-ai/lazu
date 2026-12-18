@@ -382,8 +382,6 @@ func (info *RelayInfo) RecordTextOutcome() {
 	}
 	mode := "sync"
 	switch {
-	case last.Shadow != "":
-		mode = "shadow"
 	case info.IsStream:
 		mode = "stream"
 	case last.PlannedStream:
