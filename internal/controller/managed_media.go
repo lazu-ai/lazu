@@ -22,6 +22,7 @@ import (
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	relayconstant "github.com/lazu-ai/lazu/internal/relay/constant"
 	"github.com/lazu-ai/lazu/internal/service"
+	"github.com/lazu-ai/lazu/internal/setting/model_setting"
 	"github.com/lazu-ai/lazu/internal/types"
 )
 
@@ -78,16 +79,31 @@ func managedMediaRule(c *gin.Context, info *relaycommon.RelayInfo) (dto.MediaTas
 	default:
 		return dto.MediaTaskRule{}, false
 	}
+	h := c.Request.Header
+	explicit := len(h.Values("Idempotency-Key")) != 0 || len(mediaDeliveryOptions(h)) != 0
+	// Streaming cannot be replayed as a completed file. A default rule must
+	// not capture an existing stream, or silently ignore an explicit key.
+	if mediaStream(info) {
+		return dto.MediaTaskRule{}, explicit
+	}
 	for _, rule := range info.ChannelOtherSettings.MediaTasks {
 		if rule.Endpoint == endpoint && rule.Model == info.OriginModelName {
 			return rule, true
 		}
 	}
-	h := c.Request.Header
-	return dto.MediaTaskRule{Endpoint: endpoint, Model: info.OriginModelName}, endpoint == "music" || len(h.Values("Idempotency-Key")) != 0 || len(mediaDeliveryOptions(h)) != 0
+	return dto.MediaTaskRule{Endpoint: endpoint, Model: info.OriginModelName}, endpoint == "music" || explicit
+}
+
+func mediaStream(info *relaycommon.RelayInfo) bool {
+	audio, ok := info.Request.(*dto.AudioRequest)
+	return info.IsStream || (ok && audio.StreamFormat == "sse")
 }
 
 func submitManagedMedia(c *gin.Context, info *relaycommon.RelayInfo, rule dto.MediaTaskRule) {
+	if mediaStream(info) {
+		writeControlPlaneReadError(c, types.ErrorCodeInvalidRequest, types.D{"field": "stream", "reason": "streaming cannot be combined with media task delivery"})
+		return
+	}
 	pref, ok := mediaDeliveryPreference(c, false)
 	if !ok {
 		return
@@ -149,6 +165,13 @@ func submitManagedMedia(c *gin.Context, info *relaycommon.RelayInfo, rule dto.Me
 		writeControlPlaneAPIError(c, prepareErr)
 		return
 	}
+	if kind == model.MediaJobKindImage && info.ApiType == constant.APITypeGemini {
+		op.ImageProtocol = model.MediaImageImagen
+		if model_setting.IsGeminiModelSupportImagine(info.UpstreamModelName) {
+			op.ImageProtocol = model.MediaImageGemini
+			op.InputTokens = service.PromptTokensForUsage(c, info)
+		}
+	}
 	endpoint, err := adaptor.GetRequestURL(info)
 	if err != nil {
 		writeInternalControlPlaneError(c, err)
@@ -158,6 +181,9 @@ func submitManagedMedia(c *gin.Context, info *relaycommon.RelayInfo, rule dto.Me
 	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.Scheme != "https" && parsed.Scheme != "http" {
 		writeControlPlaneReadError(c, types.ErrorCodeInvalidRequest)
 		return
+	}
+	if discount, ok := model.ResolvePlanDiscount(info.PricePlanID, info.UsingGroup, info.OriginModelName); ok {
+		op.Discount = &discount
 	}
 	op.BoundOrigin = parsed.Scheme + "://" + parsed.Host
 	body, _ := common.Marshal(snapshot)
@@ -254,7 +280,7 @@ func submitManagedMedia(c *gin.Context, info *relaycommon.RelayInfo, rule dto.Me
 	}
 	// Use a detached copy only after admission and the immutable submission
 	// intent have committed. The worker can recover by GET, never another POST.
-	if !pref.async && op.Format == "b64_json" {
+	if !pref.async && kind == model.MediaJobKindImage && op.Format != "url" {
 		ctx, release := service.WithInlineDelivery(c.Request.Context())
 		defer release()
 		c.Request = c.Request.WithContext(ctx)
@@ -317,6 +343,9 @@ func executeMediaSubmission(c *gin.Context, info *relaycommon.RelayInfo, a chann
 	now := time.Now().UTC()
 	if errors.Is(err, service.ErrMediaGenerationFailed) || errors.Is(err, service.ErrMediaArtifactInvalid) || errors.Is(err, service.ErrMediaCanceled) {
 		code, message := "generation_failed", "No usable media was returned."
+		if errors.Is(err, service.ErrMediaPromptBlocked) {
+			code, message = string(types.ErrorCodePromptBlocked), "The model blocked the prompt."
+		}
 		if errors.Is(err, service.ErrMediaCanceled) {
 			code, message = "generation_canceled", "The upstream confirmed cancellation."
 		}

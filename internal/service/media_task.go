@@ -30,6 +30,8 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
+	geminicodec "github.com/lazu-ai/lazu/internal/protocol/textgen/codec/gemini"
+	usagepkg "github.com/lazu-ai/lazu/internal/usage"
 	"github.com/lazu-ai/lazu/pkg/billing"
 	"github.com/tidwall/gjson"
 	_ "golang.org/x/image/webp"
@@ -41,23 +43,77 @@ var (
 	ErrMediaReceiptUnknown      = errors.New("generation receipt unavailable")
 	ErrMediaCanceled            = errors.New("upstream confirmed cancellation")
 	ErrMediaGenerationFailed    = errors.New("generation failed")
+	ErrMediaPromptBlocked       = fmt.Errorf("%w: prompt blocked", ErrMediaGenerationFailed)
 	ErrMediaArtifactInvalid     = errors.New("no verified media artifacts")
 	ErrMediaArtifactUnavailable = errors.New("media artifact not yet available")
 )
 
 type mediaTaskOutput struct {
+	model.ImageDetails
+	Size  string          `json:"size"`
 	URL   string          `json:"url"`
 	Data  string          `json:"b64_json"`
 	Error json.RawMessage `json:"error"`
 }
 type mediaTaskResult struct {
-	ID     string            `json:"id"`
-	TaskID string            `json:"task_id"`
-	Status string            `json:"status"`
-	Error  json.RawMessage   `json:"error"`
-	Data   []mediaTaskOutput `json:"data"`
-	URL    string            `json:"artifact_url"`
-	Usage  *dto.Usage        `json:"usage"`
+	native, blocked bool
+	Created         json.RawMessage   `json:"created"`
+	ID              string            `json:"id"`
+	TaskID          string            `json:"task_id"`
+	Status          string            `json:"status"`
+	Error           json.RawMessage   `json:"error"`
+	Data            []mediaTaskOutput `json:"data"`
+	URL             string            `json:"artifact_url"`
+	Usage           *dto.Usage        `json:"usage"`
+}
+
+// Only a protocol selected during conversion can supply native images.
+// Keep the original receipt, status and purchase evidence for the common
+// checks below, including when the response came from a recovery GET.
+func (r *mediaTaskResult) decode(raw []byte, op *model.MediaOperation) error {
+	var data []dto.ImageData
+	switch op.ImageProtocol {
+	case model.MediaImageGemini:
+		var reply struct {
+			*mediaTaskResult
+			dto.GeminiChatResponse
+		}
+		reply.mediaTaskResult = r
+		if json.Unmarshal(raw, &reply) != nil {
+			return ErrMediaReceiptUnknown
+		}
+		if reply.Candidates == nil && reply.PromptFeedback == nil {
+			return nil
+		}
+		data, r.Usage = geminicodec.ContentImages(&reply.GeminiChatResponse, op.InputTokens)
+		_, r.blocked = geminicodec.ImageBlockReason(&reply.GeminiChatResponse)
+	case model.MediaImageImagen:
+		var reply struct {
+			*mediaTaskResult
+			dto.GeminiImageResponse
+		}
+		reply.mediaTaskResult = r
+		if json.Unmarshal(raw, &reply) != nil {
+			return ErrMediaReceiptUnknown
+		}
+		if reply.Predictions == nil {
+			return nil
+		}
+		data, r.Usage = geminicodec.PredictedImages(&reply.GeminiImageResponse)
+	default:
+		if json.Unmarshal(raw, r) != nil {
+			return ErrMediaReceiptUnknown
+		}
+		return nil
+	}
+	if len(r.Data) > 0 || r.URL != "" {
+		return ErrMediaReceiptUnknown
+	}
+	for _, image := range data {
+		r.Data = append(r.Data, mediaTaskOutput{Data: image.B64Json})
+	}
+	r.native = true
+	return nil
 }
 
 // A rule names the provider's cumulative debit and (optionally) credit.
@@ -351,8 +407,8 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 		binary = raw
 		result.Data = []mediaTaskOutput{{}}
 	} else {
-		if json.Unmarshal(raw, &result) != nil {
-			return ErrMediaReceiptUnknown
+		if err := result.decode(raw, op); err != nil {
+			return err
 		}
 		if result.ID == "" {
 			result.ID = result.TaskID
@@ -389,7 +445,7 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 			if hasOutput && hasError {
 				return ErrMediaReceiptUnknown
 			}
-			terminal = hasOutput || hasError
+			terminal = hasOutput || hasError || (result.native && result.ID == "" && resp.StatusCode != http.StatusAccepted)
 		default:
 			return ErrMediaReceiptUnknown
 		}
@@ -417,6 +473,9 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 				return ErrMediaArtifactUnavailable
 			}
 			if terminal {
+				if result.blocked {
+					return ErrMediaPromptBlocked
+				}
 				return ErrMediaArtifactInvalid
 			}
 			if op.StatusPath == "" || (job.UpstreamJobID == "" && result.ID == "") {
@@ -429,16 +488,28 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 	if len(result.Data) > 17 || op.RequestedCount > 0 && len(result.Data) > op.RequestedCount {
 		return ErrMediaArtifactInvalid
 	}
+	if job.Kind == model.MediaJobKindImage && op.Created == 0 && len(result.Created) > 0 {
+		var created int64
+		if json.Unmarshal(result.Created, &created) == nil && created > 0 {
+			op.Created = created
+		}
+	}
 	if result.Usage != nil {
+		result.Usage.MarkProviderUsage()
+		if job.Kind == model.MediaJobKindImage {
+			result.Usage.Cost = nil
+			result.Usage.GeneratedImages = nil
+			usagepkg.NormalizeDTOUsageFields(result.Usage)
+			op.ImageUsage = result.Usage
+		}
 		if op.Dispatch != nil {
-			result.Usage.MarkProviderUsage()
 			src := result.Usage.Measurement()
 			op.Dispatch.UsageSource = &src
 			op.Dispatch.HasUsage = true
 			op.Dispatch.Input = max(result.Usage.InputTokens, result.Usage.PromptTokens)
 			op.Dispatch.Output = max(result.Usage.OutputTokens, result.Usage.CompletionTokens)
 		}
-		if count := result.Usage.InputImages; count != nil && op.ReferenceImages > 0 {
+		if count := result.Usage.InputImages; count != nil && (op.ReferenceImages > 0 || dto.IsSeedream(job.ModelName)) {
 			if *count < 0 || *count > op.ReferenceImages {
 				return ErrMediaArtifactInvalid
 			}
@@ -522,6 +593,14 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 			continue
 		}
 		out.FileID = stored.ID
+		if job.Kind == model.MediaJobKindImage {
+			out.Inline = item.Data != ""
+			out.HasSize = item.Size != "" || dto.IsSeedream(job.ModelName)
+			// An optional annotation must never lose an already stored image.
+			if err := out.SealDetails(*stored, item.ImageDetails); err != nil {
+				common.IncrementOperationalCounter("media.image_details.unavailable")
+			}
+		}
 		if submit {
 			rememberInline(ctx, out.FileID, data)
 		}
@@ -546,6 +625,14 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 	}
 	if unavailable && op.StatusPath != "" && (job.UpstreamJobID != "" || op.LookupPath != "") && job.Attempts < 5 {
 		return ErrMediaArtifactUnavailable
+	}
+	if job.Kind == model.MediaJobKindImage && op.ImageProtocol == "" && !dto.IsSeedream(job.ModelName) {
+		if op.ImageUsage == nil {
+			op.ImageUsage = &dto.Usage{}
+		}
+		usagepkg.NormalizeImageUsage(op.ImageUsage, len(op.Files))
+		op.InputTokens = op.ImageUsage.PromptTokens
+		op.OutputTokens = op.ImageUsage.CompletionTokens
 	}
 	op.Phase = "stored"
 	if unavailable || len(op.Files) < op.RequestedCount {

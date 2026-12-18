@@ -415,6 +415,8 @@ func pollManagedMedia(ctx context.Context, job model.MediaJob, op *model.MediaOp
 			return err
 		case errors.Is(err, service.ErrMediaCanceled):
 			return failMediaJob(job, "generation_canceled", "The upstream confirmed cancellation.", now)
+		case errors.Is(err, service.ErrMediaPromptBlocked):
+			return failMediaJob(job, "prompt_blocked", "The model blocked the prompt.", now)
 		case errors.Is(err, service.ErrMediaGenerationFailed), errors.Is(err, service.ErrMediaArtifactInvalid):
 			return failMediaProviderJob(job, "generation_failed", "The generation produced no usable media.", now)
 		default:

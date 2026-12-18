@@ -703,3 +703,23 @@ func TestMediaJobDoesNotExposeUpstreamReceiptOrLegacyDetails(t *testing.T) {
 		}
 	}
 }
+
+func TestImageDetailsBoundToArtifact(t *testing.T) {
+	old := common.CryptoSecret
+	common.CryptoSecret = "test-media-details"
+	t.Cleanup(func() { common.CryptoSecret = old })
+	file := File{ID: "file_a", StorageKey: "private/a"}
+	var out MediaOutput
+	if err := out.SealDetails(file, ImageDetails{RevisedPrompt: "private words"}); err != nil {
+		t.Fatal(err)
+	}
+	var details ImageDetails
+	if err := out.OpenDetails(file, &details); err != nil || details.RevisedPrompt != "private words" {
+		t.Fatalf("roundtrip: %v", err)
+	}
+	for _, other := range []File{{ID: "file_b", StorageKey: file.StorageKey}, {ID: file.ID, StorageKey: "private/b"}} {
+		if out.OpenDetails(other, &details) == nil {
+			t.Fatal("accepted swapped annotations")
+		}
+	}
+}

@@ -1804,3 +1804,16 @@ func TestMediaJobProgressFollowsTheModelsRecentDurations(t *testing.T) {
 		t.Fatal("a finished job has no estimate")
 	}
 }
+
+func TestMediaRequestRateKeepsLegacyQuote(t *testing.T) {
+	charge := billing.USD(.01)
+	customer := mediaRate{Request: &charge}
+	fact := usagepkg.Fact{MediaUnits: &usagepkg.MediaUnits{ImageCount: 2}}
+	if got := customer.quote(fact).TotalMicrousd; got != 2*charge {
+		t.Fatalf("repriced legacy reservation: %d", got)
+	}
+	customer.PerRequest = true
+	if got := customer.quote(fact).TotalMicrousd; got != charge {
+		t.Fatalf("charged for multiple requests: %d", got)
+	}
+}

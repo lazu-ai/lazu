@@ -155,3 +155,60 @@ func UsageOf(metadata dto.GeminiUsageMetadata, fallbackPromptTokens int) dto.Usa
 
 	return usage
 }
+
+// ImageBlockReason says whether a reply without an image was a safety
+// refusal: the prompt blocked outright (promptFeedback.blockReason), or a
+// candidate stopped by a content filter.
+func ImageBlockReason(response *dto.GeminiChatResponse) (string, bool) {
+	if feedback := response.PromptFeedback; feedback != nil && feedback.BlockReason != nil && *feedback.BlockReason != "" {
+		return *feedback.BlockReason, true
+	}
+	for _, candidate := range response.Candidates {
+		if candidate.FinishReason == nil {
+			continue
+		}
+		switch reason := strings.ToUpper(*candidate.FinishReason); reason {
+		case "SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII",
+			"IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION":
+			return reason, true
+		}
+	}
+	return "", false
+}
+
+// ContentImages projects only inline image parts. Count missing output
+// tokens on the completion side, unlike the prediction endpoint.
+func ContentImages(response *dto.GeminiChatResponse, fallbackPrompt int) ([]dto.ImageData, *dto.Usage) {
+	var images []dto.ImageData
+	for _, candidate := range response.Candidates {
+		for _, part := range candidate.Content.Parts {
+			if inline := part.InlineData; inline != nil && inline.Data != "" && strings.HasPrefix(inline.MimeType, "image/") {
+				images = append(images, dto.ImageData{B64Json: inline.Data})
+			}
+		}
+	}
+	count := len(images)
+	u := UsageOf(response.UsageMetadata, fallbackPrompt)
+	if u.CompletionTokens == 0 {
+		u.CompletionTokens = 258 * count
+		u.OutputTokenSource = dto.UsageSourceLocalEstimate
+		u.CompletionTokenDetails.ImageTokens = u.CompletionTokens
+	}
+	ReconcileTotal(&u)
+	u.GeneratedImages = &count
+	return images, &u
+}
+
+// PredictedImages preserves Imagen's fixed input estimate per usable image.
+func PredictedImages(response *dto.GeminiImageResponse) ([]dto.ImageData, *dto.Usage) {
+	var images []dto.ImageData
+	for _, p := range response.Predictions {
+		if p.RaiFilteredReason == "" && p.BytesBase64Encoded != "" {
+			images = append(images, dto.ImageData{B64Json: p.BytesBase64Encoded})
+		}
+	}
+	count := len(images)
+	u := &dto.Usage{GeneratedImages: &count, PromptTokens: 258 * count, TotalTokens: 258 * count, InputTokenSource: dto.UsageSourceLocalEstimate}
+	u.PromptTokensDetails.ImageTokens = u.PromptTokens
+	return images, u
+}

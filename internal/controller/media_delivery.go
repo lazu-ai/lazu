@@ -27,6 +27,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
+	"github.com/lazu-ai/lazu/pkg/billing"
 	"gorm.io/gorm"
 )
 
@@ -283,6 +284,10 @@ func deliverSubmission(c *gin.Context, job *model.MediaJob, p mediaPreference) {
 	c.Writer.Header().Del("Retry-After")
 	c.Writer.Header().Del("X-Lazu-Action")
 	if job.Status != model.MediaJobStatusSucceeded {
+		if job.ErrorCode == string(types.ErrorCodePromptBlocked) {
+			writeControlPlaneReadError(c, types.ErrorCodePromptBlocked)
+			return
+		}
 		writeControlPlaneReadError(c, types.ErrorCodeBadResponseBody)
 		return
 	}
@@ -342,9 +347,11 @@ func RequestMediaJobCancellation(c *gin.Context) {
 	c.JSON(http.StatusOK, job.ToDTO(false))
 }
 
-// Render the same authorized, immutable files for the submission waiter and
-// for a later result read. Never redirect to a stale provider URL.
+// Render the same authorized files and committed customer charge for a
+// submission waiter and a later read. Never reprice a replay.
 func writeManagedResult(c *gin.Context, job *model.MediaJob) {
+	charge := model.MediaJobChargedAmount(*job)
+	service.AttachCostHeaders(c, billing.QuoteResult{TotalMicrousd: charge})
 	if job.Kind == model.MediaJobKindAudio {
 		writeMediaContent(c, job)
 		return
@@ -364,7 +371,13 @@ func writeManagedResult(c *gin.Context, job *model.MediaJob) {
 		return
 	}
 	now := time.Now()
-	data := make([]map[string]string, 0, len(ids))
+	type resultImage struct {
+		model.ImageDetails
+		Size string `json:"size,omitempty"`
+		Data string `json:"b64_json,omitempty"`
+		URL  string `json:"url,omitempty"`
+	}
+	data := make([]resultImage, len(ids))
 	var size int64
 	for i, id := range ids {
 		f, ok := files[id]
@@ -376,17 +389,25 @@ func writeManagedResult(c *gin.Context, job *model.MediaJob) {
 			writeControlPlaneReadError(c, types.ErrorCodeFileExpired, types.D{"field": "id", "file_id": id})
 			return
 		}
-		if op.Format == "b64_json" {
+		item := op.Files[i]
+		if item.HasSize {
+			data[i].Size = fmt.Sprintf("%dx%d", item.Width, item.Height)
+		}
+		if err := item.OpenDetails(f, &data[i].ImageDetails); err != nil {
+			writeControlPlaneReadError(c, types.ErrorCodeFileStorageFailed, types.D{"operation": "verify"})
+			return
+		}
+		if op.Format == "b64_json" || (op.Format == "" && item.Inline) {
 			size += f.Bytes
 			if size > 64<<20 || f.Bytes < 1 {
 				writeControlPlaneReadError(c, types.ErrorCodeStateConflict)
 				return
 			}
-			raw, ok := readManagedFile(c, f, op.Files[i])
+			raw, ok := readManagedFile(c, f, item)
 			if !ok {
 				return
 			}
-			data = append(data, map[string]string{"b64_json": base64.StdEncoding.EncodeToString(raw)})
+			data[i].Data = base64.StdEncoding.EncodeToString(raw)
 		} else {
 			link, ok := service.SignFileLink(c.Request.Context(), &f, service.FileLinkTTL, now)
 			if !ok {
@@ -394,10 +415,29 @@ func writeManagedResult(c *gin.Context, job *model.MediaJob) {
 				// resource using the original principal's Authorization.
 				link.URL = "/v1/media/jobs/" + job.PublicID + "/content?index=" + strconv.Itoa(i)
 			}
-			data = append(data, map[string]string{"url": link.URL})
+			data[i].URL = link.URL
 		}
 	}
-	c.PureJSON(http.StatusOK, gin.H{"created": job.CreatedAt.Unix(), "data": data, "usage": gin.H{"generated_images": len(data), "input_tokens": op.InputTokens, "output_tokens": op.OutputTokens, "total_tokens": op.InputTokens + op.OutputTokens}})
+	created := op.Created
+	if created <= 0 {
+		created = job.CreatedAt.Unix()
+	}
+	// Managed clients have always received both counters, including zeros.
+	usage := struct {
+		dto.Usage
+		Input  int `json:"input_tokens"`
+		Output int `json:"output_tokens"`
+	}{Input: op.InputTokens, Output: op.OutputTokens}
+	if op.ImageUsage != nil {
+		usage.Usage = *op.ImageUsage
+	}
+	count := len(data)
+	usage.GeneratedImages = &count
+	if usage.TotalTokens == 0 {
+		usage.TotalTokens = op.InputTokens + op.OutputTokens
+	}
+	usage.Cost = charge.Dollars()
+	c.PureJSON(http.StatusOK, gin.H{"created": created, "data": data, "usage": usage})
 }
 
 // Check file length and digest before committing a binary response.

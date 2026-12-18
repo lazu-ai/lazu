@@ -134,26 +134,13 @@ func GeminiImageContentHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		return nil, types.NewOpenAIError(jsonErr, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
 	}
 
-	openAIResponse := dto.ImageResponse{
-		Created: common.GetTimestamp(),
-		Data:    make([]dto.ImageData, 0),
+	fallback := 0
+	if geminiResponse.UsageMetadata.PromptTokenCount+geminiResponse.UsageMetadata.ToolUsePromptTokenCount <= 0 {
+		fallback = service.PromptTokensForUsage(c, info)
 	}
-
-	for _, candidate := range geminiResponse.Candidates {
-		for _, part := range candidate.Content.Parts {
-			if part.InlineData == nil || part.InlineData.Data == "" {
-				continue
-			}
-			if strings.HasPrefix(part.InlineData.MimeType, "image/") {
-				openAIResponse.Data = append(openAIResponse.Data, dto.ImageData{
-					B64Json: part.InlineData.Data,
-				})
-			}
-		}
-	}
-
-	if len(openAIResponse.Data) == 0 {
-		if reason, blocked := geminiImageBlockReason(&geminiResponse); blocked {
+	data, usage := geminicodec.ContentImages(&geminiResponse, fallback)
+	if len(data) == 0 {
+		if reason, blocked := geminicodec.ImageBlockReason(&geminiResponse); blocked {
 			// A refusal, not a broken reply: the same prompt is refused again,
 			// so the caller hears it as the content-policy error.
 			return nil, types.NewError(errors.New("no images generated: blocked by the model's safety filter ("+reason+")"), types.ErrorCodePromptBlocked)
@@ -161,58 +148,7 @@ func GeminiImageContentHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 		return nil, types.NewOpenAIError(errors.New("no images generated"+geminiFinishReasonSuffix(&geminiResponse)), types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
 	}
 
-	if len(openAIResponse.Data) == 0 {
-		return nil, types.NewErrorWithStatusCode(errors.New("no usable images"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
-	}
-	jsonResponse, jsonErr := json.Marshal(openAIResponse)
-	if jsonErr != nil {
-		return nil, types.NewError(jsonErr, types.ErrorCodeBadResponseBody)
-	}
-
-	c.Writer.Header().Set("Content-Type", "application/json")
-	c.Writer.WriteHeader(resp.StatusCode)
-	_, _ = c.Writer.Write(jsonResponse)
-
-	usage := &dto.Usage{}
-	hasProviderUsage := geminicodec.HasUsage(geminiResponse.UsageMetadata)
-	if hasProviderUsage {
-		mappedUsage := buildGeminiUsageWithLocalFallback(c, info, geminiResponse.UsageMetadata)
-		*usage = mappedUsage
-	}
-
-	if usage.PromptTokens == 0 {
-		service.ApplyLocalPromptUsage(c, info, usage)
-	}
-	if usage.CompletionTokens == 0 {
-		const imageTokens = 258
-		usage.CompletionTokens = imageTokens * len(openAIResponse.Data)
-		usage.OutputTokenSource = dto.UsageSourceLocalEstimate
-		usage.CompletionTokenDetails.ImageTokens = usage.CompletionTokens
-	}
-	geminicodec.ReconcileTotal(usage)
-	count := len(openAIResponse.Data)
-	usage.GeneratedImages = &count
-	return usage, nil
-}
-
-// geminiImageBlockReason says whether a reply without an image was a safety
-// refusal: the prompt blocked outright (promptFeedback.blockReason), or a
-// candidate stopped by a content filter.
-func geminiImageBlockReason(response *dto.GeminiChatResponse) (string, bool) {
-	if feedback := response.PromptFeedback; feedback != nil && feedback.BlockReason != nil && *feedback.BlockReason != "" {
-		return *feedback.BlockReason, true
-	}
-	for _, candidate := range response.Candidates {
-		if candidate.FinishReason == nil {
-			continue
-		}
-		switch reason := strings.ToUpper(*candidate.FinishReason); reason {
-		case "SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII",
-			"IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION":
-			return reason, true
-		}
-	}
-	return "", false
+	return writeImageResponse(c, info, resp.StatusCode, data, usage)
 }
 
 // geminiFinishReasonSuffix names how the first candidate ended, so a reply
@@ -242,46 +178,22 @@ func GeminiImageHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.
 		return nil, types.NewOpenAIError(errors.New("no images generated"), types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
 	}
 
-	// convert to openai format response
-	openAIResponse := dto.ImageResponse{
-		Created: common.GetTimestamp(),
-		Data:    make([]dto.ImageData, 0, len(geminiResponse.Predictions)),
-	}
+	data, usage := geminicodec.PredictedImages(&geminiResponse)
+	return writeImageResponse(c, info, resp.StatusCode, data, usage)
+}
 
-	for _, prediction := range geminiResponse.Predictions {
-		if prediction.RaiFilteredReason != "" || prediction.BytesBase64Encoded == "" {
-			continue // skip filtered image
-		}
-		openAIResponse.Data = append(openAIResponse.Data, dto.ImageData{
-			B64Json: prediction.BytesBase64Encoded,
-		})
-	}
-
-	if len(openAIResponse.Data) == 0 {
+func writeImageResponse(c *gin.Context, info *relaycommon.RelayInfo, status int, data []dto.ImageData, usage *dto.Usage) (*dto.Usage, *types.LazuError) {
+	if len(data) == 0 {
 		return nil, types.NewErrorWithStatusCode(errors.New("no usable images"), types.ErrorCodeBadResponseBody, http.StatusBadGateway, types.ErrOptionWithSkipRetry())
 	}
-	jsonResponse, jsonErr := json.Marshal(openAIResponse)
-	if jsonErr != nil {
-		return nil, types.NewError(jsonErr, types.ErrorCodeBadResponseBody)
+	quote := service.BuildTextBillingQuote(c, info, usage, "")
+	service.AnnotateUsageCost(c, usage, quote.Quote)
+	body, err := json.Marshal(dto.ImageResponse{Created: common.GetTimestamp(), Data: data, Usage: usage})
+	if err != nil {
+		return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
 	}
-
 	c.Writer.Header().Set("Content-Type", "application/json")
-	c.Writer.WriteHeader(resp.StatusCode)
-	_, _ = c.Writer.Write(jsonResponse)
-
-	// https://github.com/google-gemini/cookbook/blob/719a27d752aac33f39de18a8d3cb42a70874917e/quickstarts/Counting_Tokens.ipynb
-	// each image has fixed 258 tokens
-	const imageTokens = 258
-	generatedImages := len(openAIResponse.Data)
-
-	usage := &dto.Usage{
-		PromptTokens:     imageTokens * generatedImages, // each generated image has fixed 258 tokens
-		InputTokenSource: dto.UsageSourceLocalEstimate,
-		CompletionTokens: 0, // image generation does not calculate completion tokens
-		TotalTokens:      imageTokens * generatedImages,
-	}
-	usage.GeneratedImages = &generatedImages
-	usage.PromptTokensDetails.ImageTokens = usage.PromptTokens
-
+	c.Writer.WriteHeader(status)
+	_, _ = c.Writer.Write(body)
 	return usage, nil
 }

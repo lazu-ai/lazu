@@ -34,6 +34,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/storage"
 	"github.com/lazu-ai/lazu/internal/worker"
+	"github.com/lazu-ai/lazu/pkg/billing"
 	"github.com/tidwall/gjson"
 )
 
@@ -58,11 +59,16 @@ func (s *taskStorage) Delete(_ context.Context, key string) error { s.Map.Delete
 
 func taskFixture(t *testing.T, settings string, handler http.HandlerFunc) *deliveryFixture {
 	t.Helper()
+	return mediaFixtureFor(t, "delivery-fixture", constant.ChannelTypeOpenAI, settings, handler)
+}
+
+func mediaFixtureFor(t *testing.T, name string, channelType int, settings string, handler http.HandlerFunc) *deliveryFixture {
+	t.Helper()
 	before := common.CryptoSecret
 	common.CryptoSecret = rand.Text()
 	t.Cleanup(func() { common.CryptoSecret = before })
 	t.Cleanup(service.SetUserFileStorageClientForTest(&taskStorage{}))
-	f := newDeliveryFixture(t, constant.ChannelTypeOpenAI, settings, true, handler)
+	f := deliveryFixtureFor(t, name, channelType, settings, true, handler)
 	if err := model.CoreDB().AutoMigrate(&model.File{}, &model.ProviderCostPrice{}, &model.LedgerLegacySettlementWaiver{}); err != nil {
 		t.Fatal(err)
 	}
@@ -76,12 +82,13 @@ func sampleImage(t *testing.T) []byte {
 	}
 	return b.Bytes()
 }
-func sampleWAV() []byte {
-	data := make([]byte, 16044)
+func sampleWAV() []byte { return sampleWAVSeconds(1) }
+func sampleWAVSeconds(seconds int) []byte {
+	data := make([]byte, 44+16000*seconds)
 	copy(data, "RIFF")
 	binary.LittleEndian.PutUint32(data[4:], uint32(len(data)-8))
 	copy(data[8:], "WAVEfmt ")
-	for _, p := range [][2]int{{16, 16}, {20, 65537}, {24, 8000}, {28, 16000}, {32, 16<<16 | 2}, {40, 16000}} {
+	for _, p := range [][2]int{{16, 16}, {20, 65537}, {24, 8000}, {28, 16000}, {32, 16<<16 | 2}, {40, len(data) - 44}} {
 		binary.LittleEndian.PutUint32(data[p[0]:], uint32(p[1]))
 	}
 	copy(data[36:], "data")
@@ -150,7 +157,7 @@ func TestManagedImageIdempotencyAndPartial(t *testing.T) {
 		t.Fatalf("receipt or net provider cost missing %s %s", evidence, log.UsageFact)
 	}
 	status, h, raw = f.call(t, "/v1/images/generations", managedImageBody, "Idempotency-Key", "same-job")
-	if strings.Contains(string(raw), "debit") || strings.Contains(string(raw), "refund") {
+	if gjson.GetBytes(raw, "usage.cost").Float() != .01 || gjson.GetBytes(raw, "usage.generated_images").Int() != 1 || strings.Contains(string(raw), "debit") || strings.Contains(string(raw), "refund") {
 		t.Fatal("provider receipt leaked to client")
 	}
 	if status != 200 || h.Get("Idempotency-Replayed") != "true" || gjson.GetBytes(raw, "data.0.b64_json").String() != base64.StdEncoding.EncodeToString(sample) {
@@ -168,7 +175,7 @@ func TestManagedImageIdempotencyAndPartial(t *testing.T) {
 	if status != 200 || !bytes.Contains(raw, []byte("event: done")) {
 		t.Fatalf("events=%d %s", status, raw)
 	}
-	f.balance(t, 10000, 1)
+	f.ledger(t, 10000, 1, 1)
 	drainRelayDiagnosticFixture(t)
 	var charges []model.Log
 	if err := model.TelemetryDB().Where("type = ?", model.LogTypeConsume).Find(&charges).Error; err != nil || len(charges) != 1 || charges[0].AmountMicrousd != 10000 {
@@ -197,6 +204,37 @@ func TestManagedAudioResult(t *testing.T) {
 	}
 	// The single audio artifact costs exactly the hold. No adjustment is due.
 	f.ledger(t, 10000, 1, 1)
+}
+
+func TestManagedLongSpeechUsesVerifiedDuration(t *testing.T) {
+	data := sampleWAVSeconds(61)
+	f := taskFixture(t, `{"media_tasks":[{"model":"delivery-fixture","endpoint":"audio","max_seconds":120}]}`, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/wav")
+		_, _ = w.Write(data)
+	})
+	rate := .001
+	if err := model.UpsertActiveModelSellPrice(model.ModelSellPrice{ModelName: "delivery-fixture", ChannelGroup: model.ChannelLaneStable, SecondUSD: &rate, Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	model.RefreshPricing()
+	body := `{"model":"delivery-fixture","input":"read this aloud","voice":"sample","response_format":"wav"}`
+	status, h, raw := f.call(t, "/v1/audio/speech", body, "Prefer", "respond-async", "Idempotency-Key", "long-speech")
+	if status != 202 {
+		t.Fatalf("submit=%d %.200s", status, raw)
+	}
+	job := runMediaWorker(t, gjson.GetBytes(raw, "id").String(), model.MediaJobStatusSucceeded)
+	if job.OperationInfo().Seconds != 61 {
+		t.Fatal("wrong verified duration")
+	}
+	status, h, raw = f.call(t, h.Get("Location")+"/result", "")
+	if status != 200 || !bytes.Equal(data, raw) || h.Get("X-Lazu-Cost-USD") != "0.061000" {
+		t.Fatalf("delivery=%d cost=%s bytes=%d", status, h.Get("X-Lazu-Cost-USD"), len(raw))
+	}
+	status, h, raw = f.call(t, "/v1/audio/speech", body, "Idempotency-Key", "long-speech")
+	if status != 200 || !bytes.Equal(data, raw) || h.Get("Idempotency-Replayed") != "true" {
+		t.Fatal("lost original audio")
+	}
+	f.balance(t, 61000, 1)
 }
 
 func TestManagedReceiptRecoveryNeverReposts(t *testing.T) {
@@ -238,7 +276,7 @@ func TestManagedReceiptRecoveryNeverReposts(t *testing.T) {
 	if posts.Load() != 1 || key.Load() != id || job.UpstreamJobID != "original" {
 		t.Fatalf("recovery posts=%d key=%s task=%s", posts.Load(), key.Load(), job.UpstreamJobID)
 	}
-	f.balance(t, 10000, 3)
+	f.ledger(t, 10000, 3, 1)
 	awaitJournal(t, j)
 	for part := 0; part <= job.Attempts; part++ {
 		ref := capture.Ref{ID: job.RequestID, Actor: job.ActorID(), Project: job.ProjectID, Token: *job.TokenID, Part: part}
@@ -264,8 +302,8 @@ func TestManagedEditResolvesEveryFileOnce(t *testing.T) {
 	if err := png.Encode(&second, image.NewGray(image.Rect(0, 0, 5, 6))); err != nil {
 		t.Fatal(err)
 	}
-	f := taskFixture(t, "{}", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/images/edits" || r.FormValue("model") != "delivery-fixture" || r.FormValue("n") != "2" {
+	f := mediaFixtureFor(t, "gpt-image-2", constant.ChannelTypeOpenAI, "{}", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/images/edits" || r.FormValue("model") != "gpt-image-2" || r.FormValue("n") != "2" {
 			t.Errorf("unexpected edit %s %v", r.URL.Path, r.Form)
 		}
 		image, _, err := r.FormFile("image")
@@ -283,7 +321,7 @@ func TestManagedEditResolvesEveryFileOnce(t *testing.T) {
 	edit := func() (int, http.Header, []byte) {
 		var body bytes.Buffer
 		form := multipart.NewWriter(&body)
-		for k, v := range map[string]string{"model": "delivery-fixture", "prompt": "edit", "response_format": "b64_json", "n": "2"} {
+		for k, v := range map[string]string{"model": "gpt-image-2", "prompt": "edit", "response_format": "b64_json", "n": "2"} {
 			if err := form.WriteField(k, v); err != nil {
 				t.Fatal(err)
 			}
@@ -320,10 +358,10 @@ func TestManagedEditResolvesEveryFileOnce(t *testing.T) {
 		}
 	}
 	status, _, raw = f.call(t, "/v1/media/jobs/"+id+"/result", "")
-	if status != 200 || gjson.GetBytes(raw, "data.1.b64_json").String() != base64.StdEncoding.EncodeToString(second.Bytes()) {
+	if status != 200 || gjson.GetBytes(raw, "usage.cost").Float() != .01 || gjson.GetBytes(raw, "data.1.b64_json").String() != base64.StdEncoding.EncodeToString(second.Bytes()) {
 		t.Fatalf("image result=%d %.200s", status, raw)
 	}
-	f.ledger(t, 20000, 1, 1)
+	f.ledger(t, 10000, 1, 1)
 }
 
 func TestManagedWaitRecoveryAndCancellation(t *testing.T) {
@@ -356,8 +394,8 @@ func TestManagedWaitRecoveryAndCancellation(t *testing.T) {
 		t.Fatalf("cancellation %d %.250s", status, raw)
 	}
 	runMediaWorker(t, id, model.MediaJobStatusSucceeded)
-	status, _, raw = f.call(t, loc+"/result", "")
-	if status != 200 || !bytes.Equal(data, raw) || posts.Load() != 1 {
+	status, h, raw = f.call(t, loc+"/result", "")
+	if status != 200 || h.Get("X-Lazu-Cost-USD") != "0.010000" || !bytes.Equal(data, raw) || posts.Load() != 1 {
 		t.Fatalf("late result=%d posts=%d %.120s", status, posts.Load(), raw)
 	}
 	f.ledger(t, 10000, 2, 1)
@@ -386,10 +424,14 @@ func TestManagedImageKeepsQuotedRateAfterPriceChange(t *testing.T) {
 	}
 	model.RefreshPricing()
 	job := runMediaWorker(t, gjson.GetBytes(raw, "id").String(), model.MediaJobStatusSucceeded)
+	status, h, result := f.call(t, "/v1/media/jobs/"+job.PublicID+"/result", "")
+	if status != 200 || h.Get("X-Lazu-Cost-USD") != "0.010000" || gjson.GetBytes(result, "usage.cost").Float() != .01 {
+		t.Fatalf("replay repriced %d %.500s", status, result)
+	}
 	if job.OperationInfo().Rates == nil {
 		t.Fatal("lost admission rates")
 	}
-	f.balance(t, 10000, 1)
+	f.ledger(t, 10000, 1, 1)
 }
 
 func TestManagedImageWithoutSignerCanRecoverAuthorizedContent(t *testing.T) {
@@ -547,7 +589,7 @@ func TestManagedCancelRequiresTerminalConfirmation(t *testing.T) {
 				f.balance(t, 0, 4)
 			} else {
 				runMediaWorker(t, id, model.MediaJobStatusSucceeded)
-				f.balance(t, 10000, 4)
+				f.ledger(t, 10000, 4, 1)
 			}
 			if posts.Load() != 1 || cancels.Load() != 1 || polls.Load() != 2 {
 				t.Fatalf("POST=%d DELETE=%d GET=%d", posts.Load(), cancels.Load(), polls.Load())
@@ -751,7 +793,7 @@ func TestManagedMediaProcessRecovery(t *testing.T) {
 	if proof.Get("cost_usd").Float() != .011 || proof.Get("cost_state").String() != "reported" || !proof.Get("receipt_confirmed").Bool() || proof.Get("headers_written").Bool() || proof.Get("http_status").Int() != 0 {
 		t.Fatalf("receipt recovery lost evidence or invented HTTP state %s", rows[0].Other)
 	}
-	f.balance(t, 10000, 3)
+	f.ledger(t, 10000, 3, 1)
 }
 
 func TestFailedMediaPurchaseIsIndependentOfHoldRefund(t *testing.T) {
@@ -788,4 +830,290 @@ func TestFailedMediaPurchaseIsIndependentOfHoldRefund(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestImageDeliveryParity(t *testing.T) {
+	for _, mode := range []string{"direct", "async", "managed-sync"} {
+		t.Run(mode, func(t *testing.T) {
+			sample := base64.StdEncoding.EncodeToString(sampleImage(t))
+
+			settings := "{}"
+			if mode == "managed-sync" {
+				settings = `{"media_tasks":[{"model":"gpt-image-2","endpoint":"image"}]}`
+			}
+			f := mediaFixtureFor(t, "gpt-image-2", constant.ChannelTypeOpenAI, settings, func(w http.ResponseWriter, r *http.Request) {
+
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"created":1700000000,"data":[{"b64_json":"%s","revised_prompt":"private-revision"}],"usage":{"input_tokens":5,"output_tokens":6,"output_tokens_details":{"image_tokens":6},"total_tokens":11,"cost":0.95137}}`, sample)
+			})
+			hdr := []string{}
+			if mode == "async" {
+				hdr = []string{"Prefer", "respond-async", "Idempotency-Key", "abc"}
+			}
+			if mode == "managed-sync" {
+				done := make(chan struct{})
+				stopped := make(chan struct{})
+				defer func() { close(done); <-stopped }()
+				go func() {
+					defer close(stopped)
+					for {
+						select {
+						case <-done:
+							return
+						case <-time.After(30 * time.Millisecond):
+							jobs, _ := model.ClaimRunnableMediaJobs(time.Now(), 2, 5*time.Minute)
+							for _, j := range jobs {
+								_ = worker.ProcessMediaJob(context.Background(), j)
+							}
+						}
+					}
+				}()
+			}
+			status, h, raw := f.call(t, "/v1/images/generations", `{"model":"gpt-image-2","prompt":"first","n":1}`, hdr...)
+			if mode == "async" {
+				if status != 202 {
+					t.Fatalf("initial %d %.250s", status, raw)
+				}
+				job := runMediaWorker(t, gjson.GetBytes(raw, "id").String(), model.MediaJobStatusSucceeded)
+				for _, secret := range []string{"private-revision", sample, "0.95137"} {
+					if bytes.Contains(job.Operation, []byte(secret)) {
+						t.Fatal("private contents in operation")
+					}
+				}
+				status, _, raw = f.call(t, h.Get("Location")+"/result", "")
+			}
+			result := gjson.ParseBytes(raw)
+			if status != 200 || result.Get("data.0.b64_json").String() != sample ||
+				result.Get("data.0.revised_prompt").String() != "private-revision" || result.Get("created").Int() != 1700000000 ||
+				result.Get("usage.cost").Float() != 0.01 || result.Get("usage.total_tokens").Int() != 11 || result.Get("usage.output_tokens_details.image_tokens").Int() != 6 {
+				t.Fatalf("delivery status=%d body=%.700s", status, raw)
+			}
+			f.ledger(t, 10000, 1, 1)
+		})
+	}
+}
+
+func TestNativeImageDeliveryParity(t *testing.T) {
+	sample := base64.StdEncoding.EncodeToString(sampleImage(t))
+	for _, test := range []struct {
+		name, reply   string
+		input, output int64
+	}{
+		{"gemini-2.5-flash-image", fmt.Sprintf(`{"candidates":[{"content":{"parts":[{"text":"ignore"},{"inlineData":{"mimeType":"image/png","data":%q}}]}}],"usageMetadata":{"promptTokenCount":20}}`, sample), 20, 258},
+		{"imagen-4.0-generate-001", fmt.Sprintf(`{"predictions":[{"raiFilteredReason":"blocked"},{"bytesBase64Encoded":%q}]}`, sample), 258, 0},
+		{"gemini-3.1-flash-image", `{"promptFeedback":{"blockReason":"SAFETY"}}`, 0, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			handler := func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, test.reply)
+			}
+			body := fmt.Sprintf(`{"model":%q,"prompt":"a tree"}`, test.name)
+			if test.input > 0 {
+				t.Run("direct", func(t *testing.T) {
+					f := mediaFixtureFor(t, test.name, constant.ChannelTypeGemini, "{}", handler)
+					status, _, raw := f.call(t, "/v1/images/generations", body)
+					r := gjson.ParseBytes(raw)
+					if status != 200 || r.Get("data.0.b64_json").String() != sample || r.Get("usage.total_tokens").Int() != test.input+test.output || r.Get("usage.cost").Float() != .01 {
+						t.Fatalf("direct=%d %.800s", status, raw)
+					}
+					f.ledger(t, 10000, 1, 1)
+				})
+			}
+			f := mediaFixtureFor(t, test.name, constant.ChannelTypeGemini, "{}", handler)
+			status, h, raw := f.call(t, "/v1/images/generations", body, "Prefer", "respond-async")
+			if status != 202 {
+				t.Fatalf("submit=%d %.400s", status, raw)
+			}
+			id := gjson.GetBytes(raw, "id").String()
+			if test.input == 0 {
+				job := runMediaWorker(t, id, model.MediaJobStatusFailed)
+				if job.ErrorCode != "prompt_blocked" {
+					t.Fatalf("block=%s", job.ErrorCode)
+				}
+				f.balance(t, 0, 1)
+				return
+			}
+			runMediaWorker(t, id, model.MediaJobStatusSucceeded)
+			status, _, raw = f.call(t, h.Get("Location")+"/result", "")
+			res := gjson.ParseBytes(raw)
+			if status != 200 || res.Get("data.0.b64_json").String() != sample || res.Get("usage.input_tokens").Int() != test.input || res.Get("usage.output_tokens").Int() != test.output || res.Get("usage.cost").Float() != .01 {
+				t.Fatalf("delivery=%d %.800s", status, raw)
+			}
+			f.ledger(t, 10000, 1, 1)
+		})
+	}
+}
+
+func TestManagedSeedreamLayers(t *testing.T) {
+	const name = "seedream-5.0-pro"
+	sample := base64.StdEncoding.EncodeToString(sampleImage(t))
+	f := mediaFixtureFor(t, name, constant.ChannelTypeOpenAI, "{}", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"data":[{"b64_json":%q,"size":"4096x4096","name":"tree","z_index":0,"description":"green","bounding_box":{"x":10}},{"error":{"code":"blocked"}},{"b64_json":%q,"z_index":2}],"usage":{"input_images":1,"generated_images":3,"cost":50}}`, sample, sample)
+	})
+	layer, high, ref := .01, .02, .003
+	prices := &billing.ImagePrices{OutputUSD: .01, PixelThreshold: 2610000, HighResolutionOutputUSD: &high, LayerUSD: &layer, HighResolutionLayerUSD: &high, ReferenceUSD: &ref}
+	if err := model.UpsertActiveModelSellPrice(model.ModelSellPrice{ModelName: name, ChannelGroup: model.ChannelLaneStable, RequestUSD: &prices.OutputUSD, ImagePricing: prices, Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	model.RefreshPricing()
+	status, h, raw := f.call(t, "/v1/images/generations", fmt.Sprintf(`{"model":%q,"prompt":"layers","image":"data:image/png;base64,%s","layer_decomposition":true}`, name, sample), "Prefer", "respond-async")
+	if status != 202 {
+		t.Fatalf("submit=%d %.400s", status, raw)
+	}
+	runMediaWorker(t, gjson.GetBytes(raw, "id").String(), model.MediaJobStatusSucceeded)
+	status, _, raw = f.call(t, h.Get("Location")+"/result", "")
+	res := gjson.ParseBytes(raw)
+	for path, want := range map[string]string{"data.0.size": "2x2", "data.0.name": "tree", "data.0.z_index": "0", "data.0.description": "green", "data.0.bounding_box.x": "10", "data.1.z_index": "2", "usage.input_images": "1", "usage.generated_images": "2", "usage.cost": "0.023"} {
+		if status != 200 || res.Get(path).String() != want {
+			t.Fatalf("%s=%s want %s status=%d %.700s", path, res.Get(path), want, status, raw)
+		}
+	}
+	f.balance(t, 23000, 1)
+}
+
+func TestImageFixedRequestPriceIsIndependentOfDelivery(t *testing.T) {
+	for _, mode := range []string{"direct", "async"} {
+		t.Run(mode, func(t *testing.T) {
+			sample := base64.StdEncoding.EncodeToString(sampleImage(t))
+			f := taskFixture(t, "{}", func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprintf(w, `{"data":[{"b64_json":%q},{"b64_json":%q}]}`, sample, sample)
+			})
+			var headers []string
+			if mode == "async" {
+				headers = []string{"Prefer", "respond-async"}
+			}
+			status, h, raw := f.call(t, "/v1/images/generations", managedImageBody, headers...)
+			if mode == "async" {
+				if status != 202 {
+					t.Fatalf("submit %d %s", status, raw)
+				}
+				runMediaWorker(t, gjson.GetBytes(raw, "id").String(), model.MediaJobStatusSucceeded)
+				status, h, raw = f.call(t, h.Get("Location")+"/result", "")
+			}
+			if status != 200 || gjson.GetBytes(raw, "usage.generated_images").Int() != 2 || gjson.GetBytes(raw, "usage.total_tokens").Int() != 2 || gjson.GetBytes(raw, "usage.cost").Float() != .01 || h.Get("X-Lazu-Cost-USD") != "0.010000" {
+				t.Fatalf("cost=%q body=%.740s", h.Get("X-Lazu-Cost-USD"), raw)
+			}
+			f.ledger(t, 10000, 1, 1)
+		})
+	}
+}
+
+func TestManagedStreamingRequestRejectedBeforeCharge(t *testing.T) {
+	f := taskFixture(t, "{}", func(w http.ResponseWriter, r *http.Request) { t.Error("unexpected upstream request") })
+	status, _, raw := f.call(t, "/v1/audio/speech", `{"model":"delivery-fixture","input":"test","voice":"sample","stream_format":"sse"}`, "Prefer", "respond-async")
+	if status != 400 || !bytes.Contains(raw, []byte("stream")) {
+		t.Fatalf("stream: %d %.250s", status, raw)
+	}
+	f.ledger(t, 0, 0, 0)
+}
+
+func TestManagedSlotsRejectBeforeCharging(t *testing.T) {
+	ready := make(chan struct{}, 4)
+	release := make(chan struct{})
+	sample := base64.StdEncoding.EncodeToString(sampleImage(t))
+	f := taskFixture(t, "{}", func(w http.ResponseWriter, r *http.Request) {
+		ready <- struct{}{}
+		<-release
+		fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, sample)
+	})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	var jobIDs []string
+	for i := range 4 {
+		code, _, raw := f.call(t, "/v1/images/generations", managedImageBody, "Prefer", "respond-async")
+		if code != 202 {
+			t.Fatalf("slot %d = %d %.240s", i, code, raw)
+		}
+		jobIDs = append(jobIDs, gjson.GetBytes(raw, "id").String())
+		select {
+		case <-ready:
+		case <-time.After(2 * time.Second):
+			t.Fatal("submission did not start")
+		}
+	}
+	code, _, raw := f.call(t, "/v1/images/generations", managedImageBody, "Prefer", "respond-async")
+	unblock()
+	for _, id := range jobIDs {
+		runMediaWorker(t, id, model.MediaJobStatusSucceeded)
+	}
+	if code < 400 || !strings.Contains(string(raw), "gateway_overloaded") {
+		t.Fatalf("overflow =%d %.240s", code, raw)
+	}
+	f.ledger(t, 40000, 4, 4)
+}
+
+func TestManagedMixedImageReplayAndExpiry(t *testing.T) {
+	sample := sampleImage(t)
+	files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(sample)
+	}))
+	t.Cleanup(files.Close)
+	allowLocalRelayUpstream(t, files.URL)
+	f := taskFixture(t, "{}", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"data":[{"url":%q},{"b64_json":%q,"revised_prompt":"revised"}]}`, files.URL+"/abc?temporary=secret", base64.StdEncoding.EncodeToString(sample))
+	})
+	const request = `{"model":"delivery-fixture","prompt":"private","n":2}`
+	status, h, body := f.call(t, "/v1/images/generations", request, "Prefer", "respond-async", "Idempotency-Key", "mixed")
+	if status != 202 {
+		t.Fatalf("submit %d %s", status, body)
+	}
+	job := runMediaWorker(t, gjson.GetBytes(body, "id").String(), model.MediaJobStatusSucceeded)
+	if bytes.Contains(job.Operation, []byte("temporary=secret")) {
+		t.Fatal("stored temporary URL")
+	}
+	files.Close()
+	path := h.Get("Location") + "/result"
+	status, _, body = f.call(t, path, "")
+	if status != 200 || gjson.GetBytes(body, "data.0.url").String() != h.Get("Location")+"/content?index=0" || gjson.GetBytes(body, "data.1.b64_json").String() != base64.StdEncoding.EncodeToString(sample) {
+		t.Fatalf("mixed result %d %.500s", status, body)
+	}
+	status, headers, replay := f.call(t, "/v1/images/generations", request, "Idempotency-Key", "mixed")
+	if status != 200 || headers.Get("Idempotency-Replayed") != "true" || !bytes.Equal(body, replay) {
+		t.Fatal("changed delivery on replay")
+	}
+	if err := model.CoreDB().Model(&model.File{}).Where("id = ?", job.OperationInfo().Files[1].FileID).Update("expires_at", time.Now().Unix()-1).Error; err != nil {
+		t.Fatal(err)
+	}
+	status, _, body = f.call(t, path, "")
+	if status < 400 || bytes.Contains(body, []byte("revised")) || bytes.Contains(body, []byte("b64_json")) {
+		t.Fatalf("expired result %d %.240s", status, body)
+	}
+	f.ledger(t, 10000, 1, 1)
+}
+
+func TestManagedDiscountPinnedAtAdmission(t *testing.T) {
+	sample := base64.StdEncoding.EncodeToString(sampleImage(t))
+	f := taskFixture(t, "{}", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, sample)
+	})
+	db := model.CoreDB()
+	if err := db.AutoMigrate(&model.PricePlan{}, &model.PricePlanRule{}); err != nil {
+		t.Fatal(err)
+	}
+	pct := 25.0
+	plan := model.PricePlan{Name: "fixture", Active: true, DefaultPct: &pct}
+	if err := db.Create(&plan).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.User{}).Where("id = ?", 991).Update("price_plan_id", plan.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	model.InvalidatePricePlanCache()
+	t.Cleanup(model.InvalidatePricePlanCache)
+	status, h, raw := f.call(t, "/v1/images/generations", managedImageBody, "Prefer", "respond-async")
+	if status != 202 {
+		t.Fatalf("submit %d %s", status, raw)
+	}
+	if err := db.Model(&plan).Update("default_pct", 50).Error; err != nil {
+		t.Fatal(err)
+	}
+	model.InvalidatePricePlanCache()
+	runMediaWorker(t, gjson.GetBytes(raw, "id").String(), model.MediaJobStatusSucceeded)
+	status, _, raw = f.call(t, h.Get("Location")+"/result", "")
+	if status != 200 || gjson.GetBytes(raw, "usage.cost").Float() != .0075 {
+		t.Fatalf("discount was not pinned %d %.750s", status, raw)
+	}
+	f.ledger(t, 7500, 1, 1)
 }

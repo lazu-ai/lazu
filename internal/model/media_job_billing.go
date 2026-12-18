@@ -28,12 +28,13 @@ type MediaRates struct {
 	Lane     string     `json:"lane"`
 }
 type mediaRate struct {
-	Version int64                `json:"version"`
-	Request *billing.MicroUSD    `json:"request,omitempty"`
-	Second  *billing.MicroUSD    `json:"second,omitempty"`
-	Input   *billing.MicroUSD    `json:"input,omitempty"`
-	Output  *billing.MicroUSD    `json:"output,omitempty"`
-	Images  *billing.ImagePrices `json:"images,omitempty"`
+	PerRequest bool                 `json:"per_request,omitempty"`
+	Version    int64                `json:"version"`
+	Request    *billing.MicroUSD    `json:"request,omitempty"`
+	Second     *billing.MicroUSD    `json:"second,omitempty"`
+	Input      *billing.MicroUSD    `json:"input,omitempty"`
+	Output     *billing.MicroUSD    `json:"output,omitempty"`
+	Images     *billing.ImagePrices `json:"images,omitempty"`
 }
 
 func freezeMediaRate(sheet billing.PriceSheet) mediaRate {
@@ -44,6 +45,11 @@ func (rate mediaRate) quote(fact usagepkg.Fact) billing.QuoteResult {
 	if rate.Images != nil && fact.ImageUsage != nil {
 		u.RequestCount = 0
 		u.Images = fact.ImageUsage
+	}
+	// A flat customer price buys one request even for n > 1. Older
+	// reservations and itemized image tariffs retain their original units.
+	if rate.PerRequest && u.RequestCount > 0 {
+		u.RequestCount = 1
 	}
 	if rate.Request == nil {
 		u.RequestCount = 0
@@ -403,6 +409,12 @@ func ReserveMediaJobBillingBeforeSubmit(job *MediaJob, now time.Time) (MediaJobB
 			return MediaJobBillingResult{}, ErrMediaJobPriceNotConfigured
 		}
 		op.Rates = &MediaRates{Lane: lane, Customer: freezeMediaRate(price.ToBillingPriceSheetAt(now))}
+		if job.Kind == MediaJobKindImage {
+			if err := price.ValidateImagePricing(job.ModelName); err != nil {
+				return MediaJobBillingResult{}, fmt.Errorf("%w: %w", ErrMediaJobPriceNotConfigured, err)
+			}
+			op.Rates.Customer.PerRequest = price.ImagePricing == nil && price.RequestUSD != nil
+		}
 		if job.Kind == MediaJobKindAudio && op.Rates.Customer.Second != nil && firstPositiveInt64Field(mediaJobRequestFields(*job), "seconds") <= 0 {
 			return MediaJobBillingResult{}, ErrMediaJobDurationRequired
 		}
@@ -981,6 +993,11 @@ func quoteMediaJobBillingFor(job MediaJob, at time.Time, settle bool) (MediaJobB
 		result.ChannelGroup = op.Rates.Lane
 		customerPriceConfigured = true
 		customerQuote = op.Rates.Customer.quote(usageFact)
+		if plan := op.Discount; plan != nil {
+			customerQuote = billing.ApplyPlanDiscount(customerQuote, nil, plan.Pct, billing.PlanDiscountApplied{
+				ID: plan.PlanID, Name: plan.PlanName, Rule: plan.Rule, Subject: plan.Subject,
+			})
+		}
 		if op.Rates.Provider != nil {
 			providerQuote = op.Rates.Provider.quote(usageFact)
 		}
@@ -1057,6 +1074,22 @@ func videoPriceModesOfProviderPrice(price ProviderCostPrice) videoPriceModes {
 		cost:    video.FollowsProviderCost(),
 		request: price.RequestUSD != nil,
 	}
+}
+
+// ValidateImagePricing keeps the same admission checks for immediate and
+// deferred images. A flat price cannot represent a missing layer tariff.
+func (price ModelSellPrice) ValidateImagePricing(name string) error {
+	if !dto.IsSeedream(name) {
+		return nil
+	}
+	p := price.ImagePricing
+	if p == nil {
+		return errors.New("Seedream image pricing is not configured")
+	}
+	if strings.HasPrefix(dto.SeedreamName(name), "seedream-5-0-pro") && (p.PixelThreshold != 2610000 || p.HighResolutionOutputUSD == nil || p.LayerUSD == nil || p.HighResolutionLayerUSD == nil || p.ReferenceUSD == nil) {
+		return errors.New("Seedream Pro pricing requires pixel, layer and reference prices")
+	}
+	return nil
 }
 
 func mediaJobSellPriceSupportsJob(job MediaJob, price ModelSellPrice) bool {
