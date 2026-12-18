@@ -46,7 +46,15 @@ func (info *RelayInfo) IsGeneration() bool {
 }
 
 func (info *RelayInfo) replayableText() bool {
-	if info.ProtocolPlan == nil || (info.ProtocolRequest != nil && len(info.ProtocolRequest.Tools) > 0) {
+	if info.ProtocolRequest != nil {
+		// Definitions run on the client. Server-side tools and state remain nonportable.
+		for _, tool := range info.ProtocolRequest.Tools {
+			if tool.Type != "function" || tool.Name == "" {
+				return false
+			}
+		}
+	}
+	if info.ProtocolPlan == nil || info.ProtocolPlan.Features.Has(textgen.FeaturePromptTemplate) {
 		return false
 	}
 	f := info.ProtocolPlan.Features
@@ -116,6 +124,9 @@ func (info *RelayInfo) CanSendAgain() bool {
 	}
 	for i := range info.Execution.Sends {
 		d := &info.Execution.Sends[i]
+		if info.ProtocolRequest != nil && len(info.ProtocolRequest.Tools) > 0 && (!d.capacityRefusal() || d.CostState != "rejected") {
+			return false
+		}
 		if d.Sequence != i+1 || !d.ReplaySafe || d.Canceled || d.Delivery != "" || !d.Rejected || d.HasUsage || d.Generated || d.Complete {
 			return false
 		}

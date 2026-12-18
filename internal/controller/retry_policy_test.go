@@ -788,3 +788,43 @@ func TestIntermediateProviderRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestGroupCapacityRefusalWithFunctionDefinitions(t *testing.T) {
+	const raw = `{"type":"error","error":{"type":"system_error","message":"当前分组上游负载已饱和，请稍后再试 (request id: abc123)"}}`
+	for _, tc := range []struct {
+		tool   string
+		status int
+		body   string
+		want   bool
+	}{
+		{"function", 429, raw, true}, {"web_search", 429, raw, false}, {"function", 503, raw, false},
+		{"function", 429, strings.Replace(raw, "abc123", "abc 123", 1), false},
+		{"function", 429, strings.Replace(raw, "当前分组", "other", 1), false},
+		{"function", 429, strings.Replace(raw, "system_error", "other", 1), false},
+		{"function", 429, strings.Replace(raw, "{", `{"usage":{},`, 1), false},
+		{"function", 429, strings.Replace(raw, "{", `{"error":{},`, 1), false},
+		{"function", 429, strings.Replace(raw, "{", `{"output":[],`, 1), false},
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+		common.SetContextKey(c, constant.ContextKeyUsingGroup, "stable")
+		info := &relaycommon.RelayInfo{Execution: &relaycommon.Execution{}, ProtocolRequest: &textgen.Request{Tools: []textgen.ToolDefinition{{Type: tc.tool, Name: "lookup"}}}, ProtocolPlan: &textgen.RelayPlan{UpstreamProtocol: textgen.Protocol{Family: textgen.ProtocolAnthropic}}}
+		common.SetContextKey(c, constant.ContextKeyRelayInfo, info)
+		d, err := info.BeginDispatch()
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp := &http.Response{StatusCode: tc.status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(tc.body))}
+		d.ReceivedHeaders(resp)
+		failure := service.RelayErrorHandler(c, resp, false)
+		info.FinishDispatch(failure)
+		plan := planRelayRetry(c, failure, 0, 0, 0)
+		if plan.Retry != tc.want || (tc.want && (!plan.Independent || d.CostState != "rejected")) {
+			t.Errorf("case %+v plan %+v dispatch %+v", tc, plan, d)
+		}
+		d.HasUsage = true
+		if info.CanSendAgain() {
+			t.Fatal("replayed billed attempt")
+		}
+	}
+}
