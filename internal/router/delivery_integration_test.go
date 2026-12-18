@@ -314,7 +314,7 @@ func TestNativeProtocolAggregatedRoutes(t *testing.T) {
 					// Force a Responses-only route, including for clients that normally prefer Chat.
 					capabilities = `{"supports_chat_completions":false,"supports_responses":true}`
 				}
-				settings := fmt.Sprintf(`{"capabilities":%s,"protocol_dialect":%q,"stream_aggregation":[{"model":"delivery-fixture","client":%q,"upstream":%q,"dialect":%q,"percent":100}]}`, capabilities, upstream.dialect, client.family, upstream.family, upstream.dialect)
+				settings := fmt.Sprintf(`{"capabilities":%s,"protocol_dialect":%q,"stream_aggregation":[{"model_pairs":{"delivery-fixture":"delivery-fixture"},"stateless":true,"client":%q,"upstream":%q,"dialect":%q,"percent":100}]}`, capabilities, upstream.dialect, client.family, upstream.family, upstream.dialect)
 				f := newDeliveryFixture(t, upstream.channel, settings, false, func(w http.ResponseWriter, r *http.Request) {
 					body, _ := io.ReadAll(r.Body)
 					if upstream == gemini {

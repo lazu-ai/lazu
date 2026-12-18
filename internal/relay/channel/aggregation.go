@@ -60,6 +60,30 @@ func assembler(info *relaycommon.RelayInfo) assembly.Assembler {
 	return nil
 }
 
+// Stateless profiles are scoped by protocol pair and dialect. Only admit
+// known features; new feature bits require an explicit compatibility review.
+func aggregationFeatures(f textgen.FeatureSet, rule *dto.StreamAggregationRule) bool {
+	for id := textgen.FeatureID(0); f != 0; id, f = id+1, f>>1 {
+		if f&1 == 0 {
+			continue
+		}
+		if rule.Stateless {
+			switch id {
+			case textgen.FeatureDeveloperRole, textgen.FeatureInputImage,
+				textgen.FeatureFunctionTools, textgen.FeatureParallelTools, textgen.FeatureToolResult,
+				textgen.FeatureJSONOutput, textgen.FeatureJSONSchema, textgen.FeatureStrictSchema,
+				textgen.FeatureReasoningEffort, textgen.FeatureReasoningSummary, textgen.FeatureReasoningBudget,
+				textgen.FeatureTemperature, textgen.FeatureTopP, textgen.FeatureTopK, textgen.FeatureSeed, textgen.FeatureStop:
+				continue
+			}
+		}
+		if id > textgen.FeatureEndpointGemini || !slices.Contains(rule.Features, id.String()) {
+			return false
+		}
+	}
+	return true
+}
+
 func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAggregationRule {
 	if info == nil || info.ChannelMeta == nil || info.ProtocolPlan == nil || info.ProtocolRequest == nil || info.Execution == nil {
 		return nil
@@ -75,7 +99,7 @@ func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAgg
 	}
 	// Opaque extensions, server state and hosted tools need native execution.
 	f := p.Features
-	for _, id := range []textgen.FeatureID{textgen.FeatureUnknownField, textgen.FeatureHostedToolNativeOnly, textgen.FeatureHostedWebSearch, textgen.FeatureStore, textgen.FeaturePreviousResponse, textgen.FeatureConversation, textgen.FeaturePromptTemplate, textgen.FeatureOpaqueInputItem, textgen.FeatureIncludeUnsupported} {
+	for _, id := range []textgen.FeatureID{textgen.FeatureUnknownField, textgen.FeatureInputReference, textgen.FeatureHostedToolNativeOnly, textgen.FeatureHostedWebSearch, textgen.FeatureStore, textgen.FeaturePreviousResponse, textgen.FeatureConversation, textgen.FeaturePromptTemplate, textgen.FeatureOpaqueInputItem, textgen.FeatureIncludeUnsupported} {
 		if f.Has(id) {
 			return nil
 		}
@@ -91,27 +115,35 @@ func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAgg
 	for _, id := range []textgen.FeatureID{textgen.FeatureEndpointChat, textgen.FeatureEndpointResponses, textgen.FeatureEndpointMessages, textgen.FeatureEndpointGemini, textgen.FeatureStream, textgen.FeatureStreamUsage, textgen.FeatureInputText, textgen.FeatureMaxOutput} {
 		f &^= 1 << id
 	}
-	features := f.Names()
+
 	info.AggregationDecision = "scope"
 	for i := range info.ChannelOtherSettings.StreamAggregation {
 		rule := &info.ChannelOtherSettings.StreamAggregation[i]
 		// Planning uses the incoming model before the adaptor maps it.
 		// Admit a mapped plan only when the rule pins both names.
-		if rule.ClientModel != "" && rule.ClientModel != info.OriginModelName {
+		client, model := rule.ClientModel, rule.Model
+		if rule.ModelPairs != nil {
+			client = info.OriginModelName
+			model = rule.ModelPairs[client]
+			if client == "" || model == "" || rule.Model != "" || rule.ClientModel != "" {
+				continue
+			}
+		}
+		if client != "" && client != info.OriginModelName {
 			continue
 		}
 		if p.UpstreamModel != "" && p.UpstreamModel != info.UpstreamModelName &&
-			(!info.IsModelMapped || rule.ClientModel != p.UpstreamModel) {
+			(!info.IsModelMapped || client != p.UpstreamModel) {
 			continue
 		}
-		if rule.Shadow != info.IsStream || rule.Model != info.UpstreamModelName || rule.Dialect != p.UpstreamProtocol.Dialect || rule.Client != string(p.ClientProtocol.Family) || rule.Upstream != string(p.UpstreamProtocol.Family) {
+		if rule.Shadow != info.IsStream || model != info.UpstreamModelName || rule.Dialect != p.UpstreamProtocol.Dialect || rule.Client != string(p.ClientProtocol.Family) || rule.Upstream != string(p.UpstreamProtocol.Family) {
 			continue
 		}
 		if rule.MaxRequestBytes > 0 && size.Len() > rule.MaxRequestBytes {
 			info.AggregationDecision = "size"
 			continue
 		}
-		if slices.ContainsFunc(features, func(name string) bool { return !slices.Contains(rule.Features, name) }) {
+		if !aggregationFeatures(f, rule) {
 			info.AggregationDecision = "features"
 			continue
 		}
@@ -136,7 +168,7 @@ func aggregationRule(info *relaycommon.RelayInfo, body io.Reader) *dto.StreamAgg
 			key = info.RequestID
 		} else {
 			// Preserve existing cohorts across upgrades.
-			key = fmt.Sprintf("%d/%d/%d/%s/%s/%s/%d", info.UserId, info.TokenId, info.ChannelId, rule.Model, rule.Client, rule.Upstream, f)
+			key = fmt.Sprintf("%d/%d/%d/%s/%s/%s/%d", info.UserId, info.TokenId, info.ChannelId, model, rule.Client, rule.Upstream, f)
 		}
 		if common.RolloutBucket(key) >= rule.Percent {
 			info.AggregationDecision = "sample_miss"

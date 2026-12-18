@@ -208,18 +208,21 @@ type StreamAggregationRule struct {
 	RolloutScope string `json:"rollout_scope,omitempty"`
 	ClientModel  string `json:"client_model,omitempty"`
 	// RequestUsage explicitly opts compatible Chat streams into provider usage.
-	RequestUsage       bool     `json:"request_usage,omitempty"`
-	Model              string   `json:"model"`
-	Client             string   `json:"client"`
-	Upstream           string   `json:"upstream"`
-	Dialect            string   `json:"dialect"`
-	Features           []string `json:"features,omitempty"`
-	Percent            int      `json:"percent"`
-	IncludeUsage       bool     `json:"include_usage,omitempty"`
-	Shadow             bool     `json:"shadow,omitempty"`
-	MaxRequestBytes    int      `json:"max_request_bytes,omitempty"`
-	FirstOutputSeconds int      `json:"first_output_seconds,omitempty"`
-	IdleSeconds        int      `json:"idle_seconds,omitempty"`
+	RequestUsage bool   `json:"request_usage,omitempty"`
+	Model        string `json:"model,omitempty"`
+	// ModelPairs pins each allowed client name to its resolved upstream name.
+	ModelPairs         map[string]string `json:"model_pairs,omitempty"`
+	Stateless          bool              `json:"stateless,omitempty"`
+	Client             string            `json:"client"`
+	Upstream           string            `json:"upstream"`
+	Dialect            string            `json:"dialect"`
+	Features           []string          `json:"features,omitempty"`
+	Percent            int               `json:"percent"`
+	IncludeUsage       bool              `json:"include_usage,omitempty"`
+	Shadow             bool              `json:"shadow,omitempty"`
+	MaxRequestBytes    int               `json:"max_request_bytes,omitempty"`
+	FirstOutputSeconds int               `json:"first_output_seconds,omitempty"`
+	IdleSeconds        int               `json:"idle_seconds,omitempty"`
 }
 
 // MaxFirstEventTimeoutSeconds bounds FirstEventTimeoutSeconds. A stream that
@@ -249,7 +252,19 @@ func (s ChannelOtherSettings) ValidateStreamSettings() error {
 		if r.RolloutScope != "" && r.RolloutScope != "cohort" && r.RolloutScope != "request" {
 			return fmt.Errorf("stream_aggregation rollout_scope must be cohort or request")
 		}
-		if r.CanaryProjectID < 0 || r.RequestUsage && (!r.Shadow || r.Upstream != "openai_chat") || r.Model == "" || r.Client == "" || r.Upstream == "" || r.Dialect == "" || r.Percent < 0 || r.Percent > 100 || r.MaxRequestBytes < 0 || r.FirstOutputSeconds < 0 || r.FirstOutputSeconds > MaxFirstEventTimeoutSeconds || r.IdleSeconds < 0 || r.IdleSeconds > MaxFirstEventTimeoutSeconds {
+		if r.ModelPairs != nil {
+			if r.Model != "" || r.ClientModel != "" || len(r.ModelPairs) == 0 {
+				return fmt.Errorf("stream_aggregation requires either one model or explicit model_pairs")
+			}
+			for client, upstream := range r.ModelPairs {
+				if client == "" || upstream == "" {
+					return fmt.Errorf("stream_aggregation model pairs require both names")
+				}
+			}
+		} else if r.Model == "" {
+			return fmt.Errorf("stream_aggregation requires a model")
+		}
+		if r.CanaryProjectID < 0 || r.RequestUsage && (!r.Shadow || r.Upstream != "openai_chat") || r.Client == "" || r.Upstream == "" || r.Dialect == "" || r.Percent < 0 || r.Percent > 100 || r.MaxRequestBytes < 0 || r.FirstOutputSeconds < 0 || r.FirstOutputSeconds > MaxFirstEventTimeoutSeconds || r.IdleSeconds < 0 || r.IdleSeconds > MaxFirstEventTimeoutSeconds {
 			return fmt.Errorf("invalid stream_aggregation scope, percentage or limits")
 		}
 	}
