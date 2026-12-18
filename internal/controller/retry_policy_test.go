@@ -828,3 +828,25 @@ func TestGroupCapacityRefusalWithFunctionDefinitions(t *testing.T) {
 		}
 	}
 }
+
+func TestRetryDisposition(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/", nil)
+	info := &relaycommon.RelayInfo{Execution: &relaycommon.Execution{Sends: []relaycommon.Dispatch{{ReplaySafe: true}}}}
+	for _, tc := range []struct {
+		plan relayRetryPlan
+		want string
+	}{
+		{relayRetryPlan{}, "unconfirmed_rejection"},
+		{relayRetryPlan{Retry: true, Independent: true}, "independent_retry"},
+		{relayRetryPlan{Reason: "no independent upstream"}, "no independent upstream"},
+	} {
+		if got := retryDisposition(c, info, tc.plan); got != tc.want {
+			t.Error(got)
+		}
+	}
+	info.LastDispatch().HasUsage = true
+	if retryDisposition(c, info, relayRetryPlan{}) != "purchase_evidence" {
+		t.Fatal("missing usage guard")
+	}
+}
