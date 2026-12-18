@@ -60,7 +60,8 @@ func MapDefault(status int, body []byte) (types.ErrorCode, []any) {
 	switch {
 	// The provider account Lazu relays through is out of credit. Checked
 	// before rate limits because OpenAI reports it on a 429 as well.
-	case strings.Contains(bodyText, "insufficient_quota") ||
+	case strings.Contains(bodyText, "usage limit set on your key, the current limit has been exhausted") ||
+		strings.Contains(bodyText, "insufficient_quota") ||
 		strings.Contains(bodyText, "exceeded your current quota") ||
 		strings.Contains(bodyText, "credit balance") ||
 		strings.Contains(bodyText, "insufficient balance") ||

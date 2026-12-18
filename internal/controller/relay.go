@@ -448,15 +448,18 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		plan := planRelayRetry(c, lazuErr, i, time.Since(relayStartedAt), channelSwitchesUsed)
 		if plan.Independent {
 			alternate = independentRetryChannel(c, group, originalModel, channel)
-			if alternate == nil && (providerLimit(relayInfo.LastDispatch(), channel) || len(relayInfo.Execution.Sends) >= 2) {
+			if alternate == nil && (relayInfo.ProtocolRequest != nil && len(relayInfo.ProtocolRequest.Tools) > 0 || providerLimit(relayInfo.LastDispatch(), channel) || len(relayInfo.Execution.Sends) >= 2) {
 				// No independent target. Never repeat the rejected call on the same provider.
-				plan = relayRetryPlan{}
+				plan = relayRetryPlan{Reason: "no independent upstream"}
 			} else if alternate == nil {
 				// Re-plan in place with the original delay and retry budget.
 				plan = planRelayRetry(c, lazuErr, i, time.Since(relayStartedAt), relayMaxChannelSwitches)
 			} else {
 				independentSwitch = true
 			}
+		}
+		if d := relayInfo.LastDispatch(); d != nil && d.RetryReason == "" {
+			d.RetryReason = retryDisposition(c, relayInfo, plan)
 		}
 		if plan.Reason != "" {
 			logger.LogWarn(c, "skip retry: "+plan.Reason)

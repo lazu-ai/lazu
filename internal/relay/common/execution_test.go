@@ -42,3 +42,23 @@ func TestStreamReceiptSeparatesChargeAndDelivery(t *testing.T) {
 		}
 	}
 }
+
+func TestOutcomeCountsOnlyDeliveredChannelSwitches(t *testing.T) {
+	info := &RelayInfo{ProtocolPlan: &textgen.RelayPlan{}, Execution: &Execution{Sends: []Dispatch{
+		{ChannelID: 1, HeadersWritten: true, HTTPStatus: 429, Rejected: true},
+		{ChannelID: 2, HeadersWritten: true, HTTPStatus: 200, Complete: true, Delivery: "written", ClientStatus: 200, CompleteMS: 30100},
+	}}}
+	before := common.SnapshotHotPathMetrics().Counters
+	info.RecordTextOutcome()
+	info.LastDispatch().Delivery = "interrupted"
+	info.RecordTextOutcome()
+	info.LastDispatch().ChannelID = 1
+	info.RecordTextOutcome()
+	after := common.SnapshotHotPathMetrics().Counters
+	for k, n := range map[string]int64{"switched": 2, "switch_delivered": 1, "slow_sync": 1} {
+		key := "delivery.sync." + k
+		if after[key]-before[key] != n {
+			t.Fatal(key)
+		}
+	}
+}

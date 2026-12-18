@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -38,12 +39,35 @@ const maxAggregateEvents = 65536
 // Reserve before dispatch. Saturation keeps the native JSON plan, and can
 // never cause a second POST. Includes partial events and decompressed bytes.
 var (
-	aggregateSlots = make(chan struct{}, 16)
-	shadowSlots    = make(chan struct{}, 8)
+	aggregateSlots    = make(chan struct{}, 24)
+	reservedAggregate atomic.Int64
+	shadowSlots       = make(chan struct{}, 8)
 	// Only used after receiving an unexpected complete JSON response.
 	// Shadow observation must never consume this recovery budget.
 	fallbackSlots = make(chan struct{}, 8)
 )
+
+// Reserve the response wire limit plus two request-sized rewrite buffers.
+// This limits admitted bytes, not heap use by codecs or shadow observers.
+const aggregateBudget = 400 << 20
+
+func reserveAggregate(size int) (func(), bool) {
+	if size < 0 || size > maxAggregateBytes {
+		return nil, false
+	}
+	select {
+	case aggregateSlots <- struct{}{}:
+	default:
+		return nil, false
+	}
+	n := int64(maxAggregateBytes + 2*size)
+	if reservedAggregate.Add(n) > aggregateBudget {
+		reservedAggregate.Add(-n)
+		<-aggregateSlots
+		return nil, false
+	}
+	return sync.OnceFunc(func() { reservedAggregate.Add(-n); <-aggregateSlots }), true
+}
 
 func assembler(info *relaycommon.RelayInfo) assembly.Assembler {
 	n := info.ProtocolRequest.Sampling.N.Value
@@ -202,25 +226,27 @@ func planAggregation(info *relaycommon.RelayInfo, body io.Reader) (io.Reader, *d
 		info.AggregationDecision = "unsupported"
 		return body, nil, func() {}, nil
 	}
-	slots := aggregateSlots
-	if rule.Shadow {
-		slots = shadowSlots
-	}
 	release := func() {}
-	select {
-	case slots <- struct{}{}:
-		release = sync.OnceFunc(func() { <-slots })
-	default:
-		if !rule.Shadow {
+	if !rule.Shadow {
+		// aggregationRule only admits readers with a known, bounded length.
+		free, ok := reserveAggregate(body.(interface{ Len() int }).Len())
+		if !ok {
 			info.AggregationDecision = "aggregate_busy"
 			return body, nil, release, nil
 		}
-		info.AggregationDecision = "shadow_busy"
-		if !rule.RequestUsage {
-			return body, nil, release, nil
+		release = free
+	} else {
+		select {
+		case shadowSlots <- struct{}{}:
+			release = sync.OnceFunc(func() { <-shadowSlots })
+		default:
+			info.AggregationDecision = "shadow_busy"
+			if !rule.RequestUsage {
+				return body, nil, release, nil
+			}
+			// An opted-in usage request is independent of the observer budget.
+			a = nil
 		}
-		// An opted-in usage request is independent of the observer budget.
-		a = nil
 	}
 	if rule.Shadow && !rule.RequestUsage {
 		return observeAggregation(info, body, rule, a, release)

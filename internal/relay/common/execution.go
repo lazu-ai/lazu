@@ -46,7 +46,15 @@ func (info *RelayInfo) IsGeneration() bool {
 }
 
 func (info *RelayInfo) replayableText() bool {
-	if info.ProtocolPlan == nil || (info.ProtocolRequest != nil && len(info.ProtocolRequest.Tools) > 0) {
+	if info.ProtocolRequest != nil {
+		// Definitions run on the client. Server-side tools and state remain nonportable.
+		for _, tool := range info.ProtocolRequest.Tools {
+			if tool.Type != "function" || tool.Name == "" {
+				return false
+			}
+		}
+	}
+	if info.ProtocolPlan == nil || info.ProtocolPlan.Features.Has(textgen.FeaturePromptTemplate) {
 		return false
 	}
 	f := info.ProtocolPlan.Features
@@ -116,6 +124,9 @@ func (info *RelayInfo) CanSendAgain() bool {
 	}
 	for i := range info.Execution.Sends {
 		d := &info.Execution.Sends[i]
+		if info.ProtocolRequest != nil && len(info.ProtocolRequest.Tools) > 0 && (!d.capacityRefusal() || d.CostState != "rejected") {
+			return false
+		}
 		if d.Sequence != i+1 || !d.ReplaySafe || d.Canceled || d.Delivery != "" || !d.Rejected || d.HasUsage || d.Generated || d.Complete {
 			return false
 		}
@@ -381,13 +392,19 @@ func (info *RelayInfo) RecordTextOutcome() {
 	prefix := "delivery." + mode + "."
 	count := func(name string) { common.IncrementOperationalCounter(prefix + name) }
 	count("requests")
-	actual := 0
+	actual, firstChannel := 0, 0
+	switched := false
 	for _, send := range info.Execution.Sends {
 		if !send.Sent() {
 			count("no_confirmed_send")
 			continue
 		}
 		actual++
+		if firstChannel == 0 {
+			firstChannel = send.ChannelID
+		} else if send.ChannelID > 0 && firstChannel != send.ChannelID {
+			switched = true
+		}
 		count("sends")
 		if send.CostUSD != nil && *send.CostUSD >= 0 && *send.CostUSD < 1e9 {
 			common.AddOperationalCounter(prefix+"observed_cost_nano_usd", uint64(math.Round(*send.CostUSD*1e9)))
@@ -397,6 +414,9 @@ func (info *RelayInfo) RecordTextOutcome() {
 		} else if send.CostState != "rejected" {
 			count("cost_unknown")
 		}
+	}
+	if switched {
+		count("switched")
 	}
 	if actual > 1 {
 		count("replayed")
@@ -409,6 +429,12 @@ func (info *RelayInfo) RecordTextOutcome() {
 	}
 	if last.Delivery == "written" && last.Complete && last.ClientStatus >= 200 && last.ClientStatus < 300 {
 		count("delivered")
+		if switched {
+			count("switch_delivered")
+		}
+		if !info.IsStream && last.CompleteMS >= 30000 {
+			count("slow_sync")
+		}
 		if actual == 1 {
 			count("first_success")
 		}

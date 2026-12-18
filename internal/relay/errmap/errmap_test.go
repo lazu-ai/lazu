@@ -15,6 +15,7 @@ func TestMapDefault(t *testing.T) {
 		body   string
 		want   types.ErrorCode
 	}{
+		{name: "key cap", status: 403, body: `{"error":{"message":"Due to the usage limit set on your key, the current limit has been exhausted."}}`, want: types.ErrorCodeUpstreamBillingFailed},
 		{name: "rate limit body", status: http.StatusBadRequest, body: `{"error":"rate limit exceeded"}`, want: types.ErrorCodeUpstreamRateLimited},
 		{name: "timeout body", status: http.StatusBadGateway, body: `deadline exceeded`, want: types.ErrorCodeUpstreamTimeout},
 		{name: "invalid key body", status: http.StatusBadRequest, body: `invalid_api_key`, want: types.ErrorCodeChannelInvalidKey},

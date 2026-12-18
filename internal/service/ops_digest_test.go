@@ -368,3 +368,22 @@ func TestBackupDigestSeparatesCoreAndTelemetryFreshness(t *testing.T) {
 		t.Fatalf("fresh Core backup masked stale Telemetry backup: %v", warnings)
 	}
 }
+
+func TestGatewayCoverageAndAttention(t *testing.T) {
+	routes := []model.AggregationRoute{
+		{ChannelID: 1, Model: "m", Settings: `{"protocol_dialect":"d","stream_aggregation":[{"percent":100,"client":"openai_chat","dialect":"d","model_pairs":{"m":"m"}}]}`},
+		{ChannelID: 2, Model: "m", Mapping: `{"m":"alt"}`, Settings: `{"protocol_dialect":"d","stream_aggregation":[{"percent":100,"client":"openai_chat","dialect":"d","model_pairs":{"m":"m"}}]}`},
+		{ChannelID: 3, Model: "m", Settings: `{"stream_aggregation":[{"shadow":true,"percent":100,"client":"openai_chat","model":"m"}]}`},
+		{ChannelID: 4, Model: "other"},
+	}
+	gaps := aggregationGaps(routes)
+	if len(gaps) != 2 || !strings.Contains(gaps[0], "#2") || !strings.Contains(gaps[1], "#3") {
+		t.Fatal(gaps)
+	}
+	s := gatewayDigest(common.HotPathMetricsSnapshot{Counters: map[string]int64{
+		"delivery.aggregate.requests": 100, "delivery.aggregate.slow_sync": 9, "delivery.sync.switched": 3, "delivery.aggregate.switch_delivered": 2,
+		"aggregation.sync.aggregate_busy": 4}}, routes)
+	if len(s.Attention) < 3 || !strings.Contains(strings.Join(s.Lines, " "), "2/3") {
+		t.Fatal(s)
+	}
+}

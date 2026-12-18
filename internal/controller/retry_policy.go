@@ -184,6 +184,9 @@ func planRelayRetry(c *gin.Context, err *types.LazuError, attempt int, elapsed t
 		return relayRetryPlan{}
 	}
 	if info := relaycommon.RequestInfo(c); info != nil && info.IsGeneration() {
+		if info.ProtocolRequest != nil && len(info.ProtocolRequest.Tools) > 0 && (common.GetContextKeyString(c, constant.ContextKeyUsingGroup) != model.ChannelLaneStable || channelSwitchesUsed >= relayMaxChannelSwitches) {
+			return relayRetryPlan{Reason: "function retry needs an independent stable channel"}
+		}
 		if !info.CanSendAgain() || c.Request.Context().Err() != nil || types.IsSkipRetryError(err) || common.GetContextKeyBool(c, constant.ContextKeyProtocolStreamSettle) {
 			return relayRetryPlan{}
 		}
@@ -487,4 +490,36 @@ func agentBackupAllowed(c *gin.Context, err *types.LazuError) bool {
 		}
 	}
 	return !parsed.Semantic.Lifecycle.Store.Value && len(pending) == 0
+}
+
+// Stored with operator dispatch evidence only. Do not retain raw errors.
+func retryDisposition(c *gin.Context, info *relaycommon.RelayInfo, plan relayRetryPlan) string {
+	d := info.LastDispatch()
+	_, pinned := c.Get("specific_channel_id")
+	switch {
+	case plan.Independent && plan.Retry:
+		return "independent_retry"
+	case plan.Retry && plan.Pick == pickSameChannel:
+		return "same_channel_retry"
+	case plan.Retry:
+		return "alternate_retry"
+	case plan.Reason != "":
+		return plan.Reason
+	case pinned:
+		return "pinned_channel"
+	case c.Request.Context().Err() != nil || d.Canceled:
+		return "canceled"
+	case c.Writer.Written() || d.Delivery != "" || d.Generated:
+		return "output_started"
+	case d.HasUsage || d.ReceiptConfirmed || d.DebitUSD != nil || d.CostUSD != nil || d.GenerationID != "":
+		return "purchase_evidence"
+	case !d.ReplaySafe:
+		return "nonportable_request"
+	case !d.Rejected:
+		return "unconfirmed_rejection"
+	case !info.CanSendAgain():
+		return "replay_guard"
+	default:
+		return "retry_policy"
+	}
 }

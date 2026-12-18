@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +23,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+// Only the specific pre-execution group refusal is conclusive. A generic
+// system_error, including one inside a successful stream, is ambiguous.
+var groupCapacityMessage = regexp.MustCompile(`^当前分组上游负载已饱和，请稍后再试( [(]request id: [a-zA-Z0-9_-]{1,128}[)])?$`)
 
 // ObserveUpstreamRejection is shared by HTTP failures and in-band errors.
 // Only the original provider envelope can establish a rejection. An error
@@ -62,6 +67,10 @@ func ObserveUpstreamRejection(d *relaycommon.Dispatch, status int, raw, feature 
 				break
 			}
 		}
+		return
+	}
+	if status == http.StatusTooManyRequests && obj.Get("type").Str == "error" && len(obj.Map()) == 2 && len(obj.Get("error").Map()) == 2 && obj.Get("error.type").Str == "system_error" && groupCapacityMessage.MatchString(obj.Get("error.message").Str) {
+		d.Rejected = true
 		return
 	}
 	tag := obj.Get("error.code").String()
@@ -287,6 +296,10 @@ func RelayErrorHandler(c *gin.Context, resp *http.Response, _ bool) (lazuErr *ty
 	if d := relaycommon.RequestInfo(c).LastDispatch(); d != nil && !truncated {
 		d.ErrorCode = code
 		ObserveUpstreamRejection(d, resp.StatusCode, string(responseBody), reason.Feature)
+		if resp.StatusCode == http.StatusTooManyRequests && d.Rejected && code == types.ErrorCodeUpstreamRateLimited && gjson.GetBytes(responseBody, "error.type").Str == "system_error" {
+			code = types.ErrorCodeUpstreamCapacity
+			d.ErrorCode = code
+		}
 		if resp.StatusCode == http.StatusTooManyRequests && code == types.ErrorCodeUpstreamRateLimited && !d.Rejected {
 			d.Rejected = confirmedOpenRouterLimit(c, d, string(responseBody))
 		}
