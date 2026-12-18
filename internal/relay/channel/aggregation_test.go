@@ -789,3 +789,39 @@ data: [DONE]
 		}
 	}
 }
+
+func TestAggregateBudgetConcurrentAdmission(t *testing.T) {
+	for _, size := range []int{1024, 4 << 20, 16 << 20} {
+		ready := make(chan func(), 64)
+		start := make(chan struct{})
+		for i := 0; i < 64; i++ {
+			go func() {
+				<-start
+				release, ok := reserveAggregate(size)
+				if !ok {
+					ready <- nil
+					return
+				}
+				ready <- release
+			}()
+		}
+		close(start)
+		var releases []func()
+		for i := 0; i < 64; i++ {
+			if release := <-ready; release != nil {
+				releases = append(releases, release)
+			}
+		}
+		want := min(24, aggregateBudget/(maxAggregateBytes+2*size))
+		if len(releases) != want {
+			t.Errorf("size %d admitted %d want %d", size, len(releases), want)
+		}
+		for _, release := range releases {
+			release()
+			release()
+		}
+		if reservedAggregate.Load() != 0 || len(aggregateSlots) != 0 {
+			t.Fatal("reservation leak")
+		}
+	}
+}
