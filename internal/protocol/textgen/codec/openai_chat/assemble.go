@@ -21,6 +21,7 @@ type assembledChoice struct {
 	meta, message, logprobs assembly.Object
 	text                    assembly.Fragments
 	tools                   map[int]*assembledTool
+	toolIDs                 map[string]int
 	legacy                  *assembledTool
 	logs                    map[string][]json.RawMessage
 	annotations             []json.RawMessage
@@ -43,6 +44,46 @@ func (t *assembledTool) addFunction(fn assembly.Object) error {
 	}
 	t.function.Merge(fn)
 	return nil
+}
+
+// Some streams send a complete call per delta without a numeric index.
+// Preserve first appearance order for those IDs. Never guess the target of
+// an anonymous fragment when multiple calls are open.
+func (c *assembledChoice) toolIndex(call assembly.Object) (int, error) {
+	const limit = 128
+	id := call.Text("id")
+	i, err := call.Index("index", -1, limit)
+	if err != nil || call == nil {
+		return 0, assembly.ErrInvalid
+	}
+	if prior, ok := c.toolIDs[id]; ok {
+		if i >= 0 && i != prior {
+			return 0, assembly.ErrInvalid
+		}
+		return prior, nil
+	}
+	if i < 0 {
+		if id == "" {
+			if len(c.tools) > 1 {
+				return 0, assembly.ErrInvalid
+			}
+			for existing := range c.tools {
+				return existing, nil
+			}
+			return 0, nil
+		}
+		i = len(c.tools)
+		if i >= limit || c.tools[i] != nil {
+			return 0, assembly.ErrInvalid
+		}
+	}
+	if id != "" {
+		if c.toolIDs == nil {
+			c.toolIDs = make(map[string]int)
+		}
+		c.toolIDs[id] = i
+	}
+	return i, nil
 }
 
 func (c *assembledChoice) addDelta(d assembly.Object) error {
@@ -76,8 +117,8 @@ func (c *assembledChoice) addDelta(d assembly.Object) error {
 			return assembly.ErrInvalid
 		}
 		for _, call := range calls {
-			i, err := call.Index("index", 0, 128)
-			if err != nil || call == nil {
+			i, err := c.toolIndex(call)
+			if err != nil {
 				return assembly.ErrInvalid
 			}
 			t := c.tools[i]
