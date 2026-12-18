@@ -92,12 +92,8 @@ type ChannelOtherSettings struct {
 	// source has no cost row of its own for a model. 0 means unset (1.0).
 	CostMultiplier float64 `json:"cost_multiplier,omitempty"`
 
-	// FirstEventTimeoutSeconds is how long a streamed attempt on this source
-	// waits for its first data event once the upstream's response headers have
-	// arrived. 0 keeps the request's stream start deadline, which also bounds
-	// the wait for headers. Set it longer for an upstream that answers headers
-	// at once and then thinks before the first event, or shorter for one that
-	// tends to stall after its headers.
+	// FirstEventTimeoutSeconds overrides the default post-header wait for
+	// first output. Zero inherits the default and leaves header timing unchanged.
 	FirstEventTimeoutSeconds int `json:"first_event_timeout_seconds,omitempty"`
 
 	// Restrict this source to Codex Responses requests and forward their original session headers.

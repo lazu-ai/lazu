@@ -533,7 +533,7 @@
     "page.console.channel.form.help.costPercent": "定価の何パーセントで仕入れるか。30 なら 7 割引です。個別の原価が未設定のモデルは、この値でプロバイダー原価と粗利を計算します。空欄なら定価。",
     "page.console.channel.form.help.costTier": "このチャネルが長文脈の加算料金を課す場合だけ context_tier_* を入力します。入力（キャッシュ含む）がしきい値を超えると、リクエスト全体が段階コストで計算されます。空欄なら基本コスト、定価の既定行には公式の段階料金が自動で付きます。",
     "page.console.channel.form.help.example": "例",
-    "page.console.channel.form.help.firstEventTimeout": "ストリーミングのリクエストで、このチャネルが応答ヘッダーを返してから最初のデータイベントを待つ時間。ヘッダーをすぐ返して思考してから出力するプロバイダーは長めに、ヘッダーの後で止まりがちな場合は短めに設定します。空欄ならリクエストの開始期限（90 秒。チャネルを切り替えた後は STREAMING_TIMEOUT）に従います。",
+    "page.console.channel.form.help.firstEventTimeout": "プロバイダーから応答ヘッダーを受け取った後、最初の出力を待つ時間です。空欄または 0 の場合は既定の 600 秒が適用されます。",
     "page.console.channel.form.help.header_override": "プロバイダーへのリクエストに付けるヘッダーです。値は文字列で、{api_key} はこのチャネルのキーに置き換わります。",
     "page.console.channel.form.help.keyCreate": "チャネル作成時はキーの入力が必須です。",
     "page.console.channel.form.help.keyEdit": "空欄の場合は既存のキーが保持されます。",

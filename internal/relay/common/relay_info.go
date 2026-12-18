@@ -24,9 +24,11 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// ErrStreamStartDeadline is why a streamed attempt was abandoned at
-// StreamStartDeadline. It wraps context.DeadlineExceeded so every reader of a
-// stream failure reports it as an upstream timeout.
+// DefaultFirstOutputWait starts after upstream headers for both native and
+// internally aggregated streams. Response headers and idle gaps have their own limits.
+const DefaultFirstOutputWait = 10 * time.Minute
+
+// ErrStreamStartDeadline marks a timeout before the upstream starts responding.
 var ErrStreamStartDeadline = fmt.Errorf("upstream did not start the stream before the deadline: %w", context.DeadlineExceeded)
 
 type ThinkingContentInfo struct {

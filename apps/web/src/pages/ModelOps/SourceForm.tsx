@@ -182,8 +182,8 @@ function writeCostPercent(
 }
 
 /* first_event_timeout_seconds: how long a streamed attempt on this source
-   waits for its first data event after the upstream's headers. Empty keeps
-   the request's stream start deadline. */
+   waits for its first data event after the upstream's headers. Empty inherits
+   the default post-header wait. */
 function readFirstEventTimeout(settings: string | undefined): string {
   if (!settings?.trim()) return '';
   try {
@@ -1131,7 +1131,7 @@ export default function SourceForm({
               max='3600'
               step='1'
               type='number'
-              placeholder='90'
+              placeholder='600'
               value={readFirstEventTimeout(values.settings)}
               onChange={(event) => {
                 const next = writeFirstEventTimeout(
@@ -1148,7 +1148,7 @@ export default function SourceForm({
             <FieldMessage>
               {t(`${ns}.help.firstEventTimeout`, {
                 defaultValue:
-                  '流式请求收到上游响应头后，最多等多久第一个数据事件。上游先回响应头、再思考很久才出字的，调大；回了头常卡住不出字的，调小。留空按请求的起流时限（90 秒；已换过渠道时放宽到 STREAMING_TIMEOUT）。',
+                  '收到上游响应头后，网关等待首个有效输出的时间。留空或填 0 使用默认值 600 秒。',
               })}
             </FieldMessage>
           </Field>

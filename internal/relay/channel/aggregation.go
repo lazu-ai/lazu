@@ -349,10 +349,7 @@ func firstOutputLimit(info *relaycommon.RelayInfo, rule *dto.StreamAggregationRu
 	if info.ChannelOtherSettings.FirstEventTimeoutSeconds > 0 {
 		return time.Duration(info.ChannelOtherSettings.FirstEventTimeoutSeconds) * time.Second
 	}
-	if info.IsStream && !info.StreamStartDeadline.IsZero() {
-		return time.Until(info.StreamStartDeadline)
-	}
-	return 90 * time.Second
+	return relaycommon.DefaultFirstOutputWait
 }
 
 // matchTextResponse is called exactly once per HTTP response. There is no

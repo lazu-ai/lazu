@@ -170,23 +170,16 @@ Probe-only health must not invent request throughput or completed job success.
 
 ### Stream start deadline
 
-A streamed request waits at most 90 seconds from arrival, across all of its
-attempts, for an upstream to start: its response headers, then its first data
-event. Past that the attempt ends with `upstream_timeout` and is not retried.
-Two things change the wait after an attempt's headers have arrived:
+A streamed request has 90 seconds from arrival to receive upstream response
+headers across attempts. Once headers arrive, the gateway waits up to 600
+seconds for the first generated output, including after a source switch.
+Set `first_event_timeout_seconds` on the source to override that wait (1 to
+3600 seconds). Zero inherits the default. Internal aggregation rules can
+override the source with a positive `first_output_seconds`.
 
-| Case | Wait for the first data event |
-| --- | --- |
-| The source sets `first_event_timeout_seconds` (console: First event wait) | That many seconds from the headers, longer or shorter than the deadline (0 to 3600) |
-| The request has already switched sources once | Up to `STREAMING_TIMEOUT`, because nothing can follow this attempt |
-| Otherwise | The 90-second request deadline |
-
-Set the source value for an upstream that answers headers at once and then
-reasons before its first event, or lower it for one that tends to stall after
-its headers. The wait for headers is always the request deadline. Keep-alive
-comments do not extend either wait. `STREAMING_TIMEOUT` still ends a stream
-that sends no line at all for that long, so a source value above it holds only
-while the upstream sends keep-alive lines.
+Keep-alive comments do not extend the first-output deadline. The native
+`STREAMING_TIMEOUT` idle limit can end a silent stream sooner. Clients and
+intermediaries may also impose shorter deadlines.
 
 ### Source account failures
 
