@@ -481,14 +481,35 @@ func TestRelayStreamFirstEventWait(t *testing.T) {
 		{"not streamed", false, 180, relayMaxChannelSwitches, 0},
 	}
 	for _, tc := range cases {
-		if got := relayStreamFirstEventWait(tc.stream, tc.channel, tc.switches); got != tc.want {
+		if got := relayStreamFirstEventWait(tc.stream, "", tc.channel, tc.switches); got != tc.want {
 			t.Errorf("%s: wait=%s want %s", tc.name, got, tc.want)
 		}
 	}
 
 	constant.StreamingTimeout = 0
-	if got := relayStreamFirstEventWait(true, 0, relayMaxChannelSwitches); got != time.Duration(constant.DefaultStreamingTimeoutSeconds)*time.Second {
+	if got := relayStreamFirstEventWait(true, "", 0, relayMaxChannelSwitches); got != time.Duration(constant.DefaultStreamingTimeoutSeconds)*time.Second {
 		t.Errorf("unset STREAMING_TIMEOUT: wait=%s want the default", got)
+	}
+}
+
+func TestAstraStreamFirstEventWait(t *testing.T) {
+	const astra = "gpt-6.3-astra"
+	for _, tc := range []struct {
+		model             string
+		stream            bool
+		channel, switches int
+		want              time.Duration
+	}{
+		{astra, true, 0, 0, 600 * time.Second},
+		{astra, true, 0, relayMaxChannelSwitches, 600 * time.Second},
+		{astra, true, 240, 0, 240 * time.Second},
+		{astra, false, 0, 0, 0},
+		{"gpt-6.3-astra-mini", true, 0, 0, 0},
+		{"gpt-6-luna", true, 0, 0, 0},
+	} {
+		if got := relayStreamFirstEventWait(tc.stream, tc.model, tc.channel, tc.switches); got != tc.want {
+			t.Errorf("%+v: got %s", tc, got)
+		}
 	}
 }
 

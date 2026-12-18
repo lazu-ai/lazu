@@ -123,18 +123,22 @@ func relayStreamStartDeadline(stream bool, started time.Time) time.Time {
 //
 // A channel's own first_event_timeout_seconds wins: the operator knows that
 // upstream answers headers at once and then thinks, or that it stalls after
-// them. Otherwise, once the request has used its channel switches, the attempt
+// them. Astra can take minutes to generate its first output after headers.
+// For other models, once the request has used its channel switches, the attempt
 // waits up to STREAMING_TIMEOUT. A stream that has started but not produced its
 // first event is never retried (a timeout is not retryable, and the budget is
 // spent at that moment anyway), so cutting it off at the deadline can only
 // turn a slow answer into a certain failure. Before a switch is spent the
 // deadline stays, so a stalled upstream still fails fast for the client.
-func relayStreamFirstEventWait(stream bool, channelTimeoutSeconds int, channelSwitchesUsed int) time.Duration {
+func relayStreamFirstEventWait(stream bool, requestedModel string, channelTimeoutSeconds int, channelSwitchesUsed int) time.Duration {
 	if !stream {
 		return 0
 	}
 	if channelTimeoutSeconds > 0 {
 		return time.Duration(channelTimeoutSeconds) * time.Second
+	}
+	if requestedModel == "gpt-6.3-astra" {
+		return 600 * time.Second
 	}
 	if channelSwitchesUsed >= relayMaxChannelSwitches {
 		return relayStreamingTimeout()
