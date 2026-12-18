@@ -195,3 +195,23 @@ func TestInlineDeliveryScope(t *testing.T) {
 		t.Fatal("retained beyond request")
 	}
 }
+
+func TestMediaNativeOutputRequiresBoundProtocolAndReceipt(t *testing.T) {
+	job := model.MediaJob{Kind: model.MediaJobKindImage}
+	for _, tc := range []struct{ protocol, reply string }{
+		{"", `{"candidates":[{"finishReason":"SAFETY"}]}`},
+		{"gemini", `{"id":"b","candidates":[{"finishReason":"SAFETY"}]}`},
+		{"gemini", `{"id":"a","candidates":[],"data":[{"b64_json":"ambiguous"}]}`},
+		{"imagen", `{"id":"a","predictions":[],"artifact_url":"ambiguous"}`},
+	} {
+		job.UpstreamJobID = "a"
+		if tc.protocol == "" {
+			job.UpstreamJobID = ""
+		}
+		job.Operation = model.JSONValue(`{"phase":"accepted","endpoint":"image","fingerprint":"fixture","status_path":"/jobs/{id}","image_protocol":"` + tc.protocol + `"}`)
+		resp := &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(tc.reply))}
+		if err := AcceptMediaResult(t.Context(), &job, resp, false); !errors.Is(err, ErrMediaReceiptUnknown) {
+			t.Errorf("accepted ambiguous native reply: %s, %v", tc.reply, err)
+		}
+	}
+}

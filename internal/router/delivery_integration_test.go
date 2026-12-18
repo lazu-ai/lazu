@@ -34,6 +34,11 @@ type deliveryFixture struct {
 
 func newDeliveryFixture(t *testing.T, channelType int, settings string, fixed bool, responders ...http.HandlerFunc) *deliveryFixture {
 	t.Helper()
+	return deliveryFixtureFor(t, "delivery-fixture", channelType, settings, fixed, responders...)
+}
+
+func deliveryFixtureFor(t *testing.T, name string, channelType int, settings string, fixed bool, responders ...http.HandlerFunc) *deliveryFixture {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	cleanup := setupModelCatalogRouteTestDB(t)
 	t.Cleanup(cleanup)
@@ -71,19 +76,19 @@ func newDeliveryFixture(t *testing.T, channelType int, settings string, fixed bo
 		url := upstream.URL
 		allowLocalRelayUpstream(t, url)
 		priority, noBan := int64(10-i*10), 0
-		channel := model.Channel{Id: 991 + i, Type: channelType, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("stream-%d", i), Models: "delivery-fixture", Group: model.ChannelLaneStable, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: settings}
+		channel := model.Channel{Id: 991 + i, Type: channelType, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("stream-%d", i), Models: name, Group: model.ChannelLaneStable, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: settings}
 		if err := model.CoreDB().Create(&channel).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneStable, Model: "delivery-fixture", Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
+		if err := model.CoreDB().Create(&model.Ability{ChannelId: channel.Id, Group: model.ChannelLaneStable, Model: name, Enabled: true, Priority: &priority, Weight: 10}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := model.CoreDB().Create(&model.Model{ModelName: "delivery-fixture", Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {
+	if err := model.CoreDB().Create(&model.Model{ModelName: name, Status: 1, LifecycleStatus: model.ModelLifecycleActive, NameRule: model.NameRuleExact}).Error; err != nil {
 		t.Fatal(err)
 	}
 	inputPrice, outputPrice, requestPrice := 1.0, 10.0, 0.01
-	price := model.ModelSellPrice{ModelName: "delivery-fixture", ChannelGroup: model.ChannelLaneStable, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}
+	price := model.ModelSellPrice{ModelName: name, ChannelGroup: model.ChannelLaneStable, InputPerMtok: &inputPrice, OutputPerMtok: &outputPrice, Active: true, PricingVersion: 1}
 	if fixed {
 		price.InputPerMtok, price.OutputPerMtok, price.RequestUSD = nil, nil, &requestPrice
 	}

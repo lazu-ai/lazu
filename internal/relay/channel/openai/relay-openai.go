@@ -1203,12 +1203,7 @@ func OpenaiHandlerWithUsage(c *gin.Context, info *relaycommon.RelayInfo, resp *h
 	}
 
 	usageResp.Usage.MarkProviderUsage()
-	usageResp.GeneratedImages = &count
-	if usageResp.TotalTokens == 0 && usageResp.PromptTokens == 0 && usageResp.CompletionTokens == 0 {
-		usageResp.PromptTokens = count
-		usageResp.TotalTokens = count
-		usageResp.InputTokenSource = dto.UsageSourceLocalEstimate
-	}
+	usagepkg.NormalizeImageUsage(&usageResp.Usage, count)
 	applyUsagePostProcessing(info, &usageResp.Usage, responseBody)
 	preparedQuote := service.BuildTextBillingQuote(c, info, &usageResp.Usage, "")
 	service.AnnotateUsageCost(c, &usageResp.Usage, preparedQuote.Quote)

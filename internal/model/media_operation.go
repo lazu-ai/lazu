@@ -2,7 +2,10 @@ package model
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -17,6 +20,11 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+const (
+	MediaImageGemini = "gemini"
+	MediaImageImagen = "imagen"
+)
+
 // MediaOperation is a server-owned checkpoint, never decoded from the
 // caller's JSON. Its only binary references are protected file IDs. The
 // input and provider credentials do not belong here.
@@ -26,11 +34,15 @@ type MediaOperation struct {
 	Dispatch        *dto.Dispatch `json:"dispatch,omitempty"`
 	CancelPath      string        `json:"cancel_path,omitempty"`
 	CancelSentAt    int64         `json:"cancel_sent_at,omitempty"`
+	Discount        *PlanDiscount `json:"discount,omitempty"`
 	Rates           *MediaRates   `json:"rates,omitempty"`
 	ReferenceImages int           `json:"reference_images,omitempty"`
 	Layer           bool          `json:"layer,omitempty"`
 	Endpoint        string        `json:"endpoint"`
 	Fingerprint     string        `json:"fingerprint"`
+	Created         int64         `json:"created,omitempty"`
+	ImageProtocol   string        `json:"image_protocol,omitempty"`
+	ImageUsage      *dto.Usage    `json:"image_usage,omitempty"`
 	Format          string        `json:"format,omitempty"`
 	Phase           string        `json:"phase"`
 	BoundOrigin     string        `json:"origin,omitempty"`
@@ -46,13 +58,75 @@ type MediaOperation struct {
 }
 
 type MediaOutput struct {
-	Index  int    `json:"index"`
-	FileID string `json:"file_id"`
-	MIME   string `json:"mime"`
-	Bytes  int64  `json:"bytes"`
-	SHA256 string `json:"sha256"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
+	Inline        bool   `json:"inline,omitempty"`
+	HasSize       bool   `json:"has_size,omitempty"`
+	SealedDetails string `json:"sealed_details,omitempty"`
+	Index         int    `json:"index"`
+	FileID        string `json:"file_id"`
+	MIME          string `json:"mime"`
+	Bytes         int64  `json:"bytes"`
+	SHA256        string `json:"sha256"`
+	Width         int    `json:"width,omitempty"`
+	Height        int    `json:"height,omitempty"`
+}
+
+// ImageDetails contains only the optional fields needed to reconstruct an
+// image reply. Treat even layer labels as private generated content.
+type ImageDetails struct {
+	RevisedPrompt string             `json:"revised_prompt,omitempty"`
+	ZIndex        *int               `json:"z_index,omitempty"`
+	BoundingBox   map[string]float64 `json:"bounding_box,omitempty"`
+	Name          string             `json:"name,omitempty"`
+	Description   string             `json:"description,omitempty"`
+}
+
+// Bind the ciphertext to the private storage key. The operation alone is
+// insufficient to recover text after the corresponding file is removed.
+func imageDetailsCipher(file File) (cipher.AEAD, error) {
+	key, err := channelKeyMaterial("lazu/image-details/v1/" + file.StorageKey)
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCMWithRandomNonce(block)
+}
+
+func (out *MediaOutput) SealDetails(file File, details ImageDetails) error {
+	if details.RevisedPrompt == "" && details.ZIndex == nil && len(details.BoundingBox) == 0 && details.Name == "" && details.Description == "" {
+		return nil
+	}
+	raw, err := json.Marshal(details)
+	if err != nil || len(raw) > 32<<10 {
+		return errors.New("invalid image details")
+	}
+	aead, err := imageDetailsCipher(file)
+	if err != nil {
+		return err
+	}
+	out.SealedDetails = base64.RawStdEncoding.EncodeToString(aead.Seal(nil, nil, raw, []byte(file.ID)))
+	return nil
+}
+
+func (out MediaOutput) OpenDetails(file File, details *ImageDetails) error {
+	if len(out.SealedDetails) == 0 {
+		return nil
+	}
+	aead, err := imageDetailsCipher(file)
+	if err != nil {
+		return err
+	}
+	sealed, err := base64.RawStdEncoding.DecodeString(out.SealedDetails)
+	if err != nil {
+		return err
+	}
+	raw, err := aead.Open(nil, nil, sealed, []byte(file.ID))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, details)
 }
 
 var ErrMediaSubmissionBusy = errors.New("no media submission slot")

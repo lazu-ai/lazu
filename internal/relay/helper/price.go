@@ -2,7 +2,6 @@ package helper
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	common_constant "github.com/lazu-ai/lazu/internal/constant"
@@ -45,13 +44,9 @@ func PriceQuoteHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 		return types.PriceData{}, fmt.Errorf("model %q has no %s price configured; please contact the administrator", matchName, model.NormalizeChannelLane(info.UsingGroup))
 	}
 
-	if request, ok := info.Request.(*dto.ImageRequest); ok && dto.IsSeedream(request.Model) && sellPrice.ImagePricing == nil {
-		return types.PriceData{}, fmt.Errorf("Seedream image pricing is not configured")
-	}
-	if request, ok := info.Request.(*dto.ImageRequest); ok && strings.HasPrefix(dto.SeedreamName(request.Model), "seedream-5-0-pro") {
-		p := sellPrice.ImagePricing
-		if p.PixelThreshold != 2610000 || p.HighResolutionOutputUSD == nil || p.LayerUSD == nil || p.HighResolutionLayerUSD == nil || p.ReferenceUSD == nil {
-			return types.PriceData{}, fmt.Errorf("Seedream Pro pricing requires pixel, layer and reference prices")
+	if request, ok := info.Request.(*dto.ImageRequest); ok {
+		if err := sellPrice.ValidateImagePricing(request.Model); err != nil {
+			return types.PriceData{}, err
 		}
 	}
 	usePrice := isPerCallSellPrice(sellPrice)

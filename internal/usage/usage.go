@@ -61,6 +61,17 @@ type Summary struct {
 	Dimensions          []DimensionUsage
 }
 
+// NormalizeImageUsage counts only usable outputs. Token aliases must be
+// merged before estimating absent usage for an image-only response.
+func NormalizeImageUsage(u *dto.Usage, count int) {
+	NormalizeDTOUsageFields(u)
+	u.GeneratedImages = &count
+	if u.TotalTokens == 0 && u.PromptTokens == 0 && u.CompletionTokens == 0 {
+		u.PromptTokens, u.TotalTokens = count, count
+		u.InputTokenSource = dto.UsageSourceLocalEstimate
+	}
+}
+
 func NormalizeDTOUsageFields(usage *dto.Usage) {
 	if usage == nil {
 		return

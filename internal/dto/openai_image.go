@@ -183,6 +183,7 @@ func (i *ImageRequest) SetModelName(modelName string) {
 }
 
 type ImageResponse struct {
+	Usage   *Usage      `json:"usage,omitempty"`
 	Data    []ImageData `json:"data"`
 	Created int64       `json:"created"`
 	Extra   any         `json:"extra,omitempty"`
