@@ -757,7 +757,7 @@ func TestIntermediateProviderRefusal(t *testing.T) {
 			t.Fatal(err)
 		}
 		name := []string{"Alpha", "Beta Cloud"}[i]
-		raw := `{"error":{"message":"busy","code":429,"metadata":{"error_type":"rate_limit_exceeded","provider_name":"` + name + `"}}}`
+		raw := `{"error":{"message":"busy","code":429,"metadata":{"limit_source":"upstream_provider_shared_pool","provider_error_code":"rate_limit_exceeded","remedy_hint":"wait","raw":"lab/text is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok","provider_name":"` + name + `"}}}`
 		resp := &http.Response{StatusCode: 429, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(raw))}
 		d.ReceivedHeaders(resp)
 		failure := service.RelayErrorHandler(c, resp, false)
