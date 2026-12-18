@@ -139,6 +139,9 @@ data: [DONE]
 		t.Fatal(err)
 	}
 	obj := gjson.ParseBytes(out)
+	if obj.Get("choices.0.message.tool_calls.#.index").Raw != "[]" {
+		t.Fatal("stream tool indexes leaked into the completed message")
+	}
 	for path, want := range map[string]string{"choices.0.message.tool_calls.0.id": "a", "choices.0.message.tool_calls.1.function.arguments": "{}", "extension": "9007199254740993", "choices.0.logprobs": "null", "usage.completion_tokens": "0", "choices.0.message.content": "null"} {
 		got := obj.Get(path)
 		if got.String() != want && got.Raw != want {
@@ -536,5 +539,24 @@ func TestBufferedJSONCapacityIsLocal(t *testing.T) {
 	}
 	if eligible, _ := types.ChannelHealthVerdict(err.StatusCode, err.GetErrorCode(), true); eligible {
 		t.Fatal("local capacity counted against upstream")
+	}
+}
+
+func TestAggregateLongChatAndInterruptedStream(t *testing.T) {
+	var events strings.Builder
+	for i := 0; i < 2000; i++ {
+		events.WriteString("data: " + `{"choices":[{"index":0,"delta":{"content":"测"}}]}` + "\n\n")
+	}
+	partial := events.String()
+	events.WriteString("data: " + `{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}` + "\n\n")
+	events.WriteString("data: " + `{"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":2000,"total_tokens":2012}}` + "\n\ndata: [DONE]\n\n")
+	out, err := aggregateFixture(t, textgen.ProtocolOpenAIChat, events.String())
+	if err != nil || gjson.GetBytes(out, "choices.0.message.content").String() != strings.Repeat("测", 2000) || gjson.GetBytes(out, "usage.total_tokens").Int() != 2012 {
+		t.Fatalf("long completion: %v, %d bytes", err, len(out))
+	}
+	for _, cut := range []string{partial, partial[:strings.LastIndex(partial, "测")+1], partial + "data: " + `{"error":{"message":"disconnected"}}` + "\n\n"} {
+		if _, err := aggregateFixture(t, textgen.ProtocolOpenAIChat, cut); err == nil {
+			t.Fatal("interrupted completion accepted")
+		}
 	}
 }

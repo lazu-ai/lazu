@@ -20,6 +20,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
 	"github.com/lazu-ai/lazu/internal/usage"
+	"github.com/tidwall/gjson"
 )
 
 func TestOaiResponsesHandler_PreservesUnknownTopLevelFields(t *testing.T) {
@@ -1566,5 +1567,43 @@ func TestFailedReasoningSettlement(t *testing.T) {
 		if e == nil || !types.IsSkipRetryError(e) || usage == nil || usage.TotalTokens != 15 || info.StreamFailedWithoutUsage != (extra == "") || common.GetContextKeyBool(c, constant.ContextKeyProtocolStreamSettle) != (extra != "") {
 			t.Fatalf("extra=%s usage=%+v err=%v refund=%v", extra, usage, e, info.StreamFailedWithoutUsage)
 		}
+	}
+}
+
+func TestOpenaiHandlerCompletionToolIndexes(t *testing.T) {
+	const body = `{"id":"chatcmpl-test","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"a","type":"function","function":{"name":"city","arguments":"{\"index\":3}"},"extra":{"index":12}},{"id":"b","index":0,"function":{"name":"city","arguments":"{}"}}]},"finish_reason":"tool_calls"},{"index":1,"message":{"role":"assistant","tool_calls":[{"id":"c","index":1,"function":{"name":"other","arguments":"{}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":1,"completion_tokens":3,"total_tokens":4}}`
+	for _, force := range []bool{false, true} {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		info := &relaycommon.RelayInfo{RelayFormat: types.RelayFormatOpenAI, ChannelMeta: &relaycommon.ChannelMeta{ChannelSetting: dto.ChannelSettings{ForceFormat: force}}}
+		resp := &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
+		u, e := OpenaiHandler(c, info, resp)
+		if e != nil || u.TotalTokens != 4 {
+			t.Fatal(e)
+		}
+		got := gjson.Parse(rec.Body.String())
+		for i, path := range []string{"choices.0.message.tool_calls.0", "choices.0.message.tool_calls.1", "choices.1.message.tool_calls.0"} {
+			call := got.Get(path)
+			if call.Get("index").Exists() || call.Get("id").String() != []string{"a", "b", "c"}[i] {
+				t.Fatalf("force=%v: %s", force, call.Raw)
+			}
+		}
+		if got.Get("choices.1.index").Int() != 1 || got.Get("choices.0.message.tool_calls.0.extra.index").Int() != 12 || got.Get("choices.0.message.tool_calls.0.function.arguments").String() != `{"index":3}` {
+			t.Fatal(rec.Body.String())
+		}
+	}
+}
+
+func TestCompletionToolIndexPatchPreservesWireFields(t *testing.T) {
+	const raw = `{"choices":[{"index":0,"message":{"tool_calls":[{"id":"a","index":0,"custom":{"index":9007199254740993}},{"id":"b","function":{"arguments":"{}"}}]}},{"index":1,"delta":{"tool_calls":[{"index":1}]}}],"x":9007199254740993}`
+	var reply dto.OpenAITextResponse
+	if err := common.Unmarshal([]byte(raw), &reply); err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Replace(raw, `"id":"a","index":0,`, `"id":"a",`, 1)
+	got := stripCompletionToolIndexes([]byte(raw), reply.Choices)
+	if string(got) != want || string(stripCompletionToolIndexes(got, reply.Choices)) != want {
+		t.Fatal(string(got))
 	}
 }
