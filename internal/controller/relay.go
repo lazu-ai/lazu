@@ -448,7 +448,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		plan := planRelayRetry(c, lazuErr, i, time.Since(relayStartedAt), channelSwitchesUsed)
 		if plan.Independent {
 			alternate = independentRetryChannel(c, group, originalModel, channel)
-			if alternate == nil && providerLimit(relayInfo.LastDispatch(), channel) {
+			if alternate == nil && (providerLimit(relayInfo.LastDispatch(), channel) || len(relayInfo.Execution.Sends) >= 2) {
 				// No independent target. Never repeat the rejected call on the same provider.
 				plan = relayRetryPlan{}
 			} else if alternate == nil {
@@ -637,6 +637,11 @@ func addUsedChannel(c *gin.Context, channelId int) {
 
 func independentRetryChannel(c *gin.Context, group, modelName string, failed *model.Channel) *model.Channel {
 	excluded := map[int]struct{}{failed.Id: {}}
+	if info := relaycommon.RequestInfo(c); info != nil && info.Execution != nil {
+		for _, d := range info.Execution.Sends {
+			excluded[d.ChannelID] = struct{}{}
+		}
+	}
 	selectChannel := relayrouter.SelectProtocolCompatibleChannel
 	if group == model.ChannelLaneAgent {
 		selectChannel = relayrouter.SelectAgentBackup
@@ -663,7 +668,7 @@ func independentRetryChannel(c *gin.Context, group, modelName string, failed *mo
 
 func providerLimit(d *relaycommon.Dispatch, ch *model.Channel) bool {
 	return d != nil && d.ChannelID == ch.Id && d.Rejected && d.HTTPStatus == 429 && d.UpstreamCode == 429 &&
-		d.FailureScope == "provider_reported" && d.ReportedProvider != "" && strings.EqualFold(d.ReportedProvider, service.OpenRouterPin(ch.GetParamOverride()))
+		d.FailureScope == "provider_reported" && d.ReportedProvider != "" && service.MatchesOpenRouterPin(d.ReportedProvider, service.OpenRouterPin(ch.GetParamOverride()))
 }
 
 func distinctOpenRouterProvider(d *relaycommon.Dispatch, a, b *model.Channel, name string) bool {
@@ -680,7 +685,7 @@ func distinctOpenRouterProvider(d *relaycommon.Dispatch, a, b *model.Channel, na
 		}
 	}
 	pin := service.OpenRouterPin(b.GetParamOverride())
-	if pin == "" || strings.EqualFold(pin, d.ReportedProvider) {
+	if pin == "" || service.MatchesOpenRouterPin(d.ReportedProvider, pin) {
 		return false
 	}
 	target := name

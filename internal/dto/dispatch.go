@@ -10,6 +10,7 @@ import (
 // contains neither request headers nor message bodies. A received HTTP status,
 // a generation outcome and the status rendered to the client are distinct.
 type Dispatch struct {
+	ContinueFailover bool `json:"-"`
 	// Operator-only evidence from the response, never inferred from route order.
 	ReportedProvider  string `json:"reported_provider,omitempty"`
 	UpstreamRequestID string `json:"upstream_request_id,omitempty"`

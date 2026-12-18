@@ -19,7 +19,7 @@ import (
 const (
 	// Bounds candidate selection, including local failures before dispatch.
 	// A generation must also pass RelayInfo.CanSendAgain at every send.
-	// This loop limit never grants a second or third generation.
+	// This loop limit alone never authorizes another send.
 	relayMaxRetries = 3
 
 	// relayMaxChannelSwitches is how many of those retries may land on a
@@ -190,6 +190,15 @@ func planRelayRetry(c *gin.Context, err *types.LazuError, attempt int, elapsed t
 	}
 	if c.Writer.Written() || !shouldRetry(c, err, relayMaxRetries-attempt) {
 		return relayRetryPlan{}
+	}
+
+	// A second or third switch requires a verified refusal on an opted-in
+	// intermediate source. Never turn it into a retry of the same channel.
+	if info := relaycommon.RequestInfo(c); info != nil && info.IsGeneration() && info.LastDispatch() != nil && info.LastDispatch().Sequence >= 2 {
+		if common.GetContextKeyString(c, constant.ContextKeyUsingGroup) != model.ChannelLaneStable || elapsed >= relayFirstByteBudget || channelSwitchesUsed >= relayMaxRetries {
+			return relayRetryPlan{}
+		}
+		return relayRetryPlan{Retry: true, Pick: pickDifferentChannelOnly, Independent: true}
 	}
 
 	plan := relayRetryPlan{Retry: true, Pick: pickSameChannel}

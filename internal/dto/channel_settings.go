@@ -80,6 +80,10 @@ type OutageCeiling struct {
 }
 
 type ChannelOtherSettings struct {
+	// ContinueFailover allows this source to pass an explicitly rejected
+	// text request to a fresh upstream within the original retry budget.
+	ContinueFailover bool `json:"continue_failover,omitempty"`
+
 	MediaTasks []MediaTaskRule `json:"media_tasks,omitempty"`
 	// Empty until the operator has replayed and approved each combination.
 	StreamAggregation []StreamAggregationRule      `json:"stream_aggregation,omitempty"`

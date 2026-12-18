@@ -164,3 +164,29 @@ func TestOpenRouterLimitRequiresBoundAttempt(t *testing.T) {
 		t.Fatal("generation evidence")
 	}
 }
+
+func TestPinnedCapacityRefusalOnIntermediateResponse(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, "stable")
+	common.SetContextKey(c, constant.ContextKeyOpenRouterReceipt, usage.NewOpenRouterCapture(2, 0))
+	common.SetContextKey(c, constant.ContextKeyChannelParamOverride, map[string]any{"provider": map[string]any{"order": []any{"example-cloud/global"}, "only": []any{"example-cloud/global"}, "allow_fallbacks": false}})
+	raw := `{"error":{"code":429,"message":"busy","metadata":{"error_type":"rate_limit_exceeded","provider_name":"Example Cloud"}}}`
+	d := relaycommon.Dispatch{Sequence: 2, ChannelID: 2, ReplaySafe: true, HTTPStatus: 429, Model: "lab/text", Dialect: "openrouter", Protocol: "openai_responses", Received: "application/json", CostState: "unknown", ContinueFailover: true}
+	if !confirmedOpenRouterLimit(c, &d, raw) {
+		t.Fatal("expected pinned refusal")
+	}
+	for _, change := range []func(*relaycommon.Dispatch){
+		func(d *relaycommon.Dispatch) { d.ContinueFailover = false },
+		func(d *relaycommon.Dispatch) { d.Sequence = 4 },
+		func(d *relaycommon.Dispatch) { d.Generated = true },
+		func(d *relaycommon.Dispatch) { d.HasUsage = true },
+		func(d *relaycommon.Dispatch) { d.Canceled = true },
+		func(d *relaycommon.Dispatch) { d.CostUSD = new(float64) },
+	} {
+		other := d
+		change(&other)
+		if confirmedOpenRouterLimit(c, &other, raw) {
+			t.Fatal("unsafe refusal")
+		}
+	}
+}

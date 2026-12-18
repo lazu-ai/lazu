@@ -523,3 +523,87 @@ func TestStreamingCustomerGetsOneDeliveryFromActualFormat(t *testing.T) {
 		})
 	}
 }
+
+func TestBoundedTextFailover(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		unsafe bool
+		stream bool
+		limit  bool
+	}{
+		{name: "chat"},
+		{name: "responses", stream: true},
+		{name: "ambiguous", unsafe: true},
+		{name: "bounded", limit: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var order atomic.Int32
+			var servers []http.HandlerFunc
+			for n := 1; n <= 5; n++ {
+				servers = append(servers, func(w http.ResponseWriter, r *http.Request) {
+					if got := order.Add(1); int(got) != n {
+						t.Errorf("attempt %d reached server %d", got, n)
+					}
+					w.Header().Set("Content-Type", "application/json")
+					if n == 2 || n == 3 {
+						body, _ := io.ReadAll(r.Body)
+						pin := fmt.Sprintf("source-%d", n)
+						if gjson.GetBytes(body, "provider.only.0").String() != pin || gjson.GetBytes(body, "provider.allow_fallbacks").Raw != "false" || gjson.GetBytes(body, "model").String() != "lab/text" {
+							t.Errorf("lost route settings: %s", body)
+						}
+					}
+					if n < 4 || tc.limit {
+						w.WriteHeader(429)
+						if n == 2 && tc.unsafe {
+							io.WriteString(w, `{"error":{"code":"rate_limit_exceeded"},"usage":{"input_tokens":3}}`)
+							return
+						}
+						io.WriteString(w, `{"error":{"code":"rate_limit_exceeded","message":"busy"}}`)
+						return
+					}
+					if tc.stream {
+						w.Header().Set("Content-Type", "text/event-stream")
+						io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_fixture\",\"status\":\"completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n")
+						return
+					}
+					io.WriteString(w, `{"id":"final","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`)
+				})
+			}
+			f := newDeliveryFixture(t, constant.ChannelTypeOpenAI, `{"protocol_dialect":"openai"}`, false, servers...)
+			db := model.CoreDB()
+			if err := db.Model(&model.Ability{}).Where("channel_id > ?", 991).Update("role", model.AbilityRoleBackup).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Model(&model.Channel{}).Where("id IN ?", []int{992, 993, 994}).Update("settings", `{"protocol_dialect":"openai","continue_failover":true}`).Error; err != nil {
+				t.Fatal(err)
+			}
+			for i := 2; i <= 3; i++ {
+				pin := fmt.Sprintf("source-%d", i)
+				params := fmt.Sprintf(`{"provider":{"order":[%q],"only":[%q],"allow_fallbacks":false}}`, pin, pin)
+				if err := db.Model(&model.Channel{}).Where("id = ?", 990+i).Updates(map[string]any{"settings": `{"protocol_dialect":"openrouter","continue_failover":true}`, "param_override": params, "model_mapping": `{"delivery-fixture":"lab/text"}`}).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			path, body := "/v1/chat/completions", syncChatRequest
+			if tc.stream {
+				path, body = "/v1/responses", `{"model":"delivery-fixture","input":"hello","stream":true,"max_output_tokens":100}`
+			}
+			status, _, raw := f.call(t, path, body)
+			if tc.unsafe || tc.limit {
+				want := int32(4)
+				if tc.unsafe {
+					want = 2
+				}
+				f.balance(t, 0, want)
+				if status == 200 {
+					t.Fatalf("status %d sends %d %s", status, f.sends.Load(), raw)
+				}
+				return
+			}
+			if status != 200 || !bytes.Contains(raw, []byte("ok")) {
+				t.Fatalf("status %d sends %d %s", status, f.sends.Load(), raw)
+			}
+			f.balance(t, 60, 4)
+		})
+	}
+}

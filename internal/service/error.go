@@ -132,6 +132,12 @@ func OpenRouterPin(params map[string]any) string {
 	return strings.ToLower(name)
 }
 
+// Match a provider display name against a configured slug without
+// accepting substrings or unrelated endpoint variants.
+func MatchesOpenRouterPin(name, pin string) bool {
+	return pin != "" && strings.EqualFold(strings.ReplaceAll(name, " ", "-"), pin)
+}
+
 // See https://openrouter.ai/docs/api_reference/errors-and-debugging#provider-errors
 // Only HTTP rejections from the authenticated origin qualify. A numeric
 // code in a stream or a provider label alone cannot establish non-execution.
@@ -158,7 +164,7 @@ func openRouterLimit(raw string, pin, upstreamModel string) bool {
 	if !fields(obj, "error", "user_id") || !fields(e, "code", "message", "metadata") ||
 		!fields(m, "provider_name", "error_type", "provider_code", "raw", "is_byok") ||
 		e.Get("code").Raw != "429" || e.Get("message").Type != gjson.String ||
-		!strings.EqualFold(m.Get("provider_name").Str, pin) {
+		!MatchesOpenRouterPin(m.Get("provider_name").Str, pin) {
 		return false
 	}
 	if u := obj.Get("user_id"); u.Exists() && u.Type != gjson.String {
@@ -184,7 +190,9 @@ func openRouterLimit(raw string, pin, upstreamModel string) bool {
 }
 
 func confirmedOpenRouterLimit(c *gin.Context, d *relaycommon.Dispatch, raw string) bool {
-	if d.HTTPStatus != http.StatusTooManyRequests || d.Sequence != 1 || !d.ReplaySafe || d.Protocol != string(textgen.ProtocolOpenAIChat) || d.Dialect != "openrouter" || d.Received != "application/json" ||
+	chat := d.Protocol == string(textgen.ProtocolOpenAIChat)
+	eligible := chat && d.Sequence == 1 || d.ContinueFailover && d.Sequence >= 1 && d.Sequence < relaycommon.MaxTextDispatches && (chat || d.Protocol == string(textgen.ProtocolOpenAIResponses))
+	if d.HTTPStatus != http.StatusTooManyRequests || !eligible || !d.ReplaySafe || d.Dialect != "openrouter" || d.Received != "application/json" ||
 		common.GetContextKeyString(c, constant.ContextKeyUsingGroup) != model.ChannelLaneStable {
 		return false
 	}
