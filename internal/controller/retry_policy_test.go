@@ -458,56 +458,19 @@ func TestPreflightSwitchObeysLaneAndBudget(t *testing.T) {
 	}
 }
 
-// The post-header wait: a channel's own setting wins, a request that has used
-// its channel switches waits up to STREAMING_TIMEOUT, and anything else keeps
-// the request deadline.
 func TestRelayStreamFirstEventWait(t *testing.T) {
-	previous := constant.StreamingTimeout
-	t.Cleanup(func() { constant.StreamingTimeout = previous })
-	constant.StreamingTimeout = 600
-
-	cases := []struct {
-		name     string
-		stream   bool
-		channel  int
-		switches int
-		want     time.Duration
-	}{
-		{"default keeps the deadline", true, 0, 0, 0},
-		{"channel setting", true, 180, 0, 180 * time.Second},
-		{"channel setting shorter than the deadline", true, 20, 0, 20 * time.Second},
-		{"channel setting wins after a switch", true, 30, relayMaxChannelSwitches, 30 * time.Second},
-		{"switches spent", true, 0, relayMaxChannelSwitches, 600 * time.Second},
-		{"not streamed", false, 180, relayMaxChannelSwitches, 0},
-	}
-	for _, tc := range cases {
-		if got := relayStreamFirstEventWait(tc.stream, "", tc.channel, tc.switches); got != tc.want {
-			t.Errorf("%s: wait=%s want %s", tc.name, got, tc.want)
-		}
-	}
-
-	constant.StreamingTimeout = 0
-	if got := relayStreamFirstEventWait(true, "", 0, relayMaxChannelSwitches); got != time.Duration(constant.DefaultStreamingTimeoutSeconds)*time.Second {
-		t.Errorf("unset STREAMING_TIMEOUT: wait=%s want the default", got)
-	}
-}
-
-func TestAstraStreamFirstEventWait(t *testing.T) {
-	const astra = "gpt-6.3-astra"
 	for _, tc := range []struct {
-		model             string
-		stream            bool
-		channel, switches int
-		want              time.Duration
+		stream  bool
+		channel int
+		want    time.Duration
 	}{
-		{astra, true, 0, 0, 600 * time.Second},
-		{astra, true, 0, relayMaxChannelSwitches, 600 * time.Second},
-		{astra, true, 240, 0, 240 * time.Second},
-		{astra, false, 0, 0, 0},
-		{"gpt-6.3-astra-mini", true, 0, 0, 0},
-		{"gpt-6-luna", true, 0, 0, 0},
+		{true, 0, 600 * time.Second},
+		{true, 20, 20 * time.Second},
+		{true, 900, 900 * time.Second},
+		{false, 0, 0},
+		{false, 300, 0},
 	} {
-		if got := relayStreamFirstEventWait(tc.stream, tc.model, tc.channel, tc.switches); got != tc.want {
+		if got := relayStreamFirstEventWait(tc.stream, tc.channel); got != tc.want {
 			t.Errorf("%+v: got %s", tc, got)
 		}
 	}

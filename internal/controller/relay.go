@@ -337,7 +337,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 
 		addUsedChannel(c, channel.Id)
-		relayInfo.StreamFirstEventWait = relayStreamFirstEventWait(relayInfo.IsStream, relayInfo.OriginModelName, attemptFirstEventTimeoutSeconds(c), channelSwitchesUsed)
+		relayInfo.StreamFirstEventWait = relayStreamFirstEventWait(relayInfo.IsStream, attemptFirstEventTimeoutSeconds(c))
 		relayInfo.Execution.RouteTime += time.Since(routeStarted)
 
 		channelType := c.GetInt("channel_type")

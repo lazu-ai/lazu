@@ -560,3 +560,21 @@ func TestAggregateLongChatAndInterruptedStream(t *testing.T) {
 		}
 	}
 }
+
+func TestFirstOutputLimit(t *testing.T) {
+	_, _, info := assemblyFixture(t, textgen.ProtocolOpenAIChat)
+	check := func(want time.Duration, rule *dto.StreamAggregationRule) {
+		t.Helper()
+		if got := firstOutputLimit(info, rule); got != want {
+			t.Fatalf("first output wait %s, want %s", got, want)
+		}
+	}
+	check(600*time.Second, nil)
+	check(600*time.Second, &dto.StreamAggregationRule{IdleSeconds: 90})
+	info.ChannelOtherSettings.FirstEventTimeoutSeconds = 300
+	check(300*time.Second, nil)
+	check(45*time.Second, &dto.StreamAggregationRule{FirstOutputSeconds: 45})
+	info.IsStream = true
+	info.StreamFirstEventWait = 2 * time.Second
+	check(2*time.Second, nil)
+}

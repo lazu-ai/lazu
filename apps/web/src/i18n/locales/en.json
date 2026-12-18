@@ -533,7 +533,7 @@
     "page.console.channel.form.help.costPercent": "Percent of the official list price this channel costs; 30 means 70% off. Models without their own cost price use it for provider cost and margin. Leave empty for list price.",
     "page.console.channel.form.help.costTier": "Fill context_tier_* only when this channel charges a long-context surcharge: once input (cache included) passes the threshold, the whole request costs the tiered prices. Left empty, the base cost applies; the list-price default row takes the author's official tiers automatically.",
     "page.console.channel.form.help.example": "Example",
-    "page.console.channel.form.help.firstEventTimeout": "How long a streamed request waits for its first data event after this channel sends response headers. Raise it for a provider that answers headers at once and then thinks before the first token; lower it for one that tends to stall after its headers. Empty keeps the request start deadline (90 s, or STREAMING_TIMEOUT once the request has switched channels).",
+    "page.console.channel.form.help.firstEventTimeout": "After upstream headers arrive, the gateway waits for the first generated output. Leave blank or enter 0 to use the 600-second default.",
     "page.console.channel.form.help.header_override": "Headers added to each provider request. Values are strings; {api_key} is replaced by this channel's key.",
     "page.console.channel.form.help.keyCreate": "A key is required when creating a channel.",
     "page.console.channel.form.help.keyEdit": "Leave empty to keep the existing key.",
