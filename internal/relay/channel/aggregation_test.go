@@ -747,3 +747,45 @@ func TestAggregationPairConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestIndexlessParallelTools(t *testing.T) {
+	const prefix = `data: {"choices":[{"index":0,"delta":{"tool_calls":[{"id":"a","type":"function","function":{"name":"first","arguments":"{"}}]}}]}
+
+data: {"choices":[{"index":0,"delta":{"tool_calls":[{"id":"b","type":"function","function":{"name":"second","arguments":"{}"}}]}}]}
+
+`
+	const suffix = `
+
+data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: [DONE]
+
+`
+	for _, tc := range []struct {
+		call string
+		ok   bool
+	}{
+		{`{"id":"a","function":{"arguments":"}"}}`, true},
+		{`{"index":0,"function":{"arguments":"}"}}`, true},
+		{`{"function":{"arguments":"}"}}`, false},
+		{`{"id":"a","index":1,"function":{"arguments":"}"}}`, false},
+		{`{"id":"b","index":0,"function":{"arguments":"}"}}`, false},
+	} {
+		out, err := aggregateFixture(t, textgen.ProtocolOpenAIChat, prefix+`data: {"choices":[{"index":0,"delta":{"tool_calls":[`+tc.call+`]}}]}`+suffix)
+		if (err == nil) != tc.ok {
+			t.Fatalf("call %s: %v", tc.call, err)
+		}
+		if !tc.ok {
+			continue
+		}
+		calls := gjson.GetBytes(out, "choices.0.message.tool_calls").Array()
+		if len(calls) != 2 {
+			t.Fatal(string(out))
+		}
+		for i, c := range calls {
+			if c.Get("id").Str != []string{"a", "b"}[i] || c.Get("index").Exists() || c.Get("function.arguments").Str != "{}" || c.Get("function.name").Str != []string{"first", "second"}[i] {
+				t.Fatal(string(out))
+			}
+		}
+	}
+}
