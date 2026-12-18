@@ -1131,7 +1131,7 @@ export default function SourceForm({
               max='3600'
               step='1'
               type='number'
-              placeholder='600'
+              placeholder='1200'
               value={readFirstEventTimeout(values.settings)}
               onChange={(event) => {
                 const next = writeFirstEventTimeout(
@@ -1148,7 +1148,7 @@ export default function SourceForm({
             <FieldMessage>
               {t(`${ns}.help.firstEventTimeout`, {
                 defaultValue:
-                  '收到上游响应头后，网关等待首个有效输出的时间。留空或填 0 使用默认值 600 秒。',
+                  '收到上游响应头后，网关等待首个有效输出的时间。留空或填 0 使用默认值 1200 秒。',
               })}
             </FieldMessage>
           </Field>

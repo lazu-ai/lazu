@@ -156,9 +156,9 @@ func TestAggregateClosesStalledReader(t *testing.T) {
 		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"half\"}}]}\n\n: ping\n\n")
 	}()
 	watch := &readWatch{body: r}
-	watch.arm(time.Second)
+	watch.arm(time.Second, "first_output")
 	_, err := readAggregate(c, info, r, watch, 40*time.Millisecond)
-	if !watch.stop() || err == nil || rec.Flushed || c.Writer.Written() {
+	if !watch.stop() || watch.phase != "idle" || err == nil || rec.Flushed || c.Writer.Written() {
 		t.Fatalf("err=%v", err)
 	}
 	ctx, cancel := context.WithCancel(c.Request.Context())
@@ -464,7 +464,7 @@ func TestFirstOutputLimit(t *testing.T) {
 			t.Fatalf("first output wait %s, want %s", got, want)
 		}
 	}
-	check(600 * time.Second)
+	check(1200 * time.Second)
 	info.ChannelOtherSettings.FirstEventTimeoutSeconds = 300
 	check(300 * time.Second)
 	info.IsStream = true
@@ -543,7 +543,7 @@ func TestResponseFormatPaddingDoesNotResetWatch(t *testing.T) {
 	timer := time.AfterFunc(4*time.Second, func() { _ = w.Close() })
 	defer timer.Stop()
 	err := matchTextResponse(c, info, res)
-	if err == nil || c.Writer.Written() || info.LastDispatch().Generated || !timer.Stop() {
+	if err == nil || c.Writer.Written() || info.LastDispatch().Generated || info.LastDispatch().TimeoutPhase != "first_output" || !timer.Stop() {
 		t.Fatalf("padding should time out without committing: %v", err)
 	}
 }

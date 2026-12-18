@@ -316,8 +316,17 @@ func (r *ChannelReservation) ReconcileTPM(actual int) {
 	}
 }
 
+type firstOutputWaitKey struct{}
+
+// WithFirstOutputWait reserves the channel through a slow first output.
+// Normal completion and cancellation still release the slot immediately.
+func WithFirstOutputWait(ctx context.Context, wait time.Duration) context.Context {
+	return context.WithValue(ctx, firstOutputWaitKey{}, wait)
+}
+
 func channelLeaseTTL(ctx context.Context) time.Duration {
-	ttl := max(15*time.Minute, time.Duration(common.RelayTimeout)*time.Second+time.Minute)
+	wait, _ := ctx.Value(firstOutputWaitKey{}).(time.Duration)
+	ttl := max(15*time.Minute, time.Duration(common.RelayTimeout)*time.Second+time.Minute) + wait
 	if deadline, ok := ctx.Deadline(); ok {
 		ttl = max(time.Minute, time.Until(deadline)+time.Minute)
 	}

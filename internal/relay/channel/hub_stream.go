@@ -129,7 +129,7 @@ func RunHubStream(c *gin.Context, resp *http.Response, info *relaycommon.RelayIn
 				terminal = terminal || !hub.ReadPastStop
 				if !terminal && hub.End != nil && !waitingTail {
 					waitingTail = true
-					tail.arm(500 * time.Millisecond)
+					tail.arm(500 * time.Millisecond, "tail")
 				}
 			}
 		}

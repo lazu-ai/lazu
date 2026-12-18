@@ -131,7 +131,7 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 		stopChan   = make(chan struct{})
 		stopOnce   sync.Once
 		scanner    = bufio.NewScanner(bounded)
-		ticker     = time.NewTicker(streamingTimeout)
+		idleTimer  = time.NewTimer(streamingTimeout)
 		pingTicker *time.Ticker
 		writeMutex sync.Mutex     // Mutex to protect concurrent writes
 		wg         sync.WaitGroup // 用于等待所有 goroutine 退出
@@ -172,7 +172,7 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 		// 通知所有 goroutine 停止
 		stop()
 
-		ticker.Stop()
+		idleTimer.Stop()
 		if pingTicker != nil {
 			pingTicker.Stop()
 		}
@@ -214,6 +214,10 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 		startDeadline = startTimer.C
 	}
 	defer startTimer.Stop()
+	// Without a start budget the idle limit still protects a silent body.
+	if startDeadline != nil {
+		idleTimer.Stop()
+	}
 
 	// moreBuffered says whether another complete line is already in the
 	// scanner's buffer after the current one, so the next Scan will not wait
@@ -447,7 +451,7 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 			if data != "[DONE]" {
 				if ObserveStreamProgress(info, data) {
 					startTimer.Stop()
-					ticker.Reset(streamingTimeout)
+					idleTimer.Reset(streamingTimeout)
 				}
 
 				// 使用超时机制防止写操作阻塞
@@ -512,12 +516,21 @@ func streamScannerHandler(c *gin.Context, resp *http.Response, info *relaycommon
 	// 主循环等待完成或超时
 	select {
 	case <-overall.C:
+		if d := info.LastDispatch(); d != nil {
+			d.TimeoutPhase = "total"
+		}
 		state.fail(context.DeadlineExceeded)
-	case <-ticker.C:
+	case <-idleTimer.C:
+		if d := info.LastDispatch(); d != nil {
+			d.TimeoutPhase = "idle"
+		}
 		// 超时处理逻辑
 		logger.LogError(c, "streaming timeout")
 		state.fail(context.DeadlineExceeded)
 	case <-startDeadline:
+		if d := info.LastDispatch(); d != nil {
+			d.TimeoutPhase = "first_output"
+		}
 		logger.LogError(c, "upstream sent no output before the stream start deadline")
 		state.fail(relaycommon.ErrStreamStartDeadline)
 	case <-stopChan:

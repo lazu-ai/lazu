@@ -533,7 +533,7 @@
     "page.console.channel.form.help.costPercent": "按官方价的百分之几进货，30 就是三折。没单独配成本价的模型按这个算上游成本和毛利；留空按官方价。",
     "page.console.channel.form.help.costTier": "这条渠道按长上下文加价时才填 context_tier_*：输入（含缓存）超过阈值，整单按分段成本算。不填就按基础成本算；官方价默认行会自动带上官方分段。",
     "page.console.channel.form.help.example": "示例",
-    "page.console.channel.form.help.firstEventTimeout": "收到上游响应头后，网关等待首个有效输出的时间。留空或填 0 使用默认值 600 秒。",
+    "page.console.channel.form.help.firstEventTimeout": "收到上游响应头后，网关等待首个有效输出的时间。留空或填 0 使用默认值 1200 秒。",
     "page.console.channel.form.help.header_override": "加到每个上游请求上的请求头。值必须是字符串；{api_key} 会替换成这条渠道的密钥。",
     "page.console.channel.form.help.keyCreate": "创建渠道时必须填写密钥。",
     "page.console.channel.form.help.keyEdit": "留空则保留现有密钥。",

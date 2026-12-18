@@ -57,6 +57,7 @@ type Dispatch struct {
 	Complete         bool              `json:"complete,omitempty"`
 	Started          time.Time         `json:"started"`
 	HeadersMS        int64             `json:"headers_ms"`
+	TimeoutPhase     string            `json:"timeout_phase,omitempty"`
 	FirstOutputMS    *int64            `json:"first_output_ms,omitempty"`
 	FirstAnswerMS    *int64            `json:"first_answer_ms,omitempty"`
 	FirstReasoningMS *int64            `json:"first_reasoning_ms,omitempty"`

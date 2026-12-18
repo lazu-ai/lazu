@@ -415,6 +415,9 @@ func reserveRelayChannel(c *gin.Context, ctx context.Context, info *common.Relay
 		common2.SetContextKey(c, appconstant.ContextKeyCapacityWaitChannel, 0)
 		reserve = service.WaitForChannelCapacity
 	}
+	if info.UpstreamStreaming() {
+		ctx = service.WithFirstOutputWait(ctx, firstOutputLimit(info))
+	}
 	reservation, err := reserve(service.WithPoolModel(ctx, info.OriginModelName, info.UsingGroup), info.ChannelId, info.ChannelSetting,
 		info.ChannelOtherSettings.QuotaPacing, service.ChannelInputTokenEstimate(c))
 	if err != nil {
@@ -552,6 +555,9 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		reservation.Release()
 		endAttempt()
 		if errors.Is(err, common.ErrStreamStartDeadline) || errors.Is(context.Cause(attemptCtx), common.ErrStreamStartDeadline) {
+			if dispatch != nil {
+				dispatch.TimeoutPhase = "headers"
+			}
 			// Checked before the client-cancel branch below: the attempt
 			// context was cancelled by the deadline, not by the client, and
 			// a slow provider must not be recorded as a client that left.
