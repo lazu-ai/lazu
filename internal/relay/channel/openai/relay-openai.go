@@ -483,6 +483,47 @@ func injectUsageCostIntoStreamData(streamData string, usage *dto.Usage, cost flo
 	return body
 }
 
+// A completed Chat message identifies calls by array position and ID.
+// Only streaming deltas use index. Some upstreams repeat zero for every
+// parallel call. Patch individual objects without decoding their arguments
+// or dropping unknown fields. See TestOpenaiHandlerCompletionToolIndexes.
+func stripCompletionToolIndexes(body []byte, choices []dto.OpenAITextResponseChoice) []byte {
+	hasCalls := false
+	for i := range choices {
+		if len(choices[i].Message.ToolCalls) > 0 {
+			hasCalls = true
+			break
+		}
+	}
+	if !hasCalls {
+		return body
+	}
+	var out []byte
+	last := 0
+	gjson.GetBytes(body, "choices").ForEach(func(_, choice gjson.Result) bool {
+		calls := choice.Get("message.tool_calls")
+		if !calls.IsArray() {
+			return true
+		}
+		calls.ForEach(func(_, call gjson.Result) bool {
+			if call.IsObject() && call.Get("index").Exists() {
+				clean, err := sjson.Delete(call.Raw, "index")
+				if err == nil {
+					out = append(out, body[last:call.Index]...)
+					out = append(out, clean...)
+					last = call.Index + len(call.Raw)
+				}
+			}
+			return true
+		})
+		return true
+	})
+	if last == 0 {
+		return body
+	}
+	return append(out, body[last:]...)
+}
+
 func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (*dto.Usage, *types.LazuError) {
 	defer service.CloseResponseBodyGracefully(resp)
 
@@ -553,9 +594,8 @@ func OpenaiHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Respo
 			if err != nil {
 				return nil, types.NewError(err, types.ErrorCodeBadResponseBody)
 			}
-		} else {
-			break
 		}
+		responseBody = stripCompletionToolIndexes(responseBody, simpleResponse.Choices)
 	case types.RelayFormatOpenAIResponses:
 		if bridgesChatToResponses(info) {
 			responsesBody, marshalErr := common.Marshal(openai_responses.ChatResponseToResponses(&simpleResponse, info.UpstreamModelName, info.ProtocolRequest))
