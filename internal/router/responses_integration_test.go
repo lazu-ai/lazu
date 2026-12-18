@@ -123,7 +123,7 @@ func TestResponsesToolRoundtripThroughRelayAndFailover(t *testing.T) {
 	}
 	for i, url := range []string{primary.URL, fallback.URL} {
 		priority, noBan := int64(10-i*10), 0
-		channel := model.Channel{Id: 991 + i, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("fixture-%d", i), Models: "roundtrip-fixture", Group: model.ChannelLaneStable, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: `{"protocol_dialect":"openai_chat_compatible","stream_aggregation":[{"model":"roundtrip-fixture","client":"openai_responses","upstream":"openai_chat","dialect":"openai_chat_compatible","features":["tools.function","tools.result","input.reasoning_opaque","tools.parallel"],"include_usage":true,"percent":100}]}`}
+		channel := model.Channel{Id: 991 + i, Type: constant.ChannelTypeOpenAI, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("fixture-%d", i), Models: "roundtrip-fixture", Group: model.ChannelLaneStable, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: `{"protocol_dialect":"openai_chat_compatible"}`}
 		if err := model.CoreDB().Create(&channel).Error; err != nil {
 			t.Fatal(err)
 		}

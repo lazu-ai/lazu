@@ -85,10 +85,11 @@ type ChannelOtherSettings struct {
 	ContinueFailover bool `json:"continue_failover,omitempty"`
 
 	MediaTasks []MediaTaskRule `json:"media_tasks,omitempty"`
-	// Empty until the operator has replayed and approved each combination.
-	StreamAggregation []StreamAggregationRule      `json:"stream_aggregation,omitempty"`
-	OpenRouterQuotes  map[string]EndpointQuoteBook `json:"openrouter_quotes,omitempty"`
-	OutageOnly        map[string]OutageCeiling     `json:"outage_only,omitempty"`
+	// Text aggregation follows the selected protocol unless explicitly disabled.
+	DisableStreamAggregation       bool                         `json:"disable_stream_aggregation,omitempty"`
+	StreamAggregationExcludeModels []string                     `json:"stream_aggregation_exclude_models,omitempty"`
+	OpenRouterQuotes               map[string]EndpointQuoteBook `json:"openrouter_quotes,omitempty"`
+	OutageOnly                     map[string]OutageCeiling     `json:"outage_only,omitempty"`
 
 	QuotaPacing *QuotaPacingConfig `json:"quota_pacing,omitempty"`
 	// CostMultiplier prices this source's upstream cost as the official list
@@ -197,34 +198,6 @@ func ValidMediaTaskPath(path string) bool {
 	return strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "//") && strings.Count(path, "{id}") == 1 && !strings.ContainsAny(path, "?#\\\r\n") && !strings.Contains(path, "..")
 }
 
-// StreamAggregationRule is scoped to one channel. A bridge has its own
-// client/upstream pair. Percent is explicit: zero provides an instant off
-// switch for new attempts. A shadow rule observes existing streams only.
-type StreamAggregationRule struct {
-	// CanaryProjectID enrolls one authenticated project even at zero public rollout.
-	CanaryProjectID int `json:"canary_project_id,omitempty"`
-	// RolloutScope defaults to a stable principal cohort. Request sampling
-	// uses the trusted gateway request ID, even on a second dispatch.
-	RolloutScope string `json:"rollout_scope,omitempty"`
-	ClientModel  string `json:"client_model,omitempty"`
-	// RequestUsage explicitly opts compatible Chat streams into provider usage.
-	RequestUsage bool   `json:"request_usage,omitempty"`
-	Model        string `json:"model,omitempty"`
-	// ModelPairs pins each allowed client name to its resolved upstream name.
-	ModelPairs         map[string]string `json:"model_pairs,omitempty"`
-	Stateless          bool              `json:"stateless,omitempty"`
-	Client             string            `json:"client"`
-	Upstream           string            `json:"upstream"`
-	Dialect            string            `json:"dialect"`
-	Features           []string          `json:"features,omitempty"`
-	Percent            int               `json:"percent"`
-	IncludeUsage       bool              `json:"include_usage,omitempty"`
-	Shadow             bool              `json:"shadow,omitempty"`
-	MaxRequestBytes    int               `json:"max_request_bytes,omitempty"`
-	FirstOutputSeconds int               `json:"first_output_seconds,omitempty"`
-	IdleSeconds        int               `json:"idle_seconds,omitempty"`
-}
-
 // MaxFirstEventTimeoutSeconds bounds FirstEventTimeoutSeconds. A stream that
 // has said nothing for an hour is not starting.
 const MaxFirstEventTimeoutSeconds = 3600
@@ -248,24 +221,9 @@ func (s ChannelOtherSettings) ValidateStreamSettings() error {
 			return fmt.Errorf("invalid media task model, endpoint or status path")
 		}
 	}
-	for _, r := range s.StreamAggregation {
-		if r.RolloutScope != "" && r.RolloutScope != "cohort" && r.RolloutScope != "request" {
-			return fmt.Errorf("stream_aggregation rollout_scope must be cohort or request")
-		}
-		if r.ModelPairs != nil {
-			if r.Model != "" || r.ClientModel != "" || len(r.ModelPairs) == 0 {
-				return fmt.Errorf("stream_aggregation requires either one model or explicit model_pairs")
-			}
-			for client, upstream := range r.ModelPairs {
-				if client == "" || upstream == "" {
-					return fmt.Errorf("stream_aggregation model pairs require both names")
-				}
-			}
-		} else if r.Model == "" {
-			return fmt.Errorf("stream_aggregation requires a model")
-		}
-		if r.CanaryProjectID < 0 || r.RequestUsage && (!r.Shadow || r.Upstream != "openai_chat") || r.Client == "" || r.Upstream == "" || r.Dialect == "" || r.Percent < 0 || r.Percent > 100 || r.MaxRequestBytes < 0 || r.FirstOutputSeconds < 0 || r.FirstOutputSeconds > MaxFirstEventTimeoutSeconds || r.IdleSeconds < 0 || r.IdleSeconds > MaxFirstEventTimeoutSeconds {
-			return fmt.Errorf("invalid stream_aggregation scope, percentage or limits")
+	for _, name := range s.StreamAggregationExcludeModels {
+		if strings.TrimSpace(name) == "" || name != strings.TrimSpace(name) {
+			return fmt.Errorf("stream aggregation exclusions require exact model names")
 		}
 	}
 	if s.FirstEventTimeoutSeconds < 0 || s.FirstEventTimeoutSeconds > MaxFirstEventTimeoutSeconds {

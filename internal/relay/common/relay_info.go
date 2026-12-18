@@ -67,8 +67,7 @@ type RelayInfo struct {
 	ParentMediaJobID          string `json:"-"`
 	MediaSubmissionKey        string `json:"-"`
 	Execution                 *Execution
-	ShadowEvent               func(string) `json:"-"`
-	BufferedUpstream          bool         // a completed JSON body framed for a streaming caller
+	BufferedUpstream          bool // a completed JSON body framed for a streaming caller
 	AggregationDecision       string
 	Aggregating               bool // private upstream; IsStream always describes the client
 	FirstReasoningTime        time.Time
@@ -520,7 +519,6 @@ func (info *RelayInfo) OutputSpan() time.Duration {
 func (info *RelayInfo) ResetFirstResponse() {
 	info.Aggregating = false
 	info.AggregationDecision = ""
-	info.ShadowEvent = nil
 	info.BufferedUpstream = false
 	info.FinishReason = ""
 	info.FirstReasoningTime = time.Time{}

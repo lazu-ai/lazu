@@ -582,28 +582,3 @@ func CachedChannelSettings() []Channel {
 	}
 	return rows
 }
-
-// AggregationRoute carries only the fields needed for the daily rule audit.
-type AggregationRoute struct {
-	ChannelID                int
-	Model, Mapping, Settings string
-}
-
-func CachedAggregationRoutes() []AggregationRoute {
-	channelSyncLock.RLock()
-	defer channelSyncLock.RUnlock()
-	if group2model2channels == nil {
-		return nil
-	}
-	rows := make([]AggregationRoute, 0)
-	for _, models := range group2model2channels {
-		for name, abilities := range models {
-			for _, a := range abilities {
-				if ch := channelsIDM[a.ChannelID]; ch != nil && ch.Status == common.ChannelStatusEnabled {
-					rows = append(rows, AggregationRoute{ch.Id, name, ch.GetModelMapping(), ch.OtherSettings})
-				}
-			}
-		}
-	}
-	return rows
-}

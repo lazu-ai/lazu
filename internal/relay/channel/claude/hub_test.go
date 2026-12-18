@@ -62,17 +62,6 @@ func TestHubStreamServesAChatClientFromARecordedMessagesStream(t *testing.T) {
 	c, recorder := hubContext(t)
 	info := hubInfo(textgen.ProtocolOpenAIChat, true)
 	info.ShouldIncludeUsage = true
-	trailer := false
-	info.ShadowEvent = func(data string) {
-		if gjson.Get(data, "type").Str == "message_stop" {
-			trailer = true
-		}
-	}
-	defer func() {
-		if !trailer {
-			t.Error("trailer missing from shadow")
-		}
-	}()
 	usage, err := HubStreamHandler(c, upstreamStream(fixtures.Raw(t, "anthropic/text.sse")), info)
 	if err != nil {
 		t.Fatal(err)

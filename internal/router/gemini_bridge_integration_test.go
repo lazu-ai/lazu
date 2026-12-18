@@ -239,10 +239,10 @@ func TestGeminiChannelServesBridgedClientsThroughTheCodec(t *testing.T) {
 				PromptTokens int `json:"prompt_tokens"`
 			} `json:"usage"`
 		}
-		if err := json.Unmarshal([]byte(got), &reply); err != nil || len(reply.Choices) != 1 || reply.Choices[0].Message.Content != "Whole reply." || reply.Usage.PromptTokens != 5 {
+		if err := json.Unmarshal([]byte(got), &reply); err != nil || len(reply.Choices) != 1 || reply.Choices[0].Message.Content != "Hello, nice to meet you." || reply.Usage.PromptTokens != 6 {
 			t.Fatalf("chat whole reply: %s (%v)", got, err)
 		}
-		if upstreamHit := lastHit(); !strings.HasSuffix(upstreamHit.path, ":generateContent") {
+		if upstreamHit := lastHit(); !strings.HasSuffix(upstreamHit.path, ":streamGenerateContent") || upstreamHit.query != "alt=sse" {
 			t.Fatalf("upstream path %s", upstreamHit.path)
 		}
 	})

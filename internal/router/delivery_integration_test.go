@@ -166,7 +166,7 @@ func (f *deliveryFixture) ledger(t *testing.T, charge billing.MicroUSD, sends in
 }
 
 const syncChatRequest = `{"model":"delivery-fixture","messages":[{"role":"user","content":"hello"}],"stream":false,"max_tokens":100}`
-const deliveryChatSettings = `{"protocol_dialect":"openai_chat_compatible","stream_aggregation":[{"model":"delivery-fixture","client":"openai_chat","upstream":"openai_chat","dialect":"openai_chat_compatible","include_usage":true,"percent":100}]}`
+const deliveryChatSettings = `{"protocol_dialect":"openai_chat_compatible"}`
 
 // The second server must be live: a one-channel fixture cannot show whether
 // an ambiguous first attempt prevented a second generation.
@@ -315,7 +315,7 @@ func TestNativeProtocolAggregatedRoutes(t *testing.T) {
 					// Force a Responses-only route, including for clients that normally prefer Chat.
 					capabilities = `{"supports_chat_completions":false,"supports_responses":true}`
 				}
-				settings := fmt.Sprintf(`{"capabilities":%s,"protocol_dialect":%q,"stream_aggregation":[{"model_pairs":{"delivery-fixture":"delivery-fixture"},"stateless":true,"client":%q,"upstream":%q,"dialect":%q,"percent":100}]}`, capabilities, upstream.dialect, client.family, upstream.family, upstream.dialect)
+				settings := fmt.Sprintf(`{"capabilities":%s,"protocol_dialect":%q}`, capabilities, upstream.dialect)
 				f := newDeliveryFixture(t, upstream.channel, settings, false, func(w http.ResponseWriter, r *http.Request) {
 					body, _ := io.ReadAll(r.Body)
 					if upstream == gemini {
