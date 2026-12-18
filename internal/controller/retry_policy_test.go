@@ -790,14 +790,17 @@ func TestIntermediateProviderRefusal(t *testing.T) {
 }
 
 func TestGroupCapacityRefusalWithFunctionDefinitions(t *testing.T) {
-	const raw = `{"type":"error","error":{"type":"system_error","message":"当前分组上游负载已饱和，请稍后再试 (request id: abc123)"}}`
+	const raw = `{"type":"api_limit","error":{"type":"system_error","message":"当前分组上游负载已饱和，请稍后再试 (request id: abc123)"}}`
 	for _, tc := range []struct {
 		tool   string
 		status int
 		body   string
 		want   bool
 	}{
-		{"function", 429, raw, true}, {"web_search", 429, raw, false}, {"function", 503, raw, false},
+		{"function", 429, raw, true},
+		{"function", 429, strings.Replace(raw, "api_limit", "other", 1), false},
+		{"function", 429, strings.Replace(raw, "{", `{"type":"api_limit",`, 1), false},
+		{"function", 429, strings.Replace(raw, "system_error", "rate_limit_error", 1), false}, {"web_search", 429, raw, false}, {"function", 503, raw, false},
 		{"function", 429, strings.Replace(raw, "abc123", "abc 123", 1), false},
 		{"function", 429, strings.Replace(raw, "当前分组", "other", 1), false},
 		{"function", 429, strings.Replace(raw, "system_error", "other", 1), false},
