@@ -226,3 +226,38 @@ func TestRequestTimestampIsImmutableFromULID(t *testing.T) {
 		t.Fatalf("timestamp derives from fallback: %d,%d", a, b)
 	}
 }
+func TestClientStreamModeOnOutcomeOnlyCancellation(t *testing.T) {
+	_, db := isolatedTelemetryStores(t)
+	for _, stream := range []bool{true, false} {
+		event := telemetryFixture(common.GenerateRequestID())
+		event.ConsumeLog = nil
+		o := event.RoutingOutcome
+		o.WasStreaming = &stream
+		o.ErrorCode = "client_canceled"
+		if !stream {
+			*o.StatusCode = 499
+		}
+		if err := persistRelayResultBatch([]relayResultEvent{event}); err != nil {
+			t.Fatal(err)
+		}
+		var stored bool
+		if err := db.Model(&Log{}).Where("request_id = ?", o.RequestID).Select("is_stream").Scan(&stored).Error; err != nil || stored != stream {
+			t.Fatalf("stored %v want %v: %v", stored, stream, err)
+		}
+		if err := db.Model(&Log{}).Where("request_id = ?", o.RequestID).Update("is_stream", !stream).Error; err != nil {
+			t.Fatal(err)
+		}
+		var row Log
+		if err := db.Where("request_id = ?", o.RequestID).First(&row).Error; err != nil || row.IsStream != stream {
+			t.Fatalf("legacy read %v want %v: %v", row.IsStream, stream, err)
+		}
+		if err := db.Model(&Log{}).Where("request_id = ?", o.RequestID).Select("is_stream").Scan(&stored).Error; err != nil || stored == stream {
+			t.Fatal("legacy row changed", err)
+		}
+	}
+	row := Log{IsStream: true}
+	foldRelayRoutingIntoLog(&row, relayResultEvent{RoutingOutcome: &RoutingOutcome{}})
+	if !row.IsStream {
+		t.Fatal("missing routing flag overwrote stream mode")
+	}
+}

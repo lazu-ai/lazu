@@ -24,6 +24,20 @@ import (
 	"gorm.io/gorm"
 )
 
+// Routing records the client's mode even when cancellation leaves no
+// consumption record. Never infer it from the upstream delivery format.
+func (log *Log) applyClientStreamMode() {
+	if stream := log.RoutingOutcome.WasStreaming; stream != nil {
+		log.IsStream = *stream
+	}
+}
+
+// Correct historical outcome-only rows on read without rewriting the ledger.
+func (log *Log) AfterFind(_ *gorm.DB) error {
+	log.applyClientStreamMode()
+	return nil
+}
+
 type Log struct {
 	ProjectID       int    `json:"-" gorm:"index;not null;default:0"`
 	PayerUserID     int    `json:"-" gorm:"index;not null;default:0"`

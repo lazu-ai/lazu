@@ -220,6 +220,7 @@ func foldRelayRoutingIntoLog(log *Log, event relayResultEvent) {
 		raw, _ := json.Marshal(event.RoutingOutcome)
 		log.RoutingOutcomeJSON = string(raw)
 		log.setRoutingOutcomeColumns(event.RoutingOutcome)
+		log.applyClientStreamMode()
 		if event.RoutingOutcome.ChannelName != "" {
 			log.ChannelName = event.RoutingOutcome.ChannelName
 		}
