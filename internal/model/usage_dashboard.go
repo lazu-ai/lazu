@@ -861,7 +861,7 @@ func readUsageLogExport(query *gorm.DB, limit int) ([]Log, error) {
 				page = page.Select(
 					"logs.id", "logs.public_id", "logs.request_id", "logs.created_at", "logs.user_id", "logs.username",
 					"logs.token_id", "logs.token_name", "logs.model_name", "logs.type", "logs.amount_microusd",
-					"logs.prompt_tokens", "logs.completion_tokens", "logs.use_time", "logs.is_stream", `logs."group"`, "logs.ip",
+					"logs.prompt_tokens", "logs.completion_tokens", "logs.use_time", "logs.is_stream", "logs.ro_was_streaming", `logs."group"`, "logs.ip",
 				)
 			}
 			if err := page.Find(&rows).Error; err != nil {

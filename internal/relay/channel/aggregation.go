@@ -240,16 +240,19 @@ type prefixedBody struct {
 	io.Closer
 }
 
-// responseFormat inspects only bytes that have arrived and puts the complete
-// prefix back. A heartbeat or event may arrive without a correct MIME type.
+// Providers may send whitespace while computing a synchronous JSON reply.
+// Keep the probe bounded independently of the existing transport deadline.
+const maxFormatPrefix = 64 << 10
+
 func responseFormat(resp *http.Response) (string, error) {
-	var first [1]byte
+	reader := bufio.NewReader(resp.Body)
 	prefix := make([]byte, 0, 16)
-	for i := 0; i < 512; i++ {
-		if _, err := io.ReadFull(resp.Body, first[:]); err != nil {
+	for i := 0; i < maxFormatPrefix; i++ {
+		first, err := reader.ReadByte()
+		if err != nil {
 			return "", err
 		}
-		prefix = append(prefix, first[0])
+		prefix = append(prefix, first)
 		if len(prefix) <= 3 && bytes.HasPrefix([]byte("\xef\xbb\xbf"), prefix) {
 			if len(prefix) == 3 {
 				// The decoder consumes the BOM. Invalidate representation
@@ -262,11 +265,14 @@ func responseFormat(resp *http.Response) (string, error) {
 			}
 			continue
 		}
-		if bytes.ContainsAny(first[:], " \n\r\t") {
+		switch first {
+		case ' ', '\n', '\r', '\t':
 			continue
 		}
-		resp.Body = &prefixedBody{io.MultiReader(bytes.NewReader(prefix), resp.Body), resp.Body}
-		switch first[0] {
+		// Preserve read-ahead and the original closer. Never wait for a full
+		// buffer before passing through the first JSON or event byte.
+		resp.Body = &prefixedBody{io.MultiReader(bytes.NewReader(prefix), reader), resp.Body}
+		switch first {
 		case '{', '[':
 			return "json", nil
 		case ':', 'd', 'e', 'i', 'r':

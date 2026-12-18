@@ -578,3 +578,79 @@ func TestFirstOutputLimit(t *testing.T) {
 	info.StreamFirstEventWait = 2 * time.Second
 	check(2*time.Second, nil)
 }
+func TestResponseFormatPadding(t *testing.T) {
+	for _, n := range []int{0, 511, 512, 1320, 4096, 16384, maxFormatPrefix - 1, maxFormatPrefix} {
+		for _, body := range []string{`{"status":"completed"}`, "data: hello\n\n"} {
+			raw := strings.Repeat(" ", n) + body
+			res := &http.Response{Header: http.Header{}, Body: io.NopCloser(strings.NewReader(raw))}
+			f, err := responseFormat(res)
+			if n == maxFormatPrefix {
+				if err == nil {
+					t.Fatal("missing bound")
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatal(n, err)
+			}
+			b, err := io.ReadAll(res.Body)
+			if err != nil || string(b) != raw || (body[0] == '{') != (f == "json") {
+				t.Fatal(n, f, len(b), err)
+			}
+		}
+	}
+	for _, raw := range []string{"", "   ", "\xef\xbb", "   !", "\xef\xbb\xbf\t\nX"} {
+		if _, err := responseFormat(&http.Response{Body: io.NopCloser(strings.NewReader(raw))}); err == nil {
+			t.Fatalf("accepted %q", raw)
+		}
+	}
+}
+
+func TestNativePaddedJSONWaitsWithoutCommitting(t *testing.T) {
+	c, _, info := assemblyFixture(t, textgen.ProtocolOpenAIResponses)
+	info.Aggregating = false
+	pr, pw := io.Pipe()
+	defer pw.Close()
+	defer pr.Close()
+	res := &http.Response{StatusCode: 200, Header: http.Header{"Content-Length": {"12"}, "Digest": {"old"}}, Body: pr}
+	done := make(chan error, 1)
+	go func() { done <- matchTextResponse(c, info, res, nil) }()
+	go func() {
+		for _, fragment := range []string{"\xef", "\xbb", "\xbf", strings.Repeat(" \r\n\t", 330), "{"} {
+			if _, err := io.WriteString(pw, fragment); err != nil {
+				return
+			}
+		}
+	}()
+	select {
+	case err := <-done:
+		if err != nil || c.Writer.Written() || res.ContentLength != -1 || res.Header.Get("Digest") != "" {
+			t.Fatalf("response committed or malformed: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("probe waited for more than the first JSON byte")
+	}
+	go func() { io.WriteString(pw, `"status":"completed"}`); pw.Close() }()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil || !json.Valid(raw) || len(raw) != 1320+len(`{"status":"completed"}`) {
+		t.Fatal(err, len(raw))
+	}
+	if err := res.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestResponseFormatPaddingDoesNotResetWatch(t *testing.T) {
+	c, _, info := assemblyFixture(t, textgen.ProtocolOpenAIResponses)
+	info.StreamFirstEventWait = 100 * time.Millisecond
+	r, w := io.Pipe()
+	defer w.Close()
+	res := &http.Response{StatusCode: 200, Body: r}
+	go func() { _, _ = io.WriteString(w, strings.Repeat(" ", 1320)) }()
+	timer := time.AfterFunc(4*time.Second, func() { _ = w.Close() })
+	defer timer.Stop()
+	err := matchTextResponse(c, info, res, nil)
+	if err == nil || c.Writer.Written() || info.LastDispatch().Generated || !timer.Stop() {
+		t.Fatalf("padding should time out without committing: %v", err)
+	}
+}
