@@ -727,3 +727,64 @@ func TestOpenRouterProviderSwitch(t *testing.T) {
 		t.Fatalf("purchase attribution %+v", sends)
 	}
 }
+
+func TestIntermediateProviderRefusal(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, model.ChannelLaneStable)
+	host := "https://openrouter.ai/api"
+	channel := func(id int, pin string) *model.Channel {
+		override := `{"provider":{"order":["` + pin + `"],"only":["` + pin + `"],"allow_fallbacks":false}}`
+		return &model.Channel{Id: id, BaseURL: &host, ParamOverride: &override}
+	}
+	a, b := channel(2, "alpha"), channel(3, "beta-cloud/global")
+	info := &relaycommon.RelayInfo{UsingGroup: model.ChannelLaneStable, Execution: &relaycommon.Execution{RetryDeadline: time.Now().Add(time.Minute)}, ProtocolPlan: &textgen.RelayPlan{UpstreamProtocol: textgen.Protocol{Family: textgen.ProtocolOpenAIResponses, Dialect: "openrouter"}}, ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 1, UpstreamModelName: "lab/text"}}
+	common.SetContextKey(c, constant.ContextKeyRelayInfo, info)
+	first, err := info.BeginDispatch()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.HTTPStatus, first.Rejected, first.CostState = 503, true, "rejected"
+	for i, ch := range []*model.Channel{a, b} {
+		info.ChannelId = ch.Id
+		info.ChannelOtherSettings.ContinueFailover = true
+		common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeOpenAI)
+		common.SetContextKey(c, constant.ContextKeyChannelParamOverride, ch.GetParamOverride())
+		capture := usage.NewOpenRouterCapture(ch.Id, 0)
+		common.SetContextKey(c, constant.ContextKeyOpenRouterReceipt, capture)
+		d, err := info.BeginDispatch()
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := []string{"Alpha", "Beta Cloud"}[i]
+		raw := `{"error":{"message":"busy","code":429,"metadata":{"error_type":"rate_limit_exceeded","provider_name":"` + name + `"}}}`
+		resp := &http.Response{StatusCode: 429, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(raw))}
+		d.ReceivedHeaders(resp)
+		failure := service.RelayErrorHandler(c, resp, false)
+		capture.FailureEvidence((*dto.Dispatch)(d))
+		info.FinishDispatch(failure)
+		plan := planRelayRetry(c, failure, i+1, time.Second, i+1)
+		if !plan.Retry || !plan.Independent || plan.Pick != pickDifferentChannelOnly || !providerLimit(d, ch) {
+			t.Fatalf("retry %+v dispatch %+v", plan, d)
+		}
+		if i == 0 && !distinctOpenRouterProvider(d, a, b, "lab/text") {
+			t.Fatal("distinct provider refused")
+		}
+		if planRelayRetry(c, failure, i+1, 90*time.Second, i+1).Retry {
+			t.Fatal("extended deadline")
+		}
+		info.ChannelId = 1
+		if _, err = info.BeginDispatch(); err == nil {
+			t.Fatal("repeated source")
+		}
+	}
+	info.ChannelId = 4
+	info.Execution.Sends[1].DebitUSD = new(float64)
+	if _, err := info.BeginDispatch(); err == nil {
+		t.Fatal("prior debit")
+	}
+	info.Execution.Sends[1].DebitUSD = nil
+	if _, err := info.BeginDispatch(); err != nil {
+		t.Fatal(err)
+	}
+}

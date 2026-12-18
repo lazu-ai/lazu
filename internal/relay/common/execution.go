@@ -15,10 +15,14 @@ import (
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	relayconstant "github.com/lazu-ai/lazu/internal/relay/constant"
+	"github.com/lazu-ai/lazu/internal/setting"
 	"github.com/lazu-ai/lazu/internal/types"
 )
 
 type Dispatch dto.Dispatch
+
+// The first dispatch and up to three independent capacity failovers.
+const MaxTextDispatches = 4
 
 // Execution lives on one request. Only the relay goroutine mutates it.
 // Async consumers receive value snapshots, never this slice's backing array.
@@ -65,11 +69,12 @@ func (info *RelayInfo) BeginDispatch() (*Dispatch, error) {
 	if info.Execution == nil {
 		return nil, nil
 	} // diagnostic probes own their budgets
-	if info.IsGeneration() && !info.CanSendAgain() {
+	if info.IsGeneration() && (!info.CanSendAgain() || !info.freshFailoverTarget()) {
 		return nil, types.NewError(errors.New("generation replay denied"), types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
 	}
 	record := Dispatch{Sequence: len(info.Execution.Sends) + 1, PlannedStream: info.UpstreamStreaming(), Started: time.Now(), CostState: "unknown", ReplaySafe: info.replayableText(), RouteUS: info.Execution.RouteTime.Microseconds()}
 	if info.ChannelMeta != nil {
+		record.ContinueFailover = info.UsingGroup == setting.LaneSlugStable && info.ChannelOtherSettings.ContinueFailover
 		record.Model = info.UpstreamModelName
 		record.ChannelID = info.ChannelId
 	}
@@ -106,7 +111,60 @@ func (info *RelayInfo) CanSendAgain() bool {
 	if until := info.Execution.RetryDeadline; !until.IsZero() && !time.Now().Before(until) {
 		return false
 	}
-	return last.Sequence == 1 && last.ReplaySafe && !last.Canceled && last.Delivery == "" && last.Rejected && !last.HasUsage && !last.Generated && !last.Complete && info.FirstOutputTime.IsZero() && info.replayableText()
+	if !info.FirstOutputTime.IsZero() || !info.replayableText() || len(info.Execution.Sends) >= MaxTextDispatches {
+		return false
+	}
+	for i := range info.Execution.Sends {
+		d := &info.Execution.Sends[i]
+		if d.Sequence != i+1 || !d.ReplaySafe || d.Canceled || d.Delivery != "" || !d.Rejected || d.HasUsage || d.Generated || d.Complete {
+			return false
+		}
+		if d.CostUSD != nil || d.DebitUSD != nil || d.GenerationID != "" || d.ReceiptConfirmed {
+			return false
+		}
+		if len(info.Execution.Sends) == 1 {
+			return true
+		}
+		if d.ChannelID <= 0 || d.CostState != "rejected" {
+			return false
+		}
+		if i > 0 && (!d.ContinueFailover || !d.capacityRefusal()) {
+			return false
+		}
+	}
+	return true
+}
+
+func (d *Dispatch) capacityRefusal() bool {
+	switch d.HTTPStatus {
+	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable:
+		return true
+	}
+	return false
+}
+
+// Enforce the same limit at dispatch, including compatibility rewrites
+// that bypass the controller's channel picker.
+func (info *RelayInfo) freshFailoverTarget() bool {
+	sends := info.Execution.Sends
+	if len(sends) < 2 {
+		return true
+	}
+	if info.ChannelMeta == nil || info.ChannelId <= 0 || info.UsingGroup != setting.LaneSlugStable {
+		return false
+	}
+	for i := range sends {
+		d := &sends[i]
+		if d.ChannelID == info.ChannelId {
+			return false
+		}
+		for j := range sends[:i] {
+			if sends[j].ChannelID == d.ChannelID {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // Trace snapshots transport callbacks at the return of Do. The transport
