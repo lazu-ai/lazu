@@ -190,3 +190,36 @@ func TestPinnedCapacityRefusalOnIntermediateResponse(t *testing.T) {
 		}
 	}
 }
+func TestOverloadEventEvidence(t *testing.T) {
+	const raw = `{"type":"error","sequence_number":3,"error":{"code":"server_is_overloaded","type":"service_unavailable_error","message":"busy","param":null,"headers":{"retry-after":"60","retry-after-ms":"60000"}}}`
+	for _, status := range []int{502, 503, 200, 429} {
+		var d relaycommon.Dispatch
+		ObserveUpstreamRejection(&d, status, raw, "")
+		if d.Rejected != (status == 502 || status == 503) {
+			t.Fatalf("status %d: %+v", status, d)
+		}
+	}
+	for _, pair := range [][2]string{
+		{"3,", "-1,"}, {"3,", "3,\"sequence_number\":3,"}, {"3,", "3,\"usage\":{},"}, {"retry-after-ms", "Retry-After"}, {"retry-after-ms", "cost"}, {"60000", "unknown"}, {"service_unavailable_error", "other"}, {"server_is_overloaded", "other"},
+	} {
+		var d relaycommon.Dispatch
+		ObserveUpstreamRejection(&d, 503, strings.Replace(raw, pair[0], pair[1], 1), "")
+		if d.Rejected {
+			t.Errorf("unsafe: %v", pair)
+		}
+	}
+}
+
+func TestProviderSharedLimitHints(t *testing.T) {
+	const raw = `{"error":{"code":429,"message":"busy","metadata":{"provider_name":"Alpha","is_byok":false,"limit_source":"upstream_provider_shared_pool","remedy_hint":"wait","display_hint":"later","raw":"lab/text is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok"}}}`
+	if !openRouterLimit(raw, "alpha", "lab/text") {
+		t.Fatal("missed provider limit")
+	}
+	for _, pair := range [][2]string{
+		{"upstream_provider_shared_pool", "platform"}, {"display_hint", "remedy_hint"}, {"display_hint", "usage"}, {`"later"`, `{"id":"gen-1"}`}, {"lab/text", "other"}, {"false", "true"}, {"Alpha", "Beta"}, {"byok", "invalid"},
+	} {
+		if openRouterLimit(strings.Replace(raw, pair[0], pair[1], 1), "alpha", "lab/text") {
+			t.Errorf("unsafe %v", pair)
+		}
+	}
+}

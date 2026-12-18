@@ -181,6 +181,7 @@ func TestTwoChannelGenerationEvidence(t *testing.T) {
 		failover, rejectAgain bool
 	}{
 		{"explicit refusal", 429, rejected, true, false},
+		{"overload event", 503, `{"type":"error","sequence_number":3,"error":{"code":"server_is_overloaded","type":"service_unavailable_error","message":"busy","param":null,"headers":{"retry-after":"60","retry-after-ms":"60000"}}}`, true, false},
 		{"two refusals", 429, rejected, true, true},
 		{"status alone", 429, `{"error":{"message":"busy"}}`, false, false},
 		{"partial JSON", 429, `{"error":{"code":"rate_limit_exceeded"},"usag`, false, false},

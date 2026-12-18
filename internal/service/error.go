@@ -49,7 +49,11 @@ func ObserveUpstreamRejection(d *relaycommon.Dispatch, status int, raw, feature 
 		}
 		obj = gjson.ParseBytes(fields["response"])
 	}
-	if !rejectionFields(obj, false) {
+	// Some gateways forward an error event as the HTTP rejection body.
+	// Never extend this exception to a 200 stream that may have started.
+	overload := (status == http.StatusBadGateway || status == http.StatusServiceUnavailable) &&
+		obj.Get("error.code").Str == "server_is_overloaded" && obj.Get("error.type").Str == "service_unavailable_error"
+	if !rejectionFields(obj, false, overload) {
 		// Retain observed usage even though a conflicting error cannot
 		// establish whether the provider billed the attempt.
 		for _, path := range []string{"usage", "usageMetadata", "message.usage", "response.usage", "error.usage"} {
@@ -82,7 +86,7 @@ func ObserveUpstreamRejection(d *relaycommon.Dispatch, status int, raw, feature 
 
 // Restrict automatic replay to known error fields. Extra fields, duplicate
 // keys or an unexpected structure leave execution and cost unconfirmed.
-func rejectionFields(obj gjson.Result, nested bool) bool {
+func rejectionFields(obj gjson.Result, nested, overload bool) bool {
 	if !obj.IsObject() {
 		return false
 	}
@@ -97,11 +101,16 @@ func rejectionFields(obj gjson.Result, nested bool) bool {
 		seen[name] = true
 		switch name {
 		case "error":
-			valid = !nested && (value.Type == gjson.String || rejectionFields(value, true))
+			valid = !nested && (value.Type == gjson.String || rejectionFields(value, true, overload))
 		case "type":
 			valid = value.Type == gjson.Null || value.Type == gjson.String && (nested || value.Str == "error")
 		case "code":
 			valid = value.Type == gjson.String || value.Type == gjson.Null || value.Type == gjson.Number
+		case "sequence_number":
+			_, err := strconv.ParseUint(value.Raw, 10, 64)
+			valid = overload && !nested && err == nil
+		case "headers":
+			valid = overload && nested && retryHeaders(value)
 		case "message", "param", "field", "request_id":
 			valid = value.Type == gjson.String || value.Type == gjson.Null
 		default:
@@ -110,6 +119,22 @@ func rejectionFields(obj gjson.Result, nested bool) bool {
 		return valid
 	})
 	return valid
+}
+
+func retryHeaders(headers gjson.Result) bool {
+	if !headers.IsObject() {
+		return false
+	}
+	seen := map[string]bool{}
+	valid := true
+	headers.ForEach(func(k, v gjson.Result) bool {
+		name := strings.ToLower(k.Str)
+		_, err := strconv.ParseUint(v.Str, 10, 64)
+		valid = !seen[name] && (name == "retry-after" || name == "retry-after-ms") && err == nil
+		seen[name] = true
+		return valid
+	})
+	return valid && len(seen) > 0
 }
 
 // OpenRouterPin returns the provider, not its endpoint variant. Restrict
@@ -146,14 +171,17 @@ func openRouterLimit(raw string, pin, upstreamModel string) bool {
 		return false
 	}
 	obj := gjson.Parse(raw)
-	fields := func(o gjson.Result, allowed ...string) bool {
+	fields := func(o gjson.Result, hints bool, allowed ...string) bool {
 		if !o.IsObject() {
 			return false
 		}
 		seen := map[string]bool{}
 		valid := true
 		o.ForEach(func(k, v gjson.Result) bool {
-			valid = !seen[k.Str] && slices.Contains(allowed, k.Str)
+			// Display hints are not execution evidence. Never accept opaque
+			// objects, duplicated fields or arbitrary envelope extensions.
+			hint := hints && strings.HasSuffix(k.Str, "_hint") && v.Type == gjson.String && len(v.Str) <= 1024
+			valid = !seen[k.Str] && (hint || slices.Contains(allowed, k.Str))
 			seen[k.Str] = true
 			return valid
 		})
@@ -161,13 +189,16 @@ func openRouterLimit(raw string, pin, upstreamModel string) bool {
 	}
 	e := obj.Get("error")
 	m := e.Get("metadata")
-	if !fields(obj, "error", "user_id") || !fields(e, "code", "message", "metadata") ||
-		!fields(m, "provider_name", "error_type", "provider_code", "raw", "is_byok") ||
+	if !fields(obj, false, "error", "user_id") || !fields(e, false, "code", "message", "metadata") ||
+		!fields(m, true, "limit_source", "provider_name", "error_type", "provider_code", "raw", "is_byok") ||
 		e.Get("code").Raw != "429" || e.Get("message").Type != gjson.String ||
 		!MatchesOpenRouterPin(m.Get("provider_name").Str, pin) {
 		return false
 	}
 	if u := obj.Get("user_id"); u.Exists() && u.Type != gjson.String {
+		return false
+	}
+	if source := m.Get("limit_source"); source.Exists() && source.Str != "upstream_provider_shared_pool" {
 		return false
 	}
 	if b := m.Get("is_byok"); b.Exists() && b.Type != gjson.False {
@@ -184,7 +215,9 @@ func openRouterLimit(raw string, pin, upstreamModel string) bool {
 	// error_type. Never accept arbitrary nested provider bodies or partial matches.
 	if detail := m.Get("raw"); detail.Exists() {
 		prefix := upstreamModel + " is temporarily rate-limited upstream. Please retry shortly"
-		return detail.Str == prefix+"." || detail.Str == prefix+", or add your own API key to accumulate your rate limits: https://openrouter.ai/settings/integrations"
+		return detail.Str == prefix+"." ||
+			detail.Str == prefix+", or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok" ||
+			detail.Str == prefix+", or add your own API key to accumulate your rate limits: https://openrouter.ai/settings/integrations"
 	}
 	return kind.Str == "rate_limit_exceeded"
 }
