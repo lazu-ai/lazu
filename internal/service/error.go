@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -11,6 +12,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/relay/errmap"
@@ -110,6 +112,97 @@ func rejectionFields(obj gjson.Result, nested bool) bool {
 	return valid
 }
 
+// OpenRouterPin returns the provider, not its endpoint variant. Restrict
+// this exception to a single, non-falling-back server-side override.
+func OpenRouterPin(params map[string]any) string {
+	provider, ok := params["provider"].(map[string]any)
+	if !ok || len(params) != 1 || len(provider) != 3 || provider["allow_fallbacks"] != false {
+		return ""
+	}
+	only, _ := provider["only"].([]any)
+	order, _ := provider["order"].([]any)
+	if len(only) != 1 || len(order) != 1 {
+		return ""
+	}
+	tag, ok := only[0].(string)
+	if !ok || order[0] != tag {
+		return ""
+	}
+	name, _, _ := strings.Cut(tag, "/")
+	return strings.ToLower(name)
+}
+
+// See https://openrouter.ai/docs/api_reference/errors-and-debugging#provider-errors
+// Only HTTP rejections from the authenticated origin qualify. A numeric
+// code in a stream or a provider label alone cannot establish non-execution.
+func openRouterLimit(raw string, pin, upstreamModel string) bool {
+	if pin == "" || upstreamModel == "" || !utf8.ValidString(raw) || !gjson.Valid(raw) {
+		return false
+	}
+	obj := gjson.Parse(raw)
+	fields := func(o gjson.Result, allowed ...string) bool {
+		if !o.IsObject() {
+			return false
+		}
+		seen := map[string]bool{}
+		valid := true
+		o.ForEach(func(k, v gjson.Result) bool {
+			valid = !seen[k.Str] && slices.Contains(allowed, k.Str)
+			seen[k.Str] = true
+			return valid
+		})
+		return valid
+	}
+	e := obj.Get("error")
+	m := e.Get("metadata")
+	if !fields(obj, "error", "user_id") || !fields(e, "code", "message", "metadata") ||
+		!fields(m, "provider_name", "error_type", "provider_code", "raw", "is_byok") ||
+		e.Get("code").Raw != "429" || e.Get("message").Type != gjson.String ||
+		!strings.EqualFold(m.Get("provider_name").Str, pin) {
+		return false
+	}
+	if u := obj.Get("user_id"); u.Exists() && u.Type != gjson.String {
+		return false
+	}
+	if b := m.Get("is_byok"); b.Exists() && b.Type != gjson.False {
+		return false
+	}
+	if code := m.Get("provider_code"); code.Exists() && code.Raw != "429" && code.Str != "rate_limited" && code.Str != "rate_limit_exceeded" {
+		return false
+	}
+	kind := m.Get("error_type")
+	if kind.Exists() && kind.Str != "rate_limit_exceeded" {
+		return false
+	}
+	// Legacy responses use a fixed upstream throttling notice instead of
+	// error_type. Never accept arbitrary nested provider bodies or partial matches.
+	if detail := m.Get("raw"); detail.Exists() {
+		prefix := upstreamModel + " is temporarily rate-limited upstream. Please retry shortly"
+		return detail.Str == prefix+"." || detail.Str == prefix+", or add your own API key to accumulate your rate limits: https://openrouter.ai/settings/integrations"
+	}
+	return kind.Str == "rate_limit_exceeded"
+}
+
+func confirmedOpenRouterLimit(c *gin.Context, d *relaycommon.Dispatch, raw string) bool {
+	if d.HTTPStatus != http.StatusTooManyRequests || d.Sequence != 1 || !d.ReplaySafe || d.Protocol != string(textgen.ProtocolOpenAIChat) || d.Dialect != "openrouter" || d.Received != "application/json" ||
+		common.GetContextKeyString(c, constant.ContextKeyUsingGroup) != model.ChannelLaneStable {
+		return false
+	}
+	if d.HasUsage || d.Generated || d.Complete || d.Canceled || d.Delivery != "" || d.DebitUSD != nil || d.CostUSD != nil || d.GenerationID != "" || d.ReceiptConfirmed || d.CostState != "unknown" {
+		return false
+	}
+	capture, _ := common.GetContextKeyType[*usage.OpenRouterCapture](c, constant.ContextKeyOpenRouterReceipt)
+	if capture == nil || capture.ChannelID != d.ChannelID {
+		return false
+	}
+	receipt := capture.Snapshot()
+	if receipt.GenerationID != "" || receipt.ChargedUSD != nil {
+		return false
+	}
+	params, _ := common.GetContextKeyType[map[string]any](c, constant.ContextKeyChannelParamOverride)
+	return openRouterLimit(raw, OpenRouterPin(params), d.Model)
+}
+
 // RelayErrorHandler classifies an upstream HTTP failure into a Lazu
 // error. Accepts *gin.Context so it can look up the active channel type
 // and dispatch to the provider-specific errmap (Anthropic / Gemini /
@@ -149,6 +242,9 @@ func RelayErrorHandler(c *gin.Context, resp *http.Response, _ bool) (lazuErr *ty
 	if d := relaycommon.RequestInfo(c).LastDispatch(); d != nil && !truncated {
 		d.ErrorCode = code
 		ObserveUpstreamRejection(d, resp.StatusCode, string(responseBody), reason.Feature)
+		if resp.StatusCode == http.StatusTooManyRequests && code == types.ErrorCodeUpstreamRateLimited && !d.Rejected {
+			d.Rejected = confirmedOpenRouterLimit(c, d, string(responseBody))
+		}
 	}
 	if code == types.ErrorCodeContextLengthExceeded && !strings.HasPrefix(reason.Message, "prompt is too long") {
 		// classified by words the reason does not render ("sequence too

@@ -20,6 +20,7 @@ import (
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
+	"github.com/lazu-ai/lazu/internal/usage"
 )
 
 func TestClassifyRelayRetryDecision(t *testing.T) {
@@ -646,5 +647,99 @@ func TestAgentBackupRequiresPortableTurn(t *testing.T) {
 				t.Fatal("replayed committed turn")
 			}
 		})
+	}
+}
+
+func TestOpenRouterProviderSwitch(t *testing.T) {
+	defer setupModelCatalogTestDB(t)()
+	old := common.MemoryCacheEnabled
+	common.MemoryCacheEnabled = false
+	defer func() { common.MemoryCacheEnabled = old }()
+	host := "https://openrouter.ai/api"
+	makeChannel := func(id int, pin string) *model.Channel {
+		override := `{"provider":{"order":["` + pin + `"],"only":["` + pin + `"],"allow_fallbacks":false}}`
+		mapping := `{"example":"lab/text"}`
+		return &model.Channel{Id: id, Name: pin, BaseURL: &host, ModelMapping: &mapping, ParamOverride: &override, Status: common.ChannelStatusEnabled, Type: constant.ChannelTypeOpenAI}
+	}
+	a, b := makeChannel(1, "alpha/fp8"), makeChannel(2, "beta/fp8")
+	db := model.CoreDB()
+	if err := db.Create(b).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.Ability{Group: "stable", Model: "example", ChannelId: b.Id, Enabled: true, Weight: 1, Role: model.AbilityRoleBackup}).Error; err != nil {
+		t.Fatal(err)
+	}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, "stable")
+	common.SetContextKey(c, constant.ContextKeyChannelType, a.Type)
+	common.SetContextKey(c, constant.ContextKeyChannelParamOverride, a.GetParamOverride())
+	capture := usage.NewOpenRouterCapture(a.Id, 0)
+	common.SetContextKey(c, constant.ContextKeyOpenRouterReceipt, capture)
+	info := &relaycommon.RelayInfo{Execution: &relaycommon.Execution{}, ProtocolPlan: &textgen.RelayPlan{UpstreamProtocol: textgen.Protocol{Family: textgen.ProtocolOpenAIChat, Dialect: "openrouter"}}}
+	common.SetContextKey(c, constant.ContextKeyRelayInfo, info)
+	d, err := info.BeginDispatch()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.ChannelID, d.Model = a.Id, "lab/text"
+	resp := &http.Response{StatusCode: 429, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"Rate limit exceeded","code":429,"metadata":{"error_type":"rate_limit_exceeded","provider_name":"Alpha","is_byok":false}}}`))}
+	d.ReceivedHeaders(resp)
+	failure := service.RelayErrorHandler(c, resp, false)
+	capture.FailureEvidence((*dto.Dispatch)(d))
+	info.FinishDispatch(failure)
+	plan := planRelayRetry(c, failure, 0, 0, 0)
+	if !plan.Independent || !plan.Retry || d.CostState != "rejected" || d.DebitUSD != nil {
+		t.Fatalf("plan=%+v dispatch=%+v", plan, d)
+	}
+	if alt := independentRetryChannel(c, "stable", "example", a); alt == nil || alt.Id != b.Id {
+		t.Fatal("missing alternative")
+	}
+	for _, ch := range []*model.Channel{makeChannel(3, "alpha/other"), makeChannel(4, "beta/fp8")} {
+		if ch.Id == 4 {
+			ch.ModelMapping = nil
+		}
+		if distinctOpenRouterProvider(d, a, ch, "example") {
+			t.Fatal("same provider or changed model")
+		}
+	}
+	pool := `{"shared_limit_group":"both"}`
+	a.Setting, b.Setting = &pool, &pool
+	if distinctOpenRouterProvider(d, a, b, "example") {
+		t.Fatal("same limit pool")
+	}
+	a.Setting, b.Setting = nil, nil
+	for _, change := range []func(*relaycommon.Dispatch){
+		func(d *relaycommon.Dispatch) { d.Generated = true }, func(d *relaycommon.Dispatch) { d.HasUsage = true }, func(d *relaycommon.Dispatch) { d.Delivery = "written" }, func(d *relaycommon.Dispatch) { d.Canceled = true }, func(d *relaycommon.Dispatch) { d.ReplaySafe = false },
+	} {
+		saved := *d
+		change(d)
+		if planRelayRetry(c, failure, 0, 0, 0).Retry {
+			t.Fatal("unsafe replay")
+		}
+		*d = saved
+	}
+	common.SetContextKey(c, constant.ContextKeyProtocolStreamSettle, true)
+	if planRelayRetry(c, failure, 0, 0, 0).Retry {
+		t.Fatal("settled replay")
+	}
+	common.SetContextKey(c, constant.ContextKeyProtocolStreamSettle, false)
+	second, err := info.BeginDispatch()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second.ChannelID = b.Id
+	second.Rejected = true
+	if _, err := info.BeginDispatch(); err == nil {
+		t.Fatal("third send")
+	}
+	second.Rejected = false
+	second.HTTPStatus = http.StatusOK
+	info.FinishDispatch(nil)
+	price := 0.01
+	info.StampPurchase(&price, true, map[string]any{})
+	sends := info.Dispatches()
+	if len(sends) != 2 || sends[0].CostUSD != nil || sends[0].CostState != "rejected" || sends[1].CostUSD == nil || *sends[1].CostUSD != price || sends[1].CostState != "reported" {
+		t.Fatalf("purchase attribution %+v", sends)
 	}
 }

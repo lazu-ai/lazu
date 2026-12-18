@@ -3,6 +3,7 @@ package controller
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -447,7 +448,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		plan := planRelayRetry(c, lazuErr, i, time.Since(relayStartedAt), channelSwitchesUsed)
 		if plan.Independent {
 			alternate = independentRetryChannel(c, group, originalModel, channel)
-			if alternate == nil {
+			if alternate == nil && providerLimit(relayInfo.LastDispatch(), channel) {
+				// No independent target. Never repeat the rejected call on the same provider.
+				plan = relayRetryPlan{}
+			} else if alternate == nil {
 				// Re-plan in place with the original delay and retry budget.
 				plan = planRelayRetry(c, lazuErr, i, time.Since(relayStartedAt), relayMaxChannelSwitches)
 			} else {
@@ -645,12 +649,51 @@ func independentRetryChannel(c *gin.Context, group, modelName string, failed *mo
 		if _, seen := excluded[candidate.Id]; seen {
 			return nil
 		}
-		if independentUpstream(failed, candidate) && middleware.CapacityFallbackProviderAllowed(c, modelName, candidate) &&
+		independent := independentUpstream(failed, candidate)
+		if !independent && group == model.ChannelLaneStable {
+			independent = distinctOpenRouterProvider(relaycommon.RequestInfo(c).LastDispatch(), failed, candidate, modelName)
+		}
+		if independent && middleware.CapacityFallbackProviderAllowed(c, modelName, candidate) &&
 			!model.RouteIsRetreating(modelName, group, candidate.Id, time.Now()) {
 			return candidate
 		}
 		excluded[candidate.Id] = struct{}{}
 	}
+}
+
+func providerLimit(d *relaycommon.Dispatch, ch *model.Channel) bool {
+	return d != nil && d.ChannelID == ch.Id && d.Rejected && d.HTTPStatus == 429 && d.UpstreamCode == 429 &&
+		d.FailureScope == "provider_reported" && d.ReportedProvider != "" && strings.EqualFold(d.ReportedProvider, service.OpenRouterPin(ch.GetParamOverride()))
+}
+
+func distinctOpenRouterProvider(d *relaycommon.Dispatch, a, b *model.Channel, name string) bool {
+	if a.Id == b.Id || !providerLimit(d, a) {
+		return false
+	}
+	if pool := a.GetSetting().SharedLimitGroup; pool != "" && pool == b.GetSetting().SharedLimitGroup {
+		return false
+	}
+	for _, ch := range []*model.Channel{a, b} {
+		u, err := url.Parse(ch.GetBaseURL())
+		if err != nil || !usage.OpenRouterOrigin(u) {
+			return false
+		}
+	}
+	pin := service.OpenRouterPin(b.GetParamOverride())
+	if pin == "" || strings.EqualFold(pin, d.ReportedProvider) {
+		return false
+	}
+	target := name
+	if raw := b.GetModelMapping(); raw != "" {
+		var mapping map[string]string
+		if json.Unmarshal([]byte(raw), &mapping) != nil {
+			return false
+		}
+		if mapped := mapping[name]; mapped != "" {
+			target = mapped
+		}
+	}
+	return target == d.Model
 }
 
 func independentUpstream(a, b *model.Channel) bool {

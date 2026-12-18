@@ -7,8 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/constant"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/types"
+	"github.com/lazu-ai/lazu/internal/usage"
+	"net/http/httptest"
 )
 
 func TestRelayErrorHandlerPreservesMappedCodeForOpenAIError(t *testing.T) {
@@ -81,5 +86,81 @@ func TestRejectionRequiresAnUnambiguousEnvelope(t *testing.T) {
 		if d.Rejected {
 			t.Fatal("prior execution evidence ignored")
 		}
+	}
+}
+
+func TestOpenRouterLimitEvidence(t *testing.T) {
+	const body = `{"error":{"message":"Provider returned error","code":429,"metadata":{"provider_name":"Alpha","error_type":"rate_limit_exceeded"}}}`
+	const legacy = `{"error":{"message":"Provider returned error","code":429,"metadata":{"provider_name":"Alpha","raw":"lab/text is temporarily rate-limited upstream. Please retry shortly.","is_byok":false}},"user_id":"sample"}`
+	for _, raw := range []string{body, legacy} {
+		if !openRouterLimit(raw, "alpha", "lab/text") {
+			t.Fatal("valid refusal missed")
+		}
+		if openRouterLimit(raw, "beta", "lab/text") {
+			t.Fatal("wrong provider")
+		}
+	}
+	for _, invalid := range []string{
+		strings.Replace(body, "429", "402", 1),
+		strings.Replace(body, `"code":429`, `"code":429,"code":429`, 1),
+		strings.Replace(body, `"metadata":`, `"usage":{},"metadata":`, 1),
+		strings.Replace(body, `"provider_name":`, `"raw":"partial","provider_name":`, 1),
+		strings.Replace(body, `"error_type":`, `"is_byok":true,"error_type":`, 1),
+		strings.Replace(body, `"error":`, `"id":"gen-123","error":`, 1),
+		strings.Replace(body, `"error":`, `"choices":[],"error":`, 1),
+		strings.Replace(body, `"error":`, `"cost":0,"error":`, 1),
+		strings.Replace(body, `"error_type":`, `"provider_name":"Beta","error_type":`, 1),
+		strings.Replace(body, `,"error_type":"rate_limit_exceeded"`, "", 1),
+		strings.Replace(legacy, "lab/text", "lab/other", 1), body + "{}",
+	} {
+		if openRouterLimit(invalid, "alpha", "lab/text") {
+			t.Fatalf("accepted %s", invalid)
+		}
+	}
+}
+
+func TestOpenRouterLimitRequiresBoundAttempt(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	capture := usage.NewOpenRouterCapture(1, 0)
+	common.SetContextKey(c, constant.ContextKeyOpenRouterReceipt, capture)
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, "stable")
+	params := map[string]any{"provider": map[string]any{"only": []any{"alpha"}, "order": []any{"alpha"}, "allow_fallbacks": false}}
+	common.SetContextKey(c, constant.ContextKeyChannelParamOverride, params)
+	raw := `{"error":{"code":429,"message":"Rate limited","metadata":{"error_type":"rate_limit_exceeded","provider_name":"Alpha"}}}`
+	d := relaycommon.Dispatch{ChannelID: 1, Model: "lab/text", ReplaySafe: true, Sequence: 1, HTTPStatus: 429, Protocol: "openai_chat", Dialect: "openrouter", Received: "application/json", CostState: "unknown"}
+	if !confirmedOpenRouterLimit(c, &d, raw) {
+		t.Fatal("valid refusal")
+	}
+	for _, change := range []func(*relaycommon.Dispatch){
+		func(x *relaycommon.Dispatch) { x.HTTPStatus = 200 },
+		func(x *relaycommon.Dispatch) { x.ChannelID = 2 },
+		func(x *relaycommon.Dispatch) { x.HasUsage = true },
+		func(x *relaycommon.Dispatch) { x.Generated = true },
+		func(x *relaycommon.Dispatch) { x.DebitUSD = new(float64) },
+		func(x *relaycommon.Dispatch) { x.GenerationID = "gen-a" },
+		func(x *relaycommon.Dispatch) { x.ReceiptConfirmed = true },
+		func(x *relaycommon.Dispatch) { x.Sequence = 2 },
+		func(x *relaycommon.Dispatch) { x.Dialect = "openai" },
+		func(x *relaycommon.Dispatch) { x.ReplaySafe = false },
+	} {
+		other := d
+		change(&other)
+		if confirmedOpenRouterLimit(c, &other, raw) {
+			t.Fatalf("accepted %+v", other)
+		}
+	}
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, "agent")
+	if confirmedOpenRouterLimit(c, &d, raw) {
+		t.Fatal("agent")
+	}
+	common.SetContextKey(c, constant.ContextKeyUsingGroup, "stable")
+	params["provider"].(map[string]any)["allow_fallbacks"] = true
+	if confirmedOpenRouterLimit(c, &d, raw) {
+		t.Fatal("unpinned")
+	}
+	params["provider"].(map[string]any)["allow_fallbacks"] = false
+	capture.ObserveFailure(`{"id":"gen-123"}`, "")
+	if confirmedOpenRouterLimit(c, &d, raw) {
+		t.Fatal("generation evidence")
 	}
 }
