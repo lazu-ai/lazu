@@ -58,6 +58,17 @@ func ObserveUpstreamRejection(d *relaycommon.Dispatch, status int, raw, feature 
 	// Never extend this exception to a 200 stream that may have started.
 	overload := (status == http.StatusBadGateway || status == http.StatusServiceUnavailable) &&
 		obj.Get("error.code").Str == "server_is_overloaded" && obj.Get("error.type").Str == "service_unavailable_error"
+	// api_limit is a separate envelope. Never let another error inside
+	// it fall through to the general tag allowlist. Both objects must have
+	// exactly two distinct fields, with no usage or output alongside them.
+	if status == http.StatusTooManyRequests && obj.Get("type").Str == "api_limit" && obj.Get("error.type").Str == "system_error" && groupCapacityMessage.MatchString(obj.Get("error.message").Str) {
+		outer, outerErr := textgen.RetainTopLevelFields([]byte(raw))
+		inner, innerErr := textgen.RetainTopLevelFields(outer["error"])
+		if outerErr == nil && innerErr == nil && len(outer) == 2 && len(inner) == 2 {
+			d.Rejected = true
+			return
+		}
+	}
 	if !rejectionFields(obj, false, overload) {
 		// Retain observed usage even though a conflicting error cannot
 		// establish whether the provider billed the attempt.
@@ -67,10 +78,6 @@ func ObserveUpstreamRejection(d *relaycommon.Dispatch, status int, raw, feature 
 				break
 			}
 		}
-		return
-	}
-	if status == http.StatusTooManyRequests && obj.Get("type").Str == "error" && len(obj.Map()) == 2 && len(obj.Get("error").Map()) == 2 && obj.Get("error.type").Str == "system_error" && groupCapacityMessage.MatchString(obj.Get("error.message").Str) {
-		d.Rejected = true
 		return
 	}
 	tag := obj.Get("error.code").String()
