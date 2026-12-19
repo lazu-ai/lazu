@@ -80,6 +80,8 @@ func setupDashboardUsageTestDB(t *testing.T) func() {
 			gross_margin_usd real,
 			total_duration_ms integer,
 			ttft_ms integer,
+			answer_ttft_ms integer,
+			reasoning_tokens integer,
 			output_span_ms integer,
 			stream_aborted boolean,
 			was_streaming boolean,

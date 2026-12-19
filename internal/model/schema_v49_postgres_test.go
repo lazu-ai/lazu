@@ -57,6 +57,30 @@ func TestPostgresStreamMetricsBackfillAndOverviewBudget(t *testing.T) {
 		t.Fatalf("route %+v", route)
 	}
 
+	// Hidden reasoning: the first output was the answer, so half of each
+	// reply never arrived inside the span. The rebuild measures the answer.
+	must(db.Exec("UPDATE logs SET ro_reasoning_tokens = 50, ro_answer_ttft_ms = ro_ttft_ms").Error)
+	must(RebuildStreamSpeeds(t.Context(), db))
+	must(db.Where("hour=?", at.Unix()).First(&route).Error)
+	rebuilt := route.StreamMetrics()
+	if p50 := rebuilt.Speed.P50(); p50 == nil || !healthFigureNear(*p50, 50) || rebuilt.Speed.Bins.total() != 60000 || route.Samples != 100000 {
+		t.Fatalf("rebuilt route %+v", route)
+	}
+	must(db.Where("scope_user_id=0 AND bucket_hour=?", at.Unix()).First(&total).Error)
+	acc = newOverviewAccumulator()
+	acc.add(total)
+	if got := acc.result(); got.P50OutputTPS == nil || !healthFigureNear(*got.P50OutputTPS, 50) || total.AmountMicrousd != 111 {
+		t.Fatalf("rebuilt overview %+v %+v", total, got)
+	}
+	var progress SchemaVersion
+	must(db.Where("scope = ?", streamSpeedRebuild).First(&progress).Error)
+	must(db.Exec("UPDATE logs SET ro_reasoning_tokens = NULL, ro_answer_ttft_ms = NULL").Error)
+	must(db.Where("scope = ?", streamSpeedRebuild).Delete(&SchemaVersion{}).Error)
+	must(RebuildStreamSpeeds(t.Context(), db))
+	must(db.Where("scope_user_id=0 AND bucket_hour=?", at.Unix()).First(&total).Error)
+	acc = newOverviewAccumulator()
+	acc.add(total)
+
 	// An incremental write into a rebuilt hour must merge both distributions.
 	must(db.Transaction(func(tx *gorm.DB) error {
 		return recordHourlyUsageTx(tx, nil, &RoutingOutcome{RequestID: "late", OutcomeAt: at.Add(time.Minute), UserID: new(7), StatusCode: new(200), TTFTMs: new(0), ActualOutputTokens: new(90), OutputSpanMs: new(900)})
