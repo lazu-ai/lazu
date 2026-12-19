@@ -999,27 +999,16 @@ func BuildModelPage(catalog Catalog, model Model, locale string, docsBase string
 	tiered := false
 	var primaryTierThreshold int64
 	var primaryTierMult string
-	page.HasCache = model.OfficialCacheRead != nil || model.OfficialCacheWrite != nil
-	if page.PerToken && model.OfficialInput > 0 {
-		row := PriceRow{Label: T(locale, "prices.official", makerName), Muted: true,
-			Input: MoneyShort(model.OfficialInput), CacheRead: publicPrice(model.OfficialCacheRead), CacheWrite: dash(cacheWriteLabel(model.OfficialCacheWrite, nil, nil)), Uptime: "—"}
-		row.Output = "—"
+	// The official price has no row of its own (the lede states it); its
+	// long-context tier still sets the tier note.
+	if tier := model.OfficialTier; page.PerToken && model.OfficialInput > 0 && tier != nil && tier.Threshold > 0 {
+		base := ListPrice{Input: &model.OfficialInput}
 		if model.OfficialOutput > 0 {
-			row.Output = MoneyShort(model.OfficialOutput)
+			base.Output = &model.OfficialOutput
 		}
-		if tier := model.OfficialTier; tier != nil && tier.Threshold > 0 {
-			base := ListPrice{Input: &model.OfficialInput}
-			if model.OfficialOutput > 0 {
-				base.Output = &model.OfficialOutput
-			}
-			applyTierToRow(&row, tier, base, model.OfficialCacheRead, model.OfficialCacheWrite, true, locale)
-			tiered = true
-			if primaryTierThreshold == 0 {
-				primaryTierThreshold = tier.Threshold
-				_, primaryTierMult = TierMultipliers(base.Input, base.Output, tier.Input, tier.Output)
-			}
-		}
-		page.PriceRows = append(page.PriceRows, row)
+		tiered = true
+		primaryTierThreshold = tier.Threshold
+		_, primaryTierMult = TierMultipliers(base.Input, base.Output, tier.Input, tier.Output)
 	}
 	for _, lane := range lanes {
 		view := buildLane(lane, model, locale)
@@ -1039,10 +1028,8 @@ func BuildModelPage(catalog Catalog, model Model, locale string, docsBase string
 		list := LaneList(lane, model)
 		if !view.Off && model.OfficialInput > 0 && list.Input != nil {
 			ratio := *list.Input / model.OfficialInput
-			switch {
-			case ratio > 0.995 && ratio < 1.005:
-				row.Chip, row.ChipKind = T(locale, "mark.official"), "plain"
-			case ratio < 1:
+			// A lane at the official price needs no mark; only a saving does.
+			if ratio <= 0.995 {
 				row.Chip, row.ChipKind = T(locale, "mark.off", int(roundHalf((1-ratio)*100))), "ink"
 			}
 		} else if !view.Off && view.MarkKind == "off" {
