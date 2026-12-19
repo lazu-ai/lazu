@@ -154,42 +154,20 @@ function ModelMakerPills({ source }: { source: ModelOpsSource }) {
   );
 }
 
-/** Detached elevated pure-white card for an expanded channel (Channels A):
- *  zero grey inset well, inline model filter, and real per-model test feedback. */
-function DetachedChannelCard({
-  inline = false,
-  laneLabel,
-  onCollapse,
-  onEdit,
-  onMonitor,
-  onObserve,
+/** The models of an expanded channel, shown in place under its row (Channels
+ *  V5 A): connection facts, then the per-model table with real test feedback. */
+function ChannelModelsPanel({
   onRefresh,
   onRoute,
-  onStatus,
-  onTestAll,
-  renderMoreMenu,
   source,
   t,
 }: {
-  inline?: boolean;
-  laneLabel: string;
-  onCollapse: () => void;
-  onEdit: () => void;
-  onMonitor: () => void;
-  onObserve: () => void;
   onRefresh: () => void;
   onRoute: (model: string) => void;
-  onStatus: () => void;
-  onTestAll: () => void;
-  renderMoreMenu: (s: ModelOpsSource) => JSX.Element;
   source: ModelOpsSource;
   t: TFunction;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const [modelQuery, setModelQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'all' | 'primary' | 'backup'>(
-    'all',
-  );
   const [probes, setProbes] = useState<Record<string, InlineProbeState>>({});
 
   const names = useMemo(() => source.model_names || [], [source.model_names]);
@@ -214,51 +192,11 @@ function DetachedChannelCard({
     return { entries, entry, role: entry?.role || 'primary' };
   };
 
-  const roleCounts = useMemo(() => {
-    let primary = 0;
-    let backup = 0;
-    for (const name of names) {
-      const entries = pools?.[name]?.[source.lane] || [];
-      const entry = entries.find(
-        (item) => String(item.channel_id) === String(source.id),
-      );
-      if (entry?.role === 'backup') backup += 1;
-      else primary += 1;
-    }
-    return { all: names.length, primary, backup };
-  }, [names, pools, source.id, source.lane]);
-
-  const filteredNames = useMemo(() => {
-    const term = modelQuery.trim().toLowerCase();
-    return names.filter((name) => {
-      if (term) {
-        const up = mapping[name] || '';
-        if (
-          !name.toLowerCase().includes(term) &&
-          !up.toLowerCase().includes(term)
-        )
-          return false;
-      }
-      if (roleFilter === 'all') return true;
-      const entries = pools?.[name]?.[source.lane] || [];
-      const entry = entries.find(
-        (item) => String(item.channel_id) === String(source.id),
-      );
-      const isBackup = entry?.role === 'backup';
-      return roleFilter === 'backup' ? isBackup : !isBackup;
-    });
-  }, [mapping, modelQuery, names, pools, roleFilter, source.id, source.lane]);
-
-  const shown =
-    showAll || modelQuery.trim()
-      ? filteredNames
-      : filteredNames.slice(0, MODEL_ROWS);
-  const hiddenCount = filteredNames.length - shown.length;
+  const shown = showAll ? names : names.slice(0, MODEL_ROWS);
+  const hiddenCount = names.length - shown.length;
   const keyLabel = source.key_fingerprint
     ? `sk-••••${source.key_fingerprint}`
     : '—';
-  const lines = usageLines(source.quota_runtime, t);
-  const state = channelState(source);
 
   const runInlineProbe = async (modelName: string) => {
     setProbes((prev) => ({ ...prev, [modelName]: { status: 'running' } }));
@@ -298,375 +236,239 @@ function DetachedChannelCard({
   };
 
   return (
-    <section
-      aria-label={source.name}
-      className={
-        'sp-detached sp-detail' + (inline ? ' sp-detached--inline' : '')
-      }
-    >
-      <div className='sp-detached__head sp-row is-open'>
-        <div className='sp-detached__title'>
-          <button
-            aria-expanded='true'
-            className='sp-plain sp-detached__toggle'
-            type='button'
-            onClick={onCollapse}
-          >
-            <ChevronDown size={15} />
-            <strong>{source.name}</strong>
-          </button>
-          <ChannelId source={source} />
-          <span
-            className={'sp-chip' + (source.lane === 'stable' ? ' is-ink' : '')}
-          >
-            {laneLabel}
-          </span>
-          <span className='sp-detached__meta'>
-            <span>{source.tag || upstreamOf(source, t)}</span>
+    <div className='sp-models-panel'>
+      <div className='sp-models-panel__facts sp-mono'>
+        <span>{sourceAdapterLabel(source, t)}</span>
+        {source.endpoint ? (
+          <>
             <span>·</span>
-            <span className='sp-inline-dot'>
-              <span className={'sp-dot is-' + state} />
-              <span className='sp-mono'>
-                {formatRate(source.health.success_rate)}
-              </span>
-            </span>
-            {lines[0] ? (
-              <>
-                <span>·</span>
-                <span className='sp-mono'>{lines[0]}</span>
-              </>
-            ) : null}
-            {!!source.observation?.models && (
-              <>
-                <span>·</span>
-                <button className='sp-link' type='button' onClick={onObserve}>
-                  {t(`${ns}.supply.issue.observing`, {
-                    count: source.observation.models,
-                  })}
-                </button>
-              </>
-            )}
-          </span>
-        </div>
-        <div className='sp-actions'>
-          <Switch
-            aria-label={
-              source.status === 1
-                ? t(`${ns}.supply.inventory.disable`)
-                : t(`${ns}.supply.inventory.enable`)
-            }
-            checked={source.status === 1}
-            onCheckedChange={onStatus}
-          />
-          <Button size='sm' variant='ghost' onClick={onMonitor}>
-            {t(`${ns}.supply.inventory.limits`)}
-          </Button>
-          <Button
-            disabled={!names.length}
-            size='sm'
-            variant='secondary'
-            onClick={onTestAll}
-          >
-            {t(`${ns}.supply.testAll`, { defaultValue: '全部测试' })}
-          </Button>
-          <Button size='sm' variant='secondary' onClick={onEdit}>
-            {t(`${ns}.supply.edit`)}
-          </Button>
-          {renderMoreMenu(source)}
-        </div>
-      </div>
-
-      <div className='sp-detached__tools'>
-        <div className='sp-detached__filters'>
-          {names.length > 1 && (
-            <div className='sp-search sp-search--compact'>
-              <Search size={13} />
-              <Input
-                aria-label={t(`${ns}.supply.inventory.searchModels`, {
-                  count: names.length,
-                  defaultValue: '搜索这 {{count}} 个模型…',
-                })}
-                placeholder={t(`${ns}.supply.inventory.searchModels`, {
-                  count: names.length,
-                  defaultValue: '搜索这 {{count}} 个模型…',
-                })}
-                type='search'
-                value={modelQuery}
-                onChange={(e) => setModelQuery(e.target.value)}
-              />
-            </div>
-          )}
-          {names.length > 1 && (
-            <div className='sp-seg' role='group'>
-              {(
-                [
-                  ['all', t(`${ns}.supply.inventory.all`), roleCounts.all],
-                  [
-                    'primary',
-                    t(`${ns}.supply.inventory.rolePrimary`, {
-                      defaultValue: '主用',
-                    }),
-                    roleCounts.primary,
-                  ],
-                  [
-                    'backup',
-                    t(`${ns}.supply.inventory.roleBackup`, {
-                      defaultValue: '备用',
-                    }),
-                    roleCounts.backup,
-                  ],
-                ] as const
-              ).map(([key, label, cnt]) => (
-                <button
-                  aria-pressed={roleFilter === key}
-                  className={
-                    'sp-seg__item' + (roleFilter === key ? ' is-on' : '')
-                  }
-                  key={key}
-                  type='button'
-                  onClick={() => setRoleFilter(key)}
-                >
-                  <span>{label}</span>
-                  <span className='sp-seg__cnt'>{cnt}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className='sp-detached__facts sp-mono'>
-          <span>{sourceAdapterLabel(source, t)}</span>
-          {source.endpoint ? (
-            <>
-              <span>·</span>
-              <span>{source.endpoint}</span>
-            </>
-          ) : null}
-          <span>·</span>
-          <span>{keyLabel}</span>
-        </div>
+            <span>{source.endpoint}</span>
+          </>
+        ) : null}
+        <span>·</span>
+        <span>{keyLabel}</span>
       </div>
 
       {error && (
-        <div className='sp-detached__alert'>
+        <div className='sp-models-panel__alert'>
           <Button size='sm' variant='secondary' onClick={retry}>
             {t('common.retry')}
           </Button>
         </div>
       )}
       {reveal && pending && (
-        <div className='sp-detached__alert'>
+        <div className='sp-models-panel__alert'>
           <PendingBlock height={32} />
         </div>
       )}
 
       {!names.length ? (
-        <div className='sp-detached__empty'>
+        <div className='sp-models-panel__empty'>
           {t(`${ns}.supply.inventory.noModels`)}
         </div>
-      ) : !filteredNames.length ? (
-        <div className='sp-detached__empty'>
-          {t(`${ns}.supply.inventory.noMatches`)}
-        </div>
       ) : (
-        <div className='sp-scroll'>
-          <table className='sp-models sp-models--detached'>
-            <thead>
-              <tr>
-                <th>{t(`${ns}.supply.colModel`, { defaultValue: '模型' })}</th>
-                <th>{t(`${ns}.supply.colRole`, { defaultValue: '角色' })}</th>
-                <th>
-                  {t(`${ns}.supply.col48h`, { defaultValue: '近 48 小时' })}
-                </th>
-                <th className='sp-end'>
-                  {t(`${ns}.supply.colRequests`, { defaultValue: '请求' })}
-                </th>
-                <th className='sp-end'>
-                  {t(`${ns}.supply.colSuccess`, { defaultValue: '成功率' })}
-                </th>
-                <th className='sp-end'>TTFT P50 / P95</th>
-                <th className='sp-end'>
-                  {t(`${ns}.supply.colSpeed`, { defaultValue: '输出速度' })}
-                </th>
-                <th className='sp-end'>
-                  {t(`${ns}.supply.colInterrupted`, {
-                    defaultValue: '中断率',
-                  })}
-                </th>
-                <th className='sp-end'>
-                  {t('common.actions', { defaultValue: '操作' })}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((name) => {
-                const { entries, entry } = roleOf(name);
-                const tone = entry ? healthTone(entry.health) : 'idle';
-                const upstream = mapping[name];
-                const brand = resolveProviderBrand({ id: name });
-                const probe = probes[name];
-                return (
-                  <tr
-                    className={probe?.status === 'fail' ? 'is-row-err' : ''}
-                    key={name}
-                  >
-                    <td>
-                      <div className='sp-model-cell'>
-                        {brand.logoSrc && (
-                          <ProviderLogo brand={brand} decorative size={20} />
-                        )}
-                        <div className='sp-model-cell__text'>
-                          <button
-                            className='sp-plain sp-mono sp-ink'
-                            type='button'
-                            onClick={() => onRoute(name)}
-                          >
-                            {name}
-                          </button>
-                          {upstream && upstream !== name ? (
-                            <div className='sp-mono sp-sub'>
-                              {t(`${ns}.supply.upstreamName`, {
-                                defaultValue: '上游叫 {{name}}',
-                                name: upstream,
-                              })}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                    </td>
-                    <td>{entry ? routeRoleLabel(entries, entry, t) : '—'}</td>
-                    <td>
-                      <ModelOpsBars
-                        buckets={
-                          entry?.health.buckets?.length
-                            ? entry.health.buckets
-                            : emptyBuckets(WINDOW_HOURS)
-                        }
-                        height={14}
-                        label={name}
-                        probed={
-                          entry?.health.source === 'probe'
-                            ? entry.observation
-                              ? 'observing'
-                              : 'idle'
-                            : undefined
-                        }
-                      />
-                    </td>
-                    <td className='sp-mono sp-end'>
-                      {entry?.health.request_count
-                        ? entry.health.request_count.toLocaleString('en-US')
-                        : '—'}
-                    </td>
-                    <td
-                      className={`sp-mono sp-end${tone === 'bad' ? ' is-bad' : ''}`}
+        <div className='sp-models-panel__card'>
+          <div className='sp-scroll'>
+            <table className='sp-models sp-models--panel'>
+              <thead>
+                <tr>
+                  <th>
+                    {t(`${ns}.supply.colModel`, { defaultValue: '模型' })}
+                  </th>
+                  <th>{t(`${ns}.supply.colRole`, { defaultValue: '角色' })}</th>
+                  <th>
+                    {t(`${ns}.supply.col48h`, { defaultValue: '近 48 小时' })}
+                  </th>
+                  <th className='sp-end'>
+                    {t(`${ns}.supply.colRequests`, { defaultValue: '请求' })}
+                  </th>
+                  <th className='sp-end'>
+                    {t(`${ns}.supply.colSuccess`, { defaultValue: '成功率' })}
+                  </th>
+                  <th className='sp-end'>TTFT P50 / P95</th>
+                  <th className='sp-end'>
+                    {t(`${ns}.supply.colSpeed`, { defaultValue: '输出速度' })}
+                  </th>
+                  <th className='sp-end'>
+                    {t(`${ns}.supply.colInterrupted`, {
+                      defaultValue: '中断率',
+                    })}
+                  </th>
+                  <th className='sp-end'>
+                    {t('common.actions', { defaultValue: '操作' })}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((name) => {
+                  const { entries, entry } = roleOf(name);
+                  const tone = entry ? healthTone(entry.health) : 'idle';
+                  const upstream = mapping[name];
+                  const brand = resolveProviderBrand({ id: name });
+                  const probe = probes[name];
+                  return (
+                    <tr
+                      className={probe?.status === 'fail' ? 'is-row-err' : ''}
+                      key={name}
                     >
-                      {entry ? formatRate(entry.health.success_rate) : '—'}
-                    </td>
-                    <td className='sp-mono sp-end'>
-                      {entry?.health.ttft_p50_ms
-                        ? `${formatTtft(entry.health.ttft_p50_ms)} / ${formatTtft(entry.health.ttft_p95_ms)}`
-                        : '—'}
-                    </td>
-                    <td className='sp-mono sp-end'>
-                      {entry?.health.output_tps
-                        ? `${Math.round(entry.health.output_tps)} tok/s`
-                        : '—'}
-                    </td>
-                    <td
-                      className={`sp-mono sp-end${(entry?.health.interruption_rate ?? 0) >= 0.01 ? ' is-warn' : ''}`}
-                    >
-                      {entry?.health.interruption_rate != null &&
-                      entry.health.request_count
-                        ? formatShare(entry.health.interruption_rate)
-                        : '—'}
-                    </td>
-                    <td className='sp-end'>
-                      <div className='sp-probe-cell'>
-                        {probe?.status === 'ok' ? (
-                          <span className='sp-pill is-ok sp-mono'>
-                            <Check size={11} />
-                            {probe.detail}
-                          </span>
-                        ) : probe?.status === 'skip' ? (
-                          <span className='sp-sub sp-mono'>{probe.detail}</span>
-                        ) : probe?.status === 'fail' ? (
-                          <>
-                            <span
-                              className='sp-probe-err sp-mono'
-                              title={probe.detail}
+                      <td>
+                        <div className='sp-model-cell'>
+                          {brand.logoSrc && (
+                            <ProviderLogo brand={brand} decorative size={20} />
+                          )}
+                          <div className='sp-model-cell__text'>
+                            <button
+                              className='sp-plain sp-mono sp-ink'
+                              type='button'
+                              onClick={() => onRoute(name)}
                             >
+                              {name}
+                            </button>
+                            {upstream && upstream !== name ? (
+                              <div className='sp-mono sp-sub'>
+                                {t(`${ns}.supply.upstreamName`, {
+                                  defaultValue: '上游叫 {{name}}',
+                                  name: upstream,
+                                })}
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                      </td>
+                      <td>{entry ? routeRoleLabel(entries, entry, t) : '—'}</td>
+                      <td>
+                        <ModelOpsBars
+                          buckets={
+                            entry?.health.buckets?.length
+                              ? entry.health.buckets
+                              : emptyBuckets(WINDOW_HOURS)
+                          }
+                          height={14}
+                          label={name}
+                          probed={
+                            entry?.health.source === 'probe'
+                              ? entry.observation
+                                ? 'observing'
+                                : 'idle'
+                              : undefined
+                          }
+                        />
+                      </td>
+                      <td className='sp-mono sp-end'>
+                        {entry?.health.request_count
+                          ? entry.health.request_count.toLocaleString('en-US')
+                          : '—'}
+                      </td>
+                      <td
+                        className={`sp-mono sp-end${tone === 'bad' ? ' is-bad' : ''}`}
+                      >
+                        {entry ? formatRate(entry.health.success_rate) : '—'}
+                      </td>
+                      <td className='sp-mono sp-end'>
+                        {entry?.health.ttft_p50_ms
+                          ? `${formatTtft(entry.health.ttft_p50_ms)} / ${formatTtft(entry.health.ttft_p95_ms)}`
+                          : '—'}
+                      </td>
+                      <td className='sp-mono sp-end'>
+                        {entry?.health.output_tps
+                          ? `${Math.round(entry.health.output_tps)} tok/s`
+                          : '—'}
+                      </td>
+                      <td
+                        className={`sp-mono sp-end${(entry?.health.interruption_rate ?? 0) >= 0.01 ? ' is-warn' : ''}`}
+                      >
+                        {entry?.health.interruption_rate != null &&
+                        entry.health.request_count
+                          ? formatShare(entry.health.interruption_rate)
+                          : '—'}
+                      </td>
+                      <td className='sp-end'>
+                        <div className='sp-probe-cell'>
+                          {probe?.status === 'ok' ? (
+                            <span className='sp-pill is-ok sp-mono'>
+                              <Check size={11} />
                               {probe.detail}
                             </span>
-                            <Link
-                              className='sp-link sp-probe-log'
-                              to={logPath(source, true)}
-                            >
-                              {t(`${ns}.supply.inventory.errors`)} ↗
-                            </Link>
-                          </>
-                        ) : null}
-                        <Button
-                          disabled={probe?.status === 'running'}
-                          size='sm'
-                          variant={
-                            probe?.status === 'fail' ? 'soft-danger' : 'ghost'
-                          }
-                          onClick={() => void runInlineProbe(name)}
-                        >
-                          {probe?.status === 'running' ? (
-                            <>
-                              <span className='sp-spin' aria-hidden='true' />
-                              {t(`${ns}.supply.inventory.testing`, {
-                                defaultValue: '测试中',
-                              })}
-                            </>
+                          ) : probe?.status === 'skip' ? (
+                            <span className='sp-sub sp-mono'>
+                              {probe.detail}
+                            </span>
                           ) : probe?.status === 'fail' ? (
-                            t('common.retry')
-                          ) : probe?.status === 'ok' ? (
-                            t(`${ns}.supply.inventory.retest`, {
-                              defaultValue: '重测',
-                            })
-                          ) : (
-                            t(`${ns}.supply.test`, { defaultValue: '测试' })
-                          )}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                            <>
+                              <span
+                                className='sp-probe-err sp-mono'
+                                title={probe.detail}
+                              >
+                                {probe.detail}
+                              </span>
+                              <Link
+                                className='sp-link sp-probe-log'
+                                to={logPath(source, true)}
+                              >
+                                {t(`${ns}.supply.inventory.errors`)} ↗
+                              </Link>
+                            </>
+                          ) : null}
+                          <Button
+                            disabled={probe?.status === 'running'}
+                            size='sm'
+                            variant={
+                              probe?.status === 'fail' ? 'soft-danger' : 'ghost'
+                            }
+                            onClick={() => void runInlineProbe(name)}
+                          >
+                            {probe?.status === 'running' ? (
+                              <>
+                                <span className='sp-spin' aria-hidden='true' />
+                                {t(`${ns}.supply.inventory.testing`, {
+                                  defaultValue: '测试中',
+                                })}
+                              </>
+                            ) : probe?.status === 'fail' ? (
+                              t('common.retry')
+                            ) : probe?.status === 'ok' ? (
+                              t(`${ns}.supply.inventory.retest`, {
+                                defaultValue: '重测',
+                              })
+                            ) : (
+                              t(`${ns}.supply.test`, { defaultValue: '测试' })
+                            )}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {hiddenCount > 0 ? (
+            <div className='sp-models-panel__more'>
+              <Button
+                size='sm'
+                variant='ghost'
+                onClick={() => setShowAll(true)}
+              >
+                {t(`${ns}.supply.expandModels`, {
+                  count: hiddenCount,
+                  defaultValue: '展开其余 {{count}} 个模型',
+                })}
+              </Button>
+            </div>
+          ) : showAll && names.length > MODEL_ROWS ? (
+            <div className='sp-models-panel__more'>
+              <Button
+                size='sm'
+                variant='ghost'
+                onClick={() => setShowAll(false)}
+              >
+                {t(`${ns}.supply.collapse`, { defaultValue: '收起' })}
+              </Button>
+            </div>
+          ) : null}
         </div>
       )}
-
-      <div className='sp-detached__foot'>
-        <span>
-          {t(`${ns}.supply.inventory.showingModels`, {
-            shown: shown.length,
-            total: filteredNames.length,
-            defaultValue: '显示 {{shown}} / 共 {{total}} 个模型',
-          })}
-        </span>
-        <div className='sp-actions'>
-          {hiddenCount > 0 ? (
-            <Button size='sm' variant='ghost' onClick={() => setShowAll(true)}>
-              {t(`${ns}.supply.expandModels`, {
-                count: hiddenCount,
-                defaultValue: '展开其余 {{count}} 个模型',
-              })}
-            </Button>
-          ) : showAll && filteredNames.length > MODEL_ROWS ? (
-            <Button size='sm' variant='ghost' onClick={() => setShowAll(false)}>
-              {t(`${ns}.supply.collapse`, { defaultValue: '收起' })}
-            </Button>
-          ) : null}
-          <Button size='sm' variant='ghost' onClick={onCollapse}>
-            {t(`${ns}.supply.collapse`, { defaultValue: '收起' })}
-          </Button>
-        </div>
-      </div>
-    </section>
+    </div>
   );
 }
 
@@ -1197,29 +999,23 @@ export default function SourcesPage() {
     );
   };
 
-  const renderDetached = (s: ModelOpsSource, inline = false) => (
-    <DetachedChannelCard
-      inline={inline}
-      key={`detached-${s.id}`}
-      laneLabel={laneName(s.lane)}
-      renderMoreMenu={renderMoreMenu}
-      source={s}
-      t={t}
-      onCollapse={() => setOpenId(null)}
-      onEdit={() => edit(s)}
-      onMonitor={() => setMonitorSource(s)}
-      onObserve={() => setObserved(s)}
-      onRefresh={channels.refresh}
-      onRoute={(model) =>
-        setAction({
-          kind: 'diagnose',
-          model,
-          lane: s.lane,
-        })
-      }
-      onStatus={() => setAction({ kind: 'status', source: s })}
-      onTestAll={() => test(s)}
-    />
+  const renderPanel = (s: ModelOpsSource) => (
+    <tr className='sp-detail' key={`models-${s.id}`}>
+      <td colSpan={count}>
+        <ChannelModelsPanel
+          source={s}
+          t={t}
+          onRefresh={channels.refresh}
+          onRoute={(model) =>
+            setAction({
+              kind: 'diagnose',
+              model,
+              lane: s.lane,
+            })
+          }
+        />
+      </td>
+    </tr>
   );
 
   const closeDialog = () => navigate(LIST);
@@ -1239,14 +1035,6 @@ export default function SourcesPage() {
     activeId && activeId !== 'new'
       ? (sources.find((item) => String(item.id) === activeId) ?? null)
       : null;
-
-  /* In flat mode, detach the expanded channel cleanly into its own elevated
-     pure-white card between top and bottom table cards (zero grey well). */
-  const detachedIdx =
-    !group && openId ? pagedItems.findIndex((item) => item.id === openId) : -1;
-  const beforeRows = detachedIdx >= 0 ? pagedItems.slice(0, detachedIdx) : [];
-  const detachedSource = detachedIdx >= 0 ? pagedItems[detachedIdx] : null;
-  const afterRows = detachedIdx >= 0 ? pagedItems.slice(detachedIdx + 1) : [];
 
   const renderPagination = () =>
     !group && filtered.length > 0 ? (
@@ -1552,144 +1340,110 @@ export default function SourcesPage() {
           </div>
         </div>
 
-        {detachedSource ? (
-          beforeRows.length > 0 ? (
-            <div className='sp-scroll'>
-              <table className='sp-table sp-table--sync'>
-                {renderColGroup()}
-                {renderTableHead()}
-                <tbody>{beforeRows.map(renderChannelRow)}</tbody>
-              </table>
+        <>
+          <div className='sp-scroll'>
+            <table className='sp-table sp-table--sync'>
+              {renderColGroup()}
+              {renderTableHead()}
+              <tbody>
+                {[...groups].map(([name, items]) => (
+                  <Fragment key={name}>
+                    {group && (
+                      <tr className='sp-group'>
+                        <td colSpan={count}>
+                          <button
+                            type='button'
+                            className='sp-plain'
+                            aria-expanded={!collapsed.includes(name)}
+                            onClick={() =>
+                              setCollapsed(
+                                collapsed.includes(name)
+                                  ? collapsed.filter((x) => x !== name)
+                                  : [...collapsed, name],
+                              )
+                            }
+                          >
+                            {collapsed.includes(name) ? (
+                              <ChevronRight size={14} />
+                            ) : (
+                              <ChevronDown size={14} />
+                            )}
+                            <b>{name}</b>
+                            {items.length}
+                            {visible('spend') &&
+                            items.some((s) => s.spend?.cost_sample_count) ? (
+                              <span>
+                                {formatSpend(
+                                  items.reduce(
+                                    (sum, s) =>
+                                      sum + (s.spend?.upstream_cost_usd ?? 0),
+                                    0,
+                                  ),
+                                )}
+                              </span>
+                            ) : null}
+                          </button>
+                        </td>
+                      </tr>
+                    )}
+                    {!collapsed.includes(name) &&
+                      items.map((item) => (
+                        <Fragment key={item.id}>
+                          {renderChannelRow(item)}
+                          {openId === item.id && renderPanel(item)}
+                        </Fragment>
+                      ))}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {sourcesQuery.isPending ? (
+            reveal && <PendingBlock height={180} />
+          ) : sourcesQuery.isError ? (
+            <div className='sp-empty'>
+              <Button
+                variant='secondary'
+                onClick={() => void sourcesQuery.refetch()}
+              >
+                {t('common.retry')}
+              </Button>
             </div>
-          ) : null
-        ) : (
-          <>
-            <div className='sp-scroll'>
-              <table className='sp-table sp-table--sync'>
-                {renderColGroup()}
-                {renderTableHead()}
-                <tbody>
-                  {[...groups].map(([name, items]) => (
-                    <Fragment key={name}>
-                      {group && (
-                        <tr className='sp-group'>
-                          <td colSpan={count}>
-                            <button
-                              type='button'
-                              className='sp-plain'
-                              aria-expanded={!collapsed.includes(name)}
-                              onClick={() =>
-                                setCollapsed(
-                                  collapsed.includes(name)
-                                    ? collapsed.filter((x) => x !== name)
-                                    : [...collapsed, name],
-                                )
-                              }
-                            >
-                              {collapsed.includes(name) ? (
-                                <ChevronRight size={14} />
-                              ) : (
-                                <ChevronDown size={14} />
-                              )}
-                              <b>{name}</b>
-                              {items.length}
-                              {visible('spend') &&
-                              items.some((s) => s.spend?.cost_sample_count) ? (
-                                <span>
-                                  {formatSpend(
-                                    items.reduce(
-                                      (sum, s) =>
-                                        sum + (s.spend?.upstream_cost_usd ?? 0),
-                                      0,
-                                    ),
-                                  )}
-                                </span>
-                              ) : null}
-                            </button>
-                          </td>
-                        </tr>
-                      )}
-                      {!collapsed.includes(name) &&
-                        items.map((item) =>
-                          openId === item.id ? (
-                            <tr className='sp-inline-host' key={item.id}>
-                              <td colSpan={count}>
-                                {renderDetached(item, true)}
-                              </td>
-                            </tr>
-                          ) : (
-                            renderChannelRow(item)
-                          ),
-                        )}
-                    </Fragment>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {sourcesQuery.isPending ? (
-              reveal && <PendingBlock height={180} />
-            ) : sourcesQuery.isError ? (
-              <div className='sp-empty'>
-                <Button
-                  variant='secondary'
-                  onClick={() => void sourcesQuery.refetch()}
-                >
-                  {t('common.retry')}
-                </Button>
+          ) : !filtered.length ? (
+            <div className='sp-empty'>
+              <div>
+                {!sources.length
+                  ? t(`${ns}.supply.empty`)
+                  : t(`${ns}.supply.inventory.noMatches`)}
               </div>
-            ) : !filtered.length ? (
-              <div className='sp-empty'>
-                <div>
-                  {!sources.length
-                    ? t(`${ns}.supply.empty`)
-                    : t(`${ns}.supply.inventory.noMatches`)}
-                </div>
-                <div className='sp-empty__actions'>
-                  {extractedLogId && matched.length > 0 && (
-                    <Button
-                      size='sm'
-                      variant='secondary'
-                      onClick={() =>
-                        filter({ ...initialFilters, search: filters.search })
-                      }
-                    >
-                      {t(`${ns}.supply.inventory.onlyId`)}
-                    </Button>
-                  )}
-                  {hasFilters && (
-                    <Button
-                      size='sm'
-                      variant='ghost'
-                      onClick={() => filter(initialFilters)}
-                    >
-                      {t(`${ns}.supply.inventory.reset`)}
-                    </Button>
-                  )}
-                </div>
+              <div className='sp-empty__actions'>
+                {extractedLogId && matched.length > 0 && (
+                  <Button
+                    size='sm'
+                    variant='secondary'
+                    onClick={() =>
+                      filter({ ...initialFilters, search: filters.search })
+                    }
+                  >
+                    {t(`${ns}.supply.inventory.onlyId`)}
+                  </Button>
+                )}
+                {hasFilters && (
+                  <Button
+                    size='sm'
+                    variant='ghost'
+                    onClick={() => filter(initialFilters)}
+                  >
+                    {t(`${ns}.supply.inventory.reset`)}
+                  </Button>
+                )}
               </div>
-            ) : (
-              renderPagination()
-            )}
-          </>
-        )}
-      </div>
-
-      {detachedSource && renderDetached(detachedSource)}
-
-      {detachedSource && (afterRows.length > 0 || filtered.length > size) && (
-        <div className='sp-card'>
-          {afterRows.length > 0 && (
-            <div className='sp-scroll'>
-              <table className='sp-table sp-table--sync'>
-                {renderColGroup()}
-                {beforeRows.length === 0 ? renderTableHead() : null}
-                <tbody>{afterRows.map(renderChannelRow)}</tbody>
-              </table>
             </div>
+          ) : (
+            renderPagination()
           )}
-          {renderPagination()}
-        </div>
-      )}
+        </>
+      </div>
 
       {action && (
         <ChannelActions
