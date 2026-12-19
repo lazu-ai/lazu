@@ -189,6 +189,11 @@ func TestUsageExportMonthlyCatchupAndTimeout(t *testing.T) {
 
 func TestUsageExportFields(t *testing.T) {
 	l := model.Log{Type: model.LogTypeConsume, Other: `{"ttft_ms":21,"answer_span_ms":2000,"reasoning_effort":"high"}`, LineItems: `[{"dimension":"cache_read","quantity":12},{"dimension":"cache_write_5m","quantity":6}]`, CompletionTokens: 3, AmountMicrousd: -1}
+	if got := exportValues(&l, []string{"output_tps"}, time.UTC, common.MailEN); got[0] != "" {
+		t.Fatalf("answer span used as output span: %v", got)
+	}
+	tokens, span := 6, 4000
+	l.RoutingOutcome.ActualOutputTokens, l.RoutingOutcome.OutputSpanMs = &tokens, &span
 	row := exportValues(&l, strings.Fields("cache_read_tokens cache_write_tokens ttft_ms output_tps reasoning_effort cost_usd"), time.UTC, common.MailEN)
 	if strings.Join(row, ",") != "12,6,21,1.5,high,-0.000001" {
 		t.Fatal(row)

@@ -87,6 +87,27 @@ func EcoHarness(model Model) string {
 	return ""
 }
 
+// onLaneCount is how many lanes the model is sold on.
+func onLaneCount(model Model) int {
+	count := 0
+	for _, lane := range Lanes(model) {
+		if LaneOn(lane) {
+			count++
+		}
+	}
+	return count
+}
+
+// laneName is what the model page calls a lane: the lane's own name, or the
+// model's when the model sells on one lane only and there is nothing to
+// choose between.
+func laneName(lane Lane, model Model, locale string) string {
+	if onLaneCount(model) == 1 && LaneOn(lane) {
+		return DisplayName(model.ID)
+	}
+	return laneLabel(lane, locale)
+}
+
 func laneLabel(lane Lane, locale string) string {
 	if lane.Key == "agent" {
 		return T(locale, "lane.agent")
@@ -720,14 +741,17 @@ type ModelPage struct {
 	Actions     []ModelAction
 
 	// S1 layout.
-	Logo      string
-	LaneRows  []LaneSummary
-	Charts    []ChartView
-	Bench     *BenchView
-	Context   string
-	MaxOutput string
-	Endpoints string
-	Released  string
+	Logo     string
+	LaneRows []LaneSummary
+	// SingleLane: the model sells on one lane only, so the page names the
+	// model where it would name the lane, and draws no lane colour key.
+	SingleLane bool
+	Charts     []ChartView
+	Bench      *BenchView
+	Context    string
+	MaxOutput  string
+	Endpoints  string
+	Released   string
 }
 
 var capabilityOrder = []string{
@@ -1004,7 +1028,7 @@ func BuildModelPage(catalog Catalog, model Model, locale string, docsBase string
 			page.VideoPriceRows = VideoPriceRows(laneVideoPrices(lane, model), locale)
 		}
 		page.PerImage = page.PerImage || laneImagePrices(lane, model) != nil
-		row := PriceRow{Label: view.Label, Uptime: view.Uptime, Bars: view.Bars,
+		row := PriceRow{Label: laneName(lane, model, locale), Uptime: view.Uptime, Bars: view.Bars,
 			Input: dash(view.Input), Output: dash(view.Output), CacheRead: dash(view.CacheRead),
 			CacheWrite: dash(view.CacheWrite), Flat: dash(view.Flat)}
 		if view.Off {
@@ -1110,6 +1134,7 @@ func BuildModelPage(catalog Catalog, model Model, locale string, docsBase string
 	page.AgentPrompt = T(locale, "model.agentPrompt", SiteOrigin+page.MDHref, model.ID)
 	page.Logo = MakerLogo(model.Maker)
 	page.LaneRows = buildLaneSummaries(model, locale)
+	page.SingleLane = onLaneCount(model) == 1
 	page.Charts = buildCharts(model, locale)
 	page.Bench = buildBench(model, locale)
 	page.Context = strings.ToUpper(TokenWindow(model.ContextLength))
@@ -1241,6 +1266,8 @@ type ChartView struct {
 	Lines  []ChartLine
 	Ticks  []ChartTick
 	HasAlt bool
+	// P50: the legend's figure is the median, not a mean.
+	P50 bool
 }
 
 type BenchScore struct {
@@ -1402,7 +1429,7 @@ func buildCharts(model Model, locale string) []ChartView {
 			chart.Ticks = append(chart.Ticks, ChartTick{Y: tickY(tick, floor, 100), Label: strings.TrimSuffix(strings.TrimSuffix(fmt.Sprintf("%.1f", tick), "0"), ".") + "%"})
 		}
 		for _, lane := range lanes {
-			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneLabel(lane.lane, locale), Path: chartPath(lane.uptime, floor, 100), Avg: Uptime(&Health{Availability: lane.lane.Health.Chart72h.Availability})})
+			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneName(lane.lane, model, locale), Path: chartPath(lane.uptime, floor, 100), Avg: Uptime(&Health{Availability: lane.lane.Health.Chart72h.Availability})})
 		}
 		charts = append(charts, chart)
 	}
@@ -1427,7 +1454,7 @@ func buildCharts(model Model, locale string) []ChartView {
 			if v := lane.lane.Health.Chart72h.TTFTP95Ms; v != nil && *v > 0 {
 				p95 = Seconds(*v)
 			}
-			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneLabel(lane.lane, locale),
+			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneName(lane.lane, model, locale),
 				P95: p95, Path: chartPath(lane.p50, 0, top), Alt: chartPath(lane.p95, 0, top), Avg: avg})
 		}
 		charts = append(charts, chart)
@@ -1442,7 +1469,7 @@ func buildCharts(model Model, locale string) []ChartView {
 		if top <= bottom {
 			top = bottom + 1
 		}
-		chart := ChartView{Key: "speed", Title: T(locale, "chart.speed")}
+		chart := ChartView{Key: "speed", Title: T(locale, "chart.speed"), P50: true}
 		for _, tick := range []float64{top, (top + bottom) / 2, bottom} {
 			chart.Ticks = append(chart.Ticks, ChartTick{Y: tickY(tick, bottom, top), Label: fmt.Sprintf("%.0f", tick)})
 		}
@@ -1451,7 +1478,7 @@ func buildCharts(model Model, locale string) []ChartView {
 			if tps := lane.lane.Health.Chart72h.OutputTPS; tps != nil && *tps > 0 {
 				avg = fmt.Sprintf("%.0f tok/s", *tps)
 			}
-			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneLabel(lane.lane, locale), Path: chartPath(lane.speed, bottom, top), Avg: avg})
+			chart.Lines = append(chart.Lines, ChartLine{Lane: lane.lane.Key, Label: laneName(lane.lane, model, locale), Path: chartPath(lane.speed, bottom, top), Avg: avg})
 		}
 		charts = append(charts, chart)
 	}
@@ -1466,7 +1493,7 @@ func buildLaneSummaries(model Model, locale string) []LaneSummary {
 			continue
 		}
 		cells := laneCells(lane, model, locale)
-		row := LaneSummary{Key: lane.Key, Label: laneLabel(lane, locale), Input: cells.Input, Output: cells.Output,
+		row := LaneSummary{Key: lane.Key, Label: laneName(lane, model, locale), Input: cells.Input, Output: cells.Output,
 			TTFT: cells.Latency, Speed: cells.Throughput, Uptime: cells.Uptime, Tone: cells.Tone, Long: "—"}
 		list := LaneList(lane, model)
 		if list.Input == nil && list.Output == nil {

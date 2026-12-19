@@ -49,8 +49,7 @@ type RoutingOutcome struct {
 	TotalDurationMs    *int      `json:"total_duration_ms,omitempty"`
 	TTFTMs             *int      `gorm:"column:ttft_ms" json:"ttft_ms,omitempty"`
 	// AnswerTTFTMs is the time to the first answer token, after any reasoning.
-	// Decode speed runs from here to the end over output minus reasoning
-	// tokens; TTFTMs stays the first token of any kind.
+	// TTFTMs stays the first output token of any kind.
 	AnswerTTFTMs *int `gorm:"column:answer_ttft_ms" json:"answer_ttft_ms,omitempty"`
 	// The longest wall-clock gap between two output chunks of this reply.
 	// Average throughput cannot see a stream that stalls; this can.
@@ -65,7 +64,7 @@ type RoutingOutcome struct {
 	UserSwitchedModel     *bool      `json:"user_switched_model,omitempty"`
 	CreatedAt             *time.Time `gorm:"autoCreateTime" json:"created_at,omitempty"`
 	// OutputSpanMs is measured from first to last upstream output. NULL
-	// preserves the previous estimator for pre-migration health rollups.
+	// means speed is unknown.
 	OutputSpanMs *int `json:"output_span_ms,omitempty"`
 }
 

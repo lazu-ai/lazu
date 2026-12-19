@@ -73,10 +73,14 @@ func (r LogReport) stat(ctx context.Context) (LogRangeStat, error) {
 		}
 		stat.PreviousAmountMicrousd = &previous
 	}
-	// Slices contain no TTFT distribution. Keep the exact streamed median.
+	// Slices contain no TTFT distribution. Keep the exact median over measured first tokens.
 	if stat.RequestCount > 0 {
 		stat.MedianTTFTMs, err = medianOf(func() *gorm.DB {
-			return r.raw(ctx, start, end).Where("logs.type = ? AND logs.ro_was_streaming = ? AND logs.ro_ttft_ms IS NOT NULL AND logs.ro_ttft_ms >= 0", LogTypeConsume, true)
+			return r.raw(ctx, start, end).Where(`logs.type = ?
+				AND (logs.ro_status_code IS NULL OR logs.ro_status_code BETWEEN 200 AND 299)
+				AND NOT COALESCE(logs.ro_stream_aborted,FALSE)
+				AND COALESCE(logs.ro_audio_output_tokens,0)=0 AND COALESCE(logs.ro_image_output_tokens,0)=0
+				AND logs.ro_ttft_ms IS NOT NULL AND logs.ro_ttft_ms >= 0`, LogTypeConsume)
 		}, "logs.ro_ttft_ms")
 	}
 	return stat, err

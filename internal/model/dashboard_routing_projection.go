@@ -229,7 +229,7 @@ func dashboardWindowOutcomeSource(store *gorm.DB, start, end time.Time, memberID
 		snap.ro_upstream_cost_usd AS upstream_cost_usd,
 		snap.ro_gross_margin_usd AS gross_margin_usd,
 		snap.ro_total_duration_ms AS total_duration_ms,
-		snap.ro_was_streaming AS was_streaming,
+		snap.ro_stream_aborted AS stream_aborted,
 		snap.ro_ttft_ms AS ttft_ms,
 		snap.ro_audio_output_tokens AS audio_output_tokens,
 		snap.ro_image_output_tokens AS image_output_tokens,
@@ -242,7 +242,7 @@ func dashboardWindowOutcomeSource(store *gorm.DB, start, end time.Time, memberID
 			old.channel_id, old.status_code, old.actual_input_tokens,
 			old.actual_output_tokens, old.cached_input_tokens, old.charged_cost_usd,
 			old.upstream_cost_usd, old.gross_margin_usd, old.total_duration_ms,
-			old.was_streaming, old.ttft_ms, old.audio_output_tokens, old.image_output_tokens,
+			old.stream_aborted, old.ttft_ms, old.audio_output_tokens, old.image_output_tokens,
 			FALSE, NULL::bigint
 		FROM routing_outcome_legacy old WHERE old.outcome_at >= ? AND old.outcome_at <= ?`+history+` AND NOT EXISTS (
 			SELECT 1 FROM logs newer WHERE newer.request_id=old.request_id
@@ -298,7 +298,7 @@ func scanPostgresDashboardRoutingUsage(ctx context.Context, userID, role int, wi
 			'ttft', (SELECT to_jsonb(r) FROM (SELECT COUNT(*) AS count,
 				` + dashboardLatencySelect("routing_outcome.ttft_ms") + ` AS p95
 				FROM dashboard_routing routing_outcome
-				WHERE routing_outcome.was_streaming = true AND routing_outcome.ttft_ms IS NOT NULL AND routing_outcome.ttft_ms >= 0
+				WHERE routing_outcome.status_code BETWEEN 200 AND 299 AND NOT COALESCE(routing_outcome.stream_aborted,FALSE) AND routing_outcome.ttft_ms IS NOT NULL AND routing_outcome.ttft_ms >= 0
 				AND COALESCE(routing_outcome.audio_output_tokens,0) = 0 AND COALESCE(routing_outcome.image_output_tokens,0) = 0) r),
 			'by_channel', COALESCE((SELECT jsonb_agg(to_jsonb(r)) FROM (
 				SELECT COALESCE(routing_outcome.channel_id,0) AS id,

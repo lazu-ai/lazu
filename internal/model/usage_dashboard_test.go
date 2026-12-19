@@ -80,6 +80,8 @@ func setupDashboardUsageTestDB(t *testing.T) func() {
 			gross_margin_usd real,
 			total_duration_ms integer,
 			ttft_ms integer,
+			output_span_ms integer,
+			stream_aborted boolean,
 			was_streaming boolean,
 			audio_output_tokens integer,
 			image_output_tokens integer
@@ -905,14 +907,14 @@ func TestDashboardTTFTExcludesUnmeasuredAndNonTextStreams(t *testing.T) {
 	if err := scanDashboardTTFTStatsContext(context.Background(), 0, common.RoleRootUser, normalizeDashboardUsageWindow(start, start+60), &totals); err != nil {
 		t.Fatal(err)
 	}
-	if totals.TTFTSampleCount != 1 || totals.P95TTFTMs == nil || *totals.P95TTFTMs != 150 {
+	if totals.TTFTSampleCount != 2 || totals.P95TTFTMs == nil || *totals.P95TTFTMs != 577.5 {
 		t.Fatalf("wrong text TTFT sample: %#v", totals)
 	}
 	var other DashboardUsageTotals
 	if err := scanDashboardTTFTStatsContext(context.Background(), 2, common.RoleCommonUser, normalizeDashboardUsageWindow(start, start+60), &other); err != nil {
 		t.Fatal(err)
 	}
-	if other.TTFTSampleCount != 0 || other.P95TTFTMs != nil {
+	if other.TTFTSampleCount != 1 || other.P95TTFTMs == nil || *other.P95TTFTMs != 600 {
 		t.Fatalf("another user's measurement leaked: %#v", other)
 	}
 }
@@ -939,5 +941,31 @@ func TestDashboardTTFTPercentileInterpolatesInsteadOfUsingMaximum(t *testing.T) 
 	}
 	if totals.TTFTSampleCount != 20 || totals.P95TTFTMs == nil || *totals.P95TTFTMs != 1905 {
 		t.Fatalf("expected interpolated P95 1905, got %#v", totals)
+	}
+}
+
+func TestRefreshDashboardMeasuredStreams(t *testing.T) {
+	defer setupDashboardUsageTestDB(t)()
+	start := time.Now().UTC().Truncate(time.Hour).Add(-time.Hour).Unix()
+	insertDashboardRoutingOutcome(t, 1, "aggregated", 7, 11, 200, 1, 0, 100, 20000, 0, start+123)
+	for _, span := range []int{1000, 2000} {
+		if err := coreDB.Exec("UPDATE routing_outcome SET was_streaming=false,ttft_ms=123,output_span_ms=?", span).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := RefreshDashboardUsageRollupHour(t.Context(), start); err != nil {
+			t.Fatal(err)
+		}
+		for _, scope := range []int{0, 7} {
+			var row DashboardUsageHourlyTotal
+			if err := coreDB.Where("bucket_hour=? AND scope_user_id=?", start, scope).First(&row).Error; err != nil {
+				t.Fatal(err)
+			}
+			acc := newOverviewAccumulator()
+			acc.add(row)
+			got := acc.result()
+			if row.TTFTSamples != 1 || got.P50OutputTPS == nil || !healthFigureNear(*got.P50OutputTPS, 100000/float64(span)) {
+				t.Fatal(row, got)
+			}
+		}
 	}
 }

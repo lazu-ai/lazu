@@ -65,6 +65,8 @@ type HealthBucket struct {
 	Tone        string   `json:"tone"`
 }
 
+// Health reports first-token percentiles and median per-request output
+// speed for the lane. Chart72h and Buckets use their own sample windows.
 type Health struct {
 	Chart72h struct {
 		BucketSeconds int      `json:"bucket_seconds"`

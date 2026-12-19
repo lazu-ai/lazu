@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	gormsqlite "github.com/glebarez/sqlite"
@@ -369,5 +371,74 @@ func TestLaneRepriceFailureLeavesOldRatioAndSameRatioRetryRepairs(t *testing.T) 
 	if err := db.Where("model_name = ? AND active = ?", name, true).First(&stored).Error; err != nil ||
 		stored.InputPerMtok == nil || math.Abs(*stored.InputPerMtok-2*before/100) > 1e-9 || stored.PricingVersion == 1 {
 		t.Fatalf("same-ratio retry left stale price: %+v, err = %v", stored, err)
+	}
+}
+
+func TestModelOpsPoolsStreamFiguresUseOnlyTrafficForModelAndChannel(t *testing.T) {
+	db := setupModelOpsControllerTestDB(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(db.AutoMigrate(&model.RouteObservation{}))
+	must(db.Create(&model.Channel{Id: 1, PublicID: "source", Key: "test", Name: "source", Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Group: model.ChannelLaneStable}).Error)
+	must(db.Create(&[]model.Ability{
+		{Group: model.ChannelLaneStable, Model: "m", ChannelId: 1, Enabled: true, Weight: 10},
+		{Group: model.ChannelLaneStable, Model: "empty", ChannelId: 1, Enabled: true, Weight: 10},
+	}).Error)
+	now := time.Now().UTC().Truncate(time.Hour)
+	must(db.Create(&model.RouteHealthRollupState{Name: "hourly", ThroughHour: now.Unix(), RefreshedAtMs: time.Now().UnixMilli()}).Error)
+	row := model.RouteHealthHourly{Hour: now.Add(-time.Hour).Unix(), ModelName: "m", ChannelID: 1, Lane: model.ChannelLaneStable, Kind: model.ChannelHealthKindTraffic, Samples: 10, Streamed: 10, Interrupted: 1, TTFTHist: "13:9", SpeedHist: "25:9"}
+	must(db.Create(&row).Error)
+	want := row.StreamMetrics()
+	row.Hour -= 3600
+	row.Lane, row.Samples, row.Streamed, row.Interrupted = model.ChannelLaneAgent, 2, 2, 0
+	row.TTFTHist, row.SpeedHist = "25:2", "13:2"
+	must(db.Create(&row).Error)
+	second := row.StreamMetrics()
+	want.Merge(&second)
+	// Both would dominate the percentiles if pooled with traffic.
+	row.Samples, row.Streamed, row.Interrupted = 100, 100, 100
+	row.TTFTHist, row.SpeedHist = "45:100", "45:100"
+	for _, kind := range []string{model.RouteHealthKindAttempt, model.ChannelHealthKindProbe} {
+		row.Kind = kind
+		must(db.Create(&row).Error)
+	}
+	row.Kind, row.ChannelID = model.ChannelHealthKindTraffic, 2
+	must(db.Create(&row).Error)
+	row.ModelName, row.ChannelID, row.TTFTHist, row.SpeedHist, row.Streamed, row.Interrupted = "empty", 1, "", "", 0, 0
+	must(db.Create(&row).Error)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/model_ops/pools?models=m,empty", nil)
+	GetModelOpsPools(c)
+	var response struct {
+		Data struct {
+			Items map[string]map[string][]struct{ Health map[string]json.RawMessage }
+		}
+	}
+	must(json.Unmarshal(w.Body.Bytes(), &response))
+	f := want.Figures()
+	for name, expected := range map[string]float64{"ttft_p50_ms": f.TTFTP50Ms, "ttft_p95_ms": f.TTFTP95Ms, "output_tps": f.OutputTPS, "interruption_rate": 1.0 / 12} {
+		for _, modelName := range []string{"m", "empty"} {
+			entries := response.Data.Items[modelName][model.ChannelLaneStable]
+			if len(entries) != 1 {
+				t.Fatal(w.Body.String())
+			}
+			value, present := entries[0].Health[name]
+			if modelName == "empty" {
+				if present {
+					t.Fatalf("unexpected %s=%s", name, value)
+				}
+				continue
+			}
+			var got float64
+			must(json.Unmarshal(value, &got))
+			if got != expected || got == 0 {
+				t.Fatalf("%s=%v, want %v", name, got, expected)
+			}
+		}
 	}
 }

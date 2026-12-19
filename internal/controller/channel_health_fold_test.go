@@ -95,7 +95,9 @@ func TestFoldChannelHealthKeepsIdleRoutesAsNoData(t *testing.T) {
 // that is the point of streaming the probe.
 func TestFoldChannelHealthProbeOnlyLaneReportsProbeFigures(t *testing.T) {
 	probe := healthEvidence("gpt-5.5", model.ChannelLaneStable, 34, model.ChannelHealthKindProbe, 24, 0)
-	probe.OutputTokens, probe.DecodeMs = 24*64, 24*800
+	for range 24 {
+		probe.Metrics.Speed.Add(64, 800)
+	}
 	probe.DurationSumMs, probe.DurationCount = 24*1500, 24
 	rows := foldHealthForTest(channelHealthFoldInput{
 		grid: []model.ChannelHealthLaneCell{
@@ -104,7 +106,7 @@ func TestFoldChannelHealthProbeOnlyLaneReportsProbeFigures(t *testing.T) {
 		evidence: []model.ChannelHealthEvidenceRow{probe},
 		percentiles: []model.ChannelHealthPercentileRow{{
 			ModelName: "gpt-5.5", Lane: model.ChannelLaneStable,
-			ProbeP95LatencyMs: 1800, TTFTP50Ms: 700, StallP50Ms: 120,
+			ProbeP95LatencyMs: 1800, TTFTP50Ms: 700, StallP50Ms: 120, Speed: probe.Metrics.Speed,
 		}},
 	})
 	row := findLane(t, rows, "gpt-5.5", "stable")
@@ -120,7 +122,7 @@ func TestFoldChannelHealthProbeOnlyLaneReportsProbeFigures(t *testing.T) {
 	if row.TTFTP50Ms == nil || *row.TTFTP50Ms != 700 || row.StallP50Ms == nil || *row.StallP50Ms != 120 {
 		t.Fatalf("ttft/stall = %v/%v, want 700/120", row.TTFTP50Ms, row.StallP50Ms)
 	}
-	if row.OutputTPS == nil || *row.OutputTPS != 80 {
+	if row.OutputTPS == nil || !channelHealthFigureNear(*row.OutputTPS, 80) {
 		t.Fatalf("tps = %v, want 80 from 64 tokens per 800ms", row.OutputTPS)
 	}
 	if row.P95LatencyMs == nil || *row.P95LatencyMs != 1800 {
@@ -485,10 +487,10 @@ func TestPrepareProbeRequestStreamsAFixedCappedPrompt(t *testing.T) {
 func TestFinalizeChannelProbeResultKeepsStreamTimings(t *testing.T) {
 	outcome := finalizeChannelProbeResult(context.Background(), model.ChannelProbeResult{LatencyMs: 2500}, testResult{
 		providerAttempted: true, durationMs: 1400, streamed: true,
-		ttftMs: 600, maxStallMs: 180, outputTokens: 64,
+		ttftMs: 600, maxStallMs: 180, outputTokens: 64, outputSpanMs: new(720),
 	})
 	if !outcome.Success || outcome.LatencyMs != 1400 || outcome.TTFTMs != 600 ||
-		outcome.MaxStallMs != 180 || outcome.OutputTokens != 64 {
+		outcome.MaxStallMs != 180 || outcome.OutputTokens != 64 || outcome.OutputSpanMs == nil || *outcome.OutputSpanMs != 720 {
 		t.Fatalf("outcome = %+v, want the upstream exchange's own timings", outcome)
 	}
 }

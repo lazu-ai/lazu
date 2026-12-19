@@ -45,11 +45,7 @@ type ChannelHealthEvidenceRow struct {
 	// that recorded one.
 	DurationSumMs int64
 	DurationCount int64
-	// OutputTokens and DecodeMs together give throughput. Summing both and
-	// dividing once weights the result by volume, which is far steadier than
-	// averaging a per-request ratio over a handful of tiny responses.
-	OutputTokens int64
-	DecodeMs     int64
+	Metrics       StreamMetrics
 	// InterruptedCount counts streamed replies that broke after output had
 	// started; StreamedCount is its denominator, every streamed reply that
 	// produced output at all. A reply that never started is an availability
@@ -65,6 +61,7 @@ type ChannelHealthEvidenceRow struct {
 // each channel report its own first row past the threshold, and neither the
 // max nor the mean of those is the lane's value.
 type ChannelHealthPercentileRow struct {
+	Speed       OutputSpeedHistogram
 	Recent      BucketPerformance         `json:"recent"`
 	Performance map[int]BucketPerformance `json:"performance,omitempty"`
 	ModelName   string
@@ -432,7 +429,7 @@ func channelHealthOutcomeSourceSQL(db *gorm.DB) string {
 			health_eligible, health_failed, total_duration_ms,
 			ttft_ms, actual_output_tokens, was_streaming,
 			actual_input_tokens, stream_aborted, max_stall_ms,
-			answer_ttft_ms, reasoning_tokens, output_span_ms, 'outcome' AS fact
+			audio_output_tokens, image_output_tokens, output_span_ms, 'outcome' AS fact
 		FROM routing_outcome
 		UNION ALL
 		SELECT request_id, outcome_at, decision_id, channel_id, final_group,
@@ -441,7 +438,7 @@ func channelHealthOutcomeSourceSQL(db *gorm.DB) string {
 			NULL AS ttft_ms, NULL AS actual_output_tokens,
 			NULL AS was_streaming, NULL AS actual_input_tokens,
 			NULL AS stream_aborted, NULL AS max_stall_ms,
-			NULL AS answer_ttft_ms, NULL AS reasoning_tokens, NULL AS output_span_ms, 'attempt' AS fact
+			NULL AS audio_output_tokens, NULL AS image_output_tokens, NULL AS output_span_ms, 'attempt' AS fact
 		FROM routing_attempt_outcome
 	) AS o`
 }
@@ -450,30 +447,9 @@ func channelHealthOutcomeSourceSQL(db *gorm.DB) string {
 // reads: one row per real provider attempt and one row per synthetic probe,
 // in the same shape.
 //
-// A probe is a request of fixed size, so its first-token time, its longest
-// pause and its decode speed are samples of the lane exactly as a customer's
-// request is, and they are counted as such. Total duration is kept apart by
-// kind for text lanes, because a probe's reply is short by design; for
-// embeddings, images and rerank the request is the same shape either way, so
-// a probe's duration is a plain sample of the lane.
-//
-// Decode speed only counts a reply whose output arrived over a measurable
-// span. An upstream that buffers the whole answer and flushes it as one frame
-// reports a first token a millisecond before the last, and 60 tokens over one
-// millisecond is sixty thousand tokens a second — a number that swamps every
-// honest sample it is summed with. A span under 50ms, or a rate above three
-// tokens per millisecond, is not a decode measurement.
-//
-// Decode speed counts only tokens that streamed during the span it divides
-// by, from the first output token to the end. Reasoning is billed as output
-// whether or not it is streamed. When it streams (reasoning_content, thinking
-// deltas, a reply that only reasoned), it is generated inside that span and
-// counts. When it is hidden, all of it happens before the first token — the
-// first token is then the first answer token — so the reported reasoning is
-// taken out; counting it read Claude lanes with omitted thinking at 700–1100
-// tok/s. The answer time tells the two apart: equal to the first token means
-// nothing streamed before the answer. Rows written before the answer time was
-// recorded (NULL) carry no sample, nor does a reply too short to time.
+// Traffic and probes contribute speed only when they recorded an output
+// span. Total latency includes setup and the final usage frame and cannot
+// substitute for that span. Keep token/span pairs intact until the Go fold.
 //
 // Rows cover [from, to). A provider attempt a retry superseded comes back as
 // kind 'attempt', a customer request's answer as 'traffic', a probe as 'probe'.
@@ -484,16 +460,6 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 	branches := make([]string, 0, 2)
 	args := make([]any, 0, 3)
 	if channelHealthHasTable(db, &RoutingOutcome{}) && channelHealthHasTable(db, &RoutingDecision{}) {
-		streamedTokens := channelHealthStreamedTokensExpr("o.actual_output_tokens", "o.reasoning_tokens", "o.ttft_ms", "o.answer_ttft_ms")
-		// Historical rows preserve their original throughput convention. Every
-		// newly observed stream has an explicit span, including a buffered burst.
-		span := `COALESCE(o.output_span_ms, o.total_duration_ms - o.ttft_ms)`
-		decoded := `COALESCE(o.actual_output_tokens, 0) > 0
-				AND COALESCE(o.ttft_ms, 0) > 0
-				AND o.answer_ttft_ms IS NOT NULL
-				AND ` + streamedTokens + ` >= ` + channelHealthMinDecodeTokens + `
-				AND ` + span + ` >= ` + channelHealthMinDecodeMs + `
-				AND ` + streamedTokens + ` <= ` + span + ` * ` + channelHealthMaxTokensPerMs
 		hasAttempts := channelHealthHasTable(db, &RoutingAttemptOutcome{})
 		source := channelHealthOutcomeSourceSQL(db)
 		decisionJoin := "LEFT JOIN routing_decision AS d ON d.id = o.decision_id"
@@ -515,6 +481,7 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 			modelExpr = "COALESCE(NULLIF(o.decision_resolved_model, ''), NULLIF(o.decision_requested_model, ''), 'unknown')"
 			args = append(args, sourceArgs...)
 		}
+		successfulText := "(" + failure + ") = 0 AND o.status_code BETWEEN 200 AND 299 AND NOT COALESCE(o.stream_aborted,FALSE) AND COALESCE(o.audio_output_tokens,0)=0 AND COALESCE(o.image_output_tokens,0)=0"
 		branches = append(branches, fmt.Sprintf(`
 	SELECT
 		%[7]s AS model_name,
@@ -524,10 +491,10 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 		%[2]s AS kind,
 		%[3]s AS is_error,
 		CASE WHEN %[3]s = 0 AND COALESCE(o.total_duration_ms, 0) > 0 THEN o.total_duration_ms ELSE 0 END AS duration_ms,
-		CASE WHEN %[3]s = 0 AND COALESCE(o.ttft_ms, 0) > 0 THEN o.ttft_ms ELSE 0 END AS ttft_ms,
+		CASE WHEN %[6]s AND o.ttft_ms IS NOT NULL AND o.ttft_ms >= 0 THEN o.ttft_ms END AS ttft_ms,
 		CASE WHEN %[3]s = 0 AND COALESCE(o.max_stall_ms, 0) > 0 THEN o.max_stall_ms ELSE 0 END AS max_stall_ms,
-		CASE WHEN %[6]s THEN `+streamedTokens+` ELSE 0 END AS output_tokens,
-		CASE WHEN %[6]s THEN `+span+` ELSE 0 END AS decode_ms,
+		o.actual_output_tokens AS output_tokens,
+		CASE WHEN %[6]s THEN o.output_span_ms END AS decode_ms,
 		CASE WHEN (o.output_span_ms IS NOT NULL OR COALESCE(o.was_streaming, FALSE)) AND COALESCE(o.stream_aborted, FALSE)
 			AND COALESCE(o.actual_output_tokens, 0) > 0 THEN 1 ELSE 0 END AS interrupted,
 		CASE WHEN (o.output_span_ms IS NOT NULL OR COALESCE(o.was_streaming, FALSE))
@@ -536,7 +503,7 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 	%[8]s
 	WHERE o.outcome_at >= ? AND o.outcome_at < ? AND %[5]s`,
 			channelHealthLaneExpr(), kindExpr, failure,
-			source, population, decoded, modelExpr, decisionJoin))
+			source, population, successfulText, modelExpr, decisionJoin))
 		args = append(args, from, to)
 	}
 	if channelHealthHasTable(db, &ChannelProbeResult{}) {
@@ -545,14 +512,6 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 		// Pre-upgrade 10-token non-streaming text probes also have latency_ms,
 		// but neither output tokens nor a modality; their duration is not
 		// comparable to streamed probes and stays out.
-		streamedTokens := channelHealthStreamedTokensExpr("p.output_tokens", "p.reasoning_tokens", "p.ttft_ms", "p.answer_ttft_ms")
-		decoded := `p.success
-				AND COALESCE(p.output_tokens, 0) > 0
-				AND COALESCE(p.ttft_ms, 0) > 0
-				AND p.answer_ttft_ms IS NOT NULL
-				AND ` + streamedTokens + ` >= ` + channelHealthMinDecodeTokens + `
-				AND COALESCE(p.latency_ms, 0) - p.ttft_ms >= ` + channelHealthMinDecodeMs + `
-				AND ` + streamedTokens + ` <= (p.latency_ms - p.ttft_ms) * ` + channelHealthMaxTokensPerMs
 		branches = append(branches, fmt.Sprintf(`
 	SELECT
 		p.model_name AS model_name,
@@ -562,17 +521,17 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 		'%[1]s' AS kind,
 		CASE WHEN p.success THEN 0 ELSE 1 END AS is_error,
 		CASE WHEN p.success AND COALESCE(p.latency_ms, 0) > 0
-			AND (COALESCE(p.output_tokens, 0) > 0 OR COALESCE(p.modality, '') IN (%[3]s))
+			AND (COALESCE(p.output_tokens, 0) > 0 OR COALESCE(p.modality, '') IN (%[2]s))
 			THEN p.latency_ms ELSE 0 END AS duration_ms,
-		CASE WHEN p.success AND COALESCE(p.ttft_ms, 0) > 0 THEN p.ttft_ms ELSE 0 END AS ttft_ms,
+		CASE WHEN p.success AND (p.ttft_ms > 0 OR (p.ttft_ms = 0 AND p.output_span_ms > 0)) THEN p.ttft_ms END AS ttft_ms,
 		CASE WHEN p.success AND COALESCE(p.max_stall_ms, 0) > 0 THEN p.max_stall_ms ELSE 0 END AS max_stall_ms,
-		CASE WHEN %[2]s THEN `+streamedTokens+` ELSE 0 END AS output_tokens,
-		CASE WHEN %[2]s THEN p.latency_ms - p.ttft_ms ELSE 0 END AS decode_ms,
+		p.output_tokens AS output_tokens,
+		CASE WHEN p.success THEN p.output_span_ms END AS decode_ms,
 		CASE WHEN NOT p.success AND COALESCE(p.ttft_ms, 0) > 0 THEN 1 ELSE 0 END AS interrupted,
 		CASE WHEN COALESCE(p.ttft_ms, 0) > 0 THEN 1 ELSE 0 END AS streamed
 	FROM channel_probe_result AS p
 	WHERE p.probed_at >= ? AND p.probed_at < ? AND p.skipped = ?
-		AND COALESCE(p.modality, '') <> ? AND %[4]s`, ChannelHealthKindProbe, decoded, channelHealthSampledDurationModalities, channelHealthProbeEvidenceExpr("p")))
+		AND COALESCE(p.modality, '') <> ? AND %[3]s`, ChannelHealthKindProbe, channelHealthSampledDurationModalities, channelHealthProbeEvidenceExpr("p")))
 		args = append(args, from, to, false, ChannelProbeModalityVideoLiveness)
 	}
 	if len(branches) == 0 {
@@ -581,22 +540,7 @@ func channelHealthEventsCTE(db *gorm.DB, from, to time.Time) (string, []any, boo
 	return strings.Join(branches, "\n\tUNION ALL\n"), args, true
 }
 
-// channelHealthStreamedTokensExpr is the output that streamed between the
-// first token and the end: all of it when anything arrived before the first
-// answer token or no answer came at all (the reasoning was streamed), and the
-// output minus the reported reasoning when the first token was the answer
-// (the reasoning was hidden and happened before the span).
-func channelHealthStreamedTokensExpr(output, reasoning, ttft, answer string) string {
-	return `(` + output + ` - CASE WHEN ` + answer + ` = ` + ttft + `
-				THEN COALESCE(` + reasoning + `, 0) ELSE 0 END)`
-}
-
 const (
-	// channelHealthMinDecodeMs and channelHealthMaxTokensPerMs bound what
-	// counts as a decode-speed sample; see channelHealthEventsCTE.
-	channelHealthMinDecodeMs     = "50"
-	channelHealthMaxTokensPerMs  = "3"
-	channelHealthMinDecodeTokens = "16"
 	// channelHealthSampledDurationModalities are the probe modalities whose
 	// total duration is a plain latency sample of the lane.
 	channelHealthSampledDurationModalities = "'embedding', 'image', 'rerank', 'video'"
@@ -857,7 +801,7 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, pop
 			snap.ro_ttft_ms AS ttft_ms, snap.ro_actual_output_tokens AS actual_output_tokens,
 			snap.ro_was_streaming AS was_streaming, snap.ro_actual_input_tokens AS actual_input_tokens,
 			snap.ro_stream_aborted AS stream_aborted, snap.ro_max_stall_ms AS max_stall_ms,
-			snap.ro_answer_ttft_ms AS answer_ttft_ms, snap.ro_reasoning_tokens AS reasoning_tokens, snap.ro_output_span_ms AS output_span_ms,
+			snap.ro_audio_output_tokens AS audio_output_tokens, snap.ro_image_output_tokens AS image_output_tokens, snap.ro_output_span_ms AS output_span_ms,
 			'outcome'::text AS fact,
 			snap.rd_id IS NOT DISTINCT FROM snap.ro_decision_id AS decision_on_row,
 			snap.rd_resolved_model AS row_resolved_model, snap.rd_requested_model AS row_requested_model
@@ -890,7 +834,7 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, pop
 		SELECT old.request_id,old.outcome_at,old.decision_id,old.channel_id,old.final_group,old.status_code,
 			old.error_code,old.error_type,old.provider_attempted,old.health_eligible,old.health_failed,
 			old.total_duration_ms,old.ttft_ms,old.actual_output_tokens,old.was_streaming,old.actual_input_tokens,
-			old.stream_aborted,old.max_stall_ms,old.answer_ttft_ms,old.reasoning_tokens,NULL::bigint,'outcome'::text,
+			old.stream_aborted,old.max_stall_ms,old.audio_output_tokens,old.image_output_tokens,NULL::bigint,'outcome'::text,
 			FALSE,NULL::text,NULL::text
 		FROM routing_outcome_legacy old WHERE old.outcome_at >= ? AND old.outcome_at < ? AND ` + strings.ReplaceAll(population, "o.", "old.") + `
 			AND NOT EXISTS (SELECT 1 FROM logs newer WHERE newer.request_id=old.request_id
@@ -898,7 +842,7 @@ func channelHealthWindowSourcePostgres(from, to time.Time, hasAttempts bool, pop
 	)
 	SELECT o.request_id,o.outcome_at,o.decision_id,o.channel_id,o.final_group,o.status_code,o.error_code,o.error_type,
 		o.provider_attempted,o.health_eligible,o.health_failed,o.total_duration_ms,o.ttft_ms,o.actual_output_tokens,
-		o.was_streaming,o.actual_input_tokens,o.stream_aborted,o.max_stall_ms,o.answer_ttft_ms,o.reasoning_tokens,o.output_span_ms,o.fact,
+		o.was_streaming,o.actual_input_tokens,o.stream_aborted,o.max_stall_ms,o.audio_output_tokens,o.image_output_tokens,o.output_span_ms,o.fact,
 		CASE WHEN o.decision_on_row THEN o.row_resolved_model ELSE d.resolved_model END AS decision_resolved_model,
 		CASE WHEN o.decision_on_row THEN o.row_requested_model ELSE d.requested_model END AS decision_requested_model
 	FROM health_outcomes o LEFT JOIN LATERAL (SELECT * FROM (

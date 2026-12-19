@@ -40,7 +40,7 @@ func TestChannelHealthPublicPercentilesSurviveSnapshotAndMemberProjection(t *tes
 			for j := 0; j < count; j++ {
 				if err := db.Create(&model.ChannelProbeResult{
 					ModelName: name, Lane: lane, ChannelId: channel.Id, ProbedAt: now.Add(-time.Minute),
-					Success: true, TTFTMs: ttft, AnswerTTFTMs: ttft, LatencyMs: ttft * 10, OutputTokens: 64,
+					Success: true, TTFTMs: ttft, AnswerTTFTMs: ttft, LatencyMs: ttft * 10, OutputTokens: 64, OutputSpanMs: new(ttft * 8),
 				}).Error; err != nil {
 					t.Fatal(err)
 				}
@@ -72,6 +72,35 @@ func TestChannelHealthPublicPercentilesSurviveSnapshotAndMemberProjection(t *tes
 	snapshot, err := buildChannelHealthSnapshot(7 * 24 * time.Hour)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var lane channelHealthLaneView
+	for _, row := range snapshot.rows {
+		if row.ModelName == names[0] && row.LaneSlug == model.ChannelLaneStable {
+			lane = row
+		}
+	}
+	if len(lane.Sources) != 1 {
+		t.Fatal(lane.Sources)
+	}
+	source := lane.Sources[0]
+	data, _ := json.Marshal(source)
+	var selected struct {
+		First       float64  `json:"ttft_p50_ms"`
+		Tail        float64  `json:"ttft_p95_ms"`
+		Speed       float64  `json:"output_tps"`
+		Interrupted *float64 `json:"interruption_rate"`
+	}
+	if json.Unmarshal(data, &selected) != nil || !channelHealthFigureNear(selected.First, 100) || !channelHealthFigureNear(selected.Tail, 100) || !channelHealthFigureNear(selected.Speed, 80) || selected.Interrupted == nil || *selected.Interrupted != 0 {
+		t.Fatalf("source metrics %s", data)
+	}
+	var providerSpeed *float64
+	for _, provider := range snapshot.providers {
+		if provider.ChannelID == 1 {
+			providerSpeed = provider.OutputTPS
+		}
+	}
+	if providerSpeed == nil || !channelHealthFigureNear(*providerSpeed, 80) {
+		t.Fatal(providerSpeed)
 	}
 	if len(snapshot.rows) != 4 {
 		t.Fatalf("want four real routes: %+v", snapshot.rows)
@@ -106,7 +135,7 @@ func TestChannelHealthPublicPercentilesSurviveSnapshotAndMemberProjection(t *tes
 	if c := catalog.Chart72h; c == nil || c.BucketSeconds != 7200 || c.TTFTP50Ms == nil || *c.TTFTP50Ms != *llm.TTFTP50Ms || c.TTFTP95Ms == nil || *c.TTFTP95Ms != *llm.TTFTP95Ms || c.OutputTPS == nil || c.Availability == nil {
 		t.Fatalf("missing pooled chart summary: %+v", c)
 	}
-	if catalog.TTFTP50Ms == nil || catalog.TTFTP95Ms == nil || *catalog.TTFTP50Ms != *llm.TTFTP50Ms || *catalog.TTFTP95Ms != *llm.TTFTP95Ms {
+	if catalog.OutputTPS == nil || !channelHealthFigureNear(*catalog.OutputTPS, 80) || catalog.TTFTP50Ms == nil || catalog.TTFTP95Ms == nil || *catalog.TTFTP50Ms != *llm.TTFTP50Ms || *catalog.TTFTP95Ms != *llm.TTFTP95Ms {
 		t.Fatalf("missing catalog TTFT: %+v", catalog)
 	}
 	measured := 0
@@ -119,7 +148,7 @@ func TestChannelHealthPublicPercentilesSurviveSnapshotAndMemberProjection(t *tes
 			continue
 		}
 		measured++
-		if b.TTFTP50Ms == nil || b.TTFTP95Ms == nil || b.OutputTPS == nil || *b.TTFTP50Ms != *llm.TTFTP50Ms || *b.TTFTP95Ms != *llm.TTFTP95Ms || math.Abs(*b.OutputTPS-640000.0/17100) > 0.001 {
+		if b.TTFTP50Ms == nil || b.TTFTP95Ms == nil || b.OutputTPS == nil || *b.TTFTP50Ms != *llm.TTFTP50Ms || *b.TTFTP95Ms != *llm.TTFTP95Ms || !channelHealthFigureNear(*b.OutputTPS, 80) {
 			t.Fatalf("pooled slice: %+v", b)
 		}
 		if c.TTFTP50Ms == nil || c.TTFTP95Ms == nil || c.OutputTPS == nil || *c.TTFTP50Ms != *b.TTFTP50Ms || *c.TTFTP95Ms != *b.TTFTP95Ms || *c.OutputTPS != *b.OutputTPS {
@@ -157,7 +186,7 @@ func TestMergePublicChannelHealthRowsUsesCustomerOutcomes(t *testing.T) {
 		{
 			ModelName: "gpt-test", Kind: "llm", Lane: "stable", LaneSlug: "stable",
 			Status: publicStatusOperational, Source: channelHealthSourceTraffic,
-			RequestCount: 100, ErrorCount: 1, OutputTokens: 100, DecodeMs: 2000,
+			RequestCount: 100, ErrorCount: 1,
 			TTFTP50Ms: positiveChannelHealthFigure(100), TTFTP95Ms: positiveChannelHealthFigure(200),
 			InputPerMtok:    positiveChannelHealthFigure(3),
 			AggregateTotals: &channelHealthAggregateTotals{DurationSumMs: 50000, DurationCount: 50, Interrupted: 2, Streamed: 80},
@@ -169,7 +198,7 @@ func TestMergePublicChannelHealthRowsUsesCustomerOutcomes(t *testing.T) {
 		{
 			ModelName: "gpt-test", Kind: "llm", Lane: "stable", LaneSlug: "turbo",
 			Status: publicStatusOutage, Source: channelHealthSourceProbe,
-			ProbeCount: 9, ProbeErrorCount: 9, OutputTokens: 300, DecodeMs: 1000,
+			ProbeCount: 9, ProbeErrorCount: 9,
 			TTFTP50Ms: positiveChannelHealthFigure(900), TTFTP95Ms: positiveChannelHealthFigure(1000),
 			AggregateTotals: &channelHealthAggregateTotals{DurationSumMs: 16000, DurationCount: 4, Interrupted: 8, Streamed: 10},
 			Buckets: []channelHealthBucketView{
@@ -202,7 +231,9 @@ func TestMergePublicChannelHealthRowsUsesCustomerOutcomes(t *testing.T) {
 		}
 	}
 	assertFigure("availability", row.SuccessRate, 99.0/100)
-	assertFigure("throughput", row.OutputTPS, 400000.0/3000)
+	if row.OutputTPS != nil {
+		t.Fatal("no measured output spans")
+	}
 	assertFigure("mean", row.AvgLatencyMs, 66000.0/54)
 	assertFigure("interruption", row.InterruptionRate, 10.0/90)
 	if row.TTFTP50Ms != nil || row.TTFTP95Ms != nil || row.InputPerMtok != nil {

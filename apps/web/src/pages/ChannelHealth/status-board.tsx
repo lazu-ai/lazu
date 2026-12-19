@@ -316,7 +316,7 @@ const StatusLane = memo(function StatusLane({
       push(`${ns}.fig.${key}`, fallback, formatMs(value));
     switch (rowKind(row)) {
       case 'llm':
-        p50('ttft', '首字 {{value}}', row.ttft_p50_ms);
+        p50('ttft', 'TTFT {{value}}', row.ttft_p50_ms);
         p50('p95', 'p95 {{value}}', row.ttft_p95_ms);
         if (row.output_tps != null && row.output_tps > 0) {
           push(`${ns}.fig.tps`, '{{value}} tok/s', row.output_tps.toFixed(0));
@@ -351,7 +351,7 @@ const StatusLane = memo(function StatusLane({
     kind === 'llm'
       ? t(`${ns}.fig.llmHint`, {
           defaultValue:
-            '首字：从发出请求到第一个输出 token 的时间，推理模型含思考过程。截断：已经开始输出、却没能正常结束的流式回复占比，超过 2% 才显示。',
+            'TTFT：从发出请求到第一个输出 token 的时间，推理模型含思考过程。截断：已经开始输出、却没能正常结束的流式回复占比，超过 2% 才显示。',
         })
       : undefined;
 
@@ -1043,7 +1043,7 @@ export const StatusBoard = memo(function StatusBoard({
                     </th>
                     <th className='r'>
                       {section.kind === 'llm'
-                        ? t(`${ns}.table.ttft`, { defaultValue: '首字 p50' })
+                        ? t(`${ns}.table.ttft`, { defaultValue: 'TTFT P50' })
                         : t(`${ns}.table.latency`, {
                             defaultValue: '延迟 p50',
                           })}

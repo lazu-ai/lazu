@@ -234,13 +234,15 @@ func TestChartWindowPoolsHourlySamples(t *testing.T) {
 	var rows []RouteHealthHourly
 	for i, n := range []int{200, 99, 1} {
 		var h routeHealthHistogram
+		var speed OutputSpeedHistogram
 		for range n {
+			speed.Add([]int64{1000, 50, 2}[i], 1000)
 			h.add([]int64{9999, 100, 1000}[i])
 		}
-		rows = append(rows, RouteHealthHourly{ModelName: "test", Lane: "stable", Hour: int64(i+1) * 3600, TTFTHist: h.encode(), OutputTokens: int64(n), DecodeMs: 1000})
+		rows = append(rows, RouteHealthHourly{ModelName: "test", Lane: "stable", Hour: int64(i+1) * 3600, TTFTHist: h.encode(), SpeedHist: speed.Bins.encode()})
 	}
 	got := (RouteHealthWindow{Rows: rows}).Percentiles(RouteHealthPopulation{ChartSince: 7200})[0]
-	if got.Recent.TTFTP95Ms > 150 || got.Recent.TTFTP50Ms < 90 || got.Recent.OutputTPS != 50 || got.TTFTP50Ms < 9000 {
+	if got.Recent.TTFTP95Ms > 150 || got.Recent.TTFTP50Ms < 90 || !healthFigureNear(got.Recent.OutputTPS, 50) || got.TTFTP50Ms < 9000 {
 		t.Fatalf("unexpected chart stats: %+v", got)
 	}
 }

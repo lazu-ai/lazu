@@ -461,6 +461,7 @@ func seedChannelHealthFixture(t *testing.T, db *gorm.DB, now time.Time) {
 	duration := 2000
 	ttft := 400
 	output := 800
+	span := 1600
 	for index := 0; index < 3; index++ {
 		if err := db.Create(&RoutingOutcome{
 			RequestID:          fmt.Sprintf("req-%d", index+1),
@@ -472,7 +473,7 @@ func seedChannelHealthFixture(t *testing.T, db *gorm.DB, now time.Time) {
 			TotalDurationMs:    &duration,
 			TTFTMs:             &ttft,
 			AnswerTTFTMs:       &ttft,
-			ActualOutputTokens: &output,
+			ActualOutputTokens: &output, OutputSpanMs: &span,
 		}).Error; err != nil {
 			t.Fatalf("seed outcome: %v", err)
 		}
@@ -505,12 +506,8 @@ func TestChannelHealthQueriesExecute(t *testing.T) {
 	if row.RequestCount != 3 || row.ErrorCount != 0 {
 		t.Errorf("counts = %d/%d, want 3/0", row.RequestCount, row.ErrorCount)
 	}
-	// 3 requests x 800 tokens, decoding for (2000-400)ms each.
-	if row.OutputTokens != 2400 {
-		t.Errorf("output tokens = %d, want 2400", row.OutputTokens)
-	}
-	if row.DecodeMs != 4800 {
-		t.Errorf("decode ms = %d, want 4800", row.DecodeMs)
+	if got := row.Metrics.Speed.P50(); got == nil || !healthFigureNear(*got, 500) {
+		t.Fatal(got)
 	}
 	if !row.LastEvidenceAt.Valid {
 		t.Error("expected a last outcome timestamp")
@@ -603,10 +600,8 @@ func TestChannelHealthExcludesNonStreamingFromThroughput(t *testing.T) {
 		t.Errorf("request count = %d, want 4", traffic[0].RequestCount)
 	}
 	// The non-streaming request must not add its 5000 tokens or its 9s.
-	if traffic[0].OutputTokens != 2400 || traffic[0].DecodeMs != 4800 {
-		t.Errorf("throughput inputs = %d tokens / %d ms, want 2400 / 4800 — a "+
-			"non-streaming request has no measurable decode phase",
-			traffic[0].OutputTokens, traffic[0].DecodeMs)
+	if traffic[0].Metrics.Speed.Bins.total() != 3 {
+		t.Fatal(traffic[0].Metrics)
 	}
 
 	percentiles, err := QueryChannelHealthPercentiles(now.Add(-24 * time.Hour))
@@ -832,10 +827,9 @@ func TestChannelHealthAggregatesInterruptionAndStall(t *testing.T) {
 		t.Fatalf("expected 1 row, got %d", len(traffic))
 	}
 	row := traffic[0]
-	// Only the two seeded here streamed output. The fixture's rows did not
-	// stream, and a reply that was never a stream cannot be interrupted.
-	if row.InterruptedCount != 1 || row.StreamedCount != 2 {
-		t.Errorf("interruption totals = %d/%d, want 1/2", row.InterruptedCount, row.StreamedCount)
+	// The three measured upstream streams also belong in the denominator.
+	if row.InterruptedCount != 1 || row.StreamedCount != 5 {
+		t.Errorf("interruption totals = %d/%d, want 1/5", row.InterruptedCount, row.StreamedCount)
 	}
 
 	percentiles, err := QueryChannelHealthPercentiles(now.Add(-24 * time.Hour))
@@ -853,9 +847,7 @@ func TestChannelHealthAggregatesInterruptionAndStall(t *testing.T) {
 	}
 }
 
-// A reply delivered in one frame has no decode span to measure. Counting it
-// divides its whole output by a millisecond and reports tens of thousands of
-// tokens a second, which then swamps every honest sample it is summed with.
+// Probe latency includes the tail and cannot substitute for an output span.
 func TestChannelHealthDropsUnmeasurableDecodeSpans(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	now := time.Now().UTC()
@@ -874,50 +866,27 @@ func TestChannelHealthDropsUnmeasurableDecodeSpans(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("probe rows = %+v", rows)
 	}
-	if rows[0].OutputTokens != 64 || rows[0].DecodeMs != 800 {
-		t.Errorf("throughput inputs = %d/%d, want only the measurable 64/800",
-			rows[0].OutputTokens, rows[0].DecodeMs)
+	if rows[0].Metrics.Speed.P50() != nil {
+		t.Fatal("legacy probe has no output span")
 	}
 }
 
-// Decode speed counts only what streamed during its span. With thinking
-// omitted, an upstream reasons for 7.2s and then streams the answer, while
-// output_tokens still counts the hidden reasoning: the reasoning comes out.
-// When reasoning streams — before the answer, or as the whole reply of a
-// probe that never reached one — it was generated inside the span and stays.
-// A row from before the answer time was recorded, or a reply with almost
-// nothing streamed, carries no sample.
-func TestChannelHealthDecodeSpeedCountsOnlyStreamedTokens(t *testing.T) {
+func TestChannelHealthSpeedIncludesReasoningAndExcludesFailures(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	now := time.Now().UTC()
-	probe := func(minutes, latency, ttft, answer, output, reasoning int) ChannelProbeResult {
-		return ChannelProbeResult{Lane: ChannelLaneStable, ModelName: "reasoner", ChannelId: 1,
-			ProbedAt: now.Add(-time.Duration(minutes) * time.Minute), Success: true, LatencyMs: latency,
-			TTFTMs: ttft, AnswerTTFTMs: answer, OutputTokens: output, ReasoningTokens: reasoning, Modality: "text"}
+	span := 1000
+	for i, output := range []int{2, 100, 200, 1, 999, 999} {
+		row := ChannelProbeResult{Lane: ChannelLaneStable, ModelName: "reasoner", ChannelId: 1, ProbedAt: now.Add(-time.Minute), Success: i != 4, LatencyMs: 20000, TTFTMs: 800, AnswerTTFTMs: 800, OutputTokens: output, ReasoningTokens: output / 2, OutputSpanMs: &span, Modality: "text"}
+		if i == 5 {
+			row.OutputSpanMs = nil
+		}
+		if err := db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
-	probes := []ChannelProbeResult{
-		probe(1, 13100, 7200, 7200, 1850, 855),  // hidden thinking: 995 over 5900ms
-		probe(2, 14200, 2700, 10100, 2041, 953), // streamed thinking: 2041 over 11500ms
-		probe(3, 2600, 1400, 0, 64, 0),          // only reasoned, streamed: 64 over 1200ms
-		probe(4, 5000, 4900, 4900, 512, 504),    // 8 answer tokens: too few
-		probe(5, 9000, 1000, 1000, 900, 0),      // pre-answer-time row, nulled below
-	}
-	if err := db.Create(&probes).Error; err != nil {
-		t.Fatalf("seed probes: %v", err)
-	}
-	if err := db.Model(&ChannelProbeResult{}).Where("id = ?", probes[4].Id).
-		Update("answer_ttft_ms", gorm.Expr("NULL")).Error; err != nil {
-		t.Fatalf("null legacy answer time: %v", err)
-	}
-	rows := queryChannelHealthProbesForTest(t, now.Add(-24*time.Hour))
-	if len(rows) != 1 {
-		t.Fatalf("probe rows = %+v", rows)
-	}
-	if want := int64(995 + 2041 + 64); rows[0].OutputTokens != want {
-		t.Errorf("streamed tokens = %d, want %d", rows[0].OutputTokens, want)
-	}
-	if want := int64(5900 + 11500 + 1200); rows[0].DecodeMs != want {
-		t.Errorf("decode span = %d ms, want %d", rows[0].DecodeMs, want)
+	rows := queryChannelHealthProbesForTest(t, now.Add(-time.Hour))
+	if len(rows) != 1 || rows[0].Metrics.Speed.Bins.total() != 3 || !healthFigureNear(rows[0].Metrics.Figures().OutputTPS, 100) {
+		t.Fatal(rows)
 	}
 }
 
@@ -960,7 +929,7 @@ func TestChannelHealthCountsEveryProbeAsASample(t *testing.T) {
 			ProbedAt: now.Add(-time.Minute), Success: false, LatencyMs: 900},
 		{Lane: ChannelLaneStable, ModelName: "gpt-5.2", ChannelId: 1,
 			ProbedAt: now.Add(-2 * time.Minute), Success: true, LatencyMs: 1400,
-			TTFTMs: 600, AnswerTTFTMs: 600, MaxStallMs: 250, OutputTokens: 64},
+			TTFTMs: 600, AnswerTTFTMs: 600, MaxStallMs: 250, OutputTokens: 64, OutputSpanMs: new(800)},
 	}
 	if err := db.Create(&probes).Error; err != nil {
 		t.Fatalf("seed probes: %v", err)
@@ -972,8 +941,8 @@ func TestChannelHealthCountsEveryProbeAsASample(t *testing.T) {
 		t.Fatalf("probe evidence = %+v, want all three probes with one failure", rows)
 	}
 	// Only the streamed success decoded anything: 64 tokens over 800ms.
-	if rows[0].OutputTokens != 64 || rows[0].DecodeMs != 800 {
-		t.Errorf("probe throughput inputs = %d/%d, want 64/800", rows[0].OutputTokens, rows[0].DecodeMs)
+	if !healthFigureNear(rows[0].Metrics.Figures().OutputTPS, 80) {
+		t.Fatal(rows[0].Metrics)
 	}
 	// A failed probe's latency is how fast the upstream said no.
 	if rows[0].DurationCount != 1 || rows[0].DurationSumMs != 1400 {
@@ -1244,7 +1213,7 @@ func TestChannelHealthUsesObservedWindowForAggregatedOutput(t *testing.T) {
 		}
 	}
 	rows, err := queryChannelHealthTrafficForTest(t, now.Add(-24*time.Hour))
-	if err != nil || len(rows) != 1 || rows[0].RequestCount != 5 || rows[0].OutputTokens != 2520 || rows[0].DecodeMs != 6000 {
+	if err != nil || len(rows) != 1 || rows[0].RequestCount != 5 || rows[0].Metrics.Speed.Bins.total() != 4 || rows[0].Metrics.Speed.Bins[routeHealthBucketOf(1000)] != 1 {
 		t.Fatalf("expected one measured reply, no buffered burst or client wait: %+v err=%v", rows, err)
 	}
 }

@@ -45,13 +45,12 @@ type testResult struct {
 	// The remaining fields describe a successful upstream exchange. durationMs
 	// runs from sending the request to the end of the reply; the stream fields
 	// are only set when the reply was streamed and produced a first chunk.
-	durationMs   int
-	streamed     bool
-	ttftMs       int
-	maxStallMs   int
-	outputTokens int
-	// answerTtftMs and reasoningTokens keep the decode-speed sample to the
-	// answer; see RelayInfo.FirstAnswerTime.
+	durationMs      int
+	streamed        bool
+	ttftMs          int
+	maxStallMs      int
+	outputTokens    int
+	outputSpanMs    *int
 	answerTtftMs    int
 	reasoningTokens int
 	// promptTokens is the input the upstream billed, which the observation
@@ -595,6 +594,10 @@ func finishProbe(c *gin.Context, w *httptest.ResponseRecorder, info *relaycommon
 		// First token, not first frame: see RelayInfo.FirstOutputTime.
 		outcome.ttftMs = int(info.OutputTTFT(requestStarted).Milliseconds())
 		outcome.answerTtftMs = int(info.AnswerTTFT(requestStarted).Milliseconds())
+		if info.ReceivedStream() {
+			span := int(info.OutputSpan().Milliseconds())
+			outcome.outputSpanMs = &span
+		}
 		outcome.maxStallMs = info.MaxStallMs
 	}
 	return outcome

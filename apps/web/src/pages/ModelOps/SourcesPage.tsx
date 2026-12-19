@@ -44,6 +44,8 @@ import {
 import { ChannelQuotaMonitorDialog } from './ChannelQuotaMonitorDialog';
 import {
   formatLatency,
+  formatShare,
+  formatTtft,
   formatRate,
   formatSpend,
   healthTone,
@@ -476,8 +478,18 @@ function DetachedChannelCard({
                   {t(`${ns}.supply.col48h`, { defaultValue: '近 48 小时' })}
                 </th>
                 <th className='sp-end'>
-                  {t(`${ns}.supply.colRate`, {
-                    defaultValue: '成功率 · 延迟',
+                  {t(`${ns}.supply.colRequests`, { defaultValue: '请求' })}
+                </th>
+                <th className='sp-end'>
+                  {t(`${ns}.supply.colSuccess`, { defaultValue: '成功率' })}
+                </th>
+                <th className='sp-end'>TTFT P50 / P95</th>
+                <th className='sp-end'>
+                  {t(`${ns}.supply.colSpeed`, { defaultValue: '输出速度' })}
+                </th>
+                <th className='sp-end'>
+                  {t(`${ns}.supply.colInterrupted`, {
+                    defaultValue: '中断率',
                   })}
                 </th>
                 <th className='sp-end'>
@@ -540,11 +552,32 @@ function DetachedChannelCard({
                         }
                       />
                     </td>
+                    <td className='sp-mono sp-end'>
+                      {entry?.health.request_count
+                        ? entry.health.request_count.toLocaleString('en-US')
+                        : '—'}
+                    </td>
                     <td
                       className={`sp-mono sp-end${tone === 'bad' ? ' is-bad' : ''}`}
                     >
-                      {entry
-                        ? `${formatRate(entry.health.success_rate)} · ${formatLatency(entry.health.avg_latency_ms)}`
+                      {entry ? formatRate(entry.health.success_rate) : '—'}
+                    </td>
+                    <td className='sp-mono sp-end'>
+                      {entry?.health.ttft_p50_ms
+                        ? `${formatTtft(entry.health.ttft_p50_ms)} / ${formatTtft(entry.health.ttft_p95_ms)}`
+                        : '—'}
+                    </td>
+                    <td className='sp-mono sp-end'>
+                      {entry?.health.output_tps
+                        ? `${Math.round(entry.health.output_tps)} tok/s`
+                        : '—'}
+                    </td>
+                    <td
+                      className={`sp-mono sp-end${(entry?.health.interruption_rate ?? 0) >= 0.01 ? ' is-warn' : ''}`}
+                    >
+                      {entry?.health.interruption_rate != null &&
+                      entry.health.request_count
+                        ? formatShare(entry.health.interruption_rate)
                         : '—'}
                     </td>
                     <td className='sp-end'>

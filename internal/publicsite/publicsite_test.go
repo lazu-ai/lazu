@@ -410,3 +410,33 @@ func TestModelsIndexVendorOrderLogoAndFilterSlugs(t *testing.T) {
 		}
 	}
 }
+
+// A model with one live lane names that row after the model, in the page and
+// its markdown, and a lane that is switched off keeps its lane name.
+func TestSingleLaneUsesModelName(t *testing.T) {
+	catalog := loadFixture(t)
+	model, _ := catalog.Find("claude-opus-5-5")
+	off := false
+	var lanes []Lane
+	for _, lane := range Lanes(model) {
+		if lane.Key == "agent" {
+			lane.Available = &off
+		}
+		lanes = append(lanes, lane)
+	}
+	if len(lanes) != 2 {
+		t.Fatalf("fixture should give claude-opus-5-5 two lanes, got %d", len(lanes))
+	}
+	model.Lanes = lanes
+	md := ModelMarkdown(catalog, model)
+	name := DisplayName(model.ID)
+	if !strings.Contains(md, "| "+name+" | $4.00 | $20.00 |") {
+		t.Errorf("single-lane markdown does not name the row %q:\n%s", name, md)
+	}
+	if strings.Contains(md, "| Stable |") {
+		t.Errorf("single-lane markdown still says Stable:\n%s", md)
+	}
+	if !strings.Contains(md, "| Agent (not enabled) |") {
+		t.Errorf("switched-off lane lost its name:\n%s", md)
+	}
+}

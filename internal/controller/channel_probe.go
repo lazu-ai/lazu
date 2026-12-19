@@ -868,6 +868,7 @@ func finalizeChannelProbeResult(ctx context.Context, outcome model.ChannelProbeR
 			outcome.MaxStallMs = testResult.maxStallMs
 			outcome.OutputTokens = testResult.outputTokens
 			outcome.AnswerTTFTMs = testResult.answerTtftMs
+			outcome.OutputSpanMs = testResult.outputSpanMs
 			outcome.ReasoningTokens = testResult.reasoningTokens
 		}
 	}

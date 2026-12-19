@@ -45,9 +45,8 @@ type ChannelProbeResult struct {
 	TTFTMs       int `json:"ttft_ms"`
 	MaxStallMs   int `json:"max_stall_ms"`
 	OutputTokens int `json:"output_tokens"`
-	// AnswerTTFTMs and ReasoningTokens bound the decode-speed sample to the
-	// answer: reasoning is inside OutputTokens and, when not streamed, all of
-	// it happens before AnswerTTFTMs.
+	// Older probes have no measured first-to-last output interval.
+	OutputSpanMs    *int   `json:"-"`
 	AnswerTTFTMs    int    `json:"answer_ttft_ms"`
 	ReasoningTokens int    `json:"reasoning_tokens"`
 	ErrorMessage    string `json:"error_message,omitempty" gorm:"type:varchar(512)"`

@@ -52,8 +52,9 @@ type QuoteBreakdown = Record<string, unknown> & {
   context_tier?: { input_tokens?: number; threshold?: number };
   discount?: Record<string, unknown>;
   line_items?: BillingLineItem[];
-  /** The same usage at the vendor's list price, recorded at billing time. */
-  official?: { total_microusd?: number };
+  /** The same usage at the vendor's list price, recorded at billing time;
+   *  newer receipts also carry each line at the list price. */
+  official?: { line_items?: BillingLineItem[]; total_microusd?: number };
   /** Set when the request was priced inside the model's peak hours. */
   peak?: { multiplier?: number };
   subtotal_microusd?: unknown;
@@ -149,6 +150,7 @@ export const NUMERIC_LOG_COLUMNS = new Set<string>([
   LOG_COLUMN_KEYS.USAGE,
   LOG_COLUMN_KEYS.DURATION,
   LOG_COLUMN_KEYS.RETRY,
+  LOG_COLUMN_KEYS.SPEED,
   LOG_COLUMN_KEYS.TTFT,
 ]);
 
@@ -223,9 +225,15 @@ const recordedSeconds = (record: LogRecord): number | null => {
   return Number(record.use_time) || 0;
 };
 
-// Historical frt measured a frame which could contain only metadata.
-const firstTokenMsOf = (other: { ttft_ms?: unknown } | undefined) =>
-  Math.max(Number(other?.ttft_ms) || 0, 0);
+/** TTFT in ms: the gateway's figure for the row, else the request's own
+ *  timing field. Historical frt measured a frame which could contain only
+ *  metadata, so it is never used. 0 when the upstream did not stream. */
+const ttftMsOf = (record: LogRecord) => {
+  if (Number(record.type) !== 2 || isMediaLog(record)) return 0;
+  const row = Number(record.ttft_ms);
+  if (Number.isFinite(row) && row > 0) return row;
+  return Math.max(Number(record.otherParsed?.ttft_ms) || 0, 0);
+};
 
 const formatSeconds = (seconds: number) =>
   `${seconds >= 100 ? Math.round(seconds) : seconds.toFixed(1)}s`;
@@ -244,6 +252,15 @@ const formatDuration = (seconds: number) =>
     ? `${Math.max(0, Math.round(seconds * 1000))}ms`
     : formatSeconds(seconds);
 
+/** TTFT: "0.61s" under ten seconds, "7.9s" and "94s" above. */
+// 0.58s, 1.8s, 94.0s, 612s: two decimals only under a second.
+const formatTtft = (ms: number) =>
+  ms < 1000
+    ? `${(ms / 1000).toFixed(2)}s`
+    : ms < 100_000
+      ? `${(ms / 1000).toFixed(1)}s`
+      : `${Math.round(ms / 1000)}s`;
+
 const compactTokenFormat = new Intl.NumberFormat('en', {
   maximumFractionDigits: 1,
   notation: 'compact',
@@ -253,23 +270,20 @@ const compactTokenFormat = new Intl.NumberFormat('en', {
 const shortTokens = (value: unknown) =>
   compactTokenFormat.format(Number(value) || 0);
 
-/** The first and last answer chunks bound visible generation. Never
- * divide by the end-to-end duration, which includes upstream queueing. */
+/** Output speed, tok/s: every output token, reasoning included, over the
+ *  time from the first output token to the last (Artificial Analysis and
+ *  OpenRouter measure it the same way). Never over the end-to-end duration,
+ *  which includes upstream queueing. 0 when there is nothing to measure:
+ *  under two tokens, or the whole output arrived in one chunk. */
 export const outputSpeed = (record: LogRecord): number => {
-  if (!record.is_stream || Number(record.type) !== 2 || isMediaLog(record))
-    return 0;
-  const other = record.otherParsed;
-  const duration = (recordedSeconds(record) ?? 0) * 1000;
-  const first = Number(other?.answer_ttft_ms);
-  const span = Number(other?.answer_span_ms);
-  const visible =
-    Number(record.completion_tokens) -
-    Math.max(0, Number(other?.reasoning_tokens) || 0);
-  if (
-    !(first > 0 && span >= 1000 && first + span <= duration + 1 && visible > 0)
-  )
-    return 0;
-  const raw = (visible * 1000) / span;
+  if (Number(record.type) !== 2 || isMediaLog(record)) return 0;
+  let raw = Number(record.output_tps);
+  if (!(Number.isFinite(raw) && raw > 0)) {
+    const span = Number(record.otherParsed?.output_span_ms);
+    const tokens = Number(record.completion_tokens) || 0;
+    raw = span > 0 && tokens >= 2 ? (tokens * 1000) / span : 0;
+  }
+  if (!(raw > 0)) return 0;
   return raw >= 1 ? Math.round(raw) : Math.max(0.1, Math.round(raw * 10) / 10);
 };
 
@@ -469,7 +483,15 @@ function LogStatusNote({ record, t }: { record: LogRecord; t: TFunction }) {
 
 /** 状态: the HTTP status the client got, then how many times the gateway
  *  tried again (↻2). Columns line up whatever the model name is. */
-function LogCode({ record, t }: { record: LogRecord; t: TFunction }) {
+function LogCode({
+  admin,
+  record,
+  t,
+}: {
+  admin: boolean;
+  record: LogRecord;
+  t: TFunction;
+}) {
   const type = Number(record.type);
   if (isPendingMediaLog(record) || ![2, 5].includes(type)) {
     return <LogStatus record={record} t={t} />;
@@ -479,7 +501,8 @@ function LogCode({ record, t }: { record: LogRecord; t: TFunction }) {
     Number(other?.client_status || other?.status_code) ||
     (type === 2 ? 200 : 0);
   const bad = type === 5 || interruptedStream(record);
-  const retries = retryCount(record);
+  // How often the gateway retried is operator information.
+  const retries = admin ? retryCount(record) : 0;
   return (
     <span
       className='logv2-code'
@@ -612,7 +635,7 @@ export function renderLogCell(
     return <SessionLogCell record={record} t={t} />;
   }
   if (columnId === LOG_COLUMN_KEYS.TYPE) {
-    return <LogCode record={record} t={t} />;
+    return <LogCode admin={isAdminUser} record={record} t={t} />;
   }
   if (columnId === LOG_COLUMN_KEYS.CLIENT) {
     if (!isTokenLog || !record.client_framework) return EMPTY_CELL;
@@ -638,9 +661,17 @@ export function renderLogCell(
     );
   }
   if (columnId === LOG_COLUMN_KEYS.TTFT) {
-    const ms = Number(type) === 2 ? firstTokenMsOf(record.otherParsed) : 0;
+    const ms = ttftMsOf(record);
     return ms > 0 ? (
-      `${(ms / 1000).toFixed(2)}s`
+      formatTtft(ms)
+    ) : (
+      <span className='logv2-faint'>{EMPTY_CELL}</span>
+    );
+  }
+  if (columnId === LOG_COLUMN_KEYS.SPEED) {
+    const speed = outputSpeed(record);
+    return speed > 0 ? (
+      `${speed.toLocaleString()} tok/s`
     ) : (
       <span className='logv2-faint'>{EMPTY_CELL}</span>
     );
@@ -960,10 +991,31 @@ const usdToMicro = (usd: unknown) => Math.round((Number(usd) || 0) * 1e6);
 /** Every line of a consume record's bill, with the quantity and unit price a
  *  reader can multiply by hand. Per-call tools keep only their total in the
  *  line item, so their count and price come from the request record. */
-function buildLedgerRows(record: LogRecord, t: TFunction): LedgerRow[] {
+function buildLedgerRows(
+  record: LogRecord,
+  t: TFunction,
+  /** Read each line at the vendor's list price the receipt recorded. */
+  listPrice = false,
+): LedgerRow[] {
   const quote = parseQuoteBreakdown(record);
   const other = record.otherParsed || {};
-  const lineItems = Array.isArray(quote?.line_items) ? quote.line_items : [];
+  const charged = Array.isArray(quote?.line_items) ? quote.line_items : [];
+  const list = new Map(
+    (listPrice ? (quote?.official?.line_items ?? []) : []).map((item) => [
+      String(item?.dimension || ''),
+      item,
+    ]),
+  );
+  const lineItems = charged.map((item) => {
+    const at = list.get(String(item?.dimension || ''));
+    return at
+      ? {
+          ...item,
+          amount_microusd: at.amount_microusd,
+          unit_microusd: at.unit_microusd,
+        }
+      : item;
+  });
   const perThousand = (count: unknown, priceUSD: unknown) => ({
     quantity:
       Number(count) > 0 ? t('page.console.log.m3.times', { n: count }) : '',
@@ -1078,10 +1130,231 @@ const officialSaving = (record: LogRecord) => {
   return { official, pct, saved };
 };
 
+/** "8 折" / "−20%": how much of a price is left, the way each locale says it. */
+const rateText = (off: number, t: TFunction) =>
+  t('page.console.log.m3.rate', {
+    off: Number((off * 100).toFixed(1)),
+    rate: Number(((1 - off) * 10).toFixed(1)),
+  });
+
+type LedgerAdjustment = {
+  amountMicrousd: number;
+  /** "Agent 专线 1.8 折", "专属折扣 8 折", "+5%". */
+  tag: string;
+  /** The same, briefer, where space is short: "Agent 1.8 折". */
+  short?: string;
+  up: boolean;
+};
+
+/** The bill as a column sum: each line at the price it is read at, the
+ *  subtotal, the discounts in the order they were taken, and 实扣. A lane
+ *  priced under the vendor's list reads from the list price, so its saving
+ *  is a line of its own; older receipts without list prices per line read
+ *  from what was charged. */
+function ledgerPlan(record: LogRecord, t: TFunction) {
+  const quote = parseQuoteBreakdown(record);
+  const charged = Number(record.amount_microusd) || 0;
+  const items = quote?.line_items ?? [];
+  const minimum = items.some(
+    (item) => String(item?.dimension) === 'minimum_charge',
+  );
+  const subtotal =
+    Number(quote?.subtotal_microusd) ||
+    items.reduce((sum, item) => sum + (Number(item?.amount_microusd) || 0), 0);
+  const listTotal = Number(quote?.official?.total_microusd) || 0;
+  const listLines = (quote?.official?.line_items ?? []).length > 0;
+  const pct = Number(quote?.discount?.pct) || 0;
+  const orderAdjust = Number(quote?.discount?.amount_microusd) || 0;
+  const onPlan = Boolean(quote?.discount?.plan);
+  const lane = logLane(record);
+  const laneName = lane ? t(`page.console.log.lane.${lane}`) : '';
+  // The ledger names the lane in full; the 实扣 figure above it, briefly.
+  const laneFull =
+    lane === 'agent' ? t('page.console.plaza.lane.agentFull') : laneName;
+  // The same honesty gates as the list-price saving: no minimum charge, and
+  // nothing over 20× the charge, which is a catalogue price in the wrong unit.
+  const fair =
+    !minimum && listTotal > 0 && charged > 0 && listTotal <= charged * 20;
+  const adjustments: LedgerAdjustment[] = [];
+  let base = subtotal;
+  let listPrice = false;
+  if (onPlan && fair && listTotal > charged) {
+    // A 专属折扣 is taken off the list price.
+    listPrice = listLines;
+    base = listTotal;
+    adjustments.push({
+      amountMicrousd: listTotal - charged,
+      tag: `${t('page.console.log.m3.planDiscount')} ${rateText(1 - charged / listTotal, t)}`,
+      up: false,
+    });
+  } else {
+    if (
+      fair &&
+      listLines &&
+      subtotal > 0 &&
+      listTotal - subtotal >= listTotal / 100
+    ) {
+      listPrice = true;
+      base = listTotal;
+      adjustments.push({
+        amountMicrousd: listTotal - subtotal,
+        short: [laneName, rateText(1 - subtotal / listTotal, t)]
+          .filter(Boolean)
+          .join(' '),
+        tag: [laneFull, rateText(1 - subtotal / listTotal, t)]
+          .filter(Boolean)
+          .join(' '),
+        up: false,
+      });
+    }
+    if (orderAdjust !== 0) {
+      adjustments.push({
+        amountMicrousd: Math.abs(orderAdjust),
+        tag:
+          orderAdjust > 0
+            ? rateText(Math.abs(pct) / 100, t)
+            : `+${Number(Math.abs(pct).toFixed(2))}%`,
+        up: orderAdjust < 0,
+      });
+    }
+  }
+  return {
+    adjustments,
+    base,
+    rows: buildLedgerRows(record, t, listPrice),
+  };
+}
+
+function PriceLedger({
+  plan,
+  record,
+  t,
+}: {
+  plan: ReturnType<typeof ledgerPlan>;
+  record: LogRecord;
+  t: TFunction;
+}) {
+  const quote = parseQuoteBreakdown(record);
+  const tier = logContextTier(record);
+  const peak = Number(quote?.peak?.multiplier) || 0;
+  const M3 = 'page.console.log.m3';
+  // Token lines all priced per million: say so once, in the head.
+  const perMillion =
+    plan.rows.length > 0 && plan.rows.every((row) => row.unit.endsWith('/M'));
+  const tagsFor = (row: LedgerRow) => [
+    ...(tier && TOKEN_LINE_DIMENSIONS.has(row.dimension)
+      ? [t(`${M3}.tagLongContext`)]
+      : []),
+    ...(peak > 1 && row.tone !== 'min'
+      ? [t(`${M3}.tagPeak`, { x: Number(peak.toFixed(2)) })]
+      : []),
+  ];
+  return (
+    <div className='logv2-ledger'>
+      <div className='logv2-ledger__row logv2-ledger__row--head'>
+        <span />
+        <span>{t(`${M3}.qty`)}</span>
+        <span>
+          {t(`${M3}.unitPrice`)}
+          {perMillion ? ' /M' : ''}
+        </span>
+        <span>{t(`${M3}.amount`)}</span>
+      </div>
+      {plan.rows.map((row) => (
+        <div
+          className='logv2-ledger__row logv2-ledger__row--item'
+          key={row.dimension}
+        >
+          <span className='logv2-ledger__label'>
+            <i aria-hidden='true' data-tone={row.tone} />
+            {row.label}
+            {tagsFor(row).map((tag) => (
+              <span className='logv2-ledger__tag' key={tag}>
+                {tag}
+              </span>
+            ))}
+          </span>
+          <span>{row.quantity}</span>
+          <span className='logv2-ledger__unit'>
+            {perMillion ? (
+              <>
+                {row.unit.slice(0, -2)}
+                {/* The head says /M on a wide screen; a phone has no head. */}
+                <span className='logv2-ledger__per'>/M</span>
+              </>
+            ) : (
+              row.unit
+            )}
+          </span>
+          <span>{formatCost(row.amountMicrousd)}</span>
+        </div>
+      ))}
+      {plan.adjustments.length > 0 ? (
+        <>
+          <div className='logv2-ledger__rule' />
+          <div className='logv2-ledger__row'>
+            <span className='logv2-ledger__label logv2-ledger__label--sum'>
+              {t(`${M3}.subtotal`)}
+            </span>
+            <span />
+            <span />
+            <span>{formatCost(plan.base)}</span>
+          </div>
+          {plan.adjustments.map((item) => (
+            <div className='logv2-ledger__row' key={item.tag}>
+              <span className='logv2-ledger__label logv2-ledger__label--sum'>
+                {item.up ? t(`${M3}.surcharge`) : t(`${M3}.discount`)}
+                <span className='logv2-ledger__tag'>{item.tag}</span>
+              </span>
+              <span />
+              <span />
+              <span className={item.up ? undefined : 'logv2-ledger__off'}>
+                {item.up ? '+' : '−'}
+                {formatCost(item.amountMicrousd)}
+              </span>
+            </div>
+          ))}
+        </>
+      ) : null}
+      <div className='logv2-ledger__rule logv2-ledger__rule--strong' />
+      <div className='logv2-ledger__row logv2-ledger__row--total'>
+        <span className='logv2-ledger__label'>{t(`${M3}.charged`)}</span>
+        <span />
+        <span />
+        <span>{formatCost(record.amount_microusd)}</span>
+      </div>
+    </div>
+  );
+}
+
+type Procurement = {
+  basis: 'estimate' | 'generation' | 'response';
+  costMicrousd: number | null;
+  feePct: number;
+  marginMicrousd: number | null;
+  provider: string;
+};
+
 // Procurement facts are available on platform logs only. Decode on expansion,
 // so the list view never parses an extra document per row.
-function receiptFacts(record: LogRecord, t: TFunction) {
-  if (!record.usage_fact) return [];
+/** The serving channel's number: on the row, or in its usage fact. */
+function channelIdOf(record: LogRecord): string {
+  const own = record.channel_id ?? record.channel;
+  if (own) return String(own);
+  try {
+    const id = (
+      JSON.parse(String(record.usage_fact || '{}')) as {
+        channel_id?: number;
+      }
+    ).channel_id;
+    return id ? String(id) : '';
+  } catch {
+    return '';
+  }
+}
+
+function procurementOf(record: LogRecord): Procurement | null {
+  if (!record.usage_fact) return null;
   try {
     const fact = JSON.parse(record.usage_fact) as {
       provider_receipt?: {
@@ -1092,48 +1365,118 @@ function receiptFacts(record: LogRecord, t: TFunction) {
       provider_cost_usd?: number;
       gross_margin_usd?: number;
     };
-    const receipt = fact?.provider_receipt;
-    if (!receipt) return [];
-    const rows: [string, string][] = [
-      [
-        t('page.console.log.d.provider'),
-        (typeof receipt.provider === 'string' && receipt.provider) || '—',
-      ],
-    ];
-    if (typeof fact.provider_cost_usd !== 'number') return rows;
+    // No receipt: the cost is the gateway's own, from the cost price sheet.
+    const receipt = fact?.provider_receipt ?? {};
+    if (!fact?.provider_receipt && typeof fact?.provider_cost_usd !== 'number')
+      return null;
     const basis =
-      receipt.source === 'generation'
-        ? t('page.console.log.d.lookup')
-        : receipt.source === 'response'
-          ? t('page.console.log.d.receipt')
-          : t('page.console.log.d.estimatedCost');
-    const fee =
-      receipt.source !== 'estimate' && receipt.funding_fee_bps
-        ? t('page.console.log.d.feeIncluded', {
-            pct: receipt.funding_fee_bps / 100,
-          })
+      receipt.source === 'generation' || receipt.source === 'response'
+        ? receipt.source
+        : 'estimate';
+    return {
+      basis,
+      costMicrousd:
+        typeof fact.provider_cost_usd === 'number'
+          ? Math.round(fact.provider_cost_usd * 1e6)
+          : null,
+      feePct:
+        basis !== 'estimate' && receipt.funding_fee_bps
+          ? receipt.funding_fee_bps / 100
+          : 0,
+      marginMicrousd:
+        typeof fact.gross_margin_usd === 'number'
+          ? Math.round(fact.gross_margin_usd * 1e6)
+          : null,
+      provider:
+        (typeof receipt.provider === 'string' && receipt.provider) || '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** 采购成本 and 毛利 under the bill, in the bill's own columns. */
+function CostLedger({
+  procurement: p,
+  record,
+  t,
+}: {
+  procurement: Procurement;
+  record: LogRecord;
+  t: TFunction;
+}) {
+  if (p.costMicrousd === null) return null;
+  const D = 'page.console.log.d';
+  const charged = Number(record.amount_microusd) || 0;
+  return (
+    <div className='logv2-ledger logv2-ledger--cost'>
+      <div className='logv2-ledger__row'>
+        <span className='logv2-ledger__label'>
+          {t(`${D}.cost`)}
+          <span className='logv2-ledger__tag'>
+            {t(`${D}.costBasis.${p.basis}`)}
+          </span>
+          {p.feePct > 0 ? (
+            <span className='logv2-ledger__tag'>
+              {t(`${D}.feeIncluded`, { pct: p.feePct })}
+            </span>
+          ) : null}
+        </span>
+        <span />
+        <span />
+        <span>{formatCost(p.costMicrousd)}</span>
+      </div>
+      {p.marginMicrousd !== null ? (
+        <div className='logv2-ledger__row'>
+          <span className='logv2-ledger__label'>{t(`${D}.grossMargin`)}</span>
+          <span />
+          <span className='logv2-ledger__unit'>
+            {charged > 0
+              ? `${((100 * p.marginMicrousd) / charged).toFixed(1)}%`
+              : ''}
+          </span>
+          <span>{formatCost(p.marginMicrousd)}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function receiptFacts(record: LogRecord, t: TFunction) {
+  const p = procurementOf(record);
+  if (!p) return [];
+  const rows: [string, string][] = [
+    [t('page.console.log.d.provider'), p.provider || '—'],
+  ];
+  if (p.costMicrousd === null) return rows;
+  const basis =
+    p.basis === 'generation'
+      ? t('page.console.log.d.lookup')
+      : p.basis === 'response'
+        ? t('page.console.log.d.receipt')
+        : t('page.console.log.d.estimatedCost');
+  rows.push([
+    basis,
+    [
+      formatCost(p.costMicrousd),
+      p.feePct ? t('page.console.log.d.feeIncluded', { pct: p.feePct }) : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  ]);
+  if (p.marginMicrousd !== null) {
+    const rate =
+      record.amount_microusd && record.amount_microusd > 0
+        ? ' · ' +
+          ((100 * p.marginMicrousd) / record.amount_microusd).toFixed(1) +
+          '%'
         : '';
     rows.push([
-      basis,
-      [formatCost(Math.round(fact.provider_cost_usd * 1e6)), fee]
-        .filter(Boolean)
-        .join(' · '),
+      t('page.console.log.d.grossMargin'),
+      formatCost(p.marginMicrousd) + rate,
     ]);
-    if (typeof fact.gross_margin_usd === 'number') {
-      const margin = Math.round(fact.gross_margin_usd * 1e6);
-      const rate =
-        record.amount_microusd && record.amount_microusd > 0
-          ? ' · ' + ((100 * margin) / record.amount_microusd).toFixed(1) + '%'
-          : '';
-      rows.push([
-        t('page.console.log.d.grossMargin'),
-        formatCost(margin) + rate,
-      ]);
-    }
-    return rows;
-  } catch {
-    return [];
   }
+  return rows;
 }
 
 function DetailFact({
@@ -1183,40 +1526,6 @@ function DetailMini({
         {value}
       </b>
       {sub ? <span className='logv2-d__sub'>{sub}</span> : null}
-    </div>
-  );
-}
-
-/** A span of the request on one track: where it starts and how long it ran,
- *  as fractions of the whole. */
-function TimingRow({
-  label,
-  left,
-  tone,
-  value,
-  width,
-}: {
-  label: ReactNode;
-  left: number;
-  tone: 'ink' | 'soft';
-  value: string;
-  width: number;
-}) {
-  const widthPct = Math.min(Math.max(width * 100, 1), 100);
-  const leftPct = Math.min(Math.max(left * 100, 0), 100 - widthPct);
-  return (
-    <div className='logv2-d__timing'>
-      <span>{label}</span>
-      <span className='logv2-d__track'>
-        <i
-          data-tone={tone}
-          style={{
-            left: `${leftPct.toFixed(1)}%`,
-            width: `${widthPct.toFixed(1)}%`,
-          }}
-        />
-      </span>
-      <span className='logv2-mono'>{value}</span>
     </div>
   );
 }
@@ -1290,6 +1599,11 @@ export function LogDetailPanel({
   hideSession?: boolean;
   t: TFunction;
 }) {
+  const plan = useMemo(
+    () =>
+      record ? ledgerPlan(record, t) : { adjustments: [], base: 0, rows: [] },
+    [record, t],
+  );
   const rows = useMemo(
     () => (record ? buildLedgerRows(record, t) : []),
     [record, t],
@@ -1311,10 +1625,9 @@ export function LogDetailPanel({
   const tier = logContextTier(record);
 
   const duration = recordedSeconds(record);
-  const firstTokenMs = firstTokenMsOf(other);
-  const isStream = Boolean(record.is_stream);
+  const firstTokenMs = ttftMsOf(record);
   const hasFirstToken =
-    isStream && firstTokenMs > 0 && firstTokenMs / 1000 <= (duration ?? 0);
+    firstTokenMs > 0 && firstTokenMs / 1000 <= (duration ?? 0) + 0.001;
   const speed = outputSpeed(record);
   const retries = retryCount(record);
 
@@ -1385,9 +1698,6 @@ export function LogDetailPanel({
     ? record.refundCostDisplay ||
       formatCost(-Math.abs(record.amount_microusd || 0))
     : formatCost(record.amount_microusd);
-  const usageKnown = isTokenLog && !errorUsageUnknown(record);
-  const cacheRow = rows.find((row) => row.dimension === 'cache_read');
-  const cacheTokens = Number(cacheRow?.quantity.replace(/[^\d]/g, '')) || 0;
   const priceRows = rows.filter((row) => row.amountMicrousd > 0).slice(0, 2);
   const none = EMPTY_CELL;
 
@@ -1434,8 +1744,6 @@ export function LogDetailPanel({
   const trail = channelTrail(record);
   const notSent = failedBeforeUpstream(record);
   const estimate = estimatedInput(record);
-  const inputTokens = Number(record.prompt_tokens) || 0;
-  const outputTokens = Number(record.completion_tokens) || 0;
   const finishReason = String(other.finish_reason || '');
   const taskLink = mediaJobId
     ? `/console/tasks?${createSearchParams({
@@ -1469,27 +1777,6 @@ export function LogDetailPanel({
       value={chargeLabel}
     />
   );
-  const tokensMini =
-    usageKnown && (inputTokens > 0 || outputTokens > 0) ? (
-      <DetailMini
-        label='Token'
-        sub={
-          outputTokens > 0
-            ? cacheTokens > 0
-              ? t(`${D}.cacheRead`, {
-                  defaultValue: '缓存读取 {{tokens}}',
-                  tokens: shortTokens(cacheTokens),
-                })
-              : undefined
-            : t('page.console.log.column.input', { defaultValue: '输入' })
-        }
-        value={
-          outputTokens > 0
-            ? `${shortTokens(inputTokens)} → ${shortTokens(outputTokens)}`
-            : shortTokens(inputTokens)
-        }
-      />
-    ) : null;
   const retryMini = trail ? (
     <DetailMini
       label={t('page.console.log.column.retry')}
@@ -1668,11 +1955,10 @@ export function LogDetailPanel({
             value={t(`${M}.done`, { defaultValue: '完成' })}
           />
         ) : null}
-        {durationMini}
         {hasFirstToken && !isMedia ? (
           <DetailMini
-            label={t(`${D}.ttft`, { defaultValue: '首字' })}
-            value={formatSeconds(firstTokenMs / 1000)}
+            label={t(`${D}.ttft`, { defaultValue: 'TTFT' })}
+            value={formatTtft(firstTokenMs)}
           />
         ) : null}
         {speed > 0 ? (
@@ -1681,16 +1967,27 @@ export function LogDetailPanel({
             value={`${speed.toLocaleString()} tok/s`}
           />
         ) : null}
-        {chargeMini}
-        {tokensMini}
-        {retryMini}
+        {durationMini}
+        <DetailMini
+          label={t('page.console.log.m3.charged')}
+          sub={
+            plan.adjustments
+              .map((item) => item.short ?? item.tag)
+              .join(' · ') ||
+            (saving
+              ? t('page.console.log.d.officialSaved', {
+                  official: formatCost(saving.official),
+                  pct: saving.pct,
+                })
+              : undefined)
+          }
+          value={chargeLabel}
+        />
       </>
     );
   }
 
   const total = duration ?? 0;
-  const answerStart = Math.min(total, Number(other.answer_ttft_ms || 0) / 1000);
-  const answerSpan = Number(other.answer_span_ms || 0) / 1000;
   // Legacy rows have only a list of candidate channels.
   const attempts =
     isAdminUser &&
@@ -1712,38 +2009,6 @@ export function LogDetailPanel({
         ) : null}
       </section>
     ) : null;
-  const timing =
-    attempts ??
-    (isConsume && total > 0 && !isMedia ? (
-      <section className='logv2-d__col'>
-        <h4 className='logv2-d__h'>
-          {t(`${D}.delivery`, { defaultValue: '响应耗时' })}
-        </h4>
-        <div className='logv2-d__timings'>
-          <TimingRow
-            label={
-              interruptedStream(record)
-                ? t('page.console.log.status.interrupted')
-                : t(`${D}.fullResponse`, { defaultValue: '完整响应' })
-            }
-            left={0}
-            tone='ink'
-            value={formatDuration(total)}
-            width={1}
-          />
-          {speed > 0 ? (
-            <TimingRow
-              label={t(`${D}.generate`, { defaultValue: '生成' })}
-              left={answerStart / total}
-              tone='soft'
-              value={formatDuration(answerSpan)}
-              width={answerSpan / total}
-            />
-          ) : null}
-        </div>
-      </section>
-    ) : null);
-
   const keyFact = (
     <span className='logv2-d__fact'>
       <span className='logv2-d__k'>Key</span>
@@ -1787,8 +2052,21 @@ export function LogDetailPanel({
   ) : null;
 
   /* Media and failures: a summary line of facts and, where there is one,
-     the place to go next. Text requests keep the three columns. */
+     the place to go next. Text requests read the bill beside the request. */
   const compact = isFailed || (isMedia && Boolean(mediaJobId || pending));
+  // A request that was delivered whole and charged as quoted needs no result
+  // line; anything else (interrupted, refunded, a status the gateway changed)
+  // keeps it.
+  const quietResult =
+    !interruptedStream(record) &&
+    !['interrupted', 'failed'].includes(delivery) &&
+    !(gatewayStatus && gatewayStatus !== statusCode) &&
+    (settlement === 'charged' || settlement === 'zero') &&
+    !generation &&
+    (!next || next === 'none');
+  const procurementInfo =
+    isAdminUser && !notSent ? procurementOf(record) : null;
+  const billShown = isConsume && plan.rows.length > 0;
   const action =
     isMedia && taskLink ? (
       <Link
@@ -1841,7 +2119,7 @@ export function LogDetailPanel({
         </div>
       ) : null}
 
-      {facts.length > 0 ? (
+      {facts.length > 0 && (compact || !quietResult) ? (
         <div className='logv2-d__foot'>
           {facts.map(([label, value]) => (
             <span className='logv2-d__fact' key={label}>
@@ -1872,10 +2150,29 @@ export function LogDetailPanel({
           {action}
         </div>
       ) : isTokenLog || requestId ? (
-        <div className='logv2-d__cols'>
+        <div
+          className={
+            'logv2-d__cols' + (billShown ? ' logv2-d__cols--bill' : '')
+          }
+        >
+          {billShown ? (
+            <section className='logv2-d__col'>
+              <h4 className='logv2-d__h'>
+                {t(`${D}.bill`, { defaultValue: '计费明细' })}
+              </h4>
+              <PriceLedger plan={plan} record={record} t={t} />
+              {procurementInfo ? (
+                <CostLedger
+                  procurement={procurementInfo}
+                  record={record}
+                  t={t}
+                />
+              ) : null}
+            </section>
+          ) : null}
           <section className='logv2-d__col'>
             <h4 className='logv2-d__h'>
-              {t(`${D}.model`, { defaultValue: '模型' })}
+              {t(`${D}.request`, { defaultValue: '请求' })}
             </h4>
             <div className='logv2-d__facts'>
               <DetailFact label={t(`${D}.model`, { defaultValue: '模型' })}>
@@ -1939,15 +2236,9 @@ export function LogDetailPanel({
                       </span>
                     </DetailFact>
                   ) : null}
+                  <span className='logv2-d__tier-sep' aria-hidden='true' />
                 </>
               ) : null}
-            </div>
-          </section>
-          <section className='logv2-d__col'>
-            <h4 className='logv2-d__h'>
-              {t(`${D}.request`, { defaultValue: '请求' })}
-            </h4>
-            <div className='logv2-d__facts'>
               <DetailFact label='Key'>
                 <span className='logv2-mono'>
                   {String(record.token_name || none)}
@@ -1976,28 +2267,31 @@ export function LogDetailPanel({
                   <span className='logv2-mono'>POST {path}</span>
                 </DetailFact>
               ) : null}
-              {isMedia ? null : (
-                <DetailFact label={t(`${D}.stream`, { defaultValue: '流式' })}>
-                  {isStream
-                    ? t(`${D}.yes`, { defaultValue: '是' })
-                    : t(`${D}.no`, { defaultValue: '否' })}
-                </DetailFact>
-              )}
-              {record.ip ? (
+              {isAdminUser && record.ip ? (
                 <DetailFact label={t('page.console.log.column.ip')}>
                   <span className='logv2-mono'>{String(record.ip)}</span>
                 </DetailFact>
               ) : null}
               {isAdminUser && record.channel_name ? (
                 <DetailFact label={t('page.console.log.column.channel')}>
-                  {String(record.channel_name)}
+                  {channelIdOf(record)
+                    ? `#${channelIdOf(record)} ${String(record.channel_name)}`
+                    : String(record.channel_name)}
                 </DetailFact>
               ) : null}
-              {procurement.map(([label, value]) => (
-                <DetailFact label={label} key={label}>
-                  <span className='logv2-mono'>{value}</span>
+              {billShown && procurementInfo?.provider ? (
+                <DetailFact label={t(`${D}.provider`)}>
+                  {procurementInfo.provider}
                 </DetailFact>
-              ))}
+              ) : null}
+              {/* Without a bill to sit under, the cost reads as facts. */}
+              {billShown
+                ? null
+                : procurement.map(([label, value]) => (
+                    <DetailFact label={label} key={label}>
+                      <span className='logv2-mono'>{value}</span>
+                    </DetailFact>
+                  ))}
               {parentId ? (
                 <DetailFact label={t('page.console.log.decision.parent')}>
                   <Link
@@ -2020,13 +2314,19 @@ export function LogDetailPanel({
               ) : null}
             </div>
           </section>
-          {timing}
+          {attempts}
         </div>
       ) : null}
 
       {isAdminUser && isTokenLog ? (
         <DispatchDetails
+          channelNames={
+            record.channel_name && channelIdOf(record)
+              ? { [channelIdOf(record)]: String(record.channel_name) }
+              : {}
+          }
           dispatches={other.admin_info?.dispatches}
+          model={String(record.model_name || '')}
           requestId={requestId}
         />
       ) : null}

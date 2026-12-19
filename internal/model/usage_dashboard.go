@@ -623,7 +623,7 @@ func scanDashboardTTFTStatsContext(ctx context.Context, userID int, role int, wi
 		return nil
 	}
 	tx := dashboardOutcomeWindowQuery(TelemetryDB().WithContext(ctx), window, dashboardMemberID(userID, role)).
-		Where("routing_outcome.was_streaming = ? AND routing_outcome.ttft_ms IS NOT NULL AND routing_outcome.ttft_ms >= 0", true).
+		Where("routing_outcome.status_code BETWEEN 200 AND 299 AND NOT COALESCE(routing_outcome.stream_aborted,FALSE) AND routing_outcome.ttft_ms IS NOT NULL AND routing_outcome.ttft_ms >= 0").
 		Where("COALESCE(routing_outcome.audio_output_tokens, 0) = 0 AND COALESCE(routing_outcome.image_output_tokens, 0) = 0")
 	if role < common.RoleRootUser {
 		tx = tx.Where(dashboardOutcomeUserPredicate(), userID)

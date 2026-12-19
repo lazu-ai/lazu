@@ -93,6 +93,21 @@ export const formatLatency = (ms: number | null | undefined) => {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
 };
 
+/** TTFT: "0.66s" under ten seconds, "7.9s" and "94s" above. */
+export const formatTtft = (ms: number | null | undefined) => {
+  if (ms === null || ms === undefined || !Number.isFinite(ms) || ms <= 0) {
+    return '—';
+  }
+  if (ms < 1000) return `${(ms / 1000).toFixed(2)}s`;
+  return ms < 100_000
+    ? `${(ms / 1000).toFixed(1)}s`
+    : `${Math.round(ms / 1000)}s`;
+};
+
+/** A small share: "0.2%", "1.6%", "0%". */
+export const formatShare = (rate: number) =>
+  rate <= 0 ? '0%' : `${Number((rate * 100).toFixed(1))}%`;
+
 export const formatRate = (rate: number | null | undefined) => {
   if (rate === null || rate === undefined || !Number.isFinite(rate)) return '—';
   return `${(rate * 100).toFixed(1)}%`;

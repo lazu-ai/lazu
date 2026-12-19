@@ -54,8 +54,9 @@ type DashboardUsageHourlyTotal struct {
 	ErrorCount        int64  `json:"error_count" gorm:"default:0"`
 	LatencyMsSum      int64  `json:"latency_ms_sum" gorm:"default:0"`
 	LatencyBuckets    string `json:"latency_buckets" gorm:"type:text"`
+	OutputTPSBuckets  string `json:"-" gorm:"column:output_tps_buckets;type:text"`
 	// Time to first token of eligible streamed text outcomes (see
-	// dashboardTTFTEligible), as a dense histogram on the route health
+	// dashboardSuccessfulText), as a dense histogram on the route health
 	// buckets. NULL buckets mark an hour written before schema 33 that the
 	// upgrade has not yet filled.
 	TTFTSamples int64     `json:"ttft_samples" gorm:"column:ttft_samples;default:0"`
@@ -121,7 +122,8 @@ type dashboardRollupOutcomeRow struct {
 	ChargedCostUSD     *float64
 	GrossMarginUSD     *float64
 	TotalDurationMs    *int
-	WasStreaming       *bool
+	OutputSpanMs       *int
+	StreamAborted      *bool
 	TTFTMs             *int
 	AudioOutputTokens  *int
 	ImageOutputTokens  *int
@@ -143,6 +145,7 @@ type dashboardRollupTotalAccumulator struct {
 	LatencyBuckets    []int64
 	TTFTSamples       int64
 	TTFTBuckets       []int64
+	Speed             OutputSpeedHistogram
 }
 
 type dashboardRollupDimensionAccumulator struct {
@@ -306,18 +309,12 @@ func dashboardLatencyP95FromBuckets(buckets []int64, outcomeCount int64) float64
 	return 0
 }
 
-// dashboardTTFTEligible is the TTFT population of every dashboard read: a
-// streamed text outcome with a measured first token. The raw percentile
-// (scanDashboardTTFTStatsContext), the incremental writer, the hour refresh
-// and the schema-33 backfill all count exactly these.
-func dashboardTTFTEligible(outcome dashboardRollupOutcomeRow) (int64, bool) {
-	if outcome.WasStreaming == nil || !*outcome.WasStreaming || outcome.TTFTMs == nil || *outcome.TTFTMs < 0 {
-		return 0, false
-	}
-	if dashboardPointerInt(outcome.AudioOutputTokens) != 0 || dashboardPointerInt(outcome.ImageOutputTokens) != 0 {
-		return 0, false
-	}
-	return int64(*outcome.TTFTMs), true
+// TTFT and speed share a successful text population. A missing first-token
+// timestamp does not invalidate an independently measured output interval.
+func dashboardSuccessfulText(outcome dashboardRollupOutcomeRow) bool {
+	status := dashboardPointerInt(outcome.StatusCode)
+	return status >= 200 && status < 300 && (outcome.StreamAborted == nil || !*outcome.StreamAborted) &&
+		dashboardPointerInt(outcome.AudioOutputTokens) == 0 && dashboardPointerInt(outcome.ImageOutputTokens) == 0
 }
 
 // TTFT histograms are dense JSON arrays over the route health buckets, so the
@@ -511,11 +508,14 @@ func dashboardAddOutcomeMetricsToTotal(total *dashboardRollupTotalAccumulator, o
 			return err
 		}
 	}
-	if ttft, ok := dashboardTTFTEligible(outcome); ok {
-		if err := addTelemetryCounters(telemetryDelta{&total.TTFTSamples, 1}); err != nil {
-			return err
+	if dashboardSuccessfulText(outcome) {
+		if ttft := outcome.TTFTMs; ttft != nil && *ttft >= 0 {
+			if err := addTelemetryCounters(telemetryDelta{&total.TTFTSamples, 1}); err != nil {
+				return err
+			}
+			total.TTFTBuckets = addDashboardTTFTBucket(total.TTFTBuckets, int64(*ttft))
 		}
-		total.TTFTBuckets = addDashboardTTFTBucket(total.TTFTBuckets, ttft)
+		total.Speed.Add(int64(dashboardPointerInt(outcome.ActualOutputTokens)), int64(dashboardPointerInt(outcome.OutputSpanMs)))
 	}
 	return nil
 }
@@ -675,7 +675,7 @@ func RefreshDashboardUsageRollupHour(ctx context.Context, bucketHour int64) erro
 
 	var outcomes []dashboardRollupOutcomeRow
 	if err := TelemetryDB().WithContext(ctx).Table("routing_outcome").
-		Select("routing_outcome.request_id, COALESCE(routing_outcome.user_id, routing_decision.user_id) AS user_id, routing_outcome.channel_id, COALESCE(NULLIF(routing_outcome.channel_name, ''), NULLIF(channels.name,''), 'unknown') AS channel_name, routing_outcome.status_code, routing_outcome.actual_input_tokens, routing_outcome.cached_input_tokens, routing_outcome.actual_output_tokens, routing_outcome.upstream_cost_usd, routing_outcome.charged_cost_usd, routing_outcome.gross_margin_usd, routing_outcome.total_duration_ms, routing_outcome.was_streaming, routing_outcome.ttft_ms, routing_outcome.audio_output_tokens, routing_outcome.image_output_tokens, routing_outcome.outcome_at").
+		Select("routing_outcome.request_id, COALESCE(routing_outcome.user_id, routing_decision.user_id) AS user_id, routing_outcome.channel_id, COALESCE(NULLIF(routing_outcome.channel_name, ''), NULLIF(channels.name,''), 'unknown') AS channel_name, routing_outcome.status_code, routing_outcome.actual_input_tokens, routing_outcome.cached_input_tokens, routing_outcome.actual_output_tokens, routing_outcome.upstream_cost_usd, routing_outcome.charged_cost_usd, routing_outcome.gross_margin_usd, routing_outcome.total_duration_ms, routing_outcome.output_span_ms, routing_outcome.stream_aborted, routing_outcome.ttft_ms, routing_outcome.audio_output_tokens, routing_outcome.image_output_tokens, routing_outcome.outcome_at").
 		Joins("LEFT JOIN routing_decision ON routing_decision.id = routing_outcome.decision_id").
 		Joins("LEFT JOIN "+TelemetryChannelTable()+" channels ON channels.id = routing_outcome.channel_id").
 		Where("routing_outcome.outcome_at >= ? AND routing_outcome.outcome_at < ?", startTime, endTime).
@@ -790,6 +790,7 @@ func RefreshDashboardUsageRollupHour(ctx context.Context, bucketHour int64) erro
 			LatencyBuckets:    encodeDashboardLatencyBuckets(total.LatencyBuckets),
 			TTFTSamples:       total.TTFTSamples,
 			TTFTBuckets:       encodeDashboardTTFTBuckets(total.TTFTBuckets),
+			OutputTPSBuckets:  total.Speed.dashboardBuckets(),
 			UpdatedAt:         now,
 		})
 	}

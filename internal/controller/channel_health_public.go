@@ -144,8 +144,7 @@ func mergePublicChannelHealthLane(rows []channelHealthLaneView) channelHealthLan
 		merged.ErrorCount += row.ErrorCount
 		merged.ProbeCount += row.ProbeCount
 		merged.ProbeErrorCount += row.ProbeErrorCount
-		merged.OutputTokens += row.OutputTokens
-		merged.DecodeMs += row.DecodeMs
+		merged.speed.Merge(&row.speed)
 		merged.LastOutcomeAt = laterChannelHealthTime(merged.LastOutcomeAt, row.LastOutcomeAt)
 		merged.LastProbedAt = laterChannelHealthTime(merged.LastProbedAt, row.LastProbedAt)
 		for _, bucket := range row.Buckets {
@@ -176,10 +175,7 @@ func mergePublicChannelHealthLane(rows []channelHealthLaneView) channelHealthLan
 	}
 	merged.Status = channelHealthLaneStatus(statuses)
 	merged.SuccessRate = successRate(merged.RequestCount+merged.ProbeCount, merged.ErrorCount+merged.ProbeErrorCount)
-	if merged.DecodeMs > 0 && merged.OutputTokens > 0 {
-		rate := float64(merged.OutputTokens) * 1000 / float64(merged.DecodeMs)
-		merged.OutputTPS = &rate
-	}
+	merged.OutputTPS = merged.speed.P50()
 	if completeTotals {
 		if totals.DurationCount > 0 {
 			mean := float64(totals.DurationSumMs) / float64(totals.DurationCount)
@@ -196,10 +192,13 @@ func mergePublicChannelHealthLane(rows []channelHealthLaneView) channelHealthLan
 		row := sampled[0]
 		merged.AvgLatencyMs, merged.P95LatencyMs = row.AvgLatencyMs, row.P95LatencyMs
 		merged.TTFTP50Ms, merged.TTFTP95Ms = row.TTFTP50Ms, row.TTFTP95Ms
+		merged.OutputTPS = row.OutputTPS
 		merged.LatencyP50Ms, merged.LatencyP95Ms = row.LatencyP50Ms, row.LatencyP95Ms
 		merged.StallP50Ms, merged.InterruptionRate = row.StallP50Ms, row.InterruptionRate
 	}
 	if pooled != nil && completeTotals {
+		merged.speed = pooled.Speed
+		merged.OutputTPS = merged.speed.P50()
 		merged.TTFTP50Ms = positiveChannelHealthFigure(pooled.TTFTP50Ms)
 		merged.TTFTP95Ms = positiveChannelHealthFigure(pooled.TTFTP95Ms)
 		merged.StallP50Ms = positiveChannelHealthFigure(pooled.StallP50Ms)

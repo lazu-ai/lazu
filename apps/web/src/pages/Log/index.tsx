@@ -406,8 +406,14 @@ const Token = () => {
       { id: LOG_COLUMN_KEYS.CACHE, label: t('page.console.log.column.cache') },
       { id: LOG_COLUMN_KEYS.TTFT, label: t('page.console.log.column.ttft') },
       {
+        id: LOG_COLUMN_KEYS.SPEED,
+        label: t('page.console.log.column.speed'),
+      },
+      // The total time is in the detail; the list reads TTFT and speed.
+      {
         id: LOG_COLUMN_KEYS.DURATION,
         label: t('page.console.log.column.duration'),
+        defaultHidden: true,
       },
       { id: LOG_COLUMN_KEYS.COST, label: t('page.console.log.column.cost') },
       ...adminOnly([
@@ -426,8 +432,8 @@ const Token = () => {
   }, [logs.isAdminUser, logs.project?.project_id, t]);
   const columnVisibility = useColumnVisibility(
     logs.isAdminUser
-      ? 'page-console-log-columns-admin-v10'
-      : 'page-console-log-columns-user-v10',
+      ? 'page-console-log-columns-admin-v11'
+      : 'page-console-log-columns-user-v11',
     columnMeta,
   );
   const cellContext = useMemo<LogCellContext>(

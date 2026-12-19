@@ -326,7 +326,7 @@ func ModelMarkdown(catalog Catalog, model Model) string {
 	for _, lane := range Lanes(model) {
 		list := LaneList(lane, model)
 		read, write := LaneCache(lane, model)
-		label := laneLabel(lane, "en")
+		label := laneName(lane, model, "en")
 		if !LaneOn(lane) {
 			label += " (not enabled)"
 		}

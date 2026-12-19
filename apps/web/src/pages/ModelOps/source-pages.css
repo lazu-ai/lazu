@@ -902,6 +902,9 @@
 .sp-models td.is-bad {
   color: var(--lazu-danger);
 }
+.sp-models td.is-warn {
+  color: var(--lazu-warning);
+}
 .sp-card {
   /* Holds the header's visually hidden labels inside the scroll box. */
   position: relative;

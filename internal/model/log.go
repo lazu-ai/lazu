@@ -35,13 +35,39 @@ func (log *Log) applyClientStreamMode() {
 // Correct historical outcome-only rows on read without rewriting the ledger.
 func (log *Log) AfterFind(_ *gorm.DB) error {
 	log.applyClientStreamMode()
+	log.TTFTMs = log.RoutingOutcome.TTFTMs
+	if log.TTFTMs != nil && *log.TTFTMs < 0 {
+		log.TTFTMs = nil
+	}
+	log.OutputTPS = log.MeasuredOutputTPS()
 	return nil
 }
 
+// MeasuredOutputTPS uses the actual output count when present, including
+// reasoning. An explicit zero is different from a missing count.
+func (log *Log) MeasuredOutputTPS() *float64 {
+	o := log.RoutingOutcome
+	tokens := log.CompletionTokens
+	if o.ActualOutputTokens != nil {
+		tokens = *o.ActualOutputTokens
+	}
+	if o.OutputSpanMs == nil {
+		return nil
+	}
+	speed, ok := OutputTokensPerSecond(int64(tokens), int64(*o.OutputSpanMs))
+	if !ok {
+		return nil
+	}
+	rounded := math.Round(speed*10) / 10
+	return &rounded
+}
+
 type Log struct {
-	ProjectID       int    `json:"-" gorm:"index;not null;default:0"`
-	PayerUserID     int    `json:"-" gorm:"index;not null;default:0"`
-	RejectionReason string `json:"reason,omitempty" gorm:"size:64;index;default:''"`
+	TTFTMs          *int     `json:"ttft_ms" gorm:"-"`
+	OutputTPS       *float64 `json:"output_tps" gorm:"-"`
+	ProjectID       int      `json:"-" gorm:"index;not null;default:0"`
+	PayerUserID     int      `json:"-" gorm:"index;not null;default:0"`
+	RejectionReason string   `json:"reason,omitempty" gorm:"size:64;index;default:''"`
 
 	Id                  int    `json:"-" gorm:"primaryKey;autoIncrement"`
 	PublicID            string `json:"id" gorm:"type:varchar(64);index:idx_logs_partition_public,unique,priority:2"`
