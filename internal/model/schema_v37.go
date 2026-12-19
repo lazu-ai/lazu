@@ -33,7 +33,15 @@ import (
 
 const logProjectPrefillMarker = "telemetry_log_project_prefill_v37"
 
-type logListIndex struct{ name, columns string }
+type logListIndex struct{ name, columns, predicate string }
+
+func (index logListIndex) definition() string {
+	sql := " (" + index.columns + ")"
+	if index.predicate != "" {
+		sql += " WHERE " + index.predicate
+	}
+	return sql
+}
 
 // logListIndexes are the indexes the log lists are ordered through. The
 // user, token and channel ones are also declared as GORM tags, but on
@@ -41,10 +49,10 @@ type logListIndex struct{ name, columns string }
 // the partitioned table may lack them; each is built only when no valid index
 // with the same key exists.
 var logListIndexes = []logListIndex{
-	{"logs_project_created", "project_id, created_at"},
-	{"logs_user_created", "user_id, created_at"},
-	{"logs_token_created", "token_id, created_at"},
-	{"logs_channel_created", "channel_id, created_at"},
+	{name: "logs_project_created", columns: "project_id, created_at"},
+	{name: "logs_user_created", columns: "user_id, created_at"},
+	{name: "logs_token_created", columns: "token_id, created_at"},
+	{name: "logs_channel_created", columns: "channel_id, created_at"},
 }
 
 // ensureLogListIndexes builds the missing list indexes. Online, each
@@ -63,14 +71,49 @@ func ensureLogListIndexes(db *gorm.DB, online bool) error {
 	return nil
 }
 
-// logsHasValidIndexOn reports whether logs has a valid, non-partial btree
-// index whose key is exactly columns.
-func logsHasValidIndexOn(db *gorm.DB, columns string) (bool, error) {
-	var found bool
-	err := db.Raw(`SELECT EXISTS (SELECT 1 FROM pg_index x
-		WHERE x.indrelid = 'logs'::regclass AND x.indisvalid AND x.indpred IS NULL
-		AND pg_get_indexdef(x.indexrelid) LIKE ?)`, "% USING btree ("+columns+")%").Scan(&found).Error
-	return found, err
+// Compare the complete btree key (including expressions and direction)
+// and predicate. PostgreSQL prints implicit casts and rewrites IN as ANY.
+func logsHasValidIndexOn(db *gorm.DB, index logListIndex) (bool, error) {
+	var indexes []struct{ KeySQL, Predicate string }
+	if err := db.Raw(`SELECT split_part(split_part(pg_get_indexdef(x.indexrelid),' USING btree ',2),' WHERE ',1) AS key_sql,
+ COALESCE(pg_get_expr(x.indpred,x.indrelid,true),'') AS predicate
+ FROM pg_index x WHERE x.indrelid='logs'::regclass AND x.indisvalid`).Scan(&indexes).Error; err != nil {
+		return false, err
+	}
+	normalize := strings.NewReplacer("::character varying", "", "::bigint", "", "::integer", "", "::text", "", ", ", ",")
+	predicate := index.predicate
+	switch predicate {
+	case exportableLogSQL:
+		predicate = "type = ANY (ARRAY[2, 5, 6])"
+	case logDateExceptionSQL:
+		predicate = "request_ts IS NULL OR request_ts < ((created_at - 86400) * 1000) OR request_ts > ((created_at + 86400) * 1000)"
+	}
+	for _, existing := range indexes {
+		if normalize.Replace(existing.KeySQL) == normalize.Replace("("+index.columns+")") && normalize.Replace(existing.Predicate) == normalize.Replace(predicate) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// A failed concurrent build can leave an invalid standalone or child
+// index. Drop only that index on the intended relation before retrying.
+func ensureRelationIndex(db *gorm.DB, table string, index logListIndex, online bool) error {
+	var existing struct{ Valid bool }
+	result := db.Raw(`SELECT indisvalid AS valid FROM pg_index WHERE indrelid=?::regclass AND indexrelid=to_regclass(?)`, table, index.name).Scan(&existing)
+	if result.Error != nil || existing.Valid {
+		return result.Error
+	}
+	concurrently := ""
+	if online {
+		concurrently = "CONCURRENTLY "
+	}
+	if result.RowsAffected > 0 {
+		if err := db.Exec("DROP INDEX " + concurrently + "IF EXISTS " + index.name).Error; err != nil {
+			return err
+		}
+	}
+	return db.Exec("CREATE INDEX " + concurrently + index.name + " ON " + table + index.definition()).Error
 }
 
 // ensurePartitionedLogIndex creates the index on the parent only, then builds
@@ -78,20 +121,16 @@ func logsHasValidIndexOn(db *gorm.DB, columns string) (bool, error) {
 // the index from its parent. Every step is idempotent, so an interrupted run,
 // online or not, is finished by the next one.
 func ensurePartitionedLogIndex(db *gorm.DB, index logListIndex, online bool) error {
-	if found, err := logsHasValidIndexOn(db, index.columns); err != nil || found {
+	if found, err := logsHasValidIndexOn(db, index); err != nil || found {
 		return err
 	}
-	if err := db.Exec("CREATE INDEX IF NOT EXISTS " + index.name + " ON ONLY logs (" + index.columns + ")").Error; err != nil {
+	if err := db.Exec("CREATE INDEX IF NOT EXISTS " + index.name + " ON ONLY logs" + index.definition()).Error; err != nil {
 		return err
 	}
 	var partitions []string
 	if err := db.Raw(`SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
 		WHERE i.inhparent = 'logs'::regclass ORDER BY c.relname`).Scan(&partitions).Error; err != nil {
 		return err
-	}
-	concurrently := ""
-	if online {
-		concurrently = "CONCURRENTLY "
 	}
 	for _, partition := range partitions {
 		var attached bool
@@ -102,31 +141,21 @@ func ensurePartitionedLogIndex(db *gorm.DB, index logListIndex, online bool) err
 		if attached {
 			continue
 		}
-		child := partition + "_" + strings.TrimPrefix(index.name, "logs_")
-		// A concurrent build that failed leaves an invalid index behind.
-		var invalid bool
-		if err := db.Raw(`SELECT EXISTS (SELECT 1 FROM pg_index x JOIN pg_class c ON c.oid = x.indexrelid
-			WHERE c.relname = ? AND c.relnamespace = (SELECT relnamespace FROM pg_class WHERE oid = 'logs'::regclass) AND NOT x.indisvalid)`, child).Scan(&invalid).Error; err != nil {
+		child := index
+		child.name = partition + "_" + strings.TrimPrefix(index.name, "logs_")
+		if err := ensureRelationIndex(db, partition, child, online); err != nil {
 			return err
 		}
-		if invalid {
-			if err := db.Exec("DROP INDEX " + concurrently + "IF EXISTS " + child).Error; err != nil {
-				return err
-			}
-		}
-		if err := db.Exec("CREATE INDEX " + concurrently + "IF NOT EXISTS " + child + " ON " + partition + " (" + index.columns + ")").Error; err != nil {
-			return err
-		}
-		if err := db.Exec("ALTER INDEX " + index.name + " ATTACH PARTITION " + child).Error; err != nil {
+		if err := db.Exec("ALTER INDEX " + index.name + " ATTACH PARTITION " + child.name).Error; err != nil {
 			return err
 		}
 	}
-	var valid bool
-	if err := db.Raw("SELECT indisvalid FROM pg_index WHERE indexrelid = ?::regclass", index.name).Scan(&valid).Error; err != nil {
+	valid, err := logsHasValidIndexOn(db, index)
+	if err != nil {
 		return err
 	}
 	if !valid {
-		return errors.New("index is not valid after every partition was attached")
+		return errors.New("no valid index with the expected key and predicate after attaching partitions")
 	}
 	return nil
 }

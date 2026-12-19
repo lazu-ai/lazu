@@ -314,6 +314,16 @@ func SetApiRouter(router *gin.Engine) {
 
 		usageRoute := apiRouter.Group("/usage")
 		{
+			usageRoute.POST("/exports/estimate", middleware.UserAuth(), controller.EstimateUsageExport)
+			usageRoute.POST("/exports", middleware.UserAuth(), controller.CreateUsageExport)
+			usageRoute.GET("/exports", middleware.UserAuth(), controller.ListUsageExports)
+			usageRoute.POST("/exports/:id/cancel", middleware.UserAuth(), controller.CancelUsageExport)
+			usageRoute.POST("/exports/:id/retry", middleware.UserAuth(), controller.RetryUsageExport)
+			usageRoute.POST("/exports/:id/rerun", middleware.UserAuth(), controller.RerunUsageExport)
+			usageRoute.DELETE("/exports/:id", middleware.UserAuth(), controller.DeleteUsageExport)
+			usageRoute.GET("/exports/:id/download", middleware.UserAuth(), controller.DownloadUsageExport)
+			usageRoute.GET("/export-schedule", middleware.UserAuth(), controller.GetUsageExportSchedule)
+			usageRoute.PUT("/export-schedule", middleware.UserAuth(), controller.PutUsageExportSchedule)
 			usageRoute.GET("/summary", middleware.TokenAuth(), middleware.RejectEphemeralCredentialOutsideRelay(), controller.GetUsageSummary)
 			usageRoute.GET("/requests/:request_id", middleware.TokenAuth(), middleware.RejectEphemeralCredentialOutsideRelay(), controller.GetUsageRequestDetail)
 		}

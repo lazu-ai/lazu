@@ -547,7 +547,10 @@ func migrateLOGDB() error {
 	if err := migrateSchema37Telemetry(telemetryDB); err != nil {
 		return err
 	}
-	return migrateSchema42Telemetry(telemetryDB)
+	if err := migrateSchema42Telemetry(telemetryDB); err != nil {
+		return err
+	}
+	return migrateUsageExports(telemetryDB)
 }
 
 var legacyMediaOptionKeys = []string{

@@ -256,7 +256,7 @@ func startAPIWriters() func() {
 }
 
 func apiBackgroundWorkerTasks() []worker.Task {
-	return []worker.Task{worker.NewMediaJobPollerTask(), worker.NewChannelProbeTask(), worker.NewVideoCanaryTask(), worker.NewAbilityAuditTask(), worker.NewModelsDevSyncTask(), worker.NewProjectNotificationTask(), worker.NewUsageDigestTask(), worker.NewBalanceRunwayTask(), worker.NewMailArchiveTask(), worker.NewProjectPaymentDocumentTask(), worker.NewDashboardUsageRollupTask(), worker.NewRoutingRetentionTask(), worker.NewRouteHealthRollupTask(), worker.NewRouteHealthRollupWatchTask(), worker.NewUpstreamAccountWatchTask()}
+	return []worker.Task{worker.UsageExportTask{}, worker.UsageExportMaintenance{}, worker.NewMediaJobPollerTask(), worker.NewChannelProbeTask(), worker.NewVideoCanaryTask(), worker.NewAbilityAuditTask(), worker.NewModelsDevSyncTask(), worker.NewProjectNotificationTask(), worker.NewUsageDigestTask(), worker.NewBalanceRunwayTask(), worker.NewMailArchiveTask(), worker.NewProjectPaymentDocumentTask(), worker.NewDashboardUsageRollupTask(), worker.NewRoutingRetentionTask(), worker.NewRouteHealthRollupTask(), worker.NewRouteHealthRollupWatchTask(), worker.NewUpstreamAccountWatchTask()}
 }
 
 func newHTTPServer(port string, handler http.Handler) *http.Server {
@@ -320,6 +320,7 @@ func InitResources() error {
 
 	service.InitTokenEncoders()
 	service.InitOSSURLCache()
+	service.LogUsageExportStorage()
 
 	// Initialize SQL Database
 	err = runStartupStep("database", model.InitDB)

@@ -1,4 +1,10 @@
-import { ChevronLeft, ChevronRight, Copy, Settings, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  SlidersVertical,
+  X,
+} from 'lucide-react';
 import React, {
   useCallback,
   useEffect,
@@ -8,18 +14,16 @@ import React, {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { LogHistogram } from './log-histogram';
 import {
   BudgetGuardPanel,
   UsageUserRanking,
   type LogViewMode,
 } from './log-insights';
+import { LogOverview } from './log-overview';
 import {
   LogDetailPanel,
   NUMERIC_LOG_COLUMNS,
   PhoneLogCard,
-  downloadUsageLogs,
-  readBlobDownloadError,
   requestIdentity,
   renderLogCell,
   type LogCellContext,
@@ -30,9 +34,9 @@ import { LogToolbar } from './LogToolbar';
 import { SK } from './sessions/session-format';
 import SessionsView from './sessions/SessionsView';
 import { FilteredEmpty, LogsOnboarding } from './usage-empty';
+import { UsageExport } from './UsageExportDialog';
 import useOnboarding from '../../components/onboarding/useOnboarding';
 import { Button } from '../../components/ui/button';
-import { DropdownMenuItem } from '../../components/ui/dropdown-menu';
 import { ErrorState } from '../../components/ui/error-state';
 import { Modal } from '../../components/ui/modal';
 import { Pagination } from '../../components/ui/pagination';
@@ -53,7 +57,6 @@ import {
   rejectionLabelKey,
 } from '../../features/projects/rejections';
 import { asMicroUSD, formatMoney } from '../../helpers/money';
-import { showError } from '../../helpers/utils';
 import { useIsMobile } from '../../hooks/common/useIsMobile';
 import {
   type UsageRangePreset,
@@ -378,11 +381,7 @@ const Token = () => {
           label: t('page.console.log.column.user'),
         },
       ]),
-      {
-        id: LOG_COLUMN_KEYS.TYPE,
-        label: t('page.console.log.column.status'),
-        defaultHidden: true,
-      },
+      { id: LOG_COLUMN_KEYS.TYPE, label: t('page.console.log.column.status') },
       // Inside a shared project a rejected row has to say WHY it was rejected;
       // the platform-wide table keeps its original columns.
       ...(logs.project?.project_id
@@ -393,30 +392,28 @@ const Token = () => {
             },
           ]
         : []),
-      // The lane (稳定 / Agent) is part of "which model answered", so it rides
-      // in the model cell instead of a hidden 分组 column.
+      { id: LOG_COLUMN_KEYS.MODEL, label: t('page.console.log.column.model') },
+      { id: LOG_COLUMN_KEYS.GROUP, label: t('page.console.log.lane.label') },
       {
-        id: LOG_COLUMN_KEYS.MODEL,
-        label: t('page.console.log.column.modelLane'),
+        id: LOG_COLUMN_KEYS.CLIENT,
+        label: t('page.console.log.column.client'),
       },
       { id: LOG_COLUMN_KEYS.TOKEN, label: t('page.console.log.column.key') },
-      { id: LOG_COLUMN_KEYS.COST, label: t('page.console.log.column.cost') },
       {
         id: LOG_COLUMN_KEYS.USAGE,
-        label: t('page.console.log.column.usage', { defaultValue: '用量' }),
+        label: t('page.console.log.column.inOut'),
       },
+      { id: LOG_COLUMN_KEYS.CACHE, label: t('page.console.log.column.cache') },
+      { id: LOG_COLUMN_KEYS.TTFT, label: t('page.console.log.column.ttft') },
       {
         id: LOG_COLUMN_KEYS.DURATION,
-        label: t('page.console.log.column.duration', { defaultValue: '用时' }),
+        label: t('page.console.log.column.duration'),
       },
+      { id: LOG_COLUMN_KEYS.COST, label: t('page.console.log.column.cost') },
       ...adminOnly([
         {
           id: LOG_COLUMN_KEYS.CHANNEL,
           label: t('page.console.log.column.channel'),
-        },
-        {
-          id: LOG_COLUMN_KEYS.RETRY,
-          label: t('page.console.log.column.retry'),
           defaultHidden: true,
         },
       ]),
@@ -429,8 +426,8 @@ const Token = () => {
   }, [logs.isAdminUser, logs.project?.project_id, t]);
   const columnVisibility = useColumnVisibility(
     logs.isAdminUser
-      ? 'page-console-log-columns-admin-v9'
-      : 'page-console-log-columns-user-v9',
+      ? 'page-console-log-columns-admin-v10'
+      : 'page-console-log-columns-user-v10',
     columnMeta,
   );
   const cellContext = useMemo<LogCellContext>(
@@ -521,17 +518,6 @@ const Token = () => {
   );
   const listEmpty = listError ?? filteredEmpty;
 
-  const exportLogs = async (format: 'csv' | 'xlsx') => {
-    try {
-      await downloadUsageLogs(logs, format);
-    } catch (error) {
-      showError(
-        await readBlobDownloadError(error),
-        t('page.console.log.action.exportFailed'),
-      );
-    }
-  };
-
   /* 刷新 sits at the right end of the table's toolbar. */
   /* The head carries 刷新 beside 筛选 and the range; 列 and 导出 sit in the
      table's own gear menu. */
@@ -577,17 +563,7 @@ const Token = () => {
     : logs.page * logs.pageSize < logs.total;
   const gearMenu = (
     <ColumnVisibilityMenu
-      extra={
-        <>
-          <DropdownMenuItem onSelect={() => exportLogs('csv')}>
-            {t('page.console.log.action.exportCsv')}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => exportLogs('xlsx')}>
-            {t('page.console.log.action.exportXlsx')}
-          </DropdownMenuItem>
-        </>
-      }
-      icon={<Settings aria-hidden='true' size={15} />}
+      icon={<SlidersVertical aria-hidden='true' size={15} />}
       iconOnly
       t={t}
       columns={columnMeta}
@@ -649,8 +625,17 @@ const Token = () => {
           ) : null
         }
         filters={
-          showingBudgets ? null : (
+          showingBudgets || (firstRun && !showingUsers) ? null : (
             <>
+              <LogToolbar
+                isFetching={
+                  showingUsers ? userAggregateQuery.isFetching : logs.isFetching
+                }
+                logs={logs}
+                onRefresh={refreshCurrent}
+                onScope={selectLogScope}
+                scopeChoice={Boolean(platformScope && customerScope)}
+              />
               <ProjectScopeChips
                 onClear={clearScopeParam}
                 projectName={
@@ -674,18 +659,42 @@ const Token = () => {
           <LogsOnboarding />
         ) : (
           <div className='logv2-datacard'>
-            <LogToolbar
-              isFetching={
-                showingUsers ? userAggregateQuery.isFetching : logs.isFetching
-              }
-              logs={logs}
-              onRefresh={refreshCurrent}
-              onScope={selectLogScope}
-              onView={setUsersView}
-              scopeChoice={Boolean(platformScope && customerScope)}
-              showingUsers={showingUsers}
-              showView={logs.isAdminUser && viewMode === 'requests'}
-            />
+            <LogOverview logs={logs} />
+            <div className='logv3-tablebar'>
+              {logs.isAdminUser && viewMode === 'requests' ? (
+                <span
+                  aria-label={t('page.console.log.view.label')}
+                  className='logv2-seg logv3-seg'
+                  role='group'
+                >
+                  {[false, true].map((users) => (
+                    <button
+                      aria-pressed={showingUsers === users}
+                      className='logv2-seg__button'
+                      data-active={showingUsers === users ? 'true' : undefined}
+                      data-owns-chrome
+                      key={String(users)}
+                      onClick={() => setUsersView(users)}
+                      type='button'
+                    >
+                      {t(
+                        users
+                          ? 'page.console.log.view.users'
+                          : 'page.console.log.view.detail',
+                      )}
+                    </button>
+                  ))}
+                </span>
+              ) : (
+                <span className='logv3-tablebar__title'>
+                  {t('page.console.log.view.detail')}
+                </span>
+              )}
+              <span className='logv3-tablebar__tools'>
+                <UsageExport logs={logs} />
+                {showingUsers ? null : gearMenu}
+              </span>
+            </div>
             {showingUsers ? (
               <UsageUserRanking
                 loading={userAggregateQuery.isLoading}
@@ -723,12 +732,6 @@ const Token = () => {
                     </div>
                   ) : null}
                   <div className='logv2-card logv2-desktop-master'>
-                    <LogHistogram
-                      loading={logs.statLoading}
-                      preset={range.preset}
-                      range={range}
-                      stat={logs.stat}
-                    />
                     {/* While the page is in flight the table holds a page's
                     worth of height, so the pager under it holds still. Once
                     the answer is here the table is as tall as its rows. */}
@@ -757,7 +760,6 @@ const Token = () => {
                                 {column.label}
                               </th>
                             ))}
-                            <th className='logv2-gear'>{gearMenu}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -789,15 +791,12 @@ const Token = () => {
                                     </td>
                                   ),
                                 )}
-                                <td />
                               </tr>
                             ))
                           ) : logs.usageLogs.length === 0 ? (
                             <tr data-empty>
                               <td
-                                colSpan={
-                                  columnVisibility.visibleColumns.length + 1
-                                }
+                                colSpan={columnVisibility.visibleColumns.length}
                               >
                                 {listEmpty}
                               </td>
@@ -833,7 +832,6 @@ const Token = () => {
                                       </td>
                                     ),
                                   )}
-                                  <td />
                                 </tr>,
                                 isOpen ? (
                                   <tr
@@ -842,8 +840,7 @@ const Token = () => {
                                   >
                                     <td
                                       colSpan={
-                                        columnVisibility.visibleColumns.length +
-                                        1
+                                        columnVisibility.visibleColumns.length
                                       }
                                     >
                                       {/* Focus moves here on open so the detail is
@@ -907,14 +904,6 @@ const Token = () => {
                     {/* The card list gets the same disclosure as the table: the
                     detail belongs to one row and opens under it, on either
                     layout. */}
-                    <div className='logv2-card'>
-                      <LogHistogram
-                        loading={logs.statLoading}
-                        preset={range.preset}
-                        range={range}
-                        stat={logs.stat}
-                      />
-                    </div>
                     {logs.isLoading ? (
                       <div aria-hidden='true' className='logv2-pcards'>
                         {Array.from({ length: 4 }, (_, index) => (

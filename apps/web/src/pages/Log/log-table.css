@@ -953,53 +953,6 @@
   }
 }
 
-/* --- F1 API 调用 (boards OR1 / OR2 / LG_1) -------------------------------- */
-
-/* The traffic strip opens the table card; its toggle folds it away. */
-.logv2-hist {
-  border-bottom: 1px solid var(--lazu-border);
-  padding: 18px 18px 14px;
-  position: relative;
-}
-
-.logv2-hist:not([data-open]) {
-  min-height: 40px;
-  padding-block: 0;
-}
-
-.logv2-hist__toggle {
-  align-items: center;
-  border-radius: 7px;
-  color: var(--lazu-text-muted);
-  display: inline-flex;
-  height: 28px;
-  justify-content: center;
-  position: absolute;
-  right: 10px;
-  top: 8px;
-  width: 28px;
-}
-
-.logv2-hist__toggle:hover {
-  background: var(--lazu-surface-hover);
-  color: var(--lazu-ink);
-}
-
-.logv2-hist__bars {
-  align-items: flex-end;
-  display: flex;
-  gap: 3px;
-  height: 72px;
-  margin-right: 28px;
-}
-
-.logv2-hist__bars > i {
-  background: var(--lazu-chart-series-4);
-  border-radius: 2px;
-  display: block;
-  flex: 1;
-}
-
 /* Board table: sentence-case heads at 38px, 46px rows, mono data. */
 .logv2-table th {
   color: var(--lazu-text-muted);
@@ -1021,16 +974,6 @@
 .logv2-table th:first-child,
 .logv2-table td:first-child {
   padding-left: 14px;
-}
-
-.logv2-table th.logv2-gear {
-  padding: 0 8px;
-  text-align: right;
-  width: 44px;
-}
-
-.logv2-table th.logv2-gear .lazu-column-menu-icon {
-  color: var(--lazu-text-muted);
 }
 
 .logv2-table td.logv2-num {
@@ -1415,7 +1358,15 @@
 }
 
 .usage-log-page .logv2-desktop-master .logv2-table > * > tr > :is(th, td) {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.usage-log-page .logv2-desktop-master .logv2-table > * > tr > :first-child {
   padding-left: 14px;
+}
+
+.usage-log-page .logv2-desktop-master .logv2-table > * > tr > :last-child {
   padding-right: 14px;
 }
 
@@ -1424,22 +1375,16 @@
   font-weight: 450;
 }
 
-.usage-log-page .logv2-desktop-master .logv2-table th.logv2-gear {
-  padding: 0 8px;
-}
-
 .logv2-table .logv2-time {
   font-family: var(--lazu-font-mono);
 }
 
-.logv2-table th.logv2-gear .lazu-column-menu-icon,
 .usage-head-refresh.lazu-button {
   background: transparent;
   border-color: transparent;
   color: var(--lazu-text-muted);
 }
 
-.logv2-table th.logv2-gear .lazu-column-menu-icon:hover,
 .usage-head-refresh.lazu-button:hover {
   background: var(--lazu-surface-hover);
   color: var(--lazu-ink);
@@ -1581,40 +1526,6 @@
   box-shadow: none;
 }
 
-.logv2-toolbar {
-  align-items: center;
-  border-bottom: 1px solid var(--lazu-border);
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 8px;
-  padding: 12px 16px;
-}
-
-.logv2-toolbar__rest {
-  display: contents;
-}
-
-.logv2-toolbar__drops {
-  display: flex;
-  flex: none;
-  gap: 8px;
-}
-
-.logv2-toolbar__spacer {
-  flex: 0 1 0;
-}
-
-.logv2-toolbar .logv2-seg__button {
-  font-size: 13px;
-  font-weight: 400;
-  padding: 5px 11px;
-  white-space: nowrap;
-}
-
-.logv2-toolbar .logv2-seg__button[data-active='true'] {
-  font-weight: 600;
-}
-
 .logv2-toolbar__refresh {
   align-items: center;
   background: transparent;
@@ -1665,10 +1576,6 @@
   background: var(--lazu-surface-selected);
 }
 
-.logv2-tbtn__name {
-  color: var(--lazu-text-muted);
-}
-
 .logv2-mono {
   font-family: var(--lazu-font-mono);
 }
@@ -1713,11 +1620,6 @@
 .logv2-range__preset:hover,
 .logv2-range__preset[data-active] {
   background: var(--lazu-surface-selected);
-}
-
-.logv2-menu__mark {
-  color: var(--lazu-ink);
-  width: 14px;
 }
 
 /* Search box */
@@ -2165,26 +2067,8 @@
     border-radius: var(--lazu-radius-surface);
   }
 
-  .logv2-toolbar {
-    border-bottom: 0;
-    flex-wrap: wrap;
-    padding: 0 0 12px;
-  }
-
   .logv2-search {
     flex: 1 1 100%;
-  }
-
-  .logv2-toolbar__rest {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    width: 100%;
-  }
-
-  .logv2-toolbar__spacer {
-    display: none;
   }
 
   /* Below the phone top bar, which stays in front of the page. */
@@ -2292,4 +2176,1467 @@
   .logv2-range--sheet .logv2-range__note {
     padding: 6px 0 0;
   }
+}
+
+/* ── Option A: filter row, figures, trend + breakdown, table bar ─────────
+   Controls are 32px with 8px corners; segmented controls sit on the muted
+   fill with 26px buttons. Values in figures and cells are mono. */
+.logv3-headtools {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.logv3-seg.logv2-seg {
+  background: var(--lazu-surface-muted);
+  border: 0;
+  border-radius: 8px;
+  gap: 2px;
+  padding: 2px;
+}
+
+.logv3-seg .logv2-seg__button {
+  border-radius: 6px;
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  height: 26px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.logv3-seg .logv2-seg__button[data-active='true'] {
+  background: var(--lazu-surface);
+  box-shadow: var(--lazu-shadow-panel);
+  color: var(--lazu-ink);
+  font-weight: 600;
+}
+
+.logv3-refresh.logv2-toolbar__refresh {
+  color: var(--lazu-text-muted);
+  height: 30px;
+  width: 30px;
+}
+
+.logv3-filters {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.logv3-filters .logv2-tbtn,
+.logv3-pill,
+.logv3-tbtn {
+  align-items: center;
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-strong);
+  border-radius: 8px;
+  color: var(--lazu-ink-body);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 12.5px;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.logv3-filters .logv2-tbtn {
+  color: var(--lazu-ink);
+  padding: 0 11px;
+}
+
+.logv3-filters .logv2-tbtn:hover,
+.logv3-pill:hover,
+.logv3-pill[data-open],
+.logv3-tbtn:hover {
+  background: var(--lazu-surface-hover);
+}
+
+.logv3-pill[data-set] {
+  background: var(--lazu-surface-selected);
+  color: var(--lazu-ink);
+}
+
+.logv3-pill b {
+  font-family: var(--lazu-font-mono);
+  font-weight: 600;
+}
+
+.logv3-filters .logv2-search {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.logv3-clear {
+  background: none;
+  border: 0;
+  color: var(--lazu-text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  padding: 0 4px;
+}
+
+.logv3-clear:hover {
+  color: var(--lazu-ink);
+}
+
+.lazu-popover-content.logv3-pillmenu {
+  width: 240px;
+}
+
+.logv3-pillmenu__find {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-control);
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: var(--lazu-ink);
+  font: inherit;
+  font-size: 13px;
+  height: 32px;
+  margin-bottom: 4px;
+  outline: 0;
+  padding: 0 10px;
+  width: 100%;
+}
+
+.logv3-pillmenu__list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.logv3-pillmenu__list .logv2-menu__opt > span:first-child {
+  font-family: var(--lazu-font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logv3-pillmenu__n {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-size: 11.5px;
+}
+
+.logv3-pillmenu__empty {
+  color: var(--lazu-text-muted);
+  display: block;
+  font-size: 12.5px;
+  padding: 10px;
+}
+
+.logv3-kpi {
+  border-bottom: 1px solid var(--lazu-border);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.logv3-kpi__cell {
+  border-right: 1px solid var(--lazu-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 18px;
+}
+
+.logv3-kpi__cell:last-child {
+  border-right: 0;
+}
+
+.logv3-kpi__label {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+}
+
+.logv3-kpi__row {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.logv3-kpi__value {
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.logv3-kpi__aside {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+}
+
+.logv3-errlink {
+  background: none;
+  border: 0;
+  border-bottom: 1px dashed
+    color-mix(in srgb, var(--lazu-danger) 45%, transparent);
+  color: var(--lazu-danger);
+  cursor: pointer;
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.3;
+  padding: 0;
+}
+
+.logv3-errlink[data-active] {
+  background: var(--lazu-danger);
+  border-bottom-color: transparent;
+  border-radius: 4px;
+  color: var(--lazu-surface);
+  padding: 0 5px;
+}
+
+.logv3-band {
+  border-bottom: 1px solid var(--lazu-border);
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+
+.logv3-bandbar {
+  border-bottom: 1px solid var(--lazu-border);
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 12px;
+}
+
+.logv3-tbtn--bare {
+  border: 0;
+  font-size: 12px;
+  height: 26px;
+}
+
+.logv3-trend {
+  border-right: 1px solid var(--lazu-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 18px 12px;
+}
+
+.logv3-trend__head,
+.logv3-break__head {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  height: 26px;
+  justify-content: space-between;
+}
+
+.logv3-legend {
+  align-items: center;
+  color: var(--lazu-text-muted);
+  display: flex;
+  font-size: 12px;
+  gap: 14px;
+}
+
+.logv3-legend > span {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.logv3-legend i {
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.logv3-legend__bar {
+  background: var(--lazu-chart-cat-1);
+  height: 9px;
+  width: 9px;
+}
+
+.logv3-legend__line {
+  background: var(--lazu-ink);
+  height: 2px;
+  width: 14px;
+}
+
+.logv3-legend__err {
+  background: var(--lazu-danger);
+  height: 3px;
+  width: 9px;
+}
+
+.logv3-iconbtn {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--lazu-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+.logv3-iconbtn--sm {
+  height: 26px;
+  width: 26px;
+}
+
+.logv3-iconbtn:hover {
+  background: var(--lazu-surface-hover);
+  color: var(--lazu-ink);
+}
+
+.logv3-trend__grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 30px minmax(0, 1fr) 34px;
+}
+
+.logv3-axis {
+  color: var(--lazu-text-faint);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--lazu-font-mono);
+  font-size: 10.5px;
+  justify-content: space-between;
+  line-height: 1;
+}
+
+.logv3-axis--left {
+  text-align: right;
+}
+
+.logv3-plot {
+  border-bottom: 1px solid var(--lazu-border-strong);
+  height: 136px;
+  position: relative;
+}
+
+.logv3-plot__rule {
+  background: var(--lazu-data-grid);
+  height: 1px;
+  left: 0;
+  position: absolute;
+  right: 0;
+}
+
+.logv3-plot__bars {
+  align-items: flex-end;
+  display: flex;
+  gap: 4px;
+  inset: 0;
+  padding: 0 2px;
+  position: absolute;
+}
+
+.logv3-hit {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  height: 100%;
+  justify-content: flex-end;
+  min-width: 0;
+  padding: 0;
+  position: relative;
+}
+
+.logv3-hit[aria-pressed='true']::before {
+  background: color-mix(in srgb, var(--lazu-ink) 16%, transparent);
+  bottom: 0;
+  content: '';
+  left: 50%;
+  position: absolute;
+  top: 0;
+  width: 1px;
+}
+
+.logv3-hit__bar {
+  background: color-mix(
+    in srgb,
+    var(--lazu-chart-cat-1) 35%,
+    var(--lazu-surface)
+  );
+  border-radius: 3px 3px 0 0;
+  display: block;
+  width: 100%;
+}
+
+.logv3-hit__bar[data-on] {
+  background: var(--lazu-chart-cat-1);
+}
+
+.logv3-hit__err {
+  background: var(--lazu-danger);
+  border-radius: 1px;
+  display: block;
+  height: 3px;
+  margin-top: 1px;
+}
+
+.logv3-plot__line {
+  height: 100%;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+  position: absolute;
+  width: 100%;
+}
+
+.logv3-plot__area {
+  fill: var(--lazu-data-area);
+}
+
+.logv3-plot__stroke {
+  fill: none;
+  stroke: var(--lazu-ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.9;
+}
+
+.logv3-plot__dot {
+  background: var(--lazu-ink);
+  border: 2px solid var(--lazu-surface);
+  border-radius: 999px;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lazu-ink) 22%, transparent);
+  height: 9px;
+  pointer-events: none;
+  position: absolute;
+  transform: translate(-50%, 50%);
+  width: 9px;
+}
+
+.logv3-tip {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-strong);
+  border-radius: 8px;
+  box-shadow: var(--lazu-shadow-overlay);
+  min-width: 150px;
+  padding: 8px 10px;
+  pointer-events: none;
+  position: absolute;
+  top: 6px;
+  z-index: 5;
+}
+
+.logv3-tip__span {
+  border-bottom: 1px solid var(--lazu-border);
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  margin-bottom: 5px;
+  padding-bottom: 5px;
+}
+
+.logv3-tip dl {
+  column-gap: 16px;
+  display: grid;
+  font-size: 11.5px;
+  grid-template-columns: auto auto;
+  margin: 0;
+  row-gap: 3px;
+}
+
+.logv3-tip dt {
+  color: var(--lazu-text-muted);
+}
+
+.logv3-tip dd {
+  font-family: var(--lazu-font-mono);
+  font-weight: 600;
+  margin: 0;
+  text-align: right;
+}
+
+.logv3-tip dd[data-bad] {
+  color: var(--lazu-danger);
+}
+
+.logv3-ticks {
+  color: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
+  font-size: 10.5px;
+  height: 14px;
+  margin: 0 42px 0 38px;
+  position: relative;
+}
+
+.logv3-ticks > span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.logv3-ticks > span:first-child {
+  transform: none;
+}
+
+.logv3-ticks > span:last-child {
+  transform: translateX(-100%);
+}
+
+/* A phone has room for three labels, not five. */
+@media (max-width: 767px) {
+  .logv3-ticks > span:nth-child(2),
+  .logv3-ticks > span:nth-child(4) {
+    display: none;
+  }
+}
+
+.logv3-break {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 16px 12px;
+}
+
+.logv3-break .logv3-seg {
+  align-items: center;
+  background: var(--lazu-surface-muted);
+  border-radius: 8px;
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+}
+
+.logv3-seg__btn {
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--lazu-text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  height: 26px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.logv3-seg__btn[data-active] {
+  background: var(--lazu-surface);
+  box-shadow: var(--lazu-shadow-panel);
+  color: var(--lazu-ink);
+  font-weight: 600;
+}
+
+.logv3-seg--sm .logv3-seg__btn {
+  font-size: 11.5px;
+  height: 22px;
+  padding: 0 8px;
+}
+
+.logv3-break__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.logv3-rank {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: var(--lazu-ink-body);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  font-size: 12px;
+  gap: 10px;
+  grid-template-columns: 8px minmax(0, 1.4fr) minmax(0, 1fr) 62px 34px;
+  height: 28px;
+  padding: 0 8px;
+  text-align: left;
+  width: 100%;
+}
+
+span.logv3-rank {
+  cursor: default;
+}
+
+button.logv3-rank:hover,
+.logv3-rank[data-active] {
+  background: var(--lazu-surface-selected);
+}
+
+.logv3-rank__sw {
+  background: var(--tone);
+  border-radius: 2px;
+  display: block;
+  height: 8px;
+  width: 8px;
+}
+
+.logv3-rank__name {
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logv3-rank--rest .logv3-rank__name {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-sans);
+}
+
+.logv3-rank__track {
+  background: var(--lazu-border);
+  border-radius: 999px;
+  height: 5px;
+  overflow: hidden;
+}
+
+.logv3-rank__track > i {
+  background: var(--tone);
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+}
+
+.logv3-rank__val {
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  font-weight: 550;
+  text-align: right;
+}
+
+.logv3-rank__pct {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+  text-align: right;
+}
+
+.logv3-break__empty {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+  padding: 24px 8px;
+  text-align: center;
+}
+
+.logv3-tablebar {
+  align-items: center;
+  border-bottom: 1px solid var(--lazu-border);
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+
+.logv3-tablebar__title {
+  color: var(--lazu-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.logv3-tablebar__tools {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.logv3-tablebar .logv3-tbtn {
+  font-size: 12px;
+  height: 28px;
+}
+
+.logv3-tablebar .lazu-column-menu-icon {
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  color: var(--lazu-text-muted);
+  height: 30px;
+  width: 30px;
+}
+
+.logv3-tablebar .lazu-column-menu-icon:hover {
+  background: var(--lazu-surface-hover);
+}
+
+.logv3-filters .logv2-search__box {
+  min-height: 32px;
+  padding: 0 6px 0 10px;
+}
+
+/* Table A: 36px heads, 42px rows, 10px cell padding. */
+.logv2-datacard .logv2-table th {
+  height: 36px;
+}
+
+.logv2-datacard .logv2-table td {
+  font-size: 12.5px;
+  height: 42px;
+}
+
+.logv2-code {
+  align-items: center;
+  display: inline-grid;
+  grid-template-columns: 30px 26px;
+}
+
+.logv2-code__n {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+}
+
+.logv2-code__n--bad {
+  color: var(--lazu-danger);
+  font-weight: 600;
+}
+
+.logv2-code__retry {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-size: 11.5px;
+}
+
+.logv2-code__retry--warn {
+  color: var(--lazu-warning-strong);
+}
+
+.logv2-code__retry--bad {
+  color: var(--lazu-danger);
+  font-weight: 600;
+}
+
+.logv2-client {
+  display: inline-block;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.logv2-client__name {
+  color: var(--lazu-ink);
+}
+
+.logv2-datacard .logv2-keyname {
+  max-width: 120px;
+}
+
+.logv2-client__ver {
+  color: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+  margin-left: 4px;
+}
+
+.logv2-faint {
+  color: var(--lazu-text-faint);
+}
+
+@media (max-width: 960px) {
+  .logv3-band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .logv3-trend {
+    border-bottom: 1px solid var(--lazu-border);
+    border-right: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  .logv3-kpi {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .logv3-kpi__cell:nth-child(2) {
+    border-right: 0;
+  }
+
+  .logv3-kpi__cell:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--lazu-border);
+  }
+
+  .logv3-kpi__value {
+    font-size: 18px;
+  }
+
+  .logv3-filters .logv2-search {
+    flex-basis: 100%;
+  }
+}
+
+/* ── 导出 dialog (export ③): draft on top, jobs below, monthly at the foot ── */
+.logv3-runbadge {
+  align-items: center;
+  background: var(--lazu-surface-muted);
+  border-radius: 999px;
+  color: var(--lazu-ink);
+  display: inline-flex;
+  font-size: 11px;
+  gap: 5px;
+  height: 18px;
+  padding: 0 6px;
+}
+
+.logv3-ring {
+  animation: logv2-spin 0.9s linear infinite;
+  border: 1.5px solid var(--lazu-border-strong);
+  border-radius: 999px;
+  border-top-color: var(--lazu-ink);
+  height: 10px;
+  width: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logv3-ring {
+    animation: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .lazu-modal-content.lazu-modal-content--stack.logv3-exportmodal {
+    max-height: calc(100dvh - 120px);
+    max-width: min(96vw, 960px);
+    top: 80px;
+    transform: translateX(-50%);
+  }
+}
+
+.lazu-modal-content--stack.logv3-exportmodal > .lazu-modal-header {
+  padding: 14px 64px 14px 20px;
+}
+
+.logv3-exportmodal .lazu-modal-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.lazu-modal-content--stack.logv3-exportmodal > .lazu-modal-close {
+  right: 12px;
+  top: 10px;
+}
+
+.lazu-modal-content--stack.logv3-exportmodal > .lazu-modal-body {
+  padding: 0;
+}
+
+.logv3-export__draft {
+  border-bottom: 1px solid var(--lazu-border);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px;
+}
+
+.logv3-export__row {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.logv3-export__row--end {
+  align-items: flex-end;
+}
+
+.logv3-field {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.logv3-field--grow {
+  flex: 1 1 260px;
+}
+
+.logv3-field__label {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+}
+
+.logv3-field__text {
+  align-items: center;
+  color: var(--lazu-ink);
+  display: flex;
+  font-size: 13px;
+  height: 30px;
+}
+
+.logv3-rangebtn[data-open] {
+  border-color: var(--lazu-ink);
+}
+
+.logv3-rangebtn__name {
+  color: var(--lazu-ink);
+  font-weight: 500;
+}
+
+.logv3-rangebtn__text {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+}
+
+.logv3-chips {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 32px;
+}
+
+.logv3-chip {
+  align-items: center;
+  background: var(--lazu-surface-selected);
+  border-radius: 6px;
+  color: var(--lazu-ink);
+  display: inline-flex;
+  font-size: 11.5px;
+  gap: 5px;
+  height: 26px;
+  padding: 0 7px;
+  white-space: nowrap;
+}
+
+.logv3-chip > span {
+  color: var(--lazu-text-muted);
+}
+
+.logv3-chip b {
+  font-family: var(--lazu-font-mono);
+  font-weight: 600;
+}
+
+.logv3-chip__x {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--lazu-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  height: 16px;
+  justify-content: center;
+  margin-right: -3px;
+  width: 16px;
+}
+
+.logv3-chip__x:hover {
+  background: var(--lazu-surface-hover);
+  color: var(--lazu-ink);
+}
+
+.logv3-chips__all {
+  color: var(--lazu-ink-body);
+  font-size: 12.5px;
+}
+
+.logv3-link {
+  background: none;
+  border: 0;
+  color: var(--lazu-text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  height: 28px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.logv3-link:hover {
+  color: var(--lazu-ink);
+}
+
+.logv3-export__go {
+  align-items: center;
+  display: flex;
+  gap: 14px;
+  margin-left: auto;
+}
+
+.logv3-export__est {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-size: 12.5px;
+}
+
+.logv3-export__est[data-bad] {
+  color: var(--lazu-danger);
+  font-family: var(--lazu-font-sans);
+}
+
+.logv3-cta {
+  align-items: center;
+  background: var(--lazu-action);
+  border: 0;
+  border-radius: 8px;
+  color: var(--lazu-on-action);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 6px;
+  height: 32px;
+  padding: 0 16px;
+  white-space: nowrap;
+}
+
+.logv3-cta:disabled {
+  background: var(--lazu-border-strong);
+  color: var(--lazu-surface);
+  cursor: not-allowed;
+}
+
+.lazu-popover-content.logv3-fields {
+  border: 1px solid var(--lazu-border-strong);
+  border-radius: 12px;
+  box-shadow: var(--lazu-shadow-overlay);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 12px;
+  width: min(560px, 92vw);
+}
+
+.logv3-fields__groups {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.logv3-fields__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.logv3-fields__group .logv3-field__label {
+  margin-bottom: 4px;
+}
+
+.logv3-check {
+  align-items: center;
+  color: var(--lazu-ink-body);
+  display: flex;
+  font-size: 12.5px;
+  gap: 7px;
+  height: 24px;
+  white-space: nowrap;
+}
+
+.logv3-check input {
+  accent-color: var(--lazu-action);
+  height: 14px;
+  margin: 0;
+  width: 14px;
+}
+
+.logv3-fields__foot {
+  align-items: center;
+  border-top: 1px solid var(--lazu-border);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding-top: 10px;
+}
+
+.logv3-fields__tools {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+}
+
+.logv3-fields__tools .logv3-tbtn {
+  margin-left: 6px;
+}
+
+.logv3-export__jobs {
+  padding: 14px 20px 6px;
+}
+
+.logv3-export__jobshead {
+  align-items: baseline;
+  display: flex;
+  gap: 8px;
+  padding: 0 10px 4px;
+}
+
+.logv3-export__jobshead h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.logv3-export__nojobs {
+  align-items: center;
+  color: var(--lazu-text-muted);
+  display: flex;
+  font-size: 13px;
+  height: 96px;
+  justify-content: center;
+}
+
+.logv3-export__more {
+  margin: 6px 10px 0;
+}
+
+.logv3-xt__scroll {
+  overflow-x: auto;
+}
+
+.logv3-xt {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 760px;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.logv3-xt th {
+  border-bottom: 1px solid var(--lazu-border);
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  font-weight: 450;
+  height: 32px;
+  padding: 0 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.logv3-xt td {
+  border-bottom: 1px solid var(--lazu-border);
+  color: var(--lazu-ink-body);
+  font-size: 12.5px;
+  height: 44px;
+  overflow: hidden;
+  padding: 0 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logv3-xt tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.logv3-xt tr[data-fresh] td {
+  background: var(--lazu-surface-hover);
+}
+
+.logv3-xt .logv3-xt__num {
+  text-align: right;
+}
+
+.logv3-xt__mono {
+  font-family: var(--lazu-font-mono);
+  font-size: 12px;
+}
+
+.logv3-xt__muted {
+  color: var(--lazu-text-muted);
+}
+
+.logv3-xt__ink {
+  color: var(--lazu-ink);
+}
+
+.logv3-xt__faint {
+  color: var(--lazu-text-faint);
+}
+
+.logv3-xt__bad {
+  color: var(--lazu-danger);
+}
+
+.logv3-xt__ask {
+  color: var(--lazu-ink);
+  font-weight: 550;
+}
+
+.logv3-xt__progress {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.logv3-pbar {
+  background: var(--lazu-border);
+  border-radius: 999px;
+  display: inline-block;
+  height: 5px;
+  overflow: hidden;
+  width: 72px;
+}
+
+.logv3-pbar > i {
+  background: var(--lazu-ink);
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+}
+
+.logv3-xt td.logv3-xt__actions {
+  overflow: visible;
+}
+
+.logv3-xt__btns {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.logv3-xt__btns .logv3-tbtn {
+  font-size: 12px;
+  height: 28px;
+}
+
+.logv3-xt__size {
+  color: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
+  font-size: 11.5px;
+}
+
+.logv3-tbtn--danger {
+  border-color: color-mix(in srgb, var(--lazu-danger) 35%, transparent);
+  color: var(--lazu-danger);
+}
+
+.logv3-tbtn--strong {
+  border-color: var(--lazu-ink);
+  color: var(--lazu-ink);
+  font-weight: 600;
+}
+
+.lazu-popover-content.logv3-jobmenu {
+  width: 150px;
+}
+
+.logv3-jobmenu__danger > span:first-child {
+  color: var(--lazu-danger);
+}
+
+.logv3-sr {
+  clip: rect(0 0 0 0);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.logv3-monthly {
+  background: var(--lazu-surface-muted);
+  border-top: 1px solid var(--lazu-border);
+  margin-top: 8px;
+}
+
+.logv3-monthly__bar {
+  align-items: center;
+  display: flex;
+  font-size: 13px;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 12px 20px;
+}
+
+.logv3-monthly__title {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+
+.logv3-monthly__title b {
+  color: var(--lazu-ink);
+  font-weight: 550;
+}
+
+.logv3-monthly__sum {
+  color: var(--lazu-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logv3-monthly__tools {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 12px;
+}
+
+.logv3-switch {
+  align-items: center;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  padding: 0;
+}
+
+.logv3-switch > i {
+  background: var(--lazu-border-strong);
+  border-radius: 999px;
+  display: block;
+  height: 18px;
+  position: relative;
+  width: 32px;
+}
+
+.logv3-switch > i::after {
+  background: var(--lazu-surface);
+  border-radius: 999px;
+  box-shadow: var(--lazu-shadow-panel);
+  content: '';
+  height: 14px;
+  left: 2px;
+  position: absolute;
+  top: 2px;
+  width: 14px;
+}
+
+.logv3-switch[data-on] > i {
+  background: var(--lazu-action);
+}
+
+.logv3-switch[data-on] > i::after {
+  left: 16px;
+}
+
+.logv3-monthly__set {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 2px 20px 16px;
+}
+
+.logv3-monthly__actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+@media (max-width: 767px) {
+  .logv3-export__draft,
+  .logv3-export__jobs {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .logv3-export__go {
+    justify-content: space-between;
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .logv3-fields__groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .logv3-monthly__sum {
+    display: none;
+  }
+
+  /* On a phone each job is two lines: the range and its state, then what
+     it holds and its buttons. 创建 and 筛选 stay in 用这些条件. */
+  .logv3-xt {
+    min-width: 0;
+  }
+
+  .logv3-xt thead,
+  .logv3-xt td:nth-child(1),
+  .logv3-xt td:nth-child(4) {
+    display: none;
+  }
+
+  .logv3-xt tbody tr {
+    align-items: center;
+    border-bottom: 1px solid var(--lazu-border);
+    display: grid;
+    gap: 4px 12px;
+    grid-template-areas:
+      'range range status'
+      'content rows actions';
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 10px 0;
+  }
+
+  .logv3-xt tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .logv3-xt td {
+    border-bottom: 0;
+    height: auto;
+    padding: 0;
+  }
+
+  .logv3-xt td:nth-child(2) {
+    grid-area: range;
+  }
+
+  .logv3-xt td:nth-child(3) {
+    color: var(--lazu-text-muted);
+    grid-area: content;
+  }
+
+  .logv3-xt td:nth-child(5) {
+    color: var(--lazu-text-muted);
+    grid-area: rows;
+    text-align: left;
+  }
+
+  .logv3-xt td:nth-child(6) {
+    grid-area: status;
+    text-align: right;
+  }
+
+  .logv3-xt td:nth-child(7) {
+    grid-area: actions;
+  }
+
+  .logv3-xt tbody tr[data-fresh] {
+    background: var(--lazu-surface-hover);
+    margin: 0 -16px;
+    padding: 10px 16px;
+  }
+
+  .logv3-xt tr[data-fresh] td {
+    background: transparent;
+  }
+}
+
+/* Board A: the model and the charge read first. */
+.logv2-datacard .logv2-table .logv2-model,
+.logv2-datacard .logv2-table .logv2-amount {
+  color: var(--lazu-ink);
+  font-weight: 550;
+}
+
+.logv2-datacard .logv2-table .logv2-uncharged {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-sans);
+  font-size: 12px;
 }

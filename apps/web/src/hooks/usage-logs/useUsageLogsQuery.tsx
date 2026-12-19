@@ -37,6 +37,8 @@ import { queryKeys } from '../../lib/query-keys';
 
 export type UsageLogFilters = {
   channel: string;
+  /* The client tag (client_framework); `__none__` asks for untagged rows. */
+  client: string;
   /* Typed patterns from the search box; the server resolves each to the
      names it matches. q matches any of user, model, Key and channel. */
   channel_match: string;
@@ -53,10 +55,14 @@ export type UsageLogFilters = {
   username: string;
 };
 
+/** One bar of the trend: unix seconds, end exclusive. */
+export type UsageLogSlot = { end: number; label: string; start: number };
+
 /** What the search box suggests: names with traffic in the range. */
 export type UsageLogFacet = { count: number; id: string; name: string };
 type UsageLogFacets = {
   channels: UsageLogFacet[] | null;
+  clients?: UsageLogFacet[] | null;
   keys: UsageLogFacet[] | null;
   models: UsageLogFacet[] | null;
   users: UsageLogFacet[] | null;
@@ -184,7 +190,12 @@ export type UsageLogStat = {
   previous_amount_microusd?: number;
   prompt_tokens?: number;
   request_count?: number;
-  series?: { amount_microusd: number; bucket: number; request_count: number }[];
+  series?: {
+    amount_microusd: number;
+    bucket: number;
+    error_count?: number;
+    request_count: number;
+  }[];
 };
 type UserInfo =
   | (Record<string, unknown> & {
@@ -331,7 +342,9 @@ const otherNumber = (other: UsageLogOther, key: keyof UsageLogOther) => {
 };
 
 export const LOG_COLUMN_KEYS = {
+  CACHE: 'cache',
   CHANNEL: 'channel',
+  CLIENT: 'client',
   COST: 'cost',
   DETAILS: 'details',
   DURATION: 'duration',
@@ -343,6 +356,7 @@ export const LOG_COLUMN_KEYS = {
   SESSION: 'session',
   TIME: 'time',
   TOKEN: 'token',
+  TTFT: 'ttft',
   TYPE: 'type',
   USAGE: 'usage',
   USERNAME: 'username',
@@ -352,6 +366,7 @@ function getDefaultUsageLogFilters(): UsageLogFilters {
   return {
     channel: '',
     channel_match: '',
+    client: '',
     dateRange: getDefaultUsageLogDateRange(),
     group: '',
     logType: '0',
@@ -490,7 +505,7 @@ const normalizeLogs = (
   });
 };
 
-export function usageLogQueryParams({
+function usageLogQueryParams({
   admin,
   filters,
   project,
@@ -500,6 +515,7 @@ export function usageLogQueryParams({
     ...(!admin && project),
     channel: admin ? filters.channel : undefined,
     channel_match: admin ? filters.channel_match : undefined,
+    client: filters.client || undefined,
     end_timestamp: range.end,
     group: filters.group,
     model_match: filters.model_match,
@@ -576,37 +592,47 @@ async function fetchUsageLogRequest({
  * resolveDashboardScopeRole). Both the 用户 aggregate and the CSV/XLSX export
  * send this so they always match the table the operator is looking at.
  */
-export const usageDashboardScopeParam = (admin: boolean) =>
+const usageDashboardScopeParam = (admin: boolean) =>
   admin ? 'platform' : 'self';
+
+/** The dashboard read under the log's filters, narrowed to one `view`. */
+function usageDashboardParams(
+  admin: boolean,
+  filters: UsageLogFilters,
+  view: string | undefined,
+) {
+  const range = toUnixRange(filters.dateRange);
+  // A whole-day range ends at the next midnight; ending a second earlier
+  // makes it whole hours, which the server answers from hourly rows.
+  const end = range.end % 3600 === 0 ? range.end - 1 : range.end;
+  return {
+    channel: admin ? filters.channel : undefined,
+    channel_match: admin ? filters.channel_match || undefined : undefined,
+    client: filters.client || undefined,
+    end_timestamp: end,
+    group: filters.group,
+    model_match: filters.model_match || undefined,
+    model_name: filters.model_name || undefined,
+    q: filters.q || undefined,
+    scope: usageDashboardScopeParam(admin),
+    start_timestamp: range.start,
+    token_match: filters.token_match || undefined,
+    token_name: filters.token_name || undefined,
+    user_id: admin ? filters.user_id : undefined,
+    user_match: admin ? filters.user_match || undefined : undefined,
+    username: admin ? filters.username : undefined,
+    view,
+  };
+}
 
 async function fetchUsageUserAggregate({
   admin,
   filters,
 }: FetchUsageUserAggregateParams): Promise<UsageUserAggregateRow[]> {
-  const range = toUnixRange(filters.dateRange);
-  // A whole-day range ends at the next midnight; ending a second earlier
-  // makes it whole hours, which the server answers from hourly rows.
-  const end = range.end % 3600 === 0 ? range.end - 1 : range.end;
+  // Only the user rows: the platform dashboard's other parts read every
+  // routing outcome of the range.
   const response = await API.get('/api/data/dashboard', {
-    params: {
-      channel: admin ? filters.channel : undefined,
-      channel_match: admin ? filters.channel_match || undefined : undefined,
-      end_timestamp: end,
-      group: filters.group,
-      model_match: filters.model_match || undefined,
-      model_name: filters.model_name || undefined,
-      q: filters.q || undefined,
-      scope: usageDashboardScopeParam(admin),
-      start_timestamp: range.start,
-      token_match: filters.token_match || undefined,
-      token_name: filters.token_name || undefined,
-      user_id: admin ? filters.user_id : undefined,
-      user_match: admin ? filters.user_match || undefined : undefined,
-      username: admin ? filters.username : undefined,
-      // Only the user rows: the platform dashboard's other parts read every
-      // routing outcome of the range.
-      view: admin ? 'users' : undefined,
-    },
+    params: usageDashboardParams(admin, filters, admin ? 'users' : undefined),
   });
   const rows = unwrap<{ by_user?: unknown } | null>(response)?.by_user;
   return Array.isArray(rows) ? (rows as UsageUserAggregateRow[]) : [];
@@ -620,6 +646,55 @@ export function useUsageUserAggregateQuery(
     enabled,
     queryKey: queryKeys.console.table('usageLogUsers', queryParams),
     queryFn: () => fetchUsageUserAggregate(queryParams),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export type UsageBreakdownDim = 'channel' | 'client' | 'key' | 'model' | 'user';
+
+/** One dimension's rows from GET /api/data/dashboard?view=<dim>, under the
+ *  log's filters: what the breakdown beside the trend lists. */
+async function fetchUsageBreakdown(
+  admin: boolean,
+  filters: UsageLogFilters,
+  dim: UsageBreakdownDim,
+  project?: UsageProjectScope,
+): Promise<UsageUserAggregateRow[]> {
+  /* The list's and the stat's own parameters, so the rows add up to the
+     figures beside them. */
+  const response = await API.get('/api/data/dashboard', {
+    params: {
+      ...usageLogQueryParams({ admin, filters, project }),
+      scope: usageDashboardScopeParam(admin),
+      view: dim,
+    },
+  });
+  const rows = unwrap<Record<string, unknown> | null>(response)?.[`by_${dim}`];
+  return Array.isArray(rows) ? (rows as UsageUserAggregateRow[]) : [];
+}
+
+export function useUsageBreakdownQuery({
+  admin,
+  dim,
+  enabled = true,
+  filters,
+  project,
+}: {
+  admin: boolean;
+  dim: UsageBreakdownDim;
+  enabled?: boolean;
+  filters: UsageLogFilters;
+  project?: UsageProjectScope;
+}) {
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.console.detail('usageBreakdown', [
+      admin,
+      dim,
+      filters,
+      project,
+    ]),
+    queryFn: () => fetchUsageBreakdown(admin, filters, dim, project),
     placeholderData: keepPreviousData,
   });
 }
@@ -768,9 +843,27 @@ export function useUsageLogsQuery() {
     }),
     [chosenFilters, range.end, range.start],
   );
+  /* A bar picked on the trend (an hour or a day) narrows the table to it;
+     the strip, the trend and the breakdown keep the whole range. */
+  const [slot, setSlotState] = useState<UsageLogSlot | null>(null);
   useEffect(() => {
     setPage(1);
+    setSlotState(null);
   }, [range.end, range.start]);
+  const listFilters = useMemo<UsageLogFilters>(
+    () =>
+      slot === null
+        ? filters
+        : {
+            ...filters,
+            dateRange: {
+              exact: true,
+              from: new Date(Math.max(slot.start, range.start) * 1000),
+              to: new Date(Math.min(slot.end, range.end) * 1000),
+            },
+          },
+    [filters, slot, range.end, range.start],
+  );
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(() => {
     return Number(localStorage.getItem('page-size')) || ITEMS_PER_PAGE;
@@ -824,8 +917,8 @@ export function useUsageLogsQuery() {
     [activeProjectId, searchParams],
   );
   const params = useMemo(
-    () => ({ admin, filters, page, pageSize, project }),
-    [admin, filters, page, pageSize, project],
+    () => ({ admin, filters: listFilters, page, pageSize, project }),
+    [admin, listFilters, page, pageSize, project],
   );
 
   const logsQuery = useQuery({
@@ -883,6 +976,12 @@ export function useUsageLogsQuery() {
 
   const resetFilters = () => {
     setFilters(getDefaultUsageLogFilters());
+    setSlotState(null);
+    setPage(1);
+  };
+
+  const setSlot = (next: UsageLogSlot | null) => {
+    setSlotState(next);
     setPage(1);
   };
 
@@ -897,6 +996,9 @@ export function useUsageLogsQuery() {
   return {
     copyText,
     filters,
+    listFilters,
+    setSlot,
+    slot,
     isAdminUser: admin,
     isFetching: logsQuery.isFetching || statQuery.isFetching,
     isLoading: logsQuery.isLoading,
@@ -914,8 +1016,11 @@ export function useUsageLogsQuery() {
     /** Any filter set beyond the defaults (the range is not a filter). */
     filtersActive: (() => {
       const defaults = getDefaultUsageLogFilters();
-      return (Object.keys(defaults) as (keyof UsageLogFilters)[]).some(
-        (key) => key !== 'dateRange' && filters[key] !== defaults[key],
+      return (
+        slot !== null ||
+        (Object.keys(defaults) as (keyof UsageLogFilters)[]).some(
+          (key) => key !== 'dateRange' && filters[key] !== defaults[key],
+        )
       );
     })(),
     setPage,

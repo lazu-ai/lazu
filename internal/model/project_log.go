@@ -46,12 +46,12 @@ func ApplyProjectLogAccess(tx *gorm.DB, access ProjectLogAccess) *gorm.DB {
 }
 
 type ProjectLogFilter struct {
-	Type                                     int
-	Start, End                               int64
-	Model, TokenName, Group, Reason, Keyword string
-	Rejected                                 bool
-	EffortClamped                            bool
-	RequestOnly                              bool
+	Type                                             int
+	Start, End                                       int64
+	Model, TokenName, Group, Reason, Keyword, Client string
+	Rejected                                         bool
+	EffortClamped                                    bool
+	RequestOnly                                      bool
 	// Match narrows by typed patterns, resolved against the viewer's names.
 	Match ResolvedLogMatch
 }
@@ -90,7 +90,7 @@ func ProjectLogsQuery(access ProjectLogAccess, filter ProjectLogFilter) *gorm.DB
 		query = query.Where("(logs.request_id = ? OR logs.content LIKE ?)", filter.Keyword, filter.Keyword+"%")
 	}
 	query = ApplyLogMatch(query, filter.Match)
-	return logDatePartitions(query, filter.Start, filter.End)
+	return logDatePartitions(filterLogClient(query, filter.Client, false), filter.Start, filter.End)
 }
 
 // ListProjectLogsContext keeps the exact count independent of page limits.

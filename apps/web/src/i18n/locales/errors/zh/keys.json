@@ -10,6 +10,10 @@
   "request_not_found": "这把 Key 下没有找到这个请求。请检查请求 ID。",
   "log_session_not_found": "在你可查看的日志里找不到这个会话。请刷新页面。",
   "usage_export_format_unsupported": "不支持这种导出格式。请导出为 CSV 或 XLSX。",
+  "usage_export_not_found": "未找到导出记录。",
+  "usage_export_expired": "文件已过期，请重新导出。",
+  "usage_export_state": "导出状态已变化，请刷新列表后重试。",
+  "usage_export_range": "请选择有记录的时间范围，结束时间不能晚于当前时间。",
   "log_cleanup_cutoff_too_recent": "最近 {{min_days}} 天的日志要用于模型排行，不能清理。请选择更早的截止日期。",
   "spend_budget_not_found": "找不到这条支出预算，它可能已被删除。请刷新页面。"
 }

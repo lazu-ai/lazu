@@ -60,7 +60,7 @@ func projectLogAccess(c *gin.Context) (model.ProjectLogAccess, bool) {
 	return access, true
 }
 func projectLogFilter(c *gin.Context) model.ProjectLogFilter {
-	kind, _ := strconv.Atoi(c.Query("type"))
+	kind := logKind(c)
 	start, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	end, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
 	return model.ProjectLogFilter{
@@ -68,6 +68,7 @@ func projectLogFilter(c *gin.Context) model.ProjectLogFilter {
 		Start:         start,
 		End:           end,
 		Model:         c.Query("model_name"),
+		Client:        c.Query("client"),
 		TokenName:     c.Query("token_name"),
 		Group:         c.Query("group"),
 		Reason:        c.Query("reason"),

@@ -34,7 +34,7 @@ const (
 	usageSliceShortLimit = 64
 )
 
-// DashboardUsageHourlySlice is one hour of consume (type 2) or rejected
+// DashboardUsageHourlySlice is one hour of consume (type 2), refunded (type 6) or rejected
 // (type 5) requests with one combination of the usage pages' facts. Text keys
 // keep the log's raw value (empty for none), so readers name them as the raw
 // queries do. Outcome sums count consume requests only.
@@ -221,7 +221,7 @@ var usageSliceCounters = []string{"request_count", "amount_microusd", "prompt_to
 
 var usageSliceKeyColumns = []string{"bucket_hour", "log_type", "project_id", "user_id", "token_id", "channel_id", "model_name", "client", "log_group", "username", "token_name"}
 
-// recordUsageSlicesBatchTx adds a committed batch's consume and rejected
+// recordUsageSlicesBatchTx adds a committed batch's consume, refunded and rejected
 // requests to their slices: one statement per batch, in the batch's
 // transaction. Slices exist on PostgreSQL; embedded installs read raw logs.
 func recordUsageSlicesBatchTx(tx *gorm.DB, logs []Log, events []relayResultEvent) error {
@@ -237,7 +237,7 @@ func recordUsageSlicesBatchTx(tx *gorm.DB, logs []Log, events []relayResultEvent
 	acc := newUsageSliceAccumulator()
 	for i := range logs {
 		row := &logs[i]
-		if row.Type != LogTypeConsume && row.Type != LogTypeError {
+		if row.Type != LogTypeConsume && row.Type != LogTypeError && row.Type != LogTypeRefund {
 			continue
 		}
 		var outcome *RoutingOutcome
@@ -264,7 +264,7 @@ func upsertUsageSlicesTx(tx *gorm.DB, rows []DashboardUsageHourlySlice) error {
 // consumer (a media job's charge) to its slice, read back through the same
 // fact query a rebuild uses, so the two agree on its outcome join.
 func recordUsageSlicesForLogTx(tx *gorm.DB, log *Log) error {
-	if log == nil || log.Id == 0 || (log.Type != LogTypeConsume && log.Type != LogTypeError) || !routingFactsAreViews(tx) {
+	if log == nil || log.Id == 0 || (log.Type != LogTypeConsume && log.Type != LogTypeError && log.Type != LogTypeRefund) || !routingFactsAreViews(tx) {
 		return nil
 	}
 	hour := dashboardRollupHour(log.CreatedAt)
@@ -340,7 +340,7 @@ func rebuildUsageSlices(ctx context.Context, db *gorm.DB, from, to time.Time) er
 			if err := tx.Where("bucket_hour >= ? AND bucket_hour < ?", start.Unix(), end.Unix()).Delete(&DashboardUsageHourlySlice{}).Error; err != nil {
 				return err
 			}
-			facts, err := usageSliceFactsContext(ctx, tx, start.Unix(), end.Unix(), []int{LogTypeConsume, LogTypeError}, true, nil)
+			facts, err := usageSliceFactsContext(ctx, tx, start.Unix(), end.Unix(), usageRequestLogTypes, true, nil)
 			if err != nil {
 				return err
 			}

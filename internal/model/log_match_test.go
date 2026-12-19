@@ -97,7 +97,7 @@ func TestLogMatchFiltersAndFailureStatus(t *testing.T) {
 	if n := count(ProjectLogFilter{Type: LogTypeConsume}, LogMatch{}); n != 2 {
 		t.Fatalf("成功 matched %d rows, want 2", n)
 	}
-	facets, err := ProjectLogFacetsContext(ctx, access, ProjectLogFilter{})
+	facets, err := ProjectLogReport(access, ProjectLogFilter{}).Facets(ctx)
 	if err != nil || len(facets.Models) != 4 || len(facets.Keys) != 2 || facets.Users != nil || facets.Channels != nil {
 		t.Fatalf("facets = %+v, err %v", facets, err)
 	}

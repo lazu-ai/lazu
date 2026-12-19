@@ -120,6 +120,7 @@ type LogFacet struct {
 // LogFacets lists what the search box suggests. Users and channels are only
 // filled for the platform view.
 type LogFacets struct {
+	Clients  []LogFacet `json:"clients"`
 	Users    []LogFacet `json:"users"`
 	Models   []LogFacet `json:"models"`
 	Keys     []LogFacet `json:"keys"`
@@ -128,88 +129,84 @@ type LogFacets struct {
 
 const logFacetLimit = 500
 
-// AdminLogFacetsContext reads the platform's names with traffic in the
-// window from the hourly rollup, and falls back to the log itself when the
-// rollup is off.
-func AdminLogFacetsContext(ctx context.Context, start, end int64) (LogFacets, error) {
-	var facets LogFacets
-	if dashboardRollupEnabled() {
-		window := normalizeDashboardUsageWindow(start, end)
-		startBucket, endExclusive, _ := dashboardRollupBucketRange(window)
-		read := func(dimension string) ([]LogFacet, error) {
-			rows, err := dashboardRollupDimensionRowsContext(ctx, dashboardRollupScopeGlobal, dimension, startBucket, endExclusive, logFacetLimit)
-			if err != nil {
-				return nil, err
-			}
-			out := make([]LogFacet, 0, len(rows))
-			for _, row := range rows {
-				// Model rows are keyed by name; the others by a numeric id.
-				id := strconv.Itoa(row.ID)
-				if dimension == dashboardDimensionModel {
-					id = row.Name
-				}
-				if id == "" || id == "0" || row.Name == "" || row.Name == "unknown" {
-					continue
-				}
-				out = append(out, LogFacet{ID: id, Name: row.Name, Count: row.RequestCount})
-			}
-			sort.SliceStable(out, func(i, j int) bool { return out[i].Count > out[j].Count })
-			return out, nil
-		}
-		var err error
-		if facets.Users, err = read(dashboardDimensionUser); err != nil {
-			return facets, err
-		}
-		if facets.Models, err = read(dashboardDimensionModel); err != nil {
-			return facets, err
-		}
-		if facets.Keys, err = read(dashboardDimensionKey); err != nil {
-			return facets, err
-		}
-		if facets.Channels, err = read(dashboardDimensionChannel); err != nil {
-			return facets, err
-		}
-		return facets, nil
-	}
-	base := func() *gorm.DB {
-		tx := TelemetryDB().WithContext(ctx).Model(&Log{}).Where("logs.type IN ?", usageRequestLogTypes)
-		if start > 0 {
-			tx = tx.Where("logs.created_at >= ?", start)
-		}
-		if end > 0 {
-			tx = tx.Where("logs.created_at <= ?", end)
-		}
-		return tx
-	}
-	var err error
-	if facets.Users, err = groupLogFacets(base(), "CAST(logs.user_id AS VARCHAR(32))", "MAX(logs.username)", "logs.user_id"); err != nil {
-		return facets, err
-	}
-	if facets.Models, err = groupLogFacets(base(), "logs.model_name", "logs.model_name", "logs.model_name"); err != nil {
-		return facets, err
-	}
-	if facets.Keys, err = groupLogFacets(base(), "CAST(logs.token_id AS VARCHAR(32))", "MAX(logs.token_name)", "logs.token_id"); err != nil {
-		return facets, err
-	}
-	if facets.Channels, err = groupLogFacets(base(), "CAST(logs.channel_id AS VARCHAR(32))", "CAST(logs.channel_id AS VARCHAR(32))", "logs.channel_id"); err != nil {
-		return facets, err
-	}
-	return facets, resolveLogFacetChannelNames(ctx, facets.Channels)
+// Facets ranks after combining partial hours and slices. Limiting each
+// branch first would drop names that are popular across both sources.
+func (r LogReport) Facets(ctx context.Context) (LogFacets, error) {
+	return r.facets(ctx, nil)
 }
 
-// ProjectLogFacetsContext lists the models and Keys the viewer's own log
-// holds in the filter's window.
-func ProjectLogFacetsContext(ctx context.Context, access ProjectLogAccess, filter ProjectLogFilter) (LogFacets, error) {
-	filter.Type = LogTypeUnknown
-	filter.RequestOnly = true
-	filter.Match = ResolvedLogMatch{}
-	var facets LogFacets
-	var err error
-	if facets.Models, err = groupLogFacets(ProjectLogsQuery(access, filter).WithContext(ctx), "logs.model_name", "logs.model_name", "logs.model_name"); err != nil {
-		return facets, err
+// Pattern resolution needs only names for the dimensions being searched.
+func (r LogReport) facets(ctx context.Context, pattern *LogMatch) (LogFacets, error) {
+	var out LogFacets
+	parts, err := r.parts(ctx, r.filter.Start, r.filter.End)
+	if err != nil {
+		return out, err
 	}
-	facets.Keys, err = groupLogFacets(ProjectLogsQuery(access, filter).WithContext(ctx), "CAST(logs.token_id AS VARCHAR(32))", "MAX(logs.token_name)", "logs.token_id")
-	return facets, err
+	read := func(dim string, dst *[]LogFacet) error {
+		if pattern != nil {
+			requested := map[string]string{"model": pattern.Model, "key": pattern.Key, "user": pattern.User, "channel": pattern.Channel}
+			if dim == "client" || pattern.Any == "" && requested[dim] == "" {
+				return nil
+			}
+		}
+		var branches []interface{}
+		for _, p := range parts {
+			id, name, count := "", "", "COUNT(*)"
+			if p.hourly {
+				count = "SUM(request_count)"
+			}
+			switch dim {
+			case "user":
+				id, name = "user_id", "MAX(username)"
+			case "key":
+				id, name = "token_id", "MAX(token_name)"
+			case "channel":
+				id, name = "channel_id", "CAST(channel_id AS VARCHAR(32))"
+			case "model":
+				id, name = "model_name", "model_name"
+			case "client":
+				id = "COALESCE(client_framework,'')"
+				if p.hourly {
+					id = "client"
+				}
+				name = id
+			}
+			branches = append(branches, p.query.Session(&gorm.Session{}).Select(id+" AS facet_id, "+name+" AS label, "+count+" AS hits").Group(id))
+		}
+		tx := TelemetryDB().WithContext(ctx).Table("(?"+strings.Repeat(" UNION ALL ?", len(branches)-1)+") AS facets", branches...).
+			Select("CAST(facet_id AS VARCHAR(191)) AS id, MAX(label) AS name, SUM(hits) AS count").Group("facet_id").Order("count DESC, facet_id").Limit(logFacetLimit)
+		if dim != "client" {
+			tx = tx.Where("label <> '' AND CAST(facet_id AS VARCHAR(191)) <> '0'")
+		}
+		*dst = []LogFacet{}
+		if err := tx.Scan(dst).Error; err != nil {
+			return err
+		}
+		if dim == "client" {
+			for i, v := range *dst {
+				if v.Name == "" {
+					(*dst)[i].ID = "__none__"
+				}
+			}
+		}
+		return nil
+	}
+	if err = read("client", &out.Clients); err != nil {
+		return out, err
+	}
+	if err = read("model", &out.Models); err != nil {
+		return out, err
+	}
+	if err = read("key", &out.Keys); err != nil || r.access != nil {
+		return out, err
+	}
+	if err = read("user", &out.Users); err != nil {
+		return out, err
+	}
+	if err = read("channel", &out.Channels); err != nil {
+		return out, err
+	}
+	return out, resolveLogFacetChannelNames(ctx, out.Channels)
 }
 
 func groupLogFacets(tx *gorm.DB, idExpr, nameExpr, groupExpr string) ([]LogFacet, error) {
@@ -289,7 +286,7 @@ func ResolveAdminLogMatchContext(ctx context.Context, m LogMatch, start, end int
 	if m.Empty() {
 		return ResolvedLogMatch{}, nil
 	}
-	facets, err := AdminLogFacetsContext(ctx, start, end)
+	facets, err := AdminLogReport(AdminLogFilter{Start: start, End: end}).facets(ctx, &m)
 	if err != nil {
 		return ResolvedLogMatch{}, err
 	}
@@ -352,7 +349,7 @@ func ResolveProjectLogMatchContext(ctx context.Context, access ProjectLogAccess,
 	if m.Empty() {
 		return ResolvedLogMatch{}, nil
 	}
-	facets, err := ProjectLogFacetsContext(ctx, access, filter)
+	facets, err := ProjectLogReport(access, filter).facets(ctx, &m)
 	if err != nil {
 		return ResolvedLogMatch{}, err
 	}

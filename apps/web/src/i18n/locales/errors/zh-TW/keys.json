@@ -10,6 +10,10 @@
   "request_not_found": "這把 Key 底下找不到這個請求。請檢查請求 ID。",
   "log_session_not_found": "在你可檢視的日誌裡找不到這個工作階段。請重新整理頁面。",
   "usage_export_format_unsupported": "不支援這種匯出格式。請匯出為 CSV 或 XLSX。",
+  "usage_export_not_found": "找不到匯出紀錄。",
+  "usage_export_expired": "檔案已過期，請重新匯出。",
+  "usage_export_state": "匯出狀態已變更，請重新整理清單後再試。",
+  "usage_export_range": "請選擇記錄保留期間內的範圍，結束時間不得晚於現在。",
   "log_cleanup_cutoff_too_recent": "最近 {{min_days}} 天的日誌要用於模型排行，無法清理。請選擇更早的截止日期。",
   "spend_budget_not_found": "找不到這筆支出預算，它可能已被刪除。請重新整理頁面。"
 }

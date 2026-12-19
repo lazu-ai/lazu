@@ -85,6 +85,7 @@ func coreSchemaModels() []interface{} {
 		&AnnouncementUserState{},
 		&ReleaseDeployment{},
 		&File{},
+		&UsageExport{}, &UsageExportSchedule{},
 
 		&ChannelProbeBudget{},
 		&ChannelProbeClaim{},

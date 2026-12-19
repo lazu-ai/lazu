@@ -19,7 +19,7 @@ import {
   LOG_RANGE_PRESETS,
   useUsageRange,
 } from '../../hooks/usage-logs/usageRange';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactElement } from 'react';
 
 const DAY = 86_400;
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -84,9 +84,49 @@ function utcOffsetLabel(now: Date) {
 type Draft = { from: number; to: number | null };
 type Note = 'pickEnd' | 'restart' | null;
 
-export function UsageRangePanel() {
+/** A choice of its own for a caller that keeps its range (the export
+ *  dialog); the page's panel uses the shared range in the address. */
+export type RangePanelPreset = {
+  end: number;
+  id: string;
+  label: string;
+  start: number;
+};
+
+export function UsageRangePanel({
+  align = 'end',
+  min,
+  onChange,
+  presets: ownPresets,
+  trigger: ownTrigger,
+  value,
+}: {
+  align?: 'end' | 'start';
+  /** The earliest second that can be picked. */
+  min?: number;
+  onChange?: (start: number, end: number, preset: string) => void;
+  presets?: RangePanelPreset[];
+  /** The caller's own button; onClick opens the sheet on a phone. */
+  trigger?: (open: boolean, onClick?: () => void) => ReactElement;
+  value?: { end: number; preset: string; start: number };
+} = {}) {
   const { t } = useTranslation();
-  const { range, setPreset, setWindow } = useUsageRange();
+  const shared = useUsageRange();
+  const range = value ?? shared.range;
+  const presetList = ownPresets
+    ? ownPresets.map((item) => ({ id: item.id, label: item.label }))
+    : LOG_RANGE_PRESETS.map((id) => ({
+        id: id as string,
+        label: t(`page.console.usage.range.preset.${id}`),
+      }));
+  const setPreset = (id: string) => {
+    const own = ownPresets?.find((item) => item.id === id);
+    if (own && onChange) onChange(own.start, own.end, own.id);
+    else shared.setPreset(id as (typeof LOG_RANGE_PRESETS)[number]);
+  };
+  const setWindow = (start: number, end: number) =>
+    onChange ? onChange(start, end, 'custom') : shared.setWindow(start, end);
+  const minDay = min ? dayKey(min) : null;
   const narrow = useIsMobile();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Draft>({
@@ -110,7 +150,7 @@ export function UsageRangePanel() {
   const openPanel = (next: boolean) => {
     setOpen(next);
     if (!next) return;
-    const to = preset ? nowSeconds : range.end;
+    const to = preset && !ownPresets ? nowSeconds : range.end;
     setDraft({ from: range.start, to });
     setEdit({});
     setNote(null);
@@ -170,6 +210,11 @@ export function UsageRangePanel() {
     error = { field: 'to', text: t('page.console.usage.range.endBeforeStart') };
   else if (toValue !== null && toValue > nowSeconds + 60)
     error = { field: 'to', text: t('page.console.usage.range.endAfterNow') };
+  else if (min && fromValue < min)
+    error = {
+      field: 'from',
+      text: t('page.console.usage.range.tooEarly', { date: md(min) }),
+    };
   const canApply = !error && fromValue !== null && toValue !== null;
 
   const spanText = (() => {
@@ -262,7 +307,9 @@ export function UsageRangePanel() {
       : stamp(draft.to);
   };
 
-  const trigger = (
+  const trigger = ownTrigger ? (
+    ownTrigger(open, narrow ? () => openPanel(true) : undefined)
+  ) : (
     <button
       data-owns-chrome
       className='logv2-tbtn'
@@ -285,7 +332,7 @@ export function UsageRangePanel() {
           role='listbox'
           aria-label={t('page.console.usage.range.label')}
         >
-          {LOG_RANGE_PRESETS.map((id) => (
+          {presetList.map(({ id, label: name }) => (
             <button
               data-owns-chrome
               aria-selected={!custom && preset === id}
@@ -299,7 +346,7 @@ export function UsageRangePanel() {
               role='option'
               type='button'
             >
-              <span>{t(`page.console.usage.range.preset.${id}`)}</span>
+              <span>{name}</span>
               <span aria-hidden='true'>
                 {!custom && preset === id ? '✓' : ''}
               </span>
@@ -372,7 +419,8 @@ export function UsageRangePanel() {
                       const day = Math.floor(
                         new Date(cell.y, cell.m, cell.d).getTime() / 1000,
                       );
-                      const future = day > today;
+                      const future =
+                        day > today || (minDay !== null && day < minDay);
                       const endpoint = day === lo || (!picking && day === hi);
                       const hovered = picking && day === hi && hi !== lo;
                       const band = lo !== hi && day >= lo && day <= hi;
@@ -490,7 +538,7 @@ export function UsageRangePanel() {
   return (
     <Popover open={open} onOpenChange={openPanel}>
       <PopoverTrigger>{trigger}</PopoverTrigger>
-      <PopoverContent align='end' className='logv2-range'>
+      <PopoverContent align={align} className='logv2-range'>
         {panel}
       </PopoverContent>
     </Popover>
