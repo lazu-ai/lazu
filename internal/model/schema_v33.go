@@ -155,19 +155,20 @@ func backfillLegacyOutcomeUsers(ctx context.Context, db *gorm.DB) error {
 }
 
 // dashboardTTFTLogSQL and dashboardTTFTLegacySQL list every eligible outcome
-// of a range with its user (dashboardTTFTEligible). They run after
+// of a range with its user (dashboardSuccessfulText). They run after
 // backfillLegacyOutcomeUsers, so an outcome's own user is the attribution the
 // dashboard would resolve.
-const dashboardTTFTLogSQL = `SELECT snap.ro_outcome_at AS outcome_at, snap.ro_user_id AS user_id, snap.ro_ttft_ms AS ttft_ms
+const dashboardTTFTLogSQL = `
 	FROM logs snap WHERE snap.ro_request_id IS NOT NULL AND snap.ro_outcome_at >= ? AND snap.ro_outcome_at < ?
-		AND snap.ro_was_streaming AND snap.ro_ttft_ms >= 0
+		AND snap.ro_status_code BETWEEN 200 AND 299 AND NOT COALESCE(snap.ro_stream_aborted,FALSE)
 		AND COALESCE(snap.ro_audio_output_tokens,0) = 0 AND COALESCE(snap.ro_image_output_tokens,0) = 0`
 
-const dashboardTTFTLegacySQL = `SELECT old.outcome_at, old.user_id, old.ttft_ms
+const dashboardTTFTLegacySQL = `
 	FROM routing_outcome_legacy old WHERE old.outcome_at >= ? AND old.outcome_at < ?
-		AND old.was_streaming AND old.ttft_ms >= 0
+		AND old.status_code BETWEEN 200 AND 299 AND NOT COALESCE(old.stream_aborted,FALSE)
+		AND old.ttft_ms IS NOT NULL AND old.ttft_ms >= 0
 		AND COALESCE(old.audio_output_tokens,0) = 0 AND COALESCE(old.image_output_tokens,0) = 0
-		AND NOT EXISTS (SELECT 1 FROM logs newer WHERE newer.request_id = old.request_id AND newer.ro_request_id IS NOT NULL OFFSET 0)`
+		AND NOT old.superseded`
 
 type dashboardTTFTKey struct {
 	hour  int64
@@ -182,7 +183,7 @@ const dashboardTTFTRebuildSpan = 6 * time.Hour
 // total in [from, to), six hours per transaction. Hours with no eligible
 // outcome get an empty histogram; an hour or user with outcomes but no total
 // yet gets a total holding only its TTFT.
-func rebuildDashboardTTFTHours(ctx context.Context, db *gorm.DB, from, to time.Time) error {
+func rebuildDashboardTTFTHours(ctx context.Context, db *gorm.DB, from, to time.Time, withSpeed bool) error {
 	legacy := db.Migrator().HasTable("routing_outcome_legacy")
 	for day := from.UTC().Truncate(dashboardTTFTRebuildSpan); day.Before(to); day = day.Add(dashboardTTFTRebuildSpan) {
 		if err := ctx.Err(); err != nil {
@@ -196,42 +197,76 @@ func rebuildDashboardTTFTHours(ctx context.Context, db *gorm.DB, from, to time.T
 			end = to
 		}
 		if err := withoutJIT(db, func(tx *gorm.DB) error {
-			return rebuildDashboardTTFTRange(tx, start, end, legacy)
+			return rebuildDashboardTTFTRange(tx, start, end, legacy, withSpeed)
 		}); err != nil {
-			return fmt.Errorf("schema 33: TTFT hours from %s: %w", day.Format(time.RFC3339), err)
+			return fmt.Errorf("dashboard stream metrics from %s: %w", day.Format(time.RFC3339), err)
 		}
 	}
 	return nil
 }
 
-func rebuildDashboardTTFTRange(tx *gorm.DB, start, end time.Time, legacy bool) error {
-	var rows []struct {
-		OutcomeAt time.Time
-		UserID    *int
-		TTFTMs    int64 `gorm:"column:ttft_ms"`
+func rebuildDashboardTTFTRange(tx *gorm.DB, start, end time.Time, legacy, withSpeed bool) error {
+	// The schema 33 online prefill can run before output spans exist.
+	current := "SELECT snap.ro_outcome_at AS outcome_at, snap.ro_user_id AS user_id, snap.ro_ttft_ms AS ttft_ms"
+	history := "SELECT old.outcome_at, old.user_id, old.ttft_ms"
+	updates := map[string]interface{}{"ttft_samples": 0, "ttft_buckets": *encodeDashboardTTFTBuckets(nil)}
+	columns := []string{"ttft_samples", "ttft_buckets"}
+	measured := "snap.ro_ttft_ms IS NOT NULL AND snap.ro_ttft_ms >= 0"
+	if withSpeed {
+		measured = "(" + measured + ") OR snap.ro_output_span_ms > 0"
+		current += ", snap.ro_actual_output_tokens AS tokens, snap.ro_output_span_ms AS span"
+		history += ", NULL::bigint, NULL::bigint"
+		updates["output_tps_buckets"] = ""
+		columns = append(columns, "output_tps_buckets")
 	}
-	query, args := dashboardTTFTLogSQL, []interface{}{start, end}
+	query, args := current+dashboardTTFTLogSQL+" AND ("+measured+")", []interface{}{start, end}
 	if legacy {
-		query, args = query+" UNION ALL "+dashboardTTFTLegacySQL, append(args, start, end)
+		query, args = query+" UNION ALL "+history+dashboardTTFTLegacySQL, append(args, start, end)
 	}
-	if err := tx.Raw(query, args...).Scan(&rows).Error; err != nil {
+	rows, err := tx.Raw(query, args...).Rows()
+	if err != nil {
 		return err
 	}
-	histograms := map[dashboardTTFTKey][]int64{}
-	add := func(key dashboardTTFTKey, ms int64) {
-		histograms[key] = addDashboardTTFTBucket(histograms[key], ms)
-	}
-	for _, row := range rows {
-		hour := dashboardRollupHour(row.OutcomeAt.Unix())
-		add(dashboardTTFTKey{hour, dashboardRollupScopeGlobal}, row.TTFTMs)
-		if row.UserID != nil && *row.UserID > 0 {
-			add(dashboardTTFTKey{hour, *row.UserID}, row.TTFTMs)
+	defer rows.Close()
+	histograms := map[dashboardTTFTKey]*StreamMetrics{}
+	for rows.Next() {
+		var at time.Time
+		var user *int
+		var ttft *int64
+		var tokens, span *int64
+		if withSpeed {
+			err = rows.Scan(&at, &user, &ttft, &tokens, &span)
+		} else {
+			err = rows.Scan(&at, &user, &ttft)
+		}
+		if err != nil {
+			return err
+		}
+		add := func(scope int) {
+			key := dashboardTTFTKey{dashboardRollupHour(at.Unix()), scope}
+			h := histograms[key]
+			if h == nil {
+				h = &StreamMetrics{}
+				histograms[key] = h
+			}
+			if ttft != nil && *ttft >= 0 {
+				h.ttft[routeHealthBucketOf(*ttft)]++
+			}
+			if tokens != nil && span != nil {
+				h.Speed.Add(*tokens, *span)
+			}
+		}
+		add(dashboardRollupScopeGlobal)
+		if user != nil && *user > 0 {
+			add(*user)
 		}
 	}
-	empty := encodeDashboardTTFTBuckets(nil)
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	if err := tx.Model(&DashboardUsageHourlyTotal{}).
 		Where("bucket_hour >= ? AND bucket_hour < ?", dashboardRollupHour(start.Unix()), end.Unix()).
-		UpdateColumns(map[string]interface{}{"ttft_samples": 0, "ttft_buckets": *empty}).Error; err != nil {
+		UpdateColumns(updates).Error; err != nil {
 		return err
 	}
 	if len(histograms) == 0 {
@@ -239,16 +274,19 @@ func rebuildDashboardTTFTRange(tx *gorm.DB, start, end time.Time, legacy bool) e
 	}
 	now := time.Now().UTC()
 	totals := make([]DashboardUsageHourlyTotal, 0, len(histograms))
-	for key, buckets := range histograms {
-		var samples int64
-		for _, count := range buckets {
-			samples += count
-		}
-		totals = append(totals, DashboardUsageHourlyTotal{BucketHour: key.hour, ScopeUserID: key.scope, TTFTSamples: samples, TTFTBuckets: encodeDashboardTTFTBuckets(buckets), LatencyBuckets: encodeDashboardLatencyBuckets(nil), UpdatedAt: now})
+	for key, h := range histograms {
+		totals = append(totals, DashboardUsageHourlyTotal{
+			BucketHour: key.hour, ScopeUserID: key.scope, UpdatedAt: now,
+			TTFTSamples: h.ttft.total(), TTFTBuckets: encodeDashboardTTFTBuckets(h.ttft[:]),
+			OutputTPSBuckets: h.Speed.dashboardBuckets(), LatencyBuckets: encodeDashboardLatencyBuckets(nil),
+		})
+	}
+	if !withSpeed {
+		tx = tx.Omit("OutputTPSBuckets")
 	}
 	return tx.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "bucket_hour"}, {Name: "scope_user_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"ttft_samples", "ttft_buckets"}),
+		DoUpdates: clause.AssignmentColumns(columns),
 	}).CreateInBatches(totals, 200).Error
 }
 
@@ -288,7 +326,7 @@ func PrefillSchema33(ctx context.Context, db *gorm.DB) error {
 		return err
 	}
 	if ok {
-		if err := rebuildDashboardTTFTHours(ctx, session, from, through); err != nil {
+		if err := rebuildDashboardTTFTHours(ctx, session, from, through, false); err != nil {
 			return err
 		}
 	}
@@ -372,7 +410,7 @@ func migrateSchema33Telemetry(db *gorm.DB) error {
 			from, ok = resume, true
 		}
 		if ok {
-			if err := rebuildDashboardTTFTHours(ctx, session, from, time.Now().UTC().Add(time.Hour).Truncate(time.Hour)); err != nil {
+			if err := rebuildDashboardTTFTHours(ctx, session, from, time.Now().UTC().Add(time.Hour).Truncate(time.Hour), false); err != nil {
 				return err
 			}
 		}

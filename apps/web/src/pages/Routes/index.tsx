@@ -1174,7 +1174,7 @@ function CatalogTable({
               })}
             </th>
             <th className='r'>
-              {t('page.console.plaza.table.ttft', { defaultValue: '首字' })}
+              {t('page.console.plaza.table.ttft', { defaultValue: 'TTFT' })}
             </th>
             <th className='r'>
               {t('page.console.plaza.table.speed', {

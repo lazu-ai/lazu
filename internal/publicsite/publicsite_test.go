@@ -71,10 +71,16 @@ func TestModelPageCarriesPricesForCrawlers(t *testing.T) {
 		`"@type":"Product"`,
 		`"image":"https://lazu.ai/og-image.png?v=9704e30193"`,
 		`"@type":"FAQPage"`,
-		"同官方",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("model page lacks %q", want)
+		}
+	}
+	// A lane at the official price carries no mark, and the official price
+	// has no row of its own.
+	for _, gone := range []string{"同官方", "Anthropic 官方价</"} {
+		if strings.Contains(html, gone) {
+			t.Errorf("model page still shows %q", gone)
 		}
 	}
 }
@@ -107,10 +113,14 @@ func TestModelPageListsLongContextPrices(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(body)
-	for _, want := range []string{"lazu-prices__row--dual", "lazu-prices__stack", "线路 / 分段", "&gt;272K", "$8.00", "$30.00", "$7.25", "$27.50", "整单按长上下文价计费"} {
+	for _, want := range []string{"lazu-prices__row--dual", "lazu-prices__stack", "线路 / 分段", "&gt;272K", "$7.25", "$27.50", "整单按长上下文价计费"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("model page lacks %q", want)
 		}
+	}
+	// The official price is stated in the lede, not as a row of its own.
+	if strings.Contains(html, "Anthropic 官方价</") || strings.Contains(html, "$30.00") {
+		t.Error("model page still lists the official price as a row")
 	}
 	if strings.Contains(html, "lazu-prices__row--tier") {
 		t.Error("model page still renders legacy tier sub-rows instead of D3 dual-stack cells")
@@ -138,10 +148,13 @@ func TestModelPageListsLongContextPrices(t *testing.T) {
 	}
 
 	md := ModelMarkdown(catalog, model)
-	for _, want := range []string{"input over 272k tokens | $7.25 | $27.50", "official, input over 272k tokens | $8.00 | $30.00", "billed entirely at the long-context prices"} {
+	for _, want := range []string{"input over 272k tokens | $7.25 | $27.50", "billed entirely at the long-context prices"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("model markdown lacks %q", want)
 		}
+	}
+	if strings.Contains(md, "official price |") || strings.Contains(md, "official, input over") {
+		t.Errorf("model markdown still lists the official price as a row:\n%s", md)
 	}
 	raw, err := ModelJSON(catalog, model)
 	if err != nil {
@@ -408,5 +421,35 @@ func TestModelsIndexVendorOrderLogoAndFilterSlugs(t *testing.T) {
 		if !strings.Contains(html, want) {
 			t.Errorf("models index lacks %q", want)
 		}
+	}
+}
+
+// A model with one live lane names that row after the model, in the page and
+// its markdown, and a lane that is switched off keeps its lane name.
+func TestSingleLaneUsesModelName(t *testing.T) {
+	catalog := loadFixture(t)
+	model, _ := catalog.Find("claude-opus-5-5")
+	off := false
+	var lanes []Lane
+	for _, lane := range Lanes(model) {
+		if lane.Key == "agent" {
+			lane.Available = &off
+		}
+		lanes = append(lanes, lane)
+	}
+	if len(lanes) != 2 {
+		t.Fatalf("fixture should give claude-opus-5-5 two lanes, got %d", len(lanes))
+	}
+	model.Lanes = lanes
+	md := ModelMarkdown(catalog, model)
+	name := DisplayName(model.ID)
+	if !strings.Contains(md, "| "+name+" | $4.00 | $20.00 |") {
+		t.Errorf("single-lane markdown does not name the row %q:\n%s", name, md)
+	}
+	if strings.Contains(md, "| Stable |") {
+		t.Errorf("single-lane markdown still says Stable:\n%s", md)
+	}
+	if !strings.Contains(md, "| Agent (not enabled) |") {
+		t.Errorf("switched-off lane lost its name:\n%s", md)
 	}
 }

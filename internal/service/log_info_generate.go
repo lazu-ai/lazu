@@ -66,7 +66,8 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, c
 	// frt is the first frame of a stream (often a metadata frame), ttft_ms
 	// the first event carrying output. A request that never streamed has
 	// neither, rather than a negative sentinel.
-	if relayInfo.IsStream && relayInfo.ReceivedStream() {
+	if relayInfo.ReceivedStream() {
+		other["output_span_ms"] = relayInfo.OutputSpan().Milliseconds()
 		other["frt"] = float64(relayInfo.FirstResponseTime.UnixMilli() - relayInfo.StartTime.UnixMilli())
 		if ttft := relayInfo.OutputTTFT(relayInfo.StartTime); ttft > 0 {
 			other["ttft_ms"] = ttft.Milliseconds()

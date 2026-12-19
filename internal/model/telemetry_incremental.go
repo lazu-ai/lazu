@@ -98,7 +98,14 @@ func telemetryOutcomeRow(outcome *RoutingOutcome, log *Log) *dashboardRollupOutc
 	if outcome == nil {
 		return nil
 	}
-	row := &dashboardRollupOutcomeRow{RequestID: outcome.RequestID, UserID: outcome.UserID, ChannelID: outcome.ChannelID, ChannelName: outcome.ChannelName, StatusCode: outcome.StatusCode, ActualInputTokens: outcome.ActualInputTokens, CachedInputTokens: outcome.CachedInputTokens, ActualOutputTokens: outcome.ActualOutputTokens, UpstreamCostUSD: outcome.UpstreamCostUSD, ChargedCostUSD: outcome.ChargedCostUSD, GrossMarginUSD: outcome.GrossMarginUSD, TotalDurationMs: outcome.TotalDurationMs, WasStreaming: outcome.WasStreaming, TTFTMs: outcome.TTFTMs, AudioOutputTokens: outcome.AudioOutputTokens, ImageOutputTokens: outcome.ImageOutputTokens, OutcomeAt: outcome.OutcomeAt}
+	row := &dashboardRollupOutcomeRow{
+		RequestID: outcome.RequestID, UserID: outcome.UserID, ChannelID: outcome.ChannelID,
+		ChannelName: outcome.ChannelName, StatusCode: outcome.StatusCode, ActualInputTokens: outcome.ActualInputTokens,
+		CachedInputTokens: outcome.CachedInputTokens, ActualOutputTokens: outcome.ActualOutputTokens, UpstreamCostUSD: outcome.UpstreamCostUSD,
+		ChargedCostUSD: outcome.ChargedCostUSD, GrossMarginUSD: outcome.GrossMarginUSD, TotalDurationMs: outcome.TotalDurationMs,
+		OutputSpanMs: outcome.OutputSpanMs, StreamAborted: outcome.StreamAborted, TTFTMs: outcome.TTFTMs,
+		AudioOutputTokens: outcome.AudioOutputTokens, ImageOutputTokens: outcome.ImageOutputTokens, OutcomeAt: outcome.OutcomeAt,
+	}
 	if row.UserID == nil && log != nil {
 		id := log.UserId
 		row.UserID = &id
@@ -172,7 +179,14 @@ func applyHourlyStateTx(tx *gorm.DB, hour int64, state *dashboardRollupBuildStat
 	totals := make([]DashboardUsageHourlyTotal, 0, len(scopes))
 	for _, scope := range scopes {
 		a := state.totals[scope]
-		row := DashboardUsageHourlyTotal{BucketHour: hour, ScopeUserID: scope, RequestCount: a.RequestCount, OutcomeCount: a.OutcomeCount, AmountMicrousd: a.AmountMicrousd, UpstreamMicrousd: a.UpstreamMicrousd, GrossMicrousd: a.GrossMicrousd, CostSampleCount: a.CostSampleCount, PromptTokens: a.PromptTokens, CachedInputTokens: a.CachedInputTokens, CompletionTokens: a.CompletionTokens, ErrorCount: a.ErrorCount, LatencyMsSum: a.LatencyMsSum, LatencyBuckets: encodeDashboardLatencyBuckets(a.LatencyBuckets), TTFTSamples: a.TTFTSamples, TTFTBuckets: encodeDashboardTTFTBuckets(a.TTFTBuckets), UpdatedAt: time.Now().UTC()}
+		row := DashboardUsageHourlyTotal{
+			BucketHour: hour, ScopeUserID: scope, RequestCount: a.RequestCount,
+			OutcomeCount: a.OutcomeCount, AmountMicrousd: a.AmountMicrousd, UpstreamMicrousd: a.UpstreamMicrousd,
+			GrossMicrousd: a.GrossMicrousd, CostSampleCount: a.CostSampleCount, PromptTokens: a.PromptTokens,
+			CachedInputTokens: a.CachedInputTokens, CompletionTokens: a.CompletionTokens, ErrorCount: a.ErrorCount,
+			LatencyMsSum: a.LatencyMsSum, LatencyBuckets: encodeDashboardLatencyBuckets(a.LatencyBuckets), TTFTSamples: a.TTFTSamples,
+			TTFTBuckets: encodeDashboardTTFTBuckets(a.TTFTBuckets), OutputTPSBuckets: a.Speed.dashboardBuckets(), UpdatedAt: time.Now().UTC(),
+		}
 		if tx.Dialector.Name() == "postgres" {
 			totals = append(totals, row)
 		} else if err := mergeHourlyTotalTx(tx, &row, totalFields); err != nil {
@@ -180,7 +194,13 @@ func applyHourlyStateTx(tx *gorm.DB, hour int64, state *dashboardRollupBuildStat
 		}
 	}
 	if len(totals) > 0 {
-		if err := batchUpsert(tx, &totals, "dashboard_usage_hourly_totals", []string{"bucket_hour", "scope_user_id"}, totalFields, map[string]interface{}{"latency_buckets": mergeLatencyBucketsSQL("dashboard_usage_hourly_totals"), "ttft_buckets": mergeHistogramSQL("dashboard_usage_hourly_totals", "ttft_buckets"), "updated_at": time.Now().UTC()}); err != nil {
+		const table = "dashboard_usage_hourly_totals"
+		if err := batchUpsert(tx, &totals, table, []string{"bucket_hour", "scope_user_id"}, totalFields, map[string]interface{}{
+			"latency_buckets":    mergeLatencyBucketsSQL(table),
+			"ttft_buckets":       mergeHistogramSQL(table, "ttft_buckets"),
+			"output_tps_buckets": mergeOutputTPSBucketsSQL(),
+			"updated_at":         time.Now().UTC(),
+		}); err != nil {
 			return err
 		}
 	}
@@ -212,6 +232,16 @@ func applyHourlyStateTx(tx *gorm.DB, hour int64, state *dashboardRollupBuildStat
 
 // A correlated expression in ON CONFLICT merges histogram bins atomically
 // while PostgreSQL holds the row lock, eliminating per-dimension reads.
+// Skip the speed merge for batches without measured output. Expand each
+// dense array once, independent of the number of bins.
+func mergeOutputTPSBucketsSQL() clause.Expr {
+	return gorm.Expr(`CASE WHEN excluded.output_tps_buckets = '' THEN dashboard_usage_hourly_totals.output_tps_buckets
+	WHEN COALESCE(dashboard_usage_hourly_totals.output_tps_buckets,'') = '' THEN excluded.output_tps_buckets
+	ELSE (SELECT jsonb_agg(a.value::bigint + b.value::bigint ORDER BY a.ordinality)::text
+	FROM jsonb_array_elements_text(dashboard_usage_hourly_totals.output_tps_buckets::jsonb) WITH ORDINALITY a
+	JOIN jsonb_array_elements_text(excluded.output_tps_buckets::jsonb) WITH ORDINALITY b USING (ordinality)) END`)
+}
+
 func mergeLatencyBucketsSQL(table string) clause.Expr {
 	return mergeHistogramSQL(table, "latency_buckets")
 }
@@ -257,6 +287,13 @@ func mergeHourlyTotalTx(tx *gorm.DB, row *DashboardUsageHourlyTotal, fields []st
 		return err
 	}
 	updates["ttft_buckets"] = ttft
+	if row.OutputTPSBuckets != "" {
+		speed, err := mergeLatencyBuckets(old.OutputTPSBuckets, row.OutputTPSBuckets)
+		if err != nil {
+			return err
+		}
+		updates["output_tps_buckets"] = speed
+	}
 	return tx.Model(&old).Updates(updates).Error
 }
 func mergeHourlyDimensionTx(tx *gorm.DB, row *DashboardUsageHourlyDimension, fields []string) error {

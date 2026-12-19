@@ -58,18 +58,13 @@ type PlatformSummary = {
   low_balance_active?: number;
 };
 
-type TimingDay = {
-  day: string;
-  samples: number;
-  post_samples: number;
-  gateway_pre_p95_ms: number | null;
-  gateway_post_p95_ms: number | null;
-};
-
-type GatewayPerformanceResponse = {
-  timezone: string;
-  days: TimingDay[] | null;
-};
+/** "0.74s" under ten seconds, "9.8s" and "38s" above. */
+const formatTtftSeconds = (ms: number) =>
+  ms < 1000
+    ? `${(ms / 1000).toFixed(2)}s`
+    : ms < 100_000
+      ? `${(ms / 1000).toFixed(1)}s`
+      : `${Math.round(ms / 1000)}s`;
 
 type LedgerTab =
   | 'sources'
@@ -117,17 +112,6 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
     staleTime: 60_000,
   });
 
-  const gatewayPerf = useQuery<GatewayPerformanceResponse>({
-    queryKey: ['ops', 'gateway-performance'],
-    queryFn: async () =>
-      unwrap<GatewayPerformanceResponse>(
-        await API.get('/api/ops/gateway-performance', {
-          skipErrorHandler: true,
-        }),
-      ),
-    staleTime: 60_000,
-  });
-
   const reviews = useModelInfoReviewsQuery(root);
   const drafts = useAnnouncementDraftCount(root);
 
@@ -157,21 +141,6 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
     () => buildModelColorMap(data?.model_series, data?.models),
     [data?.model_series, data?.models],
   );
-
-  const latestGateway = useMemo(() => {
-    const days = gatewayPerf.data?.days ?? [];
-    for (let i = days.length - 1; i >= 0; i -= 1) {
-      const d = days[i];
-      if (d && (d.samples > 0 || d.post_samples > 0)) {
-        const pre = d.gateway_pre_p95_ms;
-        const post = d.gateway_post_p95_ms;
-        const total =
-          pre != null && post != null ? pre + post : pre != null ? pre : post;
-        return { total, pre, post };
-      }
-    }
-    return null;
-  }, [gatewayPerf.data]);
 
   const sources = useMemo(() => {
     return [...(health.data?.providers ?? [])]
@@ -420,35 +389,31 @@ export default function PlatformOverview({ range, onRange, onExport }: Props) {
             </div>
             <div className='ov-v2-cell'>
               <span className='ov-v2-k'>
-                {t(`${ns}.p95ttft`, { defaultValue: 'P95 首字' })}
+                {t(`${ns}.p95ttft`, { defaultValue: 'TTFT P95' })}
               </span>
               <strong className='ov-v2-v lz-mono'>
                 <Metric pending={pending} chars={5}>
                   {totals?.p95_ttft_ms
-                    ? `${(totals.p95_ttft_ms / 1000).toFixed(2)}s`
+                    ? formatTtftSeconds(totals.p95_ttft_ms)
                     : '—'}
                 </Metric>
               </strong>
               <span className='ov-v2-s'>
-                {t(`${ns}.streamShort`, { defaultValue: '流式' })}
+                {t(`${ns}.allText`, { defaultValue: '全部文本请求' })}
               </span>
             </div>
             <div className='ov-v2-cell'>
               <span className='ov-v2-k'>
-                {t(`${ns}.gatewayLatency`, { defaultValue: '网关耗时' })}
+                {t(`${ns}.outputSpeed`, { defaultValue: '输出速度' })}
               </span>
               <strong className='ov-v2-v lz-mono'>
-                <Metric pending={gatewayPerf.isPending} chars={5}>
-                  {latestGateway?.total != null
-                    ? `${Math.round(latestGateway.total)}ms`
+                <Metric pending={pending} chars={7}>
+                  {totals?.p50_output_tps
+                    ? `${Math.round(totals.p50_output_tps)} tok/s`
                     : '—'}
                 </Metric>
               </strong>
-              <span className='ov-v2-s lz-mono'>
-                {latestGateway?.pre != null || latestGateway?.post != null
-                  ? `${latestGateway.pre != null ? Math.round(latestGateway.pre) : '—'} / ${latestGateway.post != null ? Math.round(latestGateway.post) : '—'}ms`
-                  : 'P95'}
-              </span>
+              <span className='ov-v2-s lz-mono'>P50</span>
             </div>
           </div>
         </div>

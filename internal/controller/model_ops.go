@@ -59,6 +59,7 @@ type modelOpsProbeBucket struct {
 }
 
 type modelOpsHealth struct {
+	channelHealthStreamFigures
 	RequestCount  int64                 `json:"request_count"`
 	ErrorCount    int64                 `json:"error_count"`
 	SuccessRate   *float64              `json:"success_rate"`
@@ -1124,7 +1125,12 @@ func modelOpsModelChannelHealth(names []string, channelIDs []int, since time.Tim
 	for _, id := range channelIDs {
 		wantedChannels[id] = true
 	}
-	records := map[string]*modelOpsUpstreamRecord{}
+	type poolRecord struct {
+		modelOpsUpstreamRecord
+		metrics               model.StreamMetrics
+		interrupted, streamed int64
+	}
+	records := map[string]*poolRecord{}
 	for _, row := range window.Rows {
 		if row.Kind == model.ChannelHealthKindProbe || !wantedNames[row.ModelName] || !wantedChannels[row.ChannelID] {
 			continue
@@ -1132,13 +1138,23 @@ func modelOpsModelChannelHealth(names []string, channelIDs []int, since time.Tim
 		key := modelOpsCostKey(row.ModelName, row.ChannelID)
 		record := records[key]
 		if record == nil {
-			record = &modelOpsUpstreamRecord{}
+			record = &poolRecord{}
 			records[key] = record
 		}
 		record.add(row, since, windowHours)
+		// Superseded attempts still count for upstream availability. Only
+		// the final traffic row describes the stream the caller received.
+		if row.Kind == model.ChannelHealthKindTraffic {
+			metrics := row.StreamMetrics()
+			record.metrics.Merge(&metrics)
+			record.interrupted += row.Interrupted
+			record.streamed += row.Streamed
+		}
 	}
 	for key, record := range records {
-		result[key] = record.health(since, windowHours)
+		health := record.health(since, windowHours)
+		health.channelHealthStreamFigures = streamFigures(&record.metrics, record.interrupted, record.streamed)
+		result[key] = health
 	}
 	return result, true, nil
 }

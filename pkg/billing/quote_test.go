@@ -332,6 +332,17 @@ func TestCompareOfficialPricesEveryTokenLineAtListPrice(t *testing.T) {
 	if want := MicroUSD(85_290 + 16_050 + 190_208); got.TotalMicrousd != want {
 		t.Fatalf("official total = %d, want %d", got.TotalMicrousd, want)
 	}
+	wantLines := map[string]OfficialLineItem{
+		"input": {"input", listIn, 85290}, "output": {"output", listOut, 16050}, "cache_read": {"cache_read", listCache, 190208},
+	}
+	if len(got.LineItems) != len(quote.LineItems) {
+		t.Fatal(got.LineItems)
+	}
+	for i, item := range quote.LineItems {
+		if got.LineItems[i] != wantLines[item.Dimension] {
+			t.Fatal(got.LineItems)
+		}
+	}
 	// The receipt rounds (official − charged) / official.
 	if pct := ((got.TotalMicrousd-quote.TotalMicrousd)*1000/got.TotalMicrousd + 5) / 10; pct != 82 {
 		t.Fatalf("saving = %d%%, want 82%%", pct)
@@ -349,6 +360,9 @@ func TestCompareOfficialCarriesNonTokenLines(t *testing.T) {
 	got := CompareOfficial(quote, OfficialPrices{Input: &listIn, Output: &listOut})
 	if got == nil || got.TotalMicrousd != 2_000+4_000+5_000 {
 		t.Fatalf("official total = %v, want 11000", got)
+	}
+	if len(got.LineItems) != 3 || got.LineItems[2] != (OfficialLineItem{quote.LineItems[2].Dimension, req, req}) {
+		t.Fatal(got.LineItems)
 	}
 }
 

@@ -16,7 +16,11 @@ export type OverviewTotals = {
   completion_tokens: number;
   cached_tokens: number;
   p95_latency_ms: number | null;
+  /** Over every text request whose upstream streamed, the client's
+   *  stream flag aside. */
   p95_ttft_ms: number | null;
+  /** P50 of per-request output speed, tok/s. */
+  p50_output_tps?: number | null;
   active_users?: number;
 };
 

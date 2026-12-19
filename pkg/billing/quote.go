@@ -104,7 +104,15 @@ type PeakApplied struct {
 
 // OfficialComparison prices a quote's usage at the vendor's list price.
 type OfficialComparison struct {
-	TotalMicrousd MicroUSD `json:"total_microusd"`
+	LineItems     []OfficialLineItem `json:"line_items,omitempty"`
+	TotalMicrousd MicroUSD           `json:"total_microusd"`
+}
+
+// OfficialLineItem uses the quantity and order of the corresponding charged line.
+type OfficialLineItem struct {
+	Dimension      string   `json:"dimension"`
+	UnitMicrousd   MicroUSD `json:"unit_microusd"`
+	AmountMicrousd MicroUSD `json:"amount_microusd"`
 }
 
 // OfficialPrices are a model's published list prices per Mtok; nil where
@@ -139,7 +147,7 @@ func CompareOfficial(q QuoteResult, official OfficialPrices) *OfficialComparison
 			return nil
 		}
 	}
-	total := MicroUSD(0)
+	result := &OfficialComparison{LineItems: make([]OfficialLineItem, 0, len(q.LineItems))}
 	compared := false
 	for _, item := range q.LineItems {
 		var unit *MicroUSD
@@ -158,18 +166,21 @@ func CompareOfficial(q QuoteResult, official OfficialPrices) *OfficialComparison
 			// The official-price projection has no lifetime-specific write prices.
 			unit = nil
 		default:
-			total += item.AmountMicrousd
+			result.LineItems = append(result.LineItems, OfficialLineItem{item.Dimension, item.UnitMicrousd, item.AmountMicrousd})
+			result.TotalMicrousd += item.AmountMicrousd
 			continue
 		}
 		if unit == nil || *unit <= 0 {
 			return nil
 		}
-		total += tokenAmountMicrousd(item.Quantity, *unit)
+		amount := tokenAmountMicrousd(item.Quantity, *unit)
+		result.LineItems = append(result.LineItems, OfficialLineItem{item.Dimension, *unit, amount})
+		result.TotalMicrousd += amount
 	}
 	if !compared {
 		return nil
 	}
-	return &OfficialComparison{TotalMicrousd: total}
+	return result
 }
 
 // ContextTierApplied records which long-context tier priced a request.

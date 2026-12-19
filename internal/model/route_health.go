@@ -71,8 +71,7 @@ type RouteHealthHourly struct {
 	Failures      int64  `gorm:"not null;default:0"`
 	DurationSumMs int64  `gorm:"not null;default:0"`
 	DurationCount int64  `gorm:"not null;default:0"`
-	OutputTokens  int64  `gorm:"not null;default:0"`
-	DecodeMs      int64  `gorm:"not null;default:0"`
+	SpeedHist     string `gorm:"type:text"`
 	Interrupted   int64  `gorm:"not null;default:0"`
 	Streamed      int64  `gorm:"not null;default:0"`
 	LastAtMs      int64  `gorm:"not null;default:0"`
@@ -104,10 +103,14 @@ func routeHealthHourOf(at time.Time) int64 {
 type routeHealthHistogram [routeHealthHistogramSize]int64
 
 func routeHealthBucketOf(ms int64) int {
-	if float64(ms) < routeHealthHistogramBase {
+	return routeHealthBucketFor(float64(ms))
+}
+
+func routeHealthBucketFor(value float64) int {
+	if value < routeHealthHistogramBase {
 		return 0
 	}
-	index := 1 + int(math.Floor(math.Log(float64(ms)/routeHealthHistogramBase)/math.Log(routeHealthHistogramRatio)))
+	index := 1 + int(math.Floor(math.Log(value/routeHealthHistogramBase)/math.Log(routeHealthHistogramRatio)))
 	if index >= routeHealthHistogramSize {
 		return routeHealthHistogramSize - 1
 	}
@@ -202,6 +205,8 @@ func decodeRouteHealthHistogram(encoded string) routeHealthHistogram {
 
 // --- computing hours from raw facts ---------------------------------------
 
+// healthTimes scans one compact list of integers per group. OutputPairs
+// alternates token counts and spans from the same request.
 type healthTimes []int64
 
 func (list *healthTimes) Scan(value any) error {
@@ -236,7 +241,8 @@ type routeHealthEvent struct {
 	OutcomeAt    ChannelHealthTime
 	IsError      int64
 	DurationMs   int64
-	TtftMs       int64
+	TtftMs       *int64
+	OutputPairs  healthTimes `gorm:"type:text"`
 	MaxStallMs   int64
 	OutputTokens int64
 	DecodeMs     int64
@@ -255,6 +261,7 @@ type routeHealthKey struct {
 type routeHealthAccumulator struct {
 	row                   RouteHealthHourly
 	duration, ttft, stall routeHealthHistogram
+	speed                 OutputSpeedHistogram
 	lastNamedAt           int64
 }
 
@@ -278,7 +285,7 @@ func ComputeRouteHealthHours(ctx context.Context, from, to time.Time) ([]RouteHe
 }
 
 // Keep all latency samples in the existing Go histogram classifier. Sending
-// only three integer lists and the totals avoids transferring and decoding a
+// grouped integer lists and the totals avoids transferring and decoding a
 // full row per request. OFFSET 0 evaluates the verdict expressions only once.
 func groupedHealthSQL(query string, start, end time.Time) string {
 	hour := ""
@@ -288,9 +295,10 @@ func groupedHealthSQL(query string, start, end time.Time) string {
 	return `SELECT model_name,lane,channel_id,kind,MAX(outcome_at) AS outcome_at,
  COUNT(*) AS samples,SUM(is_error) AS is_error,
  string_agg(duration_ms::text,',') FILTER (WHERE duration_ms>0) AS durations,
- string_agg(ttft_ms::text,',') FILTER (WHERE ttft_ms>0) AS first_tokens,
+ string_agg(ttft_ms::text,',') FILTER (WHERE ttft_ms IS NOT NULL) AS first_tokens,
  string_agg(max_stall_ms::text,',') FILTER (WHERE max_stall_ms>0) AS stalls,
- SUM(output_tokens) AS output_tokens,SUM(decode_ms) AS decode_ms,
+ string_agg(output_tokens::text || ',' || decode_ms::text, ',')
+ FILTER (WHERE decode_ms IS NOT NULL) AS output_pairs,
  SUM(interrupted) AS interrupted,SUM(streamed) AS streamed
  FROM (` + query + ` OFFSET 0) samples
  GROUP BY model_name,lane,channel_id,kind` + hour
@@ -349,7 +357,10 @@ func aggregateRouteHealthEvents(events []routeHealthEvent) []RouteHealthHourly {
 			if event.DurationMs > 0 {
 				event.Durations = []int64{event.DurationMs}
 			}
-			acc.ttft.add(event.TtftMs)
+			if event.TtftMs != nil {
+				event.FirstTokens = []int64{*event.TtftMs}
+			}
+			acc.speed.Add(event.OutputTokens, event.DecodeMs)
 			acc.stall.add(event.MaxStallMs)
 		}
 		row.Samples += event.Samples
@@ -360,13 +371,14 @@ func aggregateRouteHealthEvents(events []routeHealthEvent) []RouteHealthHourly {
 			acc.duration.add(ms)
 		}
 		for _, ms := range event.FirstTokens {
-			acc.ttft.add(ms)
+			acc.ttft[routeHealthBucketOf(ms)]++
 		}
 		for _, ms := range event.Stalls {
 			acc.stall.add(ms)
 		}
-		row.OutputTokens += event.OutputTokens
-		row.DecodeMs += event.DecodeMs
+		for i := 0; i+1 < len(event.OutputPairs); i += 2 {
+			acc.speed.Add(event.OutputPairs[i], event.OutputPairs[i+1])
+		}
 		row.Interrupted += event.Interrupted
 		row.Streamed += event.Streamed
 		at := event.OutcomeAt.Time.UnixMilli()
@@ -382,6 +394,7 @@ func aggregateRouteHealthEvents(events []routeHealthEvent) []RouteHealthHourly {
 	for _, acc := range accumulators {
 		acc.row.DurationHist = acc.duration.encode()
 		acc.row.TTFTHist = acc.ttft.encode()
+		acc.row.SpeedHist = acc.speed.Bins.encode()
 		acc.row.StallHist = acc.stall.encode()
 		result = append(result, acc.row)
 	}
@@ -427,8 +440,6 @@ func addHealthSamples(current, old RouteHealthHourly) RouteHealthHourly {
 	current.Failures += old.Failures
 	current.DurationSumMs += old.DurationSumMs
 	current.DurationCount += old.DurationCount
-	current.OutputTokens += old.OutputTokens
-	current.DecodeMs += old.DecodeMs
 	current.Interrupted += old.Interrupted
 	current.Streamed += old.Streamed
 	current.LastAtMs = max(current.LastAtMs, old.LastAtMs)
@@ -441,6 +452,7 @@ func addHealthSamples(current, old RouteHealthHourly) RouteHealthHourly {
 	}{
 		{&current.DurationHist, old.DurationHist},
 		{&current.TTFTHist, old.TTFTHist},
+		{&current.SpeedHist, old.SpeedHist},
 		{&current.StallHist, old.StallHist},
 	} {
 		histogram := decodeRouteHealthHistogram(*pair.dst)
@@ -787,6 +799,11 @@ func LoadRouteHealthWindow(ctx context.Context, since, until time.Time) (RouteHe
 	return window, nil
 }
 
+// StreamMetrics decodes the hourly distributions for merging before ranking.
+func (row *RouteHealthHourly) StreamMetrics() StreamMetrics {
+	return StreamMetrics{ttft: decodeRouteHealthHistogram(row.TTFTHist), Speed: OutputSpeedHistogram{Bins: decodeRouteHealthHistogram(row.SpeedHist)}}
+}
+
 // Evidence sums the window per (model, lane, channel, kind). Attempts keep
 // their own kind: the lane fold leaves them out, the upstream view counts them.
 func (w RouteHealthWindow) Evidence() []ChannelHealthEvidenceRow {
@@ -807,8 +824,8 @@ func (w RouteHealthWindow) Evidence() []ChannelHealthEvidenceRow {
 		sum.ErrorCount += row.Failures
 		sum.DurationSumMs += row.DurationSumMs
 		sum.DurationCount += row.DurationCount
-		sum.OutputTokens += row.OutputTokens
-		sum.DecodeMs += row.DecodeMs
+		metrics := row.StreamMetrics()
+		sum.Metrics.Merge(&metrics)
 		sum.InterruptedCount += row.Interrupted
 		sum.StreamedCount += row.Streamed
 		if row.LastAtMs > 0 && (!sum.LastEvidenceAt.Valid || row.LastAtMs > sum.LastEvidenceAt.Time.UnixMilli()) {
@@ -947,21 +964,11 @@ type BucketPerformance struct {
 // token and the longest pause pool traffic and probes. Superseded attempts
 // stay out: the lane describes the answers customers got.
 func (w RouteHealthWindow) Percentiles(population RouteHealthPopulation) []ChannelHealthPercentileRow {
-	type bucketStats struct {
-		ttft             routeHealthHistogram
-		tokens, decodeMs int64
-	}
-	figures := func(b *bucketStats) BucketPerformance {
-		result := BucketPerformance{TTFTP50Ms: b.ttft.quantile(.5), TTFTP95Ms: b.ttft.quantile(.95)}
-		if b.decodeMs > 0 && b.tokens > 0 {
-			result.OutputTPS = float64(b.tokens) * 1000 / float64(b.decodeMs)
-		}
-		return result
-	}
 	type laneHists struct {
-		recent                                      bucketStats
-		buckets                                     map[int]*bucketStats
-		trafficDuration, probeDuration, ttft, stall routeHealthHistogram
+		recent                                StreamMetrics
+		buckets                               map[int]*StreamMetrics
+		trafficDuration, probeDuration, stall routeHealthHistogram
+		metrics                               StreamMetrics
 	}
 	excluded := make(map[string]bool, len(population.Excluded))
 	for _, route := range population.Excluded {
@@ -1015,26 +1022,22 @@ func (w RouteHealthWindow) Percentiles(population RouteHealthPopulation) []Chann
 		} else {
 			hists.trafficDuration.merge(&duration)
 		}
-		ttft := decodeRouteHealthHistogram(row.TTFTHist)
-		hists.ttft.merge(&ttft)
+		metrics := row.StreamMetrics()
+		hists.metrics.Merge(&metrics)
 		if population.ChartSince != 0 && row.Hour >= population.ChartSince {
-			hists.recent.ttft.merge(&ttft)
-			hists.recent.tokens += row.OutputTokens
-			hists.recent.decodeMs += row.DecodeMs
+			hists.recent.Merge(&metrics)
 		}
-		if population.BucketIndex != nil && (row.TTFTHist != "" || row.DecodeMs > 0) {
+		if population.BucketIndex != nil && (row.TTFTHist != "" || row.SpeedHist != "") {
 			index := population.BucketIndex(name, row.Hour)
 			if hists.buckets == nil {
-				hists.buckets = make(map[int]*bucketStats)
+				hists.buckets = make(map[int]*StreamMetrics)
 			}
 			b := hists.buckets[index]
 			if b == nil {
-				b = &bucketStats{}
+				b = &StreamMetrics{}
 				hists.buckets[index] = b
 			}
-			b.ttft.merge(&ttft)
-			b.tokens += row.OutputTokens
-			b.decodeMs += row.DecodeMs
+			b.Merge(&metrics)
 		}
 		stall := decodeRouteHealthHistogram(row.StallHist)
 		hists.stall.merge(&stall)
@@ -1047,18 +1050,19 @@ func (w RouteHealthWindow) Percentiles(population RouteHealthPopulation) []Chann
 		if len(hists.buckets) > 0 {
 			performance = make(map[int]BucketPerformance, len(hists.buckets))
 			for i, b := range hists.buckets {
-				performance[i] = figures(b)
+				performance[i] = b.Figures()
 			}
 		}
 		result = append(result, ChannelHealthPercentileRow{
-			Recent:            figures(&hists.recent),
+			Speed:             hists.metrics.Speed,
+			Recent:            hists.recent.Figures(),
 			Performance:       performance,
 			ModelName:         names[key][0],
 			Lane:              names[key][1],
 			P95LatencyMs:      hists.trafficDuration.quantile(0.95),
 			ProbeP95LatencyMs: hists.probeDuration.quantile(0.95),
-			TTFTP50Ms:         hists.ttft.quantile(0.50),
-			TTFTP95Ms:         hists.ttft.quantile(0.95),
+			TTFTP50Ms:         hists.metrics.ttft.quantile(0.50),
+			TTFTP95Ms:         hists.metrics.ttft.quantile(0.95),
 			P50LatencyMs:      hists.trafficDuration.quantile(0.50),
 			ProbeP50LatencyMs: hists.probeDuration.quantile(0.50),
 			StallP50Ms:        hists.stall.quantile(0.50),

@@ -310,23 +310,11 @@ func ModelMarkdown(catalog Catalog, model Model) string {
 		return b.String()
 	}
 	b.WriteString("\n## Prices (USD per million tokens)\n\n| Lane | Input | Output | Cache read | Cache write 5m | 7-day availability |\n|---|---|---|---|---|---|\n")
-	if model.OfficialInput > 0 {
-		out := "—"
-		if model.OfficialOutput > 0 {
-			out = MoneyShort(model.OfficialOutput)
-		}
-		fmt.Fprintf(&b, "| %s official price | %s | %s | — | — | — |\n", page.MakerName, MoneyShort(model.OfficialInput), out)
-		if tier := model.OfficialTier; tier != nil && tier.Threshold > 0 {
-			base := ListPrice{Input: &model.OfficialInput, Output: &model.OfficialOutput}
-			input, output, _, _ := TierPrices(tier, base, nil, nil)
-			fmt.Fprintf(&b, "| %s official, input over %s tokens | %s | %s | — | — | — |\n", page.MakerName, TokenWindow(tier.Threshold), mdMoney(input), mdMoney(output))
-		}
-	}
 	tiered := false
 	for _, lane := range Lanes(model) {
 		list := LaneList(lane, model)
 		read, write := LaneCache(lane, model)
-		label := laneLabel(lane, "en")
+		label := laneName(lane, model, "en")
 		if !LaneOn(lane) {
 			label += " (not enabled)"
 		}

@@ -48,6 +48,13 @@ export type ModelOpsHealth = {
    *  is its probes; absent for a traffic record. */
   source?: 'probe' | 'traffic';
   success_rate: number | null;
+  /** Successful text requests on this model and channel: time to the first
+   *  output token, and P50 output speed in tok/s. */
+  ttft_p50_ms?: number | null;
+  ttft_p95_ms?: number | null;
+  output_tps?: number | null;
+  /** Streams that began output and did not finish, 0–1. */
+  interruption_rate?: number | null;
 };
 
 export type ModelOpsObservationState = 'fail' | 'na' | 'pass' | 'pending';

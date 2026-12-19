@@ -85,7 +85,29 @@ type channelHealthBucketView struct {
 	Tone         string    `json:"tone"`
 }
 
+type channelHealthStreamFigures struct {
+	TTFTP50Ms        *float64 `json:"ttft_p50_ms,omitempty"`
+	TTFTP95Ms        *float64 `json:"ttft_p95_ms,omitempty"`
+	OutputTPS        *float64 `json:"output_tps,omitempty"`
+	InterruptionRate *float64 `json:"interruption_rate,omitempty"`
+}
+
+func streamFigures(metrics *model.StreamMetrics, interrupted, streamed int64) channelHealthStreamFigures {
+	f := metrics.Figures()
+	out := channelHealthStreamFigures{
+		TTFTP50Ms: positiveChannelHealthFigure(f.TTFTP50Ms),
+		TTFTP95Ms: positiveChannelHealthFigure(f.TTFTP95Ms),
+		OutputTPS: positiveChannelHealthFigure(f.OutputTPS),
+	}
+	if streamed > 0 {
+		rate := float64(interrupted) / float64(streamed)
+		out.InterruptionRate = &rate
+	}
+	return out
+}
+
 type channelHealthSourceView struct {
+	channelHealthStreamFigures
 	RejectedCount            int64                    `json:"rejected_count,omitempty"`
 	RejectedTop              []channelHealthRejection `json:"rejected_top,omitempty"`
 	ProbeConsecutiveFailures int                      `json:"probe_consecutive_failures,omitempty"`
@@ -137,8 +159,7 @@ type channelHealthSourceView struct {
 	// Successful traffic samples with a measured duration decide whether
 	// customer latency has enough observations to replace probe latency.
 	trafficDurationCount int64
-	outputTokens         int64
-	decodeMs             int64
+	metrics              model.StreamMetrics
 	interrupted          int64
 	streamed             int64
 	lastTrafficAt        *time.Time
@@ -224,12 +245,7 @@ type channelHealthLaneView struct {
 	// mean something next to what it costs.
 	InputPerMtok  *float64 `json:"input_per_mtok,omitempty"`
 	OutputPerMtok *float64 `json:"output_per_mtok,omitempty"`
-	// OutputTokens and DecodeMs are the raw inputs behind OutputTPS. They are
-	// published so any consumer aggregating several lanes divides totals once
-	// rather than averaging ratios, which would weight a short-response lane
-	// the same as a long-response one.
-	OutputTokens  int64      `json:"output_tokens"`
-	DecodeMs      int64      `json:"decode_ms"`
+	speed         model.OutputSpeedHistogram
 	LastOutcomeAt *time.Time `json:"last_outcome_at,omitempty"`
 	LastProbedAt  *time.Time `json:"last_probed_at,omitempty"`
 	// ProbeCount and ProbeErrorCount are the synthetic half of the window's
@@ -683,7 +699,6 @@ func neutralizeChannelHealthProvenance(row channelHealthLaneView) channelHealthL
 	row.Source = neutral(row.Source)
 	row.RequestCount, row.ErrorCount = 0, 0
 	row.ProbeCount, row.ProbeErrorCount = 0, 0
-	row.OutputTokens, row.DecodeMs = 0, 0
 	row.LastOutcomeAt = laterChannelHealthTime(row.LastOutcomeAt, row.LastProbedAt)
 	row.LastProbedAt = nil
 	buckets := make([]channelHealthBucketView, len(row.Buckets))
@@ -1191,8 +1206,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 		}
 		source.durationSumMs += row.DurationSumMs
 		source.durationCount += row.DurationCount
-		source.outputTokens += row.OutputTokens
-		source.decodeMs += row.DecodeMs
+		source.metrics.Merge(&row.Metrics)
 		source.interrupted += row.InterruptedCount
 		source.streamed += row.StreamedCount
 		source.LastEvidenceAt = laterChannelHealthTime(source.LastEvidenceAt, last)
@@ -1211,6 +1225,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 		acc.probeP95 = row.ProbeP95LatencyMs
 		acc.recent = row.Recent
 		acc.performance = row.Performance
+		acc.view.speed = row.Speed
 		acc.ttftP50 = row.TTFTP50Ms
 		acc.ttftP95 = row.TTFTP95Ms
 		acc.p50 = row.P50LatencyMs
@@ -1250,6 +1265,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 		for _, source := range acc.sources {
 			source.Source = channelHealthSourceOf(source)
 			source.Status = channelHealthSourceStatus(source)
+			source.channelHealthStreamFigures = streamFigures(&source.metrics, source.interrupted, source.streamed)
 			if source.samples() > 0 {
 				source.SuccessRate = successRate(source.samples(), source.sampleErrors())
 				source.BlockedReason = ""
@@ -1312,8 +1328,6 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 			}
 			// A lane counts each customer request once, by its answer: the
 			// attempts a retry superseded stay on their upstream's record.
-			view.OutputTokens += source.outputTokens
-			view.DecodeMs += source.decodeMs
 			durationSum += source.durationSumMs - source.attemptDurationSumMs
 			durationCount += source.durationCount - source.attemptDurationCount
 			trafficDurationCount += source.trafficDurationCount - source.attemptDurationCount
@@ -1377,10 +1391,7 @@ func foldChannelHealth(input channelHealthFoldInput) []channelHealthLaneView {
 		view.LatencyP50Ms = positiveChannelHealthFigure(latencyP50)
 		view.LatencyP95Ms = positiveChannelHealthFigure(latencyP95)
 		view.StallP50Ms = positiveChannelHealthFigure(acc.stallP50)
-		if view.DecodeMs > 0 && view.OutputTokens > 0 {
-			tps := float64(view.OutputTokens) * 1000 / float64(view.DecodeMs)
-			view.OutputTPS = &tps
-		}
+		view.OutputTPS = view.speed.P50()
 		if streamed > 0 {
 			ratio := float64(interrupted) / float64(streamed)
 			view.InterruptionRate = &ratio
@@ -1576,8 +1587,7 @@ type channelHealthProviderAccumulator struct {
 	models        map[string]bool
 	trafficErrors int64
 	probeErrors   int64
-	outputTokens  int64
-	decodeMs      int64
+	speed         model.OutputSpeedHistogram
 	durationSum   int64
 	durationCount int64
 	worstStatus   string
@@ -1663,8 +1673,7 @@ func foldChannelHealthProviders(
 			acc.view.ProbeCount += source.ProbeCount
 			acc.trafficErrors += source.trafficErrors
 			acc.probeErrors += source.probeErrors
-			acc.outputTokens += source.outputTokens
-			acc.decodeMs += source.decodeMs
+			acc.speed.Merge(&source.metrics.Speed)
 			acc.durationSum += source.durationSumMs
 			acc.durationCount += source.durationCount
 			acc.view.LastOutcomeAt = laterChannelHealthTime(acc.view.LastOutcomeAt, source.lastTrafficAt)
@@ -1703,10 +1712,7 @@ func foldChannelHealthProviders(
 		if view.RequestCount > 0 {
 			view.P95LatencyMs = positiveChannelHealthFigure(p95ByChannel[channelID])
 		}
-		if acc.decodeMs > 0 && acc.outputTokens > 0 {
-			tps := float64(acc.outputTokens) * 1000 / float64(acc.decodeMs)
-			view.OutputTPS = &tps
-		}
+		view.OutputTPS = acc.speed.P50()
 		if acc.worstStatus != "" {
 			view.Status = acc.worstStatus
 		}
@@ -2120,7 +2126,7 @@ func summarizeChannelHealth(rows []channelHealthLaneView) channelHealthSummaryVi
 	summary := channelHealthSummaryView{}
 	models := map[string]struct{}{}
 	var stableTotal, stableErrors, agentTotal, agentErrors int64
-	var outputTokens, decodeMs float64
+	var speed model.OutputSpeedHistogram
 
 	for _, row := range rows {
 		models[row.ModelName] = struct{}{}
@@ -2147,21 +2153,14 @@ func summarizeChannelHealth(rows []channelHealthLaneView) channelHealthSummaryVi
 			stableTotal += samples
 			stableErrors += errors
 		}
-		// Sum the throughput inputs and divide once. Averaging each lane's
-		// ratio would give a short-response lane the same weight as one
-		// decoding far more tokens over far longer.
-		outputTokens += float64(row.OutputTokens)
-		decodeMs += float64(row.DecodeMs)
+		speed.Merge(&row.speed)
 	}
 
 	summary.ModelCount = len(models)
 	summary.ActiveIssues = summary.DegradedCount + summary.OutageCount
 	summary.StableSuccessRate = successRate(stableTotal, stableErrors)
 	summary.AgentSuccessRate = successRate(agentTotal, agentErrors)
-	if decodeMs > 0 {
-		tps := outputTokens * 1000 / decodeMs
-		summary.OutputTPS = &tps
-	}
+	summary.OutputTPS = speed.P50()
 	return summary
 }
 

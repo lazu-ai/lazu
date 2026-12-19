@@ -833,66 +833,20 @@
   vertical-align: middle;
 }
 
-/* Canvas cell rhythm: 10px sides, so the platform view's ten columns fit
-   the card without a sideways scroll. */
+/* A user name is how an operator finds the row: an email reads whole. */
+.logv2-desktop-master .logv2-row td > .logv2-link.logv2-user {
+  max-width: 240px;
+}
+
+/* Canvas cell rhythm: 8px sides, so the platform view's twelve columns fit
+   the card at 1440px without a sideways scroll. */
 .logv2-desktop-master .logv2-table > * > tr > :is(th, td) {
-  padding-left: 10px;
-  padding-right: 10px;
+  padding-left: 8px;
+  padding-right: 8px;
 }
 
 .logv2-desktop-master .logv2-table > tbody > tr.logv2-detail-row > td {
   padding: 0;
-}
-
-.logv2-ledger__row--head {
-  color: var(--lazu-text-faint);
-  font-size: 11px;
-  min-height: 22px;
-}
-
-.logv2-ledger__row--head > span:not(:first-child) {
-  font-family: inherit;
-}
-
-.logv2-ledger__label--sum {
-  padding-left: 16px;
-}
-
-.logv2-ledger__rule--strong {
-  background: var(--lazu-ink);
-  opacity: 1;
-}
-
-.logv2-ledger__row--total {
-  font-size: 14px;
-  font-weight: 600;
-  min-height: 34px;
-}
-
-/* A phone has no room for four columns: each line becomes its name over
-   "数量 × 单价 = 金额", the operators written inline instead of in a header. */
-@media (max-width: 767px) {
-  .logv2-ledger__row--head {
-    display: none;
-  }
-
-  .logv2-ledger__row--item {
-    padding-bottom: 4px;
-  }
-
-  .logv2-ledger__row--item > span:nth-child(2) {
-    grid-column: 2;
-  }
-
-  .logv2-ledger__row--item > span:nth-child(3):not(:empty)::before {
-    color: var(--lazu-text-faint);
-    content: '× ';
-  }
-
-  .logv2-ledger__row--item > span:nth-child(4)::before {
-    color: var(--lazu-text-faint);
-    content: '= ';
-  }
 }
 
 /* ---- One filter row (canvas 2026-10-14) ------------------------------------
@@ -1111,6 +1065,269 @@
   min-width: 0;
 }
 
+/* Text requests: the bill is the subject, the request's facts beside it. */
+.logv2-d__cols--bill {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+}
+
+/* A legacy row's attempt list takes a third column. */
+.logv2-d__cols--bill:has(> .logv2-d__col:nth-child(3)) {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* ---- 计费明细: 数量 × 单价 = 金额 per line, the operators written once in
+   the header, numbers right-aligned; the subtotal, each discount with how
+   much is left of the price, then 实扣. */
+.logv2-ledger {
+  align-self: start;
+  background: var(--lazu-surface-solid);
+  border: 1px solid var(--lazu-border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 10px 16px 12px;
+}
+
+.logv2-ledger--cost {
+  margin-top: 10px;
+}
+
+.logv2-ledger__row {
+  align-items: center;
+  column-gap: 8px;
+  display: grid;
+  font-size: 12.5px;
+  grid-template-columns: minmax(0, 1fr) 72px 76px 74px;
+  min-height: 28px;
+}
+
+.logv2-ledger__row > span:not(:first-child) {
+  font-family: var(--lazu-font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.logv2-ledger__label {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.logv2-ledger__label i {
+  border-radius: 2px;
+  display: inline-block;
+  flex: none;
+  height: 8px;
+  width: 8px;
+}
+
+.logv2-ledger__label i[data-tone='input'] {
+  background: var(--lazu-ink);
+}
+
+.logv2-ledger__label i[data-tone='cacheRead'] {
+  background: color-mix(in srgb, var(--lazu-text-faint) 50%, transparent);
+}
+
+.logv2-ledger__label i[data-tone='cacheWrite'] {
+  background: color-mix(in srgb, var(--lazu-text-faint) 88%, transparent);
+}
+
+.logv2-ledger__label i[data-tone='cacheWrite1h'] {
+  background: var(--lazu-text-muted);
+}
+
+.logv2-ledger__label i[data-tone='output'] {
+  background: var(--lazu-evidence);
+}
+
+.logv2-ledger__label i[data-tone='image'] {
+  background: var(--lazu-chart-series-3);
+}
+
+.logv2-ledger__label i[data-tone='audio'] {
+  background: var(--lazu-chart-series-1);
+}
+
+.logv2-ledger__label i[data-tone='tool'] {
+  background: color-mix(in srgb, var(--lazu-evidence) 35%, transparent);
+}
+
+.logv2-ledger__label i[data-tone='min'] {
+  background: var(--lazu-border-strong);
+}
+
+.logv2-ledger__unit {
+  color: var(--lazu-text-muted);
+}
+
+.logv2-ledger__off {
+  color: var(--lazu-success);
+}
+
+.logv2-ledger__tag {
+  border: 1px solid var(--lazu-border);
+  border-radius: 4px;
+  color: var(--lazu-text-muted);
+  font-size: 10.5px;
+  line-height: 16px;
+  padding: 0 5px;
+}
+
+.logv2-ledger__rule {
+  background: var(--lazu-border);
+  height: 1px;
+  margin: 4px 0;
+}
+
+.logv2-ledger__row--head {
+  color: var(--lazu-text-faint);
+  font-size: 11px;
+  min-height: 22px;
+}
+
+.logv2-ledger__row--head > span:not(:first-child) {
+  font-family: inherit;
+}
+
+.logv2-ledger__label--sum {
+  padding-left: 16px;
+}
+
+.logv2-ledger__per {
+  display: none;
+}
+
+.logv2-ledger__rule--strong {
+  background: var(--lazu-ink);
+  opacity: 1;
+}
+
+.logv2-ledger__row--total {
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 34px;
+}
+
+/* A phone has no room for four columns: each line becomes its name over
+   "数量 × 单价 = 金额", the operators written inline instead of in a header. */
+@media (max-width: 767px) {
+  .logv2-ledger__per {
+    display: inline;
+  }
+
+  .logv2-ledger__row--head {
+    display: none;
+  }
+
+  .logv2-ledger__row {
+    column-gap: 6px;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+
+  .logv2-ledger__row--item {
+    padding-bottom: 4px;
+  }
+
+  .logv2-ledger__row--item .logv2-ledger__label {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+
+  .logv2-ledger__row--item > span:nth-child(2) {
+    grid-column: 2;
+  }
+
+  .logv2-ledger__row--item > span:nth-child(3):not(:empty)::before {
+    color: var(--lazu-text-faint);
+    content: '× ';
+  }
+
+  .logv2-ledger__row--item > span:nth-child(4)::before {
+    color: var(--lazu-text-faint);
+    content: '= ';
+  }
+}
+
+/* ---- 发送记录: one row per send, shown only when a request was retried, a
+   send failed or the bill rests on the gateway's estimate. */
+.logv2-d__sends {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.logv2-sends__count {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  font-weight: 500;
+  margin-left: 4px;
+}
+
+.logv2-sends {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border);
+  border-radius: var(--lazu-radius-surface);
+  overflow-x: auto;
+}
+
+.logv2-sends table {
+  border-collapse: collapse;
+  font-size: 12.5px;
+  width: 100%;
+}
+
+.logv2-sends th {
+  background: var(--lazu-surface-muted);
+  border-bottom: 1px solid var(--lazu-border);
+  color: var(--lazu-text-faint);
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 9px 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.logv2-sends td {
+  border-bottom: 1px solid var(--lazu-data-grid);
+  color: var(--lazu-ink);
+  padding: 9px 12px;
+  white-space: nowrap;
+}
+
+.logv2-sends tr:last-child td {
+  border-bottom: 0;
+}
+
+.logv2-sends .logv2-sends__num {
+  font-family: var(--lazu-font-mono);
+  text-align: right;
+}
+
+.logv2-sends__code {
+  background: var(--lazu-surface-muted);
+  border-radius: var(--lazu-radius-badge);
+  color: var(--lazu-ink);
+  font: 500 11.5px/1 var(--lazu-font-mono);
+  padding: 4px 6px;
+}
+
+.logv2-sends__code[data-tone='bad'] {
+  background: var(--lazu-danger-soft);
+  color: var(--lazu-danger);
+}
+
+.logv2-sends td.logv2-sends__note--bad {
+  color: var(--lazu-danger);
+  white-space: normal;
+}
+
 .logv2-d__h {
   color: var(--lazu-ink);
   font-size: 13px;
@@ -1190,51 +1407,6 @@
 .logv2-d__copy:hover {
   background: var(--lazu-surface-selected);
   color: var(--lazu-ink);
-}
-
-.logv2-d__timings {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-.logv2-d__timing {
-  align-items: center;
-  display: grid;
-  font-size: 12.5px;
-  gap: 12px;
-  grid-template-columns: 96px minmax(0, 1fr) 64px;
-}
-
-.logv2-d__timing > span:first-child {
-  color: var(--lazu-ink-body);
-}
-
-.logv2-d__timing > span:last-child {
-  color: var(--lazu-ink);
-  text-align: right;
-}
-
-.logv2-d__track {
-  background: var(--lazu-data-grid);
-  border-radius: 99px;
-  height: 8px;
-  position: relative;
-}
-
-.logv2-d__track > i {
-  border-radius: 99px;
-  bottom: 0;
-  position: absolute;
-  top: 0;
-}
-
-.logv2-d__track > i[data-tone='ink'] {
-  background: var(--lazu-chart-series-1);
-}
-
-.logv2-d__track > i[data-tone='soft'] {
-  background: var(--lazu-chart-series-3);
 }
 
 .logv2-d__err {
@@ -1344,10 +1516,6 @@
   .logv2-d__cols {
     gap: 18px;
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .logv2-d__timing {
-    grid-template-columns: 110px minmax(0, 1fr) 52px;
   }
 }
 
@@ -2333,7 +2501,7 @@
 .logv3-kpi {
   border-bottom: 1px solid var(--lazu-border);
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .logv3-kpi__cell {
@@ -2968,6 +3136,10 @@ button.logv3-rank:hover,
 
   .logv3-kpi__cell:nth-child(-n + 2) {
     border-bottom: 1px solid var(--lazu-border);
+  }
+
+  .logv3-kpi__cell:nth-child(3) {
+    grid-column: 1 / -1;
   }
 
   .logv3-kpi__value {

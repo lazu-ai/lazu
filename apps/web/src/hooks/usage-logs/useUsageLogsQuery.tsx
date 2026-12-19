@@ -81,6 +81,12 @@ type UsageLogRecord = {
   ip?: string;
   is_stream?: boolean;
   line_items?: unknown;
+  /** Gateway arrival → first output token (reasoning counts). Null when
+   *  the upstream did not stream or produced nothing. */
+  ttft_ms?: number | null;
+  /** Output tokens incl. reasoning ÷ first-to-last output token. Null
+   *  under two tokens or when the output came in one chunk. */
+  output_tps?: number | null;
   usage_fact?: string;
   model_name?: string;
   other?: unknown;
@@ -354,6 +360,7 @@ export const LOG_COLUMN_KEYS = {
   REASON: 'reason',
   RETRY: 'retry',
   SESSION: 'session',
+  SPEED: 'speed',
   TIME: 'time',
   TOKEN: 'token',
   TTFT: 'ttft',

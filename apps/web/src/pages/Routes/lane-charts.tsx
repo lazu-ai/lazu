@@ -138,7 +138,7 @@ const buildCharts = (
     const top = ttftRange[1] * 1.15;
     charts.push({
       key: 'ttft',
-      title: t('page.console.charts.ttft', { defaultValue: '延迟（首字）' }),
+      title: t('page.console.charts.ttft', { defaultValue: 'TTFT' }),
       ticks: [top, top / 2, 0].map((v) => ({
         y: yOf(v, 0, top),
         label: `${(v / 1000).toFixed(1)}s`,

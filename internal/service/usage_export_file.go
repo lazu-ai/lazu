@@ -60,8 +60,7 @@ type exportOther struct {
 	CacheTokens int64  `json:"cache_tokens"`
 	Write       int64  `json:"cache_write_tokens"`
 	Creation    int64  `json:"cache_creation_tokens"`
-	TTFT        int    `json:"ttft_ms"`
-	Span        int    `json:"answer_span_ms"`
+	TTFT        *int   `json:"ttft_ms"`
 	Effort      string `json:"reasoning_effort"`
 	Attempts    int    `json:"attempts"`
 	Admin       struct {
@@ -107,11 +106,8 @@ func exportMetadata(l *model.Log) exportOther {
 	if o.StatusCode != nil {
 		m.Status = *o.StatusCode
 	}
-	if o.TTFTMs != nil && m.TTFT == 0 {
-		m.TTFT = *o.TTFTMs
-	}
-	if o.OutputSpanMs != nil && m.Span == 0 {
-		m.Span = *o.OutputSpanMs
+	if o.TTFTMs != nil {
+		m.TTFT = o.TTFTMs
 	}
 	return m
 }
@@ -145,11 +141,11 @@ func exportValues(l *model.Log, cols []string, loc *time.Location, lang string) 
 		status = common.MailText(lang, "失败", "Failed")
 	}
 	ttft, tps := "", ""
-	if m.TTFT > 0 {
-		ttft = strconv.Itoa(m.TTFT)
+	if m.TTFT != nil && *m.TTFT >= 0 {
+		ttft = strconv.Itoa(*m.TTFT)
 	}
-	if m.Span > 0 && l.CompletionTokens > 0 {
-		tps = fmt.Sprintf("%.1f", float64(l.CompletionTokens)*1000/float64(m.Span))
+	if speed := l.MeasuredOutputTPS(); speed != nil {
+		tps = fmt.Sprintf("%.1f", *speed)
 	}
 	values := map[string]string{
 		"time": time.Unix(l.CreatedAt, 0).In(loc).Format(time.DateTime), "request_id": l.RequestID, "user": l.Username, "key": l.TokenName, "model": l.ModelName, "lane": l.Group,

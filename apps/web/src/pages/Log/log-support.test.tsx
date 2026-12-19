@@ -39,88 +39,38 @@ const makeRecord = (overrides: Partial<LogRecord> = {}): LogRecord => ({
 });
 
 describe('outputSpeed', () => {
-  it('counts only visible output in a measured answer window', () => {
+  it('reads the gateway figure: all output, reasoning included, over the output span', () => {
+    expect(outputSpeed(makeRecord({ output_tps: 54.4 }))).toBe(54);
+    expect(outputSpeed(makeRecord({ output_tps: 0.43 }))).toBe(0.4);
     expect(
       outputSpeed(
         makeRecord({
           completion_tokens: 4862,
-          otherParsed: {
-            duration_ms: 100000,
-            reasoning_tokens: 506,
-            ttft_ms: 1000,
-            answer_ttft_ms: 15600,
-            answer_span_ms: 80000,
-          },
+          otherParsed: { duration_ms: 100000, output_span_ms: 80000 },
         }),
       ),
-    ).toBe(54);
-    expect(
-      outputSpeed(
-        makeRecord({
-          completion_tokens: 4,
-          otherParsed: {
-            duration_ms: 15000,
-            answer_ttft_ms: 2000,
-            answer_span_ms: 10000,
-          },
-        }),
-      ),
-    ).toBe(0.4);
+    ).toBe(61);
   });
 
-  it('never substitutes first frame, one burst, missing data, or total duration', () => {
-    for (const timing of [
-      { frt: 1000 },
-      { ttft_ms: 1000 },
-      { answer_ttft_ms: 1000 },
-      { answer_ttft_ms: 1000, answer_span_ms: 700 },
-      { answer_ttft_ms: 3000, answer_span_ms: 9000 },
-    ]) {
-      expect(
-        outputSpeed(
-          makeRecord({ otherParsed: { duration_ms: 10000, ...timing } }),
-        ),
-      ).toBe(0);
-    }
-    const measured = {
-      duration_ms: 9000,
-      ttft_ms: 1000,
-      answer_ttft_ms: 1200,
-      answer_span_ms: 1400,
-    };
+  it('counts a request the client did not stream when the upstream did', () => {
+    expect(outputSpeed(makeRecord({ is_stream: false, output_tps: 72 }))).toBe(
+      72,
+    );
+  });
+
+  it('has nothing to say under two tokens, one burst, a failure or media', () => {
     for (const row of [
-      { is_stream: false },
-      { type: 5 },
-      { completion_tokens: 0 },
+      { completion_tokens: 1, otherParsed: { output_span_ms: 500 } },
+      { otherParsed: { output_span_ms: 0 } },
+      { otherParsed: { duration_ms: 10000, ttft_ms: 1000 } },
+      { type: 5, output_tps: 40 },
+      {
+        output_tps: 40,
+        otherParsed: { request_path: '/v1/images/edits' },
+      },
     ]) {
-      expect(outputSpeed(makeRecord({ ...row, otherParsed: measured }))).toBe(
-        0,
-      );
+      expect(outputSpeed(makeRecord(row as Partial<LogRecord>))).toBe(0);
     }
-    expect(
-      outputSpeed(
-        makeRecord({
-          is_stream: false,
-          prompt_tokens: 14345,
-          completion_tokens: 39,
-          otherParsed: { duration_ms: 7032 },
-        }),
-      ),
-    ).toBe(0);
-  });
-
-  it('gives no speed to a media request', () => {
-    expect(
-      outputSpeed(
-        makeRecord({
-          otherParsed: {
-            duration_ms: 19300,
-            ttft_ms: 1000,
-            request_path: '/v1/images/edits',
-          },
-        }),
-      ),
-    ).toBe(0);
   });
 });
 
@@ -142,13 +92,9 @@ describe('LogDetailPanel', () => {
       const admin = renderPanel(record, true);
       expect(admin).toContain('Compute B');
       expect(admin).toContain('50.0%');
-      expect(admin).toContain(
-        source === 'estimate'
-          ? 'estimatedCost'
-          : source === 'generation'
-            ? 'lookup'
-            : 'receipt',
-      );
+      // Only a cost the gateway worked out itself is marked.
+      expect(admin.includes('log.d.estimated')).toBe(source === 'estimate');
+      expect(admin).not.toMatch(/lookup|receipt|costBasis/);
       expect(admin.includes('feeIncluded')).toBe(source !== 'estimate');
       expect(renderPanel(record)).not.toContain('Compute B');
     }
@@ -185,20 +131,57 @@ describe('LogDetailPanel', () => {
       }),
     );
 
-    expect(html).toContain('首字');
+    expect(html).toContain('TTFT');
     expect(html).toContain('1.5s');
-    expect(html).toContain('完整响应');
+    expect(html).not.toContain('完整响应');
     expect(html).not.toContain('tok/s');
   });
 
-  it('renders completion-only token counts', () => {
-    const tokensHtml = renderPanel(
+  it('reads an Agent lane bill from the list price, then its discount', () => {
+    const html = renderPanel(
       makeRecord({
-        prompt_tokens: 0,
-        completion_tokens: 12,
+        group: 'agent',
+        amount_microusd: 1800,
+        line_items: {
+          line_items: [
+            {
+              dimension: 'input',
+              quantity: 1000,
+              unit_microusd: 360000,
+              amount_microusd: 360,
+            },
+            {
+              dimension: 'output',
+              quantity: 100,
+              unit_microusd: 14400000,
+              amount_microusd: 1440,
+            },
+          ],
+          subtotal_microusd: 1800,
+          total_microusd: 1800,
+          discount: { pct: 0, amount_microusd: 0 },
+          official: {
+            total_microusd: 10000,
+            line_items: [
+              {
+                dimension: 'input',
+                unit_microusd: 2000000,
+                amount_microusd: 2000,
+              },
+              {
+                dimension: 'output',
+                unit_microusd: 80000000,
+                amount_microusd: 8000,
+              },
+            ],
+          },
+        },
       }),
     );
-    expect(tokensHtml).toContain('0 → 12');
+    expect(html).toContain('$0.01');
+    expect(html).toContain('−$0.0082');
+    expect(html).toContain('$0.0018');
+    expect(html).toContain('page.console.log.m3.discount');
   });
 
   it('shows an embedding as input tokens only, without empty cards', () => {
@@ -211,9 +194,8 @@ describe('LogDetailPanel', () => {
         otherParsed: { duration_ms: 900, request_path: '/v1/embeddings' },
       }),
     );
-    expect(html).toContain('>212<');
     expect(html).not.toContain('→');
-    expect(html).not.toContain('首字');
+    expect(html).not.toContain('TTFT');
     expect(html).not.toContain('输出速度');
     expect(html).not.toContain('—');
   });
@@ -227,29 +209,26 @@ describe('LogDetailPanel', () => {
         otherParsed: { frt: 2, duration_ms: 7032 },
       }),
     );
-    expect(html).toContain('完整响应');
     expect(html).toContain('7.0s');
     expect(html).not.toContain('tok/s');
-    expect(html).not.toContain('首字');
-    expect(html).not.toContain('>生成<');
+    expect(html).not.toContain('TTFT');
     const burst = renderPanel(
       makeRecord({ otherParsed: { frt: 18, duration_ms: 1500 } }),
     );
-    expect(burst).not.toContain('首字');
+    expect(burst).not.toContain('TTFT');
     expect(burst).not.toContain('tok/s');
-    const steady = renderPanel(
+    // A client that did not stream still gets the upstream stream's figures.
+    const aggregated = renderPanel(
       makeRecord({
+        is_stream: false,
         completion_tokens: 413,
-        otherParsed: {
-          duration_ms: 15000,
-          ttft_ms: 8949,
-          answer_ttft_ms: 8949,
-          answer_span_ms: 3568,
-        },
+        ttft_ms: 8949,
+        output_tps: 115.8,
+        otherParsed: { duration_ms: 15000 },
       }),
     );
-    expect(steady).toContain('116 tok/s');
-    expect(steady).toContain('3.6s');
+    expect(aggregated).toContain('116 tok/s');
+    expect(aggregated).toContain('8.9s');
   });
 
   it('reveals dispatch metadata only on the platform and never renders arbitrary fields', () => {
@@ -282,15 +261,34 @@ describe('LogDetailPanel', () => {
         },
       },
     });
+    // One clean send says nothing the rest of the detail does not.
+    expect(renderPanel(row, true)).not.toContain('logv2-sends');
+    const sends = row.otherParsed.admin_info?.dispatches as Record<
+      string,
+      unknown
+    >[];
+    sends[0].sequence = 2;
+    sends.unshift({
+      sequence: 1,
+      channel_id: 70,
+      model: 'private-route',
+      http_status: 502,
+      error_code: 'upstream_timeout',
+      cost_state: 'none',
+      body_written: true,
+      complete_ms: 12000,
+    });
     const customer = renderPanel(row);
     const admin = renderPanel(row, true);
-    expect(customer).not.toContain('private-route');
-    expect(customer).not.toContain('0.123');
-    expect(customer).not.toContain('13ms');
-    expect(admin).toContain('private-route');
-    expect(admin).toContain('0.123');
-    expect(admin).toContain('13ms');
+    expect(customer).not.toContain('logv2-sends');
+    expect(customer).not.toContain('upstream_timeout');
+    expect(admin).toContain('logv2-sends');
+    // The note uses the log's short failure words, not the bare code.
+    expect(admin).toContain('Model timed out');
+    expect(admin).toContain('12.0s');
+    expect(admin).toContain('0.01s');
     expect(admin).not.toContain('do-not-show');
+    expect(admin).not.toContain('0.123');
   });
 
   const ctx = {
@@ -410,9 +408,8 @@ describe('LogDetailPanel', () => {
       expect(html).not.toContain('page.console.log.status.ok');
     }
     expect(cell('cost', record)).toContain('0.01');
-    expect(renderPanel(record)).not.toContain('完整响应');
     expect(renderPanel(record)).toContain(
-      'page.console.log.status.interrupted',
+      'page.console.log.d.result.interrupted',
     );
     record.otherParsed.admin_info = { use_channel: ['1', '2'] };
     expect(renderPanel(record, true)).not.toContain(

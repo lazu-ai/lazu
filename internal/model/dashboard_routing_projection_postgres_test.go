@@ -180,7 +180,7 @@ func legacyScanDashboardTTFTStats(userID int, role int, window DashboardUsageWin
 	tx := TelemetryDB().Table("routing_outcome").
 		Joins("LEFT JOIN routing_decision ON routing_decision.id = routing_outcome.decision_id").
 		Where("routing_outcome.outcome_at >= ? AND routing_outcome.outcome_at <= ?", dashboardWindowStartTime(window), dashboardWindowEndTime(window)).
-		Where("routing_outcome.was_streaming = ? AND routing_outcome.ttft_ms IS NOT NULL AND routing_outcome.ttft_ms >= 0", true).
+		Where("routing_outcome.status_code BETWEEN 200 AND 299 AND NOT COALESCE(routing_outcome.stream_aborted,FALSE) AND routing_outcome.ttft_ms IS NOT NULL AND routing_outcome.ttft_ms >= 0").
 		Where("COALESCE(routing_outcome.audio_output_tokens, 0) = 0 AND COALESCE(routing_outcome.image_output_tokens, 0) = 0")
 	if role < common.RoleRootUser {
 		tx = tx.Where("COALESCE(routing_outcome.user_id, routing_decision.user_id) = ?", userID)
@@ -474,12 +474,12 @@ func dashboardProjectionPostgresFixture(t *testing.T) (*gorm.DB, ProjectLogAcces
 				t.Fatal(err)
 			}
 		}
-		uid, streaming, ttft := 1, true, 7
+		uid, streaming, ttft, success := 1, false, 7, 200
 		decisionID := int64(20000 + i)
 		if err := db.Table("routing_decision_legacy").Create(&RoutingDecision{ID: decisionID, RequestID: requestID, UserID: &uid, DecisionAt: time.Unix(start, 0)}).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Table("routing_outcome_legacy").Create(&RoutingOutcome{RequestID: requestID, DecisionID: decisionID, OutcomeAt: time.Unix(start+600+int64(i), 0), WasStreaming: &streaming, TTFTMs: &ttft}).Error; err != nil {
+		if err := db.Table("routing_outcome_legacy").Create(&RoutingOutcome{RequestID: requestID, DecisionID: decisionID, OutcomeAt: time.Unix(start+600+int64(i), 0), WasStreaming: &streaming, TTFTMs: &ttft, StatusCode: &success}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -512,7 +512,7 @@ func TestPostgresDashboardOutcomeProjectionKeepsOverlayAndJoinBoundary(t *testin
 	if !strings.Contains(originalView, "ro_request_id") || strings.Contains(originalView, "jsonb") {
 		t.Fatal("compatibility view must read the typed routing columns")
 	}
-	fields := "request_id,outcome_at,decision_id,user_id,channel_id,status_code,actual_input_tokens,actual_output_tokens,cached_input_tokens,charged_cost_usd,upstream_cost_usd,gross_margin_usd,total_duration_ms,was_streaming,ttft_ms,audio_output_tokens,image_output_tokens"
+	fields := "request_id,outcome_at,decision_id,user_id,channel_id,status_code,actual_input_tokens,actual_output_tokens,cached_input_tokens,charged_cost_usd,upstream_cost_usd,gross_margin_usd,total_duration_ms,stream_aborted,ttft_ms,audio_output_tokens,image_output_tokens"
 	old := db.Table("routing_outcome").Select(fields)
 	projected := db.Table("(?) AS p", dashboardWindowOutcomeSource(db, time.Unix(0, 0), time.Unix(1<<40, 0), 0)).Select(fields)
 	for _, scoped := range []bool{false, true} {
@@ -540,7 +540,7 @@ func TestPostgresDashboardOutcomeProjectionKeepsOverlayAndJoinBoundary(t *testin
 	explain := func(memberID int) map[string]interface{} {
 		t.Helper()
 		query := dashboardOutcomeWindowQuery(db, normalizeDashboardUsageWindow(start, end), memberID).
-			Where("routing_outcome.was_streaming = true AND routing_outcome.ttft_ms IS NOT NULL AND routing_outcome.ttft_ms > 0").
+			Where("routing_outcome.status_code BETWEEN 200 AND 299 AND NOT COALESCE(routing_outcome.stream_aborted,FALSE) AND routing_outcome.ttft_ms IS NOT NULL AND routing_outcome.ttft_ms >= 0").
 			Select("COUNT(*)")
 		dry := query.Session(&gorm.Session{DryRun: true}).Find(&[]Log{})
 		var raw string
@@ -757,11 +757,11 @@ func TestPostgresDashboardCombinedRoutingMatchesCompleteRoleUsage(t *testing.T) 
 	}
 	// Unknown TTFT must stay nil after aggregation; no source row is dropped from
 	// outcome/channel totals when it is ineligible for the TTFT-only percentile.
-	if err := db.Exec("UPDATE routing_outcome_legacy SET was_streaming = false").Error; err != nil {
+	if err := db.Exec("UPDATE routing_outcome_legacy SET ttft_ms = NULL").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Exec(`UPDATE logs SET routing_outcome_json = jsonb_set(routing_outcome_json::jsonb,'{was_streaming}','false'::jsonb)::text,
-		ro_was_streaming = false
+	if err := db.Exec(`UPDATE logs SET routing_outcome_json = jsonb_set(routing_outcome_json::jsonb,'{ttft_ms}','null'::jsonb)::text,
+		ro_ttft_ms = NULL
 		WHERE routing_outcome_json <> '' AND jsonb_typeof(routing_outcome_json::jsonb) = 'object'`).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -236,7 +236,7 @@ logs.model_name, logs."group", logs.prompt_tokens, logs.completion_tokens, logs.
 logs.use_time, logs.is_stream, logs.ro_was_streaming, logs.channel_id, logs.channel_name, logs.client_framework,
 logs.client_version, logs.ip, logs.client_country, logs.session_id, logs.other, logs.line_items,
 logs.ro_status_code, logs.ro_retry_count, logs.ro_cached_input_tokens, logs.ro_cache_write_tokens,
-logs.ro_ttft_ms, logs.ro_output_span_ms`
+logs.ro_ttft_ms, logs.ro_output_span_ms, logs.ro_actual_output_tokens`
 
 const exportPageSize = 2000
 

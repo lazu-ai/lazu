@@ -44,8 +44,8 @@ func TestAdminLogsRangeStatCoversTheRange(t *testing.T) {
 	if stat.CacheHitRatio != 0.25 {
 		t.Fatalf("cache hit = %v, want 0.25", stat.CacheHitRatio)
 	}
-	if stat.MedianTTFTMs == nil || *stat.MedianTTFTMs != 1000 {
-		t.Fatalf("median ttft = %v, want 1000 (buffered requests left out)", stat.MedianTTFTMs)
+	if stat.MedianTTFTMs == nil || *stat.MedianTTFTMs != 1200 {
+		t.Fatalf("median ttft = %v, want 1200 (aggregated streams included)", stat.MedianTTFTMs)
 	}
 	if len(stat.Series) != 2 || stat.Series[0].Bucket != 7200 || stat.Series[0].AmountMicrousd != 150 || stat.Series[1].Bucket != 10800 {
 		t.Fatalf("series = %#v, want hour buckets 7200 (150) and 10800", stat.Series)

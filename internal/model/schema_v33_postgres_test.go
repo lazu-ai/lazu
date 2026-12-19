@@ -178,8 +178,8 @@ func TestPostgresSchema33IncrementalTTFTMerges(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Hour).Add(-time.Hour)
 	streaming := true
 	for i, ttft := range []int{100, 200, 5000} {
-		user := 7
-		outcome := &RoutingOutcome{RequestID: fmt.Sprintf("ttft-merge-%d", i), UserID: &user, OutcomeAt: at.Add(time.Duration(i) * time.Minute), WasStreaming: &streaming, TTFTMs: &ttft}
+		user, status := 7, 200
+		outcome := &RoutingOutcome{StatusCode: &status, RequestID: fmt.Sprintf("ttft-merge-%d", i), UserID: &user, OutcomeAt: at.Add(time.Duration(i) * time.Minute), WasStreaming: &streaming, TTFTMs: &ttft}
 		if err := db.Transaction(func(tx *gorm.DB) error { return recordHourlyUsageTx(tx, nil, outcome) }); err != nil {
 			t.Fatal(err)
 		}

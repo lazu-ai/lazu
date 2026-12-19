@@ -449,10 +449,10 @@ func TestPostgresBusyHourBudget(t *testing.T) {
 	exec("INSERT INTO telemetry_channels(id,name,status) VALUES(7,'test',1)")
 	exec(`INSERT INTO logs(request_ts,public_id,request_id,created_at,type,model_name,channel_id,user_id,amount_microusd,prompt_tokens,completion_tokens,
  ro_request_id,ro_outcome_at,ro_decision_id,ro_status_code,ro_final_group,ro_channel_id,ro_total_duration_ms,ro_ttft_ms,ro_answer_ttft_ms,
- ro_actual_output_tokens,ro_was_streaming,ro_max_stall_ms,ro_upstream_cost_usd,ro_gross_margin_usd,ro_cached_input_tokens,
+ ro_actual_output_tokens,ro_was_streaming,ro_output_span_ms,ro_max_stall_ms,ro_upstream_cost_usd,ro_gross_margin_usd,ro_cached_input_tokens,
  rd_id,rd_request_id,rd_decision_at,rd_is_primary,rd_user_id,rd_prompt_hash,rd_session_id,rd_resolved_model,routing_outcome_json)
  SELECT (extract(epoch FROM stamp)*1000)::bigint,'p'||i,'r'||i,floor(extract(epoch FROM stamp))::bigint,2,'busy',7,5,11,12,13,
- 'r'||i,stamp,i,CASE WHEN i%11=0 THEN 500 ELSE 200 END,'stable',7,i%4700,i%410,i%410,300,true,i%321,
+ 'r'||i,stamp,i,CASE WHEN i%11=0 THEN 500 ELSE 200 END,'stable',7,i%4700,i%410,i%410,300,i%2=0,100+i%1900,i%321,
  0.0001,0.0002,20,i,'r'||i,stamp,true,5,'p'||(i%123),'same','busy','{}'
  FROM (SELECT i,?::timestamptz+i*interval '40 ms' stamp FROM generate_series(0,89999) i) x`, start)
 	exec("SET TIME ZONE 'UTC'")

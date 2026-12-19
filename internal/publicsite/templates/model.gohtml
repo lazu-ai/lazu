@@ -13,7 +13,7 @@
   </svg>
   <ul class="lazu-chart__legend">
     {{- range .Lines}}
-    <li><span class="lazu-chart__key" data-chart-lane="{{.Lane}}" aria-hidden="true"></span><span>{{.Label}}</span><span class="lazu-chart__avg">{{if $.HasAlt}}<span data-quantile="p50">P50 <b class="lazu-site-mono">{{.Avg}}</b></span><span data-quantile="p95">P95 <b class="lazu-site-mono">{{.P95}}</b></span>{{else}}{{t "perf.avg"}} <b class="lazu-site-mono">{{.Avg}}</b>{{end}}</span></li>
+    <li>{{if gt (len $.Lines) 1}}<span class="lazu-chart__key" data-chart-lane="{{.Lane}}" aria-hidden="true"></span>{{end}}<span>{{.Label}}</span><span class="lazu-chart__avg">{{if $.HasAlt}}<span data-quantile="p50">P50 <b class="lazu-site-mono">{{.Avg}}</b></span><span data-quantile="p95">P95 <b class="lazu-site-mono">{{.P95}}</b></span>{{else if $.P50}}P50 <b class="lazu-site-mono">{{.Avg}}</b>{{else}}{{t "perf.avg"}} <b class="lazu-site-mono">{{.Avg}}</b>{{end}}</span></li>
     {{- end}}
   </ul>
 </figure>
@@ -81,7 +81,7 @@
           <table>
             <thead>
               <tr>
-                <th>{{t "lanes.lane"}}</th>
+                <th>{{if $m.SingleLane}}{{t "lanes.model"}}{{else}}{{t "lanes.lane"}}{{end}}</th>
                 {{- if $m.PerToken}}
                 <th class="r">{{t "col.input"}}</th>
                 <th class="r">{{t "col.output"}}</th>
@@ -90,14 +90,14 @@
                 <th class="r">{{t "lanes.price"}}</th>
                 {{- end}}
                 <th class="r">{{t "lanes.ttft"}}</th>
-                <th class="r">{{t "col.speed"}}</th>
+                <th class="r">{{t "lanes.speed"}}</th>
                 <th class="r">{{t "lanes.uptime"}}</th>
               </tr>
             </thead>
             <tbody>
               {{- range $m.LaneRows}}
               <tr>
-                <td><span class="lazu-lanes__name"><span class="lazu-chart__key" data-chart-lane="{{.Key}}" aria-hidden="true"></span><b>{{.Label}}</b>{{if .Save}}<span class="lazu-save">{{.Save}}</span>{{end}}</span></td>
+                <td><span class="lazu-lanes__name">{{if not $m.SingleLane}}<span class="lazu-chart__key" data-chart-lane="{{.Key}}" aria-hidden="true"></span>{{end}}<b>{{.Label}}</b>{{if .Save}}<span class="lazu-save">{{.Save}}</span>{{end}}</span></td>
                 {{- if $m.PerToken}}
                 <td class="lazu-num">{{if .ListInput}}<s>{{.ListInput}}</s> {{end}}{{.Input}}</td>
                 <td class="lazu-num">{{if .ListOutput}}<s>{{.ListOutput}}</s> {{end}}{{.Output}}</td>
@@ -118,7 +118,7 @@
         <p class="lazu-model__note">{{$m.PricesNote}}</p>
         <div class="lazu-prices{{if not $m.PerToken}} lazu-prices--flat{{else if not $m.HasCache}} lazu-prices--nocache{{end}}" role="table">
           <div class="lazu-prices__row lazu-prices__row--head" role="row">
-            <span role="columnheader">{{if $m.HasTier}}{{t "prices.laneTier"}}{{else}}{{t "prices.lane"}}{{end}}</span>
+            <span role="columnheader">{{if $m.HasTier}}{{t "prices.laneTier"}}{{else if $m.SingleLane}}{{t "lanes.model"}}{{else}}{{t "prices.lane"}}{{end}}</span>
             {{- if $m.PerToken}}
             <span role="columnheader">{{t "prices.input"}}</span><span role="columnheader">{{t "prices.output"}}</span>
             {{- if $m.HasCache}}<span role="columnheader">{{t "prices.cacheRead"}}</span><span role="columnheader">{{t "prices.cacheWrite"}}</span>{{end}}
@@ -161,7 +161,7 @@
         </div>
         {{if $m.ImagePriceRows}}<dl class="lazu-model__traits">{{range $m.ImagePriceRows}}<dt>{{.Label}}</dt><dd class="lazu-num">{{.Price}}</dd>{{end}}</dl>{{end}}
         {{if $m.VideoPriceRows}}<dl class="lazu-model__traits">{{range $m.VideoPriceRows}}<dt>{{.Label}}</dt><dd class="lazu-num">{{.Price}}</dd>{{end}}</dl>{{end}}
-        <p class="lazu-model__stamp">{{$m.Updated}} · <a href="{{docs "pricing"}}">{{t "prices.howToChoose"}}</a> · <a class="lazu-site-mono" href="{{$m.JSONHref}}">{{base $m.JSONHref}}</a> · <a class="lazu-site-mono" href="{{$m.MDHref}}">{{base $m.MDHref}}</a></p>
+        <p class="lazu-model__stamp">{{$m.Updated}} · {{if not $m.SingleLane}}<a href="{{docs "pricing"}}">{{t "prices.howToChoose"}}</a> · {{end}}<a class="lazu-site-mono" href="{{$m.JSONHref}}">{{base $m.JSONHref}}</a> · <a class="lazu-site-mono" href="{{$m.MDHref}}">{{base $m.MDHref}}</a></p>
       </section>
 
       {{- if $m.Charts}}
@@ -175,7 +175,6 @@
           </div>
           {{end}}{{end}}
         </div>
-        <p class="lazu-model__note">{{t "perf.note"}}</p>
         <div class="lazu-charts">
           {{- range $m.Charts}}{{template "chart" .}}{{end}}
         </div>

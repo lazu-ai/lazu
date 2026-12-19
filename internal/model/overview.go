@@ -51,6 +51,7 @@ type OverviewTotals struct {
 	CompletionTokens     int64    `json:"completion_tokens"`
 	CachedTokens         int64    `json:"cached_tokens"`
 	P95LatencyMs         *float64 `json:"p95_latency_ms"`
+	P50OutputTPS         *float64 `json:"p50_output_tps"`
 	P95TTFTMs            *float64 `json:"p95_ttft_ms"`
 	ActiveUsers          *int64   `json:"active_users,omitempty"`
 }
@@ -342,11 +343,11 @@ func buildOverviewModelSeriesContext(ctx context.Context, req OverviewRequest, s
 		return nil, nil
 	}
 	type modelAcc struct {
-		name      string
-		totalAmt  int64
-		totalReq  int64
-		requests  []int64
-		amounts   []int64
+		name     string
+		totalAmt int64
+		totalReq int64
+		requests []int64
+		amounts  []int64
 	}
 	byName := map[string]*modelAcc{}
 	for _, row := range rows {
@@ -449,6 +450,7 @@ type overviewAccumulator struct {
 	totals  OverviewTotals
 	latency []int64
 	ttft    []int64
+	speed   OutputSpeedHistogram
 	hasRows bool
 }
 
@@ -470,6 +472,7 @@ func (a *overviewAccumulator) add(row DashboardUsageHourlyTotal) {
 	a.totals.CachedTokens += row.CachedInputTokens
 	a.latency = mergeDashboardLatencyBuckets(a.latency, row.LatencyBuckets)
 	a.ttft = mergeDashboardTTFTBuckets(a.ttft, row.TTFTBuckets)
+	mergeDashboardTTFTBuckets(a.speed.Bins[:], &row.OutputTPSBuckets)
 }
 
 func (a *overviewAccumulator) result() OverviewTotals {
@@ -486,6 +489,7 @@ func (a *overviewAccumulator) result() OverviewTotals {
 		}
 	}
 	_, out.P95TTFTMs = dashboardTTFTP95FromBuckets(a.ttft)
+	out.P50OutputTPS = a.speed.P50()
 	return out
 }
 

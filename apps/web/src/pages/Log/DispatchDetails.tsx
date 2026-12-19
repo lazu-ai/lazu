@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
 import { API } from '../../helpers/api';
 import { isRoot } from '../../helpers/utils';
+import { useModelOpsSourcesQuery } from '../../hooks/models/useModelOpsQuery';
 import type { TFunction } from 'i18next';
 
 type Body = {
@@ -73,29 +74,13 @@ type Dispatch = {
 
 const words = (t: TFunction): Record<string, string> => ({
   dispatches: t('page.console.log.d.dispatches'),
-  route: t('page.console.log.d.route'),
-  capacity: t('page.console.log.d.capacity'),
-  connect: t('page.console.log.d.connect'),
-  reuse: t('page.console.log.d.reuse'),
+  channel: t('page.console.log.d.sendChannel'),
+  status: t('page.console.log.d.sendStatus'),
   firstByte: t('page.console.log.d.firstByte'),
-  firstOutput: t('page.console.log.d.firstOutput'),
-  reasoningStart: t('page.console.log.d.reasoningStart'),
-  answerStart: t('page.console.log.d.answerStart'),
-  answerEnd: t('page.console.log.d.answerEnd'),
-  stall: t('page.console.log.d.stall'),
-  assembly: t('page.console.log.d.assembly'),
-  write: t('page.console.log.d.write'),
-  lastOutput: t('page.console.log.d.lastOutput'),
-  elapsed: t('page.console.log.d.elapsed'),
-  planned: t('page.console.log.d.planned'),
-  actual: t('page.console.log.d.actual'),
-  observedUsage: t('page.console.log.d.observedUsage'),
-  purchase: t('page.console.log.d.purchase'),
-  debit: t('page.console.log.d.providerDebit'),
-  credit: t('page.console.log.d.providerRefund'),
-  netPurchase: t('page.console.log.d.netPurchase'),
-  deliveryState: t('page.console.log.d.deliveryState'),
-  retryReason: t('page.console.log.d.retryReason'),
+  time: t('page.console.log.d.sendTime'),
+  note: t('page.console.log.d.sendNote'),
+  ok: t('page.console.log.d.sendOk'),
+  estimatedUsage: t('page.console.log.d.sendEstimated'),
   archive: t('page.console.log.d.archive'),
   archiveInfo: t('page.console.log.d.archiveInfo'),
   download: t('page.console.log.d.download'),
@@ -123,122 +108,135 @@ const words = (t: TFunction): Record<string, string> => ({
   folded_json: t('page.console.log.d.folded_json'),
   fault_fragment: t('page.console.log.d.fault_fragment'),
   incomplete: t('page.console.log.d.incomplete'),
-  written: t('page.console.log.d.written'),
   interrupted: t('page.console.log.d.interrupted'),
-  write_failed: t('page.console.log.d.write_failed'),
-  unknown: t('page.console.log.d.unknown'),
-  pending: t('page.console.log.d.pending'),
-  rejected: t('page.console.log.d.rejected'),
-  reported: t('page.console.log.d.reported'),
-  provider: t('page.console.log.d.providerUsage'),
-  local_estimate: t('page.console.log.d.local_estimate'),
-  unavailableUsage: t('page.console.log.d.noUsage'),
   canceled: t('page.console.log.d.canceled'),
-  requestBody: t('page.console.log.d.requestBody'),
-  sent: t('page.console.log.d.sent'),
-  shadow: t('page.console.log.d.shadow'),
-  estimated: t('page.console.log.d.estimated'),
 });
 
-const ms = (value?: number) =>
-  value == null
+/** "0.62s", "7.9s", "94s": the reading precision of a timeline. */
+const seconds = (value?: number) =>
+  value == null || value < 0
     ? undefined
-    : value < 100
-      ? `${Math.round(value)}ms`
-      : `${(value / 1000).toFixed(2)}s`;
-const us = (value?: number) =>
-  value == null ? undefined : value < 1000 ? `${value}μs` : ms(value / 1000);
-const usd = (value?: number) =>
-  value == null
-    ? undefined
-    : '$' + value.toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
-type Pair = [string, string | undefined];
+    : value < 1
+      ? `${value.toFixed(2)}s`
+      : value < 100
+        ? `${value.toFixed(1)}s`
+        : `${Math.round(value)}s`;
 
-function Send({
-  send: s,
-  t,
+const failed = (s: Dispatch) =>
+  Boolean(s.canceled || s.error_code || (s.http_status ?? 0) >= 400);
+const estimated = (s: Dispatch) =>
+  s.usage_source?.input === 'local_estimate' ||
+  s.usage_source?.output === 'local_estimate';
+
+/** A send is worth an operator's look when the request was retried, a send
+ *  failed, or the bill rests on the gateway's own estimate. A clean single
+ *  send says nothing the rest of the detail does not. */
+const sendsNeedLook = (sends: Dispatch[]) =>
+  sends.length > 1 || sends.some((s) => failed(s) || estimated(s));
+
+function SendTable({
+  channelNames,
   labels,
+  model,
+  sends,
+  t,
 }: {
-  send: Dispatch;
-  t: TFunction;
+  channelNames: Record<string, string>;
   labels: Record<string, string>;
+  model: string;
+  sends: Dispatch[];
+  t: TFunction;
 }) {
-  const usage = s.usage_source;
-  const translate = (name?: string) =>
-    name === 'unavailable'
-      ? labels.unavailableUsage
-      : name
-        ? (labels[name] ?? name)
-        : labels.unknown;
-  const cost = usd(s.cost_usd);
-  const facts: Pair[] = [
-    [
-      labels.planned,
-      s.planned_stream ? 'SSE' : t('page.console.log.d.nonStream'),
-    ],
-    [labels.actual, s.format?.toUpperCase() || s.received],
-    [labels.requestBody, s.body_written ? labels.sent : labels.unknown],
-    [
-      labels.deliveryState,
-      [s.client_status, s.canceled ? labels.canceled : translate(s.delivery)]
-        .filter(Boolean)
-        .join(' · '),
-    ],
-    [
-      labels.observedUsage,
-      usage?.input && usage.input === usage.output
-        ? `${s.input_tokens ?? 0} → ${s.output_tokens ?? 0} · ${translate(usage.input)}`
-        : usage
-          ? `${s.input_tokens ?? 0} (${translate(usage.input)}) → ${s.output_tokens ?? 0} (${translate(usage.output)})`
-          : labels.noUsage,
-    ],
-    [
-      s.debit_usd == null ? labels.purchase : labels.netPurchase,
-      [translate(s.cost_state), cost].filter(Boolean).join(' · '),
-    ],
-    [labels.debit, usd(s.debit_usd)],
-    [labels.credit, usd(s.refund_usd)],
-    [labels.retryReason, s.retry_reason],
-    [labels.shadow, s.shadow],
-    [labels.route, us(s.route_us)],
-    [labels.capacity, us(s.capacity_us)],
-    [labels.connect, s.reused ? labels.reuse : us(s.connect_us)],
-    [labels.firstByte, us(s.first_byte_us)],
-    [labels.firstOutput, ms(s.first_output_ms)],
-    [labels.reasoningStart, ms(s.first_reasoning_ms)],
-    [labels.answerStart, ms(s.first_answer_ms)],
-    [labels.answerEnd, ms(s.last_answer_ms)],
-    [labels.lastOutput, ms(s.last_output_ms)],
-    [labels.stall, ms(s.max_stall_ms)],
-    [labels.assembly, us(s.assembly_us)],
-    [labels.write, us(s.write_us)],
-    [labels.elapsed, ms(s.complete_ms)],
-  ];
+  // A failed send records only its channel's number; the channels that
+  // carry this model give the rest of the names. That list is root-only.
+  const sources = useModelOpsSourcesQuery(
+    model,
+    48,
+    Boolean(model) && isRoot(),
+  );
+  // The log's own short failure words (模型繁忙), else the code itself.
+  const failText = (code: string) =>
+    String(t(`page.console.log.fail.${code}`, { defaultValue: code }));
+  const names: Record<string, string> = { ...channelNames };
+  for (const source of sources.data?.items ?? []) {
+    names[String(source.internal_id)] ??= source.name;
+  }
+  const note = (s: Dispatch) => {
+    if (s.canceled) return labels.canceled;
+    if (failed(s))
+      return [...new Set([s.retry_reason, s.error_code].filter(Boolean))]
+        .map((code) => failText(String(code)))
+        .join(' · ');
+    if (estimated(s)) return labels.estimatedUsage;
+    if (s.delivery === 'interrupted') return labels.interrupted;
+    return labels.ok;
+  };
   return (
-    <section className='flex min-w-0 flex-col gap-2'>
-      <h5 className='logv2-d__v font-medium'>
-        {[
-          `#${s.sequence}`,
-          t('page.console.log.d.channelN', { id: s.channel_id }),
-          s.model,
-          [s.protocol, s.dialect].filter(Boolean).join('/'),
-          s.http_status,
-          s.error_code,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      </h5>
-      <dl className='grid min-w-0 grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-3 xl:grid-cols-4'>
-        {facts.map(([label, value]) =>
-          value ? (
-            <div key={label} className='min-w-0'>
-              <dt className='logv2-d__k'>{label}</dt>
-              <dd className='logv2-d__v'>{value}</dd>
-            </div>
-          ) : null,
-        )}
-      </dl>
-    </section>
+    <div className='logv2-sends'>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>{labels.channel}</th>
+            <th>{labels.status}</th>
+            <th className='logv2-sends__num'>{labels.firstByte}</th>
+            <th className='logv2-sends__num'>TTFT</th>
+            <th className='logv2-sends__num'>{labels.time}</th>
+            <th>{labels.note}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sends.map((s) => {
+            const bad = failed(s);
+            const code = s.http_status || s.client_status;
+            const name = names[String(s.channel_id)];
+            return (
+              <tr key={s.sequence}>
+                <td className='logv2-mono'>#{s.sequence}</td>
+                <td>
+                  <span className='logv2-mono'>{s.channel_id}</span>
+                  {name ? ` · ${name}` : ''}
+                </td>
+                <td>
+                  <span
+                    className='logv2-sends__code'
+                    data-tone={bad ? 'bad' : undefined}
+                  >
+                    {code || (s.canceled ? labels.canceled : '—')}
+                  </span>
+                </td>
+                <td className='logv2-sends__num'>
+                  {seconds(
+                    s.first_byte_us == null
+                      ? undefined
+                      : s.first_byte_us / 1_000_000,
+                  ) ?? '—'}
+                </td>
+                <td className='logv2-sends__num'>
+                  {seconds(
+                    s.first_output_ms == null
+                      ? undefined
+                      : s.first_output_ms / 1000,
+                  ) ?? '—'}
+                </td>
+                <td className='logv2-sends__num'>
+                  {seconds(
+                    s.complete_ms == null ? undefined : s.complete_ms / 1000,
+                  ) ?? '—'}
+                </td>
+                <td
+                  className={
+                    bad || estimated(s) ? 'logv2-sends__note--bad' : undefined
+                  }
+                >
+                  {note(s)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -512,10 +510,15 @@ function Archive({
 }
 
 export function DispatchDetails({
+  channelNames,
   dispatches,
+  model,
   requestId,
 }: {
+  /** Channel names the row knows, by id; others show the id alone. */
+  channelNames: Record<string, string>;
   dispatches: unknown;
+  model: string;
   requestId: string;
 }) {
   const { t } = useTranslation(['channels', 'translation'], {
@@ -527,23 +530,34 @@ export function DispatchDetails({
         (s): s is Dispatch => s != null && Number.isInteger(s.sequence),
       )
     : [];
-  const mayInspect = requestId && isRoot();
-  if (!sends.length && !mayInspect) return null;
+  const look = sendsNeedLook(sends);
+  // The archive is root's only way to the bodies, so it stays reachable on
+  // a clean request even though the table does not show.
+  const mayInspect = Boolean(requestId) && isRoot();
+  if (!look && !mayInspect) return null;
   const labels = words(t);
   return (
-    <details className='min-w-0'>
-      <summary className='logv2-d__v cursor-pointer font-medium'>
-        {labels.dispatches}
-        {sends.length ? ` · ${sends.length}` : ''}
-      </summary>
-      <div className='mt-3 flex min-w-0 flex-col gap-4'>
-        {sends.map((s) => (
-          <Send key={s.sequence} labels={labels} send={s} t={t} />
-        ))}
-        {mayInspect ? (
-          <Archive key={requestId} id={requestId} labels={labels} />
-        ) : null}
-      </div>
-    </details>
+    <section className='logv2-d__sends'>
+      {look ? (
+        <>
+          <h4 className='logv2-d__h'>
+            {labels.dispatches}{' '}
+            <span className='logv2-sends__count'>
+              {t('page.console.log.d.sendCount', { count: sends.length })}
+            </span>
+          </h4>
+          <SendTable
+            channelNames={channelNames}
+            labels={labels}
+            model={model}
+            sends={sends}
+            t={t}
+          />
+        </>
+      ) : null}
+      {mayInspect ? (
+        <Archive key={requestId} id={requestId} labels={labels} />
+      ) : null}
+    </section>
   );
 }

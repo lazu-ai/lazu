@@ -13,6 +13,9 @@ import (
 )
 
 const (
+	// Version 49 stores measured probe spans and hourly output speed histograms,
+	// and rebuilds retained first-token and speed samples.
+	// Run migrate -command schema49-prefill online before stopping writers.
 	// Version 48 adds Core usage export jobs and schedules via AutoMigrate and Telemetry log
 	// export and client indexes and refund slices for retained history.
 	// Run migrate -command schema48-prefill online before stopping writers.
@@ -87,7 +90,7 @@ const (
 	// Version 12 records the disputed and original charge amounts for proportional reversals.
 	// Version 11 adds payment reversal and dispute hold fields. Version 10
 	// retired startup seeders, so rollback across that floor remains unsafe.
-	SchemaVersionCurrent = 48
+	SchemaVersionCurrent = 49
 
 	schemaVersionPrimary = "primary"
 	schemaVersionLog     = "log"

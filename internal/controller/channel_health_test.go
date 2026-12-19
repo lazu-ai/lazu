@@ -287,25 +287,15 @@ func TestCatalogHealthPublishesTheHealthPageWeek(t *testing.T) {
 	}
 }
 
-func TestSummarizeChannelHealthDividesThroughputTotals(t *testing.T) {
-	rows := []channelHealthLaneView{
-		// 100 tokens over 10s = 10 tps, on a single request.
-		{ModelName: "a", Lane: "stable", Status: publicStatusOperational,
-			RequestCount: 1, OutputTokens: 100, DecodeMs: 10_000},
-		// 90,000 tokens over 900s = 100 tps, on many requests.
-		{ModelName: "b", Lane: "stable", Status: publicStatusOperational,
-			RequestCount: 900, OutputTokens: 90_000, DecodeMs: 900_000},
+func TestSummarizeChannelHealthPoolsSpeedSamples(t *testing.T) {
+	rows := []channelHealthLaneView{{ModelName: "a", Lane: "stable"}, {ModelName: "b", Lane: "stable"}}
+	rows[0].speed.Add(10000, 1000)
+	for range 3 {
+		rows[1].speed.Add(100, 1000)
 	}
-
 	summary := summarizeChannelHealth(rows)
-
-	// 90,100 tokens over 910s ≈ 99.0 tps. Averaging the two ratios would give
-	// something near 55 instead.
-	if summary.OutputTPS == nil {
-		t.Fatal("expected a platform throughput figure")
-	}
-	if *summary.OutputTPS < 98 || *summary.OutputTPS > 100 {
-		t.Errorf("output tps = %.2f, want ~99 from summed totals", *summary.OutputTPS)
+	if summary.OutputTPS == nil || !channelHealthFigureNear(*summary.OutputTPS, 100) {
+		t.Fatal(summary)
 	}
 }
 

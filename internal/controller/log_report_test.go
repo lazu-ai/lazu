@@ -17,6 +17,9 @@ func TestLogReportHTTP(t *testing.T) {
 	db, user, project, _ := setupDashboardContextControllerDB(t)
 	for i, kind := range []int{model.LogTypeConsume, model.LogTypeError, model.LogTypeRefund} {
 		row := model.Log{UserId: user.Id, ProjectID: project.ID, CreatedAt: int64(3601 + i), Type: kind, ClientFramework: "cli", ModelName: "model", AmountMicrousd: 11, TokenId: 7, TokenName: "token", Username: user.Username}
+		if kind == model.LogTypeConsume {
+			row.RoutingOutcome = model.LogRoutingOutcome{WasStreaming: new(false), TTFTMs: new(270), ActualOutputTokens: new(125), OutputSpanMs: new(2000)}
+		}
 		if err := db.Create(&row).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -77,6 +80,12 @@ func TestLogReportHTTP(t *testing.T) {
 			}
 			if int64(len(page.Items)) != tc.requests+tc.failed || strip.RequestCount != tc.requests || strip.ErrorCount != tc.failed || int64(strip.AmountMicrousd) != tc.cost || len(strip.Series) != 1 || strip.Series[0].ErrorCount != tc.failed {
 				t.Fatalf("%s %d %+v", tc.query, len(page.Items), strip)
+			}
+			if tc.query == "client=cli&type=2" {
+				var fields map[string]json.RawMessage
+				if json.Unmarshal(page.Items[0], &fields) != nil || string(fields["ttft_ms"]) != "270" || string(fields["output_tps"]) != "62.5" || string(fields["is_stream"]) != "false" {
+					t.Fatalf("self=%v row=%s", self, page.Items[0])
+				}
 			}
 			if d.Totals.RequestCount != tc.requests || d.Totals.ErrorCount != tc.failed || d.Totals.AmountMicrousd != tc.cost || len(d.ByClient) != 1 || d.ByClient[0].Name != tc.name || self && (len(d.ByUser) > 0 || len(d.ByChannel) > 0) {
 				t.Fatalf("%s %+v", tc.query, d)

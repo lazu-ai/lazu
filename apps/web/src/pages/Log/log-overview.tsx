@@ -22,10 +22,6 @@ const compact = new Intl.NumberFormat('en', {
   notation: 'compact',
 });
 
-/** "420ms" under a second, "1.24s" from there on. */
-const ttftText = (ms: number) =>
-  ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(2)}s`;
-
 function Figure({
   children,
   label,
@@ -54,7 +50,6 @@ function KpiStrip({ logs }: { logs: Logs }) {
   const failed = Number(stat.error_count || 0);
   const onlyFailed = ['5', '6'].includes(logs.filters.logType);
   const prompt = Number(stat.prompt_tokens || 0);
-  const ttft = Number(stat.median_ttft_ms || 0);
   return (
     <div className='logv3-kpi'>
       <Figure
@@ -120,14 +115,6 @@ function KpiStrip({ logs }: { logs: Logs }) {
             })}
           </span>
         ) : null}
-      </Figure>
-      <Figure
-        label={t('page.console.log.kpi.ttft', { defaultValue: '首字（中位）' })}
-        loading={loading}
-      >
-        <span className='logv3-kpi__value'>
-          {ttft > 0 ? ttftText(ttft) : '—'}
-        </span>
       </Figure>
     </div>
   );
