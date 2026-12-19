@@ -13,7 +13,25 @@ import (
 const (
 	streamMetricsMigration = "telemetry_stream_metrics_v49"
 	streamMetricsPrefill   = "telemetry_stream_metrics_prefill_v49"
+	// streamSpeedRebuild records how far RebuildStreamSpeeds got.
+	streamSpeedRebuild = "telemetry_stream_speed_rebuild_v1"
 )
+
+// RebuildStreamSpeeds recomputes the stored first-token and speed summaries
+// from retained outcomes after the speed measurement changed. It runs next to
+// current writers, leaves request counts alone and resumes after an
+// interruption.
+func RebuildStreamSpeeds(ctx context.Context, telemetry *gorm.DB) error {
+	if telemetry == nil || telemetry.Dialector.Name() != "postgres" {
+		return errors.New("stream speed rebuild needs the PostgreSQL Telemetry database")
+	}
+	release, err := acquireMigrationLock(telemetry, schemaVersionLog)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return rebuildStreamMetrics(schema33Session(ctx, telemetry), true, streamSpeedRebuild)
+}
 
 // PrefillSchema49 runs with schema 48 writers. The new columns are nullable:
 // NULL identifies summaries replaced by an old writer, "" an empty histogram.
@@ -46,7 +64,7 @@ func PrefillSchema49(ctx context.Context, telemetry *gorm.DB) error {
 			return fmt.Errorf("schema 49: %s: %w", ddl, err)
 		}
 	}
-	return rebuildStreamMetrics(db, true)
+	return rebuildStreamMetrics(db, true, streamMetricsPrefill)
 }
 
 // AutoMigrate also adds the columns on upgrades without an online prefill.
@@ -55,13 +73,13 @@ func migrateStreamMetrics(db *gorm.DB) error {
 		return nil
 	}
 	return runOneTimeMigration(db, streamMetricsMigration, func() error {
-		return rebuildStreamMetrics(schema33Session(context.Background(), db), false)
+		return rebuildStreamMetrics(schema33Session(context.Background(), db), false, streamMetricsPrefill)
 	})
 }
 
 // Version is the exclusive Unix hour committed with the last batch. AppliedAt
 // stays at the start of the first pass so a restart cannot hide late writes.
-func rebuildStreamMetrics(db *gorm.DB, online bool) error {
+func rebuildStreamMetrics(db *gorm.DB, online bool, scope string) error {
 	now := time.Now().UTC()
 	end := now.Truncate(time.Hour).Add(time.Hour)
 	floor := end.AddDate(0, 0, -RoutingOutcomeRetentionDays)
@@ -70,7 +88,7 @@ func rebuildStreamMetrics(db *gorm.DB, online bool) error {
 		end = now.Add(-schema33ClosedHourLag).Truncate(time.Hour)
 	}
 	var progress SchemaVersion
-	if err := db.Where("scope = ?", streamMetricsPrefill).Limit(1).Find(&progress).Error; err != nil {
+	if err := db.Where("scope = ?", scope).Limit(1).Find(&progress).Error; err != nil {
 		return err
 	}
 	var first struct{ Hour *int64 }
@@ -111,7 +129,7 @@ func rebuildStreamMetrics(db *gorm.DB, online bool) error {
 
 	start := healthStart
 	if progress.Scope == "" {
-		progress = SchemaVersion{Scope: streamMetricsPrefill, AppliedAt: now}
+		progress = SchemaVersion{Scope: scope, AppliedAt: now}
 		oldest, found, err := dashboardTTFTOldestOutcome(db)
 		if err != nil {
 			return err

@@ -93,7 +93,7 @@
 | Concept | zh-CN | zh-TW | en | ja | Notes |
 | --- | --- | --- | --- | --- | --- |
 | Time to first token | **TTFT** | **TTFT** | **TTFT** | **TTFT** | 从请求到达网关到第一个输出 Token，推理 Token 也算输出。上游是流式就有值，客户要不要流式都算。 |
-| Output speed | **输出速度** | **輸出速度** | **Output speed** | **出力速度** | 值写 `tok/s`。全部输出 Token（含推理）÷（最后一个输出 Token 时间 − 第一个输出 Token 时间）。不足 2 个输出 Token，或整段输出一次到达时不显示。 |
+| Output speed | **输出速度** | **輸出速度** | **Output speed** | **出力速度** | 值写 `tok/s`。输出 Token ÷（最后一个输出 Token 时间 − 第一个输出 Token 时间）。带推理的回复只算答案：答案 Token ÷（最后一个输出 Token 时间 − 第一个答案 Token 时间），因为推理可能不下发或只下发摘要。不足 2 个 Token、或这段用时不到 500 毫秒（整段一次到达）时不显示，只记 TTFT。 |
 | Complete response | **完整响应** | **完整回應** | **Full response** | **応答完了** | 从收到请求到网关写完响应。 |
 | Duration | **用时** | **用時** | **Duration** | **所要時間** | 请求总用时；在请求详情里，列表显示 TTFT 和输出速度。 |
 | Usage | **用量** | **用量** | **Usage** | **使用量** | 列表列名，合并输入与输出（`104.8K → 412`）。 |

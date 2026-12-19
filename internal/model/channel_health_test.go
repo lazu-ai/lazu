@@ -871,11 +871,13 @@ func TestChannelHealthDropsUnmeasurableDecodeSpans(t *testing.T) {
 	}
 }
 
-func TestChannelHealthSpeedIncludesReasoningAndExcludesFailures(t *testing.T) {
+// The reasoning here was hidden: the first output was the answer, so only
+// answer tokens arrived inside the span.
+func TestChannelHealthSpeedMeasuresTheAnswerAndExcludesFailures(t *testing.T) {
 	db := setupChannelHealthTestDB(t)
 	now := time.Now().UTC()
 	span := 1000
-	for i, output := range []int{2, 100, 200, 1, 999, 999} {
+	for i, output := range []int{4, 100, 200, 1, 999, 999} {
 		row := ChannelProbeResult{Lane: ChannelLaneStable, ModelName: "reasoner", ChannelId: 1, ProbedAt: now.Add(-time.Minute), Success: i != 4, LatencyMs: 20000, TTFTMs: 800, AnswerTTFTMs: 800, OutputTokens: output, ReasoningTokens: output / 2, OutputSpanMs: &span, Modality: "text"}
 		if i == 5 {
 			row.OutputSpanMs = nil
@@ -885,7 +887,7 @@ func TestChannelHealthSpeedIncludesReasoningAndExcludesFailures(t *testing.T) {
 		}
 	}
 	rows := queryChannelHealthProbesForTest(t, now.Add(-time.Hour))
-	if len(rows) != 1 || rows[0].Metrics.Speed.Bins.total() != 3 || !healthFigureNear(rows[0].Metrics.Figures().OutputTPS, 100) {
+	if len(rows) != 1 || rows[0].Metrics.Speed.Bins.total() != 3 || !healthFigureNear(rows[0].Metrics.Figures().OutputTPS, 50) {
 		t.Fatal(rows)
 	}
 }

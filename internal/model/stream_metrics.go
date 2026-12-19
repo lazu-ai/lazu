@@ -2,13 +2,43 @@ package model
 
 import "math"
 
-// OutputTokensPerSecond includes reasoning. Only the interval between
-// upstream output events measures generation, even for a synchronous caller.
+// MinOutputSpanMs is the shortest output span that measures generation. A
+// reply that arrives in one burst only measures delivery.
+const MinOutputSpanMs = 500
+
+// OutputTokensPerSecond divides the tokens that arrived inside the span by
+// the interval between the first and last upstream output events, even for a
+// synchronous caller. Pass the pair from AnswerSpeedSample.
 func OutputTokensPerSecond(tokens, spanMs int64) (float64, bool) {
-	if tokens < 2 || spanMs <= 0 {
+	if tokens < 2 || spanMs < MinOutputSpanMs {
 		return 0, false
 	}
 	return float64(tokens) * 1000 / float64(spanMs), true
+}
+
+// AnswerSpeedSample measures a reply with reasoning on its answer alone:
+// answer tokens over the time from the first answer token to the last output.
+// Reasoning may be hidden or only summarized, so its tokens need not have
+// arrived inside the span. Without reasoning the pair is returned unchanged.
+func AnswerSpeedSample(tokens int64, reasoning, ttftMs, answerTTFTMs *int, spanMs int64) (int64, int64) {
+	if reasoning == nil || *reasoning <= 0 || answerTTFTMs == nil {
+		return tokens, spanMs
+	}
+	tokens = max(tokens-int64(*reasoning), 0)
+	if ttftMs != nil && *answerTTFTMs > *ttftMs {
+		spanMs -= int64(*answerTTFTMs - *ttftMs)
+	}
+	return tokens, spanMs
+}
+
+// answerSpeedSQL is AnswerSpeedSample over column expressions. It returns
+// the token and span expressions, portable to SQLite and PostgreSQL.
+func answerSpeedSQL(tokens, reasoning, ttft, answer, span string) (string, string) {
+	measured := "COALESCE(" + reasoning + ", 0) > 0 AND " + answer + " IS NOT NULL"
+	return "CASE WHEN " + measured + " THEN CASE WHEN " + tokens + " > " + reasoning +
+			" THEN " + tokens + " - " + reasoning + " ELSE 0 END ELSE " + tokens + " END",
+		"CASE WHEN " + measured + " AND " + answer + " > COALESCE(" + ttft + ", " + answer + ") THEN " +
+			span + " - (" + answer + " - " + ttft + ") ELSE " + span + " END"
 }
 
 // OutputSpeedHistogram uses the same logarithmic buckets as TTFT, in

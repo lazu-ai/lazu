@@ -214,7 +214,9 @@ func rebuildDashboardTTFTRange(tx *gorm.DB, start, end time.Time, legacy, withSp
 	measured := "snap.ro_ttft_ms IS NOT NULL AND snap.ro_ttft_ms >= 0"
 	if withSpeed {
 		measured = "(" + measured + ") OR snap.ro_output_span_ms > 0"
-		current += ", snap.ro_actual_output_tokens AS tokens, snap.ro_output_span_ms AS span"
+		tokens, span := answerSpeedSQL("snap.ro_actual_output_tokens", "snap.ro_reasoning_tokens",
+			"snap.ro_ttft_ms", "snap.ro_answer_ttft_ms", "snap.ro_output_span_ms")
+		current += ", " + tokens + " AS tokens, " + span + " AS span"
 		history += ", NULL::bigint, NULL::bigint"
 		updates["output_tps_buckets"] = ""
 		columns = append(columns, "output_tps_buckets")
