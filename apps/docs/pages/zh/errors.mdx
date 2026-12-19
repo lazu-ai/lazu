@@ -385,6 +385,10 @@ X-Lazu-Request-Id: req_lazu_01KSBV4MC6THZ9TCZEM38KPYRX
 | <a id="lz-7706"></a>`LZ-7706` | `usage_export_format_unsupported` | 400 | `invalid_request_error` | 不支持这种导出格式。请导出为 CSV 或 XLSX。 |
 | <a id="lz-7707"></a>`LZ-7707` | `log_cleanup_cutoff_too_recent` | 400 | `invalid_request_error` | 最近 \{\{min_days\}\} 天的日志要用于模型排行，不能清理。请选择更早的截止日期。 |
 | <a id="lz-7708"></a>`LZ-7708` | `spend_budget_not_found` | 404 | `not_found_error` | 找不到这条支出预算，它可能已被删除。请刷新页面。 |
+| <a id="lz-7709"></a>`LZ-7709` | `usage_export_not_found` | 404 | `not_found_error` | 未找到导出记录。 |
+| <a id="lz-7710"></a>`LZ-7710` | `usage_export_expired` | 410 | `not_found_error` | 文件已过期，请重新导出。 |
+| <a id="lz-7711"></a>`LZ-7711` | `usage_export_state` | 409 | `conflict_error` | 导出状态已变化，请刷新列表后重试。 |
+| <a id="lz-7712"></a>`LZ-7712` | `usage_export_range` | 400 | `invalid_request_error` | 请选择有记录的时间范围，结束时间不能晚于当前时间。 |
 | <a id="lz-7801"></a>`LZ-7801` | `purpose_not_supported` | 400 | `invalid_request_error` | 不支持这个文件用途。请以 user_data 或 vision 上传。 |
 | <a id="lz-7802"></a>`LZ-7802` | `invalid_file` | 400 | `invalid_request_error` | 文件没有被接受。请检查文件类型和内容后重新上传。 |
 | <a id="lz-7803"></a>`LZ-7803` | `file_too_large` | 413 | `invalid_request_error` | 文件超出了大小上限。请上传更小的文件。 |

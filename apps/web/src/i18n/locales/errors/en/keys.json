@@ -10,6 +10,10 @@
   "request_not_found": "No request with this ID was found for this API key. Check the request ID.",
   "log_session_not_found": "This session was not found in the logs you can view. Refresh the page.",
   "usage_export_format_unsupported": "This export format is not supported. Export as CSV or XLSX.",
+  "usage_export_not_found": "Export not found.",
+  "usage_export_expired": "This export has expired. Run it again to download a new file.",
+  "usage_export_state": "The export status changed. Refresh the list and try again.",
+  "usage_export_range": "Choose a range within the available history ending no later than now.",
   "log_cleanup_cutoff_too_recent": "Logs from the last {{min_days}} days are kept for model rankings. Choose an earlier cutoff date.",
   "spend_budget_not_found": "This spend budget no longer exists. It may have been deleted. Refresh the page."
 }

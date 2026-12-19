@@ -13,6 +13,9 @@ import (
 )
 
 const (
+	// Version 48 adds Core usage export jobs and schedules via AutoMigrate and Telemetry log
+	// export and client indexes and refund slices for retained history.
+	// Run migrate -command schema48-prefill online before stopping writers.
 	// Version 47 adds nullable media checkpoints, cancellation and measured upstream output spans.
 	// Version 46 adds permanent and time-limited text capacity overrides to users via AutoMigrate.
 	// Version 45 restores the exact settlement snapshots committed by legacy waivers.
@@ -84,7 +87,7 @@ const (
 	// Version 12 records the disputed and original charge amounts for proportional reversals.
 	// Version 11 adds payment reversal and dispute hold fields. Version 10
 	// retired startup seeders, so rollback across that floor remains unsafe.
-	SchemaVersionCurrent = 47
+	SchemaVersionCurrent = 48
 
 	schemaVersionPrimary = "primary"
 	schemaVersionLog     = "log"

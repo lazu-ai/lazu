@@ -1,124 +1,352 @@
-/* The request log's one-row toolbar, inside the data card:
- * [search] [线路] [状态] [范围] ··· [请求记录 | 用户消费] [time] [刷新].
- * A dropdown left at its default shows only its name; once changed it shows
- * the name muted and the value. */
-import { ChevronDown, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+/* The request log's filter row, above the data card:
+ * [time] [search] [时段] [模型] [用户] [Key] [渠道] [客户端] [线路] [状态] [清除].
+ * A pill left unset shows its name and opens a list of the names with
+ * traffic in the range; once set it shows the name and the value, and a click
+ * clears it. The page head carries 平台全局 / 仅我自己 and 刷新. */
+import { ChevronDown, RefreshCw, X } from 'lucide-react';
+import { useContext, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { LogSearchBox } from './LogSearchBox';
+import { agentName } from '../../components/ui/agent-badge';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '../../components/ui/popover';
 import { useUsageRange } from '../../hooks/usage-logs/usageRange';
+import {
+  useUsageLogFacetsQuery,
+  type UsageLogFacet,
+  type UsageLogFilters,
+} from '../../hooks/usage-logs/useUsageLogsQuery';
+import { UsageHeadSlotContext } from '../Usage/headSlot';
 import { UsageRangePanel } from '../Usage/UsageRangePanel';
 import type { useUsageLogsQuery } from '../../hooks/usage-logs/useUsageLogsQuery';
 
 type Logs = ReturnType<typeof useUsageLogsQuery>;
-type Option = { label: string; value: string };
-
-function ToolbarSelect({
-  name,
-  onPick,
-  options,
-  value,
-}: {
-  name: string;
-  onPick: (value: string) => void;
+type Option = { count?: number; label: string; value: string };
+type Pill = {
+  clear: Partial<UsageLogFilters>;
+  key: string;
+  label: string;
   options: Option[];
+  pick: (value: string) => Partial<UsageLogFilters>;
   value: string;
+  valueLabel: string;
+};
+
+const NONE = '__none__';
+
+function FilterPill({
+  apply,
+  loading,
+  pill,
+  t,
+}: {
+  apply: (patch: Partial<UsageLogFilters>) => void;
+  loading: boolean;
+  pill: Pill;
+  t: Logs['t'];
 }) {
   const [open, setOpen] = useState(false);
-  const current = options.find((option) => option.value === value);
-  const changed = value !== options[0].value;
+  const [find, setFind] = useState('');
+  if (pill.value) {
+    return (
+      <button
+        aria-label={t('page.console.log.filter.clearOne', {
+          name: pill.label,
+          value: pill.valueLabel,
+        })}
+        className='logv3-pill'
+        data-owns-chrome
+        data-set
+        onClick={() => apply(pill.clear)}
+        type='button'
+      >
+        <span>{pill.label}</span>
+        <b>{pill.valueLabel}</b>
+        <X aria-hidden='true' size={11} />
+      </button>
+    );
+  }
+  const needle = find.trim().toLowerCase();
+  const shown = needle
+    ? pill.options.filter((option) =>
+        option.label.toLowerCase().includes(needle),
+      )
+    : pill.options;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setFind('');
+      }}
+    >
       <PopoverTrigger>
         <button
-          data-owns-chrome
-          className='logv2-tbtn'
+          className='logv3-pill'
           data-open={open || undefined}
-          aria-label={`${name} ${current?.label ?? ''}`}
+          data-owns-chrome
           type='button'
         >
-          {changed ? (
-            <>
-              <span className='logv2-tbtn__name'>{name}</span>
-              {current?.label}
-            </>
-          ) : (
-            name
-          )}
-          <ChevronDown aria-hidden='true' size={12} />
+          <span>{pill.label}</span>
+          <ChevronDown aria-hidden='true' size={13} />
         </button>
       </PopoverTrigger>
-      <PopoverContent align='start' className='logv2-menu'>
-        <div role='listbox' aria-label={name}>
-          {options.map((option) => (
+      <PopoverContent align='start' className='logv2-menu logv3-pillmenu'>
+        {pill.options.length > 8 ? (
+          <input
+            aria-label={t('page.console.log.filter.find', { name: pill.label })}
+            className='logv3-pillmenu__find'
+            onChange={(event) => setFind(event.target.value)}
+            placeholder={t('page.console.log.filter.find', {
+              name: pill.label,
+            })}
+            type='search'
+            value={find}
+          />
+        ) : null}
+        <div
+          aria-label={pill.label}
+          className='logv3-pillmenu__list'
+          role='listbox'
+        >
+          {shown.map((option) => (
             <button
-              data-owns-chrome
-              aria-selected={option.value === value}
+              aria-selected={false}
               className='logv2-menu__opt'
-              data-active={option.value === value || undefined}
+              data-owns-chrome
               key={option.value}
               onClick={() => {
                 setOpen(false);
-                if (option.value !== value) onPick(option.value);
+                setFind('');
+                apply(pill.pick(option.value));
               }}
               role='option'
               type='button'
             >
               <span>{option.label}</span>
-              <span aria-hidden='true' className='logv2-menu__mark'>
-                {option.value === value ? '✓' : ''}
-              </span>
+              {option.count === undefined ? null : (
+                <span className='logv3-pillmenu__n'>
+                  {option.count.toLocaleString('en-US')}
+                </span>
+              )}
             </button>
           ))}
+          {shown.length === 0 ? (
+            <span className='logv3-pillmenu__empty'>
+              {loading
+                ? t('page.system.loading.title')
+                : t('page.console.log.filter.none')}
+            </span>
+          ) : null}
         </div>
       </PopoverContent>
     </Popover>
   );
 }
 
+const facetOptions = (
+  list: UsageLogFacet[] | null | undefined,
+  value: (facet: UsageLogFacet) => string,
+  label: (facet: UsageLogFacet) => string = (facet) => facet.name,
+): Option[] =>
+  (list || []).map((facet) => ({
+    count: facet.count,
+    label: label(facet),
+    value: value(facet),
+  }));
+
 export function LogToolbar({
   isFetching,
   logs,
   onRefresh,
   onScope,
-  onView,
   scopeChoice,
-  showingUsers,
-  showView,
 }: {
   isFetching: boolean;
   logs: Logs;
   onRefresh: () => void;
   onScope: (plane: 'platform' | 'self') => void;
-  onView: (users: boolean) => void;
   /* Offered only to an operator who also has a customer account. */
   scopeChoice: boolean;
-  showingUsers: boolean;
-  showView: boolean;
 }) {
-  const { t } = logs;
+  const { t, filters, isAdminUser: admin } = logs;
   const { range } = useUsageRange();
   const [, setSearchParams] = useSearchParams();
-  const apply = (patch: Partial<Logs['filters']>) =>
-    logs.submitFilters({ ...logs.filters, ...patch });
-  const status = ['2', '5'].includes(logs.filters.logType)
-    ? logs.filters.logType
-    : logs.filters.logType === '6'
+  const headSlot = useContext(UsageHeadSlotContext);
+  const [facetsWanted, setFacetsWanted] = useState(false);
+  const facets = useUsageLogFacetsQuery(
+    admin,
+    range.start,
+    range.end,
+    facetsWanted,
+  );
+  const apply = (patch: Partial<UsageLogFilters>) =>
+    logs.submitFilters({ ...filters, ...patch });
+  const clientLabel = (name: string) =>
+    name === NONE || !name
+      ? t('page.console.log.breakdown.noClient')
+      : agentName(name);
+
+  const pills = useMemo<Pill[]>(() => {
+    const data = facets.data;
+    const status = ['5', '6'].includes(filters.logType)
       ? '5'
-      : '0';
+      : filters.logType === '2'
+        ? '2'
+        : '';
+    const list: (Pill | null)[] = [
+      {
+        clear: { model_name: '' },
+        key: 'model',
+        label: t('page.console.log.pill.model'),
+        options: facetOptions(data?.models, (facet) => facet.name),
+        pick: (model_name) => ({ model_name }),
+        value: filters.model_name,
+        valueLabel: filters.model_name,
+      },
+      admin
+        ? {
+            clear: { user_id: '', username: '' },
+            key: 'user',
+            label: t('page.console.log.pill.user'),
+            options: facetOptions(data?.users, (facet) => facet.id),
+            pick: (user_id) => ({
+              user_id,
+              username:
+                data?.users?.find((facet) => facet.id === user_id)?.name || '',
+            }),
+            value: filters.user_id || filters.username,
+            valueLabel: filters.username || filters.user_id,
+          }
+        : null,
+      {
+        clear: { token_name: '' },
+        key: 'key',
+        label: t('page.console.log.pill.key'),
+        options: facetOptions(data?.keys, (facet) => facet.name),
+        pick: (token_name) => ({ token_name }),
+        value: filters.token_name,
+        valueLabel: filters.token_name,
+      },
+      admin
+        ? {
+            clear: { channel: '' },
+            key: 'channel',
+            label: t('page.console.log.pill.channel'),
+            options: facetOptions(data?.channels, (facet) => facet.id),
+            pick: (channel) => ({ channel }),
+            value: filters.channel,
+            valueLabel:
+              data?.channels?.find((facet) => facet.id === filters.channel)
+                ?.name || `#${filters.channel}`,
+          }
+        : null,
+      {
+        clear: { client: '' },
+        key: 'client',
+        label: t('page.console.log.pill.client'),
+        options: facetOptions(
+          data?.clients,
+          (facet) => facet.name || NONE,
+          (facet) => clientLabel(facet.name),
+        ),
+        pick: (client) => ({ client }),
+        value: filters.client,
+        valueLabel: clientLabel(filters.client),
+      },
+      {
+        clear: { group: '' },
+        key: 'lane',
+        label: t('page.console.log.lane.label'),
+        options: [
+          { label: t('page.console.log.lane.stable'), value: 'stable' },
+          { label: t('page.console.log.lane.agent'), value: 'agent' },
+        ],
+        pick: (group) => ({ group }),
+        value: filters.group,
+        valueLabel: t(`page.console.log.lane.${filters.group || 'all'}`),
+      },
+      {
+        clear: { logType: '0' },
+        key: 'status',
+        label: t('page.console.log.column.status'),
+        options: [
+          { label: t('page.console.log.status.ok'), value: '2' },
+          { label: t('page.console.log.status.failed'), value: '5' },
+        ],
+        pick: (logType) => ({ logType }),
+        value: status,
+        valueLabel:
+          status === '2'
+            ? t('page.console.log.status.ok')
+            : t('page.console.log.status.failed'),
+      },
+    ];
+    return list.filter((pill): pill is Pill => pill !== null);
+    // clientLabel only reads t.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [admin, facets.data, filters, t]);
+
+  const head = headSlot
+    ? createPortal(
+        <div className='logv3-headtools'>
+          {scopeChoice ? (
+            <span
+              aria-label={t('page.console.log.scope.label')}
+              className='logv2-seg logv3-seg'
+              role='group'
+            >
+              {(['platform', 'self'] as const).map((plane) => {
+                const active = (plane === 'platform') === admin;
+                return (
+                  <button
+                    aria-pressed={active}
+                    className='logv2-seg__button'
+                    data-active={active ? 'true' : undefined}
+                    data-owns-chrome
+                    key={plane}
+                    onClick={() => onScope(plane)}
+                    type='button'
+                  >
+                    {t(`page.console.log.scope.${plane}`)}
+                  </button>
+                );
+              })}
+            </span>
+          ) : null}
+          <button
+            aria-label={t('page.console.log.action.refresh')}
+            className='logv2-toolbar__refresh logv3-refresh'
+            data-busy={isFetching || undefined}
+            data-owns-chrome
+            onClick={onRefresh}
+            type='button'
+          >
+            <RefreshCw aria-hidden='true' size={15} />
+          </button>
+        </div>,
+        headSlot,
+      )
+    : null;
+
   return (
-    <div className='logv2-toolbar'>
+    <div
+      className='logv3-filters'
+      onPointerEnter={() => setFacetsWanted(true)}
+      onFocus={() => setFacetsWanted(true)}
+    >
+      {head}
+      <UsageRangePanel />
       <LogSearchBox
-        admin={logs.isAdminUser}
+        admin={admin}
         end={range.end}
-        filters={logs.filters}
+        filters={filters}
         onRequest={
-          logs.isAdminUser
+          admin
             ? undefined
             : (id) =>
                 setSearchParams(
@@ -134,87 +362,42 @@ export function LogToolbar({
         start={range.start}
         t={t}
       />
-      <div className='logv2-toolbar__rest'>
-        <div className='logv2-toolbar__drops'>
-          <ToolbarSelect
-            name={t('page.console.log.lane.label')}
-            onPick={(group) => apply({ group })}
-            options={[
-              { label: t('legacy.i18n.all.778fc8f994'), value: '' },
-              { label: t('page.console.log.lane.stable'), value: 'stable' },
-              { label: t('page.console.log.lane.agent'), value: 'agent' },
-            ]}
-            value={logs.filters.group || ''}
-          />
-          <ToolbarSelect
-            name={t('page.console.log.column.status')}
-            onPick={(logType) => apply({ logType })}
-            options={[
-              { label: t('legacy.i18n.all.778fc8f994'), value: '0' },
-              { label: t('page.console.log.status.ok'), value: '2' },
-              {
-                label: t('page.console.log.status.failedOrDisconnected'),
-                value: '5',
-              },
-            ]}
-            value={status}
-          />
-          {scopeChoice ? (
-            <ToolbarSelect
-              name={t('page.console.log.scope.label')}
-              onPick={(plane) => onScope(plane as 'platform' | 'self')}
-              options={[
-                {
-                  label: t('page.console.log.scope.platform'),
-                  value: 'platform',
-                },
-                { label: t('page.console.log.scope.self'), value: 'self' },
-              ]}
-              value={logs.isAdminUser ? 'platform' : 'self'}
-            />
-          ) : null}
-        </div>
-        <span className='logv2-toolbar__spacer' />
-        {showView ? (
-          <span
-            className='logv2-seg logv2-toolbar__view'
-            role='group'
-            aria-label={t('page.console.log.view.label')}
-          >
-            <button
-              data-owns-chrome
-              aria-pressed={!showingUsers}
-              className='logv2-seg__button'
-              data-active={showingUsers ? undefined : 'true'}
-              onClick={() => onView(false)}
-              type='button'
-            >
-              {t('page.console.log.view.detail')}
-            </button>
-            <button
-              data-owns-chrome
-              aria-pressed={showingUsers}
-              className='logv2-seg__button'
-              data-active={showingUsers ? 'true' : undefined}
-              onClick={() => onView(true)}
-              type='button'
-            >
-              {t('page.console.log.view.users')}
-            </button>
-          </span>
-        ) : null}
-        <UsageRangePanel />
+      {logs.slot ? (
         <button
+          aria-label={t('page.console.log.filter.clearOne', {
+            name: t('page.console.log.filter.slot'),
+            value: logs.slot.label,
+          })}
+          className='logv3-pill'
           data-owns-chrome
-          aria-label={t('page.console.log.action.refresh')}
-          className='logv2-toolbar__refresh'
-          data-busy={isFetching || undefined}
-          onClick={onRefresh}
+          data-set
+          onClick={() => logs.setSlot(null)}
           type='button'
         >
-          <RefreshCw aria-hidden='true' size={17} />
+          <span>{t('page.console.log.filter.slot')}</span>
+          <b>{logs.slot.label}</b>
+          <X aria-hidden='true' size={11} />
         </button>
-      </div>
+      ) : null}
+      {pills.map((pill) => (
+        <FilterPill
+          apply={apply}
+          key={pill.key}
+          loading={facets.isLoading}
+          pill={pill}
+          t={t}
+        />
+      ))}
+      {logs.filtersActive ? (
+        <button
+          className='logv3-clear'
+          data-owns-chrome
+          onClick={logs.resetFilters}
+          type='button'
+        >
+          {t('page.console.log.filter.clear')}
+        </button>
+      ) : null}
     </div>
   );
 }

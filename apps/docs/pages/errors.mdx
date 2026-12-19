@@ -401,6 +401,10 @@ message; the cause is recorded against the request ID.
 | <a id="lz-7706"></a>`LZ-7706` | `usage_export_format_unsupported` | 400 | `invalid_request_error` | This export format is not supported. Export as CSV or XLSX. |
 | <a id="lz-7707"></a>`LZ-7707` | `log_cleanup_cutoff_too_recent` | 400 | `invalid_request_error` | Logs from the last \{\{min_days\}\} days are kept for model rankings. Choose an earlier cutoff date. |
 | <a id="lz-7708"></a>`LZ-7708` | `spend_budget_not_found` | 404 | `not_found_error` | This spend budget no longer exists. It may have been deleted. Refresh the page. |
+| <a id="lz-7709"></a>`LZ-7709` | `usage_export_not_found` | 404 | `not_found_error` | Export not found. |
+| <a id="lz-7710"></a>`LZ-7710` | `usage_export_expired` | 410 | `not_found_error` | This export has expired. Run it again to download a new file. |
+| <a id="lz-7711"></a>`LZ-7711` | `usage_export_state` | 409 | `conflict_error` | The export status changed. Refresh the list and try again. |
+| <a id="lz-7712"></a>`LZ-7712` | `usage_export_range` | 400 | `invalid_request_error` | Choose a range within the available history ending no later than now. |
 | <a id="lz-7801"></a>`LZ-7801` | `purpose_not_supported` | 400 | `invalid_request_error` | This file purpose is not supported. Upload it as user_data or vision. |
 | <a id="lz-7802"></a>`LZ-7802` | `invalid_file` | 400 | `invalid_request_error` | The file was not accepted. Check its type and contents, then upload it again. |
 | <a id="lz-7803"></a>`LZ-7803` | `file_too_large` | 413 | `invalid_request_error` | The file is larger than the size limit. Upload a smaller file. |

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { DispatchDetails } from './DispatchDetails';
 import { SessionLogCell, SessionReceiptBlock } from './sessions/SessionReceipt';
+import { agentName } from '../../components/ui/agent-badge';
 import { createSearchParams } from '../../components/ui/table-tools';
 import { useConsoleScope } from '../../context/ConsoleScope';
 import { ReasonChip } from '../../features/projects/components/atoms';
@@ -18,8 +19,6 @@ import { asMicroUSD } from '../../helpers/money';
 import { getUsageProjectScope } from '../../hooks/usage-logs/usageProjectScope';
 import {
   LOG_COLUMN_KEYS,
-  usageDashboardScopeParam,
-  usageLogQueryParams,
   useUsageLogsQuery,
 } from '../../hooks/usage-logs/useUsageLogsQuery';
 import { LazuApiError, readApiError, unwrap } from '../../lib/api-error';
@@ -91,36 +90,6 @@ export const readBlobDownloadError = async (
   }
 };
 
-export const downloadUsageLogs = async (
-  {
-    filters,
-    project,
-    isAdminUser,
-  }: Pick<UsageLogsState, 'filters' | 'project' | 'isAdminUser'>,
-  format: 'csv' | 'xlsx',
-) => {
-  const params = usageLogQueryParams({ admin: isAdminUser, filters, project });
-  const response = await API.get('/api/data/export', {
-    params: {
-      ...params,
-      dataset: 'logs',
-      format,
-      scope: usageDashboardScopeParam(isAdminUser),
-    },
-    responseType: 'blob',
-    skipErrorHandler: true,
-  });
-  const blob = new Blob([response.data]);
-  const href = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = href;
-  link.download = `usage-logs-${params.start_timestamp}-${params.end_timestamp}.${format}`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(href);
-};
-
 const logTypeLabel = (
   type: unknown,
   t: TFunction,
@@ -175,11 +144,22 @@ const shortTimestamp = (value: unknown) => {
 export const EMPTY_CELL = '—';
 
 export const NUMERIC_LOG_COLUMNS = new Set<string>([
+  LOG_COLUMN_KEYS.CACHE,
   LOG_COLUMN_KEYS.COST,
   LOG_COLUMN_KEYS.USAGE,
   LOG_COLUMN_KEYS.DURATION,
   LOG_COLUMN_KEYS.RETRY,
+  LOG_COLUMN_KEYS.TTFT,
 ]);
+
+/** A row's time: the clock alone today, the date and minute before. */
+const rowTime = (value: unknown) => {
+  const text = String(value ?? '');
+  const day = text.slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return day === today ? text.slice(11, 19) : shortTimestamp(text);
+};
 
 const userInitials = (name: unknown) => {
   const value = String(name ?? '').trim();
@@ -449,23 +429,113 @@ function LogStatus({ record, t }: { record: LogRecord; t: TFunction }) {
   return <span className={logChipClass(label.variant)}>{label.label}</span>;
 }
 
-/** 用量: "104.8K → 412"; input alone when nothing came back (embeddings);
- *  "≈152K" when the gateway estimated it; the billed quantity for media. */
+/** Why a row is not a plain success, in words: "502 Upstream error",
+ *  "Client disconnected", "interrupted", "pending", "↻2"; "" when it is. */
+function statusNote(record: LogRecord, t: TFunction): string {
+  const type = Number(record.type);
+  if (interruptedStream(record))
+    return t('page.console.log.status.interrupted');
+  if (isPendingMediaLog(record)) return t('page.console.log.status.pending');
+  if (type === 5) {
+    const other = record.otherParsed;
+    return [
+      Number(other?.client_status || other?.status_code) || '',
+      failureLabel(record, t),
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+  const retries = retryCount(record);
+  return retries > 0 ? `↻${retries}` : '';
+}
+
+/** The phone card's note beside the model: the desktop row says the same
+ *  with its 状态 column. */
+function LogStatusNote({ record, t }: { record: LogRecord; t: TFunction }) {
+  const note = statusNote(record, t);
+  if (!note) return null;
+  const bad =
+    interruptedStream(record) ||
+    (Number(record.type) === 5 && !isClientCancel(record));
+  return (
+    <span
+      className={`logv2-modelcell__note${bad ? ' logv2-modelcell__note--bad' : ''}`}
+    >
+      {' · '}
+      {note}
+    </span>
+  );
+}
+
+/** 状态: the HTTP status the client got, then how many times the gateway
+ *  tried again (↻2). Columns line up whatever the model name is. */
+function LogCode({ record, t }: { record: LogRecord; t: TFunction }) {
+  const type = Number(record.type);
+  if (isPendingMediaLog(record) || ![2, 5].includes(type)) {
+    return <LogStatus record={record} t={t} />;
+  }
+  const other = record.otherParsed;
+  const code =
+    Number(other?.client_status || other?.status_code) ||
+    (type === 2 ? 200 : 0);
+  const bad = type === 5 || interruptedStream(record);
+  const retries = retryCount(record);
+  return (
+    <span
+      className='logv2-code'
+      title={bad ? statusNote(record, t) : undefined}
+    >
+      <span
+        className={`logv2-code__n${bad && !isClientCancel(record) ? ' logv2-code__n--bad' : ''}`}
+      >
+        {code || (isClientCancel(record) ? failureLabel(record, t) : '—')}
+      </span>
+      {/* Retries that still succeeded are a warning; a failure's are red. */}
+      <span
+        className={`logv2-code__retry${retries > 0 ? (bad ? ' logv2-code__retry--bad' : ' logv2-code__retry--warn') : ''}`}
+      >
+        {retries > 0 ? `↻${retries}` : ''}
+      </span>
+    </span>
+  );
+}
+
+/** Cache read as a share of the input, from the billed line items. */
+const cacheRatio = (record: LogRecord): number | null => {
+  if (Number(record.type) !== 2) return null;
+  const input = Number(record.prompt_tokens) || 0;
+  if (input <= 0) return null;
+  const items = parseQuoteBreakdown(record)?.line_items ?? [];
+  const read = items.reduce(
+    (sum, item) =>
+      item.dimension === 'cache_read'
+        ? sum + (Number(item.quantity) || 0)
+        : sum,
+    0,
+  );
+  return Math.min(100, Math.round((read / input) * 100));
+};
+
+/** 输入 → 输出: "104.8K → 412"; input alone when nothing came back
+ *  (embeddings); "≈152K" when the gateway estimated it; the billed quantity
+ *  for media; "—" for a failure. */
 function LogUsage({ record, t }: { record: LogRecord; t: TFunction }) {
   const type = Number(record.type);
   if (![0, 2, 5].includes(type) || isPendingMediaLog(record)) return null;
+  /* A failed request used nothing; its estimate is in the detail. */
+  if (type === 5) return EMPTY_CELL;
   const estimate = estimatedInput(record);
   if (estimate > 0) {
     return <span className='logv2-soft'>≈{shortTokens(estimate)}</span>;
   }
-  if (errorUsageUnknown(record)) return null;
+  if (errorUsageUnknown(record)) return EMPTY_CELL;
   if (isMediaLog(record) && record.otherParsed?.media_job_id) {
     const quantity = buildLedgerRows(record, t)[0]?.quantity;
     return quantity ? <span className='logv2-cjk'>{quantity}</span> : null;
   }
   const input = Number(record.prompt_tokens) || 0;
   const output = Number(record.completion_tokens) || 0;
-  if (!input && !output) return null;
+  if (!input && !output) return EMPTY_CELL;
   return output > 0 ? (
     <>
       {shortTokens(input)} → {shortTokens(output)}
@@ -475,8 +545,8 @@ function LogUsage({ record, t }: { record: LogRecord; t: TFunction }) {
   );
 }
 
-/** 用时: the total, then the output speed when there is one; a job still
- *  running shows how long it has waited. */
+/** 用时: the total (the speed is in the detail); a job still running shows
+ *  how long it has waited. */
 function LogDuration({ record, t }: { record: LogRecord; t: TFunction }) {
   if (isPendingMediaLog(record)) {
     const waited = Math.max(
@@ -495,18 +565,7 @@ function LogDuration({ record, t }: { record: LogRecord; t: TFunction }) {
   if (isMediaLog(record) && duration >= 60) {
     return <span className='logv2-cjk'>{waitedText(duration, t)}</span>;
   }
-  const speed = outputSpeed(record);
-  return (
-    <>
-      {formatDuration(duration)}
-      {speed > 0 ? (
-        <span className='logv2-soft'>
-          {'\u00a0·\u00a0'}
-          {speed.toLocaleString()} tok/s
-        </span>
-      ) : null}
-    </>
-  );
+  return <>{formatDuration(duration)}</>;
 }
 
 export type LogCellContext = {
@@ -545,8 +604,7 @@ export function renderLogCell(
           onOpen(record);
         }}
       >
-        {isOpen?.(record) ? '▾ ' : ''}
-        {shortTimestamp(record.timestamp2string)}
+        {rowTime(record.timestamp2string)}
       </button>
     );
   }
@@ -554,7 +612,38 @@ export function renderLogCell(
     return <SessionLogCell record={record} t={t} />;
   }
   if (columnId === LOG_COLUMN_KEYS.TYPE) {
-    return <LogStatus record={record} t={t} />;
+    return <LogCode record={record} t={t} />;
+  }
+  if (columnId === LOG_COLUMN_KEYS.CLIENT) {
+    if (!isTokenLog || !record.client_framework) return EMPTY_CELL;
+    return (
+      <span className='logv2-client'>
+        <span className='logv2-client__name'>
+          {agentName(String(record.client_framework))}
+        </span>
+        {record.client_version ? (
+          <span className='logv2-client__ver'>
+            {String(record.client_version)}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
+  if (columnId === LOG_COLUMN_KEYS.CACHE) {
+    const ratio = cacheRatio(record);
+    return ratio === null ? (
+      <span className='logv2-faint'>{EMPTY_CELL}</span>
+    ) : (
+      <span className={ratio > 0 ? undefined : 'logv2-faint'}>{ratio}%</span>
+    );
+  }
+  if (columnId === LOG_COLUMN_KEYS.TTFT) {
+    const ms = Number(type) === 2 ? firstTokenMsOf(record.otherParsed) : 0;
+    return ms > 0 ? (
+      `${(ms / 1000).toFixed(2)}s`
+    ) : (
+      <span className='logv2-faint'>{EMPTY_CELL}</span>
+    );
   }
   if (columnId === LOG_COLUMN_KEYS.REASON) {
     const reason = typeof record.reason === 'string' ? record.reason : '';
@@ -565,60 +654,22 @@ export function renderLogCell(
     return <ReasonChip code={reason} compact />;
   }
   if (columnId === LOG_COLUMN_KEYS.MODEL) {
-    if (!record.model_name && type !== 5) return EMPTY_CELL;
+    if (!record.model_name) return EMPTY_CELL;
     // The upstream model is operator information; customers see the model
-    // they asked for and the lane it ran on.
+    // they asked for.
     const upstream = isAdminUser
       ? record.otherParsed?.upstream_model_name
       : undefined;
-    const lane = logLane(record);
     return (
-      <span className='logv2-modelcell'>
-        <span
-          className='logv2-model'
-          title={
-            upstream && upstream !== record.model_name
-              ? t('page.console.log.upstreamModel', { model: upstream })
-              : record.model_name
-          }
-        >
-          {record.model_name || EMPTY_CELL}
-        </span>
-        {lane ? <LaneChip lane={lane} t={t} /> : null}
-        {interruptedStream(record) ? (
-          <span className='logv2-modelcell__note logv2-modelcell__note--bad'>
-            {' · '}
-            {t('page.console.log.status.interrupted')}
-          </span>
-        ) : isPendingMediaLog(record) ? (
-          <span className='logv2-modelcell__note'>
-            {' · '}
-            {t('page.console.log.status.pending')}
-          </span>
-        ) : type === 5 ? (
-          <span
-            className={`logv2-modelcell__note${isClientCancel(record) ? '' : ' logv2-modelcell__note--bad'}`}
-          >
-            {' · '}
-            {[
-              Number(
-                record.otherParsed?.client_status ||
-                  record.otherParsed?.status_code,
-              ) || '',
-              failureLabel(record, t),
-            ]
-              .filter(Boolean)
-              .join(' ')}
-          </span>
-        ) : retryCount(record) > 0 ? (
-          <span className='logv2-modelcell__note'>
-            {' · '}
-            {t('page.console.log.retryShort', {
-              count: retryCount(record),
-              defaultValue: '重试 {{count}}',
-            })}
-          </span>
-        ) : null}
+      <span
+        className='logv2-model'
+        title={
+          upstream && upstream !== record.model_name
+            ? t('page.console.log.upstreamModel', { model: upstream })
+            : record.model_name
+        }
+      >
+        {record.model_name}
       </span>
     );
   }
@@ -715,7 +766,9 @@ export function renderLogCell(
             &gt;{formatTierThreshold(tier.threshold)}
           </span>
         ) : null}
-        <span>{formatCost(record.amount_microusd)}</span>
+        <span className='logv2-amount'>
+          {formatCost(record.amount_microusd)}
+        </span>
         {onPlan ? (
           <span className='logv2-chip logv2-chip--plan'>
             {t('page.console.log.m3.planTag', { defaultValue: '专属' })}
@@ -723,7 +776,7 @@ export function renderLogCell(
         ) : null}
       </span>
     ) : (
-      formatCost(record.amount_microusd)
+      <span className='logv2-amount'>{formatCost(record.amount_microusd)}</span>
     );
   }
   if (columnId === LOG_COLUMN_KEYS.DURATION) {
@@ -748,12 +801,8 @@ export function renderLogCell(
     );
   }
   if (columnId === LOG_COLUMN_KEYS.GROUP) {
-    const group = record.group || record.otherParsed?.group;
-    return group ? (
-      <span className='logv2-soft'>{String(group)}</span>
-    ) : (
-      EMPTY_CELL
-    );
+    const lane = logLane(record);
+    return lane ? <LaneChip lane={lane} t={t} /> : EMPTY_CELL;
   }
   if (columnId === LOG_COLUMN_KEYS.IP) {
     return record.ip ? (
@@ -2106,7 +2155,10 @@ export function PhoneLogCard({
       type='button'
     >
       <span className='logv2-pcard__line'>
-        {renderLogCell(LOG_COLUMN_KEYS.MODEL, record, ctx)}
+        <span className='logv2-modelcell'>
+          {renderLogCell(LOG_COLUMN_KEYS.MODEL, record, ctx)}
+          <LogStatusNote record={record} t={ctx.t} />
+        </span>
         <b className='logv2-pcard__cost'>
           {renderLogCell(LOG_COLUMN_KEYS.COST, record, ctx)}
         </b>

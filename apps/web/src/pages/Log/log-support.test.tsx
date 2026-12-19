@@ -322,7 +322,6 @@ describe('LogDetailPanel', () => {
       });
       const detail = renderPanel(record);
       for (const html of [
-        cell('model', record),
         cell('type', record),
         cell('reason', record),
         renderToStaticMarkup(<PhoneLogCard ctx={ctx} record={record} />),
@@ -337,16 +336,16 @@ describe('LogDetailPanel', () => {
   );
 
   it('shows a validation failure even when the request had no model', () => {
-    const html = cell(
-      'model',
-      makeRecord({
-        type: 5,
-        model_name: '',
-        otherParsed: { status_code: 400, error_code: 'model_name_required' },
-      }),
-    );
-    expect(html).toContain('400 Model required');
-    expect(html).toContain('logv2-modelcell__note--bad');
+    const record = makeRecord({
+      type: 5,
+      model_name: '',
+      otherParsed: { status_code: 400, error_code: 'model_name_required' },
+    });
+    // The status cell carries the code and, as its title, the reason.
+    const html = cell('type', record);
+    expect(html).toContain('Model required');
+    expect(html).toContain('logv2-code__n--bad');
+    expect(html).toContain('>400<');
   });
 
   it('keeps operator diagnostics out of customer advice', () => {
@@ -404,7 +403,6 @@ describe('LogDetailPanel', () => {
       },
     });
     for (const html of [
-      cell('model', record),
       cell('type', record),
       renderToStaticMarkup(<PhoneLogCard ctx={ctx} record={record} />),
     ]) {

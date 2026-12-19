@@ -1032,8 +1032,8 @@ func dimensionQuantity(fact usagepkg.Fact, name string) int {
 
 // GetAllLogs is one page of the administrator's log list. Its total is
 // exact up to LogCountExactLimit; atLeast says it stopped counting there.
-func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, userID int, tokenName string, startIdx int, num int, channel int, group string, match ResolvedLogMatch) (logs []*Log, total int64, atLeast bool, err error) {
-	tx := allLogsQuery(logType, startTimestamp, endTimestamp, modelName, username, userID, tokenName, channel, group, match)
+func GetAllLogs(filter AdminLogFilter, startIdx, num int) (logs []*Log, total int64, atLeast bool, err error) {
+	tx := filter.raw()
 	total, atLeast, err = countLogsCapped(tx)
 	if err != nil {
 		return nil, 0, false, err

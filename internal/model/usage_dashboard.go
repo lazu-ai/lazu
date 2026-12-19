@@ -42,7 +42,7 @@ type DashboardUsageTotals struct {
 	CachedInputTokens int64    `json:"cached_input_tokens"`
 	CompletionTokens  int64    `json:"completion_tokens"`
 	CacheHitRatio     float64  `json:"cache_hit_ratio"`
-	ErrorCount        int64    `json:"error_count,omitempty"`
+	ErrorCount        int64    `json:"error_count"`
 	AvgLatencyMs      float64  `json:"avg_latency_ms,omitempty"`
 	P95LatencyMs      float64  `json:"p95_latency_ms,omitempty"`
 	ActiveUsers       int64    `json:"active_users,omitempty"`
@@ -62,7 +62,7 @@ type DashboardUsageDimensionRow struct {
 	CachedInputTokens int64   `json:"cached_input_tokens"`
 	CompletionTokens  int64   `json:"completion_tokens"`
 	CacheHitRatio     float64 `json:"cache_hit_ratio"`
-	ErrorCount        int64   `json:"error_count,omitempty"`
+	ErrorCount        int64   `json:"error_count"`
 	AvgLatencyMs      float64 `json:"avg_latency_ms,omitempty"`
 	P95LatencyMs      float64 `json:"p95_latency_ms,omitempty"`
 	LastUsedAt        int64   `json:"last_used_at"`
@@ -78,7 +78,7 @@ type DashboardUsageTimeRow struct {
 	PromptTokens      int64 `json:"prompt_tokens"`
 	CachedInputTokens int64 `json:"cached_input_tokens"`
 	CompletionTokens  int64 `json:"completion_tokens"`
-	ErrorCount        int64 `json:"error_count,omitempty"`
+	ErrorCount        int64 `json:"error_count"`
 }
 
 type DashboardUsage struct {
@@ -89,6 +89,7 @@ type DashboardUsage struct {
 	ByModel    []DashboardUsageDimensionRow `json:"by_model"`
 	ByKey      []DashboardUsageDimensionRow `json:"by_key"`
 	ByUser     []DashboardUsageDimensionRow `json:"by_user,omitempty"`
+	ByClient   []DashboardUsageDimensionRow `json:"by_client"`
 	ByChannel  []DashboardUsageDimensionRow `json:"by_channel,omitempty"`
 	TimeSeries []DashboardUsageTimeRow      `json:"time_series"`
 }

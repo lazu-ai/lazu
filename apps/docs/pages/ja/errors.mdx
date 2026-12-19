@@ -385,6 +385,10 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 | <a id="lz-7706"></a>`LZ-7706` | `usage_export_format_unsupported` | 400 | `invalid_request_error` | このエクスポート形式には対応していません。CSV または XLSX でエクスポートしてください。 |
 | <a id="lz-7707"></a>`LZ-7707` | `log_cleanup_cutoff_too_recent` | 400 | `invalid_request_error` | 直近 \{\{min_days\}\} 日のログはモデルランキングに使うため削除できません。より前の日付を選んでください。 |
 | <a id="lz-7708"></a>`LZ-7708` | `spend_budget_not_found` | 404 | `not_found_error` | この支出予算が見つかりません。削除された可能性があります。ページを再読み込みしてください。 |
+| <a id="lz-7709"></a>`LZ-7709` | `usage_export_not_found` | 404 | `not_found_error` | エクスポートが見つかりません。 |
+| <a id="lz-7710"></a>`LZ-7710` | `usage_export_expired` | 410 | `not_found_error` | ファイルの有効期限が切れました。もう一度エクスポートしてください。 |
+| <a id="lz-7711"></a>`LZ-7711` | `usage_export_state` | 409 | `conflict_error` | エクスポートの状態が変わりました。一覧を更新してもう一度お試しください。 |
+| <a id="lz-7712"></a>`LZ-7712` | `usage_export_range` | 400 | `invalid_request_error` | 保存期間内で、現在までの範囲を指定してください。 |
 | <a id="lz-7801"></a>`LZ-7801` | `purpose_not_supported` | 400 | `invalid_request_error` | このファイル用途には対応していません。user_data または vision としてアップロードしてください。 |
 | <a id="lz-7802"></a>`LZ-7802` | `invalid_file` | 400 | `invalid_request_error` | ファイルが受け付けられませんでした。ファイルの種類と内容を確認して、もう一度アップロードしてください。 |
 | <a id="lz-7803"></a>`LZ-7803` | `file_too_large` | 413 | `invalid_request_error` | ファイルがサイズ上限を超えています。より小さいファイルをアップロードしてください。 |

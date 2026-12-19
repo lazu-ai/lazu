@@ -21,6 +21,10 @@ const (
 	ErrorCodeRequestNotFound           ErrorCode = "request_not_found"
 	ErrorCodeLogSessionNotFound        ErrorCode = "log_session_not_found"
 	ErrorCodeUsageExportFormatInvalid  ErrorCode = "usage_export_format_unsupported"
+	ErrorCodeUsageExportNotFound       ErrorCode = "usage_export_not_found"
+	ErrorCodeUsageExportExpired        ErrorCode = "usage_export_expired"
+	ErrorCodeUsageExportState          ErrorCode = "usage_export_state"
+	ErrorCodeUsageExportRange          ErrorCode = "usage_export_range"
 	ErrorCodeLogCleanupCutoffTooRecent ErrorCode = "log_cleanup_cutoff_too_recent"
 	ErrorCodeSpendBudgetNotFound       ErrorCode = "spend_budget_not_found"
 )
@@ -78,6 +82,10 @@ func init() {
 			ID: "LZ-7706", HTTPStatus: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Audience: AudienceCustomer,
 			Template: "Export format {format|requested} is not supported. Use csv or xlsx.",
 		},
+		ErrorCodeUsageExportNotFound: {ID: "LZ-7709", HTTPStatus: http.StatusNotFound, Type: ErrorTypeNotFound, Audience: AudienceCustomer, Template: "Export not found."},
+		ErrorCodeUsageExportExpired:  {ID: "LZ-7710", HTTPStatus: http.StatusGone, Type: ErrorTypeNotFound, Audience: AudienceCustomer, Template: "This export has expired. Run it again to download a new file."},
+		ErrorCodeUsageExportState:    {ID: "LZ-7711", HTTPStatus: http.StatusConflict, Type: ErrorTypeConflict, Audience: AudienceCustomer, Template: "The export status changed. Refresh the list and try again."},
+		ErrorCodeUsageExportRange:    {ID: "LZ-7712", HTTPStatus: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Audience: AudienceCustomer, Template: "Choose a range within the available history ending no later than now."},
 		ErrorCodeLogCleanupCutoffTooRecent: {
 			ID: "LZ-7707", HTTPStatus: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Audience: AudienceOperator,
 			Template: "Logs from the last {min_days|few} days are kept for model ranking. Choose an earlier cutoff.",

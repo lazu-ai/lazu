@@ -174,7 +174,7 @@ func TestPostgresTelemetryRetentionPreservesIndependentPolicies(t *testing.T) {
 					t.Fatalf("retention altered protected %T count=%d err=%v", item.row, total, err)
 				}
 			}
-			listed, _, _, err := GetAllLogs(LogTypeUnknown, 0, 0, "", "", 0, "", 0, 100, 0, "", ResolvedLogMatch{})
+			listed, _, _, err := GetAllLogs(AdminLogFilter{}, 0, 100)
 			if err != nil {
 				t.Fatal(err)
 			}

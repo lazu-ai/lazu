@@ -73,6 +73,7 @@ func initWorkerResources(mode workerInitMode) (*workerResources, error) {
 	}
 	model.InitOptionMap()
 	setting.ApplyCredentialConfig()
+	service.LogUsageExportStorage()
 	if err := model.InitLogDB(); err != nil {
 		return nil, err
 	}
@@ -138,6 +139,7 @@ func buildWorkerTasks(resources *workerResources, oneShot bool) []worker.Task {
 		}
 		configuredTasks = append(configuredTasks,
 			worker.NewControlPlaneSnapshotTask(),
+			worker.UsageExportTask{}, worker.UsageExportMaintenance{},
 			zeroTokenMonitor,
 			worker.NewSettlementFailureReconcilerTask(),
 			worker.NewDecisionRefundTask(),

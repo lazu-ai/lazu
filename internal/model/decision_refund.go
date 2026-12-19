@@ -186,7 +186,12 @@ func recordDecisionRefundLog(requestID string) error {
 		if count == 0 {
 			other, _ := json.Marshal(map[string]interface{}{"generation_request_id": requestID, "refund_of_request_id": requestID, "refund_reason": row.Reason, "request_kind": "decision_question_generation_refund"})
 			log := Log{UserId: receipt.ActorUserID, ProjectID: receipt.ProjectID, PayerUserID: receipt.UserID, RequestID: requestID, Type: LogTypeRefund, CreatedAt: time.Now().Unix(), TokenId: receipt.TokenID, ChannelId: receipt.ChannelID, ModelName: receipt.Model, AmountMicrousd: -billing.MicroUSD(receipt.ChargedMicrousd), PricingVersion: receipt.PricingVersion, Content: row.Reason, Other: string(other)}
-			if err := logDB.Create(&log).Error; err != nil {
+			if err := logDB.Transaction(func(db *gorm.DB) error {
+				if err := db.Create(&log).Error; err != nil {
+					return err
+				}
+				return recordUsageSlicesForLogTx(db, &log)
+			}); err != nil {
 				return err
 			}
 		}

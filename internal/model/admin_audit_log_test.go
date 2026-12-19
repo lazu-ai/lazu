@@ -199,7 +199,7 @@ func TestGetAllLogsExcludesNonRequestTypesByDefault(t *testing.T) {
 	if err := db.Create(&seed).Error; err != nil {
 		t.Fatalf("seed logs: %v", err)
 	}
-	rows, total, _, err := GetAllLogs(LogTypeUnknown, 0, 0, "", "", 0, "", 0, 20, 0, "", ResolvedLogMatch{})
+	rows, total, _, err := GetAllLogs(AdminLogFilter{}, 0, 20)
 	if err != nil {
 		t.Fatalf("GetAllLogs: %v", err)
 	}
