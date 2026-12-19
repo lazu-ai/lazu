@@ -1408,14 +1408,19 @@ function CostLedger({
   if (p.costMicrousd === null) return null;
   const D = 'page.console.log.d';
   const charged = Number(record.amount_microusd) || 0;
+  // A real cost is the usual case and carries no tag; only a cost the
+  // gateway worked out from the channel's cost price is marked, and the
+  // margin built on it with it.
+  const estimate =
+    p.basis === 'estimate' ? (
+      <span className='logv2-ledger__tag'>{t(`${D}.estimated`)}</span>
+    ) : null;
   return (
     <div className='logv2-ledger logv2-ledger--cost'>
       <div className='logv2-ledger__row'>
         <span className='logv2-ledger__label'>
           {t(`${D}.cost`)}
-          <span className='logv2-ledger__tag'>
-            {t(`${D}.costBasis.${p.basis}`)}
-          </span>
+          {estimate}
           {p.feePct > 0 ? (
             <span className='logv2-ledger__tag'>
               {t(`${D}.feeIncluded`, { pct: p.feePct })}
@@ -1428,7 +1433,10 @@ function CostLedger({
       </div>
       {p.marginMicrousd !== null ? (
         <div className='logv2-ledger__row'>
-          <span className='logv2-ledger__label'>{t(`${D}.grossMargin`)}</span>
+          <span className='logv2-ledger__label'>
+            {t(`${D}.grossMargin`)}
+            {estimate}
+          </span>
           <span />
           <span className='logv2-ledger__unit'>
             {charged > 0
@@ -1449,17 +1457,14 @@ function receiptFacts(record: LogRecord, t: TFunction) {
     [t('page.console.log.d.provider'), p.provider || '—'],
   ];
   if (p.costMicrousd === null) return rows;
-  const basis =
-    p.basis === 'generation'
-      ? t('page.console.log.d.lookup')
-      : p.basis === 'response'
-        ? t('page.console.log.d.receipt')
-        : t('page.console.log.d.estimatedCost');
+  const estimate =
+    p.basis === 'estimate' ? t('page.console.log.d.estimated') : '';
   rows.push([
-    basis,
+    t('page.console.log.d.cost'),
     [
       formatCost(p.costMicrousd),
       p.feePct ? t('page.console.log.d.feeIncluded', { pct: p.feePct }) : '',
+      estimate,
     ]
       .filter(Boolean)
       .join(' · '),
@@ -1473,7 +1478,9 @@ function receiptFacts(record: LogRecord, t: TFunction) {
         : '';
     rows.push([
       t('page.console.log.d.grossMargin'),
-      formatCost(p.marginMicrousd) + rate,
+      [formatCost(p.marginMicrousd) + rate, estimate]
+        .filter(Boolean)
+        .join(' · '),
     ]);
   }
   return rows;

@@ -92,13 +92,9 @@ describe('LogDetailPanel', () => {
       const admin = renderPanel(record, true);
       expect(admin).toContain('Compute B');
       expect(admin).toContain('50.0%');
-      expect(admin).toContain(
-        source === 'estimate'
-          ? 'estimatedCost'
-          : source === 'generation'
-            ? 'lookup'
-            : 'receipt',
-      );
+      // Only a cost the gateway worked out itself is marked.
+      expect(admin.includes('log.d.estimated')).toBe(source === 'estimate');
+      expect(admin).not.toMatch(/lookup|receipt|costBasis/);
       expect(admin.includes('feeIncluded')).toBe(source !== 'estimate');
       expect(renderPanel(record)).not.toContain('Compute B');
     }
