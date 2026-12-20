@@ -353,6 +353,20 @@ func TestPrepareAttemptTurnsReasoningOffForGPT6ChatTools(t *testing.T) {
 			}
 		})
 	}
+	search := parsed("", "")
+	search.Semantic.Tools = []textgen.ToolDefinition{{Type: "web_search", Hosted: json.RawMessage(`{"type":"web_search"}`)}}
+	attempt, err := PrepareAttempt(search, official, "gpt-6-sol")
+	if err != nil || attempt.Plan.UpstreamProtocol.Family != textgen.ProtocolOpenAIResponses || attempt.Request.Reasoning.Effort != "" {
+		t.Fatalf("search should use Responses without disabling reasoning: %+v, %v", attempt, err)
+	}
+	patched := *official
+	override := `{"custom_provider_field":true}`
+	patched.ParamOverride = &override
+	attempt, err = PrepareAttempt(search, &patched, "gpt-6-sol")
+	if err != nil || !attempt.Plan.Native {
+		t.Fatalf("wire-only override should keep search on Chat: %+v, %v", attempt, err)
+	}
+
 	request := parsed("", "")
 	first, err := PrepareAttempt(request, official, "gpt-6-sol")
 	if err != nil {

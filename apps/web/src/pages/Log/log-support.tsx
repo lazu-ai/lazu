@@ -989,8 +989,7 @@ const TOKEN_LINE_DIMENSIONS = new Set(
 const usdToMicro = (usd: unknown) => Math.round((Number(usd) || 0) * 1e6);
 
 /** Every line of a consume record's bill, with the quantity and unit price a
- *  reader can multiply by hand. Per-call tools keep only their total in the
- *  line item, so their count and price come from the request record. */
+ *  reader can multiply by hand. */
 function buildLedgerRows(
   record: LogRecord,
   t: TFunction,
@@ -1058,18 +1057,21 @@ function buildLedgerRows(
           quantity: t('page.console.log.m3.secondsQty', { n: quantity }),
           unit: `${formatUnitPrice(unitMicrousd)}${t('page.console.log.m3.perSecond')}`,
         };
-      } else if (
-        dimension === 'web_search' ||
-        dimension === 'claude_web_search'
-      ) {
+      } else if (dimension === 'web_search' || dimension === 'file_search') {
+        // Older receipts recorded multiple calls as one unit at the total.
+        const count = Number(other[`${dimension}_call_count`]);
+        const price = Number(other[`${dimension}_price`]);
+        const legacy =
+          quantity === 1 &&
+          count > 1 &&
+          usdToMicro((price * count) / 1000) === unitMicrousd;
+        shown = legacy
+          ? perThousand(count, price)
+          : perThousand(quantity, unitMicrousd / 1000);
+      } else if (dimension === 'claude_web_search') {
         shown = perThousand(
           other.web_search_call_count,
           other.web_search_price,
-        );
-      } else if (dimension === 'file_search') {
-        shown = perThousand(
-          other.file_search_call_count,
-          other.file_search_price,
         );
       } else if (dimension === 'image_generation_call') {
         const price = Number(other.image_generation_call_price) || 0;

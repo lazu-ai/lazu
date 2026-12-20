@@ -187,6 +187,14 @@ func PlanAttempt(client Protocol, snapshot CapabilitySnapshot, request *Request,
 		// lossless bridge to that endpoint is the faithful route.
 		gapped := features & snapshot.EndpointGaps[endpoint]
 		if gapped == 0 {
+			// Responses reports individual searches. Prefer it only when the
+			// whole Chat request can cross the bridge without loss.
+			if client.Family == ProtocolOpenAIChat && features.Has(FeatureHostedWebSearch) &&
+				snapshot.Features.Has(FeatureEndpointResponses) && features&snapshot.EndpointGaps[FeatureEndpointResponses] == 0 {
+				if plan, err := planBridge(client, ProtocolOpenAIResponses, snapshot, request, features, uses, channelID, upstreamModel); err == nil {
+					return plan, nil
+				}
+			}
 			upstreamProtocol := client
 			upstreamProtocol.Dialect = snapshot.Dialect
 			return &RelayPlan{ClientProtocol: client, UpstreamProtocol: upstreamProtocol, RequestCodec: string(client.Family), ResponseEmitter: string(client.Family), Native: true, CapabilityRev: snapshot.Revision, Features: features, ChannelID: channelID, UpstreamModel: upstreamModel}, nil
@@ -265,7 +273,8 @@ func planBridge(client Protocol, upstream ProtocolFamily, snapshot CapabilitySna
 		if toolMode == "" {
 			toolMode = "auto"
 		}
-		if len(request.Tools) > 0 && toolMode != "none" {
+		// Search runs entirely upstream and needs no client continuation.
+		if len(request.Tools) > 0 && toolMode != "none" && (!features.Has(FeatureHostedWebSearch) || features.Has(FeatureFunctionTools)) {
 			return nil, &UnsupportedFeatureError{
 				Feature: FeatureFunctionTools,
 				Path:    "tool_choice",
@@ -407,7 +416,15 @@ func bridgeIssue(client, upstream ProtocolFamily, request *Request, uses []Featu
 			continue
 		}
 		switch use.Feature {
-		case FeatureUnknownField, FeaturePreviousResponse, FeatureConversation, FeaturePromptTemplate, FeatureIncludeEncryptedReasoning, FeatureIncludeUnsupported, FeatureHostedWebSearch, FeatureHostedToolNativeOnly, FeatureOpaqueReasoningItem, FeatureInputReference:
+		case FeatureHostedWebSearch:
+			if client == ProtocolOpenAIChat && upstream == ProtocolOpenAIResponses && request.Raw.TopLevel["web_search_options"] == nil {
+				switch request.ToolPolicy.Mode {
+				case "", "auto", "none", "required", "function":
+					continue
+				}
+			}
+			return &Issue{Feature: use.Feature, Path: use.Path, Message: "web search cannot be preserved by this bridge"}
+		case FeatureUnknownField, FeaturePreviousResponse, FeatureConversation, FeaturePromptTemplate, FeatureIncludeEncryptedReasoning, FeatureIncludeUnsupported, FeatureHostedToolNativeOnly, FeatureOpaqueReasoningItem, FeatureInputReference:
 			return &Issue{Feature: use.Feature, Path: use.Path, Message: "feature cannot be preserved by the stateless protocol bridge"}
 		case FeatureOpaqueInputItem:
 			itemType := use.Detail

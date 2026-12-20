@@ -67,7 +67,7 @@ native（同协议直达） > lossless bridge（一次语义转换）
 其余（lossy / unknown / unsupported） = 拒绝
 ```
 
-自动路径最多一个语义 hop。
+自动路径最多一个语义 hop。Chat 显式声明搜索工具时，优先选择能返回搜索调用记录的 Responses 端点，仍须通过无损桥接检查。
 
 ## 包边界
 
@@ -386,7 +386,7 @@ Responses API 的 `store` 默认为 true；bridge 路径按取值区分，而不
 
 - `previous_response_id`、`conversation`、prompt template：bridge 路径 400；
 - hosted tools：只有上游原生支持才声明支持；不得把 hosted tool 改写成 function tool 假装等价；
-- **web search 映射（conditional）**：Chat `web_search_options` ↔ Responses `web_search` tool 的既有映射保留在 OpenAI dialect 内部使用，但其输出 item、annotations、usage 行为差异未经验证，**在 contract tests 证明前不得标记 lossless**，不参与自动 bridge 决策；CF Kimi 等不支持 web search 的组合由能力快照直接 400；
+- Chat 的 `tools` 中显式声明的 `web_search` 和 `web_search_preview` 原样交给 Responses，按实际完成的搜索计数。搜索由上游执行，无需客户端续传推理状态。混合使用函数工具或带有函数调用历史时仍检查续传限制。若无法无损桥接或只有 Chat 端点，保留原生 Chat 路径。`web_search_options` 不自动转换；
 - reasoning：只转换协议明确公开的内容（effort、summary、可见文本）；opaque item/signature 绑定来源 dialect，禁止跨 provider 转发；不承诺迁移隐藏思维链。
 
 ### 未知字段：跨协议一律 400
@@ -463,7 +463,7 @@ Responses API 的 `store` 默认为 true；bridge 路径按取值区分，而不
 | ParamOverride | 拆 typed semantic override（规划前）与 wire dialect patch（编译后），迁移前盘点存量 |
 | 路由接入点 | textgen 专属 pre-routing parse；Responses 在 file dereference 后、Distribute 前；协议 IR 只解码一次 |
 | `include` | 按取值拆 feature，逐个判定 |
-| web search 映射 | conditional，contract tests 证明前不标 lossless |
+| web search 映射 | 显式搜索工具可无损桥接到 Responses，`web_search_options` 留在 Chat |
 | 文档归宿 | 实现稳定后收敛为 ADR，保留 trade-off 历史，不删除 |
 
 ## 明确不做（及恢复条件）

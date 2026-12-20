@@ -161,3 +161,59 @@ func TestChatToResponsesBridgeAppliesTheWirePatch(t *testing.T) {
 		t.Fatalf("the DeepSeek tool-pattern patch was not applied: %s", adapter.body)
 	}
 }
+
+func TestChatSearchBridge(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields                string
+		chatOnly, reasoning, bridge bool
+	}{
+		{"search", `"tools":[{"type":"web_search","search_context_size":"low"}]`, false, false, true},
+		{"reasoning", `"tools":[{"type":"web_search"}]`, false, true, true},
+		{"preview", `"tools":[{"type":"web_search_preview"}]`, false, false, true},
+		{"chat only", `"tools":[{"type":"web_search"}]`, true, false, false},
+		{"options", `"web_search_options":{"search_context_size":"high"}`, false, false, false},
+		{"stop", `"tools":[{"type":"web_search"}],"stop":["end"]`, false, false, false},
+		{"function continuation", `"tools":[{"type":"web_search"},{"type":"function","function":{"name":"lookup"}}]`, false, true, false},
+		{"plain", `"stream":true`, false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte(`{"model":"m","messages":[{"role":"user","content":"hi"}],` + tc.fields + `}`)
+			request, _, err := openai_chat.Decode(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot := textgen.CapabilitySnapshot{Dialect: "openai"}
+			snapshot.Features.Add(textgen.FeatureEndpointChat)
+			if !tc.chatOnly {
+				snapshot.Features.Add(textgen.FeatureEndpointResponses)
+			}
+			if tc.reasoning {
+				snapshot.Features.Add(textgen.FeatureReasoningEffort)
+			}
+			plan, err := textgen.PlanAttempt(textgen.Protocol{Family: textgen.ProtocolOpenAIChat}, snapshot, request, 1, "m")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !tc.bridge {
+				if !plan.Native || plan.UpstreamProtocol.Family != textgen.ProtocolOpenAIChat {
+					t.Fatalf("want native Chat, got %+v", plan)
+				}
+				return
+			}
+			if plan.Native || plan.UpstreamProtocol.Family != textgen.ProtocolOpenAIResponses {
+				t.Fatalf("want Responses bridge, got %+v", plan)
+			}
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			info := &relaycommon.RelayInfo{ProtocolRequest: request, ProtocolPlan: plan, ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "m"}}
+			body, bridged, errResponse := BridgeBody(c, info, &responsesBridgeAdaptor{})
+			if !bridged || errResponse != nil {
+				t.Fatalf("bridge failed: %v", errResponse)
+			}
+			tool := gjson.GetBytes(raw, "tools.0.type").String()
+			if gjson.GetBytes(body, "tools.0.type").String() != tool || gjson.GetBytes(body, "tools.0.search_context_size").String() != gjson.GetBytes(raw, "tools.0.search_context_size").String() ||
+				info.ResponsesUsageInfo == nil || info.BuiltInTools[tool] == nil {
+				t.Fatalf("search tool not preserved for billing: %s, %+v", body, info.ResponsesUsageInfo)
+			}
+		})
+	}
+}

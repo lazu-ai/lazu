@@ -489,12 +489,20 @@ func explicitImageDetail(content any, partIndex int) string {
 }
 
 func decodeTools(raw map[string]json.RawMessage, wire *dto.GeneralOpenAIRequest, request *textgen.Request) error {
-	markUnknownToolFields(raw["tools"], request)
-	var rawTools []map[string]json.RawMessage
+	var rawTools []json.RawMessage
 	if value, ok := raw["tools"]; ok && !isJSONNull(value) {
 		_ = json.Unmarshal(value, &rawTools)
 	}
 	for index, tool := range wire.Tools {
+		if index < len(rawTools) && (tool.Type == dto.BuildInToolWebSearch || tool.Type == dto.BuildInToolWebSearchPreview) {
+			request.Tools = append(request.Tools, textgen.ToolDefinition{Type: tool.Type, Hosted: rawTools[index]})
+			continue
+		}
+		var fields map[string]json.RawMessage
+		if index < len(rawTools) {
+			_ = json.Unmarshal(rawTools[index], &fields)
+			markUnknownToolFields(fields, index, request)
+		}
 		if !strings.EqualFold(tool.Type, "function") {
 			markUnknown(request, fmt.Sprintf("tools[%d].type", index), tool)
 			continue
@@ -504,9 +512,7 @@ func decodeTools(raw map[string]json.RawMessage, wire *dto.GeneralOpenAIRequest,
 			return err
 		}
 		definition := textgen.ToolDefinition{Type: "function", Name: tool.Function.Name, Description: tool.Function.Description, Parameters: parameters}
-		if index < len(rawTools) {
-			definition.CacheControl = nonNullRaw(rawTools[index]["cache_control"])
-		}
+		definition.CacheControl = nonNullRaw(fields["cache_control"])
 		if len(tool.Function.Strict) > 0 {
 			var strict bool
 			if err := json.Unmarshal(tool.Function.Strict, &strict); err != nil {
@@ -535,20 +541,11 @@ func decodeTools(raw map[string]json.RawMessage, wire *dto.GeneralOpenAIRequest,
 	return nil
 }
 
-func markUnknownToolFields(raw json.RawMessage, request *textgen.Request) {
-	if len(raw) == 0 || isJSONNull(raw) {
-		return
-	}
-	var tools []map[string]json.RawMessage
-	if json.Unmarshal(raw, &tools) != nil {
-		return
-	}
-	for index, tool := range tools {
-		markUnknownRawObjectFields(request, fmt.Sprintf("tools[%d]", index), tool, "type", "function", "cache_control")
-		var function map[string]json.RawMessage
-		if value, ok := tool["function"]; ok && !isJSONNull(value) && json.Unmarshal(value, &function) == nil {
-			markUnknownRawObjectFields(request, fmt.Sprintf("tools[%d].function", index), function, "name", "description", "parameters", "strict")
-		}
+func markUnknownToolFields(tool map[string]json.RawMessage, index int, request *textgen.Request) {
+	markUnknownRawObjectFields(request, fmt.Sprintf("tools[%d]", index), tool, "type", "function", "cache_control")
+	var function map[string]json.RawMessage
+	if value, ok := tool["function"]; ok && !isJSONNull(value) && json.Unmarshal(value, &function) == nil {
+		markUnknownRawObjectFields(request, fmt.Sprintf("tools[%d].function", index), function, "name", "description", "parameters", "strict")
 	}
 }
 

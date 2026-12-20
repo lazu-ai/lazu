@@ -13,10 +13,15 @@ import en from '../../i18n/locales/en.json';
 import type { TFunction } from 'i18next';
 
 const labels: Record<string, string> = en.translation;
-const stubT = ((key: string, options?: { defaultValue?: string }) =>
-  key.startsWith('page.console.log.fail.')
-    ? labels[key]
-    : (options?.defaultValue ?? key)) as unknown as TFunction;
+const stubT = ((
+  key: string,
+  options?: { defaultValue?: string; n?: number },
+) =>
+  key === 'page.console.log.m3.times'
+    ? `${options?.n} calls`
+    : key.startsWith('page.console.log.fail.')
+      ? labels[key]
+      : (options?.defaultValue ?? key)) as unknown as TFunction;
 
 const makeRecord = (overrides: Partial<LogRecord> = {}): LogRecord => ({
   type: 2,
@@ -136,6 +141,41 @@ describe('LogDetailPanel', () => {
     expect(html).not.toContain('完整响应');
     expect(html).not.toContain('tok/s');
   });
+
+  it.each([
+    ['web_search', 10000, '$10.00'],
+    ['file_search', 2500, '$2.50'],
+  ] as const)(
+    'reads %s count and rate from the receipt',
+    (dimension, unit, formatted) => {
+      for (const legacy of [false, true]) {
+        const html = renderPanel(
+          makeRecord({
+            amount_microusd: unit * 2,
+            line_items: {
+              line_items: [
+                {
+                  dimension,
+                  quantity: legacy ? 1 : 2,
+                  unit_microusd: legacy ? unit * 2 : unit,
+                  amount_microusd: unit * 2,
+                },
+              ],
+            },
+            otherParsed: legacy
+              ? {
+                  [`${dimension}_call_count`]: 2,
+                  [`${dimension}_price`]: unit / 1000,
+                }
+              : {},
+          }),
+        );
+        expect(html).toContain('2 calls');
+        expect(html).toContain(`${formatted}page.console.log.m3.perThousand`);
+        expect(html).toContain(`$${((unit * 2) / 1e6).toFixed(4)}`);
+      }
+    },
+  );
 
   it('reads an Agent lane bill from the list price, then its discount', () => {
     const html = renderPanel(
