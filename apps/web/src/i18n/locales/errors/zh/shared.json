@@ -39,7 +39,7 @@
   "project_budget_exceeded": "项目预算已用完。请联系项目管理员调整。",
   "platform_budget_exceeded": "平台支出已达到上限。请联系平台管理员。",
   "pricing_not_configured": "这个模型在所选线路上还没有定价，暂时无法使用。请换用其他模型。",
-  "model_not_found": "模型目录里没有这个模型。请检查模型名称。",
+  "model_not_found": "找不到这个模型。请用 GET /v1/models 查看可用模型。",
   "model_not_allowed": "这把 API Key 不能使用所请求的模型。请检查 Key 的模型范围。",
   "token_vendor_denied": "这把 API Key 不能使用这个厂商的模型。请检查 Key 的厂商范围。",
   "no_available_channel": "暂时没有线路能服务这个模型。请稍后再试，或换用其他模型。",
@@ -82,6 +82,7 @@
     "conflict_error": "数据已被修改。请刷新后重新操作。"
   },
   "local": {
+    "modelSuggestion": "你要找的是 {{suggestion}} 吗？",
     "incomplete_page": "列表在加载期间发生变化，未能完整加载。请刷新后重试。",
     "network": "没有收到服务器响应，操作结果尚未确认。请检查网络后刷新确认。",
     "timeout": "等待响应超时，操作结果尚未确认。请刷新确认后再决定是否重试。",

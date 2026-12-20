@@ -39,7 +39,7 @@ func TestControlPlaneAPIReadersUseRedisWithoutSQLIntegration(t *testing.T) {
 	common.RDB = client
 	oldPricing, oldVendors, oldTime := pricingMap, vendorsList, lastGetPricingTime
 	oldEndpointTypes, oldEndpointInfo, oldSupported := modelSupportEndpointTypes, modelEndpointInfoMap, supportedEndpointMap
-	oldGroups, oldQuotaTypes := modelEnableGroups, modelQuotaTypeMap
+	oldGroups, oldQuotaTypes, oldConfigured := modelEnableGroups, modelQuotaTypeMap, configuredModels
 	oldModelVendors, oldVendorDetails, oldOfficial := modelVendorMap, vendorDetailMap, modelOfficialPriceMap
 	oldChannels, oldAbilities, oldOfferings, oldReady := channelsIDM, group2model2channels, channelOfferings, channelOfferingsReady
 	oldRouteHealth := routeHealthCache.routes
@@ -51,7 +51,7 @@ func TestControlPlaneAPIReadersUseRedisWithoutSQLIntegration(t *testing.T) {
 		common.RDB = oldRedis
 		pricingMap, vendorsList, lastGetPricingTime = oldPricing, oldVendors, oldTime
 		modelSupportEndpointTypes, modelEndpointInfoMap, supportedEndpointMap = oldEndpointTypes, oldEndpointInfo, oldSupported
-		modelEnableGroups, modelQuotaTypeMap = oldGroups, oldQuotaTypes
+		modelEnableGroups, modelQuotaTypeMap, configuredModels = oldGroups, oldQuotaTypes, oldConfigured
 		modelVendorMap, vendorDetailMap, modelOfficialPriceMap = oldModelVendors, oldVendorDetails, oldOfficial
 		channelsIDM, group2model2channels, channelOfferings, channelOfferingsReady = oldChannels, oldAbilities, oldOfferings, oldReady
 		routeHealthCache.routes = oldRouteHealth

@@ -60,23 +60,24 @@ func Distribute() func(c *gin.Context) {
 			abortRequestBodyError(c, err)
 			return
 		}
-		// Publish the requested model before any rejection in this function can
-		// fire: the deep `c.Set("original_model", ...)` below only runs once a
-		// channel and its model mapping are resolved, so without this a
-		// model_not_allowed / budget rejection raised earlier here would log
-		// an empty model_name. original_model is what every existing consumer
-		// (c.GetString("original_model")) already reads; request_model is the
-		// same value under RequestedModelName's own key, kept so TokenAuth's
-		// peekRequestedModel (which runs before Distribute even starts, for
-		// rejections raised in TokenAuth itself) has somewhere to publish it.
-		common.SetContextKey(c, constant.ContextKeyOriginalModel, modelRequest.Model)
-		if modelRequest != nil && modelRequest.Model != "" {
-			common.SetContextKey(c, constant.ContextKeyRequestModel, modelRequest.Model)
+		// The auth peek is only for logging early rejections. Use the parsed
+		// request here, before any model, member or vendor policy runs.
+		requested := modelRequest.Model
+		common.SetContextKey(c, constant.ContextKeyOriginalModel, requested)
+		primaryAuto := isAutoModelRequest(requested)
+		requestable := primaryAuto
+		switch {
+		case c.Request.URL.Path == "/v1/decisions":
+			requestable = model.IsModelRequestable(requested)
+		case !primaryAuto:
+			modelRequest.Model, requestable = model.ResolveRequestedModel(requested)
+			if common.IsDecisionModel(modelRequest.Model) {
+				abortWithCode(c, types.ErrorCodeUnsupportedDecisionParameter)
+				return
+			}
 		}
-		if common.IsDecisionModel(modelRequest.Model) && c.Request.URL.Path != "/v1/decisions" {
-			abortWithCode(c, types.ErrorCodeUnsupportedDecisionParameter)
-			return
-		}
+		spellingResolved := requested != modelRequest.Model
+		common.SetContextKey(c, constant.ContextKeyResolvedModel, modelRequest.Model)
 		if !authorizeTokenModelAndVendor(c, modelRequest.Model) {
 			return
 		}
@@ -106,8 +107,8 @@ func Distribute() func(c *gin.Context) {
 				abortWithCode(c, types.ErrorCodeChannelDisabled)
 				return
 			}
-			if !isAutoModelRequest(modelRequest.Model) && !model.IsModelRequestable(modelRequest.Model) {
-				abortWithCode(c, types.ErrorCodeModelNotFound, types.D{"model": modelRequest.Model})
+			if !requestable {
+				abortModelMiss(c, requested, model.ModelInCatalog(requested))
 				return
 			}
 			finalGroup := laneForChannel(channel)
@@ -125,7 +126,7 @@ func Distribute() func(c *gin.Context) {
 				TokenGroup:      common.GetContextKeyString(c, constant.ContextKeyTokenGroup),
 				TokenMetadata:   common.GetContextKeyString(c, constant.ContextKeyTokenMetadata),
 				GinContext:      c,
-				RequestedModel:  modelRequest.Model,
+				RequestedModel:  requested,
 				ResolvedModel:   modelRequest.Model,
 				CandidateGroups: []string{finalGroup},
 				DefaultGroup:    finalGroup,
@@ -178,7 +179,7 @@ func Distribute() func(c *gin.Context) {
 					TokenGroup:      tokenGroup,
 					TokenMetadata:   common.GetContextKeyString(c, constant.ContextKeyTokenMetadata),
 					GinContext:      c,
-					RequestedModel:  modelRequest.Model,
+					RequestedModel:  requested,
 					ResolvedModel:   modelRequest.Model,
 					CandidateGroups: groupCandidates,
 					DefaultGroup:    model.ChannelLaneStable,
@@ -186,15 +187,11 @@ func Distribute() func(c *gin.Context) {
 				reqCtx.Features = routingFeatures(c, reqCtx, rawBody)
 				populateRoutingAttribution(c, reqCtx)
 				selectedRouter := &relayrouter.PriorityRouter{}
-				// Build the ordered list of models to try. The primary is
-				// whatever the caller asked for (modelRequest.Model);
-				// fallbacks are appended from Features.ModelsFallback
-				// (OpenRouter-style top-level `models: [...]`). De-duped
-				// while preserving order so an explicit primary doesn't
-				// get re-tried.
-				modelsToTry := []string{modelRequest.Model}
+				// Keep the caller's order and resolve each fallback only if
+				// reached. An explicit repeat of the primary is skipped.
+				modelsToTry := []string{requested}
 				if reqCtx.Features != nil && len(reqCtx.Features.ModelsFallback) > 0 {
-					seen := map[string]struct{}{modelRequest.Model: {}}
+					seen := map[string]struct{}{requested: {}, modelRequest.Model: {}}
 					for _, m := range reqCtx.Features.ModelsFallback {
 						m = strings.TrimSpace(m)
 						if m == "" {
@@ -213,36 +210,49 @@ func Distribute() func(c *gin.Context) {
 				// later model can still be routable. Other failures are systemic
 				// and abort immediately.
 				var decision *relayrouter.Decision
-				var lastErr error
 				var cooling time.Duration
 				var lastNoChan *relayrouter.NoChannelError
 				var lastUnsupported *textgen.UnsupportedFeatureError
 				var winningDesiredLane string
 				var winningResolvedModel string
+
 				modelsTried := make([]string, 0, len(modelsToTry))
 				// Whether any candidate model is in the catalog at all. When
 				// none is, the caller asked for a model that does not exist;
 				// otherwise the model exists and no route could serve it.
-				anyRequestable := false
+				anyListed := false
 				tokenVendorGroups := getTokenVendorGroups(c)
 				tokenModelLanes := getTokenModelLanes(c)
 				for i, m := range modelsToTry {
-					if i > 0 && !authorizeTokenModelAndVendor(c, m) {
-						return
+					resolvedModel, available := modelRequest.Model, requestable
+					auto := primaryAuto
+					if i > 0 {
+						resolvedModel = m
+						auto = isAutoModelRequest(m)
+						if !auto {
+							resolvedModel, available = model.ResolveRequestedModel(m)
+							if slices.Contains(modelsTried, resolvedModel) {
+								continue
+							}
+							if common.IsDecisionModel(resolvedModel) && resolvedModel != m {
+								abortWithCode(c, types.ErrorCodeUnsupportedDecisionParameter)
+								return
+							}
+						}
+						if !authorizeTokenModelAndVendor(c, resolvedModel) {
+							return
+						}
 					}
-					resolvedModel := m
-					if isAutoModelRequest(m) {
+					if auto {
 						resolvedModel, err = resolveAutoModel(c, groupCandidates, model.IsModelRequestable)
 						if err != nil {
 							if errors.As(err, &lastNoChan) {
 								// The auto alias exists; nothing could serve it.
-								anyRequestable = true
-								lastErr = err
+								anyListed = true
 								continue
 							}
 							var unsupported *textgen.UnsupportedFeatureError
 							if errors.As(err, &unsupported) {
-								lastErr = err
 								lastUnsupported = unsupported
 								continue
 							}
@@ -250,10 +260,15 @@ func Distribute() func(c *gin.Context) {
 							abortWithCode(c, types.ErrorCodeChannelSelectFailed, types.D{"model": modelRequest.Model})
 							return
 						}
+						available = true
 						// The alias grants no authority over the concrete selection.
 						if !authorizeTokenModelAndVendor(c, resolvedModel) {
 							return
 						}
+					}
+					if !available {
+						anyListed = anyListed || model.ModelInCatalog(resolvedModel)
+						continue
 					}
 					candidates, desiredLane, priceFallback := laneCandidatesForModel(resolvedModel, tokenModelLanes, tokenVendorGroups)
 					if forced := c.GetString("force_lane"); forced != "" {
@@ -261,23 +276,8 @@ func Distribute() func(c *gin.Context) {
 						desiredLane = forced
 						priceFallback = false
 					}
-					if !model.IsModelRequestable(resolvedModel) {
-						if desiredLane == model.ChannelLaneAgent {
-							common.SetContextKey(c, constant.ContextKeyUsingGroup, desiredLane)
-							abortWithCodeStatus(c, http.StatusNotFound, types.ErrorCodePreferredLaneUnavailable, types.D{"model": resolvedModel})
-							return
-						}
-						lastErr = &relayrouter.NoChannelError{Group: userGroup, Model: resolvedModel}
-						continue
-					}
-					anyRequestable = true
+					anyListed = true
 					reqCtx.ResolvedModel = resolvedModel
-					if i > 0 {
-						// Re-run feature extraction's "resolved model"
-						// only; rest of Features is request-derived and
-						// doesn't change between fallback iterations.
-						reqCtx.RequestedModel = modelRequest.Model
-					}
 					modelsTried = append(modelsTried, resolvedModel)
 					if desiredLane == model.ChannelLaneAgent && len(candidates) == 0 {
 						common.SetContextKey(c, constant.ContextKeyUsingGroup, desiredLane)
@@ -310,6 +310,7 @@ func Distribute() func(c *gin.Context) {
 						decision = d
 						winningDesiredLane = desiredLane
 						winningResolvedModel = resolvedModel
+						spellingResolved = !auto && m != resolvedModel
 						break
 					}
 					// Agent selection errors are terminal. Both rejection logs read
@@ -337,12 +338,10 @@ func Distribute() func(c *gin.Context) {
 						return
 					}
 					if errors.As(err, &lastNoChan) {
-						lastErr = err
 						continue
 					}
 					var unsupported *textgen.UnsupportedFeatureError
 					if errors.As(err, &unsupported) {
-						lastErr = err
 						lastUnsupported = unsupported
 						continue
 					}
@@ -361,16 +360,7 @@ func Distribute() func(c *gin.Context) {
 						abortProtocolUnsupported(c, lastUnsupported)
 						return
 					}
-					// Exhausted the chain with NoChannelError.
-					if lastErr == nil {
-						lastErr = lastNoChan
-					}
-					_ = lastErr
-					if !anyRequestable {
-						abortWithCode(c, types.ErrorCodeModelNotFound, types.D{"model": modelRequest.Model})
-						return
-					}
-					abortWithCode(c, types.ErrorCodeNoAvailableChannel, types.D{"model": modelRequest.Model})
+					abortModelMiss(c, requested, anyListed)
 					return
 				}
 				// Stash the chain on context for telemetry — Decision.Meta
@@ -417,6 +407,9 @@ func Distribute() func(c *gin.Context) {
 				routingDecisionID = decisionID
 				c.Set("routing_decision_id", decisionID)
 			}
+		}
+		if spellingResolved {
+			common.SetContextKey(c, constant.ContextKeyModelSpellingResolved, true)
 		}
 		if pinned, ok := sessionAffinityPinnedKey(c, channel); ok {
 			setupContextForChannelKey(c, channel, modelRequest.Model, pinned.KeyIndex, pinned.KeyHash)
@@ -532,6 +525,18 @@ func setStructuredInputTokenEstimate(c *gin.Context, reqCtx *relayrouter.Request
 	parsedCopy := *parsed
 	parsedCopy.InputTokens = estimate
 	common.SetContextKey(c, constant.ContextKeyTextgenParsed, &parsedCopy)
+}
+
+func abortModelMiss(c *gin.Context, requested string, listed bool) {
+	if listed {
+		abortWithCode(c, types.ErrorCodeNoAvailableChannel, types.D{"model": requested})
+		return
+	}
+	details := types.D{"model": requested}
+	if suggestion := model.SuggestModelName(requested); suggestion != "" {
+		details["suggestion"] = suggestion
+	}
+	abortWithCode(c, types.ErrorCodeModelNotFound, details)
 }
 
 func abortProtocolUnsupported(c *gin.Context, unsupported *textgen.UnsupportedFeatureError) {
@@ -1000,10 +1005,7 @@ func recordRouteBreakerEvidence(c *gin.Context, outcome *model.RoutingOutcome) {
 	if outcome.HealthEligible == nil || !*outcome.HealthEligible {
 		return
 	}
-	modelName := strings.TrimSpace(common.GetContextKeyString(c, constant.ContextKeyRequestModel))
-	if modelName == "" {
-		modelName = strings.TrimSpace(common.GetContextKeyString(c, constant.ContextKeyOriginalModel))
-	}
+	modelName := strings.TrimSpace(common.ResolvedModelName(c))
 	if modelName == "" {
 		return
 	}
@@ -1088,7 +1090,7 @@ func buildRoutingOutcome(c *gin.Context, decisionID int64) *model.RoutingOutcome
 		DecisionID:        decisionID,
 		UserID:            intPtrOrNil(common.GetContextKeyInt(c, constant.ContextKeyUserId)),
 		ProjectID:         intPtrOrNil(common.GetContextKeyInt(c, constant.ContextKeyProjectID)),
-		ModelName:         common.GetContextKeyString(c, constant.ContextKeyOriginalModel),
+		ModelName:         common.ResolvedModelName(c),
 		ChannelID:         intPtrOrNil(channelID),
 		ChannelName:       common.GetContextKeyString(c, constant.ContextKeyChannelName),
 		FinalGroup:        finalGroup,
@@ -1371,9 +1373,7 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 			modelRequest.Model = c.Param("model")
 		}
 	}
-	if strings.HasPrefix(c.Request.URL.Path, "/v1/images/generations") {
-		modelRequest.Model = strings.TrimSpace(modelRequest.Model)
-	} else if strings.HasPrefix(c.Request.URL.Path, "/v1/images/edits") {
+	if strings.HasPrefix(c.Request.URL.Path, "/v1/images/edits") {
 		contentType := c.ContentType()
 		if slices.Contains([]string{gin.MIMEPOSTForm, gin.MIMEMultipartPOSTForm}, contentType) {
 			modelRequest.Model = c.PostForm("model")
@@ -1381,9 +1381,7 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 	}
 	if strings.HasPrefix(c.Request.URL.Path, "/v1/audio") {
 		relayMode := relayconstant.RelayModeAudioSpeech
-		if strings.HasPrefix(c.Request.URL.Path, "/v1/audio/speech") {
-			modelRequest.Model = strings.TrimSpace(modelRequest.Model)
-		} else if strings.HasPrefix(c.Request.URL.Path, "/v1/audio/translations") {
+		if strings.HasPrefix(c.Request.URL.Path, "/v1/audio/translations") {
 			modelRequest.Model = common.GetStringIfEmpty(modelRequest.Model, c.PostForm("model"))
 			relayMode = relayconstant.RelayModeAudioTranslation
 		} else if strings.HasPrefix(c.Request.URL.Path, "/v1/audio/transcriptions") {
@@ -1405,7 +1403,7 @@ func SetupContextForSelectedChannel(c *gin.Context, channel *model.Channel, mode
 // Retries always go through SetupContextForSelectedChannel, so a retry never
 // replays a pinned key the provider has just refused.
 func setupContextForChannelKey(c *gin.Context, channel *model.Channel, modelName string, pinnedIndex int, pinnedHash string) *types.LazuError {
-	c.Set("original_model", modelName) // for retry
+	common.SetContextKey(c, constant.ContextKeyResolvedModel, modelName)
 	if channel == nil {
 		return types.NewError(errors.New("channel is nil"), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
 	}

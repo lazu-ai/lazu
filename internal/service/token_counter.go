@@ -105,7 +105,7 @@ func countRequestTokens(c *gin.Context, meta *types.TokenCountMeta, info *relayc
 	if meta.AdmissionTokenFloor > 0 {
 		return 0, errors.New("local usage unavailable for this media request")
 	}
-	model := common.GetContextKeyString(c, constant.ContextKeyOriginalModel)
+	model := common.ResolvedModelName(c)
 	if model == "" {
 		model = info.OriginModelName
 	}

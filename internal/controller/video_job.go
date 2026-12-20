@@ -38,7 +38,7 @@ func SubmitVideoJob(c *gin.Context) {
 		writeControlPlaneCatalogError(c, types.ErrorCodeInvalidRequest, types.D{"field": "body", "reason": "the body is not valid JSON"})
 		return
 	}
-	payload.Model = strings.TrimSpace(payload.Model)
+	payload.Model = firstNonEmptyMediaJobValue(common.ResolvedModelName(c), strings.TrimSpace(payload.Model))
 	payload.Prompt = strings.TrimSpace(payload.Prompt)
 	if payload.Model == "" {
 		writeControlPlaneCatalogError(c, types.ErrorCodeMissingRequiredParameter, types.D{"field": "model"})
@@ -90,7 +90,7 @@ func SubmitVideoJob(c *gin.Context) {
 			return
 		}
 	}
-	modelName := firstNonEmptyMediaJobValue(c.GetString("original_model"), payload.Model)
+	modelName := payload.Model
 	requestSnapshot := mediaJobSnapshotWithProviderExecution(
 		mediaJobSnapshotWithContext(model.JSONValue(body), c),
 		false,
@@ -222,7 +222,7 @@ func SubmitVideoJob(c *gin.Context) {
 
 func submitVideoProviderOnce(c *gin.Context, payload dto.VideoRequest, job *model.MediaJob) (*videoProviderSubmission, *model.MediaJob, *types.LazuError) {
 	group := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
-	originalModel := firstNonEmptyMediaJobValue(common.GetContextKeyString(c, constant.ContextKeyOriginalModel), payload.Model)
+	originalModel := firstNonEmptyMediaJobValue(common.ResolvedModelName(c), payload.Model)
 	var lastProbe *model.MediaJob
 	var lastError *types.LazuError
 	var capacityChannel *model.Channel
@@ -535,7 +535,7 @@ func refundVideoBillingProbe(probe *model.MediaJob) {
 }
 
 func buildVideoMediaJobBillingProbe(c *gin.Context, payload dto.VideoRequest, body model.JSONValue, facts dto.VideoFacts, family string) (*model.MediaJob, error) {
-	modelName := firstNonEmptyMediaJobValue(c.GetString("original_model"), payload.Model)
+	modelName := firstNonEmptyMediaJobValue(common.ResolvedModelName(c), payload.Model)
 	channelID := common.GetContextKeyInt(c, constant.ContextKeyChannelId)
 	var channelIDPointer *int
 	if channelID > 0 {

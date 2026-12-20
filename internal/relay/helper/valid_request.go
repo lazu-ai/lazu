@@ -219,7 +219,7 @@ func GetAndValidOpenAIImageRequest(c *gin.Context, relayMode int) (*dto.ImageReq
 			}
 			formData := c.Request.PostForm
 			imageRequest.Prompt = formData.Get("prompt")
-			imageRequest.Model = formData.Get("model")
+			imageRequest.Model = common.GetStringIfEmpty(common.ResolvedModelName(c), formData.Get("model"))
 			if rawN := strings.TrimSpace(formData.Get("n")); rawN != "" {
 				parsedN, err := strconv.Atoi(rawN)
 				if err != nil || parsedN < 1 || parsedN > 10 {
@@ -268,6 +268,7 @@ func GetAndValidOpenAIImageRequest(c *gin.Context, relayMode int) (*dto.ImageReq
 			return nil, errors.New("streaming image generation is not supported by this gateway yet; use a client timeout of at least 600 seconds")
 		}
 
+		imageRequest.Model = common.GetStringIfEmpty(common.ResolvedModelName(c), imageRequest.Model)
 		if imageRequest.Model == "" {
 			//imageRequest.Model = "dall-e-3"
 			return nil, errors.New("model is required")

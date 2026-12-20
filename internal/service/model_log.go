@@ -199,7 +199,7 @@ func RecordModelExchange(c *gin.Context, payload *ModelLogPayload) {
 			ProjectID:       common.GetContextKeyInt(c, constant.ContextKeyProjectID),
 			PayerUserID:     common.GetContextKeyInt(c, constant.ContextKeyPayerUserID),
 			TokenId:         common.GetContextKeyInt(c, constant.ContextKeyTokenId),
-			OriginModelName: common.GetContextKeyString(c, constant.ContextKeyOriginalModel),
+			OriginModelName: common.ResolvedModelName(c),
 			StartTime:       common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime),
 		}
 		if c.Request != nil && c.Request.URL != nil {

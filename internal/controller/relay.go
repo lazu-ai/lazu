@@ -82,7 +82,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	common.SetContextKey(c, constant.ContextKeyProviderAttempted, false)
 
 	group := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
-	originalModel := common.GetContextKeyString(c, constant.ContextKeyOriginalModel)
+	originalModel := common.ResolvedModelName(c)
 
 	var (
 		lazuErr *types.LazuError
@@ -611,10 +611,7 @@ func recordRetriedRoutingAttempt(
 	// channel. Without this the breaker would never trip on the upstream it
 	// exists to pull — with retries enabled, being rescued is the normal fate
 	// of a failing channel, not an edge case.
-	attemptModel := strings.TrimSpace(common.GetContextKeyString(c, constant.ContextKeyRequestModel))
-	if attemptModel == "" {
-		attemptModel = strings.TrimSpace(common.GetContextKeyString(c, constant.ContextKeyOriginalModel))
-	}
+	attemptModel := strings.TrimSpace(common.ResolvedModelName(c))
 	breakerStatus := model.RouteBreakerStatus(statusCode, string(lazuErr.GetErrorCode()))
 	if healthEligible && breakerStatus != http.StatusTooManyRequests && attemptModel != "" &&
 		model.ShouldRecordRouteHealthEvidence(attemptModel, finalGroup, channelID, !healthFailed) &&
@@ -895,7 +892,7 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 	// 不要使用context获取渠道信息，异步处理时可能会出现渠道信息不一致的情况
 	// do not use context to get channel info, there may be inconsistent channel info when processing asynchronously
 	if service.ShouldDisableChannel(channelError.ChannelType, err) && channelError.AutoBan {
-		failed := model.ChannelRecovery{Model: c.GetString("original_model"), Lane: common.GetContextKeyString(c, constant.ContextKeyUsingGroup)}
+		failed := model.ChannelRecovery{Model: common.ResolvedModelName(c), Lane: common.GetContextKeyString(c, constant.ContextKeyUsingGroup)}
 		if failed.Lane == "" {
 			failed.Lane = model.NormalizeChannelLane(c.GetString("group"))
 		}
@@ -910,7 +907,7 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 	if constant.ErrorLogEnabled && types.IsRecordErrorLog(err) {
 		userId := c.GetInt("id")
 		tokenName := c.GetString("token_name")
-		modelName := c.GetString("original_model")
+		modelName := common.ResolvedModelName(c)
 		tokenId := c.GetInt("token_id")
 		userGroup := c.GetString("group")
 		channelId := c.GetInt("channel_id")

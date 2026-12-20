@@ -208,7 +208,7 @@ X-Lazu-Request-Id: req_lazu_01KSBV4MC6THZ9TCZEM38KPYRX
 
 | 編號 | Code | HTTP | 類型 | 含義與處理 |
 | --- | --- | --- | --- | --- |
-| <a id="lz-4001"></a>`LZ-4001` | `model_not_found` | 404 | `not_found_error` | 模型目錄裡沒有這個模型。請檢查模型名稱。 |
+| <a id="lz-4001"></a>`LZ-4001` | `model_not_found` | 404 | `not_found_error` | 找不到這個模型。請透過 GET /v1/models 查詢可用的模型。 |
 | <a id="lz-4002"></a>`LZ-4002` | `model_not_allowed` | 403 | `permission_error` | 這把 API Key 不能使用所請求的模型。請檢查 Key 的模型範圍。 |
 | <a id="lz-4003"></a>`LZ-4003` | `token_vendor_denied` | 403 | `permission_error` | 這把 API Key 不能使用這個廠商的模型。請檢查 Key 的廠商範圍。 |
 | <a id="lz-4101"></a>`LZ-4101` | `no_available_channel` | 503 | `overloaded_error` | 暫時沒有線路能服務這個模型。請稍後再試，或改用其他模型。 |

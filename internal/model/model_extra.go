@@ -7,7 +7,9 @@ func IsModelRequestable(modelName string) bool {
 	if name == "" || IsRetiredModelName(name) {
 		return false
 	}
-	GetPricing()
+	if CoreDB() != nil {
+		GetPricing()
+	}
 
 	modelEnableGroupsLock.RLock()
 	defer modelEnableGroupsLock.RUnlock()

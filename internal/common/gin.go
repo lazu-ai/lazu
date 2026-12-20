@@ -206,19 +206,24 @@ func parseMultipartFormData(c *gin.Context, data []byte, v any) error {
 	return json.Unmarshal(jsonData, v)
 }
 
-// RequestedModelName resolves the model a request asked for from whichever
-// context key is already populated. The relay sets "model" and
-// ContextKeyOriginalModel only once a channel has been selected, so errors
-// raised earlier in the auth/distribute chain must fall back to
-// ContextKeyRequestModel, which the distributor sets right after parsing the
-// body. Returns "" when the request never named a model.
+// ResolvedModelName is the catalog ID for routing, billing and retries.
+// Direct relay callers may supply just the original model.
+func ResolvedModelName(c *gin.Context) string {
+	if name := GetContextKeyString(c, constant.ContextKeyResolvedModel); name != "" {
+		return name
+	}
+	return RequestedModelName(c)
+}
+
+// RequestedModelName keeps the client's spelling, including for rejections
+// where only TokenAuth's best-effort peek has run.
 func RequestedModelName(c *gin.Context) string {
 	if c == nil {
 		return ""
 	}
 	for _, candidate := range []string{
-		c.GetString("model"),
 		GetContextKeyString(c, constant.ContextKeyOriginalModel),
+		c.GetString("model"),
 		GetContextKeyString(c, constant.ContextKeyRequestModel),
 	} {
 		if candidate != "" {
