@@ -635,6 +635,16 @@ func TestAgentBackupRequiresPortableTurn(t *testing.T) {
 }
 
 func TestOpenRouterProviderSwitch(t *testing.T) {
+	for _, status := range []int{429, 404} {
+		t.Run(http.StatusText(status), func(t *testing.T) { testOpenRouterProviderSwitch(t, status, true) })
+	}
+}
+
+func TestOpenRouterUnavailableNonportable(t *testing.T) {
+	testOpenRouterProviderSwitch(t, http.StatusNotFound, false)
+}
+
+func testOpenRouterProviderSwitch(t *testing.T, status int, portable bool) {
 	defer setupModelCatalogTestDB(t)()
 	old := common.MemoryCacheEnabled
 	common.MemoryCacheEnabled = false
@@ -661,6 +671,14 @@ func TestOpenRouterProviderSwitch(t *testing.T) {
 	capture := usage.NewOpenRouterCapture(a.Id, 0)
 	common.SetContextKey(c, constant.ContextKeyOpenRouterReceipt, capture)
 	info := &relaycommon.RelayInfo{Execution: &relaycommon.Execution{}, ProtocolPlan: &textgen.RelayPlan{UpstreamProtocol: textgen.Protocol{Family: textgen.ProtocolOpenAIChat, Dialect: "openrouter"}}}
+	if status == http.StatusNotFound {
+		info.ProtocolRequest = &textgen.Request{Tools: []textgen.ToolDefinition{{Type: "function", Name: "lookup"}}}
+		if !portable {
+			c.Request = httptest.NewRequest("POST", "/v1/responses", nil)
+			info.ProtocolPlan.UpstreamProtocol.Family = textgen.ProtocolOpenAIResponses
+			info.ProtocolRequest.Tools[0].Type = "custom"
+		}
+	}
 	common.SetContextKey(c, constant.ContextKeyRelayInfo, info)
 	d, err := info.BeginDispatch()
 	if err != nil {
@@ -668,11 +686,30 @@ func TestOpenRouterProviderSwitch(t *testing.T) {
 	}
 	d.ChannelID, d.Model = a.Id, "lab/text"
 	resp := &http.Response{StatusCode: 429, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"error":{"message":"Rate limit exceeded","code":429,"metadata":{"error_type":"rate_limit_exceeded","provider_name":"Alpha","is_byok":false}}}`))}
+	if d.ReplaySafe != portable {
+		t.Fatal("unexpected request portability")
+	}
+	if status == http.StatusNotFound {
+		resp.StatusCode = status
+		resp.Body = io.NopCloser(strings.NewReader(`{"error":{"message":"No allowed providers are available for the selected model.","code":404,"metadata":{"requested_providers":["alpha/fp8"],"available_providers":["beta"],"failed_routing_step":"Filter by Allowed Providers","routing_funnel":[{"step":"Initial Endpoints","endpoint_count":1}]}}}`))
+	}
 	d.ReceivedHeaders(resp)
 	failure := service.RelayErrorHandler(c, resp, false)
 	capture.FailureEvidence((*dto.Dispatch)(d))
 	info.FinishDispatch(failure)
+	if status == http.StatusNotFound {
+		eligible, failed := types.ChannelHealthVerdict(failure.StatusCode, failure.GetErrorCode(), true)
+		if !eligible || !failed || types.RenderWire(failure.GetErrorCode(), nil, failure.StatusCode).Status != http.StatusServiceUnavailable || d.HTTPStatus != http.StatusNotFound {
+			t.Fatalf("health: %+v %+v", failure, d)
+		}
+	}
 	plan := planRelayRetry(c, failure, 0, 0, 0)
+	if !portable {
+		if plan.Retry || d.Rejected || info.CanSendAgain() {
+			t.Fatal("nonportable dispatch authorized")
+		}
+		return
+	}
 	if !plan.Independent || !plan.Retry || d.CostState != "rejected" || d.DebitUSD != nil {
 		t.Fatalf("plan=%+v dispatch=%+v", plan, d)
 	}

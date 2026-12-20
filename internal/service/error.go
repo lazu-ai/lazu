@@ -156,6 +156,11 @@ func retryHeaders(headers gjson.Result) bool {
 // OpenRouterPin returns the provider, not its endpoint variant. Restrict
 // this exception to a single, non-falling-back server-side override.
 func OpenRouterPin(params map[string]any) string {
+	name, _, _ := strings.Cut(openRouterEndpoint(params), "/")
+	return strings.ToLower(name)
+}
+
+func openRouterEndpoint(params map[string]any) string {
 	provider, ok := params["provider"].(map[string]any)
 	if !ok || len(params) != 1 || len(provider) != 3 || provider["allow_fallbacks"] != false {
 		return ""
@@ -169,14 +174,73 @@ func OpenRouterPin(params map[string]any) string {
 	if !ok || order[0] != tag {
 		return ""
 	}
-	name, _, _ := strings.Cut(tag, "/")
-	return strings.ToLower(name)
+	return tag
 }
 
 // Match a provider display name against a configured slug without
 // accepting substrings or unrelated endpoint variants.
 func MatchesOpenRouterPin(name, pin string) bool {
 	return pin != "" && strings.EqualFold(strings.ReplaceAll(name, " ", "-"), pin)
+}
+
+func openRouterFields(o gjson.Result, hints bool, allowed ...string) bool {
+	if !o.IsObject() {
+		return false
+	}
+	seen := map[string]bool{}
+	valid := true
+	o.ForEach(func(k, v gjson.Result) bool {
+		// Display hints are not execution evidence. Never accept opaque
+		// objects, duplicated fields or arbitrary envelope extensions.
+		hint := hints && strings.HasSuffix(k.Str, "_hint") && v.Type == gjson.String && len(v.Str) <= 1024
+		valid = !seen[k.Str] && (hint || slices.Contains(allowed, k.Str))
+		seen[k.Str] = true
+		return valid
+	})
+	return valid
+}
+
+// A failed allowlist filter happens before generation. Bind the refusal to
+// the exact endpoint imposed by the server, never a client preference.
+func openRouterUnavailable(raw, endpoint string) bool {
+	if endpoint == "" || !utf8.ValidString(raw) || !gjson.Valid(raw) {
+		return false
+	}
+	obj := gjson.Parse(raw)
+	e := obj.Get("error")
+	m := e.Get("metadata")
+	if !openRouterFields(obj, false, "error") || !openRouterFields(e, false, "message", "code", "metadata") ||
+		!openRouterFields(m, false, "requested_providers", "available_providers", "failed_routing_step", "routing_funnel") ||
+		e.Get("code").Raw != "404" || !strings.HasPrefix(e.Get("message").Str, "No allowed providers are available for the selected model.") ||
+		m.Get("failed_routing_step").Str != "Filter by Allowed Providers" {
+		return false
+	}
+	requested := m.Get("requested_providers")
+	if !requested.IsArray() || len(requested.Array()) != 1 || requested.Get("0").Str != endpoint {
+		return false
+	}
+	available := m.Get("available_providers")
+	if !available.IsArray() {
+		return false
+	}
+	for _, v := range available.Array() {
+		if v.Str == "" || v.Str == endpoint {
+			return false
+		}
+	}
+	funnel := m.Get("routing_funnel")
+	if !funnel.IsArray() {
+		return false
+	}
+	for _, step := range funnel.Array() {
+		if !openRouterFields(step, false, "step", "endpoint_count", "reason") || step.Get("step").Str == "" || step.Get("endpoint_count").Type != gjson.Number {
+			return false
+		}
+		if reason := step.Get("reason"); reason.Exists() && reason.Type != gjson.String {
+			return false
+		}
+	}
+	return true
 }
 
 // See https://openrouter.ai/docs/api_reference/errors-and-debugging#provider-errors
@@ -187,26 +251,10 @@ func openRouterLimit(raw string, pin, upstreamModel string) bool {
 		return false
 	}
 	obj := gjson.Parse(raw)
-	fields := func(o gjson.Result, hints bool, allowed ...string) bool {
-		if !o.IsObject() {
-			return false
-		}
-		seen := map[string]bool{}
-		valid := true
-		o.ForEach(func(k, v gjson.Result) bool {
-			// Display hints are not execution evidence. Never accept opaque
-			// objects, duplicated fields or arbitrary envelope extensions.
-			hint := hints && strings.HasSuffix(k.Str, "_hint") && v.Type == gjson.String && len(v.Str) <= 1024
-			valid = !seen[k.Str] && (hint || slices.Contains(allowed, k.Str))
-			seen[k.Str] = true
-			return valid
-		})
-		return valid
-	}
 	e := obj.Get("error")
 	m := e.Get("metadata")
-	if !fields(obj, false, "error", "user_id") || !fields(e, false, "code", "message", "metadata") ||
-		!fields(m, true, "limit_source", "provider_name", "error_type", "provider_code", "provider_error_code", "raw", "is_byok") ||
+	if !openRouterFields(obj, false, "error", "user_id") || !openRouterFields(e, false, "code", "message", "metadata") ||
+		!openRouterFields(m, true, "limit_source", "provider_name", "error_type", "provider_code", "provider_error_code", "raw", "is_byok") ||
 		e.Get("code").Raw != "429" || e.Get("message").Type != gjson.String ||
 		!MatchesOpenRouterPin(m.Get("provider_name").Str, pin) {
 		return false
@@ -249,6 +297,14 @@ func confirmedOpenRouterLimit(c *gin.Context, d *relaycommon.Dispatch, raw strin
 		common.GetContextKeyString(c, constant.ContextKeyUsingGroup) != model.ChannelLaneStable {
 		return false
 	}
+	if !unbilledRouterAttempt(c, d) {
+		return false
+	}
+	params, _ := common.GetContextKeyType[map[string]any](c, constant.ContextKeyChannelParamOverride)
+	return openRouterLimit(raw, OpenRouterPin(params), d.Model)
+}
+
+func unbilledRouterAttempt(c *gin.Context, d *relaycommon.Dispatch) bool {
 	if d.HasUsage || d.Generated || d.Complete || d.Canceled || d.Delivery != "" || d.DebitUSD != nil || d.CostUSD != nil || d.GenerationID != "" || d.ReceiptConfirmed || d.CostState != "unknown" {
 		return false
 	}
@@ -257,11 +313,7 @@ func confirmedOpenRouterLimit(c *gin.Context, d *relaycommon.Dispatch, raw strin
 		return false
 	}
 	receipt := capture.Snapshot()
-	if receipt.GenerationID != "" || receipt.ChargedUSD != nil {
-		return false
-	}
-	params, _ := common.GetContextKeyType[map[string]any](c, constant.ContextKeyChannelParamOverride)
-	return openRouterLimit(raw, OpenRouterPin(params), d.Model)
+	return receipt.GenerationID == "" && receipt.ChargedUSD == nil
 }
 
 // RelayErrorHandler classifies an upstream HTTP failure into a Lazu
@@ -303,6 +355,17 @@ func RelayErrorHandler(c *gin.Context, resp *http.Response, _ bool) (lazuErr *ty
 	if d := relaycommon.RequestInfo(c).LastDispatch(); d != nil && !truncated {
 		d.ErrorCode = code
 		ObserveUpstreamRejection(d, resp.StatusCode, string(responseBody), reason.Feature)
+		if resp.StatusCode == http.StatusNotFound && d.HTTPStatus == resp.StatusCode && d.Dialect == "openrouter" && d.Received == "application/json" && unbilledRouterAttempt(c, d) {
+			params, _ := common.GetContextKeyType[map[string]any](c, constant.ContextKeyChannelParamOverride)
+			if openRouterUnavailable(string(responseBody), openRouterEndpoint(params)) {
+				code = types.ErrorCodeUpstreamOverloaded
+				d.ErrorCode = code
+				// Count every verified outage for health, but grant replay only
+				// to self-contained text turns on the stable lane.
+				text := d.Protocol == string(textgen.ProtocolOpenAIChat) || d.Protocol == string(textgen.ProtocolOpenAIResponses)
+				d.Rejected = text && d.ReplaySafe && common.GetContextKeyString(c, constant.ContextKeyUsingGroup) == model.ChannelLaneStable
+			}
+		}
 		if resp.StatusCode == http.StatusTooManyRequests && d.Rejected && code == types.ErrorCodeUpstreamRateLimited && gjson.GetBytes(responseBody, "error.type").Str == "system_error" {
 			code = types.ErrorCodeUpstreamCapacity
 			d.ErrorCode = code
