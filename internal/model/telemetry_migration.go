@@ -526,24 +526,3 @@ func migrateRouteHealthRollup(db *gorm.DB) error {
 		return nil
 	})
 }
-
-// Append a nullable column to the existing compatibility view. Existing
-// readers retain their column order. No history rewrite or new hot-path query.
-func migrateRoutingOutputSpan(db *gorm.DB) error {
-	if db.Dialector.Name() != "postgres" || !db.Migrator().HasTable("routing_outcome_legacy") {
-		return nil
-	}
-	return runOneTimeMigration(db, "telemetry_output_span_v47", func() error {
-		parsed, err := schema.Parse(&RoutingOutcome{}, &sync.Map{}, schema.NamingStrategy{})
-		if err != nil {
-			return err
-		}
-		return db.Transaction(func(tx *gorm.DB) error {
-			if err := tx.Exec("SET LOCAL lock_timeout = '3s'").Error; err != nil {
-				return err
-			}
-			projection := routingFactViewSQL(routingOutcomeLayout(), parsed)
-			return tx.Exec(strings.Replace(projection, "CREATE VIEW ", "CREATE OR REPLACE VIEW ", 1)).Error
-		})
-	})
-}

@@ -1,57 +1,147 @@
 package helper
 
-import "strings"
+import (
+	"strings"
 
-// Check common generated fields first. Responses and Gemini can reuse the
-// same string fields for reasoning, so the event type also matters.
+	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/tidwall/gjson"
+)
+
+// Only inspect nested parts on frames with reasoning markers. The common
+// answer path keeps its allocation-free field check.
 var streamAnswerFields = []string{
 	`"delta"`, `"content"`, `"text"`, `"arguments"`, `"partial_json"`, `"refusal"`,
 }
-var streamReasoningFields = []string{`"reasoning_content"`, `"reasoning"`, `"thinking"`}
 
-// streamOutput classifies each chunk once for both the first-output clock
-// and the answer clock. A role, comment or usage frame starts neither.
-func streamOutput(data string) (output, answer bool) {
-	if !anyNonEmptyStringField(data, streamAnswerFields) {
-		return anyNonEmptyStringField(data, streamReasoningFields), false
+// streamOutput observes the original upstream event, including for bridges
+// and private streams. Signatures and empty openers classify the reply
+// without starting either clock or extending the last output time.
+func streamOutput(data string) (output, answer bool, kind dto.ReasoningKind) {
+	kind = dto.ReasoningNone
+	if strings.Contains(data, "reasoning") {
+		if strings.Contains(data, `"choices"`) {
+			return chatStreamOutput(data)
+		}
+		switch event := gjson.Get(data, "type").Str; event {
+		case "response.reasoning_text.delta":
+			if gjson.Get(data, "delta").Str != "" {
+				return true, false, dto.ReasoningFull
+			}
+			return false, false, dto.ReasoningHidden
+		case "response.reasoning_summary_text.delta":
+			if gjson.Get(data, "delta").Str != "" {
+				return true, false, dto.ReasoningSummary
+			}
+			return false, false, dto.ReasoningHidden
+		case "response.output_item.added", "response.output_item.done":
+			if gjson.Get(data, "item.type").Str == "reasoning" {
+				return false, false, dto.ReasoningHidden
+			}
+		case "response.completed", "response.incomplete", "response.failed":
+			// A terminal copy is not streamed reasoning, even if it contains text.
+			if gjson.Get(data, `response.output.#(type=="reasoning")`).Exists() {
+				return false, false, dto.ReasoningHidden
+			}
+		default:
+			if strings.HasPrefix(event, "response.reasoning") {
+				if strings.HasSuffix(event, ".delta") && gjson.Get(data, "delta").Str != "" {
+					return true, false, dto.ReasoningUnknown
+				}
+				return false, false, dto.ReasoningHidden
+			}
+		}
 	}
-	reasoning := strings.Contains(data, "reasoning") &&
-		(hasStringFieldWithPrefix(data, `"type"`, "response.reasoning") ||
-			hasStringFieldWithPrefix(data, `"type"`, "reasoning"))
-	thought := strings.Contains(data, `"thought":true`) || strings.Contains(data, `"thought": true`)
-	return true, !reasoning && !thought
+	if strings.Contains(data, "thinking") || strings.Contains(data, `"signature_delta"`) {
+		switch gjson.Get(data, "content_block.type").Str {
+		case "redacted_thinking":
+			return false, false, dto.ReasoningHidden
+		case "thinking":
+			if gjson.Get(data, "content_block.thinking").Str != "" {
+				return true, false, dto.ReasoningFull
+			}
+			return false, false, dto.ReasoningHidden
+		}
+		switch gjson.Get(data, "delta.type").Str {
+		case "thinking_delta":
+			if gjson.Get(data, "delta.thinking").Str != "" {
+				return true, false, dto.ReasoningFull
+			}
+			return false, false, dto.ReasoningHidden
+		case "signature_delta":
+			return false, false, dto.ReasoningHidden
+		}
+	}
+	if strings.Contains(data, `"thought`) && strings.Contains(data, `"candidates"`) {
+		gjson.Get(data, "candidates").ForEach(func(_, candidate gjson.Result) bool {
+			candidate.Get("content.parts").ForEach(func(_, part gjson.Result) bool {
+				if part.Get("thoughtSignature").Str != "" {
+					kind = kind.Merge(dto.ReasoningHidden)
+				}
+				if part.Get("text").Str != "" {
+					output = true
+					if part.Get("thought").Bool() {
+						// includeThoughts returns summaries.
+						kind = dto.ReasoningSummary
+					} else {
+						answer = true
+					}
+				}
+				return true
+			})
+			return true
+		})
+		return
+	}
+	answer = anyNonEmptyStringField(data, streamAnswerFields)
+	return answer, answer, kind
 }
 
-// StreamEventCarriesOutput reports whether one SSE data payload contains
-// generated output, as opposed to protocol metadata such as a role chunk,
-// response.created, message_start or a usage-only frame.
-//
-// It looks for a non-empty string value in any of the fields above rather
-// than decoding the event, because it runs on every chunk of every stream and
-// each protocol names its output differently. Insignificant whitespace around
-// the colon is allowed, since upstreams do not all serialize compactly. A
-// false positive costs a slightly early first-token time; a false negative
-// only drops one sample from the stall measurement.
+// A bare reasoning string does not distinguish a summary from a transcript.
+// Inspect every detail, including encrypted trailers and mixed answer frames.
+func chatStreamOutput(data string) (output, answer bool, kind dto.ReasoningKind) {
+	kind = dto.ReasoningNone
+	gjson.Get(data, "choices").ForEach(func(_, choice gjson.Result) bool {
+		delta := choice.Get("delta")
+		if delta.Get("reasoning_content").Str != "" {
+			output = true
+			kind = kind.Merge(dto.ReasoningFull)
+		}
+		if r := delta.Get("reasoning"); r.Str != "" || r.IsObject() || r.IsArray() {
+			output = output || r.Str != ""
+			kind = kind.Merge(dto.ReasoningUnknown)
+		}
+		delta.Get("reasoning_details").ForEach(func(_, detail gjson.Result) bool {
+			if detail.Type == gjson.Null {
+				return true
+			}
+			switch detail.Get("type").Str {
+			case "reasoning.summary":
+				kind = dto.ReasoningSummary
+			case "reasoning.text":
+				kind = kind.Merge(dto.ReasoningFull)
+			case "reasoning.encrypted":
+				kind = kind.Merge(dto.ReasoningHidden)
+				return true
+			default:
+				kind = kind.Merge(dto.ReasoningUnknown)
+			}
+			output = output || detail.Get("text").Str != "" || detail.Get("summary").Str != ""
+			return true
+		})
+		answer = answer || delta.Get("content").Str != "" || delta.Get("refusal").Str != "" ||
+			choice.Get("text").Str != "" || anyNonEmptyStringField(delta.Raw, []string{`"arguments"`})
+		return true
+	})
+	return output || answer, answer, kind
+}
+
 func StreamEventCarriesOutput(data string) bool {
-	output, _ := streamOutput(data)
+	output, _, _ := streamOutput(data)
 	return output
 }
 
-// StreamEventCarriesAnswer reports whether one SSE data payload carries
-// answer output — text or tool-call arguments — as opposed to reasoning or
-// protocol metadata.
-//
-// The answer starts where decode speed can be measured honestly. Reasoning
-// is billed as output whether or not it is streamed, and when an upstream
-// hides it, all of it happens before the first answer token; dividing the
-// whole output by the answer's duration would credit the route with
-// generating the hidden reasoning in no time at all.
-//
-// Responses reasoning events reuse the answer's field names ("delta", and
-// "text" on their done events), so they are recognised by event or item type
-// first; Gemini marks a thought part with "thought": true.
 func StreamEventCarriesAnswer(data string) bool {
-	_, answer := streamOutput(data)
+	_, answer, _ := streamOutput(data)
 	return answer
 }
 
@@ -70,27 +160,6 @@ func anyNonEmptyStringField(data string, fields []string) bool {
 		}
 	}
 	return false
-}
-
-// hasStringFieldWithPrefix reports whether a quoted key appears with a string
-// value that starts with prefix.
-func hasStringFieldWithPrefix(data, key, prefix string) bool {
-	rest := data
-	for {
-		index := strings.Index(rest, key)
-		if index < 0 {
-			return false
-		}
-		rest = rest[index+len(key):]
-		value := strings.TrimLeft(rest, " \t\r\n")
-		if !strings.HasPrefix(value, ":") {
-			continue
-		}
-		value = strings.TrimLeft(value[1:], " \t\r\n")
-		if strings.HasPrefix(value, `"`+prefix) {
-			return true
-		}
-	}
 }
 
 // jsonStringValueAfterKey reads what follows a quoted key: optional

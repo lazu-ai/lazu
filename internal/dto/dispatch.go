@@ -6,6 +6,43 @@ import (
 	"github.com/lazu-ai/lazu/internal/types"
 )
 
+// ReasoningKind describes the upstream stream before any protocol conversion.
+// The zero value means no classifier ran. Only a classified stream can be none.
+type ReasoningKind string
+
+const (
+	ReasoningNone    ReasoningKind = "none"
+	ReasoningHidden  ReasoningKind = "hidden"
+	ReasoningUnknown ReasoningKind = "unknown"
+	ReasoningFull    ReasoningKind = "full"
+	ReasoningSummary ReasoningKind = "summary"
+)
+
+// A summary anywhere wins. Explicit text resolves ambiguous deltas, which
+// in turn carry more evidence than a signature or an empty block opener.
+func (k ReasoningKind) Merge(other ReasoningKind) ReasoningKind {
+	switch {
+	case k == ReasoningSummary || other == ReasoningSummary:
+		return ReasoningSummary
+	case k == ReasoningFull || other == ReasoningFull:
+		return ReasoningFull
+	case k == ReasoningUnknown || other == ReasoningUnknown:
+		return ReasoningUnknown
+	case k == ReasoningHidden || other == ReasoningHidden:
+		return ReasoningHidden
+	default:
+		return ReasoningNone
+	}
+}
+
+// WithTokens resolves reasoning that only the final usage exposed.
+func (k ReasoningKind) WithTokens(tokens int) ReasoningKind {
+	if k == ReasoningNone && tokens > 0 {
+		return ReasoningHidden
+	}
+	return k
+}
+
 // Dispatch is operator evidence for a single HTTP send. It deliberately
 // contains neither request headers nor message bodies. A received HTTP status,
 // a generation outcome and the status rendered to the client are distinct.
@@ -60,6 +97,7 @@ type Dispatch struct {
 	TimeoutPhase     string            `json:"timeout_phase,omitempty"`
 	FirstOutputMS    *int64            `json:"first_output_ms,omitempty"`
 	FirstAnswerMS    *int64            `json:"first_answer_ms,omitempty"`
+	ReasoningKind    ReasoningKind     `json:"reasoning_kind,omitempty"`
 	FirstReasoningMS *int64            `json:"first_reasoning_ms,omitempty"`
 	LastAnswerMS     *int64            `json:"last_answer_ms,omitempty"`
 	LastOutputMS     *int64            `json:"last_output_ms,omitempty"`

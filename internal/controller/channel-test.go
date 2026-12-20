@@ -53,6 +53,7 @@ type testResult struct {
 	outputSpanMs    *int
 	answerTtftMs    int
 	reasoningTokens int
+	reasoningKind   *dto.ReasoningKind
 	// promptTokens is the input the upstream billed, which the observation
 	// checks compare against what was actually sent.
 	promptTokens int
@@ -585,7 +586,7 @@ func finishProbe(c *gin.Context, w *httptest.ResponseRecorder, info *relaycommon
 		providerAttempted: true,
 		durationMs:        int(time.Since(requestStarted).Milliseconds()),
 		outputTokens:      usage.CompletionTokens,
-		reasoningTokens:   service.ReportedReasoningTokens(usage),
+		reasoningTokens:   usage.ReportedReasoningTokens(),
 		promptTokens:      observedPromptTokens(usage),
 		body:              respBody,
 	}
@@ -597,6 +598,9 @@ func finishProbe(c *gin.Context, w *httptest.ResponseRecorder, info *relaycommon
 		if info.ReceivedStream() {
 			span := int(info.OutputSpan().Milliseconds())
 			outcome.outputSpanMs = &span
+			if info.ReasoningKind != "" {
+				outcome.reasoningKind = new(info.ReasoningKind.WithTokens(outcome.reasoningTokens))
+			}
 		}
 		outcome.maxStallMs = info.MaxStallMs
 	}

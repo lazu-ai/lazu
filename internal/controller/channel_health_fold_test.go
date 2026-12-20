@@ -487,9 +487,10 @@ func TestPrepareProbeRequestStreamsAFixedCappedPrompt(t *testing.T) {
 func TestFinalizeChannelProbeResultKeepsStreamTimings(t *testing.T) {
 	outcome := finalizeChannelProbeResult(context.Background(), model.ChannelProbeResult{LatencyMs: 2500}, testResult{
 		providerAttempted: true, durationMs: 1400, streamed: true,
-		ttftMs: 600, maxStallMs: 180, outputTokens: 64, outputSpanMs: new(720),
+		ttftMs: 600, maxStallMs: 180, outputTokens: 64, outputSpanMs: new(720), reasoningKind: new(dto.ReasoningFull),
 	})
 	if !outcome.Success || outcome.LatencyMs != 1400 || outcome.TTFTMs != 600 ||
+		outcome.ReasoningKind == nil || *outcome.ReasoningKind != dto.ReasoningFull ||
 		outcome.MaxStallMs != 180 || outcome.OutputTokens != 64 || outcome.OutputSpanMs == nil || *outcome.OutputSpanMs != 720 {
 		t.Fatalf("outcome = %+v, want the upstream exchange's own timings", outcome)
 	}

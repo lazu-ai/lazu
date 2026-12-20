@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"math"
 	"testing"
+
+	"github.com/lazu-ai/lazu/internal/dto"
+	"gorm.io/gorm"
 )
 
 func TestOutputTokensPerSecond(t *testing.T) {
@@ -20,43 +23,53 @@ func TestOutputTokensPerSecond(t *testing.T) {
 	}
 }
 
-// A reply with reasoning is measured on its answer: hidden reasoning never
-// arrived inside the span, and streamed reasoning is not the answer's pace.
-func TestAnswerSpeedSample(t *testing.T) {
-	ms := func(v int) *int { return &v }
-	db := setupChannelHealthTestDB(t)
+func TestOutputSpeedSample(t *testing.T) {
+	checkOutputSpeedSamples(t, setupChannelHealthTestDB(t))
+}
+
+func checkOutputSpeedSamples(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	tokensSQL, spanSQL := outputSpeedSQL("k", "t", "r", "f", "a", "s")
 	for _, tc := range []struct {
 		name                    string
+		kind                    *dto.ReasoningKind
 		tokens, span            int64
 		reasoning, ttft, answer *int
 		wantTokens, wantSpan    int64
+		wantSpeed               bool
 	}{
-		{"burst without reasoning", 107, 7, nil, ms(300), ms(300), 107, 7},
-		{"streamed burst", 59, 12, ms(0), ms(1800), ms(1800), 59, 12},
-		{"hidden reasoning", 4246, 1977, ms(4000), ms(83760), ms(83760), 246, 1977},
-		{"streamed reasoning", 1000, 10000, ms(600), ms(1000), ms(7000), 400, 4000},
-		{"no answer timing", 300, 3000, ms(100), ms(900), nil, 300, 3000},
-		{"reasoning above count", 40, 900, ms(50), ms(500), ms(500), 0, 900},
+		{"plain", new(dto.ReasoningNone), 100, 1000, nil, new(300), new(300), 100, 1000, true},
+		{"hidden without split", new(dto.ReasoningHidden), 4246, 1977, nil, new(83760), new(83760), 0, 1977, false},
+		{"hidden with split", new(dto.ReasoningHidden), 4246, 1977, new(4000), new(83760), new(83760), 246, 1977, true},
+		{"full with short answer", new(dto.ReasoningFull), 1000, 10000, new(990), new(1000), new(10900), 1000, 10000, true},
+		{"full native", new(dto.ReasoningFull), 1000, 10000, new(600), new(1000), new(7000), 1000, 10000, true},
+		{"full without split", new(dto.ReasoningFull), 100, 1000, nil, new(200), new(300), 100, 1000, true},
+		{"summary", new(dto.ReasoningSummary), 62, 4000, new(55), new(200), new(3500), 7, 700, true},
+		{"summary without timing", new(dto.ReasoningSummary), 62, 4000, new(55), new(200), nil, 0, 4000, false},
+		{"summary without split", new(dto.ReasoningSummary), 62, 4000, nil, new(200), new(3500), 0, 4000, false},
+		{"explicit zero", new(dto.ReasoningHidden), 100, 1000, new(0), new(300), new(300), 100, 1000, true},
+		{"summary short answer", new(dto.ReasoningSummary), 62, 4000, new(55), new(200), new(3800), 7, 400, false},
+		{"unknown", new(dto.ReasoningUnknown), 100, 1000, nil, new(300), new(300), 0, 1000, false},
+		{"unknown with split", new(dto.ReasoningUnknown), 100, 1000, new(80), new(300), new(800), 20, 500, true},
+		{"burst", new(dto.ReasoningFull), 107, 7, new(80), new(300), new(305), 107, 7, false},
+		{"legacy burst", nil, 59, 12, new(0), new(1800), new(1800), 59, 12, false},
+		{"legacy split", nil, 1000, 10000, new(600), new(1000), new(7000), 400, 4000, true},
+		{"legacy no timing", nil, 300, 3000, new(100), new(900), nil, 300, 3000, true},
+		{"legacy no split", nil, 300, 3000, nil, new(900), new(1100), 300, 3000, true},
+		{"reasoning above count", nil, 40, 900, new(50), new(500), new(500), 0, 900, false},
 	} {
-		tokens, span := AnswerSpeedSample(tc.tokens, tc.reasoning, tc.ttft, tc.answer, tc.span)
-		if tokens != tc.wantTokens || span != tc.wantSpan {
-			t.Fatalf("%s: got %d/%d, want %d/%d", tc.name, tokens, span, tc.wantTokens, tc.wantSpan)
+		tokens, span := outputSpeedSample(tc.kind, tc.tokens, tc.reasoning, tc.ttft, tc.answer, tc.span)
+		if _, ok := OutputTokensPerSecond(tokens, span); tokens != tc.wantTokens || span != tc.wantSpan || ok != tc.wantSpeed {
+			t.Fatalf("%s: got %d/%d valid=%t, want %d/%d valid=%t", tc.name, tokens, span, ok, tc.wantTokens, tc.wantSpan, tc.wantSpeed)
 		}
-		tokensSQL, spanSQL := answerSpeedSQL("t", "r", "f", "a", "s")
 		var got struct{ Tokens, Span int64 }
-		if err := db.Raw("SELECT "+tokensSQL+" AS tokens, "+spanSQL+" AS span FROM (SELECT ? AS t, ? AS r, ? AS f, ? AS a, ? AS s) x",
-			tc.tokens, tc.reasoning, tc.ttft, tc.answer, tc.span).Scan(&got).Error; err != nil {
+		if err := db.Raw("SELECT "+tokensSQL+" AS tokens, "+spanSQL+" AS span FROM (SELECT CAST(? AS text) AS k, CAST(? AS bigint) AS t, CAST(? AS bigint) AS r, CAST(? AS bigint) AS f, CAST(? AS bigint) AS a, CAST(? AS bigint) AS s) x",
+			tc.kind, tc.tokens, tc.reasoning, tc.ttft, tc.answer, tc.span).Scan(&got).Error; err != nil {
 			t.Fatal(err)
 		}
-		if got.Tokens != tc.wantTokens || got.Span != tc.wantSpan {
-			t.Fatalf("%s SQL: got %d/%d, want %d/%d", tc.name, got.Tokens, got.Span, tc.wantTokens, tc.wantSpan)
+		if got.Tokens != tokens || got.Span != span {
+			t.Fatalf("%s SQL: got %d/%d, Go %d/%d", tc.name, got.Tokens, got.Span, tokens, span)
 		}
-	}
-	if _, ok := OutputTokensPerSecond(AnswerSpeedSample(107, nil, nil, nil, 7)); ok {
-		t.Fatal("a burst has no generation speed")
-	}
-	if speed, ok := OutputTokensPerSecond(AnswerSpeedSample(4246, ms(4000), ms(83760), ms(83760), 1977)); !ok || math.Abs(speed-124.43) > .01 {
-		t.Fatal(speed, ok)
 	}
 }
 
@@ -74,6 +87,12 @@ func TestLogMeasuredStreamFields(t *testing.T) {
 			t.Fatal(string(data), err)
 		}
 	}
+	check("0", "33.3")
+	row.RoutingOutcome.ReasoningKind = new(dto.ReasoningHidden)
+	check("0", "null")
+	row.RoutingOutcome.ReasoningKind = new(dto.ReasoningFull)
+	row.RoutingOutcome.ReasoningTokens = new(90)
+	row.RoutingOutcome.AnswerTTFTMs = new(2950)
 	check("0", "33.3")
 	row.RoutingOutcome.ActualOutputTokens = nil
 	check("0", "4")

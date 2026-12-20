@@ -2,7 +2,6 @@ package helper
 
 import (
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen/codec/assembly"
@@ -23,12 +22,10 @@ func ObserveStreamProgress(info *relaycommon.RelayInfo, data string) bool {
 		(gjson.Get(data, "usage").Exists() || gjson.Get(data, "response.usage").Exists() || gjson.Get(data, "usageMetadata").Exists() || gjson.Get(data, "message.usage").Exists()) {
 		d.HasUsage = true
 	}
-	output, answer := streamOutput(data)
+	output, answer, kind := streamOutput(data)
+	info.ReasoningKind = info.ReasoningKind.Merge(kind)
 	if !output {
 		return false
-	}
-	if !answer && info.FirstReasoningTime.IsZero() {
-		info.FirstReasoningTime = time.Now()
 	}
 	info.MarkOutputChunk(answer)
 	return true

@@ -54,7 +54,7 @@ func (log *Log) MeasuredOutputTPS() *float64 {
 	if o.OutputSpanMs == nil {
 		return nil
 	}
-	speed, ok := OutputTokensPerSecond(AnswerSpeedSample(int64(tokens), o.ReasoningTokens, o.TTFTMs, o.AnswerTTFTMs, int64(*o.OutputSpanMs)))
+	speed, ok := OutputTokensPerSecond(outputSpeedSample(o.ReasoningKind, int64(tokens), o.ReasoningTokens, o.TTFTMs, o.AnswerTTFTMs, int64(*o.OutputSpanMs)))
 	if !ok {
 		return nil
 	}

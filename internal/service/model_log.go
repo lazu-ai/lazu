@@ -179,7 +179,7 @@ func RecordModelExchange(c *gin.Context, payload *ModelLogPayload) {
 		// A reported zero is an answer too; only a usage with no reasoning
 		// detail at all leaves the count unknown.
 		if usage != nil && (usage.OutputTokensDetails != nil || usage.CompletionTokenDetails.ReasoningTokens > 0) {
-			c.Set("reported_reasoning_tokens", ReportedReasoningTokens(usage))
+			c.Set("reported_reasoning_tokens", usage.ReportedReasoningTokens())
 		}
 	}
 	if c == nil || !common.ModelLogEnabled || capture.Current() != nil || isModelLogWritten(c) {

@@ -53,7 +53,9 @@ func PrefillSchema49(ctx context.Context, telemetry *gorm.DB) error {
 	for _, ddl := range []string{
 		"ALTER TABLE dashboard_usage_hourly_totals ADD COLUMN IF NOT EXISTS output_tps_buckets text",
 		"ALTER TABLE route_health_hourly ADD COLUMN IF NOT EXISTS speed_hist text",
-		"ALTER TABLE channel_probe_result ADD COLUMN IF NOT EXISTS output_span_ms bigint",
+		// A direct upgrade from 48 runs the current speed SQL before AutoMigrate.
+		"ALTER TABLE logs ADD COLUMN IF NOT EXISTS ro_reasoning_kind text",
+		"ALTER TABLE channel_probe_result ADD COLUMN IF NOT EXISTS output_span_ms bigint, ADD COLUMN IF NOT EXISTS reasoning_kind text",
 	} {
 		if err := db.Transaction(func(tx *gorm.DB) error {
 			if err := tx.Exec("SET LOCAL lock_timeout = '1s'").Error; err != nil {

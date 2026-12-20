@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lazu-ai/lazu/internal/dto"
 	"gorm.io/gorm/schema"
 )
 
@@ -77,6 +78,7 @@ type LogRoutingOutcome struct {
 	UserSwitchedModel     *bool
 	CreatedAt             *time.Time `gorm:"autoCreateTime:false"`
 	OutputSpanMs          *int
+	ReasoningKind         *dto.ReasoningKind `gorm:"type:text"`
 }
 
 // LogRoutingDecision holds a RoutingDecision's fields as nullable columns. A
@@ -337,7 +339,7 @@ func routingFactViewSQL(layout routingFactLayout, parsed *schema.Schema) string 
 			continue
 		}
 		sqlType := routingSQLType(field.FieldType)
-		if field.DBName == "output_span_ms" {
+		if field.DBName == "output_span_ms" || field.DBName == "reasoning_kind" {
 			// Pre-cutover tables are frozen. Never update them to manufacture timing.
 			history = append(history, "NULL::"+sqlType+" AS "+field.DBName)
 		} else {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/pkg/billing"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -127,6 +128,7 @@ type dashboardRollupOutcomeRow struct {
 	TTFTMs             *int
 	AnswerTTFTMs       *int
 	ReasoningTokens    *int
+	ReasoningKind      *dto.ReasoningKind
 	AudioOutputTokens  *int
 	ImageOutputTokens  *int
 	OutcomeAt          time.Time
@@ -517,7 +519,7 @@ func dashboardAddOutcomeMetricsToTotal(total *dashboardRollupTotalAccumulator, o
 			}
 			total.TTFTBuckets = addDashboardTTFTBucket(total.TTFTBuckets, int64(*ttft))
 		}
-		total.Speed.Add(AnswerSpeedSample(int64(dashboardPointerInt(outcome.ActualOutputTokens)),
+		total.Speed.Add(outputSpeedSample(outcome.ReasoningKind, int64(dashboardPointerInt(outcome.ActualOutputTokens)),
 			outcome.ReasoningTokens, outcome.TTFTMs, outcome.AnswerTTFTMs, int64(dashboardPointerInt(outcome.OutputSpanMs))))
 	}
 	return nil
@@ -678,7 +680,7 @@ func RefreshDashboardUsageRollupHour(ctx context.Context, bucketHour int64) erro
 
 	var outcomes []dashboardRollupOutcomeRow
 	if err := TelemetryDB().WithContext(ctx).Table("routing_outcome").
-		Select("routing_outcome.request_id, COALESCE(routing_outcome.user_id, routing_decision.user_id) AS user_id, routing_outcome.channel_id, COALESCE(NULLIF(routing_outcome.channel_name, ''), NULLIF(channels.name,''), 'unknown') AS channel_name, routing_outcome.status_code, routing_outcome.actual_input_tokens, routing_outcome.cached_input_tokens, routing_outcome.actual_output_tokens, routing_outcome.upstream_cost_usd, routing_outcome.charged_cost_usd, routing_outcome.gross_margin_usd, routing_outcome.total_duration_ms, routing_outcome.output_span_ms, routing_outcome.stream_aborted, routing_outcome.ttft_ms, routing_outcome.answer_ttft_ms, routing_outcome.reasoning_tokens, routing_outcome.audio_output_tokens, routing_outcome.image_output_tokens, routing_outcome.outcome_at").
+		Select("routing_outcome.request_id, COALESCE(routing_outcome.user_id, routing_decision.user_id) AS user_id, routing_outcome.channel_id, COALESCE(NULLIF(routing_outcome.channel_name, ''), NULLIF(channels.name,''), 'unknown') AS channel_name, routing_outcome.status_code, routing_outcome.actual_input_tokens, routing_outcome.cached_input_tokens, routing_outcome.actual_output_tokens, routing_outcome.upstream_cost_usd, routing_outcome.charged_cost_usd, routing_outcome.gross_margin_usd, routing_outcome.total_duration_ms, routing_outcome.output_span_ms, routing_outcome.stream_aborted, routing_outcome.ttft_ms, routing_outcome.answer_ttft_ms, routing_outcome.reasoning_tokens, routing_outcome.reasoning_kind, routing_outcome.audio_output_tokens, routing_outcome.image_output_tokens, routing_outcome.outcome_at").
 		Joins("LEFT JOIN routing_decision ON routing_decision.id = routing_outcome.decision_id").
 		Joins("LEFT JOIN "+TelemetryChannelTable()+" channels ON channels.id = routing_outcome.channel_id").
 		Where("routing_outcome.outcome_at >= ? AND routing_outcome.outcome_at < ?", startTime, endTime).

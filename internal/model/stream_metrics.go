@@ -1,6 +1,10 @@
 package model
 
-import "math"
+import (
+	"math"
+
+	"github.com/lazu-ai/lazu/internal/dto"
+)
 
 // MinOutputSpanMs is the shortest output span that measures generation. A
 // reply that arrives in one burst only measures delivery.
@@ -8,7 +12,7 @@ const MinOutputSpanMs = 500
 
 // OutputTokensPerSecond divides the tokens that arrived inside the span by
 // the interval between the first and last upstream output events, even for a
-// synchronous caller. Pass the pair from AnswerSpeedSample.
+// synchronous caller. Pass the pair from outputSpeedSample.
 func OutputTokensPerSecond(tokens, spanMs int64) (float64, bool) {
 	if tokens < 2 || spanMs < MinOutputSpanMs {
 		return 0, false
@@ -16,11 +20,18 @@ func OutputTokensPerSecond(tokens, spanMs int64) (float64, bool) {
 	return float64(tokens) * 1000 / float64(spanMs), true
 }
 
-// AnswerSpeedSample measures a reply with reasoning on its answer alone:
-// answer tokens over the time from the first answer token to the last output.
-// Reasoning may be hidden or only summarized, so its tokens need not have
-// arrived inside the span. Without reasoning the pair is returned unchanged.
-func AnswerSpeedSample(tokens int64, reasoning, ttftMs, answerTTFTMs *int, spanMs int64) (int64, int64) {
+// outputSpeedSample matches the count to the measured window. Only a full
+// transcript puts all reasoning tokens inside the output span. NULL kinds
+// preserve the historical rule, including its fallback for missing timing.
+func outputSpeedSample(kind *dto.ReasoningKind, tokens int64, reasoning, ttftMs, answerTTFTMs *int, spanMs int64) (int64, int64) {
+	if kind != nil {
+		if *kind == dto.ReasoningNone || *kind == dto.ReasoningFull {
+			return tokens, spanMs
+		}
+		if reasoning == nil || answerTTFTMs == nil {
+			return 0, spanMs
+		}
+	}
 	if reasoning == nil || *reasoning <= 0 || answerTTFTMs == nil {
 		return tokens, spanMs
 	}
@@ -31,14 +42,17 @@ func AnswerSpeedSample(tokens int64, reasoning, ttftMs, answerTTFTMs *int, spanM
 	return tokens, spanMs
 }
 
-// answerSpeedSQL is AnswerSpeedSample over column expressions. It returns
-// the token and span expressions, portable to SQLite and PostgreSQL.
-func answerSpeedSQL(tokens, reasoning, ttft, answer, span string) (string, string) {
-	measured := "COALESCE(" + reasoning + ", 0) > 0 AND " + answer + " IS NOT NULL"
-	return "CASE WHEN " + measured + " THEN CASE WHEN " + tokens + " > " + reasoning +
-			" THEN " + tokens + " - " + reasoning + " ELSE 0 END ELSE " + tokens + " END",
-		"CASE WHEN " + measured + " AND " + answer + " > COALESCE(" + ttft + ", " + answer + ") THEN " +
-			span + " - (" + answer + " - " + ttft + ") ELSE " + span + " END"
+// outputSpeedSQL is the SQLite and PostgreSQL twin. A zero numerator
+// excludes a sample at the shared two-token floor without losing its TTFT.
+func outputSpeedSQL(kind, tokens, reasoning, ttft, answer, span string) (string, string) {
+	whole := kind + " IN ('none','full')"
+	missing := kind + " IS NOT NULL AND (" + reasoning + " IS NULL OR " + answer + " IS NULL)"
+	measured := reasoning + " > 0 AND " + answer + " IS NOT NULL"
+	return "CASE WHEN " + whole + " THEN " + tokens +
+			" WHEN " + missing + " THEN 0 WHEN " + measured + " AND " + tokens + " > " + reasoning +
+			" THEN " + tokens + " - " + reasoning + " WHEN " + measured + " THEN 0 ELSE " + tokens + " END",
+		"CASE WHEN " + whole + " THEN " + span + " WHEN " + reasoning + " > 0 AND " + answer + " > " + ttft +
+			" THEN " + span + " - (" + answer + " - " + ttft + ") ELSE " + span + " END"
 }
 
 // OutputSpeedHistogram uses the same logarithmic buckets as TTFT, in

@@ -20,7 +20,7 @@ import (
 )
 
 func main() {
-	command := flag.String("command", "schema", "schema, routing-columns-prefill, gateway-timing-prefill, schema33-prefill, schema34-prefill, schema37-prefill, schema42-prefill, schema48-prefill, schema49-prefill, stream-speed-rebuild, schema-version, schema-check, tables, inventory, verify, copy-telemetry, partition-audit, partitions, precharge-report, precharge-classify, settlement-waiver-report, settlement-waive, prepare-legacy-rollback, sequences, backup-audit, ledger-report, ledger-bootstrap, ledger-recover, ledger-drain-telemetry, or ledger-resume")
+	command := flag.String("command", "schema", "schema, routing-columns-prefill, gateway-timing-prefill, schema33-prefill, schema34-prefill, schema37-prefill, schema42-prefill, schema48-prefill, schema49-prefill, stream-speed-rebuild (optional after schema 50), schema-version, schema-check, tables, inventory, verify, copy-telemetry, partition-audit, partitions, precharge-report, precharge-classify, settlement-waiver-report, settlement-waive, prepare-legacy-rollback, sequences, backup-audit, ledger-report, ledger-bootstrap, ledger-recover, ledger-drain-telemetry, or ledger-resume")
 	expectedVersion := flag.Int("expected-version", 0, "compiled target image schema version for the read-only deployment check")
 	legacyVersion := flag.Int("legacy-schema-version", model.LegacySchemaRollbackDefault, "actual previous image schema for prepare-legacy-rollback (supported: 23, 24, 25; default 23)")
 	scope := flag.String("scope", "core", "core or telemetry")

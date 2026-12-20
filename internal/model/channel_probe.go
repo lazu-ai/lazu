@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/lazu-ai/lazu/internal/dto"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -46,10 +47,11 @@ type ChannelProbeResult struct {
 	MaxStallMs   int `json:"max_stall_ms"`
 	OutputTokens int `json:"output_tokens"`
 	// Older probes have no measured first-to-last output interval.
-	OutputSpanMs    *int   `json:"-"`
-	AnswerTTFTMs    int    `json:"answer_ttft_ms"`
-	ReasoningTokens int    `json:"reasoning_tokens"`
-	ErrorMessage    string `json:"error_message,omitempty" gorm:"type:varchar(512)"`
+	OutputSpanMs    *int               `json:"-"`
+	AnswerTTFTMs    int                `json:"answer_ttft_ms"`
+	ReasoningTokens int                `json:"reasoning_tokens"`
+	ReasoningKind   *dto.ReasoningKind `gorm:"type:text" json:"-"`
+	ErrorMessage    string             `json:"error_message,omitempty" gorm:"type:varchar(512)"`
 	// CostUSD is the estimated upstream spend of this single probe. The
 	// scheduler sums it per UTC day to enforce the probe budget.
 	CostUSD float64 `json:"cost_usd" gorm:"type:decimal(12,8)"`

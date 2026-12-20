@@ -3,6 +3,7 @@ package model
 import (
 	"time"
 
+	"github.com/lazu-ai/lazu/internal/dto"
 	"gorm.io/gorm"
 )
 
@@ -66,6 +67,8 @@ type RoutingOutcome struct {
 	// OutputSpanMs is measured from first to last upstream output. NULL
 	// means speed is unknown.
 	OutputSpanMs *int `json:"output_span_ms,omitempty"`
+	// Append to preserve the compatibility view's existing column order.
+	ReasoningKind *dto.ReasoningKind `gorm:"type:text" json:"reasoning_kind,omitempty"`
 }
 
 type RoutingOutcomeUsageSnapshot struct {

@@ -161,6 +161,7 @@ func TestPostgresSchema49PrefillResumesAndFinishesChangedHours(t *testing.T) {
 	expired := old.Add(-24 * time.Hour)
 	seedOverviewHours(t, db, DashboardUsageHourlyTotal{BucketHour: expired.Unix(), ScopeUserID: 0, TTFTSamples: 77, OutcomeCount: 77, UpdatedAt: expired})
 	// Model the old release, including the counters it still serves.
+	removeReasoningKindColumns(t, db)
 	must(db.Exec("ALTER TABLE dashboard_usage_hourly_totals DROP COLUMN output_tps_buckets").Error)
 	must(db.Exec("ALTER TABLE route_health_hourly DROP COLUMN speed_hist, ADD COLUMN output_tokens bigint NOT NULL DEFAULT 99, ADD COLUMN decode_ms bigint NOT NULL DEFAULT 777").Error)
 	must(db.Exec("ALTER TABLE channel_probe_result DROP COLUMN output_span_ms").Error)
