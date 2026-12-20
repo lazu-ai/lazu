@@ -870,6 +870,7 @@ func finalizeChannelProbeResult(ctx context.Context, outcome model.ChannelProbeR
 			outcome.AnswerTTFTMs = testResult.answerTtftMs
 			outcome.OutputSpanMs = testResult.outputSpanMs
 			outcome.ReasoningTokens = testResult.reasoningTokens
+			outcome.ReasoningKind = testResult.reasoningKind
 		}
 	}
 	if !outcome.Success && types.IsChannelHealthCallerFaultProbe(outcome.ErrorMessage) {

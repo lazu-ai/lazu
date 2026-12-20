@@ -261,6 +261,7 @@ func (info *RelayInfo) snapshotProgress(d *Dispatch) {
 	d.FirstOutputMS = offset(info.FirstOutputTime)
 	d.FirstAnswerMS = offset(info.FirstAnswerTime)
 	d.FirstReasoningMS = offset(info.FirstReasoningTime)
+	d.ReasoningKind = info.ReasoningKind
 	d.LastAnswerMS = offset(info.LastAnswerTime)
 	d.LastOutputMS = offset(info.lastChunkAt)
 	d.Generated = d.Generated || d.FirstOutputMS != nil
@@ -310,6 +311,7 @@ func (info *RelayInfo) RecordDelivery(c *gin.Context, usage *dto.Usage, err *typ
 		source := usage.Measurement()
 		d.UsageSource = &source
 		d.Input, d.Output = usage.PromptTokens, usage.CompletionTokens
+		info.ReasoningKind = info.ReasoningKind.WithTokens(usage.ReportedReasoningTokens())
 		d.HasUsage = d.HasUsage || source.Input == dto.UsageSourceProvider || source.Output == dto.UsageSourceProvider
 	}
 	if c != nil && c.Request != nil && c.Request.Context().Err() != nil {

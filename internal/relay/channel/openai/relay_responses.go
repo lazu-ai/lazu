@@ -118,7 +118,7 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 	// Native passthrough only: whether any event has been forwarded yet, and the
 	// failure carried by a stream that failed before forwarding any.
 	nativeStreamStarted := false
-	reasoning, delivered := false, false
+	delivered := false
 	nativeFirstEventFailed := false
 	var nativeFirstEventError *types.OpenAIError
 	logicalTerminal := false
@@ -159,8 +159,6 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			// A failed response can report paid reasoning without delivering a result.
 			// Inspect protocol events, never the best-effort latency timestamps.
 			switch streamResponse.Type {
-			case "response.reasoning_text.delta", "response.reasoning_summary_text.delta":
-				reasoning = reasoning || streamResponse.Delta != ""
 			case "response.output_text.delta", "response.refusal.delta", "response.function_call_arguments.delta", "response.audio.delta":
 				delivered = delivered || streamResponse.Delta != ""
 			case "response.output_text.done", "response.refusal.done", "response.image_generation_call.partial_image":
@@ -272,6 +270,9 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 			service.PromptTokensForUsage(c, info)
 		}
 		observed := observedResponsesStreamUsage(info, usage, responseTextBuilder.String(), functionCallCount)
+		// The shared stream classifier distinguishes reasoning_text from
+		// reasoning_summary_text deltas. An item opener alone counts as neither.
+		reasoning := info.ReasoningKind == dto.ReasoningFull || info.ReasoningKind == dto.ReasoningSummary
 		if (terminalType == "response.failed" || terminalType == "error") && terminalErr.GetErrorCode() == types.ErrorCodeUpstreamStreamFailed && reasoning && !delivered {
 			observed = false
 			common.IncrementOperationalCounter("stream.reasoning_only_failure")

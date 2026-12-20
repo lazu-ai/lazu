@@ -62,7 +62,7 @@ func TestPostgresUsageExport(t *testing.T) {
  SELECT i,'export_'||i,CASE WHEN i=1 THEN 0 ELSE (?::bigint+i%3600)*1000 END,?::bigint+i%3600,
  CASE WHEN i<=100 THEN 42 ELSE 43 END, CASE WHEN i<=100 THEN 1 ELSE 2 END,
  CASE WHEN i=2 THEN 6 WHEN i=3 THEN 5 ELSE 2 END,'m',1 FROM generate_series(1,60000) i`, start, start).Error)
-	must(db.Exec("UPDATE logs SET ro_ttft_ms=0,ro_actual_output_tokens=250,completion_tokens=1,ro_output_span_ms=2000 WHERE id=1").Error)
+	must(db.Exec("UPDATE logs SET ro_ttft_ms=0,ro_actual_output_tokens=250,completion_tokens=1,ro_output_span_ms=2000,ro_reasoning_kind='summary',ro_answer_ttft_ms=1000,ro_reasoning_tokens=150 WHERE id=1").Error)
 	must(db.Exec("ANALYZE logs").Error)
 	old := allLogsQuery(0, start, end-1, "", "", 1, "", 0, "", ResolvedLogMatch{}).Where("logs.project_id = ?", 42)
 	measureLogQuery(t, db, "previous", newestLogPage(old, 0, 2000).Select("logs.id,logs.created_at,logs.model_name,logs.amount_microusd"), 100)
@@ -114,7 +114,7 @@ func TestPostgresUsageExport(t *testing.T) {
 		count += len(rows)
 		for _, row := range rows {
 			if row.Id == 1 {
-				measured = row.TTFTMs != nil && *row.TTFTMs == 0 && row.OutputTPS != nil && *row.OutputTPS == 125
+				measured = row.TTFTMs != nil && *row.TTFTMs == 0 && row.OutputTPS != nil && *row.OutputTPS == 100
 			}
 		}
 		return nil

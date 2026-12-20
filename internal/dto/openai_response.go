@@ -695,3 +695,16 @@ func GetOpenAIError(errorField any) *types.OpenAIError {
 		}
 	}
 }
+
+// ReportedReasoningTokens is the reasoning token count the upstream
+// reported, from whichever usage shape carried it.
+func (usage *Usage) ReportedReasoningTokens() int {
+	if usage == nil {
+		return 0
+	}
+	reasoning := usage.CompletionTokenDetails.ReasoningTokens
+	if usage.OutputTokensDetails != nil && usage.OutputTokensDetails.ReasoningTokens > reasoning {
+		reasoning = usage.OutputTokensDetails.ReasoningTokens
+	}
+	return reasoning
+}

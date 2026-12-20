@@ -659,6 +659,15 @@ Upgrade API and jobs together with their current settings before selecting `pack
 - Compare `capture.pack.observed_bytes` and `capture.pack.logical_bytes` over the same process lifetime. Both count client and upstream bodies including aliases once per observation. The first counts received bytes, the second counts bytes after folding and before deduplication or compression. Neither counts a fault fragment again. Missing captures are excluded. Track `capture.pack.partial_bodies` and `capture.pack.fault` separately. Use the actual sealed object sizes to measure storage after deduplication, including encryption and index overhead. Allow pending writes to drain and account for process restarts.
 - A deletion blocks lookup and export across all parts with a persistent tombstone. Bytes shared with other requests remain encrypted until their partition expires. If individual immediate physical erasure is required, choose an appropriate storage policy before enabling shared packs. Set the same or shorter retention on replicas and backups. Recheck restored data for tombstones before enabling access.
 
+### Upgrading to schema 50
+
+1. From schema 49, stop API, callback and job writers and run `/migrate -command schema` against Core and Telemetry. PostgreSQL adds nullable text columns `logs.ro_reasoning_kind` and `channel_probe_result.reasoning_kind` without defaults and appends `reasoning_kind` to the `routing_outcome` view. Allow for a brief metadata lock on the partitioned tables.
+2. Run `/migrate -command schema-check -expected-version 50`, then start the matching API and jobs with `LAZU_MIGRATION_MODE=validate`. Old writers can omit the columns, but version 49 binaries cannot restart after the version advances.
+
+No schema 50 prefill or speed rebuild is needed. Historical and unclassified rows retain NULL and use the previous speed calculation. For new streams, full reasoning counts toward speed over the whole output span. Summarized, hidden or unrecognized reasoning requires a token split and answer timing to measure the answer alone.
+
+If starting from schema 48, first run the new image's `/migrate -command schema49-prefill` online while version 48 is serving. This prepares the columns used by the speed queries and rebuilds retained stream metrics for schema 49. Rerun if interrupted. The stopped schema step above finishes recent and changed hours.
+
 ### Upgrading to schema 48
 
 1. While version 47 is still serving, run the new image's `/migrate -command schema48-prefill` against the same PostgreSQL Telemetry database. It builds three log indexes concurrently on each partition, attaches them to the parent, builds the client index concurrently on the unpartitioned hourly slices table and fills refund totals from retained logs. Allow time and disk space for the index builds and history scan. If interrupted, rerun the command before stopping writers.

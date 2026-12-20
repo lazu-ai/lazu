@@ -195,7 +195,10 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 		} else {
 			_ = ProcessStreamResponse(chunk, &responseTextBuilder, &toolCount)
 		}
-		receivedOutput = receivedOutput || helper.StreamEventCarriesOutput(data) || chunk.IsToolCall()
+		// The scanner has already classified this frame unless it came
+		// from completed JSON re-framed for a streaming caller.
+		receivedOutput = receivedOutput || !info.FirstOutputTime.IsZero() || chunk.IsToolCall() ||
+			(info.BufferedUpstream && helper.StreamEventCarriesOutput(data))
 		for _, choice := range chunk.Choices {
 			index := choice.Index
 			if index < 0 || index >= len(seen) || finished[index] {

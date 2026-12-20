@@ -1112,6 +1112,9 @@ func buildRoutingOutcome(c *gin.Context, decisionID int64) *model.RoutingOutcome
 		if relayInfo.ReceivedStream() {
 			span := int(relayInfo.OutputSpan().Milliseconds())
 			outcome.OutputSpanMs = &span
+			if relayInfo.ReasoningKind != "" {
+				outcome.ReasoningKind = new(relayInfo.ReasoningKind)
+			}
 			if d := relayInfo.LastDispatch(); d != nil && d.Generated && !d.Complete && d.ErrorCode != "" {
 				outcome.StreamAborted = boolPtr(true)
 			}
@@ -1140,6 +1143,9 @@ func buildRoutingOutcome(c *gin.Context, decisionID int64) *model.RoutingOutcome
 		if n, ok := v.(int); ok {
 			outcome.ReasoningTokens = &n
 		}
+	}
+	if outcome.ReasoningKind != nil && outcome.ReasoningTokens != nil {
+		*outcome.ReasoningKind = outcome.ReasoningKind.WithTokens(*outcome.ReasoningTokens)
 	}
 	return outcome
 }

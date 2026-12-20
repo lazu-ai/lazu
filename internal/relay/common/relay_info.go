@@ -71,6 +71,7 @@ type RelayInfo struct {
 	AggregationDecision       string
 	Aggregating               bool // private upstream; IsStream always describes the client
 	FirstReasoningTime        time.Time
+	ReasoningKind             dto.ReasoningKind
 	LastAnswerTime            time.Time
 	RedisLedgerInput          *ledger.Input
 	LedgerSettlementFinalized bool
@@ -115,9 +116,8 @@ type RelayInfo struct {
 	// token has been produced yet. Zero when nothing carrying output arrived.
 	FirstOutputTime time.Time
 	// FirstAnswerTime is when the first event carrying answer output — text
-	// or tool-call arguments, not reasoning — arrived. Decode speed is read
-	// from here to the end: reasoning that an upstream does not stream all
-	// happens before it, and is billed without ever reaching the client.
+	// or tool-call arguments, not reasoning — arrived. This starts the speed
+	// sample when the upstream hides or summarizes its reasoning.
 	FirstAnswerTime time.Time
 	// lastChunkAt is when the previous output chunk arrived, and MaxStallMs the
 	// longest gap between two of them. Average throughput is blind to the shape
@@ -482,9 +482,11 @@ func (info *RelayInfo) MarkOutputChunk(answer bool) {
 	}
 	if answer {
 		info.LastAnswerTime = now
-	}
-	if answer && info.FirstAnswerTime.IsZero() {
-		info.FirstAnswerTime = now
+		if info.FirstAnswerTime.IsZero() {
+			info.FirstAnswerTime = now
+		}
+	} else if info.FirstReasoningTime.IsZero() {
+		info.FirstReasoningTime = now
 	}
 	if !info.lastChunkAt.IsZero() {
 		if gap := int(now.Sub(info.lastChunkAt).Milliseconds()); gap > info.MaxStallMs {
@@ -522,6 +524,7 @@ func (info *RelayInfo) ResetFirstResponse() {
 	info.BufferedUpstream = false
 	info.FinishReason = ""
 	info.FirstReasoningTime = time.Time{}
+	info.ReasoningKind = ""
 	info.LastAnswerTime = time.Time{}
 	info.isFirstResponse = true
 	// A retried attempt must not inherit the abandoned one's stream shape

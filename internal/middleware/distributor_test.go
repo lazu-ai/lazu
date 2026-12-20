@@ -52,12 +52,17 @@ func TestBuildRoutingOutcomeCapturesStreamTTFTAndChunkCount(t *testing.T) {
 		StartTime:         start,
 		FirstResponseTime: firstResponse,
 		FirstOutputTime:   firstOutput,
+		ReasoningKind:     dto.ReasoningNone,
 		IsStream:          true,
 	})
 
+	c.Set("reported_reasoning_tokens", 32)
 	outcome := buildRoutingOutcome(c, 42)
 	if outcome == nil {
 		t.Fatal("expected routing outcome")
+	}
+	if outcome.ReasoningKind == nil || *outcome.ReasoningKind != dto.ReasoningHidden {
+		t.Fatal("missing usage-only reasoning")
 	}
 	if outcome.ChannelName != "Final upstream" {
 		t.Fatalf("final channel name was lost: %+v", outcome)

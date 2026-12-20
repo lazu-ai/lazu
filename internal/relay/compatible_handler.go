@@ -341,7 +341,7 @@ func postConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage 
 		// under image_output; readers still accept that key.
 		other["image_input_tokens"] = imageTokens
 	}
-	if reasoning := service.ReportedReasoningTokens(usage); reasoning > 0 {
+	if reasoning := usage.ReportedReasoningTokens(); reasoning > 0 {
 		other["reasoning_tokens"] = reasoning
 	}
 	if audioTokens != 0 || audioCompletionTokens != 0 {

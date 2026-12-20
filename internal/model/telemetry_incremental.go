@@ -104,7 +104,7 @@ func telemetryOutcomeRow(outcome *RoutingOutcome, log *Log) *dashboardRollupOutc
 		CachedInputTokens: outcome.CachedInputTokens, ActualOutputTokens: outcome.ActualOutputTokens, UpstreamCostUSD: outcome.UpstreamCostUSD,
 		ChargedCostUSD: outcome.ChargedCostUSD, GrossMarginUSD: outcome.GrossMarginUSD, TotalDurationMs: outcome.TotalDurationMs,
 		OutputSpanMs: outcome.OutputSpanMs, StreamAborted: outcome.StreamAborted, TTFTMs: outcome.TTFTMs,
-		AnswerTTFTMs: outcome.AnswerTTFTMs, ReasoningTokens: outcome.ReasoningTokens,
+		AnswerTTFTMs: outcome.AnswerTTFTMs, ReasoningTokens: outcome.ReasoningTokens, ReasoningKind: outcome.ReasoningKind,
 		AudioOutputTokens: outcome.AudioOutputTokens, ImageOutputTokens: outcome.ImageOutputTokens, OutcomeAt: outcome.OutcomeAt,
 	}
 	if row.UserID == nil && log != nil {
