@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"github.com/lazu-ai/lazu/internal/common"
-	"github.com/lazu-ai/lazu/internal/publicsite"
+	"github.com/lazu-ai/lazu/internal/makerorder"
 )
 
 func normalizeModelName(name string) string {
@@ -53,8 +53,8 @@ func ResolveRequestedModel(requested string) (string, bool) {
 		return requested, false
 	}
 	_, owner := GetModelVendorMeta(match)
-	slug := publicsite.MakerSlug(owner)
-	if strings.TrimSpace(owner) == "" || slug == "" || slug != publicsite.MakerSlug(vendor) {
+	slug := makerorder.Slug(owner)
+	if strings.TrimSpace(owner) == "" || slug == "" || slug != makerorder.Slug(vendor) {
 		return requested, false
 	}
 	return match, true
