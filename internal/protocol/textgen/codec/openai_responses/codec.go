@@ -604,6 +604,10 @@ func encodeResponseConfiguration(request *textgen.Request, wire *dto.OpenAIRespo
 	if err := encodeInstructions(request, wire); err != nil {
 		return err
 	}
+	if len(request.Tools) == 1 && request.Tools[0].Type == "video_read" && request.Raw.Protocol == textgen.ProtocolOpenAIResponses {
+		wire.Tools = request.Raw.TopLevel["tools"]
+		return nil
+	}
 	return encodeTools(request, wire)
 }
 
@@ -727,10 +731,6 @@ func encodeContent(item textgen.InputItem) ([]map[string]any, error) {
 	return result, nil
 }
 func encodeTools(request *textgen.Request, wire *dto.OpenAIResponsesRequest) error {
-	if len(request.Tools) == 1 && request.Tools[0].Type == "video_read" && request.Raw.Protocol == textgen.ProtocolOpenAIResponses {
-		wire.Tools = request.Raw.TopLevel["tools"]
-		return nil
-	}
 	tools := make([]map[string]any, 0, len(request.Tools))
 	for _, tool := range request.Tools {
 		if tool.Type != "function" {

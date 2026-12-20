@@ -216,6 +216,12 @@ func TestNativeVideoStaging(t *testing.T) {
 						t.Error("invalid multipart upload")
 					}
 					if tc.name == "upload deadline" {
+						// Multipart parsing can stop before the final HTTP chunk.
+						// Read to EOF so net/http can observe the client disconnect.
+						if _, err := io.Copy(io.Discard, r.Body); err != nil {
+							t.Error(err)
+							return
+						}
 						select {
 						case <-r.Context().Done():
 						case <-time.After(3 * time.Second):
