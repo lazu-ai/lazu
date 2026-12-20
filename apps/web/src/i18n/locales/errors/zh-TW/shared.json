@@ -39,7 +39,7 @@
   "project_budget_exceeded": "專案預算已用完。請聯絡專案管理員調整。",
   "platform_budget_exceeded": "平台支出已達上限。請聯絡平台管理員。",
   "pricing_not_configured": "這個模型在所選線路上還沒有定價，暫時無法使用。請改用其他模型。",
-  "model_not_found": "模型目錄裡沒有這個模型。請檢查模型名稱。",
+  "model_not_found": "找不到這個模型。請透過 GET /v1/models 查詢可用的模型。",
   "model_not_allowed": "這把 API Key 不能使用所請求的模型。請檢查 Key 的模型範圍。",
   "token_vendor_denied": "這把 API Key 不能使用這個廠商的模型。請檢查 Key 的廠商範圍。",
   "no_available_channel": "暫時沒有線路能服務這個模型。請稍後再試，或改用其他模型。",
@@ -82,6 +82,7 @@
     "conflict_error": "資料已被修改。請重新整理後重新操作。"
   },
   "local": {
+    "modelSuggestion": "你要使用的是 {{suggestion}} 嗎？",
     "incomplete_page": "清單在載入期間發生變化，未能完整載入。請重新整理後再試。",
     "network": "沒有收到伺服器回應，操作結果尚未確認。請檢查網路後重新整理確認。",
     "timeout": "等待回應逾時，操作結果尚未確認。請重新整理確認後再決定是否重試。",

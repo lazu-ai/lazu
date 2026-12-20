@@ -110,6 +110,15 @@ describe('readApiError', () => {
 });
 
 describe('errorMessage', () => {
+  it('localizes a model suggestion only when the gateway has one', () => {
+    const error = { code: 'model_not_found', status: 404 };
+    expect(errorMessage(error)).toBe(zhErrors.model_not_found);
+    const details = { suggestion: 'example-5-5' };
+    expect(errorMessage({ ...error, details })).toBe(
+      `${zhErrors.model_not_found} 你要找的是 example-5-5 吗？`,
+    );
+  });
+
   it('speaks for the code, not the wire message', () => {
     const message = errorMessage(
       axiosFailure(429, {

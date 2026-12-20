@@ -55,7 +55,7 @@ func ModelMappedHelper(c *gin.Context, info *common.RelayInfo, request dto.Reque
 	// Set on every attempt: a retry on a channel without the mapping must
 	// not keep rewriting the previous channel's name.
 	publicModel := ""
-	if info.IsModelMapped && info.UpstreamModelName != info.OriginModelName {
+	if c.GetBool(string(constant.ContextKeyModelSpellingResolved)) || (info.IsModelMapped && info.UpstreamModelName != info.OriginModelName) {
 		publicModel = info.OriginModelName
 	}
 	c.Set(string(constant.ContextKeyPublicModel), publicModel)

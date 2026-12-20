@@ -208,7 +208,7 @@ Lazu 側の問題（一時的に壊れたモデルルートなど）を表すエ
 
 | 番号 | Code | HTTP | タイプ | 意味と対処 |
 | --- | --- | --- | --- | --- |
-| <a id="lz-4001"></a>`LZ-4001` | `model_not_found` | 404 | `not_found_error` | このモデルはモデルカタログにありません。モデル名を確認してください。 |
+| <a id="lz-4001"></a>`LZ-4001` | `model_not_found` | 404 | `not_found_error` | モデルが見つかりません。GET /v1/models で利用可能なモデルを確認してください。 |
 | <a id="lz-4002"></a>`LZ-4002` | `model_not_allowed` | 403 | `permission_error` | この API キーでは指定したモデルを利用できません。キーのモデル範囲を確認してください。 |
 | <a id="lz-4003"></a>`LZ-4003` | `token_vendor_denied` | 403 | `permission_error` | この API キーではこの開発元のモデルを利用できません。キーの開発元範囲を確認してください。 |
 | <a id="lz-4101"></a>`LZ-4101` | `no_available_channel` | 503 | `overloaded_error` | 現在このモデルを提供できるルートがありません。しばらくしてからお試しいただくか、別のモデルを選んでください。 |

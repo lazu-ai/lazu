@@ -193,6 +193,7 @@ type catalogSnapshot struct {
 	EndpointInfo       map[string]map[string]common.EndpointInfo `json:"endpoint_info"`
 	SupportedEndpoints map[string]common.EndpointInfo            `json:"supported_endpoints"`
 	Groups             map[string][]string                       `json:"groups"`
+	ConfiguredModels   map[string]struct{}                       `json:"configured_models"`
 	QuotaTypes         map[string]int                            `json:"quota_types"`
 	ModelVendors       map[string]int                            `json:"model_vendors"`
 	VendorDetails      map[int]PricingVendor                     `json:"vendor_details"`
@@ -205,7 +206,7 @@ type catalogSnapshot struct {
 
 // Called while updatePricingLock and modelSupportEndpointsLock are held.
 func publishCatalogSnapshot(reasoning map[string]ModelReasoningOptions, replacements map[string]string, revision int64) error {
-	snapshot := catalogSnapshot{Pricing: pricingMap, Vendors: vendorsList, EndpointTypes: modelSupportEndpointTypes, EndpointInfo: modelEndpointInfoMap, SupportedEndpoints: supportedEndpointMap, Groups: modelEnableGroups, QuotaTypes: modelQuotaTypeMap, ModelVendors: modelVendorMap, VendorDetails: vendorDetailMap, OfficialPrices: modelOfficialPriceMap, Reasoning: reasoning, Replacements: replacements}
+	snapshot := catalogSnapshot{Pricing: pricingMap, Vendors: vendorsList, EndpointTypes: modelSupportEndpointTypes, EndpointInfo: modelEndpointInfoMap, SupportedEndpoints: supportedEndpointMap, Groups: modelEnableGroups, ConfiguredModels: configuredModels, QuotaTypes: modelQuotaTypeMap, ModelVendors: modelVendorMap, VendorDetails: vendorDetailMap, OfficialPrices: modelOfficialPriceMap, Reasoning: reasoning, Replacements: replacements}
 	for _, vendor := range vendorsList {
 		snapshot.VendorIDs = append(snapshot.VendorIDs, vendor.InternalID)
 	}
@@ -230,10 +231,12 @@ func refreshCatalogFromRedis() error {
 		snapshot.Pricing[i].InternalVendorID = snapshot.ModelVendors[snapshot.Pricing[i].ModelName]
 		snapshot.Pricing[i].EnableGroup = snapshot.Groups[snapshot.Pricing[i].ModelName]
 	}
+	warnModelNameCollision(snapshot.Pricing)
 	pricingMap, vendorsList = snapshot.Pricing, snapshot.Vendors
 	modelSupportEndpointTypes, modelEndpointInfoMap, supportedEndpointMap = snapshot.EndpointTypes, snapshot.EndpointInfo, snapshot.SupportedEndpoints
 	modelEnableGroupsLock.Lock()
 	modelEnableGroups, modelQuotaTypeMap = snapshot.Groups, snapshot.QuotaTypes
+	configuredModels = snapshot.ConfiguredModels
 	modelEnableGroupsLock.Unlock()
 	modelVendorLock.Lock()
 	modelVendorMap, vendorDetailMap, modelOfficialPriceMap = snapshot.ModelVendors, snapshot.VendorDetails, snapshot.OfficialPrices
@@ -284,6 +287,15 @@ func logControlRefresh(kind string, err error) {
 	}
 }
 
+// RefreshCatalogCacheFromRedis applies one published catalog without querying Core.
+func RefreshCatalogCacheFromRedis() error {
+	updatePricingLock.Lock()
+	defer updatePricingLock.Unlock()
+	modelSupportEndpointsLock.Lock()
+	defer modelSupportEndpointsLock.Unlock()
+	return refreshCatalogFromRedis()
+}
+
 func SyncCatalogCache(frequency int) {
 	if frequency <= 0 {
 		frequency = 60
@@ -293,11 +305,6 @@ func SyncCatalogCache(frequency int) {
 		if !apiControlPlaneReader() {
 			continue
 		}
-		updatePricingLock.Lock()
-		modelSupportEndpointsLock.Lock()
-		err := refreshCatalogFromRedis()
-		modelSupportEndpointsLock.Unlock()
-		updatePricingLock.Unlock()
-		logControlRefresh("catalog", err)
+		logControlRefresh("catalog", RefreshCatalogCacheFromRedis())
 	}
 }

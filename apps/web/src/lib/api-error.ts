@@ -207,6 +207,9 @@ export function errorMessage(error: unknown, fallback?: string): string {
   if (info.code === 'internal_error' && fallback) return fallback;
   if (info.code) {
     const byCode = lookup(info.code, info.details);
+    if (info.code === 'model_not_found' && text(info.details.suggestion)) {
+      return [byCode, lookup('local.modelSuggestion', info.details)].join(' ');
+    }
     if (byCode) return byCode;
   }
   if (info.type) {

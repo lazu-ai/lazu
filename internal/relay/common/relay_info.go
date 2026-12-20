@@ -185,7 +185,7 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 		Organization:         common.GetContextKeyString(c, constant.ContextKeyChannelOrganization),
 		ParamOverride:        paramOverride,
 		HeadersOverride:      headerOverride,
-		UpstreamModelName:    common.GetContextKeyString(c, constant.ContextKeyOriginalModel),
+		UpstreamModelName:    common.ResolvedModelName(c),
 		IsModelMapped:        false,
 		SupportStreamOptions: false,
 	}
@@ -247,6 +247,13 @@ var streamSupportedChannels = map[int]bool{
 func GenRelayInfoWs(c *gin.Context, ws *websocket.Conn) *RelayInfo {
 	info := genBaseRelayInfo(c, nil)
 	info.RelayFormat = types.RelayFormatOpenAIRealtime
+	if common.GetContextKeyBool(c, constant.ContextKeyModelSpellingResolved) {
+		target := *c.Request.URL
+		query := target.Query()
+		query.Set("model", info.OriginModelName)
+		target.RawQuery = query.Encode()
+		info.RequestURLPath = target.String()
+	}
 	info.ClientWs = ws
 	info.InputAudioFormat = "pcm16"
 	info.OutputAudioFormat = "pcm16"
@@ -280,6 +287,11 @@ func GenRelayInfoOpenAIAudio(c *gin.Context, request dto.Request) *RelayInfo {
 func GenRelayInfoEmbedding(c *gin.Context, request dto.Request) *RelayInfo {
 	info := genBaseRelayInfo(c, request)
 	info.RelayFormat = types.RelayFormatEmbedding
+	if c.Param("model") != "" && common.GetContextKeyBool(c, constant.ContextKeyModelSpellingResolved) {
+		target := *c.Request.URL
+		target.Path = "/v1/engines/" + info.OriginModelName + "/embeddings"
+		info.RequestURLPath = target.String()
+	}
 	return info
 }
 
@@ -383,7 +395,7 @@ func genBaseRelayInfo(c *gin.Context, request dto.Request) *RelayInfo {
 		UserQuota:   common.GetContextKeyMicroUSD(c, constant.ContextKeyUserQuota),
 		UserEmail:   common.GetContextKeyString(c, constant.ContextKeyUserEmail),
 
-		OriginModelName: common.GetContextKeyString(c, constant.ContextKeyOriginalModel),
+		OriginModelName: common.ResolvedModelName(c),
 		PromptTokens:    common.GetContextKeyInt(c, constant.ContextKeyPromptTokens),
 
 		TokenId:                common.GetContextKeyInt(c, constant.ContextKeyTokenId),

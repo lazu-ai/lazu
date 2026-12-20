@@ -39,7 +39,7 @@
   "project_budget_exceeded": "The project budget is used up. Ask a project admin to adjust it.",
   "platform_budget_exceeded": "The platform spending limit has been reached. Contact the platform administrator.",
   "pricing_not_configured": "This model has no price on the selected lane yet, so it can't be used. Choose another model.",
-  "model_not_found": "This model is not in the model catalog. Check the model name.",
+  "model_not_found": "This model was not found. Check GET /v1/models for available models.",
   "model_not_allowed": "This API key is not allowed to use the requested model. Check the key's model scope.",
   "token_vendor_denied": "This API Key is not allowed to use models from this author. Check the key's author scope.",
   "no_available_channel": "No route can serve this model right now. Try again later or choose another model.",
@@ -82,6 +82,7 @@
     "conflict_error": "The data changed in the meantime. Refresh and make your change again."
   },
   "local": {
+    "modelSuggestion": "Did you mean {{suggestion}}?",
     "incomplete_page": "The list changed while loading and could not be fully loaded. Refresh and try again.",
     "network": "No response from the server, so the outcome is unconfirmed. Check your network, then refresh to confirm.",
     "timeout": "The request timed out, so the outcome is unconfirmed. Refresh to confirm before you retry.",

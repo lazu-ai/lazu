@@ -224,7 +224,7 @@ message; the cause is recorded against the request ID.
 
 | Number | Code | HTTP | Type | What it means and what to do |
 | --- | --- | --- | --- | --- |
-| <a id="lz-4001"></a>`LZ-4001` | `model_not_found` | 404 | `not_found_error` | This model is not in the model catalog. Check the model name. |
+| <a id="lz-4001"></a>`LZ-4001` | `model_not_found` | 404 | `not_found_error` | This model was not found. Check GET /v1/models for available models. |
 | <a id="lz-4002"></a>`LZ-4002` | `model_not_allowed` | 403 | `permission_error` | This API key is not allowed to use the requested model. Check the key's model scope. |
 | <a id="lz-4003"></a>`LZ-4003` | `token_vendor_denied` | 403 | `permission_error` | This API Key is not allowed to use models from this author. Check the key's author scope. |
 | <a id="lz-4101"></a>`LZ-4101` | `no_available_channel` | 503 | `overloaded_error` | No route can serve this model right now. Try again later or choose another model. |

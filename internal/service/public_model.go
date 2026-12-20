@@ -17,9 +17,8 @@ import (
 var publicModelPaths = []string{"model", "response.model", "message.model", "modelVersion"}
 
 // RestorePublicModel replaces the upstream model id in a JSON response body
-// or stream frame with the name the caller asked for, when the channel
-// mapped that name to another one. Anything that is not a JSON object, and
-// every request served without a mapping, passes through untouched.
+// or stream frame with the canonical public name when spelling resolution
+// or a channel mapping changed the ID. Non-JSON data passes through untouched.
 func RestorePublicModel(c *gin.Context, data []byte) []byte {
 	if c == nil {
 		return data

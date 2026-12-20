@@ -236,19 +236,7 @@ var makerOrder = makerorder.Default()
 
 // MakerSlug is the URL segment for a maker ("anthropic").
 func MakerSlug(maker string) string {
-	slug := strings.ToLower(strings.TrimSpace(maker))
-	if slug == "" {
-		return "other"
-	}
-	var b strings.Builder
-	for _, r := range slug {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-		} else {
-			b.WriteRune('-')
-		}
-	}
-	return strings.Trim(b.String(), "-")
+	return makerorder.Slug(maker)
 }
 
 // MakerName is how a maker reads in the locale.

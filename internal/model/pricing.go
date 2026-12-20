@@ -164,6 +164,7 @@ var (
 
 	// 缓存映射：模型名 -> 启用分组 / 计费类型
 	modelEnableGroups     = make(map[string][]string)
+	configuredModels      = make(map[string]struct{})
 	modelQuotaTypeMap     = make(map[string]int)
 	modelEnableGroupsLock = sync.RWMutex{}
 
@@ -297,16 +298,25 @@ func updatePricingFromCore() error {
 	if err := CoreDB().Order("id ASC").Find(&allMeta).Error; err != nil {
 		return err
 	}
-	catalogNames := make([]string, 0, len(enableAbilities))
-	for _, ability := range enableAbilities {
-		catalogNames = append(catalogNames, ability.Model)
+	// Metadata can outlive the last route. Include disabled abilities here,
+	// but keep the routable subset above for pricing and authorization.
+	var routeNames []string
+	if err := CoreDB().Model(&Ability{}).Distinct("model").Pluck("model", &routeNames).Error; err != nil {
+		return fmt.Errorf("load configured models: %w", err)
 	}
+	catalogNames := routeNames
 	for _, meta := range allMeta {
 		if meta.NameRule == NameRuleExact {
 			catalogNames = append(catalogNames, meta.ModelName)
 		}
 	}
 	metaMap := resolveCatalogModelMetadata(allMeta, catalogNames)
+	configured := make(map[string]struct{}, len(routeNames))
+	for _, name := range routeNames {
+		if _, listed := metaMap[name]; listed {
+			configured[name] = struct{}{}
+		}
+	}
 
 	// 预加载供应商
 	var vendors []Vendor
@@ -506,7 +516,9 @@ func updatePricingFromCore() error {
 	}
 
 	// 刷新缓存映射，供高并发快速查询
+	warnModelNameCollision(pricingMap)
 	modelEnableGroupsLock.Lock()
+	configuredModels = configured
 	modelEnableGroups = make(map[string][]string)
 	modelQuotaTypeMap = make(map[string]int)
 	for _, p := range pricingMap {

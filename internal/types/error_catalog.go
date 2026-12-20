@@ -198,11 +198,15 @@ func RenderWire(code ErrorCode, details map[string]any, runtimeStatus int) WireE
 	if pspec.MessagesStatus != 0 {
 		messagesStatus = pspec.MessagesStatus
 	}
+	message := RenderTemplate(pspec.Template, withSiteDetails(pspec.Template, details))
+	if suggestion, ok := details["suggestion"].(string); public == ErrorCodeModelNotFound && ok && suggestion != "" {
+		message += " Did you mean " + suggestion + "?"
+	}
 	return WireError{
 		Status:         status,
 		Type:           pspec.Type,
 		Code:           public,
-		Message:        RenderTemplate(pspec.Template, withSiteDetails(pspec.Template, details)),
+		Message:        message,
 		ID:             pspec.ID,
 		Docs:           ErrorDocsURL(pspec.ID),
 		Audience:       pspec.Audience,
@@ -553,7 +557,7 @@ var gatewayCatalog = map[ErrorCode]ErrorSpec{
 	// ── LZ-4xxx · models and routes ────────────────────────────────────
 	ErrorCodeModelNotFound: {
 		ID: "LZ-4001", HTTPStatus: http.StatusNotFound, Type: ErrorTypeNotFound, Audience: AudienceCustomer,
-		Template: "Model {model|requested} is not in the model catalog.",
+		Template: "Model {model|requested} was not found. Check GET /v1/models for available models.",
 	},
 	ErrorCodeModelNotAllowed: {
 		ID: "LZ-4002", HTTPStatus: http.StatusForbidden, Type: ErrorTypePermission, Audience: AudienceCustomer,

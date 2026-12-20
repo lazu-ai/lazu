@@ -11,17 +11,14 @@ const (
 
 	ContextKeyOpenRouterReceipt    ContextKey = "openrouter_receipt"
 	ContextKeyAnyProviderAttempted ContextKey = "any_provider_attempted"
-	ContextKeyOriginalModel        ContextKey = "original_model"
-	// ContextKeyRequestModel carries the model name the caller asked for, set
-	// as soon as the request body is parsed — before channel selection, and
-	// therefore before ContextKeyOriginalModel exists. Rejections raised in
-	// the auth/distribute chain (model_not_allowed, budget limits) need it so
-	// their log row is not written with an empty model_name.
-	ContextKeyRequestModel ContextKey = "request_model"
-	// ContextKeyPublicModel is the model name the caller asked for, set for
-	// the current attempt only when the channel maps it to another upstream
-	// name. Response writers put it back wherever the upstream echoes its own
-	// model id, so a mapping never shows the caller which provider served it.
+	// Auth peeks at the raw name for early rejection logs. Distribute records
+	// the definitive input separately from the model chosen for each attempt.
+	ContextKeyRequestModel          ContextKey = "request_model"
+	ContextKeyOriginalModel         ContextKey = "original_model"
+	ContextKeyResolvedModel         ContextKey = "resolved_model"
+	ContextKeyModelSpellingResolved ContextKey = "model_spelling_resolved"
+	// Response writers restore this catalog ID after spelling resolution or
+	// channel mapping, even when the upstream echoes a different name.
 	ContextKeyPublicModel      ContextKey = "public_model"
 	ContextKeyRequestStartTime ContextKey = "request_start_time"
 
