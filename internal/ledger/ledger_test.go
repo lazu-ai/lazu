@@ -72,11 +72,28 @@ func (s *memoryStorage) Settled(_ context.Context, id, kind string) (bool, error
 	return ok, nil
 }
 
+// The Lua scripts use Redis TIME, independent of Engine.Now. Keep assertions
+// about one fixed bucket away from the next server-side window boundary.
+func timeInsideRateWindow(t *testing.T, client *redis.Client, window time.Duration) time.Time {
+	t.Helper()
+	for {
+		now, err := client.Time(context.Background()).Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		remaining := window - now.Sub(now.Truncate(window))
+		if remaining > 2*time.Second {
+			return now
+		}
+		time.Sleep(remaining)
+	}
+}
+
 func TestFixedRateBucketsShareAtomicFinancialAdmissionIntegration(t *testing.T) {
 	client := testRedis(t)
 	storage := newMemoryStorage(1000, 1000)
 	engine := testEngine(client, storage)
-	current := time.Now()
+	current := timeInsideRateWindow(t, client, time.Minute)
 	engine.Now = func() time.Time { return current }
 	ctx := context.Background()
 	rpm := RateLimit{Key: "token_rpm:2", Decision: "token_rpm_exceeded", Limit: 2, Cost: 1, WindowSeconds: 60}
@@ -138,6 +155,7 @@ func TestConcurrentRateBucketsAndSuccessSettlementIntegration(t *testing.T) {
 	if err := engine.Initialize(ctx, seed); err != nil {
 		t.Fatal(err)
 	}
+	timeInsideRateWindow(t, client, time.Hour)
 	rate := RateLimit{Key: "token_rpm:2", Decision: "token_rpm_exceeded", Limit: 10, Cost: 1, WindowSeconds: 3600}
 	var admitted atomic.Int32
 	var group sync.WaitGroup
