@@ -757,7 +757,7 @@ type ModelPage struct {
 var capabilityOrder = []string{
 	"supports_function_calling", "supports_vision", "supports_reasoning", "supports_response_schema",
 	"supports_prompt_caching", "supports_pdf_input", "supports_web_search", "supports_audio_input",
-	"supports_audio_output", "supports_computer_use", "supports_parallel_function_calling",
+	"supports_video_input", "supports_audio_output", "supports_computer_use", "supports_parallel_function_calling",
 }
 
 // Capabilities lists the model's capability labels in a stable order.

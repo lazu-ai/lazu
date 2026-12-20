@@ -19,6 +19,7 @@ const (
 	ErrorCodeFileDereferenceFailed ErrorCode = "file_dereference_failed"
 	ErrorCodeFileStorageFailed     ErrorCode = "file_storage_failed"
 	ErrorCodeStorageNotConfigured  ErrorCode = "storage_not_configured"
+	ErrorCodeVideoStagingFailed    ErrorCode = "video_staging_failed"
 	ErrorCodeStorageQuotaExceeded  ErrorCode = "storage_quota_exceeded"
 
 	// Media and video jobs (/v1/media_jobs, /v1/videos).
@@ -77,6 +78,10 @@ func init() {
 		ErrorCodeStorageQuotaExceeded: {
 			ID: "LZ-7809", HTTPStatus: http.StatusTooManyRequests, Type: ErrorTypeInsufficientQuota, Audience: AudienceCustomer,
 			Template: "File storage is full: an account may keep {limit|its storage allowance} of files. Delete files you no longer need.",
+		},
+		ErrorCodeVideoStagingFailed: {
+			ID: "LZ-7810", HTTPStatus: http.StatusServiceUnavailable, Type: ErrorTypeAPI, Audience: AudienceCustomer,
+			Template: "{reason|Video processing is busy. Retry later.}",
 		},
 		// ── LZ-782x · media and video jobs ────────────────────────────
 		ErrorCodeUnsupportedMediaKind: {

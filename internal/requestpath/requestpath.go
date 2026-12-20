@@ -2,6 +2,7 @@
 // financial admission. Request handlers use this interface instead of SQL
 // handles. Query inventory (changes require updating this comment):
 //
+//   - Responses video input: one owner-scoped file lookup by primary key;
 //   - ordinary credential, warm identity: no SQL;
 //   - cold identity: one token/project/member/actor/payer JOIN and one budget
 //     definition query, protected by shared generation fences;

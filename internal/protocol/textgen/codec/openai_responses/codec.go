@@ -345,12 +345,13 @@ func markUnknown(request *textgen.Request, path string, value any) {
 }
 
 var contentPartAllowedKeys = map[string]map[string]struct{}{
-	"input_text":  {"type": {}, "text": {}},
-	"output_text": {"type": {}, "text": {}, "annotations": {}},
-	"text":        {"type": {}, "text": {}},
-	"input_image": {"type": {}, "image_url": {}, "file_id": {}, "detail": {}},
-	"input_file":  {"type": {}, "file_url": {}, "file_data": {}, "file_id": {}, "filename": {}},
-	"input_audio": {"type": {}, "data": {}, "format": {}},
+	"input_text":            {"type": {}, "text": {}},
+	"output_text":           {"type": {}, "text": {}, "annotations": {}},
+	"text":                  {"type": {}, "text": {}},
+	"input_image":           {"type": {}, "image_url": {}, "file_id": {}, "detail": {}},
+	"input_file":            {"type": {}, "file_url": {}, "file_data": {}, "file_id": {}, "filename": {}},
+	"input_video_reference": {"type": {}, "file_id": {}, "execution": {}},
+	"input_audio":           {"type": {}, "data": {}, "format": {}},
 }
 
 func markUnknownContentPartFields(request *textgen.Request, itemIndex, partIndex int, kind string, part map[string]json.RawMessage) {
@@ -406,6 +407,11 @@ func decodeContent(raw json.RawMessage, itemIndex int, request *textgen.Request)
 			_ = json.Unmarshal(part["file_id"], &id)
 			_ = json.Unmarshal(part["filename"], &name)
 			result = append(result, textgen.ContentPart{Kind: textgen.ContentFile, URL: url, Data: data, FileID: id, Filename: name})
+		case "input_video_reference":
+			partVideo := textgen.ContentPart{Kind: textgen.ContentVideo}
+			_ = json.Unmarshal(part["file_id"], &partVideo.FileID)
+			_ = json.Unmarshal(part["execution"], &partVideo.Execution)
+			result = append(result, partVideo)
 		case "input_audio":
 			var data, format string
 			_ = json.Unmarshal(part["data"], &data)
@@ -598,6 +604,10 @@ func encodeResponseConfiguration(request *textgen.Request, wire *dto.OpenAIRespo
 	if err := encodeInstructions(request, wire); err != nil {
 		return err
 	}
+	if len(request.Tools) == 1 && request.Tools[0].Type == "video_read" && request.Raw.Protocol == textgen.ProtocolOpenAIResponses {
+		wire.Tools = request.Raw.TopLevel["tools"]
+		return nil
+	}
 	return encodeTools(request, wire)
 }
 
@@ -710,6 +720,8 @@ func encodeContent(item textgen.InputItem) ([]map[string]any, error) {
 				}
 			}
 			result = append(result, value)
+		case textgen.ContentVideo:
+			result = append(result, map[string]any{"type": "input_video_reference", "execution": part.Execution, "file_id": part.FileID})
 		case textgen.ContentAudio:
 			return nil, fmt.Errorf("audio input has no verified Responses bridge mapping")
 		default:

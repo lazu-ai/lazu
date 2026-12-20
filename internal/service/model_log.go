@@ -185,6 +185,10 @@ func RecordModelExchange(c *gin.Context, payload *ModelLogPayload) {
 	if c == nil || !common.ModelLogEnabled || capture.Current() != nil || isModelLogWritten(c) {
 		return
 	}
+	// Video tool output can contain frames and the temporary upstream ID.
+	if _, video := common.GetContextKey(c, constant.ContextKeyVideoFile); video {
+		return
+	}
 	// Full-text capture is the one writer that can fill the disk. Stop it well
 	// before the relay's own disk guard would start rejecting traffic.
 	if modelLogPausedForDisk() {

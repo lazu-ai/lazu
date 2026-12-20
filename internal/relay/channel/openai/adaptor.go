@@ -2,6 +2,7 @@ package openai
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,7 +13,9 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/lazu-ai/lazu/internal/capture"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
@@ -22,11 +25,13 @@ import (
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/relay/common_handler"
 	relayconstant "github.com/lazu-ai/lazu/internal/relay/constant"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
 	"github.com/lazu-ai/lazu/packages/domain/providercap"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 type Adaptor struct {
@@ -511,6 +516,12 @@ func (a *Adaptor) ConvertOpenAIResponsesRequest(c *gin.Context, info *relaycommo
 }
 
 func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, requestBody io.Reader) (*http.Response, error) {
+	if info.RelayMode == relayconstant.RelayModeResponses {
+		video, _ := common.GetContextKeyType[*modelpkg.File](c, constant.ContextKeyVideoFile)
+		if video != nil || (info.ProtocolPlan != nil && info.ProtocolPlan.Features.Has(textgen.FeatureInputVideo)) {
+			return a.doVideoRequest(c, info, requestBody, video)
+		}
+	}
 	if info.RelayMode == relayconstant.RelayModeAudioTranscription ||
 		info.RelayMode == relayconstant.RelayModeAudioTranslation ||
 		info.RelayMode == relayconstant.RelayModeImagesEdits {
@@ -518,6 +529,205 @@ func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, request
 	} else {
 		return channel.DoApiRequest(a, c, info, requestBody)
 	}
+}
+
+const (
+	defaultVideoRequestTimeoutSeconds = 120
+	videoReadRetryBudget              = 45 * time.Second
+)
+
+// The upload and the native Responses call share one deadline. Only the
+// inference is a provider attempt. Never capture the staged file or its ID.
+func (a *Adaptor) doVideoRequest(c *gin.Context, info *relaycommon.RelayInfo, body io.Reader, file *modelpkg.File) (*http.Response, error) {
+	seconds := common.GetEnvOrDefault("LAZU_VIDEO_REQUEST_TIMEOUT_SECONDS", defaultVideoRequestTimeoutSeconds)
+	if seconds <= 0 {
+		seconds = defaultVideoRequestTimeoutSeconds
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), time.Duration(seconds)*time.Second)
+	var cleanup func()
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			cancel()
+			if cleanup != nil {
+				cleanup()
+			}
+		}
+	}()
+	fail := func(status int, reason string) error {
+		switch ctx.Err() {
+		case context.DeadlineExceeded:
+			status, reason = http.StatusGatewayTimeout, "Video processing timed out."
+		case context.Canceled:
+			status, reason = 499, "Video processing canceled."
+		}
+		return types.NewErrorWithStatusCode(errors.New(reason), types.ErrorCodeVideoStagingFailed, status,
+			types.ErrOptionWithDetails(types.D{"reason": reason}), types.ErrOptionWithSkipRetry())
+	}
+	caps := info.ChannelOtherSettings.GetCapabilities()
+	if file == nil || caps == nil || caps.VideoMaxBytes <= 0 ||
+		info.ProtocolPlan == nil || !info.ProtocolPlan.Native || !info.ProtocolPlan.Features.Has(textgen.FeatureInputVideo) {
+		return nil, fail(400, "Video input is unavailable on this route.")
+	}
+	if file.Bytes > caps.VideoMaxBytes {
+		return nil, fail(413, fmt.Sprintf("Video exceeds the %d byte limit.", caps.VideoMaxBytes))
+	}
+	// Locate the validated reference in the final JSON, after channel overrides.
+	// Other occurrences of the same string (such as user text) must survive.
+	var raw []byte
+	if buf, ok := body.(*bytes.Buffer); ok {
+		raw = buf.Bytes()
+	} else {
+		var err error
+		raw, err = io.ReadAll(body)
+		if err != nil {
+			return nil, fail(400, "Invalid video request.")
+		}
+	}
+	if gjson.GetBytes(raw, "stream").Bool() {
+		return nil, fail(400, "Video input requires a non-streaming request.")
+	}
+	path := ""
+	for i, item := range gjson.GetBytes(raw, "input").Array() {
+		for j, part := range item.Get("content").Array() {
+			if part.Get("type").Str == "input_video_reference" {
+				if path != "" || part.Get("file_id").Str != file.ID || part.Get("execution").Str != "server" {
+					return nil, fail(400, "Invalid video reference.")
+				}
+				path = fmt.Sprintf("input.%d.content.%d.file_id", i, j)
+			}
+		}
+	}
+	if path == "" {
+		return nil, fail(400, "Missing video reference.")
+	}
+	unavailable := types.CatalogMessage(types.ErrorCodeVideoStagingFailed, nil)
+	base := strings.TrimRight(info.ChannelBaseUrl, "/") + "/v1/files"
+	client, err := service.NewProxyHttpClient(info.ChannelSetting.Proxy)
+	if err != nil {
+		return nil, fail(503, unavailable)
+	}
+	once := *client
+	once.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	headers, err := channel.ProcessHeaderOverride(info)
+	if err != nil {
+		return nil, fail(503, unavailable)
+	}
+	h := make(http.Header)
+	for k, v := range headers {
+		h.Set(k, v)
+	}
+	if err := a.SetupRequestHeader(c, &h, info); err != nil {
+		return nil, fail(503, unavailable)
+	}
+	h.Del("Content-Type")
+	h.Set("Accept", "application/json")
+	storage, err := service.EnsureUserFileStorageClient()
+	if err != nil {
+		return nil, fail(503, unavailable)
+	}
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	upload, err := http.NewRequestWithContext(ctx, http.MethodPost, base, reader)
+	if err != nil {
+		return nil, fail(503, unavailable)
+	}
+	src, err := storage.Get(ctx, file.StorageKey)
+	if err != nil {
+		return nil, fail(503, unavailable)
+	}
+	form := multipart.NewWriter(writer)
+	upload.Header = h.Clone()
+	upload.Header.Set("Content-Type", form.FormDataContentType())
+	go func() {
+		defer src.Close()
+		err := form.WriteField("purpose", "user_data")
+		if err == nil {
+			var part io.Writer
+			part, err = form.CreatePart(textproto.MIMEHeader{
+				"Content-Disposition": {`form-data; name="file"; filename="video.mp4"`},
+				"Content-Type":        {"video/mp4"},
+			})
+			if err == nil {
+				_, err = io.CopyN(part, src, file.Bytes)
+			}
+		}
+		if err == nil {
+			err = form.Close()
+		}
+		_ = writer.CloseWithError(err)
+	}()
+	receipt, err := once.Do(upload)
+	if err != nil {
+		return nil, fail(503, unavailable)
+	}
+	defer receipt.Body.Close()
+	switch receipt.StatusCode {
+	case 400:
+		return nil, fail(400, "Video upload was rejected. Check the MP4 file.")
+	case 413:
+		return nil, fail(413, "Video exceeds the upload size limit.")
+	case 429, 503:
+		c.Header("Retry-After", "5")
+		return nil, fail(503, unavailable)
+	}
+	var staged struct {
+		ID string `json:"id"`
+	}
+	if receipt.StatusCode/100 != 2 || json.NewDecoder(io.LimitReader(receipt.Body, 64<<10)).Decode(&staged) != nil ||
+		staged.ID == "" || staged.ID == "." || staged.ID == ".." || url.PathEscape(staged.ID) != staged.ID {
+		return nil, fail(503, unavailable)
+	}
+	cleanup = func() {
+		deleteCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		req, err := http.NewRequestWithContext(deleteCtx, http.MethodDelete, base+"/"+staged.ID, nil)
+		if err == nil {
+			req.Header = h
+			res, err := once.Do(req)
+			if err == nil {
+				defer res.Body.Close()
+				if res.StatusCode/100 == 2 {
+					return
+				}
+			}
+		}
+		common.IncrementOperationalCounter("video.cleanup.failed")
+	}
+	raw, err = sjson.SetBytes(raw, path, staged.ID)
+	if err != nil {
+		return nil, fail(400, "Invalid video reference.")
+	}
+	// Native output may echo the temporary ID or include video frames.
+	capture.From(ctx).MediaResults()
+	original := c.Request
+	c.Request = original.WithContext(capture.WithSession(ctx, nil))
+	defer func() { c.Request = original }()
+	resp, err := channel.DoApiRequest(a, c, info, bytes.NewReader(raw))
+	deadline, _ := ctx.Deadline()
+	if err == nil && resp.StatusCode == http.StatusUnprocessableEntity && ctx.Err() == nil && time.Until(deadline) >= videoReadRetryBudget {
+		// A fresh inference can choose a different read. Release the first
+		// capacity lease before reusing the same file on the same channel.
+		_ = resp.Body.Close()
+		info.FinishDispatch(types.NewErrorWithStatusCode(errors.New("video read rejected"), types.ErrorCodeUpstreamError, resp.StatusCode))
+		if first := info.LastDispatch(); first != nil {
+			first.RetryReason = relaycommon.VideoReadRetry
+		}
+		common.SetContextKey(c, constant.ContextKeyProviderAttempted, false)
+		resp, err = channel.DoApiRequest(a, c, info, bytes.NewReader(raw))
+	}
+	if err != nil {
+		if !common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
+			return nil, fail(503, unavailable)
+		}
+		return nil, err
+	}
+	resp.Body = channel.ReleaseOnClose(resp.Body, func() {
+		cancel()
+		cleanup()
+	})
+	handedOff = true
+	return resp, nil
 }
 
 func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (usage *dto.Usage, err *types.LazuError) {

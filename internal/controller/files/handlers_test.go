@@ -614,3 +614,22 @@ func TestUploadOverStorageQuotaIsRefusedAndRolledBack(t *testing.T) {
 		t.Fatalf("refused upload changed bytes=%d quota=%d", user.StorageBytesUsed, user.Quota)
 	}
 }
+
+func TestUploadDetectsMP4FromFileTypeBox(t *testing.T) {
+	router, _ := setupFilesControllerTest(t)
+	body, contentType := multipartBody(t, "clip.dat", "user_data", []byte("\x00\x00\x00\x14ftypisom\x00\x00\x00\x00iso2"))
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/files", body)
+	req.Header.Set("Content-Type", contentType)
+	router.ServeHTTP(w, req)
+	var result struct {
+		ID string `json:"id"`
+	}
+	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &result) != nil {
+		t.Fatal(w.Body.String())
+	}
+	file, err := model.GetFileByIDAndOwner(result.ID, 1)
+	if err != nil || file.MimeType != "video/mp4" {
+		t.Fatalf("MP4 detection: %v %v", file, err)
+	}
+}

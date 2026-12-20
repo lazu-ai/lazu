@@ -202,9 +202,14 @@ func BuildSnapshot(input SnapshotInput) textgen.CapabilitySnapshot {
 		add(textgen.FeatureHostedWebSearch)
 	}
 	// Channel overlays are restrictive. A nil field does not expand support.
-	// An explicit *false is also the only signal that may reject a request
-	// before the provider sees it, so it is recorded in Denied.
+	// Explicit refusals and missing opt-ins are recorded in Denied.
 	var denied textgen.FeatureSet
+	// Staging requires explicit support on both the model and the channel.
+	if input.Model.SupportsVideoInput && input.Channel != nil && input.Channel.VideoMaxBytes > 0 {
+		add(textgen.FeatureInputVideo)
+	} else {
+		denied.Add(textgen.FeatureInputVideo)
+	}
 	if input.Channel != nil {
 		if !input.Channel.HasJSONSchema() {
 			// the response-format schema only; strict function tools raise

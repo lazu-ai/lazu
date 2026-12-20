@@ -357,6 +357,7 @@ paths:
                       supports_reasoning: false
                       supports_response_schema: true
                       supports_prompt_caching: true
+                      supports_video_input: false
                       supports_audio_input: false
                       supports_audio_output: false
                       supports_web_search: false
@@ -2706,6 +2707,7 @@ components:
         - supports_reasoning
         - supports_response_schema
         - supports_prompt_caching
+        - supports_video_input
         - supports_audio_input
         - supports_audio_output
         - supports_web_search
@@ -2723,6 +2725,8 @@ components:
         supports_response_schema:
           type: boolean
         supports_prompt_caching:
+          type: boolean
+        supports_video_input:
           type: boolean
         supports_audio_input:
           type: boolean

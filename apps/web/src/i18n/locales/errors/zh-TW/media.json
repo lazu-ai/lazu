@@ -8,6 +8,7 @@
   "file_storage_failed": "檔案儲存沒有完成這次操作。請稍後再試。",
   "storage_not_configured": "本站尚未設定檔案儲存，暫時無法儲存或讀取檔案。請聯絡管理員。",
   "storage_quota_exceeded": "檔案儲存空間已滿。請刪除不再需要的檔案；檔案上傳 30 天後也會自動刪除。",
+  "video_staging_failed": "無法開始處理影片。請確認檔案大小與格式，或稍後再試。",
   "unsupported_media_kind": "不支援這種媒體類型。請選擇 image 或 video。",
   "unsupported_media_status": "不支援這個狀態篩選。請使用 pending、running、succeeded 或 failed。",
   "media_job_not_found": "找不到這個媒體任務。請檢查任務 ID。",

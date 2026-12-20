@@ -683,3 +683,35 @@ func TestDecodeCodexStyleInputKeepsAdditionalToolsOpaqueAndMessageIDsBridgeable(
 		t.Fatalf("opaque item changed across native round trip: %+v", items)
 	}
 }
+
+func TestVideoReferenceRoundTrip(t *testing.T) {
+	body := []byte(`{"model":"m","tools":[{"type":"video_read","execution":"server"}],"input":[{"role":"user","content":[{"type":"input_video_reference","file_id":"file-local","execution":"server"},{"type":"input_text","text":"Describe it"}]}]}`)
+	request, _, err := Decode(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	features, uses := textgen.ExtractFeatures(request)
+	if !features.Has(textgen.FeatureInputVideo) || !features.Has(textgen.FeatureHostedToolNativeOnly) || features.Has(textgen.FeatureUnknownField) || uses[1].Path != "input[0].content[0]" {
+		t.Fatalf("features %v, uses %v", features.Names(), uses)
+	}
+	wire, err := Encode(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _, err := Decode(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	video := again.Conversation[0].Content[0]
+	if video.Kind != textgen.ContentVideo || video.FileID != "file-local" || video.Execution != "server" || string(again.Tools[0].Hosted) != string(request.Tools[0].Hosted) {
+		t.Fatalf("video changed: %s", encoded)
+	}
+	_, items, err := DecodeCompletion([]byte(`{"status":"completed","output":[{"type":"video_read_call","call_id":"a"},{"type":"video_read_call_output","call_id":"a","output":{"frames":[]}}],"usage":{"input_tokens":123}}`))
+	if err != nil || len(items) != 2 || items[0].Text("type") != "video_read_call" {
+		t.Fatalf("video output %v, %v", items, err)
+	}
+}

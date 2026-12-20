@@ -34,6 +34,10 @@ func resolveUsingLane(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) {
 	}
 }
 
+// Video reads are selected during inference. Reserve input only, then
+// settle from the ordinary Responses usage.
+const videoInputReservationTokens = 60_000
+
 func PriceQuoteHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens int, meta *types.TokenCountMeta) (types.PriceData, error) {
 	resolveUsingLane(c, info)
 	sellPrice, hasSellPrice := model.GetActiveModelSellPrice(info.OriginModelName, info.UsingGroup)
@@ -82,6 +86,9 @@ func PriceQuoteHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 			billingUsage.RequestCount = 1
 		} else {
 			billingUsage = tokenReservationUsage(info, promptTokens, meta)
+			if _, ok := common.GetContextKeyType[*model.File](c, common_constant.ContextKeyVideoFile); ok {
+				billingUsage.InputTokens += videoInputReservationTokens
+			}
 		}
 		preConsumedQuote := service.QuoteModelUsage(info, info.OriginModelName, billingUsage, nil)
 		priceData.PricingVersion = preConsumedQuote.PricingVersion

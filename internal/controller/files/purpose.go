@@ -1,6 +1,7 @@
 package files
 
 import (
+	"encoding/binary"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -88,6 +89,17 @@ func detectMimeType(file multipart.File) (string, error) {
 	}
 	buf = buf[:n]
 	switch {
+	case len(buf) >= 16 && string(buf[4:8]) == "ftyp":
+		// DetectContentType recognises mp4 brands. Some MP4 encoders only
+		// advertise the ISO base media brand in the file type box.
+		size := binary.BigEndian.Uint32(buf[:4])
+		if size >= 16 && size%4 == 0 && size <= uint32(len(buf)) {
+			switch string(buf[8:12]) {
+			case "isom", "iso2", "avc1":
+				return "video/mp4", nil
+			}
+		}
+		return http.DetectContentType(buf), nil
 	case len(buf) >= 8 &&
 		buf[0] == 0x89 && string(buf[1:4]) == "PNG" &&
 		buf[4] == 0x0d && buf[5] == 0x0a && buf[6] == 0x1a && buf[7] == 0x0a:

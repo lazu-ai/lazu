@@ -65,7 +65,7 @@ func IsChannelHealthCallerFault(code ErrorCode) bool {
 	switch code {
 	case "", ErrorCodeChannelInvalidKey, ErrorCodeUpstreamBillingFailed:
 		return false
-	case ErrorCodeDownstreamWriteFailed, ErrorCodeGatewayOverloaded:
+	case ErrorCodeDownstreamWriteFailed, ErrorCodeGatewayOverloaded, ErrorCodeVideoStagingFailed:
 		return true
 	}
 	category := GetFallbackCategory(code)

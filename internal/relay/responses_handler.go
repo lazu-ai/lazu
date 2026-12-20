@@ -153,6 +153,10 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (lazuErr *type
 	statusCodeMappingStr := c.GetString("status_code_mapping")
 	httpResp, lazuErr := doRequestWithCompatRetry(c, info, adaptor, outboundBody, isResponses)
 	if lazuErr != nil {
+		if lazuErr.GetErrorCode() == types.ErrorCodeVideoStagingFailed ||
+			(lazuErr.StatusCode == http.StatusUnprocessableEntity && info.ProtocolPlan != nil && info.ProtocolPlan.Features.Has(textgen.FeatureInputVideo)) {
+			return lazuErr
+		}
 		// reset status code 重置状态码
 		service.ResetStatusCode(lazuErr, statusCodeMappingStr)
 		return lazuErr

@@ -1117,3 +1117,111 @@ func TestManagedDiscountPinnedAtAdmission(t *testing.T) {
 	}
 	f.ledger(t, 7500, 1, 1)
 }
+
+func TestResponsesVideoDelivery(t *testing.T) {
+	t.Cleanup(service.SetUserFileStorageClientForTest(&taskStorage{}))
+	oldLogging := constant.ErrorLogEnabled
+	constant.ErrorLogEnabled = true
+	t.Cleanup(func() { constant.ErrorLogEnabled = oldLogging })
+	for _, scenario := range []string{"success", "busy", "retry", "twice"} {
+		t.Run(scenario, func(t *testing.T) {
+			t.Setenv("LAZU_VIDEO_REQUEST_TIMEOUT_SECONDS", "120")
+			var inferences atomic.Int32
+			f := newDeliveryFixture(t, constant.ChannelTypeOpenAI, `{"protocol_dialect":"openai","capabilities":{"video_max_bytes":1024}}`, false,
+				func(w http.ResponseWriter, r *http.Request) {
+					t.Error("route without video received a request")
+					w.WriteHeader(500)
+				},
+				func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					switch r.Method + " " + r.URL.Path {
+					case "POST /v1/files":
+						io.Copy(io.Discard, r.Body)
+						if scenario == "busy" {
+							w.WriteHeader(503)
+							return
+						}
+						io.WriteString(w, `{"id":"file-staged"}`)
+					case "POST /v1/responses":
+						body, _ := io.ReadAll(r.Body)
+						if gjson.GetBytes(body, "input.0.content.0.file_id").Str != "file-staged" || gjson.GetBytes(body, "stream").Bool() {
+							t.Error("invalid request to video channel")
+						}
+						if scenario == "twice" || (scenario == "retry" && inferences.Add(1) == 1) {
+							w.WriteHeader(422)
+							io.WriteString(w, `{"error":{"type":"invalid_request_error","message":"invalid video read or sample limit exceeded"}}`)
+							return
+						}
+						io.WriteString(w, `{"id":"resp_test","model":"delivery-fixture","object":"response","status":"completed","output":[{"type":"video_read_call","call_id":"a"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK"}]}],"usage":{"input_tokens":12,"output_tokens":2,"total_tokens":14}}`)
+					case "DELETE /v1/files/file-staged":
+						w.WriteHeader(204)
+					default:
+						t.Error("unexpected upstream operation")
+					}
+				})
+			db := model.CoreDB()
+			if err := db.AutoMigrate(&model.File{}); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Model(&model.Model{}).Where("model_name = ?", "delivery-fixture").Update("capabilities", model.ModelCapabilities{SupportsVideoInput: true}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Model(&model.Channel{}).Where("priority = 0").Update("status_code_mapping", `{"422":"500","503":"500"}`).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Model(&model.Channel{}).Where("priority > 0").Update("settings", `{"protocol_dialect":"openai"}`).Error; err != nil {
+				t.Fatal(err)
+			}
+			model.RefreshPricing()
+			var buf bytes.Buffer
+			writer := multipart.NewWriter(&buf)
+			writer.WriteField("purpose", "user_data")
+			part, err := writer.CreateFormFile("file", "sample.mp4")
+			if err != nil {
+				t.Fatal(err)
+			}
+			io.WriteString(part, "\x00\x00\x00\x14ftypisom\x00\x00\x00\x00mp42")
+			writer.Close()
+			code, _, raw := f.call(t, "/v1/files", buf.String(), "Content-Type", writer.FormDataContentType())
+			if code != 201 {
+				t.Fatalf("upload %d %s", code, raw)
+			}
+			request := fmt.Sprintf(`{"model":"delivery-fixture","tools":[{"type":"video_read","execution":"server"}],"input":[{"role":"user","content":[{"type":"input_video_reference","execution":"server","file_id":%q},{"type":"input_text","text":"Describe it"}]}]}`, gjson.GetBytes(raw, "id").Str)
+			code, h, raw := f.call(t, "/v1/responses", request)
+			if scenario == "busy" {
+				if code != 503 || h.Get("Retry-After") == "" || !strings.Contains(string(raw), "video_staging_failed") {
+					t.Fatalf("busy %d %s", code, raw)
+				}
+				f.balance(t, 0, 1)
+				drainRelayDiagnosticFixture(t)
+				var rows []model.Log
+				if err := model.TelemetryDB().Where("type = ?", model.LogTypeError).Find(&rows).Error; err != nil {
+					t.Fatal(err)
+				}
+				if len(rows) != 1 || rows[0].RejectionReason != "video_staging_failed" || rows[0].RequestID != h.Get("X-Request-Id") {
+					t.Fatalf("expected one staging error row, got %d", len(rows))
+				}
+				o := rows[0].RoutingOutcome
+				if o.ProviderAttempted == nil || *o.ProviderAttempted || o.HealthEligible == nil || *o.HealthEligible || o.HealthFailed == nil || *o.HealthFailed {
+					t.Fatalf("staging affected route health: %+v", o)
+				}
+				return
+			}
+			if scenario == "twice" {
+				if code != 422 || gjson.GetBytes(raw, "error.type").Str != "invalid_request_error" {
+					t.Fatalf("final upstream failure %d %s", code, raw)
+				}
+				f.balance(t, 0, 4)
+				return
+			}
+			if code != 200 || gjson.GetBytes(raw, "output.0.type").Str != "video_read_call" || gjson.GetBytes(raw, "usage.total_tokens").Int() != 14 {
+				t.Fatalf("inference %d %s", code, raw)
+			}
+			if scenario == "retry" {
+				f.balance(t, 32, 4)
+			} else {
+				f.balance(t, 32, 3)
+			}
+		})
+	}
+}

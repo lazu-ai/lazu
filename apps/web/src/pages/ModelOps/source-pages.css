@@ -1946,7 +1946,7 @@
 }
 .cd-form2 {
   display: grid;
-  grid-template-columns: 164px minmax(0, 1fr);
+  grid-template-columns: 164px minmax(0, 1fr) minmax(0, 2fr);
   gap: 12px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--lazu-border);
