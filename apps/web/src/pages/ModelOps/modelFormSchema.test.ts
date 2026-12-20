@@ -14,6 +14,14 @@ const baseValues = {
 };
 
 describe('buildModelFormSchema', () => {
+  it('retains the video input capability', () => {
+    const schema = buildModelFormSchema(t, { requireVendor: false });
+    const capabilities = { supports_video_input: true };
+    expect(schema.parse({ ...baseValues, capabilities }).capabilities).toEqual(
+      capabilities,
+    );
+  });
+
   it('preserves model_name case when trimming', () => {
     const schema = buildModelFormSchema(t, { requireVendor: false });
     const parsed = schema.parse(baseValues);

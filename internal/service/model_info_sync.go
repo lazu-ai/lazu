@@ -1335,6 +1335,9 @@ func capabilitiesDisplay(value model.ModelCapabilities) string {
 	if value.SupportsPDFInput {
 		parts = append(parts, "pdf")
 	}
+	if value.SupportsVideoInput {
+		parts = append(parts, "video_in")
+	}
 	if value.SupportsAudioInput {
 		parts = append(parts, "audio_in")
 	}

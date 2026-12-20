@@ -58,11 +58,13 @@ const (
 	// FeatureEndpointGemini is Gemini's generateContent as a native
 	// endpoint of the channel.
 	FeatureEndpointGemini
+	FeatureInputVideo
 )
 
 var featureNames = map[FeatureID]string{
 	FeatureEndpointChat: "endpoint.chat_completions", FeatureEndpointResponses: "endpoint.responses",
 	FeatureInputText: "input.text", FeatureInputImage: "input.image", FeatureInputAudio: "input.audio", FeatureInputFile: "input.file",
+	FeatureInputVideo:    "input.video",
 	FeatureDeveloperRole: "input.developer_role", FeatureFunctionTools: "tools.function", FeatureParallelTools: "tools.parallel",
 	FeatureToolResult: "tools.result", FeatureHostedWebSearch: "tools.web_search", FeatureJSONOutput: "output.json_object",
 	FeatureJSONSchema: "output.json_schema", FeatureStrictSchema: "output.json_schema.strict", FeatureReasoningEffort: "reasoning.effort",
@@ -92,7 +94,7 @@ func (s FeatureSet) Contains(required FeatureSet) bool      { return s&required 
 func (s FeatureSet) Missing(required FeatureSet) FeatureSet { return required &^ s }
 func (s FeatureSet) Names() []string {
 	result := make([]string, 0)
-	for feature := FeatureID(0); feature <= FeatureEndpointGemini; feature++ {
+	for feature := FeatureID(0); feature <= FeatureInputVideo; feature++ {
 		if s.Has(feature) {
 			result = append(result, feature.String())
 		}
@@ -159,6 +161,8 @@ func ExtractFeatures(request *Request) (FeatureSet, []FeatureUse) {
 				add(FeatureInputImage, path)
 			case ContentAudio:
 				add(FeatureInputAudio, path)
+			case ContentVideo:
+				add(FeatureInputVideo, path)
 			case ContentFile:
 				add(FeatureInputFile, path)
 			}

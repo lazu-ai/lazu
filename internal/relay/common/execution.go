@@ -73,12 +73,21 @@ func (info *RelayInfo) LastDispatch() *Dispatch {
 	return &info.Execution.Sends[len(info.Execution.Sends)-1]
 }
 
+// Only the adaptor holding the staged file can request this second send.
+// It does not make the request replayable by the channel picker.
+const VideoReadRetry = "video_read_422"
+
 func (info *RelayInfo) BeginDispatch() (*Dispatch, error) {
 	if info.Execution == nil {
 		return nil, nil
 	} // diagnostic probes own their budgets
 	if info.IsGeneration() && (!info.CanSendAgain() || !info.freshFailoverTarget()) {
-		return nil, types.NewError(errors.New("generation replay denied"), types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
+		last := info.LastDispatch()
+		if len(info.Execution.Sends) != 1 || last.HTTPStatus != http.StatusUnprocessableEntity ||
+			last.RetryReason != VideoReadRetry || info.ChannelMeta == nil || last.ChannelID != info.ChannelId ||
+			info.ProtocolPlan == nil || !info.ProtocolPlan.Native || !info.ProtocolPlan.Features.Has(textgen.FeatureInputVideo) {
+			return nil, types.NewError(errors.New("generation replay denied"), types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
+		}
 	}
 	record := Dispatch{Sequence: len(info.Execution.Sends) + 1, PlannedStream: info.UpstreamStreaming(), Started: time.Now(), CostState: "unknown", ReplaySafe: info.replayableText(), RouteUS: info.Execution.RouteTime.Microseconds()}
 	if info.ChannelMeta != nil {

@@ -2103,6 +2103,7 @@ func catalogCapabilities(capabilities model.ModelCapabilities) dto.ModelCatalogC
 		SupportsResponseSchema:          capabilities.SupportsResponseSchema,
 		SupportsPromptCaching:           capabilities.SupportsPromptCaching,
 		SupportsAudioInput:              capabilities.SupportsAudioInput,
+		SupportsVideoInput:              capabilities.SupportsVideoInput,
 		SupportsAudioOutput:             capabilities.SupportsAudioOutput,
 		SupportsWebSearch:               capabilities.SupportsWebSearch,
 		SupportsPDFInput:                capabilities.SupportsPDFInput,

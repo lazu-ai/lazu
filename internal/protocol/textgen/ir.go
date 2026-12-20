@@ -60,18 +60,20 @@ const (
 	ContentText  ContentKind = "text"
 	ContentImage ContentKind = "image"
 	ContentAudio ContentKind = "audio"
+	ContentVideo ContentKind = "video"
 	ContentFile  ContentKind = "file"
 )
 
 type ContentPart struct {
-	Kind     ContentKind
-	Text     string
-	URL      string
-	Data     string
-	Format   string
-	FileID   string
-	Filename string
-	Detail   string
+	Kind      ContentKind
+	Text      string
+	URL       string
+	Data      string
+	Format    string
+	FileID    string
+	Execution string
+	Filename  string
+	Detail    string
 	// CacheControl is Anthropic's prompt-caching marker on this part. See
 	// VendorOptions.
 	CacheControl json.RawMessage

@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	gormsqlite "github.com/glebarez/sqlite"
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/model"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
@@ -89,6 +90,11 @@ func TestReservationQuotesOutputAtOutputPrice(t *testing.T) {
 	// $1/M input * 1000 + $10/M output * 2000 * 2 = $0.041.
 	if price.QuotaToPreConsume != 41000 || price.PricingVersion != 7 {
 		t.Fatalf("output reserved at wrong price/version: %+v", price)
+	}
+	common.SetContextKey(c, constant.ContextKeyVideoFile, &model.File{})
+	video, err := PriceQuoteHelper(c, info, 1000, &types.TokenCountMeta{MaxTokens: 2000, CompletionCount: 2})
+	if err != nil || video.QuotaToPreConsume-price.QuotaToPreConsume != 60000 {
+		t.Fatalf("video reservation: %v %v", video, err)
 	}
 }
 

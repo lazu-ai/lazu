@@ -416,7 +416,7 @@ func (s *Session) NextSend() int {
 	return s.sends
 }
 
-// MediaResults marks this exchange before response observers are created.
+// MediaResults marks this exchange before the first response bytes arrive.
 // Never queue response bytes, including malformed output and signed URLs.
 func (s *Session) MediaResults() {
 	if s == nil {
@@ -425,6 +425,13 @@ func (s *Session) MediaResults() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.media = true
+	// Responses can select a media tool after the client observer was opened.
+	for _, b := range s.bodies {
+		if b.meta.Side == ClientResponse && b.meta.Received == 0 && !b.closed {
+			b.meta.Representation = "media_metadata"
+			b.observedHash = sha256.New()
+		}
+	}
 }
 
 func (s *Session) Begin(side string, send, status int) *Stream {

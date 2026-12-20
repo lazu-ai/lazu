@@ -240,7 +240,7 @@ func TestBuildSnapshotChannelCanDenyJSONSchema(t *testing.T) {
 	}
 	yes := true
 	kept := BuildSnapshot(SnapshotInput{APIType: constant.APITypeOpenAI, Dialect: DialectOpenAIChatCompatible, Model: model.ModelCapabilities{SupportsResponseSchema: true}, Channel: &dto.ChannelCapabilities{SupportsJSONSchema: &yes}})
-	if !kept.Features.Has(textgen.FeatureJSONSchema) || kept.Denied != 0 {
+	if !kept.Features.Has(textgen.FeatureJSONSchema) || kept.Denied.Has(textgen.FeatureJSONSchema) {
 		t.Fatal("true and nil change nothing")
 	}
 }
@@ -266,5 +266,39 @@ func TestDeepSeekChatGapHoldsForASparseCatalogRow(t *testing.T) {
 	}
 	if !snapshot.EndpointGaps[textgen.FeatureEndpointChat].Has(textgen.FeatureJSONSchema) {
 		t.Fatalf("gaps: %+v", snapshot.EndpointGaps)
+	}
+}
+
+func TestVideoInputRequiresModelAndChannel(t *testing.T) {
+	request := &textgen.Request{
+		Conversation: []textgen.InputItem{{Kind: textgen.InputMessage, Role: "user", Content: []textgen.ContentPart{{Kind: textgen.ContentVideo, FileID: "file-local", Execution: "server"}}}},
+		Tools:        []textgen.ToolDefinition{{Type: "video_read"}},
+	}
+	for _, tc := range []struct {
+		name    string
+		model   bool
+		channel *dto.ChannelCapabilities
+		allow   bool
+	}{
+		{"neither", false, nil, false},
+		{"nil overlay", true, nil, false},
+		{"model only", true, &dto.ChannelCapabilities{}, false},
+		{"channel only", false, &dto.ChannelCapabilities{VideoMaxBytes: 1024}, false},
+		{"both", true, &dto.ChannelCapabilities{VideoMaxBytes: 1024}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snapshot := BuildSnapshot(SnapshotInput{APIType: constant.APITypeOpenAI, Dialect: DialectOpenAI, Model: model.ModelCapabilities{SupportsVideoInput: tc.model}, Channel: tc.channel})
+			if snapshot.Features.Has(textgen.FeatureInputVideo) != tc.allow || snapshot.Denied.Has(textgen.FeatureInputVideo) == tc.allow {
+				t.Fatalf("features %v denied %v", snapshot.Features.Names(), snapshot.Denied.Names())
+			}
+			plan, err := textgen.PlanAttempt(textgen.Protocol{Family: textgen.ProtocolOpenAIResponses}, snapshot, request, 0, "m")
+			if tc.allow {
+				if err != nil || !plan.Native {
+					t.Fatalf("native plan %v: %v", plan, err)
+				}
+			} else if failure, ok := err.(*textgen.UnsupportedFeatureError); !ok || failure.Feature != textgen.FeatureInputVideo {
+				t.Fatalf("expected video refusal, got %v", err)
+			}
+		})
 	}
 }

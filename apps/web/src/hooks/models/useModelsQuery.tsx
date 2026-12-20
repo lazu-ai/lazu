@@ -59,6 +59,7 @@ type ModelFormValues = LooseRecord & {
 };
 
 type ModelCapabilities = {
+  supports_video_input: boolean;
   supports_audio_input: boolean;
   supports_audio_output: boolean;
   supports_computer_use: boolean;
@@ -108,6 +109,7 @@ const defaultModelSort: ModelSort = 'catalog';
 const MODEL_CATALOG_PAGE_SIZE = 100;
 
 const emptyCapabilities: ModelCapabilities = {
+  supports_video_input: false,
   supports_audio_input: false,
   supports_audio_output: false,
   supports_computer_use: false,

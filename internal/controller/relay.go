@@ -406,9 +406,11 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		if lazuErr == nil {
 			return
 		}
-		priorOutage = eligibleBackupFailure(lazuErr.StatusCode, common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted))
+		// Staging failures still need the terminal customer error row.
+		staging := lazuErr.GetErrorCode() == types.ErrorCodeVideoStagingFailed
+		priorOutage = !staging && eligibleBackupFailure(lazuErr.StatusCode, common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted))
 		var capacityErr *service.ChannelCapacityError
-		if errors.As(lazuErr.Err, &capacityErr) && !common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
+		if !staging && errors.As(lazuErr.Err, &capacityErr) && !common.GetContextKeyBool(c, constant.ContextKeyProviderAttempted) {
 			if independentSwitch {
 				// Do not let a dispatch race route back into the cooling pool.
 				break

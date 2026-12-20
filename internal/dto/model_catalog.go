@@ -225,6 +225,7 @@ type ModelCatalogCapabilities struct {
 	SupportsResponseSchema          bool `json:"supports_response_schema"`
 	SupportsPromptCaching           bool `json:"supports_prompt_caching"`
 	SupportsAudioInput              bool `json:"supports_audio_input"`
+	SupportsVideoInput              bool `json:"supports_video_input"`
 	SupportsAudioOutput             bool `json:"supports_audio_output"`
 	SupportsWebSearch               bool `json:"supports_web_search"`
 	SupportsPDFInput                bool `json:"supports_pdf_input"`

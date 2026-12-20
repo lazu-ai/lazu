@@ -8,9 +8,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/storage"
@@ -204,5 +206,60 @@ func TestDereferenceFileIDsInBodyRejectsOversizedFile(t *testing.T) {
 	}
 	if code := types.ErrCode(err); code != types.ErrorCodeFileTooLarge {
 		t.Fatalf("unexpected code %q: %v", code, err)
+	}
+}
+
+func TestVideoReferenceValidation(t *testing.T) {
+	c := setupDereferenceTest(t)
+	expired := service.NowUnix() - 1
+	for _, f := range []model.File{
+		{ID: "file-owned", UserID: 1}, {ID: "file-foreign", UserID: 2}, {ID: "file-expired", UserID: 1, ExpiresAt: &expired},
+	} {
+		f.PublicID = f.ID
+		f.MimeType = "video/mp4"
+		f.Purpose = "user_data"
+		f.Bytes = maxDereferenceBytes + 1
+		if err := model.CoreDB().Create(&f).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	const video = `{"type":"input_video_reference","execution":"server","file_id":"file-owned"}`
+	const tool = `{"type":"video_read","execution":"server"}`
+	const valid = `{"model":"m","tools":[` + tool + `],"input":[{"role":"user","content":[` + video + `,{"type":"input_text","text":"Describe it"}]}]}`
+	for _, tc := range []struct{ name, old, replacement string }{
+		{"owner", "", ""},
+		{"foreign", "file-owned", "file-foreign"},
+		{"external", "file-owned", "external"},
+		{"missing", `,"file_id":"file-owned"`, ""},
+		{"expired", "file-owned", "file-expired"},
+		{"not MP4", "file-owned", "file-pdf"},
+		{"two videos", video, video + "," + video},
+		{"no video", video + ",", ""},
+		{"stream", `"model"`, `"stream":true,"model"`},
+		{"extra tool", tool, tool + `,{"type":"web_search"}`},
+		{"no tool", tool, ""},
+		{"tool execution", tool, `{"type":"video_read","execution":"client"}`},
+		{"video execution", video, strings.Replace(video, "server", "client", 1)},
+		{"previous", `"model"`, `"previous_response_id":"prev","model"`},
+		{"conversation", `"model"`, `"conversation":{},"model"`},
+		{"tool choice", `"model"`, `"tool_choice":"auto","model"`},
+		{"wrong role", `"user"`, `"assistant"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(w)
+			ctx.Request = httptest.NewRequest(http.MethodPost, c.Request.URL.Path, strings.NewReader(strings.Replace(valid, tc.old, tc.replacement, 1)))
+			ctx.Set("id", 1)
+			DereferenceFileIDs()(ctx)
+			file, _ := common.GetContextKeyType[*model.File](ctx, constant.ContextKeyVideoFile)
+			if tc.name == "owner" {
+				raw, _ := io.ReadAll(ctx.Request.Body)
+				if file == nil || file.ID != "file-owned" || string(raw) != valid {
+					t.Fatalf("file=%v body=%s error=%s", file, raw, w.Body.String())
+				}
+			} else if !ctx.IsAborted() || w.Code != 400 || file != nil || !strings.Contains(w.Body.String(), "message") {
+				t.Fatalf("got %d %s", w.Code, w.Body.String())
+			}
+		})
 	}
 }

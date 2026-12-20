@@ -40,6 +40,7 @@ type SelectOption = {
 };
 
 type CapabilityKey =
+  | 'supports_video_input'
   | 'supports_audio_input'
   | 'supports_audio_output'
   | 'supports_computer_use'
@@ -123,6 +124,7 @@ export const capabilityKeys: CapabilityKey[] = [
   'supports_reasoning',
   'supports_response_schema',
   'supports_prompt_caching',
+  'supports_video_input',
   'supports_audio_input',
   'supports_audio_output',
   'supports_web_search',
@@ -141,6 +143,7 @@ export const buildModelFormSchema = (
     .object({
       capabilities: z
         .object({
+          supports_video_input: z.boolean().optional(),
           supports_audio_input: z.boolean().optional(),
           supports_audio_output: z.boolean().optional(),
           supports_computer_use: z.boolean().optional(),

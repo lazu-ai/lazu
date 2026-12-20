@@ -42,6 +42,10 @@ import { Select } from '../../components/ui/select';
 import { API } from '../../helpers/api';
 import { isRoot } from '../../helpers/utils';
 import {
+  videoMaxMiB,
+  setVideoMaxMiB,
+} from '../../hooks/channels/source-overrides';
+import {
   getDefaultChannelFormValues,
   useChannelDetailQuery,
   type ChannelFormValues,
@@ -1031,6 +1035,30 @@ export default function ChannelDialog({
                 </span>
               </label>
 
+              <label className='cd-field'>
+                <span className='cd-label'>
+                  {t('page.console.channel.form.field.video_max_bytes', {
+                    ns: 'translation',
+                  })}
+                </span>
+                <Input
+                  disabled={!base || saving}
+                  inputMode='numeric'
+                  min='0'
+                  step='1'
+                  type='number'
+                  placeholder='0'
+                  value={videoMaxMiB(base?.settings)}
+                  onChange={(event) => {
+                    const settings = setVideoMaxMiB(
+                      base?.settings,
+                      event.target.value,
+                    );
+                    if (base && settings !== null)
+                      setBase({ ...base, settings });
+                  }}
+                />
+              </label>
               <label className='cd-field'>
                 <span className='cd-label'>
                   {t(`${ns}.channelNote`, { defaultValue: '渠道备注' })}

@@ -194,9 +194,8 @@ func forwardProtocolPassthroughHeaders(src http.Header, dst *http.Header) {
 	}
 }
 
-// processHeaderOverride 处理请求头覆盖，支持变量替换
-// 支持的变量：{api_key}
-func processHeaderOverride(info *common.RelayInfo) (map[string]string, error) {
+// ProcessHeaderOverride resolves the channel headers for inference and file requests.
+func ProcessHeaderOverride(info *common.RelayInfo) (map[string]string, error) {
 	headerOverride := make(map[string]string)
 	for k, v := range info.HeadersOverride {
 		str, ok := v.(string)
@@ -238,7 +237,7 @@ func DoApiRequest(a BaseAdaptor, c *gin.Context, info *common.RelayInfo, request
 		return nil, fmt.Errorf("new request failed: %w", err)
 	}
 	headers := req.Header
-	headerOverride, err := processHeaderOverride(info)
+	headerOverride, err := ProcessHeaderOverride(info)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +290,7 @@ func DoFormRequest(a BaseAdaptor, c *gin.Context, info *common.RelayInfo, reques
 	// set form data
 	req.Header.Set("Content-Type", c.Request.Header.Get("Content-Type"))
 	headers := req.Header
-	headerOverride, err := processHeaderOverride(info)
+	headerOverride, err := ProcessHeaderOverride(info)
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +318,7 @@ func DoWssRequest(a BaseAdaptor, c *gin.Context, info *common.RelayInfo, request
 		return nil, fmt.Errorf("get request url failed: %w", err)
 	}
 	targetHeader := http.Header{}
-	headerOverride, err := processHeaderOverride(info)
+	headerOverride, err := ProcessHeaderOverride(info)
 	if err != nil {
 		return nil, err
 	}
@@ -599,10 +598,10 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	}
 	reservation.ObserveUpstreamResponse(resp.StatusCode, resp.Header)
 	helper.BeginOpenRouterReceipt(c, req.URL, info)
-	resp.Body = &capacityReadCloser{ReadCloser: resp.Body, release: func() {
+	resp.Body = ReleaseOnClose(resp.Body, func() {
 		reservation.Release()
 		endAttempt()
-	}}
+	})
 
 	_ = req.Body.Close()
 	_ = c.Request.Body.Close()
@@ -642,8 +641,12 @@ func streamStartDeadlineError(c *gin.Context) *types.LazuError {
 	)
 }
 
-// Keep the lease while a stream or response body is being read, rather than
-// releasing it as soon as the provider sends its headers.
+// ReleaseOnClose runs release once after the response body is closed.
+// Keep the lease until then, even after the provider sends its headers.
+func ReleaseOnClose(body io.ReadCloser, release func()) io.ReadCloser {
+	return &capacityReadCloser{ReadCloser: body, release: release}
+}
+
 type capacityReadCloser struct {
 	io.ReadCloser
 	release func()

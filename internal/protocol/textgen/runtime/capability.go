@@ -81,6 +81,7 @@ func mergeModelCapabilities(base, override model.ModelCapabilities) model.ModelC
 		SupportsResponseSchema:          base.SupportsResponseSchema || override.SupportsResponseSchema,
 		SupportsPromptCaching:           base.SupportsPromptCaching || override.SupportsPromptCaching,
 		SupportsAudioInput:              base.SupportsAudioInput || override.SupportsAudioInput,
+		SupportsVideoInput:              base.SupportsVideoInput || override.SupportsVideoInput,
 		SupportsAudioOutput:             base.SupportsAudioOutput || override.SupportsAudioOutput,
 		SupportsWebSearch:               base.SupportsWebSearch || override.SupportsWebSearch,
 		SupportsPDFInput:                base.SupportsPDFInput || override.SupportsPDFInput,

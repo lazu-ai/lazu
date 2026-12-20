@@ -8,6 +8,7 @@
   "file_storage_failed": "文件存储没有完成这次操作。请稍后再试。",
   "storage_not_configured": "本站尚未配置文件存储，暂时无法保存或读取文件。请联系管理员。",
   "storage_quota_exceeded": "文件存储空间已满。请删除不再需要的文件；文件上传 30 天后也会自动删除。",
+  "video_staging_failed": "视频处理未能开始。请检查文件大小和格式，或稍后重试。",
   "unsupported_media_kind": "不支持这种媒体类型。请选择 image 或 video。",
   "unsupported_media_status": "不支持这个状态筛选。请使用 pending、running、succeeded 或 failed。",
   "media_job_not_found": "找不到这个媒体任务。请检查任务 ID。",

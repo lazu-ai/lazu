@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  videoMaxMiB,
+  setVideoMaxMiB,
   compactOverride,
   fitsStatusCodeMapping,
   isHeaderOverride,
@@ -62,4 +64,21 @@ describe('source request overrides', () => {
     expect(overrideFormText(null)).toBe('');
     expect(overrideFormText('{}')).toBe('');
   });
+});
+
+it('edits the video limit without replacing other channel capabilities', () => {
+  const settings = '{"capabilities":{"supports_tools":false},"other":true}';
+  expect(videoMaxMiB(settings)).toBe('');
+  const next = setVideoMaxMiB(settings, '128')!;
+  expect(JSON.parse(next).capabilities.video_max_bytes).toBe(134217728);
+  expect(videoMaxMiB(next)).toBe('128');
+  expect(videoMaxMiB('{"capabilities":{"video_max_bytes":1572864}}')).toBe(
+    '1.5',
+  );
+  expect(setVideoMaxMiB(next, '1.5')).toBeNull();
+  expect(setVideoMaxMiB(next, '8589934592')).toBeNull();
+  expect(JSON.parse(setVideoMaxMiB(next, '0')!)).toEqual(JSON.parse(settings));
+  expect(JSON.parse(setVideoMaxMiB(next, '')!)).toEqual(JSON.parse(settings));
+  expect(setVideoMaxMiB(next, '-1')).toBeNull();
+  expect(setVideoMaxMiB('{', '12')).toBeNull();
 });

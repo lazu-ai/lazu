@@ -547,7 +547,8 @@ test('渠道 dialog edits single-model fixed rate, batch list discount, and chan
     weight: 100,
     base_url: 'https://api.example.com',
     remark: 'USDT 预付，月满 $2,000 返 3%',
-    settings: '{"protocol_dialect":"openai"}',
+    settings:
+      '{"protocol_dialect":"openai","capabilities":{"video_max_bytes":67108864}}',
     provider_cost_prices: [
       {
         model_name: 'gpt-4o-mini',
@@ -615,6 +616,9 @@ test('渠道 dialog edits single-model fixed rate, batch list discount, and chan
 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('编辑渠道');
+  const videoLimit = dialog.getByLabel('视频大小上限（MiB）');
+  await expect(videoLimit).toHaveValue('64');
+  await videoLimit.fill('100');
   await expect(dialog.getByLabel('渠道备注')).toHaveValue(
     'USDT 预付，月满 $2,000 返 3%',
   );
@@ -658,6 +662,9 @@ test('渠道 dialog edits single-model fixed rate, batch list discount, and chan
   // 3. Save and verify payload: no 1,000,000x inflation, exact cache & ratio rows + remark.
   await dialog.getByRole('button', { name: '保存' }).click();
   await expect.poll(() => puts.length).toBe(1);
+  expect(JSON.parse(puts[0].settings).capabilities.video_max_bytes).toBe(
+    100 * 1024 * 1024,
+  );
   expect(JSON.parse(puts[0].setting)).toMatchObject({
     max_tpm: 12345,
     shared_max_tpm: 54321,
@@ -838,7 +845,8 @@ test('来源表单 edits request overrides and keeps the stored ones on save', a
     priority: 1,
     weight: 70,
     base_url: 'https://api.openai.com',
-    settings: '{"protocol_dialect":"openai"}',
+    settings:
+      '{"protocol_dialect":"openai","capabilities":{"video_max_bytes":67108864}}',
     param_override: '{"temperature":0.2}',
     header_override: '{"X-Org":"lazu"}',
     status_code_mapping: '',
@@ -858,6 +866,9 @@ test('来源表单 edits request overrides and keeps the stored ones on save', a
     },
   });
   await expectRouteReady(page, '/console/model-ops/sources/1?tab=routing');
+  const videoLimit = page.getByLabel('视频大小上限（MiB）');
+  await expect(videoLimit).toHaveValue('64');
+  await videoLimit.fill('200');
   const wait = page.locator('#channel-first-event-timeout');
   await expect(wait).toHaveValue('');
   await expect(wait).toHaveAttribute('placeholder', '1200');
@@ -884,6 +895,9 @@ test('来源表单 edits request overrides and keeps the stored ones on save', a
   await mapping.fill('{"400": "503"}');
   await page.locator('button[form="source-form"]').click();
   await expect.poll(() => saved.length).toBe(1);
+  expect(JSON.parse(saved[0].settings).capabilities.video_max_bytes).toBe(
+    200 * 1024 * 1024,
+  );
   expect(saved[0]).toMatchObject({
     param_override: '{"temperature":0.2}',
     header_override: '{"X-Org":"lazu"}',
@@ -930,19 +944,24 @@ test('编辑资料 sends the facts and the fields in one save', async ({
   });
   await expectRouteReady(page, '/console/model-ops?model=1&panel=info');
   const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '视频输入', exact: true }).click();
   await dialog.getByLabel('发布日期').fill('2024-07-19');
   await dialog.getByLabel('最大输出').fill('32,768');
   await dialog
     .getByRole('group', { name: '输入', exact: true })
     .getByRole('button', { name: '图片', exact: true })
     .click();
-  await expect(dialog.locator('.mdl-changes li')).toHaveCount(3);
+  await expect(dialog.locator('.mdl-changes li')).toHaveCount(4);
   await dialog
-    .getByRole('button', { name: '保存 3 处修改', exact: true })
+    .getByRole('button', { name: '保存 4 处修改', exact: true })
     .click();
 
   await expect.poll(() => puts.length).toBe(1);
   expect(puts[0]).toMatchObject({
+    capabilities: {
+      supports_video_input: true,
+      supports_function_calling: true,
+    },
     // The derived interface list is not stored back as an override.
     endpoints: '',
     max_output_tokens: 32768,

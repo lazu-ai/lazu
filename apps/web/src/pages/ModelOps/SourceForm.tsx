@@ -38,6 +38,8 @@ import {
   isParamOverride,
   isStatusCodeMapping,
   STATUS_CODE_MAPPING_MAX_LENGTH,
+  videoMaxMiB,
+  setVideoMaxMiB,
 } from '../../hooks/channels/source-overrides';
 import {
   type ChannelFormValues,
@@ -968,6 +970,7 @@ export default function SourceForm({
     </div>
   );
 
+  const videoLimit = videoMaxMiB(values.settings);
   const routingSections = (
     <>
       <section className='mo-form-sect' id='source-sect-lane'>
@@ -1151,6 +1154,34 @@ export default function SourceForm({
                   '收到上游响应头后，网关等待首个有效输出的时间。留空或填 0 使用默认值 1200 秒。',
               })}
             </FieldMessage>
+          </Field>
+          <Field>
+            <FieldLabel
+              code='video_max_bytes'
+              htmlFor='channel-video-max-bytes'
+              text={t('page.console.channel.form.field.video_max_bytes')}
+            />
+            <Input
+              disabled={loading}
+              id='channel-video-max-bytes'
+              inputMode='numeric'
+              min='0'
+              step={Number.isInteger(Number(videoLimit)) ? '1' : 'any'}
+              type='number'
+              placeholder='0'
+              value={videoLimit}
+              onChange={(event) => {
+                const next = setVideoMaxMiB(
+                  form.getValues('settings'),
+                  event.target.value,
+                );
+                if (next !== null)
+                  form.setValue('settings', next, {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  });
+              }}
+            />
           </Field>
           <DecisionFields disabled={loading} form={form} />
         </div>

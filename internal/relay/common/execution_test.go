@@ -62,3 +62,31 @@ func TestOutcomeCountsOnlyDeliveredChannelSwitches(t *testing.T) {
 		}
 	}
 }
+
+func TestVideoReadRetryStaysOnOriginalChannel(t *testing.T) {
+	info := &RelayInfo{Execution: &Execution{}, ChannelMeta: &ChannelMeta{ChannelId: 1}, ProtocolPlan: &textgen.RelayPlan{Native: true}}
+	info.ProtocolPlan.Features.Add(textgen.FeatureInputVideo)
+	info.ProtocolPlan.Features.Add(textgen.FeatureHostedToolNativeOnly)
+	first, err := info.BeginDispatch()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.HTTPStatus = 422
+	if _, err := info.BeginDispatch(); err == nil {
+		t.Fatal("ordinary replay of a video request")
+	}
+	first.RetryReason = VideoReadRetry
+	info.ChannelId++
+	if _, err := info.BeginDispatch(); err == nil {
+		t.Fatal("video retry changed channel")
+	}
+	info.ChannelId--
+	second, err := info.BeginDispatch()
+	if err != nil || info.CanSendAgain() {
+		t.Fatalf("unexpected replay decision: %v", err)
+	}
+	second.HTTPStatus, second.RetryReason = 422, VideoReadRetry
+	if _, err := info.BeginDispatch(); err == nil {
+		t.Fatal("third video inference allowed")
+	}
+}

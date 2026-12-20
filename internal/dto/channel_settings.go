@@ -284,8 +284,8 @@ func (s ChannelOtherSettings) ValidateClaudeCompatibility() error {
 // before scoring. All fields are optional — a Channel with no Capabilities
 // set (the default for every channel that existed before this field was
 // introduced) is treated as "no declared restrictions / fully capable",
-// preserving baseline behaviour. Operators progressively fill these in
-// per channel via the admin console or SQL.
+// preserving baseline behaviour. Video input requires explicit opt-in:
+// a channel declares the largest video it accepts in VideoMaxBytes.
 //
 // Field semantics:
 //
@@ -303,6 +303,7 @@ func (s ChannelOtherSettings) ValidateClaudeCompatibility() error {
 //     "long_context", "vision", "multi_image", "tools", "cheap_short",
 //     "audio", "creative". Unknown tags are silently ignored.
 type ChannelCapabilities struct {
+	VideoMaxBytes           int64    `json:"video_max_bytes,omitempty"`           // Zero disables video input.
 	ContextWindow           int      `json:"context_window,omitempty"`            // 0 = unknown / unlimited; e.g. 8192, 32768, 128000, 1000000
 	MaxOutputTokens         int      `json:"max_output_tokens,omitempty"`         // 0 = unknown
 	SupportsChatCompletions *bool    `json:"supports_chat_completions,omitempty"` // nil → use dialect baseline; *false → endpoint unavailable

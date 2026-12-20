@@ -6,6 +6,7 @@ const (
 	ContextKeyProjectID      ContextKey = "project_id"
 	ContextKeyPayerUserID    ContextKey = "payer_user_id"
 	ContextKeyActorUserID    ContextKey = "actor_user_id"
+	ContextKeyVideoFile      ContextKey = "responses_video_file"
 	ContextKeyTokenCountMeta ContextKey = "token_count_meta"
 	ContextKeyPromptTokens   ContextKey = "prompt_tokens"
 

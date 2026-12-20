@@ -8,6 +8,7 @@
   "file_storage_failed": "ファイルストレージで操作が完了しませんでした。しばらくしてからもう一度お試しください。",
   "storage_not_configured": "このサイトではファイルストレージが設定されていないため、ファイルを保存・読み込みできません。管理者にお問い合わせください。",
   "storage_quota_exceeded": "ファイルストレージの容量がいっぱいです。不要なファイルを削除してください。ファイルはアップロードから 30 日後にも自動で削除されます。",
+  "video_staging_failed": "動画の処理を開始できませんでした。ファイルのサイズと形式を確認するか、しばらくしてからもう一度お試しください。",
   "unsupported_media_kind": "このメディアの種類には対応していません。image または video を選んでください。",
   "unsupported_media_status": "このステータスでの絞り込みには対応していません。pending、running、succeeded、failed のいずれかを指定してください。",
   "media_job_not_found": "このメディアジョブが見つかりません。ジョブ ID を確認してください。",

@@ -72,3 +72,28 @@ export function compactOverride(text: string | undefined): string {
   if (!parsed) return trimmed;
   return Object.keys(parsed).length ? JSON.stringify(parsed) : '';
 }
+
+const bytesPerMiB = 1024 * 1024;
+
+export function videoMaxMiB(settings: string | undefined): string {
+  const caps = parseObject(settings || '{}')?.capabilities as
+    | Record<string, unknown>
+    | undefined;
+  const bytes = Number(caps?.video_max_bytes);
+  return bytes > 0 ? String(bytes / bytesPerMiB) : '';
+}
+
+export function setVideoMaxMiB(settings: string | undefined, value: string) {
+  if (!/^\d*$/.test(value)) return null;
+  const bytes = Number(value) * bytesPerMiB;
+  const parsed = parseObject(settings?.trim() || '{}');
+  if (!parsed || !Number.isSafeInteger(bytes)) return null;
+  const caps = parsed.capabilities ?? {};
+  if (typeof caps !== 'object' || Array.isArray(caps)) return null;
+  const next: Record<string, unknown> = { ...caps };
+  if (bytes) next.video_max_bytes = bytes;
+  else delete next.video_max_bytes;
+  if (Object.keys(next).length) parsed.capabilities = next;
+  else delete parsed.capabilities;
+  return JSON.stringify(parsed, null, 2);
+}

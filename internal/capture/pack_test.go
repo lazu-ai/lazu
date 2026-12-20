@@ -950,7 +950,6 @@ func TestMediaExchangeKeepsOnlyInputAndOutputEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.MediaResults()
 	input := []byte(`{"prompt":"draw a tree"}`)
 	b := s.Begin(ClientRequest, 0, 0)
 	if err = b.Observe(input); err != nil {
@@ -960,8 +959,11 @@ func TestMediaExchangeKeepsOnlyInputAndOutputEvidence(t *testing.T) {
 	output := bytes.Repeat([]byte("data: malformed secret signed link\n"), 8192)
 	sum := sha256.Sum256(output)
 	digest := hex.EncodeToString(sum[:])
-	for _, side := range []string{UpstreamResponse, ClientResponse} {
+	for _, side := range []string{ClientResponse, UpstreamResponse} {
 		b = s.Begin(side, 1, 200)
+		if side == ClientResponse {
+			s.MediaResults()
+		}
 		b.EventStream()
 		if err = b.Observe(output); err != nil {
 			t.Fatal(err)

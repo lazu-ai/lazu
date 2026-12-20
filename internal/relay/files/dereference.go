@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/httperr"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/service"
@@ -48,12 +49,18 @@ func DereferenceFileIDs() gin.HandlerFunc {
 func DereferenceFileIDsInBody(c *gin.Context, body []byte) ([]byte, bool, error) {
 	// Most requests carry no uploaded file references. Avoid another whole-body
 	// decode; include escaped keys so the fast path cannot bypass dereferencing.
-	if !bytes.Contains(body, []byte("file_id")) && !bytes.Contains(body, []byte(`\u`)) {
+	video := bytes.Contains(body, []byte("input_video_reference")) || bytes.Contains(body, []byte("video_read")) || bytes.Contains(body, []byte(`\u`))
+	if !video && !bytes.Contains(body, []byte("file_id")) {
 		return body, false, nil
 	}
 	var req map[string]any
 	if err := json.Unmarshal(body, &req); err != nil {
 		return body, false, nil
+	}
+	if video {
+		if err := validateVideo(c, req); err != nil {
+			return nil, false, err
+		}
 	}
 	changed, err := rewriteValue(c, req)
 	if err != nil {
@@ -67,6 +74,85 @@ func DereferenceFileIDsInBody(c *gin.Context, body []byte) ([]byte, bool, error)
 		return nil, false, err
 	}
 	return rewritten, true, nil
+}
+
+// Validate the wire fields before routing. Only an owned file may cross
+// this boundary. The actual upload belongs to the selected attempt.
+func validateVideo(c *gin.Context, req map[string]any) error {
+	invalid := func(field, reason string) error {
+		return types.Err(types.ErrorCodeInvalidRequest, types.D{"field": field, "reason": reason})
+	}
+	tools, _ := req["tools"].([]any)
+	hasTool := false
+	for _, raw := range tools {
+		tool, _ := raw.(map[string]any)
+		if tool["type"] == "video_read" {
+			hasTool = true
+			if tool["execution"] != "server" {
+				return invalid("tools", "video_read requires execution=server")
+			}
+		}
+	}
+	input, _ := req["input"].([]any)
+	var id string
+	for _, raw := range input {
+		item, _ := raw.(map[string]any)
+		if item["type"] == "input_video_reference" {
+			return invalid("input", "input_video_reference must be a user message content part")
+		}
+		content, _ := item["content"].([]any)
+		for _, rawPart := range content {
+			part, _ := rawPart.(map[string]any)
+			if part["type"] != "input_video_reference" {
+				continue
+			}
+			if item["role"] != "user" || (item["type"] != nil && item["type"] != "message") {
+				return invalid("input", "input_video_reference requires a user message")
+			}
+			if id != "" {
+				return invalid("input", "only one input_video_reference is allowed")
+			}
+			if part["execution"] != "server" {
+				return invalid("input", "input_video_reference requires execution=server")
+			}
+			id, _ = part["file_id"].(string)
+			if !strings.HasPrefix(id, "file-") {
+				return invalid("file_id", "use a file ID from POST /v1/files")
+			}
+		}
+	}
+	if id == "" && !hasTool {
+		return nil
+	}
+	if id == "" {
+		return invalid("input", "video_read requires one input_video_reference")
+	}
+	if !hasTool || len(tools) != 1 {
+		return invalid("tools", "video input requires exactly one tool, video_read")
+	}
+	if req["stream"] == true {
+		return invalid("stream", "video input does not support streaming")
+	}
+	for _, field := range []string{"tool_choice", "previous_response_id", "conversation"} {
+		if _, present := req[field]; present {
+			return invalid(field, "omit "+field+" for video input")
+		}
+	}
+	file, err := model.GetFileByIDAndOwner(id, c.GetInt("id"), model.RequestResourcePrincipal(c))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return invalid("file_id", "video file not found or inaccessible")
+	}
+	if err != nil {
+		return err
+	}
+	if file.ExpiresAt != nil && *file.ExpiresAt <= service.NowUnix() {
+		return types.Err(types.ErrorCodeFileExpired, types.D{"field": "file_id", "file_id": id})
+	}
+	if file.MimeType != "video/mp4" || file.Purpose != "user_data" {
+		return types.Err(types.ErrorCodeInvalidFile, types.D{"field": "file_id", "reason": "upload an MP4 with purpose=user_data"})
+	}
+	common.SetContextKey(c, constant.ContextKeyVideoFile, file)
+	return nil
 }
 
 func rewriteValue(c *gin.Context, value any) (bool, error) {
