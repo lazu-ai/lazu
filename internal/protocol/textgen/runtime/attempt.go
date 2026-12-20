@@ -107,6 +107,16 @@ func PrepareAttempt(parsed *textgen.ParsedRequest, channel *model.Channel, model
 	if err != nil {
 		return nil, err
 	}
+	// A wire-only override can still be honored on native Chat. Do not
+	// turn the optional search bridge into a refusal for that request.
+	if unsupportedPatch != "" && client.Family == textgen.ProtocolOpenAIChat && !plan.Native &&
+		plan.Features.Has(textgen.FeatureHostedWebSearch) && snapshot.Features.Has(textgen.FeatureEndpointChat) {
+		snapshot.Features &^= textgen.FeatureSet(1) << textgen.FeatureEndpointResponses
+		plan, err = textgen.PlanAttempt(client, snapshot, effective, channel.Id, modelName, inputTokens)
+		if err != nil {
+			return nil, err
+		}
+	}
 	plan.UpstreamProtocol.Dialect = dialect
 	if chatToolsLoseExplicitReasoning(client, plan, effective, modelName) && snapshot.Features.Has(textgen.FeatureEndpointResponses) {
 		// the model takes tools on Chat only with reasoning off, and the
@@ -269,7 +279,13 @@ func chatToolsNeedReasoningOff(request *textgen.Request, modelName string) bool 
 	if _, set := request.Raw.TopLevel["reasoning"]; set {
 		return false
 	}
-	return true
+	// Explicit search tools do not require client-side function calls.
+	for _, tool := range request.Tools {
+		if tool.Type == "function" {
+			return true
+		}
+	}
+	return request.Raw.TopLevel["web_search_options"] != nil
 }
 
 // OverrideIsUpstreamWire says whether the channel's param_override is

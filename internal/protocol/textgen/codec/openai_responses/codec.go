@@ -719,8 +719,12 @@ func encodeContent(item textgen.InputItem) ([]map[string]any, error) {
 	return result, nil
 }
 func encodeTools(request *textgen.Request, wire *dto.OpenAIResponsesRequest) error {
-	tools := make([]map[string]any, 0, len(request.Tools))
+	tools := make([]json.RawMessage, 0, len(request.Tools))
 	for _, tool := range request.Tools {
+		if tool.Type == dto.BuildInToolWebSearch || tool.Type == dto.BuildInToolWebSearchPreview {
+			tools = append(tools, tool.Hosted)
+			continue
+		}
 		if tool.Type != "function" {
 			return fmt.Errorf("hosted tool %q is not lossless across protocols", tool.Type)
 		}
@@ -738,7 +742,11 @@ func encodeTools(request *textgen.Request, wire *dto.OpenAIResponsesRequest) err
 		if tool.Strict.Set {
 			item["strict"] = tool.Strict.Value
 		}
-		tools = append(tools, item)
+		raw, err := json.Marshal(item)
+		if err != nil {
+			return err
+		}
+		tools = append(tools, raw)
 	}
 	if len(tools) > 0 {
 		wire.Tools, _ = json.Marshal(tools)

@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/dto"
+	textgenruntime "github.com/lazu-ai/lazu/internal/protocol/textgen/runtime"
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 	"github.com/lazu-ai/lazu/internal/setting/operation_setting"
 	usagepkg "github.com/lazu-ai/lazu/internal/usage"
@@ -55,27 +56,30 @@ func BuildTextBillingQuote(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 		ExtraContent: extraContent,
 	}
 
-	if relayInfo.ResponsesUsageInfo != nil {
-		if webSearchTool := ResponsesWebSearchToolInfo(relayInfo); webSearchTool != nil && webSearchTool.CallCount > 0 {
-			result.WebSearchPrice = operation_setting.GetWebSearchPricePerThousand(modelName, webSearchTool.SearchContextSize)
-			result.WebSearchMicrousd = decimal.NewFromFloat(result.WebSearchPrice).
-				Mul(decimal.NewFromInt(int64(webSearchTool.CallCount))).
-				Div(decimal.NewFromInt(1000)).
-				Mul(decimal.NewFromInt(billing.MicroUSDPerUSD))
-			result.ExtraContent += fmt.Sprintf("Web Search 调用 %d 次，上下文大小 %s，调用花费 %s",
-				webSearchTool.CallCount, webSearchTool.SearchContextSize, result.WebSearchMicrousd.String())
-		}
-	} else if strings.HasSuffix(modelName, "search-preview") {
+	var webCalls, fileCalls int64
+	webSearchTool := ResponsesWebSearchToolInfo(relayInfo)
+	if relayInfo.ResponsesUsageInfo == nil && strings.HasSuffix(modelName, "search-preview") {
 		searchContextSize := ctx.GetString("chat_completion_web_search_context_size")
 		if searchContextSize == "" {
 			searchContextSize = "medium"
 		}
-		result.WebSearchPrice = operation_setting.GetWebSearchPricePerThousand(modelName, searchContextSize)
+		webSearchTool = &relaycommon.BuildInToolInfo{ToolName: dto.BuildInToolWebSearchPreview, CallCount: 1, SearchContextSize: searchContextSize}
+	}
+	if webSearchTool != nil && webSearchTool.CallCount > 0 {
+		webCalls = int64(webSearchTool.CallCount)
+		var reasoning *bool
+		if webSearchTool.ToolName == dto.BuildInToolWebSearchPreview {
+			if descriptor := textgenruntime.Descriptor(modelName); descriptor.Found {
+				reasoning = &descriptor.Capabilities.SupportsReasoning
+			}
+		}
+		result.WebSearchPrice = operation_setting.GetWebSearchPricePerThousand(modelName, webSearchTool.ToolName, reasoning)
 		result.WebSearchMicrousd = decimal.NewFromFloat(result.WebSearchPrice).
+			Mul(decimal.NewFromInt(webCalls)).
 			Div(decimal.NewFromInt(1000)).
 			Mul(decimal.NewFromInt(billing.MicroUSDPerUSD))
-		result.ExtraContent += fmt.Sprintf("Web Search 调用 1 次，上下文大小 %s，调用花费 %s",
-			searchContextSize, result.WebSearchMicrousd.String())
+		result.ExtraContent += fmt.Sprintf("Web Search 调用 %d 次，上下文大小 %s，调用花费 %s",
+			webCalls, webSearchTool.SearchContextSize, result.WebSearchMicrousd.String())
 	}
 
 	result.ClaudeWebSearchCallCount = ctx.GetInt("claude_web_search_requests")
@@ -91,9 +95,10 @@ func BuildTextBillingQuote(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 
 	if relayInfo.ResponsesUsageInfo != nil {
 		if fileSearchTool, exists := relayInfo.ResponsesUsageInfo.BuiltInTools[dto.BuildInToolFileSearch]; exists && fileSearchTool.CallCount > 0 {
+			fileCalls = int64(fileSearchTool.CallCount)
 			result.FileSearchPrice = operation_setting.GetFileSearchPricePerThousand()
 			result.FileSearchMicrousd = decimal.NewFromFloat(result.FileSearchPrice).
-				Mul(decimal.NewFromInt(int64(fileSearchTool.CallCount))).
+				Mul(decimal.NewFromInt(fileCalls)).
 				Div(decimal.NewFromInt(1000)).
 				Mul(decimal.NewFromInt(billing.MicroUSDPerUSD))
 			result.ExtraContent += fmt.Sprintf("File Search 调用 %d 次，调用花费 %s",
@@ -129,23 +134,23 @@ func BuildTextBillingQuote(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 	}
 
 	extraLineItems := make([]billing.LineItem, 0, 6)
-	addExtraLine := func(dimension string, amount decimal.Decimal) {
+	addExtraLine := func(dimension string, quantity int64, amount decimal.Decimal) {
 		amountMicrousd := QuotaDecimalToMicrousd(amount)
-		if amountMicrousd <= 0 {
+		if quantity <= 0 || amountMicrousd <= 0 {
 			return
 		}
 		extraLineItems = append(extraLineItems, billing.LineItem{
 			Dimension:      dimension,
-			Quantity:       1,
-			UnitMicrousd:   amountMicrousd,
+			Quantity:       quantity,
+			UnitMicrousd:   amountMicrousd / billing.MicroUSD(quantity),
 			AmountMicrousd: amountMicrousd,
 		})
 	}
-	addExtraLine("web_search", result.WebSearchMicrousd)
-	addExtraLine("claude_web_search", result.ClaudeWebSearchMicrousd)
-	addExtraLine("file_search", result.FileSearchMicrousd)
-	addExtraLine("audio_input_separate", result.AudioInputMicrousd)
-	addExtraLine("image_generation_call", result.ImageGenerationCallMicrousd)
+	addExtraLine("web_search", webCalls, result.WebSearchMicrousd)
+	addExtraLine("claude_web_search", 1, result.ClaudeWebSearchMicrousd)
+	addExtraLine("file_search", fileCalls, result.FileSearchMicrousd)
+	addExtraLine("audio_input_separate", 1, result.AudioInputMicrousd)
+	addExtraLine("image_generation_call", 1, result.ImageGenerationCallMicrousd)
 
 	result.Quote = quoteModelUsageWithInputTotal(relayInfo, modelName, result.BillingUsage, extraLineItems, contextInputTokens)
 	result.Quota = QuoteToQuota(result.Quote)

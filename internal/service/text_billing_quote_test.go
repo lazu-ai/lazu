@@ -157,3 +157,56 @@ func TestSeparatelyPricedAudioCountsTowardContextTier(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchBillingLines(t *testing.T) {
+	db := setupModelInfoTestDB(t, "search_billing_lines")
+	for i, name := range []string{"gpt-6.1-test", "gpt-5-test"} {
+		row := &model.Model{ModelName: name, Status: 1, Capabilities: model.ModelCapabilities{SupportsReasoning: i == 0}}
+		for _, record := range append(servedModel(name, i+1), row) {
+			if err := db.Create(record).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	model.RefreshPricing()
+	for _, tc := range []struct {
+		model, tool, dimension string
+		unit                   int64
+	}{
+		{"gpt-6.1-test", "web_search", "web_search", 10000},
+		{"gpt-5-test", "web_search", "web_search", 10000},
+		{"gpt-6.1-test", "web_search_preview", "web_search", 10000},
+		{"gpt-5-test", "web_search_preview", "web_search", 25000},
+		{"o3-unlisted", "web_search_preview", "web_search", 10000},
+		{"o4-unlisted", "web_search_preview", "web_search", 10000},
+		{"gpt-5-unlisted", "web_search_preview", "web_search", 10000},
+		{"unlisted", "web_search_preview", "web_search", 25000},
+		{"unlisted", "web_search", "web_search", 10000},
+		{"gpt-6.1-test", "file_search", "file_search", 2500},
+	} {
+		t.Run(tc.model+"/"+tc.tool, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			info := &relaycommon.RelayInfo{OriginModelName: tc.model}
+			relaycommon.PopulateResponsesUsageInfo(info, &dto.OpenAIResponsesRequest{Tools: []byte(`[{"type":"` + tc.tool + `"}]`)})
+			for _, calls := range []int{0, 1, 2} {
+				info.BuiltInTools[tc.tool].CallCount = calls
+				result := BuildTextBillingQuote(c, info, &dto.Usage{}, "")
+				lines := result.Quote.LineItems
+				want := int64(calls) * tc.unit
+				if int64(result.Quota) != want || int64(result.Quote.TotalMicrousd) != want {
+					t.Fatalf("%d calls: want %d, got %+v", calls, want, result.Quote)
+				}
+				if calls == 0 {
+					if len(lines) != 0 {
+						t.Fatalf("unused tool billed: %+v", lines)
+					}
+					continue
+				}
+				if len(lines) != 1 || lines[0].Dimension != tc.dimension || lines[0].Quantity != int64(calls) ||
+					int64(lines[0].UnitMicrousd) != tc.unit || int64(lines[0].AmountMicrousd) != want {
+					t.Fatalf("want %d calls at %d, got %+v", calls, tc.unit, lines)
+				}
+			}
+		})
+	}
+}
