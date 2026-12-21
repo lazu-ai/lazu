@@ -38,6 +38,9 @@ type Pill = {
 
 const NONE = '__none__';
 
+/** The address-bar key of a request opened by its ID. */
+export const REQUEST_PARAM = 'request_id';
+
 function FilterPill({
   apply,
   loading,
@@ -175,7 +178,20 @@ export function LogToolbar({
 }) {
   const { t, filters, isAdminUser: admin } = logs;
   const { range } = useUsageRange();
-  const [, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  /* A request opened by its ID holds the page on its own; the filters wait. */
+  const request = searchParams.get(REQUEST_PARAM) || '';
+  const setRequest = (id: string) =>
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('request');
+        if (id) next.set(REQUEST_PARAM, id);
+        else next.delete(REQUEST_PARAM);
+        return next;
+      },
+      { replace: true },
+    );
   const headSlot = useContext(UsageHeadSlotContext);
   const [facetsWanted, setFacetsWanted] = useState(false);
   const facets = useUsageLogFacetsQuery(
@@ -340,59 +356,56 @@ export function LogToolbar({
       onFocus={() => setFacetsWanted(true)}
     >
       {head}
-      <UsageRangePanel />
+      <fieldset className='logv3-held' disabled={Boolean(request)}>
+        <UsageRangePanel />
+      </fieldset>
       <LogSearchBox
         admin={admin}
         end={range.end}
         filters={filters}
-        onRequest={
-          admin
-            ? undefined
-            : (id) =>
-                setSearchParams(
-                  (current) => {
-                    const next = new URLSearchParams(current);
-                    next.set('request', id);
-                    return next;
-                  },
-                  { replace: true },
-                )
-        }
-        onSubmit={logs.submitFilters}
+        onClearRequest={() => setRequest('')}
+        onRequest={setRequest}
+        onSubmit={(next) => {
+          if (request) setRequest('');
+          logs.submitFilters(next);
+        }}
+        request={request}
         start={range.start}
         t={t}
       />
-      {logs.slot ? (
-        <button
-          aria-label={t('page.console.log.filter.clearOne', {
-            name: t('page.console.log.filter.slot'),
-            value: logs.slot.label,
-          })}
-          className='logv3-pill'
-          data-owns-chrome
-          data-set
-          onClick={() => logs.setSlot(null)}
-          type='button'
-        >
-          <span>{t('page.console.log.filter.slot')}</span>
-          <b>{logs.slot.label}</b>
-          <X aria-hidden='true' size={11} />
-        </button>
-      ) : null}
-      {pills.map((pill) => (
-        <FilterPill
-          apply={apply}
-          key={pill.key}
-          loading={facets.isLoading}
-          pill={pill}
-          t={t}
-        />
-      ))}
-      {logs.filtersActive ? (
+      <fieldset className='logv3-held' disabled={Boolean(request)}>
+        {logs.slot ? (
+          <button
+            aria-label={t('page.console.log.filter.clearOne', {
+              name: t('page.console.log.filter.slot'),
+              value: logs.slot.label,
+            })}
+            className='logv3-pill'
+            data-owns-chrome
+            data-set
+            onClick={() => logs.setSlot(null)}
+            type='button'
+          >
+            <span>{t('page.console.log.filter.slot')}</span>
+            <b>{logs.slot.label}</b>
+            <X aria-hidden='true' size={11} />
+          </button>
+        ) : null}
+        {pills.map((pill) => (
+          <FilterPill
+            apply={apply}
+            key={pill.key}
+            loading={facets.isLoading}
+            pill={pill}
+            t={t}
+          />
+        ))}
+      </fieldset>
+      {request || logs.filtersActive ? (
         <button
           className='logv3-clear'
           data-owns-chrome
-          onClick={logs.resetFilters}
+          onClick={request ? () => setRequest('') : logs.resetFilters}
           type='button'
         >
           {t('page.console.log.filter.clear')}

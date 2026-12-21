@@ -404,6 +404,12 @@
   padding: 16px 20px;
 }
 
+/* Focus lands on the detail so it is announced; the tinted band already
+   shows which request is open. */
+.logv2-receipt:focus {
+  outline: none;
+}
+
 /* J1 — the detail opens under the row it belongs to.
    It used to render after the table and the pagination, with a smooth
    scrollIntoView that moved the reader to the page bottom and lost their
@@ -1014,6 +1020,18 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.logv2-d__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.logv2-d__actions .logv2-tbtn {
+  font-size: 13px;
+  height: 32px;
 }
 
 .logv2-d__minis {
@@ -1904,7 +1922,8 @@
   padding: 6px;
   position: absolute;
   top: calc(100% + 6px);
-  width: min(460px, 100%);
+  /* Wide enough for a whole request ID and its row, never past the screen. */
+  width: min(max(100%, 520px), calc(100vw - 32px));
   z-index: 30;
 }
 
@@ -1921,11 +1940,54 @@
 .logv2-search__num {
   color: var(--lazu-text-muted);
   font-family: var(--lazu-font-mono);
+  white-space: nowrap;
 }
 
 .logv2-search__any {
   color: var(--lazu-ink);
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logv2-search__scope {
+  color: var(--lazu-text-muted);
+  flex: none;
+  white-space: nowrap;
+}
+
+.logv2-search__chip-id,
+.logv2-search__req-time {
+  font-family: var(--lazu-font-mono);
+}
+
+.logv2-search__req-time,
+.logv2-search__req-user {
+  color: var(--lazu-ink);
+  white-space: nowrap;
+}
+
+.logv2-search__opt .logv2-code {
+  display: inline-flex;
+  grid-template-columns: none;
+}
+
+.logv2-search__req-line {
+  display: contents;
+}
+
+.logv2-search__opt[data-request] .logv2-search__num {
+  order: 1;
+}
+
+.logv2-search__opt[data-request] > .logv2-search__kbd {
+  order: 2;
+}
+
+.logv2-search__spin {
+  animation: logv2-spin 0.9s linear infinite;
 }
 
 .logv2-search__name {
@@ -1943,8 +2005,11 @@
 }
 
 .logv2-search__none {
+  align-items: center;
   color: var(--lazu-text-muted);
+  display: flex;
   font-size: 13px;
+  gap: 8px;
   padding: 10px;
 }
 
@@ -2287,6 +2352,26 @@
     display: none;
   }
 
+  /* A found request reads in two lines: status, time and amount, then the
+     user and the model. */
+  .logv2-search__opt[data-request] {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 10px;
+  }
+
+  .logv2-search__opt[data-request] .logv2-search__req-line {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .logv2-search__opt[data-request] .logv2-search__req-time {
+    flex: 1;
+  }
+
   .logv2-range--sheet .logv2-range__body {
     flex-direction: column;
   }
@@ -2435,9 +2520,40 @@
   font-weight: 600;
 }
 
+/* The filters take the bar's width, so the box can hold a whole ID. */
+.lazu-filter-bar > .logv3-filters {
+  flex: 1;
+  min-width: 0;
+}
+
 .logv3-filters .logv2-search {
-  flex: 1 1 240px;
+  flex: 1 1 420px;
   min-width: 200px;
+}
+
+.logv3-filters .logv2-search__chip {
+  gap: 6px;
+  height: 24px;
+}
+
+/* Touch keeps 16px so the phone does not zoom into the box. */
+@media (hover: hover) and (pointer: fine) {
+  .logv3-filters .logv2-search__input {
+    font-size: 13px;
+  }
+}
+
+/* The time and the filters while one request holds the page. */
+.logv3-held {
+  border: 0;
+  display: contents;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.logv3-held:disabled > * {
+  opacity: 0.4;
 }
 
 .logv3-clear {

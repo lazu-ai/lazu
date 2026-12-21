@@ -20,6 +20,7 @@ import (
 	"github.com/lazu-ai/lazu/pkg/billing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/oklog/ulid/v2"
 
 	"gorm.io/gorm"
 )
@@ -1263,12 +1264,30 @@ const logSearchWindow = 24 * time.Hour
 // content starts with the keyword or whose type it names.
 func SearchAllLogs(keyword string) ([]*Log, error) {
 	base := func() *gorm.DB { return TelemetryDB().Model(&Log{}).Where("logs.type <> ?", LogTypeUnknown) }
-	return searchLogs(base, keyword, time.Now().Add(-logSearchWindow).Unix(), true)
+	logs, err := searchLogs(base, keyword, time.Now().Add(-logSearchWindow).Unix(), true)
+	if err != nil {
+		return nil, err
+	}
+	// A found request draws as a row of the list, channel name included.
+	return logs, resolveLogChannelNames(logs)
+}
+
+// isGatewayRequestID reports whether keyword is a whole request id this
+// gateway issued: the prefix and a valid ULID. No log content starts with
+// one, so a search for it needs only the request_id index.
+func isGatewayRequestID(keyword string) bool {
+	raw, ok := strings.CutPrefix(keyword, common.RequestIDPrefix)
+	if !ok {
+		return false
+	}
+	_, err := ulid.ParseStrict(raw)
+	return err == nil
 }
 
 // searchLogs runs a search as two indexed reads: the exact request id, then
 // the content prefix (and, when asked, the log type) among logs since since,
-// or within the window base already holds when since is 0.
+// or within the window base already holds when since is 0. A whole gateway
+// request id skips the second read.
 func searchLogs(base func() *gorm.DB, keyword string, since int64, matchType bool) ([]*Log, error) {
 	var byID, recent []*Log
 	// Account logs have no request id; an empty keyword is not one.
@@ -1276,6 +1295,9 @@ func searchLogs(base func() *gorm.DB, keyword string, since int64, matchType boo
 		if err := orderLogsNewestFirst(base().Where("logs.request_id = ?", keyword)).Limit(common.MaxRecentItems).Find(&byID).Error; err != nil {
 			return nil, err
 		}
+	}
+	if isGatewayRequestID(keyword) {
+		return byID, nil
 	}
 	query := base()
 	if since > 0 {

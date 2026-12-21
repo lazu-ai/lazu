@@ -39,6 +39,7 @@ import { preloadConsoleRoute } from './routePreload';
 import { useConsoleNav } from './useConsoleNav';
 import { useShellAccount } from './useShellAccount';
 import { useSignOut } from './useSignOut';
+import { useConsoleScope } from '../../context/ConsoleScope';
 import { useSession } from '../../context/User';
 import { API } from '../../helpers/api';
 import { getDocsPageURL } from '../../helpers/brandUrls';
@@ -47,7 +48,10 @@ import {
   localizedMarketingPath,
   type MarketingLocale,
 } from '../../helpers/marketingLocale';
-import { useUsageLogRequestQuery } from '../../hooks/usage-logs/useUsageLogsQuery';
+import {
+  type NormalizedUsageLogRecord,
+  useUsageLogRequestRowsQuery,
+} from '../../hooks/usage-logs/useUsageLogsQuery';
 import { unwrap } from '../../lib/api-error';
 import { modelDisplayName } from '../../lib/model-display-name';
 import { catalogQueryOptions } from '../../pages/Routes/catalog-query';
@@ -65,6 +69,8 @@ type Entry = {
   keywords?: string;
   label: string;
   outbound?: boolean;
+  /** Drawn in place of the icon, label and hint. */
+  row?: ReactNode;
   /** Return false to keep the palette open (a nested list). */
   run: () => void | false;
 };
@@ -169,11 +175,19 @@ const CommandPalette = ({ onOpenChange, open }: CommandPaletteProps) => {
   });
 
   const requestId = REQUEST_ID.test(deferredQuery) ? deferredQuery : '';
-  const requestLookup = useUsageLogRequestQuery({
-    admin: false,
+  /* An operator finds any user's request, as the log page does. */
+  const platform = useConsoleScope().availableScopes.some(
+    (scope) => scope.plane === 'platform',
+  );
+  const requestLookup = useUsageLogRequestRowsQuery({
+    admin: platform,
     enabled: open && signedIn && Boolean(requestId),
     requestId,
   });
+  /* The charge or failure, not its refund: the row the log page opens. */
+  const requestFound =
+    requestLookup.data?.find((record) => Number(record.type) !== 6) ??
+    requestLookup.data?.[0];
 
   const entries = useMemo<Entry[]>(() => {
     if (mode === 'language') {
@@ -334,26 +348,26 @@ const CommandPalette = ({ onOpenChange, open }: CommandPaletteProps) => {
     }
 
     if (requestId) {
-      const found = requestLookup.data;
+      const found = requestFound;
       list.push({
         group: 'requests',
         hint: requestLookup.isFetching
           ? t('shell.request.looking')
-          : found
-            ? found.model_name
-            : t('shell.request.notFound'),
+          : t('shell.request.notFound'),
         icon: <FileSearch aria-hidden='true' size={15} />,
         id: `request:${requestId}`,
         keywords: requestId,
         label: t('shell.request.open', { id: requestId }),
+        row: found ? <RequestRow admin={platform} record={found} /> : null,
         run: () =>
           go(
-            `/console/usage?tab=logs&request=${encodeURIComponent(requestId)}`,
+            `/console/usage?tab=logs${platform ? '&scope=platform' : ''}&request_id=${encodeURIComponent(requestId)}`,
           ),
       });
     }
 
-    for (const doc of DOCS_PAGES) {
+    /* A request ID is not something the docs answer. */
+    for (const doc of requestId ? [] : DOCS_PAGES) {
       const href = getDocsPageURL(doc.page, locale);
       list.push({
         group: 'docs',
@@ -365,7 +379,7 @@ const CommandPalette = ({ onOpenChange, open }: CommandPaletteProps) => {
         run: () => leave(href, true),
       });
     }
-    if (deferredQuery) {
+    if (deferredQuery && !requestId) {
       const href = `${getDocsPageURL('', locale)}?q=${encodeURIComponent(deferredQuery)}`;
       list.push({
         group: 'docs',
@@ -387,8 +401,9 @@ const CommandPalette = ({ onOpenChange, open }: CommandPaletteProps) => {
     locale,
     mode,
     needle,
+    platform,
+    requestFound,
     requestId,
-    requestLookup.data,
     requestLookup.isFetching,
     requestSignOut,
     sections,
@@ -524,11 +539,15 @@ const CommandPalette = ({ onOpenChange, open }: CommandPaletteProps) => {
                     role='option'
                     tabIndex={-1}
                   >
-                    <span className='cmdk__icon'>{entry.icon}</span>
-                    <span className='cmdk__label'>{entry.label}</span>
-                    {entry.hint ? (
-                      <span className='cmdk__hint'>{entry.hint}</span>
-                    ) : null}
+                    {entry.row ?? (
+                      <>
+                        <span className='cmdk__icon'>{entry.icon}</span>
+                        <span className='cmdk__label'>{entry.label}</span>
+                        {entry.hint ? (
+                          <span className='cmdk__hint'>{entry.hint}</span>
+                        ) : null}
+                      </>
+                    )}
                     {entry.outbound ? (
                       <ArrowUpRight
                         aria-hidden='true'
@@ -545,11 +564,13 @@ const CommandPalette = ({ onOpenChange, open }: CommandPaletteProps) => {
           )}
         </div>
         <div aria-hidden='true' className='cmdk__foot'>
-          <span>
-            <kbd>↑</kbd>
-            <kbd>↓</kbd>
-            {t('shell.search.move')}
-          </span>
+          {shown.length > 1 ? (
+            <span>
+              <kbd>↑</kbd>
+              <kbd>↓</kbd>
+              {t('shell.search.move')}
+            </span>
+          ) : null}
           <span>
             <kbd>
               <CornerDownLeft size={11} />
@@ -566,5 +587,43 @@ const CommandPalette = ({ onOpenChange, open }: CommandPaletteProps) => {
     </>
   );
 };
+
+/** A found request, as its row in the request log reads: status, time,
+ *  user (operators), model and amount. */
+function RequestRow({
+  admin,
+  record,
+}: {
+  admin: boolean;
+  record: NormalizedUsageLogRecord;
+}) {
+  const type = Number(record.type);
+  const other = record.otherParsed ?? {};
+  const code =
+    Number(other.client_status || other.status_code) || (type === 2 ? 200 : 0);
+  const amount = Math.abs(Number(record.amount_microusd) || 0);
+  return (
+    <>
+      <span className='cmdk__req-code' data-bad={type === 5 || undefined}>
+        {code || '—'}
+      </span>
+      <span className='cmdk__req-time'>
+        {String(record.timestamp2string ?? '').slice(5, 19)}
+      </span>
+      {admin && record.username ? (
+        <span className='cmdk__req-user'>{String(record.username)}</span>
+      ) : null}
+      <span className='cmdk__req-model'>
+        {String(record.model_name || '—')}
+      </span>
+      <span className='cmdk__req-amount'>
+        {amount ? `$${(amount / 1_000_000).toFixed(4)}` : '$0'}
+      </span>
+      <kbd aria-hidden='true' className='cmdk__req-kbd'>
+        <CornerDownLeft size={11} />
+      </kbd>
+    </>
+  );
+}
 
 export default CommandPalette;

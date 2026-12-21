@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lazu-ai/lazu/internal/common"
+
 	gormsqlite "github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
@@ -168,6 +170,36 @@ func TestSearchLogsFindsRequestOutsideCurrentPageWithoutCrossingUserBoundary(t *
 	contentLogs, err := SearchAllLogs("older")
 	if err != nil || len(contentLogs) != 0 {
 		t.Fatalf("content search reached past the last day: %+v %v", contentLogs, err)
+	}
+}
+
+func TestSearchLogsAnswersAGatewayRequestIDByIDAlone(t *testing.T) {
+	cleanup := setupTokenConsumeLogFilterTestDB(t)
+	defer cleanup()
+
+	requestID := common.GenerateRequestID()
+	now := time.Now().Unix()
+	seedLogs := []*Log{
+		{Id: 31, RequestID: requestID, UserId: 1, Type: LogTypeConsume, Content: "receipt", CreatedAt: now - 40*86400},
+		{Id: 32, RequestID: requestID, UserId: 1, Type: LogTypeRefund, Content: "refund", CreatedAt: now - 40*86400 + 60},
+		// Content that starts with the id must not come back as a match.
+		{Id: 33, RequestID: "req-unrelated", UserId: 1, Type: LogTypeConsume, Content: requestID + " echoed", CreatedAt: now},
+	}
+	if err := telemetryDB.Create(&seedLogs).Error; err != nil {
+		t.Fatalf("failed to seed logs: %v", err)
+	}
+
+	found, err := SearchAllLogs(requestID)
+	if err != nil {
+		t.Fatalf("request search failed: %v", err)
+	}
+	if len(found) != 2 || found[0].Id != 32 || found[1].Id != 31 {
+		t.Fatalf("expected both rows of the request, newest first, got %+v", found)
+	}
+	for _, keyword := range []string{"req_lazu_", "req_lazu_01ABCDEFGHJK", "req_lazu_" + strings.Repeat("U", 26)} {
+		if isGatewayRequestID(keyword) {
+			t.Fatalf("%q is not a whole request id", keyword)
+		}
 	}
 }
 

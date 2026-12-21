@@ -82,7 +82,15 @@ export default function UsagePage() {
     /* The time range (range / from / to) rides along to the next tab; each
        tab's own status, search and open row stay behind. */
     if (view.value !== activeView) {
-      for (const key of ['request', 'status', 'days', 'q', 'kind', 'model']) {
+      for (const key of [
+        'request',
+        'request_id',
+        'status',
+        'days',
+        'q',
+        'kind',
+        'model',
+      ]) {
         next.delete(key);
       }
     }

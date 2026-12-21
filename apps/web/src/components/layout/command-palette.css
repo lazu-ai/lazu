@@ -130,6 +130,37 @@
   color: var(--lazu-ink);
 }
 
+.cmdk__req-code,
+.cmdk__req-amount {
+  color: var(--lazu-text-muted);
+  font-family: var(--lazu-font-mono);
+  white-space: nowrap;
+}
+
+.cmdk__req-code[data-bad] {
+  color: var(--lazu-danger);
+}
+
+.cmdk__req-time {
+  color: var(--lazu-ink);
+  font-family: var(--lazu-font-mono);
+  white-space: nowrap;
+}
+
+.cmdk__req-user {
+  color: var(--lazu-ink);
+  white-space: nowrap;
+}
+
+.cmdk__req-model {
+  flex: 1;
+  font-family: var(--lazu-font-mono);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .cmdk__icon {
   align-items: center;
   color: var(--lazu-text-muted);
@@ -190,7 +221,8 @@
   gap: 4px;
 }
 
-.cmdk__foot kbd {
+.cmdk__foot kbd,
+.cmdk__req-kbd {
   align-items: center;
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border-control);
