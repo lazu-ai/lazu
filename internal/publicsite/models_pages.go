@@ -251,7 +251,7 @@ func ModelJSON(catalog Catalog, model Model) ([]byte, error) {
 		"prices_updated_at":  catalog.UpdatedAt.Format("2006-01-02T15:04:05Z"),
 		"api_base_url":       APIOrigin + "/v1",
 	}
-	if model.Fingerprint != nil {
+	if model.Fingerprint.hasVerdict() {
 		doc["fingerprint"] = model.Fingerprint
 	}
 	if model.OfficialInput > 0 {
@@ -356,7 +356,7 @@ func ModelMarkdown(catalog Catalog, model Model) string {
 			T("en", "fp.title"), T("en", "fp.ref", fp.BankBuiltAt),
 			T("en", "fp.col.lane"), T("en", "fp.col.result"), T("en", "fp.col.closest"), T("en", "fp.col.last"))
 		for _, lane := range fp.Lanes {
-			fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", lane.Label, T("en", "fp.state."+lane.State), dash(lane.Closest), lane.CheckedAtRFC3339)
+			fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", lane.Label, T("en", "fp.state."+lane.State), dash(lane.Closest), dash(lane.CheckedAtRFC3339))
 		}
 	}
 	b.WriteString("\n## Questions\n\n")
@@ -371,6 +371,9 @@ func ModelsMarkdown(catalog Catalog) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "<!-- Lazu · Model catalog · %s/models -->\n\n# Lazu model catalog\n\n", SiteOrigin)
 	fmt.Fprintf(&b, "%d models callable with one API key over native Anthropic, OpenAI, Gemini, and /v1/videos endpoints at `%s`. Prices in USD per million tokens; updated %s.\n", len(catalog.Models), APIOrigin, UpdatedLabel(catalog.UpdatedAt))
+	if href := catalog.fingerprintHref("en"); href != "" {
+		fmt.Fprintf(&b, "\n[%s](%s%s)\n", T("en", "fpo.title"), SiteOrigin, href)
+	}
 	for _, group := range GroupByMaker(catalog.Models) {
 		fmt.Fprintf(&b, "\n## %s\n\n| Model | Stable (in / out) | Agent (in / out) | Context | Page |\n|---|---|---|---|---|\n", MakerName(group.Maker, "en"))
 		for _, model := range group.Models {
@@ -429,6 +432,9 @@ func ModelsSitemap(catalog Catalog) string {
 		}
 	}
 	write("/models", newest, "0.9")
+	if href := catalog.fingerprintHref("en"); href != "" {
+		write(href, time.Time{}, "0.8")
+	}
 	for _, model := range catalog.Models {
 		write(ModelPath(model), model.LastModified, "0.7")
 	}

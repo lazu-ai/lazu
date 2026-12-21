@@ -25,6 +25,7 @@ import {
   type ChannelHealthRow,
   type ChannelHealthStatus,
 } from '../../hooks/health/useChannelHealthQuery';
+import { useLaneFingerprintsQuery } from '../../hooks/models/useModelFingerprints';
 import { unwrap } from '../../lib/api-error';
 import './channel-health.css';
 import { formatRelativeTime } from '../../lib/date';
@@ -270,6 +271,7 @@ export function ChannelHealthPage() {
      bars and the availability are the week behind it, the span a status page
      reader expects. A day showed too little and asked the reader to choose. */
   const health = useChannelHealthQuery(HEALTH_WINDOW);
+  const fingerprints = useLaneFingerprintsQuery();
   const payload = health.data;
   const isAdmin = Boolean(payload?.is_admin);
   const providers = useMemo(() => payload?.providers ?? [], [payload]);
@@ -1121,6 +1123,7 @@ export function ChannelHealthPage() {
         <StatusBoard
           allRows={payload.rows}
           bucketSeconds={payload.bucket_seconds}
+          fingerprints={fingerprints}
           isAdmin={isAdmin}
           kindLabel={kindLabel}
           laneLabel={laneLabel}

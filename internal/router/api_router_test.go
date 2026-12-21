@@ -95,6 +95,7 @@ func TestSetApiRouter_RegistersCriticalRoutes(t *testing.T) {
 		{method: "POST", path: "/api/user/stripe/pay"},
 		{method: "GET", path: "/api/user/self"},
 		{method: "GET", path: "/api/models/catalog"},
+		{method: "GET", path: "/api/user/models/fingerprints"},
 		{method: "POST", path: "/api/files"},
 		{method: "GET", path: "/api/usage/summary"},
 		{method: "GET", path: "/api/usage/requests/:request_id"},
@@ -113,6 +114,19 @@ func TestSetApiRouter_RegistersCriticalRoutes(t *testing.T) {
 		}
 	}
 
+}
+
+func TestUserModelFingerprintsRequireSession(t *testing.T) {
+	engine := gin.New()
+	engine.Use(sessions.Sessions("test-session", cookie.NewStore([]byte("test-secret"))))
+	SetApiRouter(engine)
+	for _, path := range []string{"/api/user/models/catalog", "/api/user/models/fingerprints"} {
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
+	}
 }
 
 func TestSetApiRouter_ModelCatalogAcceptsBearerAPIKey(t *testing.T) {

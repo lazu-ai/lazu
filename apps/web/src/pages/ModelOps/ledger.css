@@ -1052,34 +1052,6 @@
   opacity: 0.52;
 }
 
-/* The reason a source cannot go live yet sits on ink, like the health bars'
-   tip it is read beside. */
-.lazu-tooltip-content.mo-ink-tip {
-  background: var(--lazu-ink);
-  border-color: transparent;
-  box-shadow: var(--lazu-shadow-overlay);
-  color: var(--lazu-surface-solid);
-  max-width: 248px;
-  padding: 10px 12px;
-}
-
-.mo-ink-tip__body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  line-height: 1.5;
-}
-
-.mo-ink-tip__body b {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.mo-ink-tip__body span {
-  color: color-mix(in srgb, var(--lazu-surface-solid) 78%, transparent);
-  font-size: 12px;
-}
-
 /* The go-live confirmation: the facts the watch passed on, in a small
    dialog with no rules between its parts. Same selector shape as the
    console's modal defaults (console-review.css) so it outranks them. */

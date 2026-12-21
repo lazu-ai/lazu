@@ -169,3 +169,39 @@ export function useRunModelFingerprint() {
     onError: apiErrorHandler,
   });
 }
+
+/** A lane's verdict, as /api/user/models/fingerprints reports it to every
+ *  signed-in reader; no channel is named. */
+export type LaneFingerprint = {
+  checked_at?: string | null;
+  /** The reference model that ranked first, or "". */
+  closest?: string;
+  /** The last eight rounds, oldest first; "none" before the first check. */
+  history: (FingerprintState | 'none')[];
+  state: FingerprintState;
+};
+
+export type LaneFingerprints = {
+  bank_built_at?: string;
+  /** False when nothing is checked here or the reader may not see it. */
+  enabled: boolean;
+  every_hours: number;
+  models: Record<string, Record<string, LaneFingerprint>>;
+  /** Whether /models/fingerprint is open to everyone. */
+  public: boolean;
+};
+
+export function useLaneFingerprintsQuery(enabled = true) {
+  const query = useQuery({
+    enabled,
+    queryKey: queryKeys.console.table('lane-fingerprints', {}),
+    queryFn: async () =>
+      unwrap<LaneFingerprints>(
+        await API.get('/api/user/models/fingerprints', {
+          skipErrorHandler: true,
+        }),
+      ),
+    staleTime: 60 * 1000,
+  });
+  return query.data?.enabled ? query.data : null;
+}

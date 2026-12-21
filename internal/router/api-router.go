@@ -137,6 +137,7 @@ func SetApiRouter(router *gin.Engine) {
 				selfRoute.GET("/self", controller.GetSelf)
 				selfRoute.GET("/models", middleware.Deprecated(modelListDeprecatedSince, modelListSunset, "/api/user/models/catalog"), controller.GetUserModels)
 				selfRoute.GET("/models/catalog", controller.ListUserModelCatalog)
+				selfRoute.GET("/models/fingerprints", controller.GetUserModelFingerprints)
 				selfRoute.PUT("/self", controller.UpdateSelf)
 				selfRoute.PUT("/self/language", controller.UpdateSelfLanguage)
 				selfRoute.PUT("/self/timezone", controller.UpdateSelfTimezone)

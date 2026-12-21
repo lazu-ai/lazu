@@ -20,15 +20,42 @@ import (
 
 var publicCatalogCache struct {
 	sync.Mutex
-	catalog   publicsite.Catalog
-	expiresAt time.Time
+	catalog      publicsite.Catalog
+	fingerprints publicsite.Catalog
+	bankDir      string
+	expiresAt    time.Time
 }
 
 const publicCatalogTTL = time.Minute
 
 func publicCatalog() (publicsite.Catalog, error) {
+	var bank *fingerprintBank
+	if common.AppConfig.SourceChecks.FingerprintPublic {
+		bank, _ = configuredFingerprintBank()
+	}
+	catalog, err := catalogWithBank(bank)
+	if err != nil && bank != nil && len(catalog.Models) > 0 {
+		common.SysError("public catalog fingerprints: " + err.Error())
+		return catalog, nil
+	}
+	return catalog, err
+}
+
+func catalogWithBank(bank *fingerprintBank) (publicsite.Catalog, error) {
 	publicCatalogCache.Lock()
 	defer publicCatalogCache.Unlock()
+	catalog, err := baseCatalogLocked()
+	if err != nil || bank == nil {
+		return catalog, err
+	}
+	snapshot, err := fingerprintCatalog(catalog, bank, time.Now().UTC())
+	if err != nil {
+		return catalog, err
+	}
+	return snapshot, nil
+}
+
+func baseCatalogLocked() (publicsite.Catalog, error) {
 	if time.Now().Before(publicCatalogCache.expiresAt) && len(publicCatalogCache.catalog.Models) > 0 {
 		return publicCatalogCache.catalog, nil
 	}
@@ -73,9 +100,6 @@ func publicCatalog() (publicsite.Catalog, error) {
 		for index := range catalog.Models {
 			catalog.Models[index].LastModified = modified[catalog.Models[index].ID]
 		}
-	}
-	if err := addPublicFingerprints(catalog, time.Now()); err != nil {
-		common.SysError("public catalog fingerprints: " + err.Error())
 	}
 	publicCatalogCache.catalog = catalog
 	publicCatalogCache.expiresAt = time.Now().Add(publicCatalogTTL)
@@ -127,6 +151,11 @@ func PublicModelsIndex(locale string) gin.HandlerFunc {
 func PublicModelMaker(locale string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		maker := strings.TrimSpace(c.Param("vendor"))
+		switch maker {
+		case "fingerprint", "fingerprint.json", "fingerprint.md":
+			publicFingerprints(c, locale, strings.TrimPrefix(maker, "fingerprint"))
+			return
+		}
 		if maker == "sitemap.xml" && locale == "en" {
 			PublicModelsSitemap(c)
 			return

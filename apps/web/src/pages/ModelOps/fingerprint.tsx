@@ -1,4 +1,3 @@
-import { CircleHelp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
 import { Modal } from '../../components/ui/modal';
@@ -13,6 +12,7 @@ import {
   type FingerprintState,
   type FingerprintTarget,
 } from '../../hooks/models/useModelFingerprints';
+import { fingerprintTone, HelpMark } from '../Routes/lane-fingerprint';
 import type { TFunction } from 'i18next';
 import './fingerprint.css';
 
@@ -54,7 +54,7 @@ const fingerprintStateLabel = (state: FingerprintState, t: TFunction) =>
   })[state];
 
 const shellClass = (state: FingerprintState) =>
-  `fpc-shell is-${state === 'consistent' ? 'ok' : state === 'inconsistent' ? 'bad' : state === 'inconclusive' ? 'unk' : 'none'}`;
+  `fpc-shell is-${fingerprintTone(state)}`;
 
 /** Why a run could not decide, in one line. */
 const inconclusiveReason = (
@@ -147,48 +147,6 @@ export function FingerprintShell({
         <i aria-hidden='true' />
         {label}
       </button>
-    </Tooltip>
-  );
-}
-
-/** A small ? that says on hover what the numbers on this page rest on. */
-function HelpMark({
-  children,
-  href,
-  label,
-}: {
-  children: React.ReactNode;
-  href?: string;
-  label: string;
-}) {
-  const icon = <CircleHelp aria-hidden='true' size={15} strokeWidth={1.5} />;
-  return (
-    <Tooltip
-      align='start'
-      className='mo-ink-tip fpc-tip'
-      content={<span className='mo-ink-tip__body'>{children}</span>}
-      side='bottom'
-    >
-      {href ? (
-        <a
-          aria-label={label}
-          className='fpc-help'
-          href={href}
-          rel='noreferrer'
-          target='_blank'
-        >
-          {icon}
-        </a>
-      ) : (
-        <button
-          aria-label={label}
-          className='fpc-help'
-          data-owns-chrome='true'
-          type='button'
-        >
-          {icon}
-        </button>
-      )}
     </Tooltip>
   );
 }

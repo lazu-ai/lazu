@@ -1,0 +1,312 @@
+/* 指纹核对 in shared pieces: the status shell, the ? that explains it, the
+   lane dot and the record strip. Used by the plaza, the status page and the
+   channel dialog. Brand §3.3: a neutral micro-shell, the dot carries the
+   state. */
+
+.fpc-mono {
+  font-family: var(--lazu-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.fpc-muted {
+  color: var(--lazu-text-muted);
+}
+
+.fpc-shell {
+  align-items: center;
+  background: var(--lazu-surface-muted);
+  border: 0;
+  border-radius: var(--lazu-radius-badge);
+  color: var(--lazu-ink-body);
+  display: inline-flex;
+  font: inherit;
+  font-family: var(--lazu-font-sans);
+  font-size: 12px;
+  gap: 6px;
+  height: 20px;
+  line-height: 1;
+  padding: 0 7px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.fpc-shell i {
+  background: var(--lazu-text-faint);
+  border-radius: 50%;
+  flex: none;
+  height: 5.5px;
+  width: 5.5px;
+}
+
+.fpc-shell.is-ok i {
+  background: var(--lazu-ok-dot);
+}
+
+.fpc-shell.is-bad {
+  color: var(--lazu-danger);
+}
+
+.fpc-shell.is-bad i {
+  background: var(--lazu-danger);
+}
+
+.fpc-shell.is-unk i {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--lazu-text-faint);
+}
+
+.fpc-shell.is-none {
+  color: var(--lazu-text-muted);
+}
+
+.fpc-shell.is-none i {
+  display: none;
+}
+
+.fpc-shell[aria-disabled='true'] {
+  cursor: default;
+}
+
+.fpc-shell.is-button {
+  cursor: pointer;
+}
+
+.fpc-shell.is-button:focus-visible {
+  outline: 2px solid var(--lazu-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fpc-shell.is-button:hover {
+    background: var(--lazu-surface-selected);
+  }
+}
+
+/* ? */
+.fpc-help {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--lazu-radius-input);
+  color: var(--lazu-text-muted);
+  cursor: help;
+  display: inline-flex;
+  height: 24px;
+  justify-content: center;
+  margin-left: 4px;
+  padding: 0;
+  vertical-align: middle;
+  width: 24px;
+}
+
+.fpc-help:focus-visible {
+  outline: 2px solid var(--lazu-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fpc-help:hover {
+    background: var(--lazu-surface-muted);
+    color: var(--lazu-ink);
+  }
+}
+
+/* A finger gets 44px; the negative margin keeps the title line its own
+   height. The score's ? only explains on hover, so a touch screen drops it. */
+@media (hover: none) {
+  .fpc-help {
+    height: 44px;
+    margin: -10px -10px -10px -6px;
+    width: 44px;
+  }
+
+  .fpc-th-help .fpc-help {
+    display: none;
+  }
+}
+
+.fpc-th-help {
+  align-items: center;
+  display: inline-flex;
+}
+
+.fpc-th-help .fpc-help {
+  height: 18px;
+  width: 18px;
+}
+
+.plaza-table__fp .fpc-help svg {
+  height: 13px;
+  width: 13px;
+}
+
+/* The tooltip lines read lighter than their title (the shared tooltip is 550). */
+.lazu-tooltip-content.fpc-tip .mo-ink-tip__body span {
+  font-weight: 400;
+}
+
+.lazu-tooltip-content.fpc-tip {
+  max-width: 264px;
+}
+
+/* A lane badge with its verdict beside the name. */
+.lfp-lane {
+  gap: 5px;
+}
+
+/* Still checking: a paler dot than any verdict, but visible on the badge. */
+.lfp-dot {
+  background: color-mix(in srgb, var(--lazu-text-faint) 50%, transparent);
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  height: 6px;
+  width: 6px;
+}
+
+.lfp-dot.is-ok {
+  background: var(--lazu-ok-dot);
+}
+
+.lfp-dot.is-bad {
+  background: var(--lazu-danger);
+}
+
+.lfp-dot.is-unk {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--lazu-text-faint);
+}
+
+.lfp-legend__rule {
+  border-left: 1px solid var(--lazu-border);
+  height: 12px;
+  margin: 0 4px;
+}
+
+.lfp-legend .lfp-dot {
+  margin-left: 6px;
+}
+
+.lfp-strip {
+  display: inline-grid;
+  gap: 1.5px;
+  grid-auto-columns: 4px;
+  grid-auto-flow: column;
+  vertical-align: middle;
+}
+
+.lfp-strip i {
+  background: color-mix(in srgb, var(--lazu-text-faint) 17%, transparent);
+  border-radius: var(--lazu-radius-datamark);
+  height: 12px;
+}
+
+.lfp-strip i.is-ok {
+  background: color-mix(in srgb, var(--lazu-success) 82%, transparent);
+}
+
+.lfp-strip i.is-bad {
+  background: var(--lazu-danger);
+}
+
+.lfp-strip i.is-unk {
+  background: var(--lazu-text-faint);
+  opacity: 0.55;
+}
+
+/* An opened model's lanes: verdict, nearest reference, date and record. */
+.lfp-card {
+  background: var(--lazu-surface-raised);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-surface);
+  container-type: inline-size;
+  margin-top: 12px;
+  overflow: hidden;
+}
+
+.lfp-card__head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 14px 18px 6px;
+}
+
+.lfp-card__head h3 {
+  color: var(--lazu-ink);
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.lfp-card__head span,
+.lfp-card__head a {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+}
+
+.lfp-card__head a {
+  margin-left: auto;
+}
+
+.lfp-table {
+  font-size: 13px;
+}
+
+.lfp-table > [role='row'] {
+  align-items: center;
+  border-bottom: 1px solid var(--lazu-border);
+  display: grid;
+  grid-template-columns: 14% 22% 24% 18% minmax(0, 1fr);
+  min-height: 52px;
+}
+
+.lfp-table > [role='row']:first-child {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  min-height: 42px;
+}
+
+.lfp-table > [role='row']:last-child {
+  border-bottom: 0;
+}
+
+.lfp-table > [role='row'] > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 0 16px;
+}
+
+.lfp-table > [role='row'] > :first-child {
+  padding-left: 20px;
+}
+
+.lfp-table > [role='row'] > :last-child {
+  padding-right: 20px;
+}
+
+/* A phone keeps the lane, the verdict and the date. */
+@container (max-width: 560px) {
+  .lfp-table > [role='row'] {
+    grid-template-columns: 24% minmax(0, 1fr) 108px;
+  }
+
+  .lfp-table > [role='row'] > :nth-child(3),
+  .lfp-table > [role='row'] > :nth-child(5) {
+    display: none;
+  }
+
+  .lfp-table > [role='row'] > * {
+    padding-inline: 0 10px;
+  }
+
+  .lfp-table > [role='row'] > :first-child {
+    padding-left: 18px;
+  }
+
+  .lfp-table > [role='row'] > :nth-child(4) {
+    padding-right: 18px;
+    white-space: nowrap;
+  }
+}

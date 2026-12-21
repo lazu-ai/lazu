@@ -5,6 +5,7 @@ import (
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/setting"
+	"gorm.io/gorm"
 )
 
 const (
@@ -111,12 +112,15 @@ func FingerprintHistory(cell RouteObservationCell) ([]RouteFingerprintCheck, err
 	return rows, err
 }
 
-func FingerprintDays(since time.Time) ([]RouteFingerprintCheck, error) {
+func fingerprintChecksQuery(since, through time.Time) *gorm.DB {
+	return CoreDB().Model(&RouteFingerprintCheck{}).Select("channel_id,lane,model_name,checked_at,state").
+		Where("checked_at>=? AND checked_at<=? AND NOT skipped", since, through).Order("checked_at,id")
+}
+
+// FingerprintChecksBetween reads prior rounds only after LoadFingerprintRoutes
+// found a verdict. Both endpoints are inclusive.
+func FingerprintChecksBetween(since, through time.Time) ([]RouteFingerprintCheck, error) {
 	var rows []RouteFingerprintCheck
-	if !FingerprintTableReady() {
-		return rows, nil
-	}
-	err := CoreDB().Select("channel_id,lane,model_name,checked_at,state").Where("checked_at>=? AND NOT skipped", since).
-		Order("checked_at,id").Find(&rows).Error
+	err := fingerprintChecksQuery(since, through).Find(&rows).Error
 	return rows, err
 }

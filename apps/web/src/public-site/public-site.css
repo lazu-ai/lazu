@@ -1344,8 +1344,13 @@ body.lazu-site {
   vertical-align: middle;
 }
 
+.lazu-fp-strip--rounds {
+  gap: 1.5px;
+  grid-auto-columns: 4px;
+}
+
 .lazu-fp-strip > i {
-  background: var(--lazu-surface-selected);
+  background: color-mix(in srgb, var(--lazu-text-faint) 17%, transparent);
   border-radius: var(--lazu-radius-datamark, 1px);
   height: 12px;
 }
@@ -1380,6 +1385,10 @@ body.lazu-site {
 
 .lazu-fp-faint {
   color: var(--lazu-text-faint);
+}
+
+.lazu-fp-wait {
+  color: var(--lazu-text-muted);
 }
 
 .lazu-detail__section-head h2.lazu-fp-title {
@@ -1465,17 +1474,20 @@ body.lazu-site {
   margin-top: 24px;
 }
 
-#fingerprint .lazu-model__stamp {
+#fingerprint .lazu-model__stamp,
+.lazu-fpo .lazu-model__stamp {
   margin-top: 12px;
 }
 
-#fingerprint .lazu-code pre {
+#fingerprint .lazu-code pre,
+.lazu-fpo .lazu-code pre {
   margin: 0;
   overflow-x: auto;
   padding: 16px 20px;
 }
 
-#fingerprint .lazu-code code {
+#fingerprint .lazu-code code,
+.lazu-fpo .lazu-code code {
   font-family: var(--lazu-font-mono);
   font-size: 13px;
 }
@@ -1506,6 +1518,81 @@ body.lazu-site {
   /* Chinese verdicts are short: the row fits on one line, as drawn. */
   #fingerprint:lang(zh) .lazu-lanes td:is(:nth-child(2), :nth-child(4)) {
     white-space: nowrap;
+  }
+}
+
+/* The overview of every model's check: five counts, then a table per maker. */
+.lazu-site .lazu-fpo .lazu-detail__meta a {
+  color: inherit;
+}
+
+.lazu-fp-sum {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 20px 0 0;
+  max-width: 760px;
+}
+
+.lazu-fp-sum > div {
+  background: var(--lazu-surface-raised);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  justify-content: flex-end;
+  padding: 14px 16px;
+}
+
+.lazu-fp-sum dt {
+  color: var(--lazu-text-muted);
+  font-size: 13px;
+}
+
+.lazu-fp-sum dd {
+  font-family: var(--lazu-font-mono);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.lazu-detail__section-head h2.lazu-fp-maker {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.lazu-fpo .lazu-lanes tbody th {
+  border-bottom: 1px solid var(--lazu-surface-muted);
+  color: var(--lazu-ink);
+  font-size: 13px;
+  font-weight: 400;
+  height: 46px;
+  padding: 0 16px;
+}
+
+.lazu-fpo .lazu-lanes tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .lazu-fp-sum {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .lazu-fpo .lazu-lanes tbody th {
+    overflow-wrap: anywhere;
+    padding: 0 10px;
+    white-space: normal;
+  }
+
+  .lazu-fpo .lazu-lanes td {
+    line-height: 1.35;
+    padding-block: 8px;
+    white-space: normal;
   }
 }
 

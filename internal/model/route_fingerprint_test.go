@@ -42,10 +42,23 @@ func TestPostgresFingerprintReads(t *testing.T) {
 	if len(history) != 14 || !history[13].CheckedAt.Equal(at.Add(-1400*time.Hour)) {
 		t.Fatal(history)
 	}
-	days, err := FingerprintDays(at.Add(-720 * time.Hour))
-	must(err)
-	if len(days) != 720 {
-		t.Fatal(len(days))
+	baseline := db.Model(&RouteFingerprintCheck{}).Select("channel_id,lane,model_name,checked_at,state").
+		Where("checked_at>=? AND NOT skipped", at.Add(-720*time.Hour)).Order("checked_at,id")
+	measureLogQuery(t, db, "30 days", baseline, 720)
+	for _, interval := range []time.Duration{24 * time.Hour, 168 * time.Hour} {
+		from, through := at.Add(-10*interval), at.Add(-interval)
+		rows, err := FingerprintChecksBetween(from, through)
+		must(err)
+		want := int(9*interval/time.Hour) + 1
+		if len(rows) != want || !rows[0].CheckedAt.Equal(from) || !rows[want-1].CheckedAt.Equal(through) {
+			t.Fatalf("interval %s: got %d checks", interval, len(rows))
+		}
+		q := fingerprintChecksQuery(from, through)
+		measureLogQuery(t, db, interval.String(), q, want)
+		nodes := explainLogPage(t, db, q)
+		if logRowsRead(nodes) > float64(want) || !strings.Contains(toJSON(nodes), "idx_route_fingerprint_check_checked_at") {
+			t.Fatalf("expected a bounded time index scan: %s", toJSON(nodes))
+		}
 	}
 	var plan []string
 	must(db.Raw(`EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM route_fingerprint_check WHERE channel_id=7 AND lane='stable' AND model_name='sample' AND NOT skipped ORDER BY checked_at DESC,id DESC LIMIT 14`).Scan(&plan).Error)

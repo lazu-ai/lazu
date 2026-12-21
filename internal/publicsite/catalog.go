@@ -173,8 +173,10 @@ type Model struct {
 
 // Catalog is the parsed public catalog plus when it was read.
 type Catalog struct {
-	Models    []Model
-	UpdatedAt time.Time
+	FingerprintBankBuiltAt string
+	FingerprintEveryHours  int
+	Models                 []Model
+	UpdatedAt              time.Time
 }
 
 // ParseCatalog reads the /models.json body.

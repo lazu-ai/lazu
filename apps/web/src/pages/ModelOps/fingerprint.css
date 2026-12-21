@@ -1,91 +1,12 @@
 /* 指纹核对 — the status shell in a channel's model table and the dialog behind
    it. Brand §3.3: a neutral micro-shell, the dot carries the state. */
 
-.fpc-mono {
-  font-family: var(--lazu-font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.fpc-muted {
-  color: var(--lazu-text-muted);
-}
-
 .fpc-plain {
   font-weight: 400;
 }
 
 .fpc-end {
   text-align: right;
-}
-
-.fpc-shell {
-  align-items: center;
-  background: var(--lazu-surface-muted);
-  border: 0;
-  border-radius: var(--lazu-radius-badge);
-  color: var(--lazu-ink-body);
-  display: inline-flex;
-  font: inherit;
-  font-family: var(--lazu-font-sans);
-  font-size: 12px;
-  gap: 6px;
-  height: 20px;
-  line-height: 1;
-  padding: 0 7px;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-
-.fpc-shell i {
-  background: var(--lazu-text-faint);
-  border-radius: 50%;
-  flex: none;
-  height: 5.5px;
-  width: 5.5px;
-}
-
-.fpc-shell.is-ok i {
-  background: var(--lazu-ok-dot);
-}
-
-.fpc-shell.is-bad {
-  color: var(--lazu-danger);
-}
-
-.fpc-shell.is-bad i {
-  background: var(--lazu-danger);
-}
-
-.fpc-shell.is-unk i {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--lazu-text-faint);
-}
-
-.fpc-shell.is-none {
-  color: var(--lazu-text-muted);
-}
-
-.fpc-shell.is-none i {
-  display: none;
-}
-
-.fpc-shell[aria-disabled='true'] {
-  cursor: default;
-}
-
-.fpc-shell.is-button {
-  cursor: pointer;
-}
-
-.fpc-shell.is-button:focus-visible {
-  outline: 2px solid var(--lazu-focus);
-  outline-offset: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .fpc-shell.is-button:hover {
-    background: var(--lazu-surface-selected);
-  }
 }
 
 /* The shell sits on the model's name line; on a phone it may drop below. */
@@ -100,59 +21,6 @@
   .fpc-name {
     flex-wrap: wrap;
   }
-}
-
-/* ? */
-.fpc-help {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: var(--lazu-radius-input);
-  color: var(--lazu-text-muted);
-  cursor: help;
-  display: inline-flex;
-  height: 24px;
-  justify-content: center;
-  margin-left: 4px;
-  padding: 0;
-  vertical-align: middle;
-  width: 24px;
-}
-
-.fpc-help:focus-visible {
-  outline: 2px solid var(--lazu-focus);
-  outline-offset: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .fpc-help:hover {
-    background: var(--lazu-surface-muted);
-    color: var(--lazu-ink);
-  }
-}
-
-/* A finger gets 44px; the negative margin keeps the title line its own
-   height. The score's ? only explains on hover, so a touch screen drops it. */
-@media (hover: none) {
-  .fpc-help {
-    height: 44px;
-    margin: -10px -10px -10px -6px;
-    width: 44px;
-  }
-
-  .fpc-th-help .fpc-help {
-    display: none;
-  }
-}
-
-.fpc-th-help {
-  align-items: center;
-  display: inline-flex;
-}
-
-.fpc-th-help .fpc-help {
-  height: 18px;
-  width: 18px;
 }
 
 /* The dialog: 780px on a desktop, the shared full-width sheet below 768px.
@@ -358,13 +226,4 @@ body:has(.console-review) .fpc-dialog .lazu-modal-description {
   .fpc-table td {
     padding-inline: 10px;
   }
-}
-
-/* The tooltip lines read lighter than their title (the shared tooltip is 550). */
-.lazu-tooltip-content.fpc-tip .mo-ink-tip__body span {
-  font-weight: 400;
-}
-
-.lazu-tooltip-content.fpc-tip {
-  max-width: 264px;
 }

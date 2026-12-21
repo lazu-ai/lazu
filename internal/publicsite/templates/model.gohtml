@@ -186,10 +186,10 @@
               {{- range .Lanes}}
               <tr>
                 <td><span class="lazu-lanes__name"><span class="lazu-chart__key" data-chart-lane="{{.Key}}" aria-hidden="true"></span><b>{{.Label}}</b></span></td>
-                <td><span class="lazu-fp-state">{{if eq .State "consistent"}}<span class="lazu-dot lazu-dot--success" aria-hidden="true"></span><span>{{t "fp.state.consistent"}}</span>{{else if eq .State "inconsistent"}}<span class="lazu-dot lazu-dot--danger" aria-hidden="true"></span><span class="lazu-fp-bad">{{t "fp.state.inconsistent"}}</span>{{else}}<span class="lazu-dot lazu-dot--ring" aria-hidden="true"></span><span>{{t "fp.state.inconclusive"}}</span>{{end}}</span></td>
+                <td><span class="lazu-fp-state">{{if eq .State "consistent"}}<span class="lazu-dot lazu-dot--success" aria-hidden="true"></span><span>{{t "fp.state.consistent"}}</span>{{else if eq .State "inconsistent"}}<span class="lazu-dot lazu-dot--danger" aria-hidden="true"></span><span class="lazu-fp-bad">{{t "fp.state.inconsistent"}}</span>{{else if eq .State "pending"}}<span class="lazu-fp-wait">{{t "fp.state.pending"}}</span>{{else}}<span class="lazu-dot lazu-dot--ring" aria-hidden="true"></span><span>{{t "fp.state.inconclusive"}}</span>{{end}}</span></td>
                 <td>{{if .Closest}}<span class="lazu-site-mono">{{.Closest}}</span>{{else}}<span class="lazu-fp-faint">—</span>{{end}}</td>
-                <td><time class="lazu-site-mono" datetime="{{.CheckedAtRFC3339}}">{{.CheckedAt}}</time></td>
-                <td class="lazu-num"><span class="lazu-fp-strip" role="img" aria-label="{{.Label}}">{{range .History}}<i class="{{fpCell .}}"></i>{{end}}</span></td>
+                <td>{{if .CheckedAt}}<time class="lazu-site-mono" datetime="{{.CheckedAtRFC3339}}">{{.CheckedAt}}</time>{{else}}<span class="lazu-fp-faint">—</span>{{end}}</td>
+                <td class="lazu-num"><span class="lazu-fp-strip lazu-fp-strip--rounds" role="img" aria-label="{{.Label}}">{{range .History}}<i class="{{fpCell .}}"></i>{{end}}</span></td>
               </tr>
               {{- end}}
             </tbody>
@@ -201,7 +201,7 @@
           <button type="button" class="lazu-code__copy" data-copy-from="fp-cmd" data-copied-label="{{t "model.copied"}}">{{t "sample.copy"}}</button>
           <pre><code id="fp-cmd">{{$m.FingerprintCommand}}</code></pre>
         </div>
-        <p class="lazu-model__stamp"><a href="{{docs "models/fingerprint"}}">{{t "fp.method"}}</a> · <a class="lazu-site-mono" href="{{$m.JSONHref}}">{{base $m.JSONHref}}</a></p>
+        <p class="lazu-model__stamp">{{with $m.FingerprintHref}}<a href="{{.}}">{{t "fpo.all"}}</a> · {{end}}<a href="{{docs "models/fingerprint"}}">{{t "fp.method"}}</a> · <a class="lazu-site-mono" href="{{$m.JSONHref}}">{{base $m.JSONHref}}</a></p>
       </section>
       {{- end}}
 

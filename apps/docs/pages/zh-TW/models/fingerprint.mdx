@@ -5,7 +5,7 @@ description: "Lazu 每 7 天核對每條線路上的文字模型是否像它聲�
 
 # 指紋核對
 
-Lazu 每 7 天核對一次各線路上有參考資料的文字模型：請模型列出一串隨機整數，再將數字的分布與公開的參考資料庫比對，看聲稱的模型是否排名第一。結果寫在每個模型頁的「指紋核對」一節，也在模型 JSON 的 `fingerprint` 欄位裡。
+Lazu 每 7 天核對一次各線路上有參考資料的文字模型：請模型列出一串隨機整數，再將數字的分布與公開的參考資料庫比對，看聲稱的模型是否排名第一。結果寫在每個模型頁的「指紋核對」一節，也在模型 JSON 的 `fingerprint` 欄位裡。所有模型的結果在[模型指紋核對](https://lazu.ai/zh-TW/models/fingerprint)一頁。
 
 ## 怎麼核對
 
@@ -22,9 +22,12 @@ Lazu 每 7 天核對一次各線路上有參考資料的文字模型：請模型
 | 與參考一致 | 聲稱的模型排名第一 |
 | 不一致 | 排名第一的是其他模型，立刻複核一輪仍是如此 |
 | 無法判定 | 有效回答不足 3 份，或前兩名難以區分，或複核一輪的結果不同 |
-| 不顯示 | 參考資料庫尚未收錄這個模型，或它不是文字模型 |
+| 核對中 | 這條線路尚未全部核對完 |
+| 未收錄 | 參考資料庫尚未收錄這個模型。個別模型頁上不顯示這一節 |
 
-一條線路的結果取最保守的一個：只要有一處核對不一致，就顯示「不一致」。
+圖像、影片與向量模型不做核對。
+
+一條線路的結果取最保守的一個：只要有一處核對不一致，就顯示「不一致」；還有尚未核對的，顯示「核對中」。
 
 ## 它不能說明什麼
 
@@ -47,4 +50,12 @@ npx lmfpd@latest -b https://api.lazu.ai/v1 -k "$LAZU_API_KEY" -m gpt-6.3-astra -
 curl https://lazu.ai/models/openai/gpt-6.3-astra.json | jq '.fingerprint'
 ```
 
-`fingerprint.lanes[]` 每條線路一項：`lane`、`state`（`consistent`、`inconsistent` 或 `inconclusive`）、`closest`、`checked_at`，以及近 30 天的 `history`。
+`fingerprint.lanes[]` 每條線路一項：`lane`、`state`（`consistent`、`inconsistent`、`inconclusive` 或 `pending`）、`closest`、`checked_at`，以及近 8 次的 `history`，由舊到新。
+
+一次讀取所有模型：
+
+```bash
+curl https://lazu.ai/models/fingerprint.json
+```
+
+這裡也會列出參考資料庫沒有的模型，`state` 為 `uncovered`。

@@ -142,6 +142,7 @@ func loadBase() (*template.Template, error) {
 				case "inconclusive":
 					return "unk"
 				default:
+					// none, pending and uncovered have no verdict to color.
 					return ""
 				}
 			},
