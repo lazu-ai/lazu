@@ -149,6 +149,19 @@ type SourceChecksConfig struct {
 	LongContextMinShare float64 `yaml:"long_context_min_share"`
 	// CheckEveryHours is how often each check runs on a watched route.
 	CheckEveryHours int `yaml:"check_every_hours"`
+
+	// FingerprintBankDir selects the local reference library. Empty by default to disable checks.
+	FingerprintBankDir string `yaml:"fingerprint_bank_dir"`
+	// FingerprintPublic opts in to publishing results on public model pages and feeds.
+	FingerprintPublic bool `yaml:"fingerprint_public"`
+	// FingerprintEveryHours sets the interval between route checks (default 24 hours).
+	FingerprintEveryHours int `yaml:"fingerprint_every_hours"`
+	// FingerprintMaxPerSweep caps the number of routes checked per sweep (default 6).
+	FingerprintMaxPerSweep int `yaml:"fingerprint_max_per_sweep"`
+	// FingerprintMaxOutputTokens limits output per challenge (default 6000 tokens).
+	FingerprintMaxOutputTokens int `yaml:"fingerprint_max_output_tokens"`
+	// FingerprintMinMargin sets the minimum calibrated gap between the top two references (default 0.10).
+	FingerprintMinMargin float64 `yaml:"fingerprint_min_margin"`
 }
 
 // Observation is how long a new route is watched.
@@ -339,14 +352,18 @@ func defaultConfig() AppConfigStruct {
 	// Source checks: generic defaults. A deployment sets its own bars in
 	// config.yaml (source_checks).
 	c.SourceChecks = SourceChecksConfig{
-		ObservationDays:      5,
-		MinSamples:           20,
-		MinSuccessRate:       0.95,
-		MaxBillingRatio:      1.10,
-		BillingFramingTokens: 256,
-		LongContextTokens:    32_000,
-		LongContextMinShare:  0.7,
-		CheckEveryHours:      24,
+		FingerprintEveryHours:      24,
+		FingerprintMaxPerSweep:     6,
+		FingerprintMaxOutputTokens: 6000,
+		FingerprintMinMargin:       0.10,
+		ObservationDays:            5,
+		MinSamples:                 20,
+		MinSuccessRate:             0.95,
+		MaxBillingRatio:            1.10,
+		BillingFramingTokens:       256,
+		LongContextTokens:          32_000,
+		LongContextMinShare:        0.7,
+		CheckEveryHours:            24,
 	}
 
 	return c
@@ -823,6 +840,14 @@ func applySourceChecksSection(section map[string]any, cfg *SourceChecksConfig) {
 		}
 		*target = value
 	}
+	if dir, ok := section["fingerprint_bank_dir"].(string); ok {
+		cfg.FingerprintBankDir = strings.TrimSpace(dir)
+	}
+	cfg.FingerprintPublic, _ = section["fingerprint_public"].(bool)
+	intKey("fingerprint_every_hours", 1, 24*90, &cfg.FingerprintEveryHours)
+	intKey("fingerprint_max_per_sweep", 1, 1000, &cfg.FingerprintMaxPerSweep)
+	intKey("fingerprint_max_output_tokens", 1, 1000000, &cfg.FingerprintMaxOutputTokens)
+	floatKey("fingerprint_min_margin", 0, 1, true, &cfg.FingerprintMinMargin)
 	intKey("observation_days", 1, 90, &cfg.ObservationDays)
 	intKey("min_samples", 1, 100_000, &cfg.MinSamples)
 	floatKey("min_success_rate", 0, 1, false, &cfg.MinSuccessRate)

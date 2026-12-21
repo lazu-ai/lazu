@@ -238,6 +238,14 @@ telegram:
 #   check_every_hours       how often each check runs on a watched route
 # -----------------------------------------------------------
 # source_checks:
+#   # Empty disables fingerprint checks. Fetch with ops/scripts/fetch-fingerprint-bank.sh DIR
+#   # and mount the same local directory on the API and worker. Restart after changes.
+#   fingerprint_bank_dir: ""
+#   fingerprint_public: false  # keep results admin-only until explicitly published
+#   fingerprint_every_hours: 24
+#   fingerprint_max_per_sweep: 6
+#   fingerprint_max_output_tokens: 6000  # per prompt, three prompts per round
+#   fingerprint_min_margin: 0.10  # minimum top-two calibrated gap within the bank (0..1)
 #   observation_days: 5
 #   min_samples: 20
 #   min_success_rate: 0.95

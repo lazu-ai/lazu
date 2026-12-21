@@ -74,6 +74,9 @@ func publicCatalog() (publicsite.Catalog, error) {
 			catalog.Models[index].LastModified = modified[catalog.Models[index].ID]
 		}
 	}
+	if err := addPublicFingerprints(catalog, time.Now()); err != nil {
+		common.SysError("public catalog fingerprints: " + err.Error())
+	}
 	publicCatalogCache.catalog = catalog
 	publicCatalogCache.expiresAt = time.Now().Add(publicCatalogTTL)
 	return catalog, nil

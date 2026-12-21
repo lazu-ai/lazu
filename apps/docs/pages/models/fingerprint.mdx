@@ -1,0 +1,50 @@
+---
+title: "Fingerprint check: is the model on a lane the one it claims to be?"
+description: "How Lazu checks every seven days that each lane's text model answers like the model it claims to be, how to read the result, what the check cannot tell you, and how to run it yourself."
+---
+
+# Fingerprint check
+
+Every seven days, Lazu checks each eligible text model on each lane: the model lists a run of random integers, the distribution of the numbers is compared with a public reference library, and the check looks at whether the claimed model ranks first. The result is on each model page under "Fingerprint check", and in the model's JSON as `fingerprint`.
+
+## How it is checked
+
+1. Prompts: 3 prompts, each asking the model to list about 300 integers from 1 to 355 off the top of its head. The prompt language varies.
+2. Sending: the prompts take the same lane as your requests.
+3. Comparing: the distribution of the numbers in the answers is compared with that of every model in the reference library, and the models are ranked by similarity.
+
+The prompts and the comparison come from the open-source project [dubias](https://github.com/Ikaleio/dubias) (MIT). The reference library is its published release, and the model page states which one was used.
+
+## Reading the result
+
+| Shown | Meaning |
+| --- | --- |
+| Consistent with reference | The claimed model ranks first |
+| Inconsistent | Another model ranks first, and a second round run straight away agrees |
+| Inconclusive | Fewer than 3 valid answers, the top two cannot be told apart, or the second round disagreed |
+| Not shown | The reference library does not include this model yet, or it is not a text model |
+
+A lane shows the most cautious result: if any check is inconsistent, the lane reads Inconsistent.
+
+## What it cannot tell you
+
+- It is a statistical comparison, not proof of identity. Models are ranked only against the ones in the reference library.
+- Closely related models in one family have similar distributions and can end up Inconclusive.
+- It does not show whether reasoning effort, context length or caching are provided as claimed.
+- The Agent lane is reached through coding tools, whose own prompts travel with each request, so its result is more often Inconclusive.
+
+## Run your own check
+
+```bash
+npx lmfpd@latest -b https://api.lazu.ai/v1 -k "$LAZU_API_KEY" -m gpt-6.3-astra -a cc
+```
+
+One round is 3 requests, billed to your key at the normal rate. To test one lane, choose it in the API key's settings first.
+
+## Read the result
+
+```bash
+curl https://lazu.ai/models/openai/gpt-6.3-astra.json | jq '.fingerprint'
+```
+
+`fingerprint.lanes[]` has one entry per lane: `lane`, `state` (`consistent`, `inconsistent` or `inconclusive`), `closest`, `checked_at` and `history` for the last 30 days.

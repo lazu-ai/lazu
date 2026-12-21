@@ -2,36 +2,18 @@ package worker
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/controller"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/service/uploader"
 	"github.com/lazu-ai/lazu/internal/setting/operation_setting"
 )
 
-const hostedTaskLeasePrefix = "lazu:jobs:lease:"
-
-// claimHostedTaskLease persists cadence/cooldown state across short-lived
-// run-once containers. Hosted Jobs require Redis for this coordination; when
-// it is unavailable we fail closed instead of repeating provider calls or
-// operator notifications on every cron delivery.
-func claimHostedTaskLease(ctx context.Context, name string, ttl time.Duration) (bool, error) {
-	if !common.RedisEnabled || common.RDB == nil {
-		return false, errors.New("hosted task coordination requires Redis")
-	}
-	return common.RDB.SetNX(
-		ctx,
-		hostedTaskLeasePrefix+name,
-		time.Now().UTC().Format(time.RFC3339Nano),
-		ttl,
-	).Result()
-}
-
 func runHostedTaskWhenDue(ctx context.Context, name string, interval time.Duration, run func() error) error {
-	acquired, err := claimHostedTaskLease(ctx, name, interval)
+	acquired, err := service.ClaimJobLease(ctx, name, interval)
 	if err != nil || !acquired {
 		return err
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/types"
 )
 
@@ -126,5 +127,5 @@ func alertUpstreamAccount(ctx context.Context, f model.UpstreamAccountFailure) e
 		Blocks:    []common.MailBlock{{Facts: facts}},
 	}
 	lease := fmt.Sprintf("upstream-account:%s:%d", reason.title, f.ChannelID)
-	return sendLeasedOpsMail(ctx, lease, upstreamAccountAlertTTL, subject, mail)
+	return service.SendLeasedOpsMail(ctx, lease, upstreamAccountAlertTTL, subject, mail)
 }

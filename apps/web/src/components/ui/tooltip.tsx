@@ -3,6 +3,8 @@ import React from 'react';
 import { cn } from '../../lib/cn';
 
 type TooltipProps = {
+  /** Which edge of the trigger the popup lines up with; centred by default. */
+  align?: TooltipPrimitive.Positioner.Props['align'];
   children: React.ReactElement;
   /** Extra class on the popup, for the rare tooltip that needs the ink
    *  treatment of the health bars' tip rather than the paper one. */
@@ -14,6 +16,7 @@ type TooltipProps = {
 };
 
 export function Tooltip({
+  align,
   children,
   className,
   content,
@@ -31,6 +34,7 @@ export function Tooltip({
         <TooltipPrimitive.Trigger render={children} />
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Positioner
+            align={align}
             className='lazu-tooltip-positioner'
             side={side}
             sideOffset={7}

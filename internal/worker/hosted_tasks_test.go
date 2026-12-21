@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
+	"github.com/lazu-ai/lazu/internal/service"
 )
 
 func TestClaimHostedTaskLeaseRequiresRedis(t *testing.T) {
@@ -18,7 +19,7 @@ func TestClaimHostedTaskLeaseRequiresRedis(t *testing.T) {
 		common.RDB = previousClient
 	})
 
-	acquired, err := claimHostedTaskLease(context.Background(), "test", time.Minute)
+	acquired, err := service.ClaimJobLease(context.Background(), "test", time.Minute)
 	if err == nil {
 		t.Fatal("expected hosted task lease to require Redis")
 	}

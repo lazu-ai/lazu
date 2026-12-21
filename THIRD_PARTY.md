@@ -16,6 +16,7 @@ Regenerate with `go-licenses report ./apps/... ./internal/... ./pkg/...`
 
 | Module                                                                                                                                                                                           | License      |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| [github.com/Ikaleio/dubias/sdk/go](https://github.com/Ikaleio/dubias/blob/sdk/go/v0.4.0/LICENSE)                                                                                                 | MIT          |
 | [github.com/andybalholm/brotli](https://github.com/andybalholm/brotli/blob/v1.1.1/LICENSE)                                                                                                       | MIT          |
 | [github.com/anknown/ahocorasick](https://github.com/anknown/ahocorasick/blob/d75dbd5169c0/LICENSE)                                                                                               | MIT          |
 | [github.com/anknown/darts](https://github.com/anknown/darts/blob/83ff685239e6/LICENSE)                                                                                                           | MIT          |

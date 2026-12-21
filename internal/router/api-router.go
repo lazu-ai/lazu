@@ -420,6 +420,9 @@ func SetApiRouter(router *gin.Engine) {
 		modelOpsRoute := apiRouter.Group("/model_ops")
 		modelOpsRoute.Use(middleware.RootAuth())
 		{
+			modelOpsRoute.GET("/fingerprints", controller.GetFingerprints)
+			modelOpsRoute.GET("/fingerprints/detail", controller.GetFingerprintDetail)
+			modelOpsRoute.POST("/fingerprints/run", controller.RunFingerprint)
 			modelOpsRoute.GET("/sources", controller.GetModelOpsSources)
 			modelOpsRoute.GET("/sources/count", controller.GetModelOpsSourceCount)
 			modelOpsRoute.GET("/pools", controller.GetModelOpsPools)

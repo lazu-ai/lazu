@@ -42,6 +42,7 @@ import {
   usagePressure,
 } from './channelInventory';
 import { ChannelQuotaMonitorDialog } from './ChannelQuotaMonitorDialog';
+import { FingerprintDialog, FingerprintShell } from './fingerprint';
 import {
   formatLatency,
   formatShare,
@@ -86,6 +87,11 @@ import {
   useChannelsQuery,
 } from '../../hooks/channels/useChannelsQuery';
 import { useDelayedReveal } from '../../hooks/common/useDelayedReveal';
+import {
+  fingerprintCellKey,
+  useModelFingerprintsQuery,
+  type FingerprintTarget,
+} from '../../hooks/models/useModelFingerprints';
 import { useChannelLanesQuery } from '../../hooks/models/useModelOpsDimensions';
 import {
   useModelOpsMutations,
@@ -169,6 +175,9 @@ function ChannelModelsPanel({
 }) {
   const [showAll, setShowAll] = useState(false);
   const [probes, setProbes] = useState<Record<string, InlineProbeState>>({});
+  const [fingerprintTarget, setFingerprintTarget] =
+    useState<FingerprintTarget | null>(null);
+  const fingerprints = useModelFingerprintsQuery();
 
   const names = useMemo(() => source.model_names || [], [source.model_names]);
   const { data: pools, pending, error, retry } = useChannelPools(names);
@@ -306,6 +315,15 @@ function ChannelModelsPanel({
                   const upstream = mapping[name];
                   const brand = resolveProviderBrand({ id: name });
                   const probe = probes[name];
+                  const fingerprint = fingerprints.configured
+                    ? fingerprints.byRoute.get(
+                        fingerprintCellKey(
+                          source.internal_id,
+                          source.lane,
+                          name,
+                        ),
+                      )
+                    : undefined;
                   return (
                     <tr
                       className={probe?.status === 'fail' ? 'is-row-err' : ''}
@@ -317,13 +335,21 @@ function ChannelModelsPanel({
                             <ProviderLogo brand={brand} decorative size={20} />
                           )}
                           <div className='sp-model-cell__text'>
-                            <button
-                              className='sp-plain sp-mono sp-ink'
-                              type='button'
-                              onClick={() => onRoute(name)}
-                            >
-                              {name}
-                            </button>
+                            <div className='fpc-name'>
+                              <button
+                                className='sp-plain sp-mono sp-ink'
+                                type='button'
+                                onClick={() => onRoute(name)}
+                              >
+                                {name}
+                              </button>
+                              {fingerprint ? (
+                                <FingerprintShell
+                                  cell={fingerprint}
+                                  onOpen={setFingerprintTarget}
+                                />
+                              ) : null}
+                            </div>
                             {upstream && upstream !== name ? (
                               <div className='sp-mono sp-sub'>
                                 {t(`${ns}.supply.upstreamName`, {
@@ -468,6 +494,12 @@ function ChannelModelsPanel({
           ) : null}
         </div>
       )}
+      <FingerprintDialog
+        target={fingerprintTarget}
+        onOpenChange={(open) => {
+          if (!open) setFingerprintTarget(null);
+        }}
+      />
     </div>
   );
 }

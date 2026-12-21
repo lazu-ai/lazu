@@ -129,6 +129,8 @@ type DesignArenaEntry struct {
 }
 
 type Model struct {
+	Fingerprint *FingerprintView `json:"-"`
+
 	Benchmarks          *Benchmarks     `json:"benchmarks,omitempty"`
 	ID                  string          `json:"id"`
 	Maker               string          `json:"maker,omitempty"`

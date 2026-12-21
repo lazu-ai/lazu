@@ -3,6 +3,7 @@ module github.com/lazu-ai/lazu
 go 1.26.12
 
 require (
+	github.com/Ikaleio/dubias/sdk/go v0.4.0
 	github.com/andybalholm/brotli v1.2.7
 	github.com/anknown/ahocorasick v0.0.0-20190904063843-d75dbd5169c0
 	github.com/aws/aws-sdk-go-v2 v1.47.4

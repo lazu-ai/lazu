@@ -250,11 +250,28 @@ func ReserveChannelProbeBudget(dayStart time.Time, budget float64, amount float6
 	if err != nil {
 		return false, err
 	}
-	seed := ChannelProbeBudget{Day: day, ReservedUSD: legacySpent, UpdatedAt: time.Now().UTC()}
-	if err := CoreDB().Clauses(clause.OnConflict{DoNothing: true}).Create(&seed).Error; err != nil {
+	return reserveProbeBudget(ChannelProbeBudget{}.TableName(), day, legacySpent, budget, amount)
+}
+
+// Fingerprints use the same atomic daily limit independently. Their long
+// prompts must never consume the budget for liveness and observation.
+type FingerprintBudget ChannelProbeBudget
+
+func (FingerprintBudget) TableName() string { return "fingerprint_budget" }
+
+func ReserveFingerprintBudget(dayStart time.Time, budget, amount float64) (bool, error) {
+	if budget < 0 {
+		return true, nil
+	}
+	return reserveProbeBudget(FingerprintBudget{}.TableName(), dayStart.UTC().Format(time.DateOnly), 0, budget, max(amount, 0))
+}
+
+func reserveProbeBudget(table, day string, initial, budget, amount float64) (bool, error) {
+	seed := ChannelProbeBudget{Day: day, ReservedUSD: initial, UpdatedAt: time.Now().UTC()}
+	if err := CoreDB().Table(table).Clauses(clause.OnConflict{DoNothing: true}).Create(&seed).Error; err != nil {
 		return false, err
 	}
-	result := CoreDB().Model(&ChannelProbeBudget{}).
+	result := CoreDB().Table(table).
 		Where("day = ? AND reserved_usd + ? <= ?", day, amount, budget).
 		Updates(map[string]any{
 			"reserved_usd": gorm.Expr("reserved_usd + ?", amount),
@@ -272,8 +289,16 @@ func ReleaseChannelProbeBudget(dayStart time.Time, amount float64) error {
 	if CoreDB() == nil || amount <= 0 {
 		return nil
 	}
-	day := dayStart.UTC().Format("2006-01-02")
-	return CoreDB().Model(&ChannelProbeBudget{}).
+	return releaseProbeBudget(ChannelProbeBudget{}.TableName(), dayStart, amount)
+}
+
+func ReleaseFingerprintBudget(dayStart time.Time, amount float64) error {
+	return releaseProbeBudget(FingerprintBudget{}.TableName(), dayStart, amount)
+}
+
+func releaseProbeBudget(table string, dayStart time.Time, amount float64) error {
+	day := dayStart.UTC().Format(time.DateOnly)
+	return CoreDB().Table(table).
 		Where("day = ?", day).
 		Updates(map[string]any{
 			"reserved_usd": gorm.Expr(
@@ -371,9 +396,12 @@ func PurgeOldChannelProbeResults(before time.Time) error {
 	if err := TelemetryDB().Where("probed_at < ?", before).Delete(&ChannelProbeResult{}).Error; err != nil {
 		return err
 	}
-	if CoreDB().Migrator().HasTable(&ChannelProbeBudget{}) {
+	for _, ledger := range []any{&ChannelProbeBudget{}, &FingerprintBudget{}} {
+		if !CoreDB().Migrator().HasTable(ledger) {
+			continue
+		}
 		if err := CoreDB().Where("day < ?", before.UTC().Format("2006-01-02")).
-			Delete(&ChannelProbeBudget{}).Error; err != nil {
+			Delete(ledger).Error; err != nil {
 			return err
 		}
 	}

@@ -38,6 +38,7 @@ type SidebarCopy = {
     string,
     string,
     string,
+    string,
   ];
 };
 
@@ -84,6 +85,7 @@ const sidebarCopy: Record<DocsLocale, SidebarCopy> = {
       "Lazu vs Kong AI Gateway",
       "Lazu vs OpenRouter",
       "Overview",
+      "Fingerprint check",
     ],
   },
   zh: {
@@ -128,6 +130,7 @@ const sidebarCopy: Record<DocsLocale, SidebarCopy> = {
       "Lazu 与 Kong AI Gateway",
       "Lazu 与 OpenRouter",
       "总览",
+      "指纹核对",
     ],
   },
   "zh-TW": {
@@ -172,6 +175,7 @@ const sidebarCopy: Record<DocsLocale, SidebarCopy> = {
       "Lazu 與 Kong AI Gateway",
       "Lazu 與 OpenRouter",
       "總覽",
+      "指紋核對",
     ],
   },
   ja: {
@@ -216,6 +220,7 @@ const sidebarCopy: Record<DocsLocale, SidebarCopy> = {
       "Lazu と Kong AI Gateway",
       "Lazu と OpenRouter",
       "概要",
+      "フィンガープリント照合",
     ],
   },
 };
@@ -256,6 +261,7 @@ function createSidebar(prefix: string, copy: SidebarCopy) {
       items: [
         { link: link("/models/catalog"), text: p[3] },
         { link: link("/models/pricing"), text: p[4] },
+        { link: link("/models/fingerprint"), text: p[30] },
       ],
     },
     {

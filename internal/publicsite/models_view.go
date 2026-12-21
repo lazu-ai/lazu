@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html/template"
 	"math"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -690,6 +691,23 @@ type Sample struct {
 	Selected bool
 }
 
+var safeFingerprintArgument = regexp.MustCompile(`^[A-Za-z0-9._/:@%+=,-]+$`)
+
+type FingerprintView struct {
+	BankBuiltAt string                `json:"bank_built_at"`
+	Lanes       []FingerprintLaneView `json:"lanes"`
+}
+type FingerprintLaneView struct {
+	Key              string   `json:"lane"`
+	Label            string   `json:"-"`
+	State            string   `json:"state"`
+	Closest          string   `json:"closest"`
+	CheckedAt        string   `json:"-"`
+	CheckedAtRFC3339 string   `json:"checked_at"`
+	CheckedDate      string   `json:"-"`
+	History          []string `json:"history"`
+}
+
 type FAQ struct {
 	Q string
 	A string
@@ -732,9 +750,12 @@ type ModelPage struct {
 	SampleNote     template.HTML
 	// IsVideo marks a model called through the video job API; DocsLabel
 	// names the guide its DocsHref points at ("" reads "Full integration docs").
-	IsVideo     bool
-	DocsLabel   string
-	DocsHref    string
+	IsVideo            bool
+	DocsLabel          string
+	DocsHref           string
+	FingerprintCommand string
+
+	Fingerprint *FingerprintView
 	FAQs        []FAQ
 	Related     []Related
 	AgentPrompt string
@@ -1110,6 +1131,23 @@ func BuildModelPage(catalog Catalog, model Model, locale string, docsBase string
 			{Q: T(locale, "faq.videoSdkQ"), A: T(locale, "faq.videoSdkA")},
 			{Q: T(locale, "faq.videoBillingQ"), A: T(locale, "faq.videoBillingA")},
 		}
+	}
+	if model.Fingerprint != nil {
+		fp := *model.Fingerprint
+		fp.Lanes = append([]FingerprintLaneView(nil), fp.Lanes...)
+		for i, lane := range fp.Lanes {
+			fp.Lanes[i].Label = laneLabel(Lane{Key: lane.Key}, locale)
+		}
+		page.Fingerprint = &fp
+		// The copied command uses the reader's own key and lane settings.
+		quote := func(value string) string {
+			if safeFingerprintArgument.MatchString(value) {
+				return value
+			}
+			return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+		}
+		page.FingerprintCommand = fmt.Sprintf(`npx lmfpd@latest -b %s -k "$LAZU_API_KEY" -m %s -a cc`, quote(APIOrigin+"/v1"), quote(model.ID))
+		page.FAQs = append([]FAQ{{Q: T(locale, "fp.faq.q", model.ID), A: T(locale, "fp.faq.a")}}, page.FAQs...)
 	}
 	for _, other := range RelatedModels(catalog, model, 3) {
 		page.Related = append(page.Related, Related{

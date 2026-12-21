@@ -251,6 +251,9 @@ func ModelJSON(catalog Catalog, model Model) ([]byte, error) {
 		"prices_updated_at":  catalog.UpdatedAt.Format("2006-01-02T15:04:05Z"),
 		"api_base_url":       APIOrigin + "/v1",
 	}
+	if model.Fingerprint != nil {
+		doc["fingerprint"] = model.Fingerprint
+	}
 	if model.OfficialInput > 0 {
 		official := map[string]any{"input_per_million": model.OfficialInput, "output_per_million": model.OfficialOutput}
 		if model.OfficialTier != nil {
@@ -348,6 +351,14 @@ func ModelMarkdown(catalog Catalog, model Model) string {
 	endpoint := DefaultEndpoint(model)
 	fmt.Fprintf(&b, "\n## Example request (%s)\n\n```bash\n%s\n```\n", page.Endpoint, BuildSnippet("curl", endpoint, model.ID, APIOrigin))
 	fmt.Fprintf(&b, "\nAny OpenAI SDK works: set `base_url` to `%s/v1`. Docs: %s/docs\n", APIOrigin, SiteOrigin)
+	if fp := page.Fingerprint; fp != nil {
+		fmt.Fprintf(&b, "\n## %s\n\n%s\n\n| %s | %s | %s | %s |\n|---|---|---|---|\n",
+			T("en", "fp.title"), T("en", "fp.ref", fp.BankBuiltAt),
+			T("en", "fp.col.lane"), T("en", "fp.col.result"), T("en", "fp.col.closest"), T("en", "fp.col.last"))
+		for _, lane := range fp.Lanes {
+			fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", lane.Label, T("en", "fp.state."+lane.State), dash(lane.Closest), lane.CheckedAtRFC3339)
+		}
+	}
 	b.WriteString("\n## Questions\n\n")
 	for _, item := range page.FAQs {
 		fmt.Fprintf(&b, "### %s\n\n%s\n\n", item.Q, item.A)

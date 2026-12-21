@@ -30,8 +30,8 @@ func (t *ChannelProbeTask) Interval() time.Duration {
 	return 10 * time.Minute
 }
 
-// Run probes idle routes, then runs the source-observation sweep even when
-// the probe sweep failed. Health pages no longer depend on this task: they
+// Run shares one budget in order: liveness, observation, then fingerprint.
+// Every sweep runs even if a predecessor failed. Health pages no longer depend on this task: they
 // read the hourly rollup (RouteHealthRollupTask), which computes from raw
 // facts on its own schedule.
 func (t *ChannelProbeTask) Run(ctx context.Context) error {
@@ -40,7 +40,12 @@ func (t *ChannelProbeTask) Run(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return errors.Join(probeErr, ctx.Err())
 	}
-	return errors.Join(probeErr, runRouteObservationTask(ctx, now, controller.RunRouteObservationSweep))
+	observationErr := runRouteObservationTask(ctx, now, controller.RunRouteObservationSweep)
+	result, fpErr := controller.RunFingerprintSweep(ctx, now)
+	if result.Probed > 0 || result.BudgetHit {
+		common.SysLog(fmt.Sprintf("fingerprint sweep: due=%d ran=%d failed=%d skipped=%d budget_hit=%t est_cost=$%.5f", result.Considered, result.Probed, result.Failures, result.Skipped, result.BudgetHit, result.EstimatedUSD))
+	}
+	return errors.Join(probeErr, observationErr, fpErr)
 }
 
 // runRouteObservationTask runs the checks that watched routes are owed. It
