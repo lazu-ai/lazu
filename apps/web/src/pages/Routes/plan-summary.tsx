@@ -17,7 +17,7 @@ import './model-plaza.css';
 
 /* The viewer's own 专属折扣, as /api/user/self reports it, and the few ways
    the console sums it up: the chip beside a price, the line above the model
-   list and the vendor grid on 个人设置 and 折扣明细. Prices themselves always
+   list and the vendor grid on 个人设置. Prices themselves always
    come from the catalog, which the server has already priced for the viewer. */
 
 type MyPlanRule = {
@@ -270,7 +270,7 @@ export function PriceChips({
   );
 }
 
-/** The 专属折扣 card of 个人设置 and 折扣明细: status, scope and one cell
+/** The 专属折扣 card of 个人设置: status, scope and one cell
  *  per vendor rule. */
 export function PlanSummaryCard({
   action,

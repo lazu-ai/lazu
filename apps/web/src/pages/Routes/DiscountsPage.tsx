@@ -14,12 +14,7 @@ import {
   type PriceChip,
 } from './catalog';
 import { catalogQueryOptions } from './catalog-query';
-import {
-  PlanSummaryCard,
-  PriceChips,
-  useMyPricePlan,
-  zheLabel,
-} from './plan-summary';
+import { PriceChips, zheLabel } from './plan-summary';
 import { Button } from '../../components/ui/button';
 import ConsolePage from '../../components/ui/console-page';
 import { ErrorState } from '../../components/ui/error-state';
@@ -116,7 +111,6 @@ type Filter = 'all' | 'discounted' | 'list';
 export default function DiscountsPage() {
   const { t } = useTranslation();
   const catalog = useQuery(catalogQueryOptions('console'));
-  const plan = useMyPricePlan();
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [maker, setMaker] = useState('');
@@ -235,10 +229,6 @@ export default function DiscountsPage() {
         </Button>
       }
     >
-      {plan ? (
-        <PlanSummaryCard models={catalog.data || []} plan={plan} />
-      ) : null}
-
       <div className='plaza-tools discounts-tools'>
         <Tabs
           value={filter}
