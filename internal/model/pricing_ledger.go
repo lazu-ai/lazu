@@ -1,8 +1,6 @@
 package model
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -390,22 +388,6 @@ type WalletLedgerReconciliation struct {
 	CachedMicrousd billing.MicroUSD `json:"cached_microusd"`
 	LedgerMicrousd billing.MicroUSD `json:"ledger_microusd"`
 	DeltaMicrousd  billing.MicroUSD `json:"delta_microusd"`
-}
-
-// WalletLedgerDailyMovement is the user-safe daily projection returned to the
-// Console. Aggregating while streaming keeps response and application memory
-// bounded even for accounts with very high request volume. Ref IDs, metadata,
-// and individual request movements never leave the backend.
-type WalletLedgerDailyMovement struct {
-	Date                   string           `json:"date"`
-	CreditMicrousd         billing.MicroUSD `json:"credit_microusd"`
-	SpendMicrousd          billing.MicroUSD `json:"spend_microusd"`
-	ClosingBalanceMicrousd billing.MicroUSD `json:"closing_balance_microusd"`
-}
-
-type WalletLedgerRange struct {
-	OpeningBalanceMicrousd billing.MicroUSD            `json:"opening_balance_microusd"`
-	Items                  []WalletLedgerDailyMovement `json:"items"`
 }
 
 type PreConsumeQuotaWithLedgerInput struct {
@@ -1389,32 +1371,10 @@ func ListUserWalletEvents(userID int, start, end time.Time) ([]WalletEvent, erro
 	}
 	reversed := make(map[string]int64)
 	for _, row := range rows {
-		meta := ledgerMetadataMap(row.Metadata)
-		event := WalletEvent{
-			ID:            fmt.Sprintf("wallet:%d", row.ID),
-			Kind:          row.Kind,
-			DeltaMicrousd: row.DeltaMicrousd,
-			CreatedAt:     row.CreatedAt.Unix(),
-		}
-		switch row.Kind {
-		case WalletLedgerKindBonus:
-			switch row.RefType {
-			case "user_signup":
-				event.Source = "signup"
-			case "topup":
-				event.Source = "topup"
-			case "affiliate_transfer":
-				event.Source = "referral"
-			}
-		case WalletLedgerKindAdjustment:
-			if note, _ := meta[WalletEventCustomerNoteKey].(string); strings.TrimSpace(note) != "" {
-				event.Note = strings.TrimSpace(note)
-			}
-		case WalletLedgerKindPaymentReversal:
-			if id, _ := meta["top_up_id"].(string); id != "" {
-				reversed[id] = 0
-				event.Source = id
-			}
+		event := userWalletEvent(row)
+		if id := reversedTopUpID(row); id != "" {
+			reversed[id] = 0
+			event.Source = id
 		}
 		events = append(events, event)
 	}
@@ -1443,6 +1403,38 @@ func ListUserWalletEvents(userID int, start, end time.Time) ([]WalletEvent, erro
 		}
 	}
 	return events, nil
+}
+
+func userWalletEvent(row WalletLedger) WalletEvent {
+	event := WalletEvent{
+		ID:            fmt.Sprintf("wallet:%d", row.ID),
+		Kind:          row.Kind,
+		DeltaMicrousd: row.DeltaMicrousd,
+		CreatedAt:     row.CreatedAt.Unix(),
+	}
+	switch row.Kind {
+	case WalletLedgerKindBonus:
+		switch row.RefType {
+		case "user_signup":
+			event.Source = "signup"
+		case "topup":
+			event.Source = "topup"
+		case "affiliate_transfer":
+			event.Source = "referral"
+		}
+	case WalletLedgerKindAdjustment:
+		note, _ := ledgerMetadataMap(row.Metadata)[WalletEventCustomerNoteKey].(string)
+		event.Note = strings.TrimSpace(note)
+	}
+	return event
+}
+
+func reversedTopUpID(row WalletLedger) string {
+	if row.Kind != WalletLedgerKindPaymentReversal {
+		return ""
+	}
+	id, _ := ledgerMetadataMap(row.Metadata)["top_up_id"].(string)
+	return id
 }
 
 func ledgerMetadataMap(metadata string) map[string]any {
@@ -1653,94 +1645,6 @@ func GetUserWalletLedgerEvents(userID int, limit int) ([]AccountLedgerEvent, err
 		rows = rows[:limit]
 	}
 	return rows, nil
-}
-
-// GetUserWalletLedgerRange returns authoritative daily wallet aggregates for
-// the requested half-open interval together with the balance immediately
-// before it. Rows are streamed in ledger order so high-volume accounts do not
-// load or serialize every request movement.
-func GetUserWalletLedgerRange(userID int, start, end time.Time, location *time.Location) (WalletLedgerRange, error) {
-	return GetUserWalletLedgerRangeContext(context.Background(), userID, start, end, location)
-}
-
-func GetUserWalletLedgerRangeContext(ctx context.Context, userID int, start, end time.Time, location *time.Location) (WalletLedgerRange, error) {
-	result := WalletLedgerRange{Items: make([]WalletLedgerDailyMovement, 0)}
-	if CoreDB() == nil || !CoreDB().Migrator().HasTable(&WalletLedger{}) {
-		return result, nil
-	}
-	if userID <= 0 || !end.After(start) {
-		return result, errors.New("invalid wallet ledger range")
-	}
-	if location == nil {
-		location = time.UTC
-	}
-
-	db := CoreDB().WithContext(ctx)
-	if db.Dialector.Name() == "postgres" {
-		var err error
-		err = db.Transaction(func(tx *gorm.DB) error {
-			result, err = readPostgresWalletLedgerRange(tx, userID, start, end, location)
-			return err
-		}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
-		return result, err
-	}
-	// Upgrade seeds represent the entire pre-ledger balance, not a real credit
-	// on the migration day. Count a seed as baseline whenever it exists before
-	// this range ends, even when its created_at falls inside the selected range,
-	// and exclude it from the daily movement stream below.
-	if err := db.Model(&WalletLedger{}).
-		Where("user_id = ?", userID).
-		Where(
-			"((created_at < ? AND (ref_type IS NULL OR ref_type <> ?)) OR (ref_type = ? AND created_at < ?))",
-			start,
-			openingBalanceRefType,
-			openingBalanceRefType,
-			end,
-		).
-		Select("COALESCE(SUM(delta_microusd), 0)").
-		Scan(&result.OpeningBalanceMicrousd).Error; err != nil {
-		return WalletLedgerRange{}, err
-	}
-
-	rows, err := db.Model(&WalletLedger{}).
-		Select("delta_microusd", "created_at").
-		Where("user_id = ? AND created_at >= ? AND created_at < ?", userID, start, end).
-		Where("ref_type IS NULL OR ref_type <> ?", openingBalanceRefType).
-		Order("created_at ASC").
-		Order("id ASC").
-		Rows()
-	if err != nil {
-		return WalletLedgerRange{}, err
-	}
-	defer rows.Close()
-
-	runningBalance := result.OpeningBalanceMicrousd
-	for rows.Next() {
-		var movement struct {
-			DeltaMicrousd billing.MicroUSD
-			CreatedAt     time.Time
-		}
-		if err := db.ScanRows(rows, &movement); err != nil {
-			return WalletLedgerRange{}, err
-		}
-
-		date := movement.CreatedAt.In(location).Format("2006-01-02")
-		if len(result.Items) == 0 || result.Items[len(result.Items)-1].Date != date {
-			result.Items = append(result.Items, WalletLedgerDailyMovement{Date: date})
-		}
-		item := &result.Items[len(result.Items)-1]
-		runningBalance += movement.DeltaMicrousd
-		if movement.DeltaMicrousd >= 0 {
-			item.CreditMicrousd += movement.DeltaMicrousd
-		} else {
-			item.SpendMicrousd -= movement.DeltaMicrousd
-		}
-		item.ClosingBalanceMicrousd = runningBalance
-	}
-	if err := rows.Err(); err != nil {
-		return WalletLedgerRange{}, err
-	}
-	return result, nil
 }
 
 func ReconcileWalletLedgerForUser(userID int) (WalletLedgerReconciliation, error) {

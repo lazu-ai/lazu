@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest';
+import {
+  activeMonths,
+  parseLedger,
+  splitMonths,
+  statementRows,
+  summarizeRows,
+  usageAnchorTime,
+} from './walletStatement';
+
+const M = 1_000_000;
+const utcDay = (unix: number) =>
+  new Date(unix * 1000).toISOString().slice(0, 10);
+const utcTime = (unix: number) =>
+  new Date(unix * 1000).toISOString().slice(11, 16);
+const at = (iso: string) => Date.parse(`${iso}Z`) / 1000;
+
+/* Opening $100. 12-01: $10 used. 12-02: $5 used, a $50 top-up at 10:26,
+   $3 used, a $2 bonus at 14:00, $1 used. 12-03: nothing. */
+const raw = {
+  closing_balance_microusd: 133 * M,
+  events: [
+    {
+      balance_after_microusd: 135 * M,
+      created_at: at('2026-12-02T10:26:00'),
+      delta_microusd: 50 * M,
+      id: 'wallet:7',
+      invoice_number: 'INV-0007',
+      kind: 'topup',
+      payment_method: 'card',
+      top_up_id: 'tu_7',
+    },
+    {
+      balance_after_microusd: 134 * M,
+      created_at: at('2026-12-02T14:00:00'),
+      delta_microusd: 2 * M,
+      id: 'wallet:8',
+      kind: 'bonus',
+      source: 'topup',
+    },
+    { id: 'wallet:9', kind: 'spend' },
+  ],
+  items: [
+    {
+      closing_balance_microusd: 90 * M,
+      date: '2026-12-01',
+      usage_microusd: 10 * M,
+    },
+    {
+      closing_balance_microusd: 133 * M,
+      date: '2026-12-02',
+      usage_microusd: 9 * M,
+    },
+    { date: 'not-a-day' },
+  ],
+  opening_balance_microusd: 100 * M,
+  other_count: 1,
+  other_microusd: 2 * M,
+  topup_count: 1,
+  topup_microusd: 50 * M,
+  usage_days: 2,
+  usage_microusd: 19 * M,
+};
+
+describe('wallet statement', () => {
+  it('parses the ledger, dropping unknown kinds and malformed days', () => {
+    const ledger = parseLedger(raw);
+    expect(ledger.opening).toBe(100);
+    expect(ledger.closing).toBe(133);
+    expect(ledger.days.map((day) => day.date)).toEqual([
+      '2026-12-01',
+      '2026-12-02',
+    ]);
+    expect(ledger.movements.map((move) => move.id)).toEqual([
+      'wallet:7',
+      'wallet:8',
+    ]);
+    expect(ledger.movements[0]).toMatchObject({
+      after: 135,
+      invoice: 'INV-0007',
+      method: 'card',
+      topUpId: 'tu_7',
+    });
+  });
+
+  it('splits a day of usage around its movements so the balance chains', () => {
+    const rows = statementRows(parseLedger(raw), utcDay, utcTime);
+    expect(
+      rows.map((row) => [row.day, row.kind, row.part, row.delta, row.balance]),
+    ).toEqual([
+      ['2026-12-01', 'spend', 'day', -10, 90],
+      ['2026-12-02', 'spend', 'before', -5, 85],
+      ['2026-12-02', 'topup', 'day', 50, 135],
+      ['2026-12-02', 'spend', 'between', -3, 132],
+      ['2026-12-02', 'bonus', 'day', 2, 134],
+      ['2026-12-02', 'spend', 'after', -1, 133],
+    ]);
+    for (let index = 1; index < rows.length; index += 1)
+      expect(rows[index].before).toBeCloseTo(rows[index - 1].balance, 9);
+    expect(usageAnchorTime(rows, rows[1])).toBe('10:26');
+    expect(usageAnchorTime(rows, rows[5])).toBe('14:00');
+    expect(usageAnchorTime(rows, rows[0])).toBe('');
+  });
+
+  it('keeps the month equation: opening + top-ups + others − usage = closing', () => {
+    const rows = statementRows(parseLedger(raw), utcDay, utcTime);
+    const sum = summarizeRows(rows, 100);
+    expect(sum).toMatchObject({
+      closing: 133,
+      opening: 100,
+      otherCount: 1,
+      others: 2,
+      reversals: 0,
+      topupCount: 1,
+      topups: 50,
+      usageDays: 2,
+    });
+    expect(sum.usage).toBeCloseTo(19, 9);
+    expect(sum.opening + sum.topups + sum.others - sum.usage).toBeCloseTo(
+      sum.closing,
+      9,
+    );
+  });
+
+  it('skips usage under half a cent', () => {
+    const rows = statementRows(
+      parseLedger({
+        items: [
+          {
+            closing_balance_microusd: 9_999_000,
+            date: '2026-12-01',
+            usage_microusd: 1000,
+          },
+        ],
+        opening_balance_microusd: 10 * M,
+      }),
+      utcDay,
+      utcTime,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it('carries each month into the next and drops empty leading months', () => {
+    const ledger = parseLedger({
+      items: [
+        {
+          closing_balance_microusd: 80 * M,
+          date: '2026-11-20',
+          usage_microusd: 20 * M,
+        },
+        {
+          closing_balance_microusd: 70 * M,
+          date: '2026-12-05',
+          usage_microusd: 10 * M,
+        },
+      ],
+      opening_balance_microusd: 100 * M,
+    });
+    const months = splitMonths(
+      ledger,
+      ['2026-12', '2026-10', '2026-11'],
+      '2026-12',
+      statementRows(ledger, utcDay, utcTime),
+    );
+    expect(
+      months.map((month) => [month.key, month.opening, month.closing]),
+    ).toEqual([
+      ['2026-10', 100, 100],
+      ['2026-11', 100, 80],
+      ['2026-12', 80, 70],
+    ]);
+    expect(months[2].live).toBe(true);
+    expect(activeMonths(months).map((month) => month.key)).toEqual([
+      '2026-10',
+      '2026-11',
+      '2026-12',
+    ]);
+    const fresh = splitMonths(
+      parseLedger({}),
+      ['2026-11', '2026-12'],
+      '2026-12',
+    );
+    expect(activeMonths(fresh)).toEqual([]);
+  });
+});

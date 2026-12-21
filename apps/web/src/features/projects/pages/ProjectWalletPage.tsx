@@ -8,7 +8,12 @@ import dayjs from 'dayjs';
 import { Download } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 import {
   AutoReloadCard,
   AutoReloadFailureNotice,
@@ -17,7 +22,6 @@ import {
 } from '../../../components/ui/auto-reload-card';
 import { Button } from '../../../components/ui/button';
 import ConsolePage from '../../../components/ui/console-page';
-import { Modal } from '../../../components/ui/modal';
 import { PaymentAdminTools } from '../../../components/ui/payment-admin-tools';
 import { Tabs, TabsList, TabsTrigger } from '../../../components/ui/tabs';
 import {
@@ -34,17 +38,33 @@ import {
   openReservedWindow,
   reserveExternalWindow,
 } from '../../../helpers/utils';
-import { useIsMobile } from '../../../hooks/common/useIsMobile';
 import { errorMessage, unwrap } from '../../../lib/api-error';
-import { useStatement, useWeekSpend } from '../../../pages/Wallet/walletData';
-import { buildDailyWalletLedger } from '../../../pages/Wallet/walletLedger';
+import { printRecordHref } from '../../../pages/Wallet/StatementsPage';
 import {
-  WalletAutoSummary,
+  autoStateKey,
+  WalletAutoDialog,
+} from '../../../pages/Wallet/WalletAuto';
+import { useWalletSummary } from '../../../pages/Wallet/walletData';
+import {
+  useWalletEvents,
+  walletEventRow,
+} from '../../../pages/Wallet/walletEvents';
+import { buildDailyWalletLedger } from '../../../pages/Wallet/walletLedger';
+import { useWalletScope } from '../../../pages/Wallet/walletScope';
+import {
+  WalletAutoFailed,
   WalletBalance,
-  WalletExport,
+  WalletCancelDialog,
+  WalletMeta,
+  WalletPinned,
+  WalletRecordDialog,
   WalletRecords,
   WalletStop,
   WalletTopup,
+  WalletTopupUnavailable,
+  type WalletEventRow,
+  type WalletLine,
+  type WalletRecordTarget,
   type WalletRow,
 } from '../../../pages/Wallet/WalletView';
 import { canManageBilling, canTopUp as roleCanTopUp } from '../access';
@@ -690,6 +710,7 @@ const walletRowFromProject = (
         : row.invoice_status === 'pending'
           ? 'pending'
           : 'none',
+    auto: row.method === 'auto_reload',
     method: row.method,
     paidUSD: (row.paid_amount_microusd || row.credited_microusd) / perUSD,
     receiptHref: row.receipt_url
@@ -706,9 +727,10 @@ function OwnWallet() {
   const { t } = useTranslation(['projects', 'translation'], {
     nsMode: 'fallback',
   });
+  const navigate = useNavigate();
   const project = useProject();
   const statusState = useStatus();
-  const phone = useIsMobile();
+  const scope = useWalletScope();
   const wallet = useProjectWallet();
   const topups = useProjectTopups();
   const detail = useProjectDetail();
@@ -716,15 +738,21 @@ function OwnWallet() {
   const location = useLocation();
   const recordId = searchParams.get('top_up_id')?.trim() || '';
   const projectId = project.current?.id ?? '';
-  const week = useWeekSpend(projectId || undefined);
-  const statement = useStatement(projectId || undefined);
+  const summary = useWalletSummary(projectId || undefined);
+  const [eventsStart] = useState(
+    () => Math.floor(Date.now() / 1000) - 365 * 86_400,
+  );
+  const events = useWalletEvents(eventsStart, project.isOwner);
   const autoReload = useOwnerAutoReload(project.isOwner);
-  /* 设置 →, the overview's 开启自动充值 (#auto-reload) and the failure
-     notice's 换卡 all open the same dialog. */
+  /* 设置, the overview's 开启自动充值 (#auto-reload) and the failure
+     notice's 更换卡 all open the same dialog. */
   const [autoOpen, setAutoOpen] = useState(
     searchParams.get('auto_reload') === 'card' ||
       location.hash === '#auto-reload',
   );
+  const [record, setRecord] = useState<WalletRecordTarget | null>(null);
+  const [canceling, setCanceling] = useState<string | null>(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
   const minTopUp =
     Number(statusState?.status?.stripe_min_topup) || TOPUP_MIN_DEFAULT;
   const maxTopUp =
@@ -742,7 +770,6 @@ function OwnWallet() {
     project.isOwner;
   const { cancelTopup, openPortal, pay, paying, portalBusy } =
     useWalletPayments(minTopUp, maxTopUp, topups.refetch);
-  const [canceling, setCanceling] = useState<string | null>(null);
 
   const balance =
     w?.balance_microusd == null
@@ -752,194 +779,279 @@ function OwnWallet() {
   const paidBefore = items.some((row) => row.payment_status === 'paid');
   const spent = balance !== null && balance <= 0 && paidBefore;
   const state = autoReload.state;
-  const autoState = !state
-    ? null
-    : state.enabled
-      ? state.pausedReason
-        ? 'paused'
-        : 'on'
-      : !paidBefore && !state.configured
-        ? 'unset'
-        : 'off';
   const openAuto = () => setAutoOpen(true);
-  const autoLink = (
-    <button
-      className='wl-auto__link'
-      data-owns-chrome=''
-      data-underline={spent ? 'true' : undefined}
-      onClick={openAuto}
-      type='button'
-    >
-      {spent ? t(`${NS_VIEW}.auto.goSettings`) : t(`${NS_VIEW}.auto.settings`)}
-    </button>
-  );
+  const closeRecord = () => {
+    const next = new URLSearchParams(searchParams);
+    for (const key of ['top_up_id', 'project_id', 'document', 'document_error'])
+      next.delete(key);
+    setSearchParams(next, { replace: true });
+  };
 
-  const rows = items.map((row) => {
-    const line = walletRowFromProject(row, projectId, recordId);
-    if (row.payment_status !== 'pending' || !canTopUp) return line;
-    /* The order's own checkout page, not a new order: paying it later
-       credits this row. Past its deadline only the withdrawal is left. */
-    const open =
-      row.pay_link && (!row.pay_by || row.pay_by * 1000 > Date.now());
-    return {
-      ...line,
-      actions: (
-        <>
-          {open ? (
-            <a className='wl-doc' href={row.pay_link ?? ''} rel='noreferrer'>
-              {t('projects.wallet.continuePay')}
-            </a>
-          ) : null}
-          <button
-            className='wl-doc'
-            data-owns-chrome=''
-            disabled={canceling === row.id}
-            onClick={async () => {
-              setCanceling(row.id);
-              try {
-                await cancelTopup(row.id);
-              } finally {
-                setCanceling(null);
-              }
-            }}
-            type='button'
-          >
-            {t('projects.wallet.cancelOrder')}
-          </button>
-        </>
-      ),
-    };
-  });
-  const exporter = (
-    <WalletExport
-      months={statement.months}
-      onExport={(key) => void statement.exportMonth(key).catch(errorReceipt)}
-    />
-  );
+  /* A pending order keeps its own checkout page: paying it later credits
+     this row. Past its deadline only the withdrawal is left. */
+  const payLinkOf = (id: string) => {
+    const row = items.find((item) => item.id === id);
+    return row?.pay_link && (!row.pay_by || row.pay_by * 1000 > Date.now())
+      ? row.pay_link
+      : null;
+  };
+  const resume = (id: string) => {
+    const link = payLinkOf(id);
+    if (link) window.location.assign(link);
+  };
+  const pendingActions = canTopUp
+    ? {
+        cancel: (id: string) => setCanceling(id),
+        resume: (id: string) => (payLinkOf(id) ? resume(id) : undefined),
+      }
+    : undefined;
+  const lines: WalletLine[] = [
+    ...items.map((row) => ({
+      row: walletRowFromProject(row, projectId, recordId),
+      type: 'topup' as const,
+    })),
+    ...(events.data ?? [])
+      .map((item) => walletEventRow(item, t))
+      .filter((row): row is WalletEventRow => row !== null)
+      .map((row) => ({ row, type: 'event' as const })),
+  ];
+  const cancelRow = items.find((item) => item.id === canceling);
 
   return (
     <ConsolePage
       actions={
         <>
+          <WalletMeta
+            account={scope.account}
+            asOf={Math.floor(Date.now() / 1000)}
+          />
           <PaymentAdminTools />
-          {phone && rows.length ? exporter : null}
         </>
       }
       appearance='review'
-      className='pj-page wl-page'
-      title={t('projects.wallet.title')}
+      className='pj-page wk-page'
+      title={t('page.console.wallet.title')}
     >
-      <WalletPaymentRecord />
-      {project.isOwner ? (
-        <AutoReloadFailureNoticeSlot
-          autoReload={autoReload}
-          balanceUSD={balance}
-          onChangeCard={openAuto}
-          onTopUp={(amount) => void pay(amount)}
-        />
-      ) : null}
       {spent ? (
         <WalletStop
           action={
-            project.isOwner && autoState === 'off' ? (
-              <button
-                className='wl-auto__link'
-                data-owns-chrome=''
-                data-underline='true'
-                onClick={openAuto}
-                type='button'
-              >
+            project.isOwner && state && !state.enabled ? (
+              <Button onClick={openAuto} size='sm' variant='secondary'>
                 {t(`${NS_VIEW}.stopAuto`)}
-              </button>
+              </Button>
             ) : null
           }
         />
       ) : null}
-      <WalletBalance
-        auto={
-          project.isOwner && autoState ? (
-            <WalletAutoSummary
-              action={autoState === 'unset' ? undefined : autoLink}
-              state={autoState}
-            />
-          ) : null
-        }
-        balanceUSD={balance}
-        pending={wallet.isPending}
-        spent={spent}
-        week={week}
-      />
-      {canTopUp ? (
-        <WalletTopup
-          balanceUSD={balance}
-          bonusLabel={firstTopup.bonusLabel}
-          bonusUSD={firstTopup.bonusUSD}
-          first={!topups.isPending && !paidBefore}
-          key={`${minTopUp}-${maxTopUp}`}
-          max={maxTopUp}
-          methodExtra={
-            canPortal ? (
-              <button
-                className='wl-auto__link'
-                data-owns-chrome=''
-                disabled={portalBusy}
-                onClick={() => void openPortal()}
-                type='button'
+      {project.isOwner &&
+      state?.enabled &&
+      state.pausedReason === 'card_declined' ? (
+        <WalletAutoFailed
+          actions={
+            <>
+              <Button
+                disabled={autoReload.busy}
+                onClick={() => void autoReload.changeCard()}
+                size='sm'
+                variant='secondary'
               >
-                {t('projects.wallet.portalLink')}
-              </button>
-            ) : null
+                {t('page.console.wallet.autoReload.failChangeCard')}
+              </Button>
+              <Button
+                disabled={paying}
+                onClick={() => void pay(state.amountUSD)}
+                size='sm'
+                variant='secondary'
+              >
+                {t('page.console.wallet.autoReload.failTopUp', {
+                  amount: `$${state.amountUSD.toLocaleString('en-US')}`,
+                })}
+              </Button>
+            </>
           }
-          min={minTopUp}
-          note={firstTopup.note}
-          onPay={(amount) => void pay(amount)}
-          paying={paying}
-          week={week}
+          body={
+            balance === null
+              ? t('page.console.wallet.autoReload.failBodyShort', {
+                  card: state.cardLabel ?? '',
+                  date: formatDayTime(autoReload.failedAt),
+                })
+              : t('page.console.wallet.autoReload.failBody', {
+                  balance: `$${balance.toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`,
+                  card: state.cardLabel ?? '',
+                  date: formatDayTime(autoReload.failedAt),
+                  threshold: `$${state.thresholdUSD.toLocaleString('en-US')}`,
+                })
+          }
+          title={t('page.console.wallet.autoReload.failTitle')}
         />
-      ) : (
-        <p className='pj-sub pj-topup-restricted'>
-          {t('projects.wallet.topUpRestricted')}
-        </p>
-      )}
+      ) : null}
+      {recordId ? (
+        <WalletPinned
+          onCancel={canTopUp ? (id) => setCanceling(id) : undefined}
+          onClose={closeRecord}
+          onOpen={(id) => setRecord({ id, type: 'topup' })}
+          onResume={
+            canTopUp && payLinkOf(recordId) ? (id) => resume(id) : undefined
+          }
+          projectId={projectId || undefined}
+          topupId={recordId}
+        />
+      ) : null}
+      <div className='wk-toprow'>
+        <WalletBalance
+          balanceUSD={balance}
+          pending={wallet.isPending}
+          spent={spent}
+          summary={summary}
+        />
+        {canTopUp ? (
+          <WalletTopup
+            auto={
+              project.isOwner && state
+                ? {
+                    label: `${t('page.console.wallet.autoReload.title')} · ${t(
+                      `page.console.wallet.autoReload.${autoStateKey(state, paidBefore)}`,
+                    )}`,
+                    value:
+                      !state.configured && !paidBefore ? (
+                        t(`${NS_VIEW}.auto.afterFirst`)
+                      ) : (
+                        <>
+                          {state.enabled && !state.pausedReason
+                            ? `${t(`${NS_VIEW}.auto.rule`, {
+                                amount: `$${state.amountUSD.toLocaleString('en-US')}`,
+                                threshold: `$${state.thresholdUSD.toLocaleString('en-US')}`,
+                              })}　`
+                            : ''}
+                          <button
+                            className='wk-link'
+                            data-owns-chrome=''
+                            onClick={openAuto}
+                            type='button'
+                          >
+                            {t(`${NS_VIEW}.auto.settings`)}
+                          </button>
+                        </>
+                      ),
+                  }
+                : null
+            }
+            balanceUSD={balance}
+            billing={
+              canPortal ? (
+                <button
+                  className='wk-link'
+                  data-owns-chrome=''
+                  disabled={portalBusy}
+                  onClick={() => void openPortal()}
+                  type='button'
+                >
+                  {t(`${NS_VIEW}.manage`)} ↗
+                </button>
+              ) : undefined
+            }
+            bonusLabel={firstTopup.bonusLabel}
+            bonusUSD={firstTopup.bonusUSD}
+            first={!topups.isPending && !paidBefore}
+            key={`${minTopUp}-${maxTopUp}`}
+            max={maxTopUp}
+            min={minTopUp}
+            note={firstTopup.note}
+            onPay={(amount) => void pay(amount)}
+            paying={paying}
+            spent={spent}
+          />
+        ) : (
+          <WalletTopupUnavailable
+            action={
+              <p className='pj-sub pj-topup-restricted'>
+                {t('projects.wallet.topUpRestricted')}
+              </p>
+            }
+          />
+        )}
+      </div>
+      <WalletRecords
+        error={topups.isError ? errorMessage(topups.error) : undefined}
+        lines={lines}
+        loading={topups.isPending || (project.isOwner && events.isPending)}
+        onOpen={(line) =>
+          setRecord(
+            line.type === 'topup'
+              ? { id: line.row.id, type: 'topup' }
+              : { row: line.row, type: 'event' },
+          )
+        }
+        onRetry={() => void topups.refetch()}
+        pendingActions={pendingActions}
+        statementsHref='/console/wallet/statements'
+      />
       {project.isOwner
         ? webExtensions().map((extension) =>
             extension.WalletAside ? (
               <extension.WalletAside
-                className='wl-aside'
+                className='wk-aside'
                 key={extension.name}
               />
             ) : null,
           )
         : null}
-      <WalletRecords
-        error={topups.isError ? errorMessage(topups.error) : undefined}
-        exporter={exporter}
-        loading={topups.isPending}
-        onRetry={() => void topups.refetch()}
-        phone={phone}
-        rows={rows}
-        total={items.length}
+      <WalletRecordDialog
+        account={scope.account}
+        onCancelOrder={
+          canTopUp
+            ? (id) => {
+                setRecord(null);
+                setCanceling(id);
+              }
+            : undefined
+        }
+        onClose={() => setRecord(null)}
+        onPrint={(target) => navigate(printRecordHref(target, 'wallet'))}
+        onResume={
+          canTopUp && record?.type === 'topup' && payLinkOf(record.id)
+            ? (id) => resume(id)
+            : undefined
+        }
+        projectId={projectId || undefined}
+        target={record}
+      />
+      <WalletCancelDialog
+        amountUSD={
+          cancelRow
+            ? (cancelRow.paid_amount_microusd || cancelRow.credited_microusd) /
+              getMicroUSDPerUSD()
+            : null
+        }
+        busy={cancelBusy}
+        onClose={() => setCanceling(null)}
+        onConfirm={async () => {
+          if (!canceling) return;
+          setCancelBusy(true);
+          try {
+            await cancelTopup(canceling);
+            receipt(t(`${NS_VIEW}.canceled`));
+            if (canceling === recordId) closeRecord();
+          } finally {
+            setCancelBusy(false);
+            setCanceling(null);
+          }
+        }}
+        open={canceling !== null}
       />
       {project.isOwner ? (
-        <Modal
-          body={
-            <OwnerAutoReload
-              autoReload={autoReload}
-              onCancel={() => setAutoOpen(false)}
-              openEditor={autoOpen}
-            />
-          }
-          className='wl-auto-dialog'
-          onOpenChange={(open) => {
-            setAutoOpen(open);
-            if (!open && (location.hash || searchParams.get('auto_reload'))) {
+        <WalletAutoDialog
+          handlers={autoReload}
+          onClose={() => {
+            setAutoOpen(false);
+            if (location.hash || searchParams.get('auto_reload')) {
               const next = new URLSearchParams(searchParams);
               next.delete('auto_reload');
               setSearchParams(next, { replace: true });
             }
           }}
           open={autoOpen}
-          title={t(`${NS_VIEW}.auto.title`)}
+          state={state}
         />
       ) : null}
     </ConsolePage>
@@ -1264,12 +1376,14 @@ function useOwnerAutoReload(enabled: boolean) {
       id: string,
     ) => Promise<void>,
   ) => {
-    if (!project.client || !project.current) return;
+    if (!project.client || !project.current) return false;
     setBusy(true);
     try {
       await work(project.client, project.current.id);
+      return true;
     } catch (e) {
       errorReceipt(e);
+      return false;
     } finally {
       setBusy(false);
     }

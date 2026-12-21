@@ -6,21 +6,29 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { History } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { RootTopupHistory } from './RootTopupHistory';
+import { printRecordHref } from './StatementsPage';
 import {
   resolveTopupCreditUSD,
   resolveTopupEffectiveTimestamp,
   resolveTopupPaidUSD,
 } from './walletAmounts';
-import { useStatement, useWeekSpend } from './walletData';
+import { useWalletSummary } from './walletData';
+import { useWalletEvents, walletEventRow } from './walletEvents';
+import { useWalletScope } from './walletScope';
 import {
   WalletBalance,
-  WalletExport,
+  WalletMeta,
+  WalletPinned,
+  WalletRecordDialog,
   WalletRecords,
   WalletStop,
   WalletTopup,
+  WalletTopupUnavailable,
   type WalletEventRow,
+  type WalletLine,
+  type WalletRecordTarget,
   type WalletRow,
 } from './WalletView';
 import { Button } from '../../components/ui/button';
@@ -30,7 +38,6 @@ import {
   TOPUP_MAX_DEFAULT,
   TOPUP_MIN_DEFAULT,
 } from '../../components/ui/topup-bar';
-import { TopupRecord } from '../../components/ui/topup-record';
 import { useStatus } from '../../context/Status';
 import { useSession } from '../../context/User';
 import { useTopUpOffer, webExtensions } from '../../extensions';
@@ -44,11 +51,9 @@ import {
   openReservedWindow,
   reserveExternalWindow,
 } from '../../helpers/utils';
-import { useIsMobile } from '../../hooks/common/useIsMobile';
 import { useSelfQuery } from '../../hooks/common/useSelfQuery';
 import { apiErrorHandler, errorMessage, unwrap } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
-import type { TFunction } from 'i18next';
 
 const ns = 'page.console.wallet';
 const topupNs = 'page.console.topup';
@@ -134,50 +139,6 @@ const normalizeTopupInfo = (
   };
 };
 
-type WalletEventItem = {
-  created_at?: number;
-  delta_microusd?: number;
-  id?: string;
-  kind?: string;
-  note?: string;
-  reversed_top_up_time?: number;
-  source?: string;
-};
-
-const EVENT_KINDS = ['adjustment', 'bonus', 'payment_reversal'] as const;
-
-/** One non-payment movement as the records table shows it: the operator's
- *  note on an adjustment, where a bonus came from, which payment a reversal
- *  took back. */
-export const walletEventRow = (
-  item: WalletEventItem,
-  t: TFunction,
-): WalletEventRow | null => {
-  const kind = EVENT_KINDS.find((value) => value === item.kind);
-  if (!kind || !item.id) return null;
-  let note = String(item.note || '').trim();
-  if (kind === 'bonus') {
-    const source = String(item.source || '');
-    note = ['signup', 'topup', 'referral'].includes(source)
-      ? t(`${ns}.view.bonus.${source}`)
-      : '';
-  }
-  if (kind === 'payment_reversal')
-    note = item.reversed_top_up_time
-      ? t(`${ns}.view.reversal.of`, {
-          day: new Date(item.reversed_top_up_time * 1000).getDate(),
-          month: new Date(item.reversed_top_up_time * 1000).getMonth() + 1,
-        })
-      : t(`${ns}.view.reversal.plain`);
-  return {
-    deltaUSD: microUSDToUSD(asMicroUSD(Number(item.delta_microusd || 0))),
-    id: item.id,
-    kind,
-    note,
-    when: Number(item.created_at || 0),
-  };
-};
-
 const rowStatus = (status: string): WalletRow['status'] => {
   if (status === 'success') return 'paid';
   if (status === 'pending') return 'pending';
@@ -209,6 +170,7 @@ export const walletRowFromTopup = (
               number: String(item.invoice_number),
             }
           : 'none',
+    auto: String(item.payment_method || '') === 'auto_reload',
     method: String(item.payment_method || ''),
     paidUSD: resolveTopupPaidUSD(item),
     receiptHref:
@@ -222,11 +184,13 @@ export const walletRowFromTopup = (
 
 const WalletPage = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const userSession = useSession();
   const statusState = useStatus();
-  const phone = useIsMobile();
+  const scope = useWalletScope();
   const [selectedMethod, setSelectedMethod] = useState('stripe');
+  const [record, setRecord] = useState<WalletRecordTarget | null>(null);
   const recordId = searchParams.get('top_up_id')?.trim() || '';
   const closeRecord = () => {
     const next = new URLSearchParams(searchParams);
@@ -285,28 +249,8 @@ const WalletPage = () => {
   });
   /* Adjustments, bonuses and reversals over the same year, listed beside
      the payments. */
-  const events = useQuery({
-    queryKey: [
-      ...queryKeys.console.detail('wallet', 'events'),
-      'self',
-      recordsStart,
-    ],
-    queryFn: async () => {
-      const res = await API.get('/api/user/wallet/events', {
-        params: {
-          end_timestamp: Math.floor(Date.now() / 1000) + 60,
-          start_timestamp: recordsStart,
-        },
-        skipErrorHandler: true,
-      });
-      const data = unwrap<{ items?: unknown }>(res);
-      return (
-        Array.isArray(data?.items) ? data.items : []
-      ) as WalletEventItem[];
-    },
-  });
-  const week = useWeekSpend();
-  const statement = useStatement();
+  const events = useWalletEvents(recordsStart);
+  const summary = useWalletSummary();
 
   const paymentMutation = useMutation<
     string | undefined,
@@ -363,17 +307,25 @@ const WalletPage = () => {
   const eventRows = (events.data ?? [])
     .map((item) => walletEventRow(item, t))
     .filter((row): row is WalletEventRow => row !== null);
+  const lines: WalletLine[] = [
+    ...rows.map((row) => ({ row, type: 'topup' as const })),
+    ...eventRows.map((row) => ({ row, type: 'event' as const })),
+  ];
   const paidBefore = rows.some((row) => row.status === 'paid');
   const spent = balance !== null && balance <= 0 && paidBefore;
-  const exporter = (
-    <WalletExport
-      months={statement.months}
-      onExport={(key) => void statement.exportMonth(key).catch(apiErrorHandler)}
-    />
-  );
+  const openLine = (line: WalletLine) =>
+    setRecord(
+      line.type === 'topup'
+        ? { id: line.row.id, type: 'topup' }
+        : { row: line.row, type: 'event' },
+    );
 
   const actions = (
     <>
+      <WalletMeta
+        account={scope.account}
+        asOf={Math.floor(Date.now() / 1000)}
+      />
       {isRoot() ? (
         <>
           <Button onClick={() => setHistoryOpen(true)} variant='secondary'>
@@ -383,7 +335,6 @@ const WalletPage = () => {
           <PaymentAdminTools />
         </>
       ) : null}
-      {phone && (rows.length || eventRows.length) ? exporter : null}
     </>
   );
 
@@ -391,97 +342,85 @@ const WalletPage = () => {
     <ConsolePage
       actions={actions}
       appearance='review'
-      className='wallet-page wl-page'
+      className='wallet-page wk-page'
       title={t(`${ns}.title`, { defaultValue: '钱包' })}
     >
+      {spent ? <WalletStop /> : null}
       {recordId ? (
-        <TopupRecord
-          className='wl-record'
-          documentError={Boolean(searchParams.get('document_error'))}
+        <WalletPinned
           onClose={closeRecord}
+          onOpen={(id) => setRecord({ id, type: 'topup' })}
           topupId={recordId}
         />
       ) : null}
-      {spent ? <WalletStop /> : null}
-      <WalletBalance
-        balanceUSD={balance}
-        pending={balancePending}
-        spent={spent}
-        week={week}
-      />
-      {canRecharge ? (
-        <WalletTopup
+      <div className='wk-toprow'>
+        <WalletBalance
           balanceUSD={balance}
-          bonusLabel={firstTopup.bonusLabel}
-          bonusUSD={firstTopup.bonusUSD}
-          first={!records.isPending && !paidBefore}
-          key={`${info.minTopUp}-${info.maxTopUp}`}
-          max={info.maxTopUp}
-          methods={
-            info.payMethods.length > 1 ? (
-              <span className='wl-seg' role='group'>
-                {info.payMethods.map((item) => (
-                  <button
-                    aria-pressed={selectedMethod === item.type}
-                    className='wl-seg__item'
-                    data-owns-chrome=''
-                    key={item.type}
-                    onClick={() => setSelectedMethod(item.type)}
-                    type='button'
-                  >
-                    {item.name || item.type}
-                  </button>
-                ))}
-              </span>
-            ) : undefined
-          }
-          min={info.minTopUp}
-          note={firstTopup.note}
-          onPay={(amount) =>
-            paymentMutation.mutate({
-              amount,
-              method: selectedMethod,
-              pending: reserveExternalWindow(),
-            })
-          }
-          paying={paymentMutation.isPending}
-          remembered={remembered}
-          week={week}
+          pending={balancePending}
+          spent={spent}
+          summary={summary}
         />
-      ) : (
-        <section className='wl-card wl-unavailable'>
-          <strong>
-            {t(`${topupNs}.recharge.unavailableTitle`, {
-              defaultValue: '在线充值还没开通',
-            })}
-          </strong>
-          <p>
-            {t(`${topupNs}.recharge.unavailableBody`, {
-              defaultValue:
-                '这个站点还没有配置支付方式。联系我们，确认后会为你的账户开通，余额照常可用。',
-            })}
-          </p>
-          <Button
-            nativeButton={false}
-            render={
-              <a
-                aria-label={t(`${topupNs}.recharge.contact`, {
+        {canRecharge ? (
+          <WalletTopup
+            balanceUSD={balance}
+            bonusLabel={firstTopup.bonusLabel}
+            bonusUSD={firstTopup.bonusUSD}
+            first={!records.isPending && !paidBefore}
+            key={`${info.minTopUp}-${info.maxTopUp}`}
+            max={info.maxTopUp}
+            methods={
+              info.payMethods.length > 1 ? (
+                <span className='wk-seg' role='group'>
+                  {info.payMethods.map((item) => (
+                    <button
+                      aria-pressed={selectedMethod === item.type}
+                      data-owns-chrome=''
+                      key={item.type}
+                      onClick={() => setSelectedMethod(item.type)}
+                      type='button'
+                    >
+                      {item.name || item.type}
+                    </button>
+                  ))}
+                </span>
+              ) : undefined
+            }
+            min={info.minTopUp}
+            note={firstTopup.note}
+            onPay={(amount) =>
+              paymentMutation.mutate({
+                amount,
+                method: selectedMethod,
+                pending: reserveExternalWindow(),
+              })
+            }
+            paying={paymentMutation.isPending}
+            remembered={remembered}
+            spent={spent}
+          />
+        ) : (
+          <WalletTopupUnavailable
+            action={
+              <Button
+                nativeButton={false}
+                render={
+                  <a
+                    aria-label={t(`${topupNs}.recharge.contact`, {
+                      defaultValue: '联系我们开通',
+                    })}
+                    href={`mailto:${getSupportEmail()}`}
+                  />
+                }
+                variant='secondary'
+              >
+                {t(`${topupNs}.recharge.contact`, {
                   defaultValue: '联系我们开通',
                 })}
-                href={`mailto:${getSupportEmail()}`}
-              />
+              </Button>
             }
-            variant='secondary'
-          >
-            {t(`${topupNs}.recharge.contact`, { defaultValue: '联系我们开通' })}
-          </Button>
-        </section>
-      )}
-      {webExtensions().map((extension) =>
-        extension.WalletAside ? (
-          <extension.WalletAside className='wl-aside' key={extension.name} />
-        ) : null,
-      )}
+          />
+        )}
+      </div>
       <WalletRecords
         error={
           records.isError
@@ -489,13 +428,22 @@ const WalletPage = () => {
               t('page.console.wallet.bill.recordsError')
             : undefined
         }
-        events={eventRows}
-        exporter={exporter}
+        lines={lines}
         loading={records.isPending || events.isPending}
+        onOpen={openLine}
         onRetry={() => void records.refetch()}
-        phone={phone}
-        rows={rows}
-        total={records.data?.total ?? 0}
+        statementsHref='/console/wallet/statements'
+      />
+      {webExtensions().map((extension) =>
+        extension.WalletAside ? (
+          <extension.WalletAside className='wk-aside' key={extension.name} />
+        ) : null,
+      )}
+      <WalletRecordDialog
+        account={scope.account}
+        onClose={() => setRecord(null)}
+        onPrint={(target) => navigate(printRecordHref(target, 'wallet'))}
+        target={record}
       />
       {isRoot() ? (
         <RootTopupHistory

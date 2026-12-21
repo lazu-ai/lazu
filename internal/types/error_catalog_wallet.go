@@ -80,7 +80,7 @@ func init() {
 		},
 		ErrorCodeWalletLedgerRangeInvalid: {
 			ID: "LZ-7111", HTTPStatus: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Audience: AudienceCustomer,
-			Template: "The wallet ledger range must end after it starts, span at most 32 days and use a valid time zone.",
+			Template: "The wallet ledger range must end after it starts, span at most 367 days and use a valid time zone.",
 		},
 		ErrorCodeDisputeStillOpen: {
 			ID: "LZ-7112", HTTPStatus: http.StatusConflict, Type: ErrorTypeConflict, Audience: AudienceOperator,

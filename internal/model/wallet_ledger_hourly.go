@@ -1,7 +1,6 @@
 package model
 
 import (
-	"sort"
 	"strings"
 	"time"
 
@@ -9,92 +8,6 @@ import (
 	"github.com/lazu-ai/lazu/pkg/billing"
 	"gorm.io/gorm"
 )
-
-type walletLedgerHour struct {
-	Hour           time.Time
-	CreditMicrousd billing.MicroUSD
-	SpendMicrousd  billing.MicroUSD
-}
-
-type walletLedgerSpan struct {
-	start time.Time
-	end   time.Time
-}
-
-func readPostgresWalletLedgerRange(tx *gorm.DB, payerID int, start, end time.Time, location *time.Location) (WalletLedgerRange, error) {
-	result := WalletLedgerRange{Items: []WalletLedgerDailyMovement{}}
-	ready, err := walletLedgerHoursReady(tx)
-	if err != nil {
-		return result, err
-	}
-	historyEnd := start
-	if ready {
-		historyEnd = start.Truncate(time.Hour)
-	}
-	// Migration seeds are part of the opening balance even if they occur
-	// within the requested range, provided they precede the range's end.
-	var baseline billing.MicroUSD
-	if err := tx.Model(&WalletLedger{}).
-		Where("user_id = ? AND ref_type = ? AND created_at < ?", payerID, openingBalanceRefType, end).
-		Select("COALESCE(SUM(delta_microusd), 0)").Scan(&baseline).Error; err != nil {
-		return result, err
-	}
-	history := tx.Model(&WalletLedger{}).Where("user_id = ? AND created_at < ? AND ref_type IS DISTINCT FROM ?", payerID, start, openingBalanceRefType)
-	delta := "COALESCE(SUM(delta_microusd), 0)"
-	if ready {
-		history = history.Where("created_at >= ?", historyEnd)
-		delta += " + (SELECT COALESCE(SUM(credit_microusd::numeric - spend_microusd), 0) FROM wallet_ledger_hourly WHERE user_id = ? AND hour < ? AND movements > 0)"
-		history = history.Select(delta, payerID, historyEnd)
-	} else {
-		history = history.Select(delta)
-	}
-	if err := history.Scan(&result.OpeningBalanceMicrousd).Error; err != nil {
-		return result, err
-	}
-	result.OpeningBalanceMicrousd += baseline
-	days := make(map[string]WalletLedgerDailyMovement)
-	raw := []walletLedgerSpan{{start, end}}
-	if ready {
-		raw = nil
-		for hour := start.Truncate(time.Hour); hour.Before(end); hour = hour.Add(time.Hour) {
-			next := hour.Add(time.Hour)
-			first, last := hour.In(location), next.Add(-time.Nanosecond).In(location)
-			_, zoneEnd := first.ZoneBounds()
-			if hour.Before(start) || next.After(end) || first.Day() != last.Day() || (!zoneEnd.IsZero() && zoneEnd.Before(next)) {
-				raw = append(raw, walletLedgerSpan{laterWalletTime(hour, start), earlierWalletTime(next, end)})
-			}
-		}
-		var hours []walletLedgerHour
-		if err := tx.Table("wallet_ledger_hourly").
-			Select("hour, credit_microusd, spend_microusd").
-			Where("user_id = ? AND hour >= ? AND hour < ? AND movements > 0", payerID, start, end.Truncate(time.Hour)).
-			Scan(&hours).Error; err != nil {
-			return result, err
-		}
-		excluded := make(map[time.Time]bool, len(raw))
-		for _, span := range raw {
-			excluded[span.start.UTC().Truncate(time.Hour)] = true
-		}
-		for _, hour := range hours {
-			if !excluded[hour.Hour.UTC()] {
-				addWalletDay(days, hour.Hour.In(location).Format(time.DateOnly), hour.CreditMicrousd, hour.SpendMicrousd)
-			}
-		}
-	}
-	if err := readWalletLedgerSpans(tx, payerID, location, raw, days); err != nil {
-		return result, err
-	}
-	for day := range days {
-		result.Items = append(result.Items, days[day])
-	}
-	sort.Slice(result.Items, func(i, j int) bool { return result.Items[i].Date < result.Items[j].Date })
-	balance := result.OpeningBalanceMicrousd
-	for i := range result.Items {
-		balance += result.Items[i].CreditMicrousd - result.Items[i].SpendMicrousd
-		result.Items[i].ClosingBalanceMicrousd = balance
-	}
-	return result, nil
-}
 
 func walletLedgerHoursReady(tx *gorm.DB) (bool, error) {
 	if !common.GetEnvOrDefaultBool("WALLET_LEDGER_HOURLY_ENABLED", false) {
@@ -110,70 +23,157 @@ func walletLedgerHoursReady(tx *gorm.DB) (bool, error) {
 	return ready, err
 }
 
-func addWalletDay(days map[string]WalletLedgerDailyMovement, date string, credit, spend billing.MicroUSD) {
-	day := days[date]
-	day.Date = date
-	day.CreditMicrousd += credit
-	day.SpendMicrousd += spend
-	days[date] = day
+// Each bucket is within one local date. With the projection enabled it
+// also fits in one UTC hour. Only full hours can use the projection.
+type walletLedgerBucket struct {
+	start, end   time.Time
+	first, limit int // displayed events in this bucket
+	fullHour     bool
+	totals       walletLedgerTotals
 }
 
-func readWalletLedgerSpans(tx *gorm.DB, payerID int, location *time.Location, spans []walletLedgerSpan, days map[string]WalletLedgerDailyMovement) error {
-	if len(spans) == 0 {
-		return nil
-	}
-	// Use Go's timezone rules for local midnights. Intervals ending at a
-	// timezone transition also stop there, including non-hour DST offsets.
-	var ranges []string
-	var args []any
-	for _, span := range spans {
-		for start := span.start; start.Before(span.end); {
-			local := start.In(location)
-			y, m, d := local.Date()
-			_, offset := local.Zone()
-			end := time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC).Add(-time.Duration(offset) * time.Second)
-			_, zoneEnd := local.ZoneBounds()
-			if !zoneEnd.IsZero() {
-				end = earlierWalletTime(end, zoneEnd)
-			}
-			end = earlierWalletTime(end, span.end)
-			ranges = append(ranges, "(?::date, ?::timestamptz, ?::timestamptz)")
-			args = append(args, local.Format(time.DateOnly), start, end)
-			start = end
+// A raw span is (start, end] in (created_at, id) order. ID zero sorts
+// before every ledger ID, so time-only bounds give [start, end).
+type walletLedgerSpan struct {
+	start, end     time.Time
+	startID, endID uint
+	totals         *walletLedgerTotals
+}
+
+func (s *walletStatement) readPostgresWalletLedgerRange(tx *gorm.DB, userID int, start, end time.Time, hourly bool) error {
+	hours := make(map[time.Time]walletLedgerTotals)
+	if hourly {
+		var rows []struct {
+			Hour           time.Time
+			CreditMicrousd billing.MicroUSD
+			SpendMicrousd  billing.MicroUSD
+			Movements      int64
+		}
+		if err := tx.Table("wallet_ledger_hourly").
+			Select("hour, credit_microusd, spend_microusd, movements").
+			Where("user_id = ? AND hour >= ? AND hour < ? AND movements > 0", userID, start, end.Truncate(time.Hour)).
+			Scan(&rows).Error; err != nil {
+			return err
+		}
+		for _, row := range rows {
+			hours[row.Hour.UTC()] = walletLedgerTotals{row.CreditMicrousd, row.SpendMicrousd, row.Movements}
 		}
 	}
-	args = append(args, payerID, openingBalanceRefType)
-	var rows []struct {
-		Date           string
-		CreditMicrousd billing.MicroUSD
-		SpendMicrousd  billing.MicroUSD
-	}
-	err := tx.Raw(`SELECT bounds.day::text AS date,
-		SUM(GREATEST(l.delta_microusd, 0)) AS credit_microusd,
-		SUM(GREATEST(-l.delta_microusd::numeric, 0)) AS spend_microusd
-		FROM (VALUES `+strings.Join(ranges, ",")+`) AS bounds(day, starts_at, ends_at)
-		JOIN wallet_ledgers l ON l.created_at >= bounds.starts_at AND l.created_at < bounds.ends_at
-		WHERE l.user_id = ? AND l.ref_type IS DISTINCT FROM ?
-		GROUP BY bounds.day`, args...).Scan(&rows).Error
-	if err != nil {
+
+	buckets := s.buckets(start, end, hourly)
+	parts := make([]walletLedgerTotals, len(s.rows))
+	spans := s.rawSpans(buckets, parts)
+	if err := readWalletLedgerSpans(tx, userID, spans); err != nil {
 		return err
 	}
-	for _, row := range rows {
-		addWalletDay(days, row.Date, row.CreditMicrousd, row.SpendMicrousd)
-	}
+	s.applyBuckets(buckets, hours, parts)
 	return nil
 }
 
-func earlierWalletTime(a, b time.Time) time.Time {
-	if a.Before(b) {
-		return a
+func (s *walletStatement) rawSpans(buckets []walletLedgerBucket, parts []walletLedgerTotals) []walletLedgerSpan {
+	var spans []walletLedgerSpan
+	for i := range buckets {
+		b := &buckets[i]
+		from, id := b.start, uint(0)
+		// Prefixes are disjoint even when several events share a timestamp.
+		// A complete hour already includes its tail after the last event.
+		for j := b.first; j < b.limit; j++ {
+			row := s.rows[j]
+			spans = append(spans, walletLedgerSpan{from, row.CreatedAt, id, row.ID, &parts[j]})
+			from, id = row.CreatedAt, row.ID
+		}
+		if !b.fullHour {
+			spans = append(spans, walletLedgerSpan{from, b.end, id, 0, &b.totals})
+		}
 	}
-	return b
+	return spans
 }
 
-func laterWalletTime(a, b time.Time) time.Time {
-	if a.After(b) {
-		return a
+func (s *walletStatement) applyBuckets(buckets []walletLedgerBucket, hours map[time.Time]walletLedgerTotals, parts []walletLedgerTotals) {
+	for _, b := range buckets {
+		if b.fullHour {
+			b.totals = hours[b.start]
+		}
+		balance := s.ClosingBalanceMicrousd
+		for j := b.first; j < b.limit; j++ {
+			part := parts[j]
+			balance += part.CreditMicrousd - part.SpendMicrousd
+			s.Events[j].BalanceAfterMicrousd = balance
+			if !b.fullHour {
+				b.totals.CreditMicrousd += part.CreditMicrousd
+				b.totals.SpendMicrousd += part.SpendMicrousd
+				b.totals.Movements += part.Movements
+			}
+		}
+		s.addTotals(b.start.In(s.location).Format(time.DateOnly), b.totals)
 	}
-	return b
+}
+
+func (s *walletStatement) buckets(start, end time.Time, hourly bool) []walletLedgerBucket {
+	var buckets []walletLedgerBucket
+	event := 0
+	for start.Before(end) {
+		// Use the offset valid at the start, stopping at any change before
+		// local midnight (including half-hour DST transitions).
+		local := start.In(s.location)
+		y, m, d := local.Date()
+		_, offset := local.Zone()
+		next := time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC).Add(-time.Duration(offset) * time.Second)
+		if _, change := local.ZoneBounds(); change.After(start) && change.Before(next) {
+			next = change.UTC()
+		}
+		if hourly {
+			if hourEnd := start.Truncate(time.Hour).Add(time.Hour); hourEnd.Before(next) {
+				next = hourEnd
+			}
+		}
+		if next.After(end) {
+			next = end
+		}
+		first := event
+		for event < len(s.rows) && s.rows[event].CreatedAt.Before(next) {
+			event++
+		}
+		buckets = append(buckets, walletLedgerBucket{
+			start: start, end: next, first: first, limit: event,
+			fullHour: hourly && next.Sub(start) == time.Hour,
+		})
+		start = next
+	}
+	return buckets
+}
+
+func readWalletLedgerSpans(tx *gorm.DB, userID int, spans []walletLedgerSpan) error {
+	if len(spans) == 0 {
+		return nil
+	}
+	var ranges []string
+	var args []any
+	for i, span := range spans {
+		ranges = append(ranges, "(?::int, ?::timestamptz, ?::bigint, ?::timestamptz, ?::bigint)")
+		args = append(args, i, span.start, span.startID, span.end, span.endID)
+	}
+	args = append(args, userID, openingBalanceRefType)
+	// Keep the aggregate inside LATERAL so every scan is parameterized by
+	// payer and time bounds, even for a long list of sparse intervals.
+	var rows []walletLedgerTotals
+	err := tx.Raw(`SELECT totals.* FROM (VALUES `+strings.Join(ranges, ",")+`)
+		AS bounds(seq, starts_at, start_id, ends_at, end_id)
+		CROSS JOIN LATERAL (
+			SELECT COALESCE(SUM(GREATEST(delta_microusd, 0)), 0) AS credit_microusd,
+				COALESCE(SUM(GREATEST(-delta_microusd::numeric, 0)), 0) AS spend_microusd,
+				COUNT(*) AS movements
+			FROM wallet_ledgers
+			WHERE user_id = ? AND ref_type IS DISTINCT FROM ?
+				AND created_at >= bounds.starts_at AND created_at <= bounds.ends_at
+				AND (created_at, id) > (bounds.starts_at, bounds.start_id)
+				AND (created_at, id) <= (bounds.ends_at, bounds.end_id)
+		) AS totals ORDER BY bounds.seq`, args...).Scan(&rows).Error
+	if err != nil {
+		return err
+	}
+	for i, totals := range rows {
+		*spans[i].totals = totals
+	}
+	return nil
 }

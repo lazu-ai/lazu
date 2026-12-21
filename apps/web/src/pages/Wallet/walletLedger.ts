@@ -1,11 +1,11 @@
-export type WalletLedgerDay = {
+type WalletLedgerDay = {
   closing_balance_microusd?: unknown;
   credit_microusd?: unknown;
   date?: unknown;
   spend_microusd?: unknown;
 };
 
-export type WalletLedgerRow = {
+type WalletLedgerRow = {
   balance: number;
   credit: number;
   date: string;
