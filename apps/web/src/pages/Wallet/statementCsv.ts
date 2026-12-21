@@ -1,7 +1,7 @@
 /* A statement as CSV: the rows of a month or a printed span, oldest first,
  * with the balance after each, as finance pastes it into a spreadsheet. */
 import { movementText, rowKind, usageNote } from './statementText';
-import type { StatementRow } from './walletStatement';
+import { statementTime, type StatementRow } from './walletStatement';
 import type { TFunction } from 'i18next';
 
 const csvCell = (value: string) =>
@@ -38,7 +38,10 @@ export const statementCsv = (
     name,
     walletCsv(
       [
-        t(`${csv}.time`),
+        t(`${csv}.time`) +
+          ' (' +
+          Intl.DateTimeFormat().resolvedOptions().timeZone +
+          ')',
         t(`${csv}.type`),
         t(`${csv}.note`),
         t(`${csv}.change`),
@@ -46,9 +49,9 @@ export const statementCsv = (
         'Invoice',
       ],
       rows.map((row) => [
-        row.time ? `${row.day} ${row.time}` : row.day,
+        statementTime(row, live),
         rowKind(t, row.kind),
-        row.movement ? movementText(t, row) : usageNote(t, rows, row, live),
+        row.movement ? movementText(t, row) : usageNote(t, row, live),
         money(row.delta),
         money(row.balance),
         row.movement?.invoice ?? '',

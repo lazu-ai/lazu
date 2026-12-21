@@ -1,34 +1,22 @@
-/* 对账单: the wallet's months on their own page. A strip of month tiles
- * with each month's closing balance, the chosen month as one equation
- * (opening + top-ups + bonuses and adjustments − usage = closing) and its
- * ledger, newest first, every row with the balance after it. CSV and the
- * print view take the same month. */
-import { ChevronLeft, ChevronRight, Download, Printer } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import dayjs from 'dayjs';
+import { ChevronDown } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { statementCsv } from './statementCsv';
+import { StatementEquation, StatementTable } from './StatementTable';
 import {
   SNS,
   monthFull,
-  monthShort,
-  movementText,
-  rowKind,
-  usageNote,
+  statementPeriod,
+  statementZone,
 } from './statementText';
 import { useStatementMonths } from './walletData';
-import { eventRowFromMovement, useWalletScope } from './walletScope';
-import {
-  isOtherKind,
-  isTopupKind,
-  type StatementMonth,
-  type StatementRow,
-} from './walletStatement';
+import { useWalletScope } from './walletScope';
+import { isOtherKind, isTopupKind, type StatementRow } from './walletStatement';
 import {
   NS,
-  WalletMeta,
   WalletRecordDialog,
-  signed,
   usd,
   type WalletRecordTarget,
 } from './WalletView';
@@ -49,71 +37,6 @@ const matchFilter = (filter: Filter, row: StatementRow) =>
         ? isTopupKind(row.kind)
         : isOtherKind(row.kind);
 
-function StatementEquation({
-  closingLabel,
-  month,
-  openingLabel,
-}: {
-  month: Pick<
-    StatementMonth,
-    | 'opening'
-    | 'topups'
-    | 'topupCount'
-    | 'reversals'
-    | 'others'
-    | 'otherCount'
-    | 'usage'
-    | 'usageDays'
-    | 'closing'
-  >;
-  openingLabel: string;
-  closingLabel: string;
-}) {
-  const { t } = useTranslation();
-  const term = (label: string, value: string, sub?: string) => (
-    <div className='wk-eq__t'>
-      <div className='wk-eq__k'>{label}</div>
-      <div className='wk-eq__v'>{value}</div>
-      {sub ? <div className='wk-eq__s'>{sub}</div> : null}
-    </div>
-  );
-  const op = (sign: string) => (
-    <div aria-hidden='true' className='wk-eq__op'>
-      {sign}
-    </div>
-  );
-  return (
-    <div className='wk-eq'>
-      {term(openingLabel, usd(month.opening))}
-      {op(month.topups < 0 ? '−' : '+')}
-      {term(
-        t(`${SNS}.topups`),
-        usd(month.topups),
-        [
-          t(`${SNS}.count`, { n: month.topupCount }),
-          month.reversals ? t(`${SNS}.reversed`, { n: month.reversals }) : '',
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      )}
-      {op(month.others < 0 ? '−' : '+')}
-      {term(
-        t(`${SNS}.others`),
-        usd(month.others),
-        t(`${SNS}.count`, { n: month.otherCount }),
-      )}
-      {op(month.usage < 0 ? '+' : '−')}
-      {term(
-        t(`${SNS}.usage`),
-        usd(month.usage),
-        t(`${SNS}.days`, { n: month.usageDays }),
-      )}
-      {op('=')}
-      {term(closingLabel, usd(month.closing))}
-    </div>
-  );
-}
-
 export default function StatementsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -131,16 +54,8 @@ export default function StatementsPage() {
     months?.find((item) => item.key === picked) ??
     (months ? months[months.length - 1] : null) ??
     null;
-  const now = Math.floor(Date.now() / 1000);
-  const live = useMemo(() => {
-    const date = new Date(now * 1000);
-    const two = (value: number) => String(value).padStart(2, '0');
-    return {
-      day: `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`,
-      time: `${two(date.getHours())}:${two(date.getMinutes())}`,
-    };
-  }, [now]);
-
+  const now = dayjs(statement.updated);
+  const live = { day: now.format('YYYY-MM-DD'), time: now.format('HH:mm') };
   const pick = (key: string) => {
     const next = new URLSearchParams(params);
     next.set('month', key);
@@ -151,13 +66,6 @@ export default function StatementsPage() {
   const printHref = (key: string) =>
     `/console/wallet/print?range=month&month=${key}&back=statements`;
 
-  const crumb = (
-    <div className='wk-crumb'>
-      <Link to='/console/wallet'>{t('page.console.wallet.title')}</Link>
-      <span className='wk-faint'>/</span>
-      <span className='wk-ink'>{t('page.console.wallet.statement.title')}</span>
-    </div>
-  );
   const actions =
     month && month.rows.length ? (
       <>
@@ -172,15 +80,14 @@ export default function StatementsPage() {
           }
           variant='secondary'
         >
-          <Download aria-hidden='true' size={15} />
-          CSV
+          {t('page.console.wallet.action.export')}
         </Button>
         <Button
           onClick={() => navigate(printHref(month.key))}
-          variant='secondary'
+          variant='primary'
         >
-          <Printer aria-hidden='true' size={15} />
-          {t(`${NS}.print`)}
+          {' '}
+          {t(`${SNS}.pdf`)}
         </Button>
       </>
     ) : null;
@@ -240,224 +147,103 @@ export default function StatementsPage() {
     const newestFirst = [...month.rows].reverse();
     const all = newestFirst.filter((row) => matchFilter(filter, row));
     const list = showAll ? all : all.slice(0, FIRST_ROWS);
-    const span =
-      months.length > 1
-        ? `${monthFull(t, months[0].key)} — ${monthShort(t, months[months.length - 1]!.key)}`
-        : monthFull(t, months[0].key);
+    const from = month.key + '-01';
+    const to = month.live
+      ? live.day
+      : dayjs(from).endOf('month').format('YYYY-MM-DD');
+    const cutoff = month.live ? live : null;
     body = (
-      <>
-        <section className='wk-card wk-strip'>
-          <div className='wk-striphead'>
-            <span>{t(`${SNS}.closings`)}</span>
-            <span>
-              {span}
-              <Button
-                aria-label={t(`${SNS}.earlier`)}
-                disabled
-                size='sm'
-                variant='secondary'
-              >
-                <ChevronLeft aria-hidden='true' size={15} />
-              </Button>
-              <Button
-                aria-label={t(`${SNS}.later`)}
-                disabled
-                size='sm'
-                variant='secondary'
-              >
-                <ChevronRight aria-hidden='true' size={15} />
-              </Button>
-            </span>
-          </div>
-          <div className='wk-months'>
-            {months.map((item) => (
-              <button
-                aria-pressed={item.key === month.key}
-                className='wk-month'
-                data-owns-chrome=''
-                key={item.key}
-                onClick={() => pick(item.key)}
-                type='button'
-              >
-                <span className='wk-month__m'>{monthShort(t, item.key)}</span>
-                <span
-                  className='wk-month__c'
-                  data-live={item.live || undefined}
-                >
-                  {item.live ? t(`${SNS}.live`) : usd(item.closing)}
-                </span>
-                <span className='wk-month__d'>
-                  {signed(item.topups + item.others)}
-                  <br />
-                  {signed(-item.usage)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-        <section
-          aria-label={monthFull(t, month.key)}
-          className='wk-card wk-rec wk-st'
-        >
-          <div className='wk-sthead'>
-            <div>
-              <h2 className='wk-h2'>{monthFull(t, month.key)}</h2>
-              <WalletMeta
-                account={scope.account}
-                asOf={month.live ? now : undefined}
-              />
+      <section aria-label={monthFull(t, month.key)} className='wk-card wk-st'>
+        <div className='wk-sthead'>
+          <div className='wk-stline'>
+            <div className='wk-stmonth'>
+              <h2>{monthFull(t, month.key)}</h2>
+              {months.length > 1 && (
+                <>
+                  <ChevronDown size={15} aria-hidden='true' />
+                  <select
+                    aria-label={t(`${SNS}.closings`)}
+                    value={month.key}
+                    onChange={(e) => pick(e.target.value)}
+                  >
+                    {[...months].reverse().map((item) => (
+                      <option key={item.key} value={item.key}>
+                        {monthFull(t, item.key)} ·{' '}
+                        {item.live ? t(`${SNS}.live`) : usd(item.closing)}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
             </div>
-            <span
-              aria-label={t(`${SNS}.filterLabel`)}
-              className='wk-seg'
-              role='group'
+            {month.live && (
+              <span className='wk-stbadge'>{t(`${SNS}.print.open`)}</span>
+            )}
+            <details className='wk-staccount' key={scope.account.id}>
+              <summary>
+                <span>{scope.account.name}</span>
+                <span>••• {scope.account.id.slice(-4)}</span>
+                <ChevronDown size={14} aria-hidden='true' />
+              </summary>
+              <div>
+                {t(`${NS}.accountId`)}
+                <code>{scope.account.id}</code>
+              </div>
+            </details>
+          </div>
+          <div className='wk-stinfo'>
+            <span className={cutoff ? 'wk-range-full' : undefined}>
+              {statementPeriod(t, from, to, cutoff)}
+            </span>
+            {cutoff && (
+              <span className='wk-range-short'>
+                {t(`${NS}.asOf`)} {cutoff.day} {cutoff.time}
+                {' · '}　{t(`${SNS}.print.open`)}
+              </span>
+            )}
+            <span>{statementZone(t, from, to)}　·　USD</span>
+          </div>
+        </div>
+        <StatementEquation month={month} live={month.live} />
+        <span
+          aria-label={t(`${SNS}.filterLabel`)}
+          className='wk-seg'
+          role='group'
+        >
+          {(['all', 'topup', 'spend', 'other'] as const).map((key) => (
+            <button
+              aria-pressed={filter === key}
+              data-owns-chrome=''
+              key={key}
+              onClick={() => setFilter(key)}
+              type='button'
             >
-              {(['all', 'topup', 'spend', 'other'] as const).map((key) => (
+              {t(`${SNS}.filter.${key}`)}{' '}
+              {newestFirst.filter((row) => matchFilter(key, row)).length}
+            </button>
+          ))}
+        </span>
+        {all.length ? (
+          <>
+            <StatementTable rows={list} live={cutoff} onRecord={setRecord} />
+            {all.length > list.length && (
+              <div className='wk-recfoot'>
                 <button
-                  aria-pressed={filter === key}
-                  data-owns-chrome=''
-                  key={key}
-                  onClick={() => setFilter(key)}
+                  className='wk-link'
+                  onClick={() => setShowAll(true)}
                   type='button'
                 >
-                  {t(`${SNS}.filter.${key}`)}
+                  {t(`${SNS}.showEarlier`, { n: all.length - list.length })}
                 </button>
-              ))}
-            </span>
-          </div>
-          <StatementEquation
-            closingLabel={t(month.live ? `${SNS}.current` : `${SNS}.closing`)}
-            month={month}
-            openingLabel={t(`${SNS}.openingOn`, {
-              date: `${month.key.slice(5)}-01`,
-            })}
-          />
-          {all.length ? (
-            <>
-              <table className='wk-table'>
-                <thead>
-                  <tr>
-                    <th scope='col' style={{ width: '15%' }}>
-                      {t(`${NS}.col.time`)}
-                    </th>
-                    <th scope='col' style={{ width: '13%' }}>
-                      {t(`${NS}.col.type`)}
-                    </th>
-                    <th scope='col' style={{ width: '30%' }}>
-                      {t(`${NS}.col.note`)}
-                    </th>
-                    <th className='wk-r' scope='col' style={{ width: '14%' }}>
-                      {t(`${SNS}.col.change`)}
-                    </th>
-                    <th className='wk-r' scope='col' style={{ width: '15%' }}>
-                      {t(`${SNS}.col.balance`)}
-                    </th>
-                    <th className='wk-r' scope='col' style={{ width: '13%' }}>
-                      {t(`${NS}.col.docs`)}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.map((row) => {
-                    const move = row.movement;
-                    const open = move
-                      ? () => {
-                          if (move.kind === 'topup' && move.topUpId)
-                            setRecord({ id: move.topUpId, type: 'topup' });
-                          else {
-                            const event = eventRowFromMovement(move, t);
-                            if (event) setRecord({ row: event, type: 'event' });
-                          }
-                        }
-                      : null;
-                    return (
-                      <tr data-event={move ? 'true' : undefined} key={row.key}>
-                        <td>
-                          <span className='wk-mono wk-muted'>
-                            {row.day.slice(5)}
-                            {row.time ? ` ${row.time}` : ''}
-                          </span>
-                        </td>
-                        <td>
-                          {open && (move!.kind !== 'topup' || move!.topUpId) ? (
-                            <button
-                              className='wk-typebtn wk-strong'
-                              data-owns-chrome=''
-                              onClick={open}
-                              type='button'
-                            >
-                              {rowKind(t, row.kind)}
-                            </button>
-                          ) : move ? (
-                            <b className='wk-strong'>{rowKind(t, row.kind)}</b>
-                          ) : (
-                            rowKind(t, row.kind)
-                          )}
-                        </td>
-                        <td>
-                          {move ? (
-                            movementText(t, row)
-                          ) : (
-                            <span className='wk-muted'>
-                              {usageNote(
-                                t,
-                                month.rows,
-                                row,
-                                month.live ? live : null,
-                              )}
-                            </span>
-                          )}
-                        </td>
-                        <td className='wk-r'>
-                          <span
-                            className={move ? 'wk-amt wk-amt--pos' : 'wk-amt'}
-                          >
-                            {signed(row.delta)}
-                          </span>
-                        </td>
-                        <td className='wk-r'>
-                          <span className='wk-amt wk-ink'>
-                            {usd(row.balance)}
-                          </span>
-                        </td>
-                        <td className='wk-r'>
-                          {move ? (
-                            move.invoice ? (
-                              <span className='wk-mono'>{move.invoice}</span>
-                            ) : (
-                              <span className='wk-faint'>—</span>
-                            )
-                          ) : (
-                            <Link className='wk-link' to='/console/usage'>
-                              {t(`${SNS}.usageLink`)}
-                            </Link>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <div className='wk-recfoot'>
-                <span>{t(`${SNS}.total`, { n: all.length })}</span>
-                {all.length > list.length ? (
-                  <button
-                    className='wk-link'
-                    onClick={() => setShowAll(true)}
-                    type='button'
-                  >
-                    {t(`${SNS}.showEarlier`, { n: all.length - list.length })}
-                  </button>
-                ) : null}
               </div>
-            </>
-          ) : (
-            <div className='wk-empty'>
-              <b>{t(`${SNS}.emptyFilter`)}</b>
-            </div>
-          )}
-        </section>
-      </>
+            )}
+          </>
+        ) : (
+          <div className='wk-empty'>
+            <b>{t(`${SNS}.emptyFilter`)}</b>
+          </div>
+        )}
+      </section>
     );
   }
 
@@ -465,8 +251,7 @@ export default function StatementsPage() {
     <ConsolePage
       actions={actions}
       appearance='review'
-      className='wk-page'
-      eyebrow={crumb}
+      className='wk-page wk-statements'
       title={t('page.console.wallet.statement.title')}
     >
       {body}

@@ -5,7 +5,7 @@ import {
   splitMonths,
   statementRows,
   summarizeRows,
-  usageAnchorTime,
+  statementTime,
 } from './walletStatement';
 
 const M = 1_000_000;
@@ -97,9 +97,28 @@ describe('wallet statement', () => {
     ]);
     for (let index = 1; index < rows.length; index += 1)
       expect(rows[index].before).toBeCloseTo(rows[index - 1].balance, 9);
-    expect(usageAnchorTime(rows, rows[1])).toBe('10:26');
-    expect(usageAnchorTime(rows, rows[5])).toBe('14:00');
-    expect(usageAnchorTime(rows, rows[0])).toBe('');
+    expect(rows.map((row) => statementTime(row, null))).toEqual([
+      '2026-12-01 00:00–24:00',
+      '2026-12-02 00:00–10:26',
+      '2026-12-02 10:26',
+      '2026-12-02 10:26–14:00',
+      '2026-12-02 14:00',
+      '2026-12-02 14:00–24:00',
+    ]);
+    const live = { day: '2026-12-02', time: '15:30' };
+    expect(statementTime(rows[5], live)).toBe('2026-12-02 14:00–15:30');
+    expect(statementTime(rows[0], live)).toBe('2026-12-01 00:00–24:00');
+    expect(statementTime(rows[3], live)).toBe('2026-12-02 10:26–14:00');
+  });
+
+  it('keeps the true interval when two entries have no spend between them', () => {
+    const ledger = parseLedger(raw);
+    ledger.movements[1].after = 137;
+    const rows = statementRows(ledger, utcDay, utcTime);
+    expect(rows.filter((r) => r.part === 'between')).toHaveLength(0);
+    expect(statementTime(rows[rows.length - 1], null)).toBe(
+      '2026-12-02 14:00–24:00',
+    );
   });
 
   it('keeps the month equation: opening + top-ups + others − usage = closing', () => {

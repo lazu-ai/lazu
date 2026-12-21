@@ -10,12 +10,12 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { statementCsv } from './statementCsv';
+import { StatementEquation, StatementTable } from './StatementTable';
 import {
   SNS,
   monthFull,
-  movementText,
-  rowKind,
-  usageNote,
+  statementPeriod,
+  statementZone,
 } from './statementText';
 import { useLedger, useStatementSpan, zoneLabel } from './walletData';
 import { eventRowFromMovement, useWalletScope } from './walletScope';
@@ -23,9 +23,7 @@ import { summarizeRows } from './walletStatement';
 import {
   NS,
   WalletReceipt,
-  signed,
   stamp,
-  usd,
   type WalletRecordTarget,
 } from './WalletView';
 import { Button } from '../../components/ui/button';
@@ -57,7 +55,18 @@ function Paper({
   return (
     <article className='wk-paper' data-small={small || undefined}>
       <header>
-        <div className='wk-paper__brand'>{brand}</div>
+        <div className='wk-paper__brand'>
+          {brand === 'Lazu' ? (
+            <img
+              src='/lazu-logo-graphite.svg'
+              alt='Lazu'
+              width={108}
+              height={30}
+            />
+          ) : (
+            brand
+          )}
+        </div>
         <div className='wk-paper__title'>
           <h1>{title}</h1>
           {sub ? <div className='wk-paper__sub'>{sub}</div> : null}
@@ -216,9 +225,10 @@ export default function PrintPage() {
     };
   }, []);
 
+  const snapshot = dayjs(statement.updated || now * 1000);
   const liveNote = {
-    day: today,
-    time: dayjs.unix(now).format('HH:mm'),
+    day: snapshot.format('YYYY-MM-DD'),
+    time: snapshot.format('HH:mm'),
   };
   const rows =
     statement.rows === null
@@ -332,8 +342,7 @@ export default function PrintPage() {
       mode === 'month'
         ? monthFull(t, monthKey)
         : t(`${SNS}.print.span`, { from, to });
-    const opening = sums?.opening ?? statement.ledger?.opening ?? 0;
-    const closing = sums?.closing ?? opening;
+    const cutoff = live ? liveNote : null;
     paper = (
       <Paper
         sub={`${title}${mode === 'month' && live ? ` · ${t(`${SNS}.print.open`)}` : ''}`}
@@ -342,6 +351,7 @@ export default function PrintPage() {
         <Meta
           pairs={[
             [t(`${SNS}.print.account`), scope.account.name || '—'],
+            [t(`${NS}.record.provider`), t(`${NS}.record.providerName`)],
             [
               t(`${NS}.accountId`),
               <span className='wk-mono' key='id'>
@@ -349,144 +359,26 @@ export default function PrintPage() {
               </span>,
             ],
             [t(`${SNS}.print.currency`), 'USD'],
-            [
-              t(`${SNS}.print.period`),
-              <span key='period'>
-                <span className='wk-mono'>{from}</span> {t(`${SNS}.print.to`)}{' '}
-                <span className='wk-mono'>{to}</span>
-              </span>,
-            ],
-            made,
-            [t(`${NS}.record.provider`), t(`${NS}.record.providerName`)],
+            [t(`${SNS}.print.period`), statementPeriod(t, from, to, cutoff)],
+            [t(`${SNS}.timeZone`), statementZone(t, from, live ? today : to)],
           ]}
         />
         {sums ? (
-          <div className='wk-psum'>
-            {(
-              [
-                [t(`${SNS}.opening`), `${from.slice(5)} 00:00`, usd(opening)],
-                [
-                  t(`${SNS}.topups`),
-                  [
-                    t(`${SNS}.count`, { n: sums.topupCount }),
-                    sums.reversals
-                      ? t(`${SNS}.reversed`, { n: sums.reversals })
-                      : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · '),
-                  signed(sums.topups),
-                ],
-                [
-                  t(`${SNS}.others`),
-                  t(`${SNS}.count`, { n: sums.otherCount }),
-                  signed(sums.others),
-                ],
-                [
-                  t(`${SNS}.usage`),
-                  t(`${SNS}.days`, { n: sums.usageDays }),
-                  signed(-sums.usage),
-                ],
-              ] as const
-            ).map(([key, sub, value]) => (
-              <div key={key}>
-                <span>
-                  {key}
-                  <span className='wk-muted'>　{sub}</span>
-                </span>
-                <span className='wk-mono'>{value}</span>
-              </div>
-            ))}
-            <div className='wk-psum__total'>
-              <span>
-                {t(live ? `${SNS}.current` : `${SNS}.closing`)}
-                <span className='wk-muted'>
-                  {'　'}
-                  {live
-                    ? t(`${SNS}.print.until`, {
-                        time: dayjs.unix(now).format('MM-DD HH:mm'),
-                      })
-                    : `${to.slice(5)} 24:00`}
-                </span>
-              </span>
-              <span className='wk-mono'>{usd(closing)}</span>
-            </div>
-          </div>
+          <StatementEquation month={sums} live={live} />
         ) : error ? null : (
           <PendingValue chars={20} />
         )}
         {rows && rows.length ? (
-          <table className='wk-table wk-ptable'>
-            <thead>
-              <tr>
-                <th scope='col' style={{ width: '17%' }}>
-                  {t(`${NS}.col.time`)}
-                </th>
-                <th scope='col' style={{ width: '13%' }}>
-                  {t(`${NS}.col.type`)}
-                </th>
-                <th scope='col' style={{ width: '27%' }}>
-                  {t(`${NS}.col.note`)}
-                </th>
-                <th className='wk-r' scope='col' style={{ width: '13%' }}>
-                  {t(`${SNS}.col.change`)}
-                </th>
-                <th className='wk-r' scope='col' style={{ width: '15%' }}>
-                  {t(`${SNS}.col.balance`)}
-                </th>
-                <th className='wk-r' scope='col' style={{ width: '15%' }}>
-                  Invoice
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr
-                  data-event={row.movement ? 'true' : undefined}
-                  key={row.key}
-                >
-                  <td>
-                    <span className='wk-mono wk-muted'>
-                      {row.day.slice(5)}
-                      {row.time ? ` ${row.time}` : ''}
-                    </span>
-                  </td>
-                  <td>
-                    {row.movement ? (
-                      <b className='wk-strong'>{rowKind(t, row.kind)}</b>
-                    ) : (
-                      rowKind(t, row.kind)
-                    )}
-                  </td>
-                  <td>
-                    {row.movement ? (
-                      movementText(t, row)
-                    ) : (
-                      <span className='wk-muted'>
-                        {usageNote(
-                          t,
-                          statement.rows ?? [],
-                          row,
-                          live ? liveNote : null,
-                        )}
-                      </span>
-                    )}
-                  </td>
-                  <td className='wk-r'>
-                    <span className='wk-amt'>{signed(row.delta)}</span>
-                  </td>
-                  <td className='wk-r'>
-                    <span className='wk-amt wk-ink'>{usd(row.balance)}</span>
-                  </td>
-                  <td className='wk-r'>
-                    {row.movement?.invoice ? (
-                      <span className='wk-mono'>{row.movement.invoice}</span>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <section className='wk-pitems'>
+            <div className='wk-pheading'>
+              <h2>{t(`${SNS}.details`)}</h2>
+              <span>
+                {t(`${SNS}.total`, { n: rows.length })} ·{' '}
+                {t(`${SNS}.ascending`)}
+              </span>
+            </div>
+            <StatementTable rows={rows} live={cutoff} />
+          </section>
         ) : rows ? (
           <p className='wk-muted wk-paper__empty'>
             {t(
@@ -498,10 +390,10 @@ export default function PrintPage() {
         ) : null}
         <footer>
           <span>
-            {t(`${SNS}.print.footer`, { host })}
+            {made[0]} {made[1]}
             {only === 'credits' ? ` · ${t(`${SNS}.print.onlyNote`)}` : ''}
           </span>
-          <span>{t(`${SNS}.print.rows`, { n: rows?.length ?? 0 })}</span>
+          <span>{host}</span>
         </footer>
       </Paper>
     );

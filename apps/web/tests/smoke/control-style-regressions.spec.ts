@@ -10,6 +10,45 @@ for (const theme of ['light', 'dark'] as const) {
       }, theme);
     });
 
+    test('selecting text preserves control labels on inverted fills', async ({
+      page,
+    }) => {
+      await page.goto('/console/personal');
+      await expect(page.locator('.set-row').first()).toBeVisible();
+      const labels = await page.evaluate(() => {
+        const strip = document.createElement('div');
+        strip.innerHTML = `
+          <button class="lazu-button lazu-button--primary">Print</button>
+          <a href="#" class="lazu-button lazu-button--primary"><span>Link</span></a>
+          <button class="lazu-button lazu-button--danger">Delete</button>
+          <button class="lazu-button lazu-button--success">Done</button>
+          <span class="lazu-badge lazu-badge--solid">Badge</span>
+        `;
+        document.body.append(strip);
+        const selection = window.getSelection()!;
+        selection.selectAllChildren(strip);
+        const result = Array.from(strip.children, (control) => {
+          const label = control.firstElementChild ?? control;
+          const selected = getComputedStyle(label, '::selection');
+          return {
+            text: label.textContent,
+            included: selection.containsNode(label, true),
+            normal: getComputedStyle(label).color,
+            foreground: selected.color,
+            wash: selected.backgroundColor,
+          };
+        });
+        selection.removeAllRanges();
+        strip.remove();
+        return result;
+      });
+      for (const label of labels) {
+        expect(label.included, label.text).toBe(true);
+        expect(label.foreground, label.text).toBe(label.normal);
+        expect(label.wash, label.text).not.toBe('rgba(0, 0, 0, 0)');
+      }
+    });
+
     test('personal settings controls retain their appearance in a portal', async ({
       page,
     }) => {

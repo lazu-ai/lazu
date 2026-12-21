@@ -100,8 +100,7 @@ export type StatementRow = {
   balance: number;
   /** A usage row's place in its day. */
   part: 'day' | 'before' | 'after' | 'between';
-  /** The movement a usage row is cut at (before/after) or the row's own. */
-  anchor: string;
+  interval?: { start: string; end: string };
   movement?: LedgerMovement;
 };
 
@@ -208,11 +207,12 @@ export const statementRows = (
     const moves = (byDay.get(date) ?? []).sort((a, b) => a.at - b.at);
     const close =
       closingOf.get(date)?.closing ?? moves[moves.length - 1]?.after ?? balance;
-    const usage = (to: number, part: StatementRow['part'], anchor: string) => {
+    let start = '00:00';
+    const usage = (to: number, part: StatementRow['part'], end: string) => {
       const delta = (micros(to) - micros(balance)) / MICRO;
       if (delta !== 0)
         rows.push({
-          anchor,
+          interval: { start, end },
           balance: to,
           before: balance,
           day: date,
@@ -222,13 +222,13 @@ export const statementRows = (
           part,
           time: '',
         });
+      start = end;
       balance = to;
     };
     moves.forEach((movement, index) => {
       const before = (micros(movement.after) - micros(movement.delta)) / MICRO;
-      usage(before, index === 0 ? 'before' : 'between', movement.id);
+      usage(before, index === 0 ? 'before' : 'between', time(movement.at));
       rows.push({
-        anchor: movement.id,
         balance: movement.after,
         before,
         day: date,
@@ -241,20 +241,19 @@ export const statementRows = (
       });
       balance = movement.after;
     });
-    usage(
-      close,
-      moves.length ? 'after' : 'day',
-      moves[moves.length - 1]?.id ?? '',
-    );
+    usage(close, moves.length ? 'after' : 'day', '24:00');
   }
   return rows;
 };
 
-/** The usage row of a day cut at a movement reads "HH:mm 之前/之后". */
-export const usageAnchorTime = (rows: StatementRow[], row: StatementRow) =>
-  row.part === 'day'
-    ? ''
-    : (rows.find((item) => item.key === row.anchor)?.time ?? '');
+export type StatementCutoff = { day: string; time: string } | null;
+
+export const statementTime = (row: StatementRow, live: StatementCutoff) => {
+  if (!row.interval) return `${row.day} ${row.time}`;
+  const { start, end } = row.interval;
+  const until = end === '24:00' && live?.day === row.day ? live.time : end;
+  return `${row.day} ${start}–${until}`;
+};
 
 export const isTopupKind = (kind: StatementKind) =>
   kind === 'topup' || kind === 'payment_reversal';

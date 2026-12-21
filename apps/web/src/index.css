@@ -553,6 +553,52 @@ input[type='search']::-webkit-search-decoration {
   color: var(--lazu-selection-fg);
 }
 
+/* Controls and filled labels may invert the page palette. Inherit these
+   variables into nested text, resolving currentColor on each text run. */
+:where(
+  button,
+  a,
+  [role='button'],
+  [role='tab'],
+  [role='option'],
+  [role='tooltip'],
+  .lazu-button,
+  .lazu-badge--solid,
+  .lazu-badge-count,
+  .lazu-chip--ink,
+  .lazu-help__tip,
+  .lazu-status-bars__tip,
+  .lazu-auth-progress li.is-current > span,
+  .lz-agent-badge,
+  .lz-kind-tag[data-fill],
+  .pricing-plan-card__badge,
+  .shell-avatar,
+  .user-message,
+  .wk-bar__tip,
+  .chealth-tip,
+  .logv2-filter-count,
+  .logv2-lane--stable,
+  .logv2-range__cell[data-endpoint],
+  .onb-row__num[data-done],
+  .onb-check[data-done='true'],
+  .src-step__num,
+  .src-chip.is-on,
+  .sp-chip.is-ink,
+  .cd-chip.is-on,
+  .mo-steps__item.is-active .mo-steps__n,
+  .mo-mark,
+  .mo-field-tip,
+  .mo-ink-tip
+) {
+  --lazu-selection-fg: currentColor;
+  --lazu-selection-bg: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+/* On status fills, shade away from the text to preserve contrast. */
+:is(.lazu-button--danger, .lazu-button--success) {
+  --lazu-selection-bg: color-mix(in srgb, var(--lazu-action) 20%, transparent);
+}
+
 /* Always-dark code surfaces keep darkroom S1 selection even in light theme so
    selected text never turns dark-on-dark. */
 :is(
