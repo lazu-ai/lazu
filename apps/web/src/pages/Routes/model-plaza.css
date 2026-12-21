@@ -1028,10 +1028,6 @@
   overflow: hidden;
 }
 
-.discounts-page .plan-card {
-  margin-bottom: 16px;
-}
-
 .plan-card__head {
   align-items: center;
   border-bottom: 1px solid var(--lazu-border);
