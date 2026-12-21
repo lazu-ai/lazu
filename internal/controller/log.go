@@ -59,18 +59,7 @@ func GetAllLogs(c *gin.Context) {
 		logFailure(c, err)
 		return
 	}
-	// Only the administrator endpoint may expose internal identifiers.
-	for _, row := range logs {
-		if row.Type != model.LogTypeError {
-			continue
-		}
-		if row.Username == "" && row.UserId > 0 {
-			row.Username = "#" + strconv.Itoa(row.UserId)
-		}
-		if row.TokenName == "" && row.TokenId > 0 {
-			row.TokenName = "#" + strconv.Itoa(row.TokenId)
-		}
-	}
+	labelUnnamedErrorRows(logs)
 	pageInfo.SetTotal(int(total))
 	pageInfo.TotalAtLeast = atLeast
 	pageInfo.SetItems(logs)
@@ -105,6 +94,23 @@ func GetUserLogs(c *gin.Context) {
 	common.ApiSuccess(c, page)
 }
 
+// labelUnnamedErrorRows names a failed request's user and Key by number when
+// it was refused before either was resolved. Only the administrator
+// endpoints may expose internal identifiers.
+func labelUnnamedErrorRows(logs []*model.Log) {
+	for _, row := range logs {
+		if row.Type != model.LogTypeError {
+			continue
+		}
+		if row.Username == "" && row.UserId > 0 {
+			row.Username = "#" + strconv.Itoa(row.UserId)
+		}
+		if row.TokenName == "" && row.TokenId > 0 {
+			row.TokenName = "#" + strconv.Itoa(row.TokenId)
+		}
+	}
+}
+
 func SearchAllLogs(c *gin.Context) {
 	keyword := c.Query("keyword")
 	logs, err := model.SearchAllLogs(keyword)
@@ -112,6 +118,7 @@ func SearchAllLogs(c *gin.Context) {
 		logFailure(c, err)
 		return
 	}
+	labelUnnamedErrorRows(logs)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",

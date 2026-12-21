@@ -130,7 +130,7 @@ type UsageLogOther = Record<string, unknown> & {
   upstream_model_name?: string;
 };
 
-type NormalizedUsageLogRecord = UsageLogRecord & {
+export type NormalizedUsageLogRecord = UsageLogRecord & {
   isRefund: boolean;
   key?: number | string;
   otherParsed: UsageLogOther;
@@ -369,7 +369,7 @@ export const LOG_COLUMN_KEYS = {
   USERNAME: 'username',
 } as const;
 
-function getDefaultUsageLogFilters(): UsageLogFilters {
+export function getDefaultUsageLogFilters(): UsageLogFilters {
   return {
     channel: '',
     channel_match: '',
@@ -579,18 +579,25 @@ async function fetchUsageLogStat({
   return unwrap<UsageLogStat | null>(await API.get(`${base}?${query}`)) || {};
 }
 
-async function fetchUsageLogRequest({
+/** Every log row of one request (a charge and its refund are two), newest
+ *  first. The search also returns content matches; only the id counts. */
+async function fetchUsageLogRequestRows({
   admin,
   requestId,
-}: FetchUsageLogRequestParams): Promise<NormalizedUsageLogRecord | null> {
+}: FetchUsageLogRequestParams): Promise<NormalizedUsageLogRecord[]> {
   const base = admin ? '/api/log/search' : '/api/log/self/search';
   const query = createSearchParams({ keyword: requestId });
   const found = unwrap<unknown>(await API.get(`${base}?${query}`));
   const records = Array.isArray(found) ? (found as UsageLogRecord[]) : [];
-  const match = records.find(
-    (record) => String(record.request_id || '') === requestId,
+  return normalizeLogs(
+    records.filter((record) => String(record.request_id || '') === requestId),
   );
-  return match ? normalizeLogs([match])[0] : null;
+}
+
+async function fetchUsageLogRequest(
+  params: FetchUsageLogRequestParams,
+): Promise<NormalizedUsageLogRecord | null> {
+  return (await fetchUsageLogRequestRows(params))[0] ?? null;
 }
 
 /**
@@ -775,6 +782,18 @@ export function useUsageLogRequestQuery(
     enabled: enabled && Boolean(queryParams.requestId),
     queryKey: queryKeys.console.detail('usageLogRequest', queryParams),
     queryFn: () => fetchUsageLogRequest(queryParams),
+  });
+}
+
+export function useUsageLogRequestRowsQuery(
+  params: FetchUsageLogRequestParams & { enabled?: boolean },
+) {
+  const { enabled = true, ...queryParams } = params;
+  return useQuery({
+    enabled: enabled && Boolean(queryParams.requestId),
+    queryKey: queryKeys.console.detail('usageLogRequestRows', queryParams),
+    queryFn: () => fetchUsageLogRequestRows(queryParams),
+    staleTime: 30_000,
   });
 }
 

@@ -26,11 +26,12 @@ import {
   PhoneLogCard,
   requestIdentity,
   renderLogCell,
+  servingChannelId,
   type LogCellContext,
   type LogRecord,
   type UsageRequestRecord,
 } from './log-support';
-import { LogToolbar } from './LogToolbar';
+import { LogToolbar, REQUEST_PARAM } from './LogToolbar';
 import { SK } from './sessions/session-format';
 import SessionsView from './sessions/SessionsView';
 import { FilteredEmpty, LogsOnboarding } from './usage-empty';
@@ -64,8 +65,11 @@ import {
 } from '../../hooks/usage-logs/usageRange';
 import {
   LOG_COLUMN_KEYS,
+  getDefaultUsageLogFilters,
+  type UsageLogFilters,
   useSpendBudgetsQuery,
   useUsageLogRequestQuery,
+  useUsageLogRequestRowsQuery,
   useUsageLogsQuery,
   useUsageUserAggregateQuery,
 } from '../../hooks/usage-logs/useUsageLogsQuery';
@@ -250,13 +254,119 @@ const Token = () => {
     ),
   );
 
+  /* A request opened by its ID: the table holds its rows alone, the first
+     charge or failure open under it; the filters and the range wait. */
+  const lookupId = searchParams.get(REQUEST_PARAM) || '';
+  const lookup = useUsageLogRequestRowsQuery({
+    admin: logs.isAdminUser,
+    enabled: Boolean(lookupId),
+    requestId: lookupId,
+  });
+  const lookupRows = useMemo(
+    () => (lookup.data ?? []) as LogRecord[],
+    [lookup.data],
+  );
+  const [lookupPick, setLookupPick] = useState<{
+    id: string;
+    key: string;
+  } | null>(null);
+  const lookupOpenKey =
+    lookupPick?.id === lookupId
+      ? lookupPick.key
+      : String(
+          (
+            lookupRows.find((record) => Number(record.type) !== 6) ??
+            lookupRows[0]
+          )?.key ?? '',
+        );
+  const listRows = lookupId ? lookupRows : logs.usageLogs;
+  const listLoading = lookupId ? lookup.isLoading : logs.isLoading;
+  const isRowOpen = (record: LogRecord) =>
+    lookupId && !narrow
+      ? String(record.key) === lookupOpenKey
+      : Boolean(selectedRequestId) &&
+        requestIdentity(record) === selectedRequestId;
+  /* A phone opens a row as a sheet, in either mode. */
+  const openRow = (record: LogRecord) =>
+    lookupId && !narrow
+      ? setLookupPick({
+          id: lookupId,
+          key: String(record.key) === lookupOpenKey ? '' : String(record.key),
+        })
+      : selectRequest(record);
+  /* 该用户前后 1 小时 / 该渠道前后 1 小时: the list around the request, by
+     the same user or channel, with the request open in it. */
+  const pivot = (record: LogRecord, patch: Partial<UsageLogFilters>) => {
+    const at = Number(record.created_at) || 0;
+    const next = new URLSearchParams(searchParams);
+    for (const key of [
+      REQUEST_PARAM,
+      'range',
+      'from',
+      'to',
+      'owner',
+      'user_id',
+      'channel',
+      'key',
+      'model',
+      'model_name',
+      'type',
+    ])
+      next.delete(key);
+    next.set('start_timestamp', String(at - 3600));
+    next.set('end_timestamp', String(at + 3600));
+    if (patch.user_id) next.set('user_id', patch.user_id);
+    if (patch.username) next.set('owner', patch.username);
+    if (patch.channel) next.set('channel', patch.channel);
+    const id = requestIdentity(record);
+    if (id) next.set('request', id);
+    logs.resetFilters();
+    logs.submitFilters({ ...getDefaultUsageLogFilters(), ...patch });
+    setSearchParams(next);
+  };
+  const pivots = (record: LogRecord) => {
+    if (!lookupId || !logs.isAdminUser) return null;
+    const userId = String(record.user_id || '');
+    const channel = servingChannelId(record);
+    if (!userId && !channel) return null;
+    return (
+      <>
+        {userId ? (
+          <button
+            className='logv2-tbtn'
+            data-owns-chrome
+            onClick={() =>
+              pivot(record, {
+                user_id: userId,
+                username: String(record.username || ''),
+              })
+            }
+            type='button'
+          >
+            {t('page.console.log.request.aroundUser')}
+          </button>
+        ) : null}
+        {channel ? (
+          <button
+            className='logv2-tbtn'
+            data-owns-chrome
+            onClick={() => pivot(record, { channel })}
+            type='button'
+          >
+            {t('page.console.log.request.aroundChannel')}
+          </button>
+        ) : null}
+      </>
+    );
+  };
+
   const requested = searchParams.get('request') || '';
   const requestedFromPage = useMemo(
     () =>
-      logs.usageLogs.find((record) => requestIdentity(record) === requested) as
+      listRows.find((record) => requestIdentity(record) === requested) as
         | UsageRequestRecord
         | undefined,
-    [logs.usageLogs, requested],
+    [listRows, requested],
   );
   const requestedQuery = useUsageLogRequestQuery({
     admin: logs.isAdminUser,
@@ -440,18 +550,26 @@ const Token = () => {
     () => ({
       copyText: logs.copyText,
       isAdminUser: logs.isAdminUser,
-      isOpen: (record: LogRecord) =>
-        Boolean(selectedRequestId) &&
-        requestIdentity(record) === selectedRequestId,
-      onOpen: selectRequest,
+      isOpen: isRowOpen,
+      onOpen: openRow,
       showUserInfo: logs.showUserInfo,
       t,
     }),
-    [logs, selectRequest, selectedRequestId, t],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      logs,
+      lookupId,
+      lookupOpenKey,
+      narrow,
+      selectRequest,
+      selectedRequestId,
+      t,
+    ],
   );
   /* A new account sees how to make its first call; a range or filter with
      nothing in it says so and offers the way back. */
   const firstRun =
+    !lookupId &&
     !logs.isLoading &&
     !logs.listError &&
     logs.usageLogs.length === 0 &&
@@ -522,7 +640,25 @@ const Token = () => {
       }
     />
   );
-  const listEmpty = listError ?? filteredEmpty;
+  const lookupError = lookup.isError ? (
+    <ErrorState
+      action={
+        <Button
+          onClick={() => void lookup.refetch()}
+          size='sm'
+          variant='secondary'
+        >
+          {t('common.retry', { defaultValue: '重试' })}
+        </Button>
+      }
+      error={lookup.error}
+    />
+  ) : null;
+  const listEmpty = lookupId
+    ? (lookupError ?? (
+        <FilteredEmpty title={t('page.console.log.search.requestMissing')} />
+      ))
+    : (listError ?? filteredEmpty);
 
   /* 刷新 sits at the right end of the table's toolbar. */
   /* The head carries 刷新 beside 筛选 and the range; 列 and 导出 sit in the
@@ -665,43 +801,47 @@ const Token = () => {
           <LogsOnboarding />
         ) : (
           <div className='logv2-datacard'>
-            <LogOverview logs={logs} />
-            <div className='logv3-tablebar'>
-              {logs.isAdminUser && viewMode === 'requests' ? (
-                <span
-                  aria-label={t('page.console.log.view.label')}
-                  className='logv2-seg logv3-seg'
-                  role='group'
-                >
-                  {[false, true].map((users) => (
-                    <button
-                      aria-pressed={showingUsers === users}
-                      className='logv2-seg__button'
-                      data-active={showingUsers === users ? 'true' : undefined}
-                      data-owns-chrome
-                      key={String(users)}
-                      onClick={() => setUsersView(users)}
-                      type='button'
-                    >
-                      {t(
-                        users
-                          ? 'page.console.log.view.users'
-                          : 'page.console.log.view.detail',
-                      )}
-                    </button>
-                  ))}
+            {lookupId ? null : <LogOverview logs={logs} />}
+            {lookupId ? null : (
+              <div className='logv3-tablebar'>
+                {logs.isAdminUser && viewMode === 'requests' ? (
+                  <span
+                    aria-label={t('page.console.log.view.label')}
+                    className='logv2-seg logv3-seg'
+                    role='group'
+                  >
+                    {[false, true].map((users) => (
+                      <button
+                        aria-pressed={showingUsers === users}
+                        className='logv2-seg__button'
+                        data-active={
+                          showingUsers === users ? 'true' : undefined
+                        }
+                        data-owns-chrome
+                        key={String(users)}
+                        onClick={() => setUsersView(users)}
+                        type='button'
+                      >
+                        {t(
+                          users
+                            ? 'page.console.log.view.users'
+                            : 'page.console.log.view.detail',
+                        )}
+                      </button>
+                    ))}
+                  </span>
+                ) : (
+                  <span className='logv3-tablebar__title'>
+                    {t('page.console.log.view.detail')}
+                  </span>
+                )}
+                <span className='logv3-tablebar__tools'>
+                  <UsageExport logs={logs} />
+                  {showingUsers ? null : gearMenu}
                 </span>
-              ) : (
-                <span className='logv3-tablebar__title'>
-                  {t('page.console.log.view.detail')}
-                </span>
-              )}
-              <span className='logv3-tablebar__tools'>
-                <UsageExport logs={logs} />
-                {showingUsers ? null : gearMenu}
-              </span>
-            </div>
-            {showingUsers ? (
+              </div>
+            )}
+            {showingUsers && !lookupId ? (
               <UsageUserRanking
                 loading={userAggregateQuery.isLoading}
                 onDrill={drillIntoUser}
@@ -713,7 +853,7 @@ const Token = () => {
             ) : (
               <div className='usage-investigation'>
                 <div className='usage-investigation__master'>
-                  {selectedRequest && !selectionOnPage ? (
+                  {selectedRequest && !selectionOnPage && !lookupId ? (
                     <div
                       aria-label='Selected request receipt'
                       className='logv2-card logv2-receipt logv2-receipt--offpage'
@@ -745,8 +885,10 @@ const Token = () => {
                       className='logv2-scroll'
                       style={
                         {
-                          '--logv2-page-rows': logs.isLoading
-                            ? Math.min(logs.pageSize || 10, 10)
+                          '--logv2-page-rows': listLoading
+                            ? lookupId
+                              ? 1
+                              : Math.min(logs.pageSize || 10, 10)
                             : 0,
                         } as React.CSSProperties
                       }
@@ -769,7 +911,7 @@ const Token = () => {
                           </tr>
                         </thead>
                         <tbody>
-                          {logs.isLoading ? (
+                          {listLoading ? (
                             /* One "加载中…" row, and everything under the table —
                            the pager, the investigation panel — sat a few
                            dozen pixels from the top and was thrown down when
@@ -777,7 +919,9 @@ const Token = () => {
                            worst in the console). The outline is the page the
                            query is about to return, at its height. */
                             Array.from({
-                              length: Math.min(logs.pageSize || 10, 10),
+                              length: lookupId
+                                ? 1
+                                : Math.min(logs.pageSize || 10, 10),
                             }).map((_unused, rowIndex) => (
                               <tr
                                 aria-hidden='true'
@@ -799,7 +943,7 @@ const Token = () => {
                                 )}
                               </tr>
                             ))
-                          ) : logs.usageLogs.length === 0 ? (
+                          ) : listRows.length === 0 ? (
                             <tr data-empty>
                               <td
                                 colSpan={columnVisibility.visibleColumns.length}
@@ -808,17 +952,14 @@ const Token = () => {
                               </td>
                             </tr>
                           ) : (
-                            logs.usageLogs.flatMap((record) => {
-                              const isOpen = Boolean(
-                                selectedRequestId &&
-                                requestIdentity(record) === selectedRequestId,
-                              );
+                            listRows.flatMap((record) => {
+                              const isOpen = isRowOpen(record);
                               return [
                                 <tr
                                   key={record.key}
                                   className='logv2-row'
                                   data-selected={isOpen ? 'true' : undefined}
-                                  onClick={() => selectRequest(record)}
+                                  onClick={() => openRow(record)}
                                 >
                                   {columnVisibility.visibleColumns.map(
                                     (column) => (
@@ -870,6 +1011,7 @@ const Token = () => {
                                         tabIndex={-1}
                                       >
                                         <LogDetailPanel
+                                          actions={pivots(record)}
                                           record={record}
                                           t={t}
                                           copyText={logs.copyText}
@@ -885,7 +1027,17 @@ const Token = () => {
                         </tbody>
                       </table>
                     </div>
-                    {logs.total > logs.pageSize || logs.page > 1 ? (
+                    {lookupId && lookupRows.length ? (
+                      <div className='logv2-foot'>
+                        <span className='logv2-foot__summary'>
+                          {t('page.console.log.footer.summary', {
+                            defaultValue: '共 {{total}} 条',
+                            total: lookupRows.length,
+                          })}
+                        </span>
+                      </div>
+                    ) : !lookupId &&
+                      (logs.total > logs.pageSize || logs.page > 1) ? (
                       <div className='logv2-foot'>
                         <span className='logv2-foot__summary'>
                           {footSummary}
@@ -910,7 +1062,7 @@ const Token = () => {
                     {/* The card list gets the same disclosure as the table: the
                     detail belongs to one row and opens under it, on either
                     layout. */}
-                    {logs.isLoading ? (
+                    {listLoading ? (
                       <div aria-hidden='true' className='logv2-pcards'>
                         {Array.from({ length: 4 }, (_, index) => (
                           <span className='logv2-pcard' key={index}>
@@ -920,11 +1072,11 @@ const Token = () => {
                           </span>
                         ))}
                       </div>
-                    ) : logs.usageLogs.length === 0 ? (
+                    ) : listRows.length === 0 ? (
                       listEmpty
                     ) : (
                       <div className='logv2-pcards'>
-                        {logs.usageLogs.map((record: LogRecord) => (
+                        {listRows.map((record: LogRecord) => (
                           <PhoneLogCard
                             ctx={cellContext}
                             key={String(record.key)}
@@ -984,7 +1136,8 @@ const Token = () => {
                         )}
                       />
                     ) : null}
-                    {logs.total > logs.pageSize || logs.page > 1 ? (
+                    {!lookupId &&
+                    (logs.total > logs.pageSize || logs.page > 1) ? (
                       <div className='logv2-foot logv2-mobile-foot'>
                         <span className='logv2-foot__summary'>
                           {footSummary}

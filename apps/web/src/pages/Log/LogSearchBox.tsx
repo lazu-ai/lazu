@@ -2,17 +2,46 @@
  * opens grouped suggestions (用户 / 模型 / Key / 渠道) ranked by the shared
  * matcher. ↑ ↓ move, Enter applies the highlighted row: the first row
  * searches every field for what was typed, the others filter by one name.
+ * A pasted request ID is looked up instead, and Enter opens that request.
  * × or Backspace twice on an empty box removes a chip. */
-import { Search, X } from 'lucide-react';
+import { LoaderCircle, Search, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { logMatchScore, logMatchSegments } from './log-match';
+import { type LogRecord, renderLogCell } from './log-support';
 import {
+  LOG_COLUMN_KEYS,
   type UsageLogFacet,
   type UsageLogFilters,
   useUsageLogFacetsQuery,
+  useUsageLogRequestRowsQuery,
 } from '../../hooks/usage-logs/useUsageLogsQuery';
 import type { TFunction } from 'i18next';
 import type { KeyboardEvent } from 'react';
+
+const REQUEST_PREFIX = 'req_lazu_';
+const REQUEST_ID_LENGTH = REQUEST_PREFIX.length + 26;
+
+/** What the box holds when it is a request ID: a whole one, one still being
+ *  typed, or another req_ shape that only an exact lookup can answer. Quotes
+ *  and a log_ prefix from a copied log id are dropped. */
+export function requestInput(
+  text: string,
+): { id: string; kind: 'full' | 'other' | 'partial' } | null {
+  let value = text.trim().replace(/^["'`]+|["'`]+$/g, '');
+  if (value.startsWith('log_req_')) value = value.slice(4);
+  if (!value.startsWith('req_')) return null;
+  if (REQUEST_PREFIX.startsWith(value) || value.startsWith(REQUEST_PREFIX)) {
+    const ulid = value.slice(REQUEST_PREFIX.length);
+    if (/^[0-9A-Za-z]{26}$/.test(ulid))
+      return { id: REQUEST_PREFIX + ulid.toUpperCase(), kind: 'full' };
+    if (/^[0-9A-Za-z]{0,25}$/.test(ulid)) return { id: value, kind: 'partial' };
+  }
+  return /^req_[\w-]+$/.test(value) ? { id: value, kind: 'other' } : null;
+}
+
+/** req_lazu_01ABCDEF…VWXYZ01: both ends, which is what people compare. */
+export const shortRequestId = (id: string) =>
+  id.length > 26 ? `${id.slice(0, 17)}…${id.slice(-7)}` : id;
 
 type Dim = 'user' | 'model' | 'key' | 'channel';
 
@@ -36,10 +65,16 @@ type Chip = {
   dim: string;
   key: string;
   label: string;
+  /** Mono, for an id. */
+  mono?: boolean;
+  /** Removes something that is not a filter. */
+  onClear?: () => void;
 };
 
 type Row =
-  | { kind: 'any'; text: string; apply: () => void }
+  | { kind: 'any'; text: string; field: string; apply: () => void }
+  | { kind: 'request'; apply: () => void; record: LogRecord }
+  | { kind: 'open'; apply: () => void; text: string }
   | { kind: 'head'; dim: Dim; total: number }
   | {
       kind: 'item';
@@ -55,17 +90,22 @@ export function LogSearchBox({
   admin,
   end,
   filters,
+  onClearRequest,
   onRequest,
   onSubmit,
+  request,
   start,
   t,
 }: {
   admin: boolean;
   end: number;
   filters: UsageLogFilters;
-  /* A customer can paste a request ID (req_…) to open that request. */
-  onRequest?: (id: string) => void;
+  onClearRequest: () => void;
+  /** Opens the request with this ID on its own. */
+  onRequest: (id: string) => void;
   onSubmit: (next: UsageLogFilters) => void;
+  /** The request open on its own; it holds the box as its one chip. */
+  request: string;
   start: number;
   t: TFunction;
 }) {
@@ -95,6 +135,17 @@ export function LogSearchBox({
   };
 
   const chips = useMemo<Chip[]>(() => {
+    if (request)
+      return [
+        {
+          clear: {},
+          dim: t('page.console.log.search.request'),
+          key: 'request',
+          label: shortRequestId(request),
+          mono: true,
+          onClear: onClearRequest,
+        },
+      ];
     const out: Chip[] = [];
     const matchLabel = (value: string) =>
       t('page.console.log.search.anyChip', { q: value });
@@ -163,7 +214,7 @@ export function LogSearchBox({
       });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [admin, filters, facets.data, t]);
+  }, [admin, filters, facets.data, request, t]);
 
   useEffect(() => {
     if (armed !== null && armed >= chips.length) setArmed(null);
@@ -175,6 +226,17 @@ export function LogSearchBox({
     : null;
   const query = (prefix ? text.slice(prefix[0].length) : text).trim();
   const typed = query.length > 0;
+  const pasted = scope ? null : requestInput(text);
+  const lookup = useUsageLogRequestRowsQuery({
+    admin,
+    enabled: focused && pasted?.kind === 'full',
+    requestId: pasted?.kind === 'full' ? pasted.id : '',
+  });
+  const fields = scope
+    ? dimLabel(scope)
+    : admin
+      ? t('page.console.log.search.fields')
+      : t('page.console.log.search.fieldsSelf');
 
   const apply = (patch: Partial<UsageLogFilters>) => {
     onSubmit({ ...filters, ...patch });
@@ -183,25 +245,40 @@ export function LogSearchBox({
     setArmed(null);
   };
 
+  const openRequest = (id: string) => {
+    onRequest(id);
+    setText('');
+    setHighlight(0);
+    setArmed(null);
+    /* The request is the answer: leave the search, which on a phone is a
+       full-screen sheet over the list. */
+    inputRef.current?.blur();
+  };
+
   const rows = useMemo<Row[]>(() => {
     if (!typed) return [];
+    if (pasted?.kind === 'full')
+      return (lookup.data ?? []).slice(0, 3).map((record) => ({
+        apply: () => openRequest(pasted.id),
+        kind: 'request' as const,
+        record: record as LogRecord,
+      }));
+    if (pasted?.kind === 'other')
+      return [
+        {
+          apply: () => openRequest(pasted.id),
+          kind: 'open',
+          text: t('shell.request.open', { id: pasted.id }),
+        },
+      ];
+    if (pasted) return [];
     const out: Row[] = [
       {
-        apply: () => {
-          if (onRequest && query.startsWith('req_')) {
-            onRequest(query);
-            setText('');
-            return;
-          }
-          apply(scope ? { [MATCH_FIELD[scope]]: query } : { q: query });
-        },
+        apply: () =>
+          apply(scope ? { [MATCH_FIELD[scope]]: query } : { q: query }),
+        field: fields,
         kind: 'any',
-        text: t('page.console.log.search.any', {
-          field: scope
-            ? dimLabel(scope)
-            : t('page.console.log.search.anyField'),
-          q: query,
-        }),
+        text: t('page.console.log.search.any', { q: query }),
       },
     ];
     const groups: Array<[Dim, UsageLogFacet[] | null | undefined]> = admin
@@ -249,15 +326,35 @@ export function LogSearchBox({
         });
       }
     }
-    return out;
+    /* Nothing in the range has the name: searching for it finds nothing. */
+    return out.length === 1 && facets.data ? [] : out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [admin, facets.data, filters, onRequest, query, scope, t, typed]);
+  }, [
+    admin,
+    facets.data,
+    filters,
+    lookup.data,
+    onRequest,
+    pasted?.id,
+    pasted?.kind,
+    query,
+    scope,
+    t,
+    typed,
+  ]);
 
   const actions = rows.filter((row) => row.kind !== 'head') as Array<
     Exclude<Row, { kind: 'head' }>
   >;
   const open = focused && typed;
   const activeIndex = Math.min(highlight, Math.max(actions.length - 1, 0));
+
+  const removeChip = (chip: Chip) => {
+    if (chip.onClear) {
+      chip.onClear();
+      setArmed(null);
+    } else apply(chip.clear);
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown' && open) {
@@ -272,7 +369,10 @@ export function LogSearchBox({
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (open) actions[activeIndex]?.apply();
+      if (open && actions.length) actions[activeIndex]?.apply();
+      // A whole ID opens before its lookup answers; the page waits for it.
+      else if (pasted?.kind === 'full' && lookup.isFetching)
+        openRequest(pasted.id);
       return;
     }
     if (event.key === 'Escape') {
@@ -286,7 +386,7 @@ export function LogSearchBox({
     if (event.key === 'Backspace' && text === '' && chips.length) {
       event.preventDefault();
       const last = chips.length - 1;
-      if (armed === last) apply(chips[last].clear);
+      if (armed === last) removeChip(chips[last]);
       else setArmed(last);
       return;
     }
@@ -335,13 +435,19 @@ export function LogSearchBox({
               key={chip.key}
             >
               <span className='logv2-search__chip-dim'>{chip.dim}</span>
-              {chip.label}
+              {chip.mono ? (
+                <span className='logv2-search__chip-id' title={request}>
+                  {chip.label}
+                </span>
+              ) : (
+                chip.label
+              )}
               <button
                 data-owns-chrome
                 aria-label={t('page.console.log.filter.removeChip', {
-                  label: `${chip.dim} ${chip.label}`,
+                  label: `${chip.dim} ${chip.mono ? request : chip.label}`,
                 })}
-                onClick={() => apply(chip.clear)}
+                onClick={() => removeChip(chip)}
                 type='button'
               >
                 <X aria-hidden='true' size={12} />
@@ -381,9 +487,11 @@ export function LogSearchBox({
             type='text'
             value={text}
           />
-          <kbd className='logv2-search__kbd' aria-hidden='true'>
-            /
-          </kbd>
+          {text ? null : (
+            <kbd className='logv2-search__kbd' aria-hidden='true'>
+              /
+            </kbd>
+          )}
         </label>
         {/* Phones only: leaves the full-screen search. */}
         <button
@@ -401,6 +509,15 @@ export function LogSearchBox({
       </div>
       {open ? (
         <div className='logv2-search__pop' id={listId} role='listbox'>
+          {pasted ? (
+            <div className='logv2-search__group' role='presentation'>
+              <span>
+                {pasted.kind === 'partial'
+                  ? t('page.console.log.search.requestIdGroup')
+                  : t('page.console.log.search.request')}
+              </span>
+            </div>
+          ) : null}
           {rows.map((row, index) => {
             if (row.kind === 'head')
               return (
@@ -424,10 +541,13 @@ export function LogSearchBox({
                 className='logv2-search__opt'
                 data-active={active || undefined}
                 id={`${listId}-${at}`}
+                data-request={row.kind === 'request' || undefined}
                 key={
-                  row.kind === 'any'
-                    ? 'any'
-                    : `${row.dim}-${row.facet.id}-${index}`
+                  row.kind === 'item'
+                    ? `${row.dim}-${row.facet.id}-${index}`
+                    : row.kind === 'request'
+                      ? String(row.record.key)
+                      : row.kind
                 }
                 onMouseDown={(event) => {
                   event.preventDefault();
@@ -437,8 +557,15 @@ export function LogSearchBox({
                 role='option'
                 tabIndex={-1}
               >
-                {row.kind === 'any' ? (
+                {row.kind === 'request' ? (
+                  <RequestOption admin={admin} record={row.record} t={t} />
+                ) : row.kind === 'open' ? (
                   <span className='logv2-search__any'>{row.text}</span>
+                ) : row.kind === 'any' ? (
+                  <>
+                    <span className='logv2-search__any'>{row.text}</span>
+                    <span className='logv2-search__scope'>{row.field}</span>
+                  </>
                 ) : (
                   <>
                     <span className='logv2-search__name'>
@@ -467,21 +594,49 @@ export function LogSearchBox({
               </div>
             );
           })}
-          {rows.length === 1 && !facets.isLoading ? (
+          {pasted?.kind === 'partial' ? (
             <div className='logv2-search__none'>
-              {t('page.console.log.search.none')}
+              {t('page.console.log.search.requestLength', {
+                length: pasted.id.length,
+                total: REQUEST_ID_LENGTH,
+              })}
+            </div>
+          ) : pasted?.kind === 'full' && !rows.length ? (
+            <div className='logv2-search__none'>
+              {lookup.isFetching || !lookup.data ? (
+                <>
+                  <LoaderCircle
+                    aria-hidden='true'
+                    className='logv2-search__spin'
+                    size={14}
+                  />
+                  {t('page.console.log.search.requestLooking')}
+                </>
+              ) : (
+                t('page.console.log.search.requestMissing')
+              )}
+            </div>
+          ) : !pasted && !rows.length ? (
+            <div className='logv2-search__none'>
+              {t('page.console.log.search.none', { field: fields })}
             </div>
           ) : null}
           <div className='logv2-search__keys' aria-hidden='true'>
-            <span>
-              <kbd className='logv2-search__kbd'>↑</kbd>{' '}
-              <kbd className='logv2-search__kbd'>↓</kbd>{' '}
-              {t('page.console.log.search.hintMove')}
-            </span>
-            <span>
-              <kbd className='logv2-search__kbd'>↵</kbd>{' '}
-              {t('page.console.log.search.hintPick')}
-            </span>
+            {pasted || !actions.length ? null : (
+              <span>
+                <kbd className='logv2-search__kbd'>↑</kbd>{' '}
+                <kbd className='logv2-search__kbd'>↓</kbd>{' '}
+                {t('page.console.log.search.hintMove')}
+              </span>
+            )}
+            {actions.length ? (
+              <span>
+                <kbd className='logv2-search__kbd'>↵</kbd>{' '}
+                {pasted
+                  ? t('page.console.log.search.hintOpen')
+                  : t('page.console.log.search.hintPick')}
+              </span>
+            ) : null}
             <span>
               <kbd className='logv2-search__kbd'>esc</kbd>{' '}
               {t('page.console.log.search.hintClose')}
@@ -490,5 +645,51 @@ export function LogSearchBox({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** A request found by its ID: status, time, user, model and amount, as its
+ *  row in the list reads. */
+function RequestOption({
+  admin,
+  record,
+  t,
+}: {
+  admin: boolean;
+  record: LogRecord;
+  t: TFunction;
+}) {
+  const ctx = {
+    copyText: () => undefined,
+    isAdminUser: admin,
+    onOpen: () => undefined,
+    showUserInfo: () => undefined,
+    t,
+  };
+  return (
+    <>
+      {/* Two lines on a phone; one row on a desktop, the amount last. */}
+      <span className='logv2-search__req-line'>
+        <span className='logv2-search__req-code'>
+          {renderLogCell(LOG_COLUMN_KEYS.TYPE, record, ctx)}
+        </span>
+        <span className='logv2-search__req-time'>
+          {String(record.timestamp2string ?? '').slice(5, 19)}
+        </span>
+        <span className='logv2-search__num'>
+          {renderLogCell(LOG_COLUMN_KEYS.COST, record, ctx)}
+        </span>
+      </span>
+      <span className='logv2-search__req-line'>
+        {admin && record.username ? (
+          <span className='logv2-search__req-user'>
+            {String(record.username)}
+          </span>
+        ) : null}
+        <span className='logv2-search__name'>
+          {String(record.model_name || '—')}
+        </span>
+      </span>
+    </>
   );
 }

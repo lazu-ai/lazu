@@ -1355,6 +1355,15 @@ function channelIdOf(record: LogRecord): string {
   }
 }
 
+/** The channel that served the request: its own number, else the last one
+ *  the gateway tried. Operator data. */
+export function servingChannelId(record: LogRecord): string {
+  const own = channelIdOf(record);
+  if (own) return own;
+  const trail = channelTrail(record);
+  return trail?.length ? trail[trail.length - 1] : '';
+}
+
 function procurementOf(record: LogRecord): Procurement | null {
   if (!record.usage_fact) return null;
   try {
@@ -1591,6 +1600,7 @@ function useLogMediaTask(jobId: string, admin: boolean) {
 }
 
 export function LogDetailPanel({
+  actions,
   record,
   t,
   copyText,
@@ -1598,6 +1608,8 @@ export function LogDetailPanel({
   standalone = false,
   hideSession = false,
 }: {
+  /** Buttons above the detail, at its right. */
+  actions?: ReactNode;
   copyText: (value: unknown) => void | Promise<void>;
   isAdminUser: boolean;
   record: LogRecord | null;
@@ -2101,6 +2113,7 @@ export function LogDetailPanel({
 
   return (
     <div className='logv2-d'>
+      {actions ? <div className='logv2-d__actions'>{actions}</div> : null}
       {standalone ? (
         <div className='logv2-m3__standalone'>
           <span className='logv2-time'>{record.timestamp2string}</span>
