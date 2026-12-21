@@ -33,8 +33,7 @@ export const usd = (value: number) =>
     maximumFractionDigits: value !== 0 && Math.abs(value) < 0.01 ? 6 : 2,
     minimumFractionDigits: 2,
   })}`;
-export const signed = (value: number) =>
-  `${value < 0 ? '−' : '+'}${usd(value)}`;
+const signed = (value: number) => `${value < 0 ? '−' : '+'}${usd(value)}`;
 const whole = (value: number) => `$${value.toLocaleString('en-US')}`;
 
 export const stamp = (unix: number) =>
