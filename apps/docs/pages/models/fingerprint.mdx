@@ -5,7 +5,7 @@ description: "How Lazu checks every seven days that each lane's text model answe
 
 # Fingerprint check
 
-Every seven days, Lazu checks each eligible text model on each lane: the model lists a run of random integers, the distribution of the numbers is compared with a public reference library, and the check looks at whether the claimed model ranks first. The result is on each model page under "Fingerprint check", and in the model's JSON as `fingerprint`.
+Every seven days, Lazu checks each eligible text model on each lane: the model lists a run of random integers, the distribution of the numbers is compared with a public reference library, and the check looks at whether the claimed model ranks first. The result is on each model page under "Fingerprint check", and in the model's JSON as `fingerprint`. The results for every model are on one page: [Model fingerprint checks](https://lazu.ai/models/fingerprint).
 
 ## How it is checked
 
@@ -22,9 +22,12 @@ The prompts and the comparison come from the open-source project [dubias](https:
 | Consistent with reference | The claimed model ranks first |
 | Inconsistent | Another model ranks first, and a second round run straight away agrees |
 | Inconclusive | Fewer than 3 valid answers, the top two cannot be told apart, or the second round disagreed |
-| Not shown | The reference library does not include this model yet, or it is not a text model |
+| Checking | Part of the lane has not been checked yet |
+| Not in library | The reference library does not include this model yet. Its own page leaves the section out |
 
-A lane shows the most cautious result: if any check is inconsistent, the lane reads Inconsistent.
+Image, video and embedding models are not checked.
+
+A lane shows the most cautious result: if any check is inconsistent, the lane reads Inconsistent; if part of it has not been checked yet, it reads Checking.
 
 ## What it cannot tell you
 
@@ -47,4 +50,12 @@ One round is 3 requests, billed to your key at the normal rate. To test one lane
 curl https://lazu.ai/models/openai/gpt-6.3-astra.json | jq '.fingerprint'
 ```
 
-`fingerprint.lanes[]` has one entry per lane: `lane`, `state` (`consistent`, `inconsistent` or `inconclusive`), `closest`, `checked_at` and `history` for the last 30 days.
+`fingerprint.lanes[]` has one entry per lane: `lane`, `state` (`consistent`, `inconsistent`, `inconclusive` or `pending`), `closest`, `checked_at` and `history` for the last 8 rounds, oldest first.
+
+Every model at once:
+
+```bash
+curl https://lazu.ai/models/fingerprint.json
+```
+
+This file also lists models the reference library does not have, with `state` set to `uncovered`.

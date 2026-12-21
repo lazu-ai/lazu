@@ -1,0 +1,89 @@
+{{define "fpLane"}}
+{{- if not .}}<span class="lazu-fp-faint">—</span>
+{{- else if eq .State "uncovered"}}<span class="lazu-fp-faint">{{t "fp.state.uncovered"}}</span>
+{{- else if eq .State "pending"}}<span class="lazu-fp-wait">{{t "fp.state.pending"}}</span>
+{{- else}}<span class="lazu-fp-state">{{if eq .State "consistent"}}<span class="lazu-dot lazu-dot--success" aria-hidden="true"></span><span>{{t "fp.state.consistent"}}</span>{{else if eq .State "inconsistent"}}<span class="lazu-dot lazu-dot--danger" aria-hidden="true"></span><span class="lazu-fp-bad">{{t "fp.state.inconsistent"}}</span>{{else}}<span class="lazu-dot lazu-dot--ring" aria-hidden="true"></span><span>{{t "fp.state.inconclusive"}}</span>{{end}}</span>
+{{- end}}
+{{- end}}
+
+{{define "main"}}
+{{$p := .Page}}
+<main class="lazu-detail lazu-fpo">
+  <header class="lazu-detail__head">
+    <div class="lazu-detail__head-main">
+      <div class="lazu-detail__titlebar"><h1>{{$p.Title}}</h1></div>
+      <p class="lazu-detail__meta">
+        <span>{{t "fpo.models" $p.ModelCount}}</span>
+        <span>{{$p.Every}}</span>
+        <span>{{t "fp.ref" $p.BankBuiltAt}}</span>
+        <a class="lazu-site-mono" href="{{$p.JSONHref}}">{{$p.JSONHref}}</a>
+      </p>
+    </div>
+    <div class="lazu-detail__actions">
+      <a class="lazu-btn lazu-btn--sm" href="{{docs "models/fingerprint"}}">{{t "fp.method"}}</a>
+      <a class="lazu-btn lazu-btn--sm lazu-btn--ink" href="/login">{{t "models.getKey"}}</a>
+    </div>
+  </header>
+  <div class="lazu-detail__intro">
+    <p class="lazu-detail__lede">{{$p.Lede}}</p>
+    <dl class="lazu-fp-sum">
+      <div><dt>{{t "fp.state.consistent"}}</dt><dd>{{$p.Counts.Consistent}}</dd></div>
+      <div><dt>{{t "fp.state.inconclusive"}}</dt><dd>{{$p.Counts.Inconclusive}}</dd></div>
+      <div><dt>{{t "fp.state.inconsistent"}}</dt><dd{{if $p.Counts.Inconsistent}} class="lazu-fp-bad"{{end}}>{{$p.Counts.Inconsistent}}</dd></div>
+      <div><dt>{{t "fp.state.pending"}}</dt><dd>{{$p.Counts.Pending}}</dd></div>
+      <div><dt>{{t "fp.state.uncovered"}}</dt><dd>{{$p.Counts.Uncovered}}</dd></div>
+    </dl>
+  </div>
+
+  <div class="lazu-detail__body">
+    <nav class="lazu-detail__nav" aria-label="{{$p.Title}}" data-section-nav>
+      {{- range $p.Makers}}
+      <a href="#{{.Slug}}">{{.Name}}</a>
+      {{- end}}
+      <a href="#rerun">{{t "fp.rerun"}}</a>
+    </nav>
+
+    <div class="lazu-detail__main">
+      {{- range $p.Makers}}
+      <section class="lazu-detail__section" id="{{.Slug}}">
+        <div class="lazu-detail__section-head"><h2 class="lazu-fp-maker">{{template "logo" .Logo}}{{.Name}}</h2></div>
+        <div class="lazu-lanes">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" style="width:30%">{{t "fpo.col.model"}}</th>
+                <th scope="col" style="width:18%">{{t "lane.stable"}}</th>
+                <th scope="col" style="width:18%">{{t "lane.agent"}}</th>
+                <th scope="col" style="width:16%">{{t "fp.col.last"}}</th>
+                <th scope="col">{{t "fp.col.history"}}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{- range .Models}}
+              <tr>
+                <th scope="row"><a class="lazu-site-mono" href="{{.Href}}">{{.ID}}</a></th>
+                <td>{{template "fpLane" .Stable}}</td>
+                <td>{{template "fpLane" .Agent}}</td>
+                <td>{{if .CheckedAt}}<time class="lazu-site-mono" datetime="{{.CheckedAtRFC3339}}">{{slice .CheckedAtRFC3339 0 10}}</time>{{else}}<span class="lazu-fp-faint">—</span>{{end}}</td>
+                <td><span class="lazu-fp-strip lazu-fp-strip--rounds" role="img" aria-label="{{t "fp.col.history"}}">{{range .History}}<i class="{{fpCell .}}"></i>{{end}}</span></td>
+              </tr>
+              {{- end}}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {{- end}}
+
+      <section class="lazu-detail__section" id="rerun">
+        <div class="lazu-detail__section-head"><h2>{{t "fp.rerun"}}</h2></div>
+        <div class="lazu-code">
+          <div class="lazu-code__bar"><span class="lazu-code__label">Shell</span><span class="lazu-code__spacer"></span></div>
+          <button type="button" class="lazu-code__copy" data-copy-from="fp-cmd" data-copied-label="{{t "model.copied"}}">{{t "sample.copy"}}</button>
+          <pre><code id="fp-cmd">{{$p.Command}}</code></pre>
+        </div>
+        <p class="lazu-model__stamp">{{t "fpo.note"}} · <a href="{{docs "models/fingerprint"}}">{{t "fp.method"}}</a> · <a class="lazu-site-mono" href="{{$p.JSONHref}}">{{base $p.JSONHref}}</a> · <a class="lazu-site-mono" href="{{$p.MDHref}}">{{base $p.MDHref}}</a></p>
+      </section>
+    </div>
+  </div>
+</main>
+{{end}}

@@ -960,14 +960,15 @@
    the model on click. */
 @container (max-width: 820px) {
   .plaza-table tr > :nth-child(4),
-  .plaza-table tr > :nth-child(8) {
+  .plaza-table .plaza-table__go {
     display: none;
   }
 }
 
 @container (max-width: 600px) {
   .plaza-table tr > :nth-child(5),
-  .plaza-table tr > :nth-child(6) {
+  .plaza-table tr > :nth-child(6),
+  .plaza-table .plaza-table__fp {
     display: none;
   }
 

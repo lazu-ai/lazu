@@ -1443,6 +1443,33 @@
     z-index: 110;
   }
 
+  /* A tip that explains a status sits on ink, like the health bars' tip. */
+  .lazu-tooltip-content.mo-ink-tip {
+    background: var(--lazu-ink);
+    border-color: transparent;
+    box-shadow: var(--lazu-shadow-overlay);
+    color: var(--lazu-surface-solid);
+    max-width: 248px;
+    padding: 10px 12px;
+  }
+
+  .mo-ink-tip__body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    line-height: 1.5;
+  }
+
+  .mo-ink-tip__body b {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .mo-ink-tip__body span {
+    color: color-mix(in srgb, var(--lazu-surface-solid) 78%, transparent);
+    font-size: 12px;
+  }
+
   /* 6A: local filters use a frameless segment track; peer views use the
      line variant, a 2px ink underline outside the card. */
   .lazu-tabs-list {

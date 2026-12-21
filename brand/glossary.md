@@ -20,6 +20,8 @@
 | ├ Consistent | **与参考一致** | **與參考一致** | **Consistent with reference** | **参照データと一致** | 页面上的模型排第 1；写日期，不写概率。 |
 | ├ Inconsistent | **不一致** | **不一致** | **Inconsistent** | **不一致** | 排第 1 的是别的模型，且立刻复核一轮仍是。 |
 | ├ Inconclusive | **无法判定** | **無法判定** | **Inconclusive** | **判定不能** | 有效回答不足、前两名分不开，或复核结果不同。 |
+| ├ Checking | **核对中** | **核對中** | **Checking** | **照合中** | 线路里还有没核对过的部分，全部核对完才给结论；不写成 `无法判定`。 |
+| ├ Not in library | **未收录** | **未收錄** | **Not in library** | **未収録** | 参考库没有这个模型，不做核对。 |
 | └ Reference library | **参考库** | **參考資料庫** | **Reference library** | **参照データ** | dubias 的公开参考指纹库，页面写明构建日期。 |
 
 ### 1.2 Operator-only（仅平台管理员可见）

@@ -46,6 +46,7 @@ import {
   LaneCharts,
   type ChartLane,
 } from './lane-charts';
+import { LaneFingerprintHelp, LaneFingerprintMark } from './lane-fingerprint';
 import { DetailSection, ModelFacts, money } from './model-facts';
 import {
   PriceChips,
@@ -72,6 +73,10 @@ import {
   TabsTrigger,
 } from '../../components/ui/tabs';
 import { getExternalAPIBaseURL } from '../../helpers/apiUrl';
+import {
+  useLaneFingerprintsQuery,
+  type LaneFingerprints,
+} from '../../hooks/models/useModelFingerprints';
 import {
   modelDisplayName,
   prettyModelName,
@@ -644,6 +649,7 @@ export function ModelCatalogPlaza({
   const isPublic = mode === 'public';
 
   const catalog = useQuery(catalogQueryOptions(mode));
+  const fingerprints = useLaneFingerprintsQuery(!isPublic);
 
   /* The ⌘K palette links here with ?model=<id>: open that model's detail
      once the catalog has it, then drop the parameter. */
@@ -903,6 +909,7 @@ export function ModelCatalogPlaza({
               label: makerLabel(model.maker || '', t),
             }
           }
+          fingerprints={fingerprints}
           lane={lane}
           models={groups.flatMap(({ models }) => models)}
           onSelect={setSelected}
@@ -1015,6 +1022,12 @@ const pickLane = (model: CatalogModel, key: PlazaLane) => {
   return lanes.find((lane) => lane.key === key) || lanes[0];
 };
 
+/** The lane whose price the row shows, by its public name. */
+const pricedLaneOf = (model: CatalogModel, key: PlazaLane) => {
+  const lane = pickLane(model, key);
+  return lane?.lane || lane?.key || key;
+};
+
 /** publicsite MoneyShort: two to five decimals, trailing zeros dropped. */
 const usd = (value?: number) => {
   if (value == null) return '—';
@@ -1113,12 +1126,15 @@ export const chartLanesOf = (
     });
 
 function CatalogTable({
+  fingerprints,
   models,
   lane,
   sort,
   brandOf,
   onSelect,
 }: {
+  /** null hides the column: nothing is checked, or not for this reader. */
+  fingerprints: LaneFingerprints | null;
   models: CatalogModel[];
   lane: PlazaLane;
   sort: PlazaSort;
@@ -1193,7 +1209,17 @@ function CatalogTable({
                 defaultValue: '7 日可用率',
               })}
             </th>
-            <th className='r'>
+            {fingerprints ? (
+              <th className='plaza-table__fp'>
+                <span className='fpc-th-help'>
+                  {t('page.console.laneFingerprint.column', {
+                    defaultValue: '指纹',
+                  })}
+                  <LaneFingerprintHelp data={fingerprints} />
+                </span>
+              </th>
+            ) : null}
+            <th className='r plaza-table__go'>
               {t('page.console.plaza.table.action', { defaultValue: '操作' })}
             </th>
           </tr>
@@ -1233,7 +1259,18 @@ function CatalogTable({
                 <td className='num'>
                   <StatusDot tone={figures.tone}>{figures.uptime}</StatusDot>
                 </td>
-                <td className='r'>
+                {fingerprints ? (
+                  <td className='plaza-table__fp'>
+                    <LaneFingerprintMark
+                      value={
+                        fingerprints.models[model.id]?.[
+                          pricedLaneOf(model, lane)
+                        ]
+                      }
+                    />
+                  </td>
+                ) : null}
+                <td className='r plaza-table__go'>
                   <button
                     className='plaza-table__action'
                     onClick={(event) => {

@@ -152,7 +152,7 @@
     </ol>
 
     <p class="lazu-catalog__empty" data-catalog-empty hidden>{{t "models.empty"}}</p>
-    <p class="lazu-plaza__stamp">{{t "models.updated"}} <span class="lazu-site-mono">{{$page.UpdatedAt}}</span> · <a href="{{$page.MDHref}}">Markdown</a> · <a href="{{$page.JSONHref}}">JSON</a></p>
+    <p class="lazu-plaza__stamp">{{t "models.updated"}} <span class="lazu-site-mono">{{$page.UpdatedAt}}</span> · <a href="{{$page.MDHref}}">Markdown</a> · <a href="{{$page.JSONHref}}">JSON</a>{{with $page.FingerprintHref}} · <a href="{{.}}">{{t "fpo.title"}}</a>{{end}}</p>
   </div>
 </main>
 {{end}}

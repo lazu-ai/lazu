@@ -27,6 +27,11 @@ import {
   LaneCharts,
   type ChartLane,
 } from '../Routes/lane-charts';
+import {
+  LaneFingerprintBadge,
+  LaneFingerprintCard,
+  LaneFingerprintLegend,
+} from '../Routes/lane-fingerprint';
 import type {
   ChannelHealthBucket,
   ChannelHealthKind,
@@ -35,6 +40,7 @@ import type {
   ChannelHealthStatus,
   ChannelHealthTone,
 } from '../../hooks/health/useChannelHealthQuery';
+import type { LaneFingerprints } from '../../hooks/models/useModelFingerprints';
 
 const ns = 'page.console.channelHealth';
 
@@ -97,6 +103,8 @@ export type StatusBoardProps = {
   rows: ChannelHealthRow[];
   allRows: ChannelHealthRow[];
   sections: ChannelHealthKindSection[];
+  /** null leaves every fingerprint mark out. */
+  fingerprints: LaneFingerprints | null;
   bucketSeconds: number;
   windowSeconds: number;
   isAdmin: boolean;
@@ -603,6 +611,7 @@ export const StatusBoard = memo(function StatusBoard({
   allRows,
   sections,
   bucketSeconds,
+  fingerprints,
   windowSeconds,
   isAdmin,
   laneLabel,
@@ -721,6 +730,7 @@ export const StatusBoard = memo(function StatusBoard({
           })}
         </span>
       ))}
+      {fingerprints ? <LaneFingerprintLegend /> : null}
     </span>
   );
 
@@ -883,14 +893,17 @@ export const StatusBoard = memo(function StatusBoard({
               {offered
                 .sort((a, b) => Number(a === 'agent') - Number(b === 'agent'))
                 .map((lane) => (
-                  <Badge
+                  <LaneFingerprintBadge
                     key={lane}
+                    value={
+                      llm ? fingerprints?.models[model.name]?.[lane] : undefined
+                    }
                     variant={publicLane(lane) === 'agent' ? 'neutral' : 'info'}
                   >
                     {['stable', 'agent'].includes(lane)
                       ? laneLabel(lane)
                       : lane}
-                  </Badge>
+                  </LaneFingerprintBadge>
                 ))}
             </span>
           </td>
@@ -959,6 +972,16 @@ export const StatusBoard = memo(function StatusBoard({
                 lanes={chartLanes(model.lanes, section)}
                 textModel={llm}
               />
+              {llm && fingerprints ? (
+                <LaneFingerprintCard
+                  data={fingerprints}
+                  lanes={model.lanes.map((row) => ({
+                    key: row.lane_slug || row.lane,
+                    label: displayLane(row, laneLabel),
+                  }))}
+                  model={model.name}
+                />
+              ) : null}
               <div className='chealth-table__lanes-detail'>
                 {renderCard(model, section)}
               </div>

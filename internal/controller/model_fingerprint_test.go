@@ -100,12 +100,23 @@ func TestFingerprintLane(t *testing.T) {
 	bad := model.FingerprintRoute{State: "inconsistent", CheckedAt: &a, ClosestID: "old"}
 	worst := model.FingerprintRoute{State: "inconsistent", CheckedAt: &b, ClosestID: "new"}
 	empty := model.FingerprintRoute{}
+	unclear := model.FingerprintRoute{State: "inconclusive", CheckedAt: &b}
+	if state, closest, at := fingerprintLane([]model.FingerprintRoute{bad}, ""); state != "uncovered" || closest != "" || !at.IsZero() {
+		t.Fatalf("uncovered: %q %q %v", state, closest, at)
+	}
 	for _, tc := range []struct {
 		x, y           model.FingerprintRoute
 		state, closest string
 		date           time.Time
 	}{
-		{good, newer, "consistent", "claim", a}, {good, empty, "inconclusive", "", a}, {empty, bad, "inconsistent", "old", a}, {worst, bad, "inconsistent", "new", b}, {empty, empty, "none", "", time.Time{}},
+		{good, newer, "consistent", "claim", a},
+		{good, empty, "pending", "", a},
+		{empty, bad, "inconsistent", "old", a},
+		{worst, bad, "inconsistent", "new", b},
+		{empty, empty, "pending", "", time.Time{}},
+		{good, unclear, "inconclusive", "", b},
+		{unclear, empty, "pending", "", b},
+		{unclear, bad, "inconsistent", "old", a},
 	} {
 		if s, c, d := fingerprintLane([]model.FingerprintRoute{tc.x, tc.y}, "claim"); s != tc.state || c != tc.closest || !d.Equal(tc.date) {
 			t.Fatalf("%s %s %s", s, c, d)
@@ -216,12 +227,29 @@ func TestFingerprintHandlersAndHistory(t *testing.T) {
 	if len(out.Data.History) != 14 || !out.Data.CheckedAt.Equal(now) || !out.Data.History[0].CheckedAt.Before(now) {
 		t.Fatal(out)
 	}
-	catalog := publicsite.Catalog{Models: []publicsite.Model{{ID: cell.ModelName, Lanes: []publicsite.Lane{{Key: cell.Lane}}}}}
-	if err := addPublicFingerprints(catalog, now.Add(time.Hour)); err != nil || catalog.Models[0].Fingerprint != nil {
+	// A skipped check on the following day must leave the previous
+	// mismatch in place right up to the current round.
+	for _, daysAgo := range []int{2, 1} {
+		row := model.RouteFingerprintCheck{ChannelId: cell.ChannelId, Lane: cell.Lane, ModelName: cell.ModelName,
+			CheckedAt: now.AddDate(0, 0, -daysAgo), State: "inconsistent"}
+		if daysAgo == 1 {
+			row.State, row.Skipped = "inconclusive", true
+		}
+		if err := db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	withPublicCatalog(t, publicsite.Model{ID: cell.ModelName, Lanes: []publicsite.Lane{{Key: cell.Lane}}})
+	catalog, err := publicCatalog()
+	if err != nil || catalog.Models[0].Fingerprint != nil {
 		t.Fatalf("private results leaked or failed: %v", err)
 	}
 	common.AppConfig.SourceChecks.FingerprintPublic = true
-	if err := addPublicFingerprints(catalog, now.Add(time.Hour)); err != nil {
+	bank, _ := configuredFingerprintBank()
+	publicCatalogCache.Lock()
+	catalog, err = fingerprintCatalog(catalog, bank, now.Add(time.Hour))
+	publicCatalogCache.Unlock()
+	if err != nil {
 		t.Fatal(err)
 	}
 	fp := catalog.Models[0].Fingerprint
@@ -229,7 +257,8 @@ func TestFingerprintHandlersAndHistory(t *testing.T) {
 		t.Fatal(fp)
 	}
 	lane := fp.Lanes[0]
-	if len(lane.History) != 30 || lane.History[27] != "none" || lane.History[28] != "inconsistent" || lane.History[29] != "consistent" || lane.CheckedAt != "2026-12-20 00:01 UTC" || lane.CheckedAtRFC3339 != "2026-12-20T00:01:12Z" {
+	if strings.Join(lane.History, " ") != "none none none none none inconsistent inconsistent consistent" ||
+		lane.CheckedAt != "2026-12-20 00:01 UTC" || lane.CheckedAtRFC3339 != "2026-12-20T00:01:12Z" {
 		t.Fatal(lane)
 	}
 }
@@ -494,5 +523,147 @@ func TestFingerprintManualRunWithoutLanePrice(t *testing.T) {
 	}
 	if result, err := RunFingerprintSweep(context.Background(), time.Now()); err != nil || result.Probed != 0 {
 		t.Fatal(result, err)
+	}
+}
+
+func TestFingerprintRoundHistory(t *testing.T) {
+	now := time.Date(2026, 12, 21, 13, 45, 0, 0, time.UTC)
+	for _, hours := range []int{24, 168} {
+		step := time.Duration(hours) * time.Hour
+		a, b := now.Add(-step/2), now.Add(-2*step)
+		routes := []model.FingerprintRoute{
+			{RouteObservationCell: model.RouteObservationCell{ChannelId: 1}, State: "consistent", CheckedAt: &a},
+			{RouteObservationCell: model.RouteObservationCell{ChannelId: 2}, State: "consistent", CheckedAt: &b},
+		}
+		checks := map[string][]*model.RouteFingerprintCheck{
+			routes[0].Key(): {
+				{CheckedAt: now.Add(-6 * step), State: "inconsistent"},
+				{CheckedAt: now.Add(-6 * step), State: "consistent"},
+				{CheckedAt: now.Add(-3 * step), State: "consistent"},
+			},
+			routes[1].Key(): {
+				{CheckedAt: now.Add(-6*step + time.Second), State: "consistent"},
+			},
+		}
+		timeline := fingerprintTimeline{now: now, interval: step, checks: checks}
+		got := timeline.history(routes, "ref", "consistent")
+		if strings.Join(got, " ") != "none pending consistent consistent consistent consistent consistent consistent" {
+			t.Fatalf("%dh: %v", hours, got)
+		}
+		before := now.Add(-12 * step)
+		routes[1].CheckedAt = &before
+		if got := timeline.history(routes, "ref", "consistent"); strings.Join(got, " ") != "pending consistent consistent consistent consistent consistent consistent consistent" {
+			t.Fatalf("%dh stale route: %v", hours, got)
+		}
+		unchecked := []model.FingerprintRoute{{}}
+		if got := timeline.history(unchecked, "ref", "pending"); strings.Join(got, " ") != "none none none none none none none pending" {
+			t.Fatalf("%dh unchecked: %v", hours, got)
+		}
+	}
+}
+
+func TestFingerprintOverviewVisibilityAndSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	db, cell := setupFingerprintTest(t, dir, "")
+	bank := &fingerprintBank{ids: map[string]bool{cell.ModelName: true}, built: "2026-12-18T17:45:14Z"}
+	fingerprintBanks.Store(dir, func() (*fingerprintBank, error) { return bank, nil })
+	t.Cleanup(func() { fingerprintBanks.Delete(dir) })
+	common.AppConfig.SourceChecks.FingerprintEveryHours = 168
+	for _, name := range []string{cell.ModelName, "other", "image-test"} {
+		if err := db.Create(&model.Ability{ChannelId: cell.ChannelId, Group: "stable", Model: name, Enabled: true, Role: model.AbilityRolePrimary}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	withPublicCatalog(t,
+		publicsite.Model{ID: cell.ModelName, Maker: "openai", Lanes: []publicsite.Lane{{Key: "stable"}, {Key: "agent"}}},
+		publicsite.Model{ID: "other", Maker: "openai"},
+		publicsite.Model{ID: "absent", Maker: "openai"},
+		publicsite.Model{ID: "image-test", Maker: "openai", OutputModalities: []string{"image"}},
+	)
+	check := model.RouteFingerprintCheck{ChannelId: cell.ChannelId, ModelName: cell.ModelName, Lane: cell.Lane, CheckedAt: time.Now().UTC().Add(-time.Hour).Truncate(time.Second), State: "inconclusive", ReturnedModel: "upstream-secret", CostUSD: 1.234, ClosestID: "private-guess"}
+	if err := db.Create(&check).Error; err != nil {
+		t.Fatal(err)
+	}
+	console := func(role int) userFingerprints {
+		t.Helper()
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set("role", role)
+		c.Request = httptest.NewRequest("GET", "/api/user/models/fingerprints", nil)
+		GetUserModelFingerprints(c)
+		var out struct {
+			Success bool
+			Data    userFingerprints
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || !out.Success || out.Data.Models == nil || strings.Contains(w.Body.String(), "channel") || strings.Contains(w.Body.String(), "upstream-secret") || strings.Contains(w.Body.String(), "cost") {
+			t.Fatal(w.Body.String())
+		}
+		return out.Data
+	}
+	engine := gin.New()
+	for _, locale := range publicsite.Locales {
+		engine.Handle("GET", publicsite.LocalizedPath("/models/:vendor", locale), PublicModelMaker(locale))
+		engine.Handle("HEAD", publicsite.LocalizedPath("/models/:vendor", locale), PublicModelMaker(locale))
+	}
+	pages := func(status int) {
+		t.Helper()
+		for _, path := range []string{"/models/fingerprint", "/models/fingerprint.json", "/models/fingerprint.md", "/zh/models/fingerprint", "/zh-TW/models/fingerprint", "/ja/models/fingerprint"} {
+			for _, method := range []string{"GET", "HEAD"} {
+				w := httptest.NewRecorder()
+				engine.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+				if w.Code != status || status == 404 && !strings.Contains(w.Body.String(), "noindex") {
+					t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+				}
+				if status != 200 || !strings.HasSuffix(path, ".json") {
+					continue
+				}
+				body := w.Body.String()
+				for _, forbidden := range []string{"channel", "fake", "upstream-secret", "returned_model", "cost", "private-guess", "absent", "image-test", "0001-01-01"} {
+					if strings.Contains(body, forbidden) {
+						t.Fatalf("leaked %s: %s", forbidden, body)
+					}
+				}
+				var doc struct {
+					Counts publicsite.FingerprintCounts
+					Models []struct {
+						ID    string
+						Lanes []publicsite.FingerprintLaneView
+					}
+				}
+				if err := json.Unmarshal(w.Body.Bytes(), &doc); err != nil || len(doc.Models) != 2 || doc.Models[0].ID != cell.ModelName || len(doc.Models[0].Lanes) != 2 || doc.Counts != (publicsite.FingerprintCounts{Pending: 1, Inconclusive: 1, Uncovered: 1}) {
+					t.Fatal(body, err)
+				}
+			}
+		}
+	}
+	root := console(common.RoleRootUser)
+	agent := root.Models[cell.ModelName]["agent"]
+	if !root.Enabled || root.Public || root.BankBuiltAt != "2026-12-18" || root.EveryHours != 168 || len(root.Models) != 2 ||
+		agent.State != "inconclusive" || agent.Closest != "" || agent.CheckedAt != check.CheckedAt.Format(time.RFC3339) ||
+		len(agent.History) != 8 || agent.History[7] != "inconclusive" ||
+		root.Models[cell.ModelName]["stable"].State != "pending" || root.Models["other"]["stable"].State != "uncovered" {
+		t.Fatalf("root: %+v", root)
+	}
+	pages(404)
+	if out := console(common.RoleCommonUser); out.Enabled || len(out.Models) != 0 {
+		t.Fatal(out)
+	}
+	if catalog, err := publicCatalog(); err != nil || catalog.Models[0].Fingerprint != nil || strings.Contains(publicsite.ModelsSitemap(catalog), "/models/fingerprint") {
+		t.Fatal("root snapshot exposed", err)
+	}
+	// Modify the underlying check. Both public readers must still see the
+	// root reader's snapshot until the catalog expires.
+	if err := db.Model(&check).Update("state", "consistent").Error; err != nil {
+		t.Fatal(err)
+	}
+	common.AppConfig.SourceChecks.FingerprintPublic = true
+	pages(200)
+	if out := console(common.RoleCommonUser); !out.Enabled || !out.Public || out.Models[cell.ModelName]["agent"].State != "inconclusive" {
+		t.Fatal(out)
+	}
+	common.AppConfig.SourceChecks.FingerprintBankDir = ""
+	pages(404)
+	if out := console(common.RoleRootUser); out.Enabled || len(out.Models) != 0 {
+		t.Fatal(out)
 	}
 }
