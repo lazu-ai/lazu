@@ -9,22 +9,116 @@
 .plaza-discbar {
   align-items: center;
   background: var(--lazu-evidence-soft);
-  border-radius: 13px;
-  color: var(--lazu-evidence);
+  border-radius: var(--lazu-radius-surface);
+  color: var(--lazu-ink);
   display: flex;
   flex-wrap: wrap;
   font-size: 12.5px;
-  gap: 10px;
-  padding: 10px 16px;
+  gap: 10px 22px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
 }
 
 .plaza-discbar b {
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.plaza-discbar__item {
+  align-items: baseline;
+  display: inline-flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.plaza-discbar__item > span {
+  color: var(--lazu-text-muted);
+}
+
+.plaza-discbar__item strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.plaza-discbar__tail {
+  align-items: center;
+  color: var(--lazu-text-muted);
+  display: inline-flex;
+  gap: 14px;
+  margin-left: auto;
 }
 
 .plaza-discbar__link {
-  color: var(--lazu-evidence-strong);
-  margin-left: auto;
+  color: var(--lazu-ink);
+  font-weight: 500;
+}
+
+/* The one chip beside a price: 专属 X折 or X折 in a soft ink wash; 峰时 ×N
+   outlined, since it is a surcharge and not a saving. */
+.price-chip {
+  background: var(--lazu-evidence-soft);
+  border-radius: var(--lazu-radius-badge);
+  color: var(--lazu-ink);
+  display: inline-block;
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 18px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+
+.price-chip--line {
+  background: transparent;
+  border: 1px solid var(--lazu-border-strong);
+  color: var(--lazu-text-muted);
+  font-weight: 400;
+  padding: 0 6px;
+}
+
+/* 个人设置 and 折扣明细: one cell per vendor rule. */
+.plan-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  padding: 16px;
+}
+
+@media (max-width: 640px) {
+  .plan-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+  }
+}
+
+.plan-grid__cell {
+  background: var(--lazu-surface-inset);
+  border-radius: var(--lazu-radius-control);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 16px;
+}
+
+.plan-grid__label,
+.plan-grid__note {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-grid__note {
+  font-size: 11.5px;
+}
+
+.plan-grid__value {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .plaza-filter {
@@ -131,98 +225,6 @@
   white-space: nowrap;
 }
 
-/* The discount mark: the official price is outlined and quiet, a discount is
-   solid ink so the eye finds it first. */
-.plaza-mark {
-  border: 1px solid transparent;
-  border-radius: 5px;
-  box-sizing: border-box;
-  flex: none;
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  line-height: 16px;
-  padding: 0 5px;
-  white-space: nowrap;
-}
-
-.plaza-mark--list {
-  border-color: var(--lazu-border-strong);
-  color: var(--lazu-text-faint);
-}
-
-.plaza-mark--off {
-  background: var(--lazu-ink);
-  border-color: var(--lazu-ink);
-  color: var(--lazu-surface-solid);
-}
-
-/* A 专属折扣 is the viewer's own price: evidence tint, set apart from the
-   lane's solid-ink mark. */
-.plaza-mark--plan {
-  background: var(--lazu-evidence-soft);
-  color: var(--lazu-evidence-strong);
-}
-
-.plaza-planbars {
-  display: grid;
-  gap: 6px;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  font-size: 12px;
-  margin: 4px 0 2px;
-}
-
-.plaza-planbars__row {
-  display: contents;
-}
-
-.plaza-planbars__label {
-  color: var(--lazu-text-muted);
-}
-
-.plaza-planbars__track {
-  background: var(--lazu-surface-muted);
-  border-radius: var(--lazu-radius-datamark);
-  height: 8px;
-  overflow: hidden;
-}
-
-.plaza-planbars__fill {
-  background: var(--lazu-chart-3);
-  border-radius: var(--lazu-radius-datamark);
-  display: block;
-  height: 100%;
-}
-
-.plaza-planbars__row.is-standard .plaza-planbars__fill {
-  background: var(--lazu-chart-2);
-}
-
-.plaza-planbars__row.is-mine .plaza-planbars__fill {
-  background: var(--lazu-chart-1);
-}
-
-.plaza-planbars__value {
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.plaza-planbars__row.is-mine .plaza-planbars__value {
-  color: var(--lazu-ink);
-  font-weight: 600;
-}
-
-.plaza-planbars__saved {
-  color: var(--lazu-text-muted);
-  grid-column: 1 / -1;
-}
-
-.plaza-mark--peak {
-  background: var(--lazu-warning-soft);
-  color: var(--lazu-warning-strong);
-}
-
 .plaza-laneblock__price {
   align-items: baseline;
   display: flex;
@@ -246,6 +248,7 @@
 
 .plaza-laneblock__was {
   color: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -451,13 +454,6 @@
 }
 
 /* ---- lane table (方案 B: OpenRouter-style provider table) ---- */
-
-.plaza-off {
-  color: var(--lazu-success);
-  font-size: 11px;
-  font-style: normal;
-  font-weight: 650;
-}
 
 .plaza-detail__hint {
   color: var(--lazu-text-faint);
@@ -732,22 +728,60 @@
 }
 
 .plaza-tier__head b {
-  color: var(--lazu-text-muted);
-  font-size: 12.5px;
+  color: var(--lazu-ink);
+  font-size: 13px;
   font-weight: 600;
 }
 
 .plaza-tier__head span {
-  color: var(--lazu-text-faint);
+  color: var(--lazu-text-muted);
   font-size: 12px;
 }
 
-.plaza-tier__table .plaza-tier__lanes th {
+.plaza-tier .plaza-lanetable__wrap {
+  border: 1px solid var(--lazu-border);
+  border-radius: var(--lazu-radius-menu);
+}
+
+.plaza-tier__table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+
+.plaza-tier__table th {
+  border-bottom: 1px solid var(--lazu-border);
+  color: var(--lazu-text-faint);
+  font-size: 12px;
+  font-weight: 500;
+  height: 40px;
+  padding: 0 14px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.plaza-tier__table td {
+  border-bottom: 1px solid var(--lazu-surface-muted);
+  height: 48px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.plaza-tier__table tbody tr:last-child td {
   border-bottom: 0;
-  color: var(--lazu-ink);
-  font-weight: 600;
-  padding-bottom: 0;
-  text-align: center;
+}
+
+.plaza-tier__table th:first-child,
+.plaza-tier__table td:first-child {
+  text-align: left;
+  width: 16%;
+}
+
+.plaza-tier__base,
+.plaza-tier__long {
+  font-family: var(--lazu-font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .plaza-tier__base b {
@@ -920,15 +954,6 @@
 }
 
 /* Agent-lane saving: the one green chip (BRAND.md § 3.3 rule 5); the price beside it stays ink. */
-.plaza-save {
-  background: var(--lazu-success-soft);
-  border-radius: 999px;
-  color: var(--lazu-success);
-  font-family: var(--lazu-font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 1px 7px;
-}
 
 /* Columns drop as the table's own width shrinks, so the sidebar counts:
    context and the link first, then speed, then uptime. A row still opens
@@ -973,4 +998,149 @@
 
 .plaza-tools > .plaza-tools__sort {
   width: auto;
+}
+
+/* 折扣明细 */
+.discounts-head {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.discounts-back {
+  align-items: center;
+  color: var(--lazu-text-muted);
+  display: inline-flex;
+  font-size: 12.5px;
+  gap: 4px;
+  text-decoration: none;
+}
+
+.discounts-back:hover {
+  color: var(--lazu-ink);
+}
+
+.plan-card {
+  background: var(--lazu-surface-raised);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-surface);
+  overflow: hidden;
+}
+
+.discounts-page .plan-card {
+  margin-bottom: 16px;
+}
+
+.plan-card__head {
+  align-items: center;
+  border-bottom: 1px solid var(--lazu-border);
+  display: flex;
+  gap: 10px;
+  padding: 14px 18px;
+}
+
+.plan-card__head h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.plan-card__scope {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+}
+
+.plan-card__action {
+  font-size: 12.5px;
+  font-weight: 500;
+  margin-left: auto;
+}
+
+.plan-card__action a {
+  color: var(--lazu-ink);
+  text-decoration: none;
+}
+
+.discounts-tools {
+  margin-bottom: 14px;
+}
+
+.plaza-tools > .discounts-tools__search {
+  flex: 0 1 260px;
+}
+
+.plaza-tools > .discounts-tools__vendor {
+  width: 150px;
+}
+
+.discounts-table table {
+  min-width: 860px;
+  table-layout: fixed;
+}
+
+.discounts-table thead th:nth-child(1) {
+  width: 34%;
+}
+
+.discounts-table thead th:nth-child(2) {
+  width: 20%;
+}
+
+.discounts-table tbody tr {
+  cursor: default;
+}
+
+.discounts-table tbody th {
+  border-bottom: 1px solid var(--lazu-surface-muted);
+  color: var(--lazu-ink);
+  font-size: 13px;
+  height: 48px;
+}
+
+.discounts-table__id {
+  font-family: var(--lazu-font-mono);
+  font-weight: 500;
+}
+
+.discounts-table__group th {
+  background: var(--lazu-surface-inset);
+  font-weight: 600;
+  height: 38px;
+}
+
+.discounts-table tbody tr.discounts-table__group:hover th {
+  background: var(--lazu-surface-inset);
+}
+
+.discounts-table__vendor {
+  align-items: center;
+  display: inline-flex;
+  gap: 10px;
+}
+
+.discounts-table__count {
+  color: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.discounts-table__low {
+  color: var(--lazu-text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.discounts-table__price {
+  align-items: center;
+  display: inline-flex;
+  font-family: var(--lazu-font-sans);
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.discounts-table__price b {
+  font-family: var(--lazu-font-mono);
+  font-weight: 600;
 }

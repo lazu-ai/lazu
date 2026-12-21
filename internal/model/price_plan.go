@@ -286,7 +286,7 @@ func getPricePlanDetail(db *gorm.DB, planID int) (PricePlanDetail, error) {
 }
 
 func validatePct(pct float64) error {
-	if pct <= 0 || pct >= 100 {
+	if pct < 0 || pct >= 100 {
 		return fmt.Errorf("discount must be between 0 and 100 percent, got %v", pct)
 	}
 	return nil
@@ -324,7 +324,7 @@ func normalizePricePlan(plan *PricePlan, rules []PricePlanRule) ([]PricePlanRule
 	seenModels := map[string]bool{}
 	out := make([]PricePlanRule, 0, len(rules))
 	for _, rule := range rules {
-		if err := validatePct(rule.Pct); err != nil && !(rule.Kind == PricePlanRuleModel && rule.Pct == 0) {
+		if err := validatePct(rule.Pct); err != nil {
 			return nil, err
 		}
 		rule.ID = 0

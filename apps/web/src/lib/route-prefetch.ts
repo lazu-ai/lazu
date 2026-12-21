@@ -24,7 +24,8 @@ const EXACT: Record<string, ChunkLoader> = {
   '/console/wallet': () => import('../pages/Wallet'),
   '/console/model-ops': () => import('../pages/ModelOps'),
   '/console/model-ops/sources': () => import('../pages/ModelOps/SourcesPage'),
-  '/console/price-plans': () => import('../pages/ModelOps/PricePlansPage'),
+  '/console/model-ops/discounts': () =>
+    import('../pages/ModelOps/PricePlansPage'),
   '/console/ops': () => import('../pages/Console/Ops'),
   '/console/ops/mail': () => import('../pages/Console/Ops'),
   '/console/project/members': () =>

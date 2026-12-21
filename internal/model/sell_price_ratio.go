@@ -247,13 +247,17 @@ func officialPriceFromModel(m Model) ModelOfficialPrice {
 	return price
 }
 
+func validSellPriceRatio(pct float64) bool {
+	return pct > 0 && pct <= 1000
+}
+
 func prepareFollowingSellPrice(db *gorm.DB, row ModelSellPrice, catalogName string, ratio float64) (ModelSellPrice, error) {
 	if !row.FollowOfficial {
 		row.PriceRatio = nil
 		row.PinnedFields = ""
 		return row, nil
 	}
-	if row.PriceRatio != nil && (math.IsNaN(*row.PriceRatio) || *row.PriceRatio <= 0 || *row.PriceRatio > 1000) {
+	if row.PriceRatio != nil && !validSellPriceRatio(*row.PriceRatio) {
 		return row, types.Err(types.ErrorCodeInvalidRequest, types.D{"field": "price_ratio"})
 	}
 	if strings.TrimSpace(catalogName) == "" {
@@ -361,42 +365,9 @@ func RecomputeFollowingSellPricesTx(tx *gorm.DB, models []string, lanes []string
 	if len(rows) == 0 {
 		return nil, nil
 	}
-	seen := map[string]bool{}
-	for _, row := range rows {
-		seen[row.ModelName] = true
-	}
-	var catalog []Model
-	// A stored price owns normalized variants. Read the catalogue on this
-	// explicit administration path and apply the exact same normalization;
-	// SQL equality with only the stored name would omit variant-only rows.
-	if err := tx.Select("model_name", "official_input_price", "official_output_price", "official_cache_read_per_mtok", "official_cache_write_per_mtok", "official_context_tier", "info_sources").Order("id ASC").Find(&catalog).Error; err != nil {
+	officials, _, err := sellPriceCatalog(tx, rows)
+	if err != nil {
 		return nil, err
-	}
-	officials := make(map[string]ModelOfficialPrice, len(catalog))
-	for _, m := range catalog {
-		name := NormalizePricingModelName(m.ModelName)
-		if !seen[name] {
-			continue
-		}
-		price := officialPriceFromModel(m)
-		if !price.HasOfficialListPrice() {
-			continue
-		}
-		// Compare catalogue units consistently and refuse distinct official
-		// facts sharing one stored owner. No alias may silently pick a price.
-		if previous, exists := officials[name]; exists {
-			if !officialPriceUnitsEqual(previous.InputPerMtok(), price.InputPerMtok()) ||
-				!officialPriceUnitsEqual(previous.OutputPerMtok(), price.OutputPerMtok()) {
-				return nil, types.Err(types.ErrorCodeVersionConflict)
-			}
-			comparable := price
-			comparable.InputPerToken, comparable.OutputPerToken = 0, 0
-			previous.InputPerToken, previous.OutputPerToken = 0, 0
-			if !reflect.DeepEqual(previous, comparable) {
-				return nil, types.Err(types.ErrorCodeVersionConflict)
-			}
-		}
-		officials[name] = price
 	}
 
 	changes := make([]SellPriceFollowChange, 0)
@@ -425,6 +396,52 @@ func RecomputeFollowingSellPricesTx(tx *gorm.DB, models []string, lanes []string
 		}
 		changes = append(changes, SellPriceFollowChange{ModelName: row.ModelName, Lane: row.ChannelGroup, Before: row, After: next})
 	}
+	return publishSellPriceChanges(tx, changes)
+}
+
+func sellPriceCatalog(tx *gorm.DB, rows []ModelSellPrice) (map[string]ModelOfficialPrice, []Model, error) {
+	seen := map[string]bool{}
+	for _, row := range rows {
+		seen[row.ModelName] = true
+	}
+	var catalog []Model
+	// A stored price owns normalized variants. Read the catalogue on this
+	// explicit administration path and apply the exact same normalization;
+	// SQL equality with only the stored name would omit variant-only rows.
+	if err := tx.Select("model_name", "vendor_id", "official_input_price", "official_output_price", "official_cache_read_per_mtok", "official_cache_write_per_mtok", "official_context_tier", "info_sources").Order("id ASC").Find(&catalog).Error; err != nil {
+		return nil, nil, err
+	}
+	officials := make(map[string]ModelOfficialPrice, len(catalog))
+	for _, m := range catalog {
+		name := NormalizePricingModelName(m.ModelName)
+		if !seen[name] {
+			continue
+		}
+		price := officialPriceFromModel(m)
+		if !price.HasOfficialListPrice() {
+			continue
+		}
+		// Compare catalogue units consistently and refuse distinct official
+		// facts sharing one stored owner. No alias may silently pick a price.
+		if previous, exists := officials[name]; exists {
+			if !officialPriceUnitsEqual(previous.InputPerMtok(), price.InputPerMtok()) ||
+				!officialPriceUnitsEqual(previous.OutputPerMtok(), price.OutputPerMtok()) {
+				return nil, nil, types.Err(types.ErrorCodeVersionConflict)
+			}
+			comparable := price
+			comparable.InputPerToken, comparable.OutputPerToken = 0, 0
+			previous.InputPerToken, previous.OutputPerToken = 0, 0
+			if !reflect.DeepEqual(previous, comparable) {
+				return nil, nil, types.Err(types.ErrorCodeVersionConflict)
+			}
+		}
+		officials[name] = price
+	}
+
+	return officials, catalog, nil
+}
+
+func publishSellPriceChanges(tx *gorm.DB, changes []SellPriceFollowChange) ([]SellPriceFollowChange, error) {
 	if len(changes) == 0 {
 		return nil, nil
 	}
@@ -435,7 +452,9 @@ func RecomputeFollowingSellPricesTx(tx *gorm.DB, models []string, lanes []string
 		next := changes[i].After
 		next.ID = 0
 		next.Active = true
-		next.Source = SellPriceSourceOfficialFollow
+		if next.FollowOfficial {
+			next.Source = SellPriceSourceOfficialFollow
+		}
 		next.PricingVersion = version + int64(i)
 		next.CreatedAt = time.Time{}
 		next.UpdatedAt = time.Time{}

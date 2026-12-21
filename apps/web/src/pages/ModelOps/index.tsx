@@ -154,7 +154,7 @@ export default function ModelOpsPage() {
     if (legacyTab === 'sources')
       navigate('/console/model-ops/sources', { replace: true });
     else if (legacyTab === 'adjustments') {
-      navigate('/console/price-plans', { replace: true });
+      navigate('/console/model-ops/discounts', { replace: true });
     }
   }, [legacyTab, navigate]);
 

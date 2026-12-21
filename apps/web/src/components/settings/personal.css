@@ -80,37 +80,6 @@
   white-space: nowrap;
 }
 
-.pm-plan-pill {
-  align-items: center;
-  background: var(--lazu-surface-muted);
-  border: 1px solid transparent;
-  border-radius: 9px;
-  color: var(--lazu-ink-body);
-  cursor: pointer;
-  display: inline-flex;
-  flex-wrap: wrap;
-  font: inherit;
-  font-size: 12.5px;
-  gap: 8px;
-  min-height: 34px;
-  padding: 6px 14px;
-  transition: border-color var(--lazu-motion-base, 120ms) ease;
-}
-
-.pm-plan-pill:hover {
-  border-color: var(--lazu-border-strong);
-}
-
-.pm-plan-pill:focus-visible {
-  outline: 2px solid var(--lazu-focus);
-  outline-offset: 2px;
-}
-
-.pm-plan-pill strong {
-  color: var(--lazu-ink);
-  font-weight: 600;
-}
-
 /* ── 2-column balanced cards ──────────────────────────────────────── */
 .pm-cols2 {
   align-items: stretch;
@@ -141,47 +110,6 @@
   justify-content: flex-end;
   margin: 16px -24px -24px;
   padding: 14px 24px;
-}
-
-.pm-plan-kv {
-  border-bottom: 1px solid var(--lazu-border);
-  display: flex;
-  font-size: 13px;
-  gap: 12px;
-  justify-content: space-between;
-  padding: 6px 0;
-}
-
-.pm-plan-kv__k {
-  color: var(--lazu-text-muted);
-}
-
-.pm-plan-kv__v {
-  color: var(--lazu-ink);
-  font-weight: 500;
-}
-
-.pm-plan-rules {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  padding-top: 4px;
-}
-
-.pm-plan-rule {
-  align-items: baseline;
-  background: var(--lazu-surface-muted);
-  border-radius: 6px;
-  color: var(--lazu-ink-body);
-  display: inline-flex;
-  font-size: 12px;
-  gap: 6px;
-  padding: 3px 8px;
-}
-
-.pm-plan-rule b {
-  color: var(--lazu-ink);
-  font-weight: 600;
 }
 
 .pm-id-list {
@@ -251,10 +179,5 @@
 @media (max-width: 640px) {
   .pm-hero {
     padding: 15px 16px;
-  }
-
-  .pm-plan-pill {
-    justify-content: space-between;
-    width: 100%;
   }
 }

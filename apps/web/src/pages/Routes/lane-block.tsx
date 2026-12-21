@@ -2,21 +2,21 @@ import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   applyLanePeak,
-  discountMarkOf,
   formatTierThreshold,
   heroPriceOf,
   laneContextTiers,
   personalPricing,
   applyPersonalPeak,
-  laneOfficialRatio,
   officialHeroPrice,
-  planZheOf,
-  lanePeakFactor,
+  officialPriceOf,
+  peakChipOf,
+  priceChipOf,
   type CatalogModel,
   type CatalogPricing,
   type ContextTier,
   type Lane,
 } from './catalog';
+import { PriceChips } from './plan-summary';
 import { ImagePriceDetails } from '../../components/ui/image-price-details';
 import {
   StatusBars,
@@ -202,8 +202,6 @@ export function LaneBlock({
   }
 
   const hero = heroPriceOf(lane, model);
-  const mark = discountMarkOf(laneOfficialRatio(lane, model));
-  const peakNow = lanePeakFactor(lane) > 1;
   const status = laneStatusOf(lane.health);
   const tiers = laneContextTiers(lane);
   const baseImages =
@@ -224,8 +222,17 @@ export function LaneBlock({
     : undefined;
 
   const discounted = hero?.mine != null && hero.mine !== hero.list;
-  const planZhe = discounted ? planZheOf(lane) : undefined;
+  // The official price, struck, whenever the viewer pays less than it.
   const official = hero ? officialHeroPrice(model, hero.kind) : undefined;
+  const paid = hero ? (discounted ? hero.mine : hero.list) : undefined;
+  const officialOut =
+    hero?.kind === 'input' ? officialPriceOf(model).output : undefined;
+  const officialLine =
+    official != null && paid != null && paid < official - 1e-9
+      ? [money(official), hero?.listOut != null ? money(officialOut) : null]
+          .filter(Boolean)
+          .join(' / ')
+      : '';
   const unit = !hero
     ? ''
     : hero.kind === 'perCall'
@@ -266,45 +273,10 @@ export function LaneBlock({
     <div className='plaza-laneblock plaza-laneblock--detail'>
       <div className='plaza-laneblock__head'>
         <span className='plaza-laneblock__label'>{laneLabel}</span>
-        {mark ? (
-          <span
-            className={`plaza-mark plaza-mark--${mark.kind}`}
-            title={
-              mark.kind === 'off'
-                ? t('page.console.plaza.discount.offHint', {
-                    defaultValue: '相对官方价',
-                  })
-                : undefined
-            }
-          >
-            {mark.kind === 'list'
-              ? t('page.console.plaza.discount.list', {
-                  defaultValue: '官方价',
-                })
-              : t('page.console.plaza.discount.off', {
-                  defaultValue: '{{zhe}}折',
-                  off: mark.off,
-                  zhe: mark.zhe,
-                })}
-          </span>
-        ) : null}
-        {planZhe != null ? (
-          <span className='plaza-mark plaza-mark--plan'>
-            {t('page.console.plaza.discount.plan', {
-              defaultValue: '专属 {{zhe}}折',
-              off: lane.plan_discount_pct,
-              zhe: planZhe,
-            })}
-          </span>
-        ) : null}
-        {peakNow ? (
-          <span className='plaza-mark plaza-mark--peak'>
-            {t('page.console.plaza.price.peakNow', {
-              defaultValue: '峰时 ×{{times}}',
-              times: lane.peak_multiplier,
-            })}
-          </span>
-        ) : null}
+        <PriceChips
+          chip={priceChipOf(lane, model)}
+          peak={peakChipOf(lane, model)}
+        />
         <span className='plaza-laneblock__spacer' />
         <StatusDot
           className={`plaza-laneblock__status plaza-laneblock__status--${status}`}
@@ -342,9 +314,6 @@ export function LaneBlock({
 
       {hero ? (
         <div className='plaza-laneblock__price'>
-          {discounted && planZhe == null ? (
-            <s className='plaza-laneblock__was'>{money(hero.list)}</s>
-          ) : null}
           <b className='plaza-laneblock__now'>
             {money(discounted ? hero.mine : hero.list)}
           </b>
@@ -352,16 +321,10 @@ export function LaneBlock({
           {hero.listOut != null ? (
             <span className='plaza-laneblock__out'>
               ·{' '}
-              {discounted && hero.mineOut != null ? (
-                planZhe != null ? (
-                  money(hero.mineOut)
-                ) : (
-                  <>
-                    <s>{money(hero.listOut)}</s> {money(hero.mineOut)}
-                  </>
-                )
-              ) : (
-                money(hero.listOut)
+              {money(
+                discounted && hero.mineOut != null
+                  ? hero.mineOut
+                  : hero.listOut,
               )}{' '}
               {t('page.console.plaza.price.outputUnit', {
                 defaultValue: '出',
@@ -371,13 +334,13 @@ export function LaneBlock({
         </div>
       ) : null}
 
-      {hero && planZhe != null ? (
-        <PlanPriceBars
-          laneLabel={laneLabel}
-          mine={hero.mine}
-          official={official}
-          standard={hero.list}
-        />
+      {officialLine ? (
+        <s className='plaza-laneblock__was'>
+          {t('page.console.plaza.discount.officialWas', {
+            defaultValue: '官方',
+          })}{' '}
+          {officialLine}
+        </s>
       ) : null}
 
       {imagePrices ? <ImagePriceDetails price={imagePrices} /> : null}
@@ -485,75 +448,5 @@ function LaneTierLine({ tier }: { tier: ContextTier }) {
         threshold: formatTierThreshold(tier.threshold),
       })}
     </span>
-  );
-}
-
-/** Official, the lane's standard and the viewer's 专属 price as three bars on
- *  one scale, so how much the 专属折扣 saves reads at a glance. */
-function PlanPriceBars({
-  laneLabel,
-  mine,
-  official,
-  standard,
-}: {
-  laneLabel: string;
-  mine?: number;
-  official?: number;
-  standard: number;
-}) {
-  const { t } = useTranslation();
-  const rows = [
-    {
-      key: 'official',
-      label: t('page.console.plaza.discount.officialWas', {
-        defaultValue: '官方',
-      }),
-      value: official,
-    },
-    { key: 'standard', label: laneLabel, value: standard },
-    {
-      key: 'mine',
-      label: t('page.console.plaza.discount.planShort', {
-        defaultValue: '专属',
-      }),
-      value: mine,
-    },
-  ].filter((row): row is { key: string; label: string; value: number } =>
-    Number.isFinite(row.value),
-  );
-  const scale = Math.max(...rows.map((row) => row.value));
-  if (!(scale > 0)) return null;
-  const base = official ?? standard;
-  const saved =
-    mine != null && base > 0 ? Math.round((1 - mine / base) * 100) : undefined;
-  return (
-    <div className='plaza-planbars'>
-      {rows.map((row) => (
-        <div className={`plaza-planbars__row is-${row.key}`} key={row.key}>
-          <span className='plaza-planbars__label'>{row.label}</span>
-          <span className='plaza-planbars__track'>
-            <span
-              className='plaza-planbars__fill'
-              style={{ width: `${(row.value / scale) * 100}%` }}
-            />
-          </span>
-          <span className='plaza-planbars__value'>{money(row.value)}</span>
-        </div>
-      ))}
-      {saved != null && saved > 0 ? (
-        <span className='plaza-planbars__saved'>
-          {t(
-            official != null
-              ? 'page.console.plaza.discount.savedVsOfficial'
-              : 'page.console.plaza.discount.savedVsStandard',
-            {
-              defaultValue:
-                official != null ? '比官方省 {{pct}}%' : '比标准价省 {{pct}}%',
-              pct: saved,
-            },
-          )}
-        </span>
-      ) : null}
-    </div>
   );
 }

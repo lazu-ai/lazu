@@ -37,6 +37,11 @@ import {
   unwrap,
 } from '../../lib/api-error';
 import { queryKeys } from '../../lib/query-keys';
+import { catalogQueryOptions } from '../../pages/Routes/catalog-query';
+import {
+  PlanSummaryCard,
+  useMyPricePlan,
+} from '../../pages/Routes/plan-summary';
 import useAuthStatus from '../auth/useAuthStatus';
 import { Button } from '../ui/button';
 import ConsolePage from '../ui/console-page';
@@ -109,28 +114,8 @@ const DEFAULT_QUOTA_WARNING_THRESHOLD_USD = 0.5;
 
 type NotificationFormInput = z.input<typeof notificationSchema>;
 type NotificationFormData = z.output<typeof notificationSchema>;
-type PricePlanRule = {
-  kind: 'vendor' | 'model';
-  model_name?: string;
-  pct: number;
-  vendor_name?: string;
-};
-
-/** The customer's own 专属折扣, as /api/user/self reports it. */
-type PricePlanView = {
-  default_pct?: number | null;
-  ends_at?: string | null;
-  lanes: 'all' | 'agent' | 'stable';
-  live: boolean;
-  name: string;
-  rules: PricePlanRule[];
-};
-
-const zheOf = (pct: number) => Math.round((100 - pct) * 10) / 100;
-
 type UserRecord = Record<string, unknown> & {
   email?: string;
-  price_plan?: PricePlanView | null;
   id?: number | string;
   role?: number | string;
   setting?: string;
@@ -350,7 +335,6 @@ type ExpandedRow =
   | 'identities'
   | 'notification'
   | 'password'
-  | 'plan'
   | 'timezone'
   | 'username'
   | null;
@@ -460,7 +444,11 @@ const PersonalSetting = () => {
 
   const user = (userSession.user || userQuery.data || {}) as UserRecord;
   // The login payload in context can predate the plan; the fresh read has it.
-  const pricePlan = (userQuery.data as UserRecord | undefined)?.price_plan;
+  const myPlan = useMyPricePlan(Boolean(userSession.user?.id));
+  const planCatalog = useQuery({
+    ...catalogQueryOptions('console'),
+    enabled: Boolean(myPlan),
+  });
   const emailCodeAuthAvailable = Boolean(authStatus?.email_code_auth);
 
   const identitiesQuery = useQuery({
@@ -827,28 +815,6 @@ const PersonalSetting = () => {
     .filter(Boolean)
     .join(' · ');
 
-  const planHeadline = pricePlan?.live
-    ? [
-        ...pricePlan.rules.slice(0, 2).map((rule) => {
-          const target =
-            rule.kind === 'vendor' ? rule.vendor_name : rule.model_name;
-          const discount = t(`${ns}.plan.zhe`, {
-            off: rule.pct,
-            zhe: zheOf(rule.pct),
-          });
-          return `${target} ${discount}`;
-        }),
-        ...(pricePlan.rules.length === 0 && pricePlan.default_pct
-          ? [
-              `${t(`${ns}.plan.others`)} ${t(`${ns}.plan.zhe`, {
-                off: pricePlan.default_pct,
-                zhe: zheOf(pricePlan.default_pct),
-              })}`,
-            ]
-          : []),
-      ].join(' · ')
-    : '';
-
   return (
     <ConsolePage
       appearance='review'
@@ -900,28 +866,19 @@ const PersonalSetting = () => {
                 <span className='pm-hero__sub'>{heroSubtitle}</span>
               </div>
             </div>
-            {pricePlan?.live ? (
-              <button
-                className='pm-plan-pill'
-                data-owns-chrome=''
-                onClick={() => toggleExpanded('plan')}
-                type='button'
-              >
-                <span>
-                  {t(`${ns}.plan.title`, { defaultValue: '专属折扣' })} ·{' '}
-                  {pricePlan.ends_at
-                    ? new Date(pricePlan.ends_at).toLocaleDateString()
-                    : t(`${ns}.plan.forever`)}
-                </span>
-                {planHeadline ? <strong>{planHeadline}</strong> : null}
-                <ChevronRight
-                  aria-hidden='true'
-                  className='set-row__chev'
-                  size={13}
-                />
-              </button>
-            ) : null}
           </section>
+
+          {myPlan ? (
+            <PlanSummaryCard
+              action={
+                <Link to='/console/models/discounts'>
+                  {t(`${ns}.plan.models`, { defaultValue: '看模型价格' })} →
+                </Link>
+              }
+              models={planCatalog.data || []}
+              plan={myPlan}
+            />
+          ) : null}
 
           <div className='pm-cols2'>
             <SettingsCard
@@ -1676,87 +1633,6 @@ const PersonalSetting = () => {
               value={t(`${ns}.delete.action`)}
             />
           </SettingsCard>
-
-          {pricePlan?.live ? (
-            <Modal
-              className='personal-setting-editor'
-              open={expanded === 'plan'}
-              onOpenChange={(open) => {
-                if (!open) setExpanded(null);
-              }}
-              title={t(`${ns}.plan.title`, { defaultValue: '专属折扣' })}
-              body={
-                <div className='set-ed'>
-                  <div className='pm-plan-kv'>
-                    <span className='pm-plan-kv__k'>
-                      {t(`${ns}.plan.until`)}
-                    </span>
-                    <span className='pm-plan-kv__v'>
-                      {pricePlan.ends_at
-                        ? new Date(pricePlan.ends_at).toLocaleDateString()
-                        : t(`${ns}.plan.forever`)}
-                    </span>
-                  </div>
-                  <div className='pm-plan-kv'>
-                    <span className='pm-plan-kv__k'>
-                      {t(`${ns}.plan.lanes`)}
-                    </span>
-                    <span className='pm-plan-kv__v'>
-                      {t(`${ns}.plan.lane.${pricePlan.lanes}`)}
-                    </span>
-                  </div>
-                  <div className='pm-plan-rules'>
-                    {pricePlan.rules.map((rule) => (
-                      <span
-                        className='pm-plan-rule'
-                        key={`${rule.kind}:${rule.vendor_name ?? rule.model_name}`}
-                      >
-                        {rule.kind === 'vendor'
-                          ? rule.vendor_name
-                          : rule.model_name}
-                        <b>
-                          {t(`${ns}.plan.zhe`, {
-                            off: rule.pct,
-                            zhe: zheOf(rule.pct),
-                          })}
-                        </b>
-                      </span>
-                    ))}
-                    {pricePlan.default_pct ? (
-                      <span className='pm-plan-rule'>
-                        {t(`${ns}.plan.others`)}
-                        <b>
-                          {t(`${ns}.plan.zhe`, {
-                            off: pricePlan.default_pct,
-                            zhe: zheOf(pricePlan.default_pct),
-                          })}
-                        </b>
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-              }
-              footer={
-                <>
-                  <Link
-                    className='lazu-button lazu-button--secondary lazu-button--sm'
-                    onClick={() => setExpanded(null)}
-                    to='/console/models'
-                  >
-                    {t(`${ns}.plan.models`)}
-                  </Link>
-                  <Button
-                    onClick={() => setExpanded(null)}
-                    size='sm'
-                    type='button'
-                    variant='primary'
-                  >
-                    {t('common.done', { defaultValue: '完成' })}
-                  </Button>
-                </>
-              }
-            />
-          ) : null}
 
           <Modal
             className='personal-setting-editor personal-digest-preview'

@@ -857,7 +857,7 @@ export default function AccountDetail({
           : plan.name}
     </span>,
     plan ? (
-      <Link className='acd-cap' to={`/console/price-plans/${plan.id}`}>
+      <Link className='acd-cap' to={`/console/model-ops/discounts/${plan.id}`}>
         {plan.name}
       </Link>
     ) : null,

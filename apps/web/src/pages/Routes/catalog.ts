@@ -149,6 +149,8 @@ export type CatalogModel = {
   name?: string;
   open_source?: boolean;
   output_modalities?: string[];
+  /** The lab's list price; `pricing` is the stable lane's standard price. */
+  official_pricing?: CatalogPricing;
   owned_by?: string;
   pricing?: CatalogPricing;
   provider?: string;
@@ -163,6 +165,7 @@ export type CatalogModel = {
   supported_endpoints?: CatalogEndpoint[];
   unsupported_params?: string[];
   tags?: string[];
+  vendor_id?: string;
   your_price?: CatalogPricing;
   your_prices_by_group?: Record<string, CatalogPricing>;
 };
@@ -248,7 +251,7 @@ export const laneOfficialRatio = (
   lane: Lane,
   model: CatalogModel,
 ): number | undefined => {
-  const official = listPriceOf(model.pricing);
+  const official = officialPriceOf(model);
   const list = laneListPrice(lane, model);
   for (const key of ['perCall', 'perSecond', 'input', 'output'] as const) {
     const paid = list[key];
@@ -264,11 +267,16 @@ export const planZheOf = (lane: Lane): number | undefined =>
     ? Math.round((100 - lane.plan_discount_pct) * 10) / 100
     : undefined;
 
+/** The lab's list price. Older catalogs carried only `pricing`, which was
+ *  the list price then. */
+export const officialPriceOf = (model: CatalogModel) =>
+  listPriceOf(model.official_pricing ?? model.pricing);
+
 /** The model's official price for the dimension a hero price leads with. */
 export const officialHeroPrice = (
   model: CatalogModel,
   kind: HeroPrice['kind'],
-): number | undefined => listPriceOf(model.pricing)[kind];
+): number | undefined => officialPriceOf(model)[kind];
 
 export type DiscountMark =
   | { kind: 'list' }
@@ -285,6 +293,39 @@ export const discountMarkOf = (ratio?: number): DiscountMark | null => {
     off: Math.round((1 - ratio) * 100),
     zhe: Math.round(ratio * 100) / 10,
   };
+};
+
+/** The one chip a lane's price carries for the viewer: 专属 X折 when their
+ *  price plan sets the price, else X折 when the standard price sits under the
+ *  official price; nothing at or above it. A plan's chip reads the plan's
+ *  rate, the standard chip the lane's own rate against the official price. */
+export type PriceChip = { kind: 'off' | 'plan'; zhe: number };
+
+export const priceChipOf = (
+  lane: Lane,
+  model: CatalogModel,
+  now: Date = new Date(),
+): PriceChip | null => {
+  const hero = heroPriceOf(lane, model, now);
+  if (!hero) return null;
+  const planZhe = planZheOf(lane);
+  if (planZhe != null && hero.mine != null && hero.mine < hero.list - 1e-9)
+    return { kind: 'plan', zhe: planZhe };
+  const mark = discountMarkOf(laneOfficialRatio(lane, model));
+  return mark?.kind === 'off' ? { kind: 'off', zhe: mark.zhe } : null;
+};
+
+/** The peak multiplier in force on this lane now, when the viewer pays it.
+ *  A 专属折扣 is anchored on the official price, so a plan price never
+ *  carries the surcharge. */
+export const peakChipOf = (
+  lane: Lane,
+  model: CatalogModel,
+  now: Date = new Date(),
+): number | null => {
+  const factor = lanePeakFactor(lane, now);
+  if (factor <= 1) return null;
+  return priceChipOf(lane, model, now)?.kind === 'plan' ? null : factor;
 };
 
 export const healthTone = (health?: Lane['health']) => {

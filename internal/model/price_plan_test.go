@@ -3,6 +3,9 @@ package model
 import (
 	"testing"
 	"time"
+
+	"github.com/lazu-ai/lazu/pkg/billing"
+	"github.com/shopspring/decimal"
 )
 
 func TestRemoveUserPricePlanPreservesNewerAssignment(t *testing.T) {
@@ -216,5 +219,23 @@ func TestPlanModelZeroExcludesVendorAndDefault(t *testing.T) {
 	discount, ok := ResolvePlanDiscount(id, "stable", "excluded-model")
 	if !ok || !discount.Pct.IsZero() || discount.Rule != PricePlanRuleModel {
 		t.Fatalf("exclusion fell through: %+v", discount)
+	}
+}
+
+func TestPlanVendorZeroKeepsLaneExceptForModelOverride(t *testing.T) {
+	withPricePlanTestDB(t, t.Name(), map[string]int{"fixture-a": 7, "fixture-b": 7})
+	pct := 15.0
+	id := savePricePlanForTest(t, PricePlan{Name: "fixture", DefaultPct: &pct},
+		PricePlanRule{Kind: PricePlanRuleVendor, VendorID: 7, Pct: 0},
+		PricePlanRule{Kind: PricePlanRuleModel, ModelName: "fixture-a", Pct: 40})
+	for _, tc := range []struct {
+		name       string
+		pct, price int64
+	}{{"fixture-a", 40, 6}, {"fixture-b", 0, 8}} {
+		d, ok := ResolvePlanDiscount(id, "stable", tc.name)
+		price := billing.PlanDiscountPrice(decimal.NewFromInt(8), decimal.NewFromInt(10), d.Pct)
+		if !ok || !d.Pct.Equal(decimal.NewFromInt(tc.pct)) || !price.Equal(decimal.NewFromInt(tc.price)) {
+			t.Fatalf("%s: discount=%+v price=%s", tc.name, d, price)
+		}
 	}
 }

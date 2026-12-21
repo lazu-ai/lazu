@@ -6,13 +6,17 @@ import {
   emptyDraft,
   endDateToIso,
   formatEndDay,
+  keepLabel,
   payloadFromDraft,
+  planLowestMargin,
   planStatus,
   previewRow,
+  previewRows,
   resolveRule,
-  vendorRuleSpan,
-  zheLabel,
+  ruleSpan,
+  standardLowestMargin,
   type PlanDraft,
+  type PriceBookRow,
   type PricePlan,
 } from './pricePlans';
 
@@ -32,15 +36,53 @@ const plan: PricePlan = {
   starts_at: null,
 };
 
+const row = (
+  model_name: string,
+  vendor_id: string,
+  standard: number,
+  official: number | null,
+  cost: number | null = null,
+): PriceBookRow => ({
+  lanes: {
+    stable: { cost, perToken: true, standard },
+  },
+  model_name,
+  official,
+  vendor_id,
+});
+
 describe('price plan helpers', () => {
-  it('reads a percentage off as 折', () => {
-    expect(zheLabel(40)).toBe('6 折');
-    expect(zheLabel(5)).toBe('95 折');
-    expect(zheLabel(12.5)).toBe('87.5 折');
+  it('reads a discount as the share of the official price it leaves', () => {
+    expect(keepLabel(40)).toBe('60%');
+    expect(keepLabel(5)).toBe('95%');
+    expect(keepLabel(12.5)).toBe('87.5%');
+    expect(keepLabel(null)).toBe('—');
+  });
+
+  it('keeps shares in the draft and sends discounts', () => {
+    const draft = draftFromPlan(plan);
+    expect(draft.vendors[0].keep).toBe('60');
+    expect(draft.models[0].keep).toBe('90');
+    expect(draft.defaultKeep).toBe('');
+    expect(payloadFromDraft(draft)).toMatchObject({
+      default_pct: null,
+      ends_at: null,
+      rules: [
+        { kind: 'vendor', pct: 40, vendor_id: 'v_openai' },
+        { kind: 'model', model_name: 'gpt-mini', pct: 10 },
+      ],
+    });
+    // 100% of the official price is no discount: the default goes as null.
+    expect(
+      payloadFromDraft({ ...draft, defaultKeep: '100' }).default_pct,
+    ).toBeNull();
+    expect(payloadFromDraft({ ...draft, defaultKeep: '90' }).default_pct).toBe(
+      10,
+    );
   });
 
   it('resolves model before vendor before default', () => {
-    const draft: PlanDraft = { ...draftFromPlan(plan), defaultPct: '5' };
+    const draft: PlanDraft = { ...draftFromPlan(plan), defaultKeep: '95' };
     expect(
       resolveRule(draft, { model_name: 'gpt-mini', vendor_id: 'v_openai' }),
     ).toMatchObject({ kind: 'model', pct: 10 });
@@ -55,45 +97,65 @@ describe('price plan helpers', () => {
     ).toBeNull();
   });
 
-  it('prices min(lane, official × keep) and never above the lane price', () => {
+  it('prices min(lane, official × share) and never above the lane price', () => {
     const draft = draftFromPlan(plan);
-    // Official is per token here (LiteLLM unit) — 2.5e-6 = $2.50 / 1M.
     expect(
-      previewRow(draft, {
-        lanes: [{ channel_group: 'stable', input_per_mtok: 2 }],
-        model_name: 'gpt-big',
-        official_input_price: 2.5e-6,
-        vendor_id: 'v_openai',
-      }),
-    ).toMatchObject({ mine: 1.5, official: 2.5, standard: 2 });
+      previewRow(draft, row('gpt-big', 'v_openai', 2, 2.5, 1), 'stable'),
+    ).toMatchObject({ margin: 1 / 3, mine: 1.5, official: 2.5, standard: 2 });
     // A lane already cheaper than the plan price keeps its own price.
     expect(
-      previewRow(draft, {
-        lanes: [{ channel_group: 'stable', input_per_mtok: 1 }],
-        model_name: 'gpt-big',
-        official_input_price: 2.5,
-        vendor_id: 'v_openai',
-      })?.mine,
+      previewRow(draft, row('gpt-big', 'v_openai', 1, 2.5), 'stable')?.mine,
     ).toBe(1);
-    // No official price: the percentage comes off the lane price.
+    // No official price: the discount comes off the lane price.
     expect(
-      previewRow(draft, {
-        lanes: [{ channel_group: 'stable', input_per_mtok: 2 }],
-        model_name: 'gpt-big',
-        vendor_id: 'v_openai',
-      })?.mine,
+      previewRow(draft, row('gpt-big', 'v_openai', 2, null), 'stable')?.mine,
     ).toBeCloseTo(1.2);
-    // 仅 Agent 专线 previews the agent lane.
+    // A lane the model is not on has nothing to preview.
     expect(
-      previewRow(
-        { ...draft, lanes: 'agent' },
-        {
-          lanes: [{ channel_group: 'stable', input_per_mtok: 2 }],
-          model_name: 'gpt-big',
-          vendor_id: 'v_openai',
-        },
-      ),
+      previewRow(draft, row('gpt-big', 'v_openai', 2, 2.5), 'agent'),
     ).toBeNull();
+  });
+
+  it('a 100% rule keeps the standard price and blocks the vendor rule', () => {
+    const draft: PlanDraft = {
+      ...emptyDraft(),
+      models: [{ keep: '100', model_name: 'excluded' }],
+      name: 'Exclusions',
+      vendors: [{ keep: '60', vendor_id: 'v', vendor_name: 'V' }],
+    };
+    expect(draftProblems(draft)).toEqual([]);
+    expect(
+      previewRow(draft, row('excluded', 'v', 12, 10), 'stable'),
+    ).toMatchObject({ hit: { kind: 'model', pct: 0 }, mine: 12 });
+  });
+
+  it('previews rule hits first and counts the models left over', () => {
+    const draft = draftFromPlan(plan);
+    const rows = [
+      row('kimi', 'v_moon', 1, 1),
+      row('gpt-big', 'v_openai', 2, 2.5),
+      row('gpt-mini', 'v_openai', 1, 1),
+    ];
+    const preview = previewRows(draft, rows, 1);
+    expect(preview.rows.map((item) => item.model)).toEqual(['gpt-mini']);
+    // gpt-big is the other model a rule reaches; kimi is not priced.
+    expect(preview.total).toBe(1);
+  });
+
+  it('finds the lowest margin, below zero when a price is under cost', () => {
+    const rows = [
+      row('gpt-big', 'v_openai', 2, 2.5, 1.6),
+      row('gpt-mini', 'v_openai', 1, 1, 0.5),
+      row('kimi', 'v_moon', 1, 1, 0.9),
+    ];
+    // gpt-big: 2.5 × 60% = 1.5 against a cost of 1.6.
+    expect(planLowestMargin(plan, rows)).toMatchObject({
+      lane: 'stable',
+      model: 'gpt-big',
+    });
+    expect(planLowestMargin(plan, rows)?.margin).toBeCloseTo(-0.1 / 1.5);
+    // At standard prices kimi is the thinnest.
+    expect(standardLowestMargin('stable', rows)?.model).toBe('kimi');
   });
 
   it('counts each changed field and rule once', () => {
@@ -104,8 +166,8 @@ describe('price plan helpers', () => {
       lanes: 'all',
       models: [],
       vendors: [
-        { ...initial.vendors[0], pct: '30' },
-        { pct: '20', vendor_id: 'v_g', vendor_name: 'Google' },
+        { ...initial.vendors[0], keep: '70' },
+        { keep: '80', vendor_id: 'v_g', vendor_name: 'Google' },
       ],
     };
     // lanes + openai re-priced + google added + model removed
@@ -115,25 +177,15 @@ describe('price plan helpers', () => {
   it('validates what the server rejects', () => {
     const draft: PlanDraft = {
       ...emptyDraft(),
-      defaultPct: '100',
+      defaultKeep: '0',
       endsAt: '2026-01-01T00:00:00.000Z',
+      models: [{ keep: '120', model_name: 'm' }],
       startsAt: '2026-02-01T00:00:00.000Z',
-      vendors: [{ pct: '0', vendor_id: 'v', vendor_name: 'V' }],
+      vendors: [{ keep: '', vendor_id: 'v', vendor_name: 'V' }],
     };
     expect(draftProblems(draft).sort()).toEqual(
-      ['dates', 'defaultPct', 'name', 'vendorPct'].sort(),
+      ['dates', 'defaultKeep', 'modelKeep', 'name', 'vendorKeep'].sort(),
     );
-  });
-
-  it('sends the vendor public id and a null default', () => {
-    expect(payloadFromDraft(draftFromPlan(plan))).toMatchObject({
-      default_pct: null,
-      ends_at: null,
-      rules: [
-        { kind: 'vendor', pct: 40, vendor_id: 'v_openai' },
-        { kind: 'model', model_name: 'gpt-mini', pct: 10 },
-      ],
-    });
   });
 
   it('stores an end day as the midnight after it', () => {
@@ -142,7 +194,7 @@ describe('price plan helpers', () => {
     expect(formatEndDay(iso)).toBe('2026-12-31');
   });
 
-  it('reads status and the vendor span', () => {
+  it('reads status and the rule span', () => {
     const now = Date.parse('2026-06-01T00:00:00Z');
     expect(planStatus(plan, now)).toBe('live');
     expect(planStatus({ ...plan, active: false }, now)).toBe('off');
@@ -153,28 +205,11 @@ describe('price plan helpers', () => {
       'expired',
     );
     expect(
-      vendorRuleSpan([
-        ...plan.rules,
-        { kind: 'vendor', pct: 5, vendor_id: 'm' },
-      ]),
-    ).toEqual({ count: 2, range: '5%–40%' });
+      ruleSpan(
+        [...plan.rules, { kind: 'vendor', pct: 5, vendor_id: 'm' }],
+        'vendor',
+      ),
+    ).toEqual({ count: 2, range: '60–95%' });
+    expect(ruleSpan(plan.rules, 'model')).toEqual({ count: 1, range: '90%' });
   });
-});
-
-it('zero model exception blocks the vendor discount and keeps the lane price', () => {
-  const draft = {
-    ...emptyDraft(),
-    name: 'Exclusions',
-    vendors: [{ vendor_id: 'v', vendor_name: 'V', pct: '40' }],
-    models: [{ model_name: 'excluded', pct: '0' }],
-  };
-  expect(draftProblems(draft)).toEqual([]);
-  expect(
-    previewRow(draft, {
-      model_name: 'excluded',
-      vendor_id: 'v',
-      input_per_mtok: 12,
-      official_input_price: 10,
-    }),
-  ).toMatchObject({ mine: 12, hit: { pct: 0, kind: 'model' } });
 });

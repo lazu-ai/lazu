@@ -94,8 +94,8 @@ export function ModelFacts({
   /** Rendered between the figures and the capabilities (the 线路 section). */
   children?: ReactNode;
   model: CatalogModel;
-  /** The lowest open input / output price, and the steepest lane discount. */
-  price?: { input?: number; off?: number; output?: number };
+  /** The lowest open input / output price. */
+  price?: { input?: number; output?: number };
 }) {
   const { t, i18n } = useTranslation();
   const description = descriptionOf(model, i18n.language || 'zh');
@@ -148,7 +148,6 @@ export function ModelFacts({
               {t('page.console.plaza.detail.inOutPrice', {
                 defaultValue: '输入 / 输出',
               })}
-              {price.off ? <em className='plaza-off'>−{price.off}%</em> : null}
             </span>
             <b>
               {[money(price.input), money(price.output)]

@@ -1,60 +1,172 @@
-/* 专属折扣 — the plan list and its editor. The list reuses the ledger rows in
- * ledger.css; the editor is two columns of cards over one save bar. */
+/* 模型与供应 › 折扣 — the list of standard prices and 专属折扣, and their
+ * editors: two columns of cards over one save bar. */
 
-.pp-toolbar {
+/* ---- list -------------------------------------------------------------- */
+
+.dc-toolbar {
   align-items: center;
   display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
-/* A plan row carries its note under the name, so it is taller than a model
-   row; the height is still fixed so a pending row measures the same. */
-.pp-ledger {
-  --row-h: 58px;
+.dc-search {
+  flex: 0 1 260px;
+  position: relative;
 }
 
-.pp-row {
-  color: inherit;
-  text-decoration: none;
+.dc-search svg {
+  color: var(--lazu-text-muted);
+  left: 10px;
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
 }
 
-.mo-ledger__row > span.pp-row__name {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.dc-search input {
+  padding-inline-start: 32px;
+  width: 100%;
 }
 
-.pp-row__name b {
-  font-weight: 600;
+.dc-rule {
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  margin-left: auto;
+}
+
+.dc-card {
+  background: var(--lazu-surface);
+  border: 1px solid var(--lazu-border-card);
+  border-radius: var(--lazu-radius-surface);
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.dc-scroll {
+  overflow-x: auto;
+}
+
+.dc-table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+
+.dc-table--list {
+  min-width: 960px;
+}
+
+.dc-table th,
+.dc-table td {
+  padding: 0 10px;
+  text-align: left;
   white-space: nowrap;
 }
 
-.pp-row__name small {
+.dc-table thead th {
+  border-bottom: 1px solid var(--lazu-border);
+  color: var(--lazu-text-faint);
+  font-size: 12px;
+  font-weight: 500;
+  height: 40px;
+}
+
+.dc-table tbody th,
+.dc-table tbody td {
+  border-bottom: 1px solid var(--lazu-surface-muted);
+  color: var(--lazu-ink);
+  font-weight: 400;
+  height: 48px;
+}
+
+.dc-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.dc-table .r {
+  text-align: right;
+}
+
+.dc-table tr.dc-group th {
+  background: var(--lazu-surface-inset);
+  font-size: 13px;
+  font-weight: 600;
+  height: 38px;
+}
+
+.dc-count {
+  color: var(--lazu-text-faint);
+  font-family: var(--lazu-font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  margin-left: 6px;
+}
+
+.dc-row {
+  cursor: pointer;
+}
+
+.dc-row:hover > * {
+  background: var(--lazu-surface-selected);
+}
+
+.dc-row.is-undo-pending {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.dc-table--list .dc-two {
+  max-width: 176px;
+}
+
+.dc-table--list td.r .dc-two {
+  max-width: 148px;
+}
+
+.dc-table--list .dc-two small {
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.dc-two {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.25;
+  max-width: 260px;
+  vertical-align: middle;
+}
+
+.dc-table td.r .dc-two {
+  align-items: flex-end;
+}
+
+.dc-two b {
+  font-weight: 600;
+}
+
+.dc-two small {
   color: var(--lazu-text-muted);
   font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.pp-row--pending {
-  align-items: center;
-  border-bottom: 1px solid var(--lazu-border);
-  display: flex;
-  height: var(--row-h);
-  padding: 0 16px;
+.dc-mono {
+  font-family: var(--lazu-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
-.pp-row--pending:last-of-type {
-  border-bottom: 0;
+.dc-faint {
+  color: var(--lazu-text-faint);
 }
 
-.pp-row--pending > * {
-  width: 100%;
+.dc-foot {
+  border-top: 1px solid var(--lazu-border);
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  padding: 12px 16px;
 }
 
 .pp-empty,
@@ -181,25 +293,81 @@
   padding: 0 18px 12px;
 }
 
-/* − [ N ] % */
+/* [ N ] % 官方价 */
 .pp-pct {
   align-items: center;
+  color: var(--lazu-text-muted);
   display: inline-flex;
-  font-family: var(--lazu-font-mono);
+  font-size: 13px;
   gap: 6px;
+  white-space: nowrap;
 }
 
 .pp-pct input {
+  color: var(--lazu-ink);
   font-family: var(--lazu-font-mono);
   text-align: right;
 }
 
 .pp-pct--md input {
-  width: 96px;
+  width: 88px;
 }
 
 .pp-pct--sm input {
-  width: 72px;
+  width: 80px;
+}
+
+.pp-pct--xs input {
+  width: 56px;
+}
+
+.pp-static {
+  align-items: center;
+  border: 1px solid var(--lazu-border);
+  border-radius: var(--lazu-radius-control);
+  color: var(--lazu-text-muted);
+  display: flex;
+  font-size: 13px;
+  height: var(--lazu-control-height);
+  padding: 0 12px;
+}
+
+.pp-chip {
+  border: 1px solid var(--lazu-border-strong);
+  border-radius: var(--lazu-radius-badge);
+  color: var(--lazu-text-muted);
+  font-size: 11.5px;
+  line-height: 18px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.pp-peak-hours {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.pp-peak-hours input {
+  width: 120px;
+}
+
+.pp-peak-hours small {
+  color: var(--lazu-text-faint);
+  font-size: 11.5px;
+}
+
+.pp-strong {
+  color: var(--lazu-ink);
+  font-weight: 600;
+}
+
+.pp-faint {
+  color: var(--lazu-text-faint);
+}
+
+.pp-prow .lazu-status-dot {
+  justify-content: flex-end;
 }
 
 .pp-rule {
@@ -220,10 +388,8 @@
   white-space: nowrap;
 }
 
-.pp-rule--head {
-  color: var(--lazu-text-faint);
-  font-size: 12px;
-  min-height: 34px;
+.pp-rule--peak {
+  grid-template-columns: minmax(0, 1fr) auto 90px 100px 60px;
 }
 
 .pp-rule__end {
@@ -373,6 +539,10 @@
   min-height: 44px;
 }
 
+.pp-prow--4 {
+  grid-template-columns: minmax(0, 1fr) 64px 72px 56px;
+}
+
 .pp-prow > :not(:first-child) {
   text-align: right;
 }
@@ -448,11 +618,44 @@
     display: none;
   }
 
-  .pp-ledger {
-    overflow-x: auto;
+  /* Touch inputs render at 16px, so the share boxes need more room. */
+  .pp-pct--sm input {
+    width: 88px;
   }
 
-  .pp-ledger > * {
-    min-width: 900px;
+  /* 峰时: model, multiplier and 删除 on one line, the hours under them. */
+  .pp-rule--peak {
+    grid-template-areas:
+      'model mult remove'
+      'hours hours hours';
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding-block: 10px;
+    row-gap: 8px;
+  }
+
+  .pp-rule--peak > :nth-child(1) {
+    grid-area: model;
+  }
+
+  .pp-rule--peak > .pp-peak-hours {
+    grid-area: hours;
+  }
+
+  .pp-rule.pp-rule--peak > span.pp-rule__end {
+    display: flex;
+    grid-area: mult;
+  }
+
+  .pp-rule--peak > .mo-sub {
+    display: none;
+  }
+
+  .pp-rule--peak > :last-child {
+    grid-area: remove;
+  }
+
+  .pp-peak-hours input {
+    flex: 1;
+    width: auto;
   }
 }

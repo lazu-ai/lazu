@@ -43,21 +43,6 @@ export type PricePlanMember = {
   username: string;
 };
 
-export type PricingLaneRow = {
-  channel_group: string;
-  input_per_mtok?: number | null;
-};
-
-export type PricingRow = {
-  input_per_mtok?: number | null;
-  lanes?: PricingLaneRow[];
-  model_name: string;
-  official_input_price?: number | null;
-  vendor_id?: string;
-};
-
-export type PricingVendor = { id: string; name: string };
-
 export type PlanStatus = 'expired' | 'live' | 'off' | 'upcoming';
 
 export const planStatus = (
@@ -72,36 +57,28 @@ export const planStatus = (
 
 const trimNumber = (value: number) => String(Number(value.toFixed(2)));
 
-/** 40 → "6 折", 5 → "95 折", 12.5 → "87.5 折". */
-export const zheLabel = (pct: number) => {
-  const keep = 100 - pct;
-  return `${trimNumber(keep % 10 === 0 ? keep / 10 : keep)} 折`;
-};
-
-export const pctLabel = (pct: number | null | undefined) =>
-  pct == null ? '—' : `−${trimNumber(pct)}%`;
-
-/** official_* columns hold dollars per token (LiteLLM's unit), but a few rows
- *  were typed per million. Anything that small can only be per token. */
-export const officialPerMtok = (value: unknown): number | null => {
-  const number = Number(value) || 0;
-  if (number <= 0) return null;
-  return number < 0.001 ? number * 1e6 : number;
-};
+/** 40 → "60%": what a discount leaves of the official price. */
+export const keepLabel = (pct: number | null | undefined) =>
+  pct == null ? '—' : `${trimNumber(100 - pct)}%`;
 
 /* ---- editor draft ------------------------------------------------------- */
 
+/* The editor types every rate as a share of the official price (官方价的
+   90%), the way the 折扣 page reads them; the server stores the discount
+   (pct = 100 − share). A share of 100 means "the standard price": a rule
+   with pct 0, or no default at all. */
+
 export type VendorRuleDraft = {
-  pct: string;
+  keep: string;
   vendor_id: string;
   vendor_name: string;
 };
 
-export type ModelRuleDraft = { model_name: string; pct: string };
+export type ModelRuleDraft = { keep: string; model_name: string };
 
 export type PlanDraft = {
   active: boolean;
-  defaultPct: string;
+  defaultKeep: string;
   endsAt: string;
   lanes: PlanLanes;
   models: ModelRuleDraft[];
@@ -113,7 +90,7 @@ export type PlanDraft = {
 
 export const emptyDraft = (): PlanDraft => ({
   active: true,
-  defaultPct: '',
+  defaultKeep: '',
   endsAt: '',
   lanes: 'stable',
   models: [],
@@ -123,19 +100,19 @@ export const emptyDraft = (): PlanDraft => ({
   vendors: [],
 });
 
-const pctText = (value: number | null | undefined) =>
-  value == null ? '' : trimNumber(value);
+const keepText = (pct: number | null | undefined) =>
+  pct == null ? '' : trimNumber(100 - pct);
 
 export const draftFromPlan = (plan: PricePlan): PlanDraft => ({
   active: plan.active,
-  defaultPct: pctText(plan.default_pct),
+  defaultKeep: keepText(plan.default_pct),
   endsAt: plan.ends_at ?? '',
   lanes: plan.lanes || 'stable',
   models: plan.rules
     .filter((rule) => rule.kind === 'model')
     .map((rule) => ({
+      keep: keepText(rule.pct),
       model_name: rule.model_name ?? '',
-      pct: pctText(rule.pct),
     })),
   name: plan.name,
   note: plan.note ?? '',
@@ -143,40 +120,43 @@ export const draftFromPlan = (plan: PricePlan): PlanDraft => ({
   vendors: plan.rules
     .filter((rule) => rule.kind === 'vendor')
     .map((rule) => ({
-      pct: pctText(rule.pct),
+      keep: keepText(rule.pct),
       vendor_id: rule.vendor_id ?? '',
       vendor_name: rule.vendor_name ?? rule.vendor_id ?? '',
     })),
 });
 
-/** A percentage the server accepts: strictly between 0 and 100. */
-export const parsePct = (value: string, allowZero = false): number | null => {
+/** A share of the official price the server can store: above 0, at most
+ *  100 (the standard price). */
+export const parseKeep = (value: string): number | null => {
   const trimmed = value.trim();
   if (!trimmed) return null;
   const number = Number(trimmed);
-  return Number.isFinite(number) &&
-    (allowZero ? number >= 0 : number > 0) &&
-    number < 100
-    ? number
-    : null;
+  return Number.isFinite(number) && number > 0 && number <= 100 ? number : null;
+};
+
+/** The discount a share stands for: 官方价的 60% → 40. */
+const pctOfKeep = (value: string): number | null => {
+  const keep = parseKeep(value);
+  return keep == null ? null : Number((100 - keep).toFixed(4));
 };
 
 export type DraftProblem =
   | 'dates'
-  | 'defaultPct'
-  | 'modelPct'
+  | 'defaultKeep'
+  | 'modelKeep'
   | 'name'
-  | 'vendorPct';
+  | 'vendorKeep';
 
 export const draftProblems = (draft: PlanDraft): DraftProblem[] => {
   const problems: DraftProblem[] = [];
   if (!draft.name.trim()) problems.push('name');
-  if (draft.defaultPct.trim() && parsePct(draft.defaultPct) == null)
-    problems.push('defaultPct');
-  if (draft.vendors.some((rule) => parsePct(rule.pct) == null))
-    problems.push('vendorPct');
-  if (draft.models.some((rule) => parsePct(rule.pct, true) == null))
-    problems.push('modelPct');
+  if (draft.defaultKeep.trim() && parseKeep(draft.defaultKeep) == null)
+    problems.push('defaultKeep');
+  if (draft.vendors.some((rule) => parseKeep(rule.keep) == null))
+    problems.push('vendorKeep');
+  if (draft.models.some((rule) => parseKeep(rule.keep) == null))
+    problems.push('modelKeep');
   if (
     draft.startsAt &&
     draft.endsAt &&
@@ -188,7 +168,8 @@ export const draftProblems = (draft: PlanDraft): DraftProblem[] => {
 
 export const payloadFromDraft = (draft: PlanDraft) => ({
   active: draft.active,
-  default_pct: parsePct(draft.defaultPct),
+  // 官方价的 100% is no default at all.
+  default_pct: pctOfKeep(draft.defaultKeep) || null,
   ends_at: draft.endsAt || null,
   lanes: draft.lanes,
   name: draft.name.trim(),
@@ -196,13 +177,13 @@ export const payloadFromDraft = (draft: PlanDraft) => ({
   rules: [
     ...draft.vendors.map((rule) => ({
       kind: 'vendor' as const,
-      pct: parsePct(rule.pct) ?? 0,
+      pct: pctOfKeep(rule.keep) ?? 0,
       vendor_id: rule.vendor_id,
     })),
     ...draft.models.map((rule) => ({
       kind: 'model' as const,
       model_name: rule.model_name,
-      pct: parsePct(rule.pct) ?? 0,
+      pct: pctOfKeep(rule.keep) ?? 0,
     })),
   ],
   starts_at: draft.startsAt || null,
@@ -211,9 +192,9 @@ export const payloadFromDraft = (draft: PlanDraft) => ({
 const sameDate = (left: string, right: string) =>
   (left ? Date.parse(left) : 0) === (right ? Date.parse(right) : 0);
 
-const samePct = (left: string, right: string) =>
+const sameKeep = (left: string, right: string) =>
   left.trim() === right.trim() ||
-  (parsePct(left) != null && parsePct(left) === parsePct(right));
+  (parseKeep(left) != null && parseKeep(left) === parseKeep(right));
 
 /** How many things the save bar would write: each changed field and each
  *  rule added, removed or re-priced counts once. */
@@ -225,18 +206,18 @@ export const countChanges = (draft: PlanDraft, initial: PlanDraft) => {
   if (!sameDate(draft.endsAt, initial.endsAt)) count += 1;
   if (draft.lanes !== initial.lanes) count += 1;
   if (draft.active !== initial.active) count += 1;
-  if (!samePct(draft.defaultPct, initial.defaultPct)) count += 1;
+  if (!sameKeep(draft.defaultKeep, initial.defaultKeep)) count += 1;
   const diff = <T>(
     next: T[],
     before: T[],
     keyOf: (item: T) => string,
-    pctOf: (item: T) => string,
+    keepOf: (item: T) => string,
   ) => {
-    const was = new Map(before.map((item) => [keyOf(item), pctOf(item)]));
-    const now = new Map(next.map((item) => [keyOf(item), pctOf(item)]));
+    const was = new Map(before.map((item) => [keyOf(item), keepOf(item)]));
+    const now = new Map(next.map((item) => [keyOf(item), keepOf(item)]));
     let changed = 0;
-    now.forEach((pct, key) => {
-      if (!was.has(key) || !samePct(pct, was.get(key) ?? '')) changed += 1;
+    now.forEach((keep, key) => {
+      if (!was.has(key) || !sameKeep(keep, was.get(key) ?? '')) changed += 1;
     });
     was.forEach((_, key) => {
       if (!now.has(key)) changed += 1;
@@ -247,18 +228,41 @@ export const countChanges = (draft: PlanDraft, initial: PlanDraft) => {
     draft.vendors,
     initial.vendors,
     (rule) => rule.vendor_id,
-    (rule) => rule.pct,
+    (rule) => rule.keep,
   );
   count += diff(
     draft.models,
     initial.models,
     (rule) => rule.model_name,
-    (rule) => rule.pct,
+    (rule) => rule.keep,
   );
   return count;
 };
 
 /* ---- preview ------------------------------------------------------------ */
+
+export type PriceLane = 'agent' | 'stable';
+
+/** One model's prices on one lane, in its own unit: per 1M input tokens, per
+ *  request or per second. */
+export type LanePrice = {
+  /** What the main channel costs us, in the same unit; null when unknown. */
+  cost: number | null;
+  /** Fields with an official price take official × share; others come off
+   *  the lane price. Only per-token input has one. */
+  perToken: boolean;
+  standard: number;
+};
+
+/** A model as the 折扣 pages price it: both lanes' standard prices and the
+ *  main channel's cost, from /api/price-plans/standard and /costs. */
+export type PriceBookRow = {
+  lanes: Partial<Record<PriceLane, LanePrice>>;
+  model_name: string;
+  official: number | null;
+  vendor_id?: string;
+  vendor_name?: string;
+};
 
 export type RuleHit = {
   kind: 'default' | 'model' | 'vendor';
@@ -269,76 +273,82 @@ export type RuleHit = {
 /** The one rule of the draft that prices this model, or null. */
 export const resolveRule = (
   draft: PlanDraft,
-  row: Pick<PricingRow, 'model_name' | 'vendor_id'>,
+  row: Pick<PriceBookRow, 'model_name' | 'vendor_id'>,
 ): RuleHit | null => {
   const model = draft.models.find((rule) => rule.model_name === row.model_name);
-  const modelPct = model ? parsePct(model.pct, true) : null;
+  const modelPct = model ? pctOfKeep(model.keep) : null;
   if (model && modelPct != null)
     return { kind: 'model', pct: modelPct, subject: model.model_name };
   const vendor = row.vendor_id
     ? draft.vendors.find((rule) => rule.vendor_id === row.vendor_id)
     : undefined;
-  const vendorPct = vendor ? parsePct(vendor.pct) : null;
+  const vendorPct = vendor ? pctOfKeep(vendor.keep) : null;
   if (vendor && vendorPct != null)
     return { kind: 'vendor', pct: vendorPct, subject: vendor.vendor_name };
-  const fallback = parsePct(draft.defaultPct);
-  if (fallback != null) return { kind: 'default', pct: fallback, subject: '' };
+  const fallback = pctOfKeep(draft.defaultKeep);
+  if (fallback) return { kind: 'default', pct: fallback, subject: '' };
   return null;
 };
 
-/** The lane a preview prices against: 仅 Agent 专线 reads the agent lane, the other
- *  two read 稳定, the lane every request can fall back to. */
-export const previewLane = (lanes: PlanLanes) =>
-  lanes === 'agent' ? 'agent' : 'stable';
+const planLanes = (lanes: PlanLanes): PriceLane[] =>
+  lanes === 'all' ? ['stable', 'agent'] : [lanes];
 
-export const laneInputPrice = (
-  row: PricingRow,
-  lane: string,
-): number | null => {
-  const match = row.lanes?.find((item) => item.channel_group === lane);
-  const value = match
-    ? match.input_per_mtok
-    : lane === 'stable'
-      ? row.input_per_mtok
-      : null;
-  return value != null && Number.isFinite(value) ? Number(value) : null;
-};
+/** (price − cost) / price, or null when either is unknown. */
+export const marginOf = (price: number | null, cost: number | null) =>
+  price != null && price > 0 && cost != null ? (price - cost) / price : null;
 
 export type PreviewRow = {
+  cost: number | null;
   hit: RuleHit | null;
-  mine: number | null;
+  lane: PriceLane;
+  margin: number | null;
+  /** What a member pays; the standard price when no rule reaches it. */
+  mine: number;
   model: string;
   official: number | null;
   standard: number;
 };
 
-/** Input price per 1M tokens, as the member pays it on the previewed lane. */
+/** What a member pays on one lane: min(lane, official × share), or the lane
+ *  price less the discount where there is no official price. A rule at 0
+ *  keeps the standard price. */
 export const previewRow = (
   draft: PlanDraft,
-  row: PricingRow,
+  row: PriceBookRow,
+  lane: PriceLane,
 ): PreviewRow | null => {
-  const standard = laneInputPrice(row, previewLane(draft.lanes));
-  if (standard == null) return null;
-  const official = officialPerMtok(row.official_input_price);
+  const price = row.lanes[lane];
+  if (!price) return null;
   const hit = resolveRule(draft, row);
-  if (!hit)
-    return { hit, mine: null, model: row.model_name, official, standard };
-  if (hit.pct === 0)
-    return { hit, mine: standard, model: row.model_name, official, standard };
-  const keep = 1 - hit.pct / 100;
-  const mine =
-    official != null ? Math.min(standard, official * keep) : standard * keep;
-  return { hit, mine, model: row.model_name, official, standard };
+  let mine = price.standard;
+  if (hit && hit.pct > 0) {
+    const keep = 1 - hit.pct / 100;
+    mine =
+      price.perToken && row.official != null
+        ? Math.min(price.standard, row.official * keep)
+        : price.standard * keep;
+  }
+  return {
+    cost: price.cost,
+    hit,
+    lane,
+    margin: marginOf(mine, price.cost),
+    mine,
+    model: row.model_name,
+    official: price.perToken ? row.official : null,
+    standard: price.standard,
+  };
 };
 
 /** Rows worth previewing: models a rule names first, then their vendors'
- *  models, then (with a default) the rest, in catalog order. */
+ *  models, then (with a default) the rest, each on every lane the plan
+ *  covers. */
 export const previewRows = (
   draft: PlanDraft,
-  rows: PricingRow[],
-  limit = 8,
+  rows: PriceBookRow[],
+  limit = 6,
 ): { rows: PreviewRow[]; total: number } => {
-  const rank = (row: PricingRow) => {
+  const rank = (row: PriceBookRow) => {
     const hit = resolveRule(draft, row);
     if (!hit) return 3;
     return hit.kind === 'model' ? 0 : hit.kind === 'vendor' ? 1 : 2;
@@ -346,22 +356,71 @@ export const previewRows = (
   const priced = rows
     .map((row, index) => ({ index, rank: rank(row), row }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
-    .map(({ row }) => previewRow(draft, row))
+    .flatMap(({ row }) =>
+      planLanes(draft.lanes).map((lane) => previewRow(draft, row, lane)),
+    )
     .filter((row): row is PreviewRow => row != null);
   const hits = priced.filter((row) => row.hit);
-  const shown = hits.length ? hits : priced;
-  return { rows: shown.slice(0, limit), total: shown.length };
+  // A row priced under cost leads: that is what the preview is for.
+  const shown = (hits.length ? hits : priced)
+    .map((row, index) => ({ index, row }))
+    .sort((a, b) => {
+      const lossA = Math.min(a.row.margin ?? 0, 0);
+      const lossB = Math.min(b.row.margin ?? 0, 0);
+      return lossA - lossB || a.index - b.index;
+    })
+    .map(({ row }) => row);
+  const models = new Set(shown.map((row) => row.model));
+  const listed = shown.slice(0, limit);
+  const listedModels = new Set(listed.map((row) => row.model));
+  return { rows: listed, total: models.size - listedModels.size };
 };
+
+/** The lowest margin a set of prices leaves, and where. */
+export type LowestMargin = {
+  lane: PriceLane;
+  margin: number;
+  model: string;
+} | null;
+
+const lowest = (rows: (PreviewRow | null)[]): LowestMargin =>
+  rows.reduce<LowestMargin>((low, row) => {
+    if (!row || row.margin == null) return low;
+    return !low || row.margin < low.margin
+      ? { lane: row.lane, margin: row.margin, model: row.model }
+      : low;
+  }, null);
+
+/** A plan's lowest margin over the models it prices, on the lanes it covers. */
+export const planLowestMargin = (plan: PricePlan, rows: PriceBookRow[]) => {
+  const draft = draftFromPlan(plan);
+  return lowest(
+    rows.flatMap((row) =>
+      resolveRule(draft, row)
+        ? planLanes(plan.lanes).map((lane) => previewRow(draft, row, lane))
+        : [],
+    ),
+  );
+};
+
+/** A lane's lowest margin at its standard prices. */
+export const standardLowestMargin = (lane: PriceLane, rows: PriceBookRow[]) =>
+  lowest(rows.map((row) => previewRow(emptyDraft(), row, lane)));
 
 export const formatUsd = (value: number | null) => {
   if (value == null) return '—';
   if (value === 0) return '$0';
   if (value < 0.01) return `$${Number(value.toPrecision(2))}`;
+  if (value < 1) {
+    // Three significant digits, never fewer than two decimals: $0.975, $0.30.
+    const digits = String(Number(value.toPrecision(3))).split('.')[1] ?? '';
+    return `$${value.toFixed(Math.max(2, digits.length))}`;
+  }
   return `$${value.toFixed(2)}`;
 };
 
-/** Models per vendor in the catalog, keyed by the vendor's public id. */
-export const vendorModelCounts = (rows: PricingRow[]) => {
+/** Models per vendor, keyed by the vendor's public id. */
+export const vendorModelCounts = (rows: PriceBookRow[]) => {
   const counts = new Map<string, number>();
   rows.forEach((row) => {
     if (!row.vendor_id) return;
@@ -370,20 +429,23 @@ export const vendorModelCounts = (rows: PricingRow[]) => {
   return counts;
 };
 
-/** "7 条 · 5%–40%" in the list; the range only when there is one. */
-export const vendorRuleSpan = (rules: PricePlanRule[]) => {
-  const pcts = rules
-    .filter((rule) => rule.kind === 'vendor')
-    .map((rule) => rule.pct);
-  if (!pcts.length) return { count: 0, range: '' };
-  const min = Math.min(...pcts);
-  const max = Math.max(...pcts);
+/** How many rules of a kind and the shares they leave: "4 条 · 60–80%". */
+export const ruleSpan = (
+  rules: PricePlanRule[],
+  kind: PricePlanRule['kind'],
+) => {
+  const keeps = rules
+    .filter((rule) => rule.kind === kind)
+    .map((rule) => 100 - rule.pct);
+  if (!keeps.length) return { count: 0, range: '' };
+  const min = Math.min(...keeps);
+  const max = Math.max(...keeps);
   return {
-    count: pcts.length,
+    count: keeps.length,
     range:
       min === max
         ? `${trimNumber(min)}%`
-        : `${trimNumber(min)}%–${trimNumber(max)}%`,
+        : `${trimNumber(min)}–${trimNumber(max)}%`,
   };
 };
 
@@ -417,7 +479,7 @@ export const endIsoToDate = (iso: string | null | undefined) =>
 export const formatEndDay = (iso: string | null | undefined) =>
   iso ? formatDay(new Date(Date.parse(iso) - 1).toISOString()) : '';
 
-export const formatDay = (iso: string | null | undefined) => {
+const formatDay = (iso: string | null | undefined) => {
   if (!iso) return '';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
@@ -435,3 +497,9 @@ export const laneLabel = (t: TFunction, lanes: PlanLanes) =>
       : t('page.console.modelOps.plans.lanes.stable', {
           defaultValue: '仅稳定',
         });
+
+/** 稳定线路 / Agent 专线 */
+export const laneName = (t: TFunction, lane: PriceLane) =>
+  lane === 'stable'
+    ? t('page.console.plaza.lane.stableFull', { defaultValue: '稳定线路' })
+    : t('page.console.plaza.lane.agentFull', { defaultValue: 'Agent 专线' });

@@ -46,12 +46,6 @@ export const CONSOLE_ROUTE_META: readonly ConsoleRouteMeta[] = [
     label: 'nav.sidebarOrganizations',
   },
   {
-    match: '/console/price-plans',
-    icon: 'user',
-    label: 'page.console.modelOps.nav.pricePlans',
-    fallback: '专属折扣',
-  },
-  {
     match: '/console/model-ops',
     icon: 'models',
     label: 'nav.modelOps',
