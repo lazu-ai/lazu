@@ -383,6 +383,20 @@ func TestLoadAppConfig_SourceChecks(t *testing.T) {
 		}
 	})
 
+	t.Run("fingerprint limit distinguishes zero from an omitted override", func(t *testing.T) {
+		for input, want := range map[string]float64{"0": 0, "15": 15, "0.5": 0.5} {
+			got := load(t, "source_checks:\n  fingerprint_daily_budget_usd: "+input+"\n").FingerprintDailyBudgetUSD
+			if got == nil || *got != want {
+				t.Fatalf("invalid limit for %s", input)
+			}
+		}
+		for _, input := range []string{"-1", ".nan", ".inf", "invalid"} {
+			if load(t, "source_checks:\n  fingerprint_daily_budget_usd: "+input+"\n").FingerprintDailyBudgetUSD != nil {
+				t.Fatalf("accepted invalid limit %s", input)
+			}
+		}
+	})
+
 	t.Run("every key loads", func(t *testing.T) {
 		got := load(t, `source_checks:
   observation_days: 9

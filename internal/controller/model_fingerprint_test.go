@@ -124,6 +124,21 @@ func TestFingerprintLane(t *testing.T) {
 	}
 }
 
+func TestFingerprintDailyBudget(t *testing.T) {
+	useTestSourceChecks(t)
+	t.Setenv("CHANNEL_PROBE_DAILY_BUDGET_USD", "8")
+	common.AppConfig.SourceChecks.FingerprintDailyBudgetUSD = nil
+	if fingerprintDailyBudgetUSD() != 8 {
+		t.Fatal("missing fallback")
+	}
+	for _, limit := range []float64{15, 0} {
+		common.AppConfig.SourceChecks.FingerprintDailyBudgetUSD = &limit
+		if fingerprintDailyBudgetUSD() != limit || channelProbeDailyBudgetUSD() != 8 {
+			t.Fatal("limits not independent")
+		}
+	}
+}
+
 func setupFingerprintTest(t *testing.T, dir, base string) (*gorm.DB, model.RouteObservationCell) {
 	t.Helper()
 	useTestSourceChecks(t)
@@ -485,7 +500,9 @@ func TestFingerprintConfirmationAlertAndSkippedBudget(t *testing.T) {
 	}
 
 	// A manual run must replace the previously loaded ranking and reason together.
-	t.Setenv("CHANNEL_PROBE_DAILY_BUDGET_USD", "10")
+	t.Setenv("CHANNEL_PROBE_DAILY_BUDGET_USD", "0")
+	limit := 15.0
+	common.AppConfig.SourceChecks.FingerprintDailyBudgetUSD = &limit
 	b.detector = fingerprintTestDetector{closeMargin: true}
 	for _, handler := range []gin.HandlerFunc{fingerprintPost, GetFingerprints, GetFingerprintDetail} {
 		if body := fingerprintHTTP(t, handler, 200); !strings.Contains(body, `"closest":"gpt-6-sol","top_ids":["gpt-6-sol","gpt-5.5"],"reason":"close_margin"`) {

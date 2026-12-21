@@ -156,6 +156,8 @@ type SourceChecksConfig struct {
 	FingerprintPublic bool `yaml:"fingerprint_public"`
 	// FingerprintEveryHours sets the interval between route checks (default 24 hours).
 	FingerprintEveryHours int `yaml:"fingerprint_every_hours"`
+	// Nil inherits the channel probe limit. Zero disables fingerprint runs.
+	FingerprintDailyBudgetUSD *float64 `yaml:"fingerprint_daily_budget_usd"`
 	// FingerprintMaxPerSweep caps the number of routes checked per sweep (default 6).
 	FingerprintMaxPerSweep int `yaml:"fingerprint_max_per_sweep"`
 	// FingerprintMaxOutputTokens limits output per challenge (default 6000 tokens).
@@ -845,6 +847,14 @@ func applySourceChecksSection(section map[string]any, cfg *SourceChecksConfig) {
 	}
 	cfg.FingerprintPublic, _ = section["fingerprint_public"].(bool)
 	intKey("fingerprint_every_hours", 1, 24*90, &cfg.FingerprintEveryHours)
+	if yamlKeyExists(section, "fingerprint_daily_budget_usd") {
+		value, ok := yamlNumber(section["fingerprint_daily_budget_usd"])
+		if ok && value >= 0 && !math.IsInf(value, 0) {
+			cfg.FingerprintDailyBudgetUSD = &value
+		} else {
+			SysError("config: source_checks.fingerprint_daily_budget_usd must be a finite nonnegative number; keeping the existing limit")
+		}
+	}
 	intKey("fingerprint_max_per_sweep", 1, 1000, &cfg.FingerprintMaxPerSweep)
 	intKey("fingerprint_max_output_tokens", 1, 1000000, &cfg.FingerprintMaxOutputTokens)
 	floatKey("fingerprint_min_margin", 0, 1, true, &cfg.FingerprintMinMargin)

@@ -30,7 +30,7 @@ func (t *ChannelProbeTask) Interval() time.Duration {
 	return 10 * time.Minute
 }
 
-// Run shares one budget in order: liveness, observation, then fingerprint.
+// Liveness and observation share a budget. Fingerprints reserve separately.
 // Every sweep runs even if a predecessor failed. Health pages no longer depend on this task: they
 // read the hourly rollup (RouteHealthRollupTask), which computes from raw
 // facts on its own schedule.
