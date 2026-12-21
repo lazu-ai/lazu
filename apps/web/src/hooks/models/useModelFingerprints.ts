@@ -68,9 +68,11 @@ export type FingerprintDetail = {
   lane: string;
   model: string;
   ranking: FingerprintRank[];
+  reason: FingerprintCell['reason'];
   reference_id: string;
   returned_model: string;
   state: FingerprintState;
+  top_ids: string[];
 };
 
 export type FingerprintTarget = {

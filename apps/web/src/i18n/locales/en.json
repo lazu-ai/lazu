@@ -1320,7 +1320,7 @@
     "page.console.modelOps.fingerprint.tip.pending": "Not checked yet",
     "page.console.modelOps.fingerprint.tip.rankFirst": "{{model}} ranks first",
     "page.console.modelOps.fingerprint.tip.unconfirmed": "The confirming round disagreed",
-    "page.console.modelOps.fingerprint.tip.uncovered": "Not in the reference bank",
+    "page.console.modelOps.fingerprint.tip.uncovered": "Not in the reference library",
     "page.console.modelOps.info.capability.supports_video_input": "Video input",
     "page.console.modelOps.info.capability.supports_audio_input": "Audio input",
     "page.console.modelOps.info.capability.supports_audio_output": "Audio output",

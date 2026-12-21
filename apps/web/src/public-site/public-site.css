@@ -1363,6 +1363,17 @@ body.lazu-site {
   opacity: 0.55;
 }
 
+/* The dot stays beside the first line when a long verdict wraps; the margin
+   lifts it 1px off the baseline, as vertical-align does in the lane table. */
+.lazu-fp-state {
+  align-items: baseline;
+  display: inline-flex;
+}
+
+.lazu-fp-state > .lazu-dot {
+  margin-bottom: 1px;
+}
+
 .lazu-fp-bad {
   color: var(--lazu-danger);
 }
@@ -1396,7 +1407,7 @@ body.lazu-site {
 
 .lazu-help__tip {
   background: var(--lazu-ink);
-  border-radius: 7px;
+  border-radius: var(--lazu-radius-tooltip);
   box-shadow: var(--lazu-shadow-overlay);
   box-sizing: border-box;
   color: var(--lazu-surface-solid);
@@ -1440,9 +1451,12 @@ body.lazu-site {
   display: flex;
 }
 
+/* A finger gets 44px; the negative margin keeps the heading its own height
+   and the ? beside the title, as on a desktop. */
 @media (hover: none) {
   .lazu-help {
     height: 44px;
+    margin: -10px -10px -10px -6px;
     width: 44px;
   }
 }
@@ -1467,12 +1481,13 @@ body.lazu-site {
 }
 
 .lazu-code__label {
-  color: #a4a4a7;
+  color: var(--lazu-code-muted);
   font-size: 13px;
   padding: 4px 10px;
 }
 
-/* A phone keeps the lane, the verdict and its date. */
+/* A phone keeps the lane, the verdict and when it was checked; a long
+   verdict and the time wrap so neither leaves the card. */
 @media (max-width: 640px) {
   #fingerprint .lazu-lanes tr > :nth-child(3) {
     display: none;
@@ -1480,6 +1495,17 @@ body.lazu-site {
 
   #fingerprint .lazu-lanes tr > :nth-child(4) {
     display: table-cell;
+  }
+
+  #fingerprint .lazu-lanes td:is(:nth-child(2), :nth-child(4)) {
+    line-height: 1.35;
+    padding-block: 8px;
+    white-space: normal;
+  }
+
+  /* Chinese verdicts are short: the row fits on one line, as drawn. */
+  #fingerprint:lang(zh) .lazu-lanes td:is(:nth-child(2), :nth-child(4)) {
+    white-space: nowrap;
   }
 }
 

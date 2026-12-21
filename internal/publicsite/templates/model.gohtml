@@ -168,7 +168,7 @@
       {{- with $m.Fingerprint}}
       <section class="lazu-detail__section" id="fingerprint">
         <div class="lazu-detail__section-head">
-          <h2 class="lazu-fp-title">{{t "fp.title"}}<a class="lazu-help" href="{{docs "models/fingerprint"}}" aria-label="{{t "fp.help.title"}}">{{template "icon-help"}}<span class="lazu-help__tip" role="tooltip"><b>{{t "fp.help.title"}}</b><span>{{t "fp.help.body"}}</span></span></a></h2>
+          <h2 class="lazu-fp-title">{{t "fp.title"}}<a class="lazu-help" href="{{docs "models/fingerprint"}}" aria-label="{{t "fp.help.title"}}">{{template "icon-help"}}<span class="lazu-help__tip" role="tooltip"><b>{{t "fp.help.title"}}</b><span>{{t "fp.help.body"}}</span><span>{{t "fp.help.note"}}</span></span></a></h2>
           <span class="lazu-site-mono">{{t "fp.ref" .BankBuiltAt}}</span>
         </div>
         <div class="lazu-lanes">
@@ -186,9 +186,9 @@
               {{- range .Lanes}}
               <tr>
                 <td><span class="lazu-lanes__name"><span class="lazu-chart__key" data-chart-lane="{{.Key}}" aria-hidden="true"></span><b>{{.Label}}</b></span></td>
-                <td>{{if eq .State "consistent"}}<span class="lazu-dot lazu-dot--success" aria-hidden="true"></span>{{t "fp.state.consistent"}}{{else if eq .State "inconsistent"}}<span class="lazu-dot lazu-dot--danger" aria-hidden="true"></span><span class="lazu-fp-bad">{{t "fp.state.inconsistent"}}</span>{{else}}<span class="lazu-dot lazu-dot--ring" aria-hidden="true"></span>{{t "fp.state.inconclusive"}}{{end}}</td>
+                <td><span class="lazu-fp-state">{{if eq .State "consistent"}}<span class="lazu-dot lazu-dot--success" aria-hidden="true"></span><span>{{t "fp.state.consistent"}}</span>{{else if eq .State "inconsistent"}}<span class="lazu-dot lazu-dot--danger" aria-hidden="true"></span><span class="lazu-fp-bad">{{t "fp.state.inconsistent"}}</span>{{else}}<span class="lazu-dot lazu-dot--ring" aria-hidden="true"></span><span>{{t "fp.state.inconclusive"}}</span>{{end}}</span></td>
                 <td>{{if .Closest}}<span class="lazu-site-mono">{{.Closest}}</span>{{else}}<span class="lazu-fp-faint">—</span>{{end}}</td>
-                <td><span class="lazu-site-mono">{{.CheckedAt}}</span></td>
+                <td><time class="lazu-site-mono" datetime="{{.CheckedAtRFC3339}}">{{.CheckedAt}}</time></td>
                 <td class="lazu-num"><span class="lazu-fp-strip" role="img" aria-label="{{.Label}}">{{range .History}}<i class="{{fpCell .}}"></i>{{end}}</span></td>
               </tr>
               {{- end}}

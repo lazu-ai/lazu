@@ -56,6 +56,20 @@ const fingerprintStateLabel = (state: FingerprintState, t: TFunction) =>
 const shellClass = (state: FingerprintState) =>
   `fpc-shell is-${state === 'consistent' ? 'ok' : state === 'inconsistent' ? 'bad' : state === 'inconclusive' ? 'unk' : 'none'}`;
 
+/** Why a run could not decide, in one line. */
+const inconclusiveReason = (
+  cell: Pick<FingerprintCell, 'reason' | 'top_ids'>,
+  t: TFunction,
+) =>
+  cell.reason === 'few_answers'
+    ? t(`${ns}.tip.fewAnswers`, { defaultValue: '有效回答不足 3 份' })
+    : cell.reason === 'unconfirmed'
+      ? t(`${ns}.tip.unconfirmed`, { defaultValue: '复核一轮的结果不同' })
+      : t(`${ns}.tip.closeMargin`, {
+          defaultValue: '前两名分不开：{{ids}}',
+          ids: (cell.top_ids || []).join('、'),
+        });
+
 /** The two or three lines a status shell says when hovered. */
 const tooltipLines = (cell: FingerprintCell, t: TFunction): string[] => {
   const when = formatMoment(cell.checked_at);
@@ -76,20 +90,8 @@ const tooltipLines = (cell: FingerprintCell, t: TFunction): string[] => {
         }),
         when,
       ];
-    case 'inconclusive': {
-      const reason =
-        cell.reason === 'few_answers'
-          ? t(`${ns}.tip.fewAnswers`, { defaultValue: '有效回答不足 3 份' })
-          : cell.reason === 'unconfirmed'
-            ? t(`${ns}.tip.unconfirmed`, {
-                defaultValue: '复核一轮的结果不同',
-              })
-            : t(`${ns}.tip.closeMargin`, {
-                defaultValue: '前两名分不开：{{ids}}',
-                ids: (cell.top_ids || []).join('、'),
-              });
-      return [reason, when];
-    }
+    case 'inconclusive':
+      return [inconclusiveReason(cell, t), when];
     case 'uncovered':
       return [
         t(`${ns}.tip.uncovered`, { defaultValue: '参考库里没有这个模型' }),
@@ -99,8 +101,8 @@ const tooltipLines = (cell: FingerprintCell, t: TFunction): string[] => {
   }
 };
 
-/** The status shell in a model's cell. A model with a run opens its detail;
- *  the others only explain themselves. */
+/** The status shell in a model's cell. A route the bank covers opens its
+ *  detail; an uncovered one only explains itself on hover. */
 export function FingerprintShell({
   cell,
   onOpen,
@@ -126,18 +128,21 @@ export function FingerprintShell({
       side='right'
     >
       <button
+        aria-disabled={openable ? undefined : true}
         aria-label={label}
         className={`${shellClass(cell.state)}${openable ? ' is-button' : ''}`}
         data-owns-chrome='true'
-        disabled={!openable}
         type='button'
-        onClick={() =>
+        onClick={() => {
+          // Not disabled: a disabled button never gets the hover that shows
+          // why the route has no check.
+          if (!openable) return;
           onOpen({
             channelId: cell.channel_id,
             lane: cell.lane,
             model: cell.model,
-          })
-        }
+          });
+        }}
       >
         <i aria-hidden='true' />
         {label}
@@ -188,27 +193,39 @@ function HelpMark({
   );
 }
 
-/** A language code as that language writes its own name. */
+/** A language code as that language writes its own name, capitalised the
+ *  way it would head a list ("Italiano", "中文"). */
 const languageName = (code: string) => {
   try {
-    return new Intl.DisplayNames([code], { type: 'language' }).of(code) || code;
+    const name =
+      new Intl.DisplayNames([code], { type: 'language' }).of(code) || code;
+    return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
   } catch {
     return code;
   }
 };
+
+/** "41s", or "0.4s" for an answer that took under ten seconds. */
+const formatDuration = (ms: number) =>
+  ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`;
+
+/** The record always shows this many slots, the newest on the right, so a
+ *  route with one run reads as one run and not as a solid bar. */
+const RECORD_SLOTS = 14;
 
 const runWord = (state: FingerprintDetail['history'][number]['state']) =>
   state === 'consistent' ? 'ok' : state === 'inconsistent' ? 'bad' : 'unk';
 
 function DetailBody({ detail }: { detail: FingerprintDetail }) {
   const { t } = useTranslation();
-  const ok = detail.history.filter((run) => run.state === 'consistent').length;
-  const bad = detail.history.filter(
-    (run) => run.state === 'inconsistent',
-  ).length;
-  const top = Math.max(1, ...detail.ranking.map((row) => row.score));
-  const low = Math.min(0, ...detail.ranking.map((row) => row.score));
-  const span = top - low || 1;
+  const runs = detail.history.slice(-RECORD_SLOTS);
+  const emptySlots = RECORD_SLOTS - runs.length;
+  const ok = runs.filter((run) => run.state === 'consistent').length;
+  const bad = runs.filter((run) => run.state === 'inconsistent').length;
+  // Bars read against the leader; a score at or below zero keeps a stub.
+  const top = Math.max(0, ...detail.ranking.map((row) => row.score));
+  const barWidth = (score: number) =>
+    top > 0 ? Math.max(9, Math.round((Math.max(0, score) / top) * 100)) : 9;
   if (detail.state === 'pending') {
     return (
       <p className='fpc-empty'>
@@ -257,6 +274,15 @@ function DetailBody({ detail }: { detail: FingerprintDetail }) {
             </tr>
           </thead>
           <tbody>
+            {detail.ranking.length ? null : (
+              <tr>
+                <td className='fpc-muted' colSpan={4}>
+                  {detail.state === 'inconclusive'
+                    ? inconclusiveReason(detail, t)
+                    : '—'}
+                </td>
+              </tr>
+            )}
             {detail.ranking.map((row) => (
               <tr key={row.id}>
                 <td className='fpc-mono fpc-muted'>{row.rank}</td>
@@ -272,7 +298,7 @@ function DetailBody({ detail }: { detail: FingerprintDetail }) {
                   <span className='fpc-bar' aria-hidden='true'>
                     <i
                       style={{
-                        width: `${Math.max(3, Math.round(((row.score - low) / span) * 100))}%`,
+                        width: `${barWidth(row.score)}%`,
                       }}
                     />
                   </span>
@@ -311,7 +337,7 @@ function DetailBody({ detail }: { detail: FingerprintDetail }) {
                   {answer.valid} / {answer.expected}
                 </td>
                 <td className='fpc-mono fpc-end'>
-                  {Math.round(answer.duration_ms / 1000)}s
+                  {formatDuration(answer.duration_ms)}
                 </td>
               </tr>
             ))}
@@ -335,11 +361,11 @@ function DetailBody({ detail }: { detail: FingerprintDetail }) {
           </div>
         </dl>
       </section>
-      {detail.history.length ? (
+      {runs.length ? (
         <section>
           <h3>
             {t(`${ns}.dialog.recent`, {
-              runs: detail.history.length,
+              runs: runs.length,
               defaultValue: '近 {{runs}} 次',
             })}
             <span className='fpc-muted fpc-plain'>
@@ -351,14 +377,11 @@ function DetailBody({ detail }: { detail: FingerprintDetail }) {
             </span>
           </h3>
           <div className='fpc-hist'>
-            <div
-              aria-hidden='true'
-              className='fpc-strip'
-              style={{
-                gridTemplateColumns: `repeat(${detail.history.length}, minmax(0, 1fr))`,
-              }}
-            >
-              {detail.history.map((run) => (
+            <div aria-hidden='true' className='fpc-strip'>
+              {Array.from({ length: emptySlots }, (_, index) => (
+                <i key={`empty-${index}`} />
+              ))}
+              {runs.map((run) => (
                 <i
                   className={runWord(run.state)}
                   key={run.checked_at}
@@ -366,14 +389,14 @@ function DetailBody({ detail }: { detail: FingerprintDetail }) {
                 />
               ))}
             </div>
-            <div className='fpc-hist__axis fpc-mono'>
-              <span>
-                {formatMoment(detail.history[0]?.checked_at).slice(0, 5)}
-              </span>
-              <span>
-                {formatMoment(
-                  detail.history[detail.history.length - 1]?.checked_at,
-                ).slice(0, 5)}
+            <div className='fpc-strip fpc-hist__axis fpc-mono'>
+              {runs.length > 1 ? (
+                <span style={{ gridColumn: emptySlots + 1 }}>
+                  {formatMoment(runs[0]?.checked_at).slice(0, 5)}
+                </span>
+              ) : null}
+              <span className='fpc-hist__last'>
+                {formatMoment(runs[runs.length - 1]?.checked_at).slice(0, 5)}
               </span>
             </div>
           </div>

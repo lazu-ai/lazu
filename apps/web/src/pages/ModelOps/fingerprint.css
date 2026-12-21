@@ -69,7 +69,7 @@
   display: none;
 }
 
-.fpc-shell:disabled {
+.fpc-shell[aria-disabled='true'] {
   cursor: default;
 }
 
@@ -125,10 +125,17 @@
   }
 }
 
+/* A finger gets 44px; the negative margin keeps the title line its own
+   height. The score's ? only explains on hover, so a touch screen drops it. */
 @media (hover: none) {
   .fpc-help {
     height: 44px;
+    margin: -10px -10px -10px -6px;
     width: 44px;
+  }
+
+  .fpc-th-help .fpc-help {
+    display: none;
   }
 }
 
@@ -142,23 +149,39 @@
   width: 18px;
 }
 
-/* The dialog. Same selector shape as the other review dialogs so it outranks
-   the console's 600px default. */
-body:has(.console-review) .lazu-modal-content.fpc-dialog {
-  max-width: calc(100vw - 32px);
-  padding: 0;
-  width: min(780px, calc(100vw - 32px));
-}
+/* The dialog: 780px on a desktop, the shared full-width sheet below 768px.
+   Same selector shape as the other review dialogs so it outranks the
+   console's 600px default. */
+@media (min-width: 768px) {
+  body:has(.console-review) .lazu-modal-content.fpc-dialog {
+    max-width: calc(100vw - 32px);
+    padding: 0;
+    width: min(780px, calc(100vw - 32px));
+  }
 
-body:has(.console-review) .fpc-dialog .lazu-modal-header {
-  border-bottom: 0;
-  gap: 6px;
-  margin: 0;
-  padding: 20px 24px 14px;
+  body:has(.console-review) .fpc-dialog .lazu-modal-header {
+    border-bottom: 0;
+    gap: 8px;
+    margin: 0;
+    padding: 20px 24px 14px;
+  }
+
+  body:has(.console-review) .fpc-dialog .lazu-modal-body {
+    padding: 2px 24px 24px;
+  }
+
+  body:has(.console-review) .fpc-dialog .lazu-modal-footer {
+    background: var(--lazu-page);
+    border-top: 1px solid var(--lazu-border);
+    justify-content: space-between;
+    margin: 0;
+    padding: 14px 24px;
+  }
 }
 
 body:has(.console-review) .fpc-dialog .lazu-modal-title {
   font-size: 17px;
+  margin: 0;
 }
 
 .fpc-title {
@@ -168,18 +191,6 @@ body:has(.console-review) .fpc-dialog .lazu-modal-title {
 
 body:has(.console-review) .fpc-dialog .lazu-modal-description {
   font-size: 12px;
-}
-
-body:has(.console-review) .fpc-dialog .lazu-modal-body {
-  padding: 2px 24px 24px;
-}
-
-body:has(.console-review) .fpc-dialog .lazu-modal-footer {
-  background: var(--lazu-page);
-  border-top: 1px solid var(--lazu-border);
-  justify-content: space-between;
-  margin: 0;
-  padding: 14px 24px;
 }
 
 .fpc-sections {
@@ -209,7 +220,7 @@ body:has(.console-review) .fpc-dialog .lazu-modal-footer {
 .fpc-table {
   border: 1px solid var(--lazu-border-card);
   border-collapse: separate;
-  border-radius: 12px;
+  border-radius: var(--lazu-radius-surface);
   border-spacing: 0;
   font-size: 13px;
   overflow: clip;
@@ -254,14 +265,14 @@ body:has(.console-review) .fpc-dialog .lazu-modal-footer {
 
 .fpc-bar {
   background: var(--lazu-surface-muted);
-  border-radius: 2px;
+  border-radius: var(--lazu-radius-datamark);
   display: block;
   height: 6px;
 }
 
 .fpc-bar i {
   background: var(--lazu-ink);
-  border-radius: 2px;
+  border-radius: var(--lazu-radius-datamark);
   display: block;
   height: 6px;
 }
@@ -294,11 +305,12 @@ body:has(.console-review) .fpc-dialog .lazu-modal-footer {
 .fpc-strip {
   display: grid;
   gap: 3px;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
 }
 
 .fpc-strip i {
   background: var(--lazu-surface-selected);
-  border-radius: 2px;
+  border-radius: var(--lazu-radius-datamark);
   height: 22px;
 }
 
@@ -317,10 +329,22 @@ body:has(.console-review) .fpc-dialog .lazu-modal-footer {
 
 .fpc-hist__axis {
   color: var(--lazu-text-muted);
-  display: flex;
   font-size: 11.5px;
-  justify-content: space-between;
   margin-top: 6px;
+}
+
+.fpc-hist__axis > span {
+  white-space: nowrap;
+}
+
+.fpc-hist__last {
+  grid-column: 14;
+  justify-self: end;
+}
+
+.fpc-table th,
+.fpc-table td.fpc-mono {
+  white-space: nowrap;
 }
 
 @media (max-width: 767px) {
