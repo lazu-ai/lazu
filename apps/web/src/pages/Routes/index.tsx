@@ -17,11 +17,12 @@ import {
   contextLengthOf,
   formatContextLength,
   heroPriceOf,
-  officialHeroPrice,
   formatTierThreshold,
   healthTone,
   laneContextTier,
   laneListPrice,
+  peakChipOf,
+  priceChipOf,
   releaseDateOf,
   resolveLanes,
   type CatalogModel,
@@ -46,6 +47,13 @@ import {
   type ChartLane,
 } from './lane-charts';
 import { DetailSection, ModelFacts, money } from './model-facts';
+import {
+  PriceChips,
+  planBarItems,
+  zheLabel,
+  planScopeLabel,
+  useMyPricePlan,
+} from './plan-summary';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import ConsolePage from '../../components/ui/console-page';
@@ -123,13 +131,6 @@ const priceOf = (
   if (key === 'input') return p.input_per_million ?? p.input;
   if (key === 'output') return p.output_per_million ?? p.output;
   return p.cache_read_per_million ?? p.cache_read;
-};
-
-const laneOffPercent = (lane: Lane, model: CatalogModel) => {
-  const list = laneListPrice(lane, model).input;
-  const mine = priceOf(lane.your_price, 'input');
-  if (list == null || mine == null || list <= 0 || mine >= list) return 0;
-  return Math.round((1 - mine / list) * 100);
 };
 
 const EXTRA_DIMS: {
@@ -220,6 +221,10 @@ function ContextTierTable({
     lane.key === 'stable'
       ? t('page.console.plaza.lane.stableFull', { defaultValue: '稳定线路' })
       : t('page.console.plaza.lane.agentFull', { defaultValue: 'Agent 专线' });
+  const shortLabel = (lane: Lane) =>
+    lane.key === 'stable'
+      ? t('page.console.plaza.lane.stable', { defaultValue: '稳定' })
+      : t('page.console.plaza.lane.agent', { defaultValue: 'Agent' });
   const base = (lane: Lane, key: 'input' | 'output' | 'cache_read') =>
     applyLanePeak(
       priceOf(lane.your_price, key) ??
@@ -303,6 +308,23 @@ function ContextTierTable({
       tier: (tier) => tier.cache_write_1h,
     },
   ];
+  // Which discount each lane's prices carry: 稳定线路 · 专属 6折 | Agent 专线 · 1.8折
+  const chipLine = tiered
+    .map(({ lane }) => {
+      const chip = priceChipOf(lane, model);
+      if (!chip) return null;
+      const word =
+        chip.kind === 'plan'
+          ? t('page.console.plaza.discount.plan', {
+              defaultValue: '专属 {{zhe}}折',
+              off: Math.round(100 - chip.zhe * 10),
+              zhe: chip.zhe,
+            })
+          : zheLabel(t, chip.zhe);
+      return `${laneLabel(lane)} · ${word}`;
+    })
+    .filter(Boolean)
+    .join('　|　');
   const rows = allRows.filter((row) =>
     tiered.some(
       ({ lane, tier }) => row.base(lane) != null || row.tier(tier) != null,
@@ -318,36 +340,24 @@ function ContextTierTable({
           })}
         </b>
         <span>
-          {t('page.console.plaza.tier.subtitle', {
-            defaultValue: '按输入长度分两段',
-          })}
+          {chipLine ||
+            t('page.console.plaza.tier.subtitle', {
+              defaultValue: '按输入长度分两段',
+            })}
         </span>
       </div>
       <div className='plaza-lanetable__wrap'>
         <table className='plaza-lanetable plaza-tier__table'>
           <thead>
-            <tr className='plaza-tier__lanes'>
-              <th />
-              {tiered.map(({ lane }) => (
-                <th colSpan={2} key={lane.key}>
-                  {laneLabel(lane)}
-                </th>
-              ))}
-            </tr>
             <tr>
               <th />
               {tiered.map(({ lane, tier }) => [
                 <th key={`${lane.key}-base`}>
-                  {t('page.console.plaza.tier.below', {
-                    defaultValue: '≤ {{threshold}} 输入',
-                    threshold: formatTierThreshold(tier.threshold),
-                  })}
+                  {shortLabel(lane)} · ≤ {formatTierThreshold(tier.threshold)}
                 </th>,
                 <th key={`${lane.key}-long`}>
-                  {t('page.console.plaza.tier.above', {
-                    defaultValue: '> {{threshold}} 输入',
-                    threshold: formatTierThreshold(tier.threshold),
-                  })}
+                  {shortLabel(lane)} · &gt;{' '}
+                  {formatTierThreshold(tier.threshold)}
                 </th>,
               ])}
             </tr>
@@ -507,19 +517,12 @@ function ModelDetail({ model }: { model: CatalogModel }) {
       .filter((value): value is number => value != null);
     return values.length ? Math.min(...values) : undefined;
   };
-  const bestOff = Math.max(
-    0,
-    ...lanes.map((lane) => laneOffPercent(lane, model)),
-  );
   const heroIn = bestPrice('input');
   const heroOut = bestPrice('output');
 
   return (
     <div className='plaza-detail'>
-      <ModelFacts
-        model={model}
-        price={{ input: heroIn, off: bestOff, output: heroOut }}
-      >
+      <ModelFacts model={model} price={{ input: heroIn, output: heroOut }}>
         <DetailSection
           icon={Workflow}
           title={t('page.console.plaza.detail.lanes', { defaultValue: '线路' })}
@@ -664,13 +667,13 @@ export function ModelCatalogPlaza({
   // only a load with nothing to show becomes an error.
   const catalogFailed = catalog.isError && !catalog.data;
 
-  // A viewer on a price plan sees one line saying so; the per-lane marks
-  // carry the figures.
-  const viewerOnPlan =
-    !isPublic &&
-    (catalog.data || []).some((model) =>
-      (model.lanes || []).some((lane) => (lane.plan_discount_pct ?? 0) > 0),
-    );
+  // A viewer on a price plan sees their rates above the list; the chip
+  // beside each price says which ones it reaches.
+  const myPlan = useMyPricePlan(!isPublic);
+  const planItems = useMemo(
+    () => (myPlan ? planBarItems(t, myPlan, catalog.data || []) : []),
+    [catalog.data, myPlan, t],
+  );
 
   // The catalog arrives in display order — the operator's maker order, then
   // newest release first — so grouping keeps both orders as sent.
@@ -769,18 +772,30 @@ export function ModelCatalogPlaza({
         )
       }
     >
-      {viewerOnPlan ? (
+      {myPlan ? (
         <div className='plaza-discbar'>
           <b>
             {t('page.console.plaza.discount.title', {
               defaultValue: '专属折扣',
             })}
           </b>
-          <Link className='plaza-discbar__link' to='/console/personal'>
-            {t('page.console.plaza.discount.details', {
-              defaultValue: '明细',
-            })}
-          </Link>
+          {planItems.map((item) => (
+            <span className='plaza-discbar__item' key={item.key}>
+              <span>{item.label}</span>
+              <strong>{item.value}</strong>
+            </span>
+          ))}
+          <span className='plaza-discbar__tail'>
+            {planScopeLabel(t, myPlan)}
+            <Link
+              className='plaza-discbar__link'
+              to='/console/models/discounts'
+            >
+              {t('page.console.plaza.discount.detailsLink', {
+                defaultValue: '明细 →',
+              })}
+            </Link>
+          </span>
         </div>
       ) : null}
 
@@ -1022,17 +1037,8 @@ const laneFigures = (
   let input = '—';
   let output = '—';
   let sortPrice: number | undefined;
-  // The chip and the cell read the same number: the price shown against
-  // the model's official price for that billing unit.
-  const shown = hero ? price(hero.list, hero.mine) : undefined;
-  const official = hero ? officialHeroPrice(model, hero.kind) : undefined;
-  const save =
-    shown != null &&
-    official != null &&
-    official > 0 &&
-    shown / official < 0.995
-      ? Math.round((1 - shown / official) * 100)
-      : undefined;
+  const chip = lane ? priceChipOf(lane, model) : null;
+  const peak = lane ? peakChipOf(lane, model) : null;
   if (hero?.kind === 'input' || hero?.kind === 'output') {
     const inValue =
       hero.kind === 'input' ? price(hero.list, hero.mine) : undefined;
@@ -1057,7 +1063,8 @@ const laneFigures = (
       ? health.ttft_p50_ms
       : undefined;
   return {
-    save,
+    chip,
+    peak,
     input,
     output,
     sortPrice,
@@ -1194,7 +1201,6 @@ function CatalogTable({
         <tbody>
           {rows.map(({ model, figures }) => {
             const { brand, label } = brandOf(model);
-            const save = figures.save;
             const context = contextLengthOf(model);
             const kind = kindOf(model);
             return (
@@ -1212,7 +1218,7 @@ function CatalogTable({
                     >
                       {label}: {prettyModelName(model.id, model.name)}
                     </button>
-                    {save ? <span className='plaza-save'>-{save}%</span> : null}
+                    <PriceChips chip={figures.chip} peak={figures.peak} />
                   </span>
                 </td>
                 <td className='num'>{figures.input}</td>

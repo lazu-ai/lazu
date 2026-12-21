@@ -14,21 +14,23 @@ import {
   endIsoToDate,
   formatUsd,
   isoToDate,
+  keepLabel,
   laneLabel,
+  parseKeep,
   payloadFromDraft,
   planStatus,
   previewRows,
   vendorModelCounts,
-  zheLabel,
   type PlanDraft,
   type PlanLanes,
   type PricePlanMember,
   type RuleHit,
 } from './pricePlans';
+import { ShareInput } from './ShareInput';
 import {
+  usePriceBookQuery,
   usePricePlanMutations,
   usePricePlanQuery,
-  usePricingCatalogQuery,
 } from './usePricePlans';
 import { Button } from '../../components/ui/button';
 import ConsolePage from '../../components/ui/console-page';
@@ -41,6 +43,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '../../components/ui/popover';
+import { StatusDot } from '../../components/ui/status-dot';
 import { coerceItemsPayload } from '../../components/ui/table-tools';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { notify } from '../../components/ui/toast';
@@ -56,48 +59,20 @@ import './price-plans.css';
 const ns = 'page.console.modelOps.plans';
 const LANES: PlanLanes[] = ['stable', 'all', 'agent'];
 
-/** − [ N ] % — the one way a percentage is typed on this page. */
-function PctInput({
-  label,
-  onChange,
-  placeholder,
-  size = 'md',
-  value,
-}: {
-  label: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  size?: 'md' | 'sm';
-  value: string;
-}) {
-  return (
-    <span className={`pp-pct pp-pct--${size}`}>
-      <span aria-hidden='true'>−</span>
-      <Input
-        aria-label={label}
-        inputMode='decimal'
-        placeholder={placeholder}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <span aria-hidden='true'>%</span>
-    </span>
-  );
-}
-
+/** Why a preview row is priced as it is: 全场 90% / 例外 100% / OpenAI 60%. */
 function ruleWhy(t: TFunction, hit: RuleHit | null) {
-  if (!hit) return t(`${ns}.preview.none`, { defaultValue: '无' });
+  if (!hit) return t(`${ns}.preview.none`, { defaultValue: '标准价' });
   if (hit.kind === 'default')
     return t(`${ns}.preview.default`, {
-      defaultValue: '全场 {{zhe}}',
-      zhe: zheLabel(hit.pct),
+      defaultValue: '全场 {{share}}',
+      share: keepLabel(hit.pct),
     });
   if (hit.kind === 'model')
     return t(`${ns}.preview.exception`, {
-      defaultValue: '例外 {{zhe}}',
-      zhe: zheLabel(hit.pct),
+      defaultValue: '例外 {{share}}',
+      share: keepLabel(hit.pct),
     });
-  return `${hit.subject} ${zheLabel(hit.pct)}`;
+  return `${hit.subject} ${keepLabel(hit.pct)}`;
 }
 
 type SearchUser = {
@@ -319,7 +294,7 @@ export default function PricePlanEditorPage() {
   const isNew = params.id === 'new';
 
   const detail = usePricePlanQuery(root ? planId : null);
-  const catalog = usePricingCatalogQuery(root);
+  const catalog = usePriceBookQuery(root);
   const mutations = usePricePlanMutations();
 
   const [draft, setDraft] = useState<PlanDraft>(emptyDraft);
@@ -341,17 +316,21 @@ export default function PricePlanEditorPage() {
   const reveal = useDelayedReveal(Boolean(planId) && detail.isPending);
   const changes = countChanges(draft, initial);
   const problems = draftProblems(draft);
-  const counts = useMemo(
-    () => vendorModelCounts(catalog.data?.rows || []),
-    [catalog.data?.rows],
-  );
-  const preview = useMemo(
-    () => previewRows(draft, catalog.data?.rows || []),
-    [draft, catalog.data?.rows],
-  );
+  const rows = useMemo(() => catalog.data ?? [], [catalog.data]);
+  const counts = useMemo(() => vendorModelCounts(rows), [rows]);
+  const preview = useMemo(() => previewRows(draft, rows), [draft, rows]);
+  const vendors = useMemo(() => {
+    const byId = new Map<string, string>();
+    rows.forEach((row) => {
+      if (row.vendor_id)
+        byId.set(row.vendor_id, row.vendor_name || row.vendor_id);
+    });
+    return [...byId].map(([id, name]) => ({ id, name }));
+  }, [rows]);
 
   if (!root) return <Navigate replace to='/console/model-ops' />;
-  if (!isNew && !planId) return <Navigate replace to='/console/price-plans' />;
+  if (!isNew && !planId)
+    return <Navigate replace to='/console/model-ops/discounts' />;
 
   const patch = (next: Partial<PlanDraft>) =>
     setDraft((current) => ({ ...current, ...next }));
@@ -367,7 +346,7 @@ export default function PricePlanEditorPage() {
         onSuccess: (plan) => {
           notify.success(t('common.saved', { defaultValue: '已保存' }));
           if (!planId) {
-            navigate(`/console/price-plans/${plan.id}`, {
+            navigate(`/console/model-ops/discounts/${plan.id}`, {
               replace: true,
             });
             return;
@@ -407,15 +386,15 @@ export default function PricePlanEditorPage() {
       keepalive: { method: 'DELETE', path },
       onCommitted: () => mutations.refresh(),
     });
-    navigate('/console/price-plans', { replace: true });
+    navigate('/console/model-ops/discounts', { replace: true });
   };
 
   const vendorsTaken = new Set(draft.vendors.map((rule) => rule.vendor_id));
   const modelsTaken = new Set(draft.models.map((rule) => rule.model_name));
-  const vendorChoices = (catalog.data?.vendors || []).filter(
+  const vendorChoices = vendors.filter(
     (vendor) => !vendorsTaken.has(vendor.id),
   );
-  const modelChoices = (catalog.data?.rows || [])
+  const modelChoices = rows
     .map((row) => row.model_name)
     .filter(
       (name) =>
@@ -423,14 +402,8 @@ export default function PricePlanEditorPage() {
         name.toLowerCase().includes(modelQuery.trim().toLowerCase()),
     )
     .slice(0, 40);
-  const vendorName = new Map(
-    (catalog.data?.vendors || []).map((vendor) => [vendor.id, vendor.name]),
-  );
   const vendorOfModel = new Map(
-    (catalog.data?.rows || []).map((row) => [
-      row.model_name,
-      row.vendor_id ? (vendorName.get(row.vendor_id) ?? '') : '',
-    ]),
+    rows.map((row) => [row.model_name, row.vendor_name ?? '']),
   );
 
   const title = isNew
@@ -446,6 +419,37 @@ export default function PricePlanEditorPage() {
 
   const problem = (key: (typeof problems)[number]) =>
     showProblems && problems.includes(key);
+
+  const saveBar = (
+    <div className='pp-savebar'>
+      <span className='mo-sub'>
+        {changes
+          ? t(`${ns}.edit.changes`, {
+              count: changes,
+              defaultValue: '{{count}} 处改动',
+            })
+          : t(`${ns}.edit.noChanges`, { defaultValue: '没有改动' })}
+      </span>
+      <Button
+        variant='secondary'
+        disabled={!changes || mutations.save.isPending}
+        onClick={() => {
+          setDraft(initial);
+          setShowProblems(false);
+        }}
+      >
+        {t(`${ns}.edit.revert`, { defaultValue: '撤销' })}
+      </Button>
+      <Button
+        variant='primary'
+        disabled={!changes && !isNew}
+        loading={mutations.save.isPending}
+        onClick={save}
+      >
+        {t(`${ns}.edit.save`, { defaultValue: '保存' })}
+      </Button>
+    </div>
+  );
 
   const body =
     planId && detail.isError ? (
@@ -542,19 +546,30 @@ export default function PricePlanEditorPage() {
               <span>
                 {t(`${ns}.edit.defaultPct`, { defaultValue: '全场默认' })}
               </span>
-              <PctInput
+              <ShareInput
+                invalid={problem('defaultKeep')}
                 label={t(`${ns}.edit.defaultPct`, { defaultValue: '全场默认' })}
-                placeholder={t(`${ns}.edit.noDiscount`, {
-                  defaultValue: '不打折',
+                placeholder='100'
+                size='md'
+                suffix={t(`${ns}.edit.ofOfficial`, {
+                  defaultValue: '% 官方价',
                 })}
-                value={draft.defaultPct}
-                onChange={(defaultPct) => patch({ defaultPct })}
+                value={draft.defaultKeep}
+                onChange={(defaultKeep) => patch({ defaultKeep })}
               />
-              {problem('defaultPct') ? (
+              {problem('defaultKeep') ? (
                 <small className='pp-error'>
-                  {t(`${ns}.edit.badPct`, { defaultValue: '填 0–100 之间' })}
+                  {t(`${ns}.edit.badShare`, { defaultValue: '填 1–100' })}
                 </small>
               ) : null}
+            </div>
+            {/* A 专属折扣 never pays the peak surcharge; the billing rule
+                has no switch for it. */}
+            <div className='pp-field'>
+              <span>{t(`${ns}.edit.peaks`, { defaultValue: '峰时' })}</span>
+              <span className='pp-static'>
+                {t(`${ns}.edit.noPeak`, { defaultValue: '不加价' })}
+              </span>
             </div>
           </section>
 
@@ -596,7 +611,7 @@ export default function PricePlanEditorPage() {
                             vendors: [
                               ...draft.vendors,
                               {
-                                pct: '',
+                                keep: draft.defaultKeep || '100',
                                 vendor_id: vendor.id,
                                 vendor_name: vendor.name,
                               },
@@ -620,30 +635,19 @@ export default function PricePlanEditorPage() {
             </div>
             {draft.vendors.length ? (
               <>
-                <div className='pp-rule pp-rule--head'>
-                  <span>
-                    {t(`${ns}.edit.vendor`, { defaultValue: '厂商' })}
-                  </span>
-                  <span className='pp-rule__end'>
-                    {t(`${ns}.edit.discount`, { defaultValue: '折扣' })}
-                  </span>
-                  <span>
-                    {t(`${ns}.edit.covers`, { defaultValue: '覆盖模型' })}
-                  </span>
-                  <span />
-                </div>
                 {draft.vendors.map((rule, index) => (
                   <div className='pp-rule' key={rule.vendor_id}>
                     <span>{rule.vendor_name}</span>
                     <span className='pp-rule__end'>
-                      <PctInput
+                      <ShareInput
+                        invalid={showProblems && parseKeep(rule.keep) == null}
                         label={rule.vendor_name}
-                        size='sm'
-                        value={rule.pct}
-                        onChange={(pct) =>
+                        suffix='%'
+                        value={rule.keep}
+                        onChange={(keep) =>
                           patch({
                             vendors: draft.vendors.map((item, i) =>
-                              i === index ? { ...item, pct } : item,
+                              i === index ? { ...item, keep } : item,
                             ),
                           })
                         }
@@ -678,9 +682,9 @@ export default function PricePlanEditorPage() {
                 {t(`${ns}.edit.none`, { defaultValue: '暂无' })}
               </div>
             )}
-            {problem('vendorPct') ? (
+            {problem('vendorKeep') ? (
               <small className='pp-error pp-rules__error'>
-                {t(`${ns}.edit.badPct`, { defaultValue: '填 0–100 之间' })}
+                {t(`${ns}.edit.badShare`, { defaultValue: '填 1–100' })}
               </small>
             ) : null}
           </section>
@@ -736,7 +740,7 @@ export default function PricePlanEditorPage() {
                             patch({
                               models: [
                                 ...draft.models,
-                                { model_name: name, pct: '' },
+                                { keep: '100', model_name: name },
                               ],
                             });
                             setModelOpen(false);
@@ -757,23 +761,22 @@ export default function PricePlanEditorPage() {
                 <div className='pp-rule' key={rule.model_name}>
                   <span className='pp-mono'>{rule.model_name}</span>
                   <span className='pp-rule__end'>
-                    <PctInput
+                    <ShareInput
+                      invalid={showProblems && parseKeep(rule.keep) == null}
                       label={rule.model_name}
-                      size='sm'
-                      value={rule.pct}
-                      onChange={(pct) =>
+                      suffix='%'
+                      value={rule.keep}
+                      onChange={(keep) =>
                         patch({
                           models: draft.models.map((item, i) =>
-                            i === index ? { ...item, pct } : item,
+                            i === index ? { ...item, keep } : item,
                           ),
                         })
                       }
                     />
                   </span>
                   <span className='mo-sub'>
-                    {rule.pct.trim() === '0'
-                      ? t(`${ns}.edit.noDiscount`, { defaultValue: '不打折' })
-                      : vendorOfModel.get(rule.model_name) || ''}
+                    {vendorOfModel.get(rule.model_name) || ''}
                   </span>
                   <Button
                     size='xs'
@@ -793,12 +796,13 @@ export default function PricePlanEditorPage() {
                 {t(`${ns}.edit.none`, { defaultValue: '暂无' })}
               </div>
             )}
-            {problem('modelPct') ? (
+            {problem('modelKeep') ? (
               <small className='pp-error pp-rules__error'>
-                {t(`${ns}.edit.badPct`, { defaultValue: '填 0–100 之间' })}
+                {t(`${ns}.edit.badShare`, { defaultValue: '填 1–100' })}
               </small>
             ) : null}
           </section>
+          {saveBar}
         </div>
 
         <div className='pp-col'>
@@ -813,16 +817,17 @@ export default function PricePlanEditorPage() {
             <div className='pp-card__head'>
               <b>
                 {t(`${ns}.preview.title`, {
-                  defaultValue: '预览 · 按官方价 /1M',
+                  defaultValue: '预览 · 输入 /1M',
                 })}
               </b>
             </div>
-            <div className='pp-prow pp-prow--head'>
+            <div className='pp-prow pp-prow--4 pp-prow--head'>
               <span>{t(`${ns}.preview.model`, { defaultValue: '模型' })}</span>
               <span>
-                {t(`${ns}.preview.official`, { defaultValue: '官方' })}
+                {t(`${ns}.preview.standard`, { defaultValue: '标准价' })}
               </span>
               <span>{t(`${ns}.preview.mine`, { defaultValue: '专属' })}</span>
+              <span>{t(`${ns}.preview.margin`, { defaultValue: '毛利' })}</span>
             </div>
             {catalog.isPending ? (
               <PendingBlock height={5 * 44} />
@@ -832,28 +837,53 @@ export default function PricePlanEditorPage() {
               </div>
             ) : (
               <>
-                {preview.rows.map((row) => (
-                  <div className='pp-prow' key={row.model}>
-                    <span className='pp-prow__model'>
-                      <span className='pp-mono'>{row.model}</span>
-                      <small>{ruleWhy(t, row.hit)}</small>
-                    </span>
-                    <span className='pp-mono pp-prow__official'>
-                      {formatUsd(row.official)}
-                    </span>
-                    <b className='pp-mono'>
-                      {row.mine == null
-                        ? t(`${ns}.preview.standard`, {
-                            defaultValue: '标准价',
-                          })
-                        : formatUsd(row.mine)}
-                    </b>
-                  </div>
-                ))}
-                {preview.total > preview.rows.length ? (
+                {preview.rows.map((row) => {
+                  // The lower of the two is what the member pays; it reads
+                  // in ink, the other one faint.
+                  const byPlan = row.mine < row.standard - 1e-9;
+                  return (
+                    <div
+                      className='pp-prow pp-prow--4'
+                      key={`${row.model}|${row.lane}`}
+                      title={ruleWhy(t, row.hit)}
+                    >
+                      <span className='pp-prow__model'>
+                        <span className='pp-mono'>{row.model}</span>
+                        <small>
+                          {t(`page.console.plaza.lane.${row.lane}`, {
+                            defaultValue:
+                              row.lane === 'stable' ? '稳定' : 'Agent',
+                          })}
+                        </small>
+                      </span>
+                      <span
+                        className={`pp-mono${byPlan ? ' pp-faint' : ' pp-strong'}`}
+                      >
+                        {formatUsd(row.standard)}
+                      </span>
+                      <span
+                        className={`pp-mono${byPlan ? ' pp-strong' : ' pp-faint'}`}
+                      >
+                        {formatUsd(row.mine)}
+                      </span>
+                      <span className='pp-mono'>
+                        {row.margin == null ? (
+                          '—'
+                        ) : row.margin < 0 ? (
+                          <StatusDot tone='warning'>
+                            {Math.round(row.margin * 100)}%
+                          </StatusDot>
+                        ) : (
+                          `${Math.round(row.margin * 100)}%`
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+                {preview.total > 0 ? (
                   <div className='pp-none'>
                     {t(`${ns}.preview.more`, {
-                      count: preview.total - preview.rows.length,
+                      count: preview.total,
                       defaultValue: '另有 {{count}} 个模型',
                     })}
                   </div>
@@ -878,9 +908,9 @@ export default function PricePlanEditorPage() {
         </span>
       }
       description={
-        <Link className='pp-back' to='/console/price-plans'>
+        <Link className='pp-back' to='/console/model-ops/discounts'>
           <ArrowLeft size={14} aria-hidden='true' />
-          {t(`${ns}.navLabel`, { defaultValue: '专属折扣' })}
+          {t(`${ns}.navLabel`, { defaultValue: '折扣' })}
         </Link>
       }
       actions={
@@ -903,37 +933,6 @@ export default function PricePlanEditorPage() {
       }
     >
       {body}
-
-      {!(planId && (detail.isPending || detail.isError)) ? (
-        <div className='pp-savebar'>
-          <span className='mo-sub'>
-            {changes
-              ? t(`${ns}.edit.changes`, {
-                  count: changes,
-                  defaultValue: '{{count}} 处改动',
-                })
-              : t(`${ns}.edit.noChanges`, { defaultValue: '没有改动' })}
-          </span>
-          <Button
-            variant='secondary'
-            disabled={!changes || mutations.save.isPending}
-            onClick={() => {
-              setDraft(initial);
-              setShowProblems(false);
-            }}
-          >
-            {t(`${ns}.edit.revert`, { defaultValue: '撤销' })}
-          </Button>
-          <Button
-            variant='primary'
-            disabled={!changes && !isNew}
-            loading={mutations.save.isPending}
-            onClick={save}
-          >
-            {t(`${ns}.edit.save`, { defaultValue: '保存' })}
-          </Button>
-        </div>
-      ) : null}
     </ConsolePage>
   );
 }

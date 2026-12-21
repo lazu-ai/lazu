@@ -4,17 +4,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { API } from '../../helpers/api';
 import { apiErrorHandler, unwrap } from '../../lib/api-error';
 import { canonicalLane } from '../../lib/lane';
-import {
-  catalogLaneSlug,
-  catalogPrice,
-  fetchUserModelCatalog,
-} from '../../lib/model-catalog';
 import { queryKeys } from '../../lib/query-keys';
 import type {
+  LanePrice,
+  PriceBookRow,
+  PriceLane,
   PricePlan,
   PricePlanMember,
-  PricingRow,
-  PricingVendor,
   payloadFromDraft,
 } from './pricePlans';
 
@@ -87,48 +83,146 @@ export function usePricePlanQuery(id: number | null) {
   });
 }
 
-/** The public catalog: rows for the model picker and the preview, vendors for
- *  the vendor picker. Same source as the model plaza, so a plan can only name
- *  what a customer can actually buy. */
-export function usePricingCatalogQuery(enabled: boolean) {
+export type StandardModel = {
+  mode: 'fixed' | 'follow' | 'own';
+  model_name: string;
+  official_input_per_mtok: number | null;
+  peak_calendar: boolean;
+  peak_hours_utc: string | null;
+  peak_multiplier: number | null;
+  /** Share of the official price; for a fixed price, what it works out to. */
+  ratio_pct: number | null;
+  vendor_id: string | null;
+  vendor_name: string | null;
+  input_per_mtok: number | null;
+  request_usd: number | null;
+  second_usd: number | null;
+};
+
+export type StandardPrices = {
+  lane: PriceLane;
+  models: StandardModel[];
+  ratio_pct: number;
+};
+
+export type StandardPayload = {
+  exceptions: { model_name: string; ratio_pct: number }[];
+  peaks: { hours_utc: string; model_name: string; multiplier: number }[];
+  ratio_pct: number;
+};
+
+type PlanCost = {
+  channel_id: number;
+  input_per_mtok: number | null;
+  lane: string;
+  model_name: string;
+  request_usd: number | null;
+  second_usd: number | null;
+};
+
+const standardKey = (lane: PriceLane) =>
+  queryKeys.console.detail('standard-prices', lane);
+const BOOK_KEY = queryKeys.console.table('price-book', {});
+
+const fetchStandard = async (lane: PriceLane) =>
+  unwrap<StandardPrices>(await API.get(`/api/price-plans/standard/${lane}`));
+
+export function useStandardPricesQuery(lane: PriceLane, enabled: boolean) {
   return useQuery({
     enabled,
-    queryKey: queryKeys.console.table('price-plan-catalog', {}),
-    staleTime: 60 * 1000,
-    queryFn: async (): Promise<{
-      rows: PricingRow[];
-      vendors: PricingVendor[];
-    }> => {
-      const { items, vendors } = await fetchUserModelCatalog({ quiet: true });
-      return {
-        rows: items.map((item) => {
-          const pricing = isRecord(item.pricing) ? item.pricing : {};
-          const official = isRecord(item.official_pricing)
-            ? item.official_pricing
-            : {};
-          return {
-            input_per_mtok: catalogPrice(pricing.input) ?? null,
-            lanes: Array.isArray(item.lanes)
-              ? item.lanes.filter(isRecord).map((lane) => ({
-                  channel_group: catalogLaneSlug(lane),
-                  input_per_mtok:
-                    catalogPrice(
-                      isRecord(lane.pricing) ? lane.pricing.input : undefined,
-                    ) ?? null,
-                }))
-              : [],
-            model_name: String(item.id || ''),
-            // Already USD per million; officialPerMtok passes it through.
-            official_input_price: catalogPrice(official.input) ?? null,
-            vendor_id: item.vendor_id ? String(item.vendor_id) : undefined,
+    queryKey: standardKey(lane),
+    queryFn: () => fetchStandard(lane),
+  });
+}
+
+/** A model's price on a lane in its own unit, and the cost in the same one. */
+const lanePrice = (
+  model: StandardModel,
+  cost: PlanCost | undefined,
+): LanePrice | null => {
+  if (model.input_per_mtok != null)
+    return {
+      cost: cost?.input_per_mtok ?? null,
+      perToken: true,
+      standard: model.input_per_mtok,
+    };
+  if (model.request_usd != null)
+    return {
+      cost: cost?.request_usd ?? null,
+      perToken: false,
+      standard: model.request_usd,
+    };
+  if (model.second_usd != null)
+    return {
+      cost: cost?.second_usd ?? null,
+      perToken: false,
+      standard: model.second_usd,
+    };
+  return null;
+};
+
+/** Every model's standard price on both lanes beside the main channel's
+ *  cost: the preview, 最低毛利 and the pickers of the 折扣 pages. */
+export function usePriceBookQuery(enabled: boolean) {
+  return useQuery({
+    enabled,
+    queryKey: BOOK_KEY,
+    staleTime: 30 * 1000,
+    queryFn: async (): Promise<PriceBookRow[]> => {
+      const [stable, agent, costs] = await Promise.all([
+        fetchStandard('stable'),
+        fetchStandard('agent'),
+        API.get('/api/price-plans/costs').then((response) =>
+          unwrap<PlanCost[]>(response),
+        ),
+      ]);
+      const costOf = new Map(
+        costs.map((cost) => [`${cost.model_name}|${cost.lane}`, cost]),
+      );
+      const rows = new Map<string, PriceBookRow>();
+      (
+        [
+          ['stable', stable],
+          ['agent', agent],
+        ] as const
+      ).forEach(([lane, prices]) =>
+        prices.models.forEach((model) => {
+          const row = rows.get(model.model_name) ?? {
+            lanes: {},
+            model_name: model.model_name,
+            official: model.official_input_per_mtok,
+            vendor_id: model.vendor_id ?? undefined,
+            vendor_name: model.vendor_name ?? undefined,
           };
+          const price = lanePrice(
+            model,
+            costOf.get(`${model.model_name}|${lane}`),
+          );
+          if (price) row.lanes[lane] = price;
+          rows.set(model.model_name, row);
         }),
-        vendors: vendors.filter(isRecord).map((vendor) => ({
-          id: String(vendor.id || ''),
-          name: String(vendor.name || vendor.id || ''),
-        })),
-      };
+      );
+      return [...rows.values()];
     },
+  });
+}
+
+export function useSaveStandardPrices(lane: PriceLane) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: StandardPayload) =>
+      unwrap<StandardPrices>(
+        await API.put(`/api/price-plans/standard/${lane}`, payload),
+      ),
+    onSuccess: (data) => {
+      queryClient.setQueryData(standardKey(lane), data);
+      void queryClient.invalidateQueries({ queryKey: BOOK_KEY });
+      // The lane's default share is the lane's own setting too.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.console.table('model-ops-lanes', {}),
+      });
+    },
+    onError: apiErrorHandler,
   });
 }
 

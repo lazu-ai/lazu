@@ -46,6 +46,7 @@ const SessionDetail = lazy(
 );
 const OpsPage = lazy(() => import('./pages/Console/Ops'));
 const ModelRoutesPage = lazy(() => import('./pages/Routes'));
+const DiscountsPage = lazy(() => import('./pages/Routes/DiscountsPage'));
 const DeveloperPage = lazy(() => import('./pages/Developer'));
 const ChannelHealthPage = lazy(() => import('./pages/ChannelHealth'));
 const OrganizationsPage = lazy(() => import('./pages/Organizations'));
@@ -55,10 +56,16 @@ const PricePlansPage = lazy(() => import('./pages/ModelOps/PricePlansPage'));
 const PricePlanEditorPage = lazy(
   () => import('./pages/ModelOps/PricePlanEditorPage'),
 );
+const StandardPriceEditorPage = lazy(
+  () => import('./pages/ModelOps/StandardPriceEditorPage'),
+);
 function PricePlanRedirect() {
   const { id = '' } = useParams();
   return (
-    <Navigate replace to={`/console/price-plans/${encodeURIComponent(id)}`} />
+    <Navigate
+      replace
+      to={`/console/model-ops/discounts/${encodeURIComponent(id)}`}
+    />
   );
 }
 const PersonalSetting = lazy(
@@ -164,10 +171,10 @@ function App() {
           path='/console/model-ops/updates'
           element={<Navigate replace to='/console/model-ops?view=pending' />}
         />
-        {/* 专属折扣 are customer prices: they moved from 模型运营 to sit beside
-            组织. The old paths are bookmarked. */}
+        {/* 折扣 — standard prices and 专属折扣 — is a page of 模型与供应. The
+            older paths are bookmarked. */}
         <Route
-          path='/console/price-plans'
+          path='/console/model-ops/discounts'
           element={
             <RootRoute>
               <Suspense fallback={<Loading></Loading>} key={location.pathname}>
@@ -177,7 +184,17 @@ function App() {
           }
         />
         <Route
-          path='/console/price-plans/:id'
+          path='/console/model-ops/discounts/standard/:lane'
+          element={
+            <RootRoute>
+              <Suspense fallback={<Loading></Loading>} key={location.pathname}>
+                <StandardPriceEditorPage />
+              </Suspense>
+            </RootRoute>
+          }
+        />
+        <Route
+          path='/console/model-ops/discounts/:id'
           element={
             <RootRoute>
               <Suspense fallback={<Loading></Loading>} key={location.pathname}>
@@ -186,18 +203,22 @@ function App() {
             </RootRoute>
           }
         />
-        <Route
-          path='/console/model-ops/price-plans'
-          element={<Navigate replace to='/console/price-plans' />}
-        />
-        <Route
-          path='/console/model-ops/price-plans/:id'
-          element={<PricePlanRedirect />}
-        />
-        <Route
-          path='/console/model-ops/adjustments'
-          element={<Navigate replace to='/console/price-plans' />}
-        />
+        {[
+          '/console/price-plans',
+          '/console/model-ops/price-plans',
+          '/console/model-ops/adjustments',
+        ].map((path) => (
+          <Route
+            key={path}
+            path={path}
+            element={<Navigate replace to='/console/model-ops/discounts' />}
+          />
+        ))}
+        {['/console/price-plans/:id', '/console/model-ops/price-plans/:id'].map(
+          (path) => (
+            <Route key={path} path={path} element={<PricePlanRedirect />} />
+          ),
+        )}
         <Route
           path='/console/models'
           element={
@@ -206,6 +227,18 @@ function App() {
             >
               <Suspense fallback={<Loading></Loading>} key={location.pathname}>
                 <ModelRoutesPage mode='console' />
+              </Suspense>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path='/console/models/discounts'
+          element={
+            <PrivateRoute
+              allowedScopes={['workspace_manager', 'member', 'platform']}
+            >
+              <Suspense fallback={<Loading></Loading>} key={location.pathname}>
+                <DiscountsPage />
               </Suspense>
             </PrivateRoute>
           }

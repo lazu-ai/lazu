@@ -367,6 +367,9 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			pricePlanRoute.GET("", controller.ListPricePlans)
 			pricePlanRoute.POST("", controller.CreatePricePlan)
+			pricePlanRoute.GET("/costs", controller.PricePlanCosts)
+			pricePlanRoute.GET("/standard/:lane", controller.GetStandardPrices)
+			pricePlanRoute.PUT("/standard/:lane", controller.SaveStandardPrices)
 			pricePlanRoute.GET("/:id", controller.GetPricePlan)
 			pricePlanRoute.PUT("/:id", controller.UpdatePricePlan)
 			pricePlanRoute.DELETE("/:id", controller.DeletePricePlan)

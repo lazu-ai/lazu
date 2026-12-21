@@ -1,6 +1,8 @@
 import { NavLink } from 'react-router-dom';
 import { pendingRows, useUpstreamCheck } from './upstreamCheck';
+import { usePricePlansQuery } from './usePricePlans';
 import { PendingValue } from '../../components/ui/pending';
+import { isRoot } from '../../helpers/utils';
 import { useDelayedReveal } from '../../hooks/common/useDelayedReveal';
 import {
   useModelOpsModelCountQuery,
@@ -11,13 +13,13 @@ import type { TFunction } from 'i18next';
 const ns = 'page.console.modelOps';
 
 /**
- * 渠道 / 模型 — the two pages of 模型与供应, with the count each holds. What
- * used to be pages of their own (资料更新, 专属折扣) are a filter on 模型 and
- * a page under 账户.
+ * 渠道 / 模型 / 折扣 — the pages of 模型与供应, with the count each holds.
+ * 折扣 counts the two lanes' standard prices and every 专属折扣.
  */
 export default function ModelOpsNav({ t }: { t: TFunction }) {
   const sourcesQuery = useModelOpsSourceCountQuery();
   const modelsQuery = useModelOpsModelCountQuery(true);
+  const plansQuery = usePricePlansQuery(isRoot());
   const upstreamPending = pendingRows(useUpstreamCheck()).total;
   const revealPending = useDelayedReveal(
     modelsQuery.isPending || sourcesQuery.isPending,
@@ -38,6 +40,14 @@ export default function ModelOpsNav({ t }: { t: TFunction }) {
       pending: modelsQuery.isPending,
       syncCount: upstreamPending,
       to: '/console/model-ops',
+    },
+    {
+      count: plansQuery.data ? plansQuery.data.length + 2 : undefined,
+      failed: plansQuery.isError,
+      label: t(`${ns}.nav.discounts`, { defaultValue: '折扣' }),
+      pending: plansQuery.isPending,
+      syncCount: 0,
+      to: '/console/model-ops/discounts',
     },
   ];
 

@@ -784,7 +784,15 @@ export function renderLogCell(
       );
     }
     const tier = logContextTier(record);
-    const onPlan = Boolean(parseQuoteBreakdown(record)?.discount?.plan);
+    const quote = parseQuoteBreakdown(record);
+    const onPlan = Boolean(quote?.discount?.plan);
+    // 专属 6折: what this request paid against the official price.
+    const charged = Number(record.amount_microusd) || 0;
+    const official = Number(quote?.official?.total_microusd) || 0;
+    const planZhe =
+      onPlan && official > charged && charged > 0 && official <= charged * 20
+        ? Math.round((charged / official) * 100) / 10
+        : null;
     return tier || onPlan ? (
       <span className='logv2-cost'>
         {tier ? (
@@ -802,7 +810,13 @@ export function renderLogCell(
         </span>
         {onPlan ? (
           <span className='logv2-chip logv2-chip--plan'>
-            {t('page.console.log.m3.planTag', { defaultValue: '专属' })}
+            {planZhe != null
+              ? t('page.console.plaza.discount.plan', {
+                  defaultValue: '专属 {{zhe}}折',
+                  off: Math.round(100 - planZhe * 10),
+                  zhe: planZhe,
+                })
+              : t('page.console.log.m3.planTag', { defaultValue: '专属' })}
           </span>
         ) : null}
       </span>

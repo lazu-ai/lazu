@@ -1061,7 +1061,7 @@ export default function OrganizationsPage() {
           {/* 专属折扣 are customer prices, so they live beside the customers. */}
           <Link
             className={buttonVariants({ variant: 'secondary' })}
-            to='/console/price-plans'
+            to='/console/model-ops/discounts'
           >
             {t('page.console.modelOps.nav.pricePlans', {
               defaultValue: '专属折扣',
