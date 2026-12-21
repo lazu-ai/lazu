@@ -6,6 +6,8 @@ type ConsolePageProps = {
   title: ReactNode;
   description?: ReactNode;
   badge?: ReactNode;
+  /* A trail back to the parent page, above the title (钱包 / 对账单). */
+  eyebrow?: ReactNode;
   actions?: ReactNode;
   /* One to three numbers that answer the page's own question, set beside the
    * title: 成员 1, 余额 $1.00. A page head with a heading and nothing else is
@@ -24,6 +26,7 @@ const ConsolePage = ({
   title,
   description,
   badge,
+  eyebrow,
   actions,
   stats,
   tabs,
@@ -41,6 +44,9 @@ const ConsolePage = ({
       >
         <header className='console-page-topbar'>
           <div className='console-page-topbar__copy'>
+            {eyebrow ? (
+              <div className='console-page-topbar__eyebrow'>{eyebrow}</div>
+            ) : null}
             <div className='console-page-topbar__title-row'>
               <h1 className='console-page-topbar__title'>{title}</h1>
               {stats ? (

@@ -188,7 +188,7 @@ func userTopUpItems(topups []*model.TopUp) ([]userTopUpItem, error) {
 	for _, order := range topups {
 		paid := order.Status == common.TopUpStatusSuccess
 		item := userTopUpItem{TopUp: order, ProjectID: publicIDs[order.ProjectID]}
-		if paid && order.InvoiceStatus == "ready" && order.StripeInvoiceID != "" {
+		if order.HasReadyInvoice() {
 			item.InvoiceNumber = order.StripeInvoiceNumber
 			item.InvoiceReady = item.ProjectID != ""
 		}
@@ -199,7 +199,7 @@ func userTopUpItems(topups []*model.TopUp) ([]userTopUpItem, error) {
 	return items, nil
 }
 
-const maxWalletLedgerRange = 32 * 24 * time.Hour
+const maxWalletLedgerRange = 367 * 24 * time.Hour
 
 // GetUserWalletLedger returns the signed-in user's authoritative daily wallet
 // aggregates for a bounded half-open Unix timestamp range. Internal reference
@@ -255,8 +255,6 @@ func GetUserWalletLedger(c *gin.Context) {
 	common.ApiSuccess(c, ledger)
 }
 
-const maxWalletEventsRange = 367 * 24 * time.Hour
-
 // GetUserWalletEvents returns the signed-in user's non-payment balance
 // movements (platform adjustments, bonuses, reversed payments) for a bounded
 // half-open Unix timestamp range, so the wallet can list them beside payments.
@@ -265,7 +263,7 @@ func GetUserWalletEvents(c *gin.Context) {
 	endTimestamp, endErr := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
 	start := time.Unix(startTimestamp, 0).UTC()
 	end := time.Unix(endTimestamp, 0).UTC()
-	if startErr != nil || endErr != nil || startTimestamp <= 0 || endTimestamp <= 0 || !end.After(start) || end.Sub(start) > maxWalletEventsRange {
+	if startErr != nil || endErr != nil || startTimestamp <= 0 || endTimestamp <= 0 || !end.After(start) || end.Sub(start) > maxWalletLedgerRange {
 		httperr.Code(c, types.ErrorCodeWalletLedgerRangeInvalid)
 		return
 	}

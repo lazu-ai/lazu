@@ -13,7 +13,7 @@ import (
 
 func TestPostgresWalletHourBackfillAndLateChangesPreserveExactStatements(t *testing.T) {
 	core, _ := postgresTelemetryFixture(t)
-	if err := core.AutoMigrate(&WalletLedger{}); err != nil {
+	if err := core.AutoMigrate(&WalletLedger{}, &TopUp{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := exec.LookPath("psql"); err != nil {
@@ -26,7 +26,7 @@ func TestPostgresWalletHourBackfillAndLateChangesPreserveExactStatements(t *test
 	start := time.Date(2026, 10, 2, 7, 35, 0, 0, time.UTC)
 	end := start.Add(7 * 24 * time.Hour)
 	row := func(ref, kind string, amount int64, at time.Time) WalletLedger {
-		return WalletLedger{UserID: 17, RefID: ref, RefType: kind, DeltaMicrousd: billing.MicroUSD(amount), CreatedAt: at}
+		return WalletLedger{UserID: 17, RefID: ref, Kind: kind, RefType: kind, DeltaMicrousd: billing.MicroUSD(amount), CreatedAt: at}
 	}
 	rows := []WalletLedger{
 		row("historical", "topup", 2_000_000, start.Add(-20*time.Minute)),
@@ -37,6 +37,7 @@ func TestPostgresWalletHourBackfillAndLateChangesPreserveExactStatements(t *test
 		row("later", "spend", -7_000_000, start.Add(4*24*time.Hour+time.Minute)),
 		row("outside", "topup", 1_000_000_000, end),
 	}
+	rows[1].Kind = WalletLedgerKindAdjustment
 	if err := core.Create(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -82,10 +83,14 @@ func TestPostgresWalletHourBackfillAndLateChangesPreserveExactStatements(t *test
 	if want.OpeningBalanceMicrousd != 49_000_000 || len(want.Items) != 3 {
 		t.Fatalf("unexpected ledger statement before installing the projection: %+v", want)
 	}
+	if got := read("true"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("incomplete backfill changed statement: %+v, want %+v", got, want)
+	}
 	install()
 	if got := read("true"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("backfilled statement differs: %+v, want %+v", got, want)
 	}
+	checkWalletStatement(t, core)
 	late := row("late", "spend", -222, start.Add(-10*time.Minute))
 	if err := core.Create(&late).Error; err != nil {
 		t.Fatal(err)
@@ -101,4 +106,5 @@ func TestPostgresWalletHourBackfillAndLateChangesPreserveExactStatements(t *test
 	if got := read("true"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("late entries or corrections diverged: %+v, want %+v", got, want)
 	}
+	checkWalletStatementLimit(t, core)
 }

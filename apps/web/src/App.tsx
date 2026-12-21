@@ -39,6 +39,8 @@ const Token = lazy(() => import('./pages/Token'));
 const PaymentReturn = lazy(() => import('./pages/PaymentReturn'));
 const PaymentDocument = lazy(() => import('./pages/PaymentDocument'));
 const Wallet = lazy(() => import('./pages/Wallet'));
+const WalletStatements = lazy(() => import('./pages/Wallet/StatementsPage'));
+const WalletPrint = lazy(() => import('./pages/Wallet/PrintPage'));
 const Usage = lazy(() => import('./pages/Usage'));
 const TasksPage = lazy(() => import('./pages/Tasks/TasksPage'));
 const SessionDetail = lazy(
@@ -421,6 +423,44 @@ function App() {
                   key={location.pathname}
                 >
                   <WalletGate legacy={<Wallet />} />
+                </Suspense>
+              </ModuleRoute>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path='/console/wallet/statements'
+          element={
+            <PrivateRoute>
+              <ModuleRoute
+                section='account'
+                module='wallet'
+                fallback='/console'
+              >
+                <Suspense
+                  fallback={<Loading></Loading>}
+                  key={location.pathname}
+                >
+                  <WalletStatements />
+                </Suspense>
+              </ModuleRoute>
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path='/console/wallet/print'
+          element={
+            <PrivateRoute>
+              <ModuleRoute
+                section='account'
+                module='wallet'
+                fallback='/console'
+              >
+                <Suspense
+                  fallback={<Loading></Loading>}
+                  key={location.pathname}
+                >
+                  <WalletPrint />
                 </Suspense>
               </ModuleRoute>
             </PrivateRoute>

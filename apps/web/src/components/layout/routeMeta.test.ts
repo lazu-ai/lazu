@@ -34,6 +34,9 @@ describe('routeMeta', () => {
       '模型与供应',
     );
     expect(resolveConsoleRouteMeta('/console/wallet').label).toBe('nav.wallet');
+    expect(resolveConsoleRouteMeta('/console/wallet/statements').label).toBe(
+      'nav.wallet',
+    );
     expect(resolveConsoleRouteMeta('/console/health').label).toBe(
       'nav.modelStatus',
     );

@@ -70,6 +70,10 @@ const (
 	topUpCreditedMicrousdSQL        = "CASE WHEN credited_microusd <> 0 THEN CASE WHEN credited_microusd - COALESCE(bonus_microusd, 0) > 0 THEN credited_microusd - COALESCE(bonus_microusd, 0) ELSE 0 END ELSE CAST(amount AS BIGINT) * 1000000 END"
 )
 
+func (topUp *TopUp) HasReadyInvoice() bool {
+	return topUp.Status == common.TopUpStatusSuccess && topUp.InvoiceStatus == "ready" && topUp.StripeInvoiceID != ""
+}
+
 func (topUp TopUp) PaidCreditedMicrousd() billing.MicroUSD {
 	if topUp.CreditedMicrousd != 0 {
 		paid := topUp.CreditedMicrousd - topUp.BonusMicrousd
