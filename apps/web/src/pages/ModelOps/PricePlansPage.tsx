@@ -394,9 +394,7 @@ export default function PricePlansPage() {
                 {filter !== 'standard' ? (
                   <tr className='dc-group'>
                     <th colSpan={cols} scope='rowgroup'>
-                      {t('page.console.plaza.discount.title', {
-                        defaultValue: '专属折扣',
-                      })}
+                      {t(`${ns}.group.plans`, { defaultValue: '专属折扣' })}
                       <span className='dc-count'>{planCount}</span>
                     </th>
                   </tr>

@@ -309,7 +309,7 @@
 }
 
 .pp-pct--sm input {
-  width: 72px;
+  width: 80px;
 }
 
 .pp-pct--xs input {
@@ -363,10 +363,6 @@
 
 .pp-prow .lazu-status-dot {
   justify-content: flex-end;
-}
-
-.pp-loss {
-  color: var(--lazu-warning-strong);
 }
 
 .pp-rule {
@@ -615,5 +611,46 @@
 
   .pp-rule > span:nth-child(3) {
     display: none;
+  }
+
+  /* Touch inputs render at 16px, so the share boxes need more room. */
+  .pp-pct--sm input {
+    width: 88px;
+  }
+
+  /* 峰时: model, multiplier and 删除 on one line, the hours under them. */
+  .pp-rule--peak {
+    grid-template-areas:
+      'model mult remove'
+      'hours hours hours';
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding-block: 10px;
+    row-gap: 8px;
+  }
+
+  .pp-rule--peak > :nth-child(1) {
+    grid-area: model;
+  }
+
+  .pp-rule--peak > .pp-peak-hours {
+    grid-area: hours;
+  }
+
+  .pp-rule.pp-rule--peak > span.pp-rule__end {
+    display: flex;
+    grid-area: mult;
+  }
+
+  .pp-rule--peak > .mo-sub {
+    display: none;
+  }
+
+  .pp-rule--peak > :last-child {
+    grid-area: remove;
+  }
+
+  .pp-peak-hours input {
+    flex: 1;
+    width: auto;
   }
 }

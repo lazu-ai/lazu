@@ -361,7 +361,15 @@ export const previewRows = (
     )
     .filter((row): row is PreviewRow => row != null);
   const hits = priced.filter((row) => row.hit);
-  const shown = hits.length ? hits : priced;
+  // A row priced under cost leads: that is what the preview is for.
+  const shown = (hits.length ? hits : priced)
+    .map((row, index) => ({ index, row }))
+    .sort((a, b) => {
+      const lossA = Math.min(a.row.margin ?? 0, 0);
+      const lossB = Math.min(b.row.margin ?? 0, 0);
+      return lossA - lossB || a.index - b.index;
+    })
+    .map(({ row }) => row);
   const models = new Set(shown.map((row) => row.model));
   const listed = shown.slice(0, limit);
   const listedModels = new Set(listed.map((row) => row.model));

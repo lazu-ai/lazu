@@ -23,6 +23,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '../../components/ui/popover';
+import { StatusDot } from '../../components/ui/status-dot';
 import { notify } from '../../components/ui/toast';
 import { isRoot } from '../../helpers/utils';
 import type { TFunction } from 'i18next';
@@ -286,7 +287,18 @@ export default function StandardPriceEditorPage() {
     .map((name) => byName.get(name))
     .filter((model): model is StandardModel => Boolean(model))
     .filter((model) => model.input_per_mtok != null);
-  const previewRows = previewModels.slice(0, 6);
+  // A model priced under cost leads, then the ones this page changes.
+  const lossOf = (model: StandardModel) =>
+    Math.min(
+      marginOf(draftPrice(model, draft), costs.get(model.model_name) ?? null) ??
+        0,
+      0,
+    );
+  const previewRows = previewModels
+    .map((model, index) => ({ index, loss: lossOf(model), model }))
+    .sort((a, b) => a.loss - b.loss || a.index - b.index)
+    .slice(0, 6)
+    .map(({ model }) => model);
   const hiddenCount = models.length - previewRows.length;
 
   const title = laneName(t, lane);
@@ -598,10 +610,16 @@ export default function StandardPriceEditorPage() {
                       {formatUsd(official)}
                     </span>
                     <b className='pp-mono'>{formatUsd(price)}</b>
-                    <span
-                      className={`pp-mono${margin != null && margin < 0 ? ' pp-loss' : ''}`}
-                    >
-                      {margin == null ? '—' : `${Math.round(margin * 100)}%`}
+                    <span className='pp-mono'>
+                      {margin == null ? (
+                        '—'
+                      ) : margin < 0 ? (
+                        <StatusDot tone='warning'>
+                          {Math.round(margin * 100)}%
+                        </StatusDot>
+                      ) : (
+                        `${Math.round(margin * 100)}%`
+                      )}
                     </span>
                   </div>
                 );

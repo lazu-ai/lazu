@@ -164,14 +164,22 @@ const lanePrice = (
 /** Every model's standard price on both lanes beside the main channel's
  *  cost: the preview, 最低毛利 and the pickers of the 折扣 pages. */
 export function usePriceBookQuery(enabled: boolean) {
+  const queryClient = useQueryClient();
+  // The two lanes come from the same cache the standard-price pages read,
+  // so a page that shows both asks the server once.
+  const standard = (lane: PriceLane) =>
+    queryClient.ensureQueryData({
+      queryKey: standardKey(lane),
+      queryFn: () => fetchStandard(lane),
+    });
   return useQuery({
     enabled,
     queryKey: BOOK_KEY,
     staleTime: 30 * 1000,
     queryFn: async (): Promise<PriceBookRow[]> => {
       const [stable, agent, costs] = await Promise.all([
-        fetchStandard('stable'),
-        fetchStandard('agent'),
+        standard('stable'),
+        standard('agent'),
         API.get('/api/price-plans/costs').then((response) =>
           unwrap<PlanCost[]>(response),
         ),
