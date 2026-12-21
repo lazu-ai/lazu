@@ -21,12 +21,10 @@ import { queryKeys } from '../../lib/query-keys';
 
 const timezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** "UTC+8", "UTC−5", "UTC+5:30": the zone every time on the page is in. */
 export const zoneLabel = (at = new Date()) => {
-  const offset = -at.getTimezoneOffset();
-  const hours = Math.floor(Math.abs(offset) / 60);
-  const minutes = Math.abs(offset) % 60;
-  return `UTC${offset < 0 ? '−' : '+'}${hours}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}`;
+  const minutes = -at.getTimezoneOffset();
+  const pad = (n: number) => String(Math.abs(n)).padStart(2, '0');
+  return `UTC${minutes < 0 ? '−' : '+'}${pad(Math.trunc(minutes / 60))}:${pad(minutes % 60)}`;
 };
 
 const readLedger = async (start: number, end: number, projectId?: string) => {
@@ -149,6 +147,7 @@ export function useStatementMonths(projectId?: string) {
   return {
     truncated: query.data?.truncated,
     error: query.error,
+    updated: query.dataUpdatedAt,
     months,
     refetch: query.refetch,
   };
@@ -178,7 +177,12 @@ export function useStatementSpan(
       query.data && !query.data.truncated ? statementRows(query.data) : null,
     [query.data],
   );
-  return { error: query.error, ledger: query.data ?? null, rows };
+  return {
+    updated: query.dataUpdatedAt,
+    error: query.error,
+    ledger: query.data ?? null,
+    rows,
+  };
 }
 
 /** The balance before and after one movement, read from the ledger of

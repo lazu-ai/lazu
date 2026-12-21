@@ -2412,6 +2412,8 @@ html.dark .vocs_Pre span[style*="--shiki-dark"] {
 }
 
 .dub-console-cta {
+  --lazu-selection-fg: currentColor;
+  --lazu-selection-bg: color-mix(in srgb, currentColor 16%, transparent);
   display: inline-flex;
   align-items: center;
   gap: 8px;

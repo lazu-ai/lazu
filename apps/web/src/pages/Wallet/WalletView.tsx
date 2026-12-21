@@ -1166,7 +1166,8 @@ export function WalletReceipt({
             k={t(`${NS}.record.time`)}
             v={
               <>
-                <span className='wk-mono'>{stamp(row.when)}</span> {zoneLabel()}
+                <span className='wk-mono'>{stamp(row.when)}</span>{' '}
+                {zoneLabel(new Date(row.when * 1000))}
               </>
             }
           />
@@ -1200,6 +1201,7 @@ export function WalletReceipt({
         <PendingValue chars={10} />
       </div>
     );
+  const postedAt = at || record.created_at;
   const status = statusOf(record.payment_status);
   const invoiceReady = record.invoice_ready && Boolean(record.invoice_number);
   const invoicePending = record.invoice_status === 'pending';
@@ -1228,14 +1230,8 @@ export function WalletReceipt({
           k={t(`${NS}.record.${paid ? 'paidAt' : 'orderedAt'}`)}
           v={
             <>
-              <span className='wk-mono'>
-                {stamp(
-                  paid
-                    ? record.paid_at || record.created_at
-                    : record.created_at,
-                )}
-              </span>{' '}
-              {zoneLabel()}
+              <span className='wk-mono'>{stamp(postedAt)}</span>{' '}
+              {zoneLabel(new Date(postedAt * 1000))}
             </>
           }
         />

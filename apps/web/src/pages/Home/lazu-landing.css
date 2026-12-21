@@ -1755,12 +1755,11 @@ a.lazu-home__tool:hover .lazu-home__tool-name {
 /* The global selection colours follow the visitor's theme, so in light theme
    they paint light-mode wash over this always-black page. Lock the darkroom
    S1 neutral wash here (matches dark --lazu-selection-bg/fg in colors.css). */
-.lazu-home ::selection,
+.lazu-home,
 :is(html.is-darkroom-home, body:has(.lazu-home))
-  :is(.lazu-public-header, .lazu-public-footer)
-  ::selection {
-  background: rgb(232 226 214 / 22%);
-  color: #ffffff;
+  :is(.lazu-public-header, .lazu-public-footer) {
+  --lazu-selection-bg: rgb(237 237 237 / 20%);
+  --lazu-selection-fg: #ffffff;
 }
 
 /* ---- The chrome around the home page ----
