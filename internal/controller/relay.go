@@ -669,7 +669,13 @@ func independentRetryChannel(c *gin.Context, group, modelName string, failed *mo
 }
 
 func providerLimit(d *relaycommon.Dispatch, ch *model.Channel) bool {
-	return d != nil && d.ChannelID == ch.Id && d.Rejected && d.HTTPStatus == 429 && d.UpstreamCode == 429 &&
+	if d == nil || d.ChannelID != ch.Id || !d.Rejected || d.HTTPStatus != d.UpstreamCode {
+		return false
+	}
+	if d.HTTPStatus == http.StatusNotFound {
+		return d.Dialect == "openrouter" && d.ErrorCode == types.ErrorCodeUpstreamOverloaded && service.OpenRouterPin(ch.GetParamOverride()) != ""
+	}
+	return d.HTTPStatus == 429 &&
 		d.FailureScope == "provider_reported" && d.ReportedProvider != "" && service.MatchesOpenRouterPin(d.ReportedProvider, service.OpenRouterPin(ch.GetParamOverride()))
 }
 
@@ -687,7 +693,7 @@ func distinctOpenRouterProvider(d *relaycommon.Dispatch, a, b *model.Channel, na
 		}
 	}
 	pin := service.OpenRouterPin(b.GetParamOverride())
-	if pin == "" || service.MatchesOpenRouterPin(d.ReportedProvider, pin) {
+	if pin == "" || pin == service.OpenRouterPin(a.GetParamOverride()) {
 		return false
 	}
 	target := name

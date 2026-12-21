@@ -8,6 +8,24 @@ import (
 	relaycommon "github.com/lazu-ai/lazu/internal/relay/common"
 )
 
+func TestInlineReasoningStoreFalse(t *testing.T) {
+	for _, tc := range []struct {
+		content string
+		valid   bool
+	}{
+		{`[{"type":"reasoning_text","text":"step"}]`, true},
+		{`[{"type":"reasoning_text","text":"  "}]`, false},
+		{`[{"type":"summary_text","text":"summary"}]`, false},
+		{`[{"type":"reasoning_text","text":"step"},{}]`, false},
+		{`[]`, false},
+	} {
+		body := `{"store":false,"input":[{"type":"reasoning","id":"rs_a","encrypted_content":null,"content":` + tc.content + `},{"type":"function_call","call_id":"call_a"},{"type":"function_call_output","call_id":"call_a"}]}`
+		if err := ValidateOutboundResponsesStore([]byte(body)); (err == nil) != tc.valid {
+			t.Errorf("content %s: %v", tc.content, err)
+		}
+	}
+}
+
 func TestValidateOutboundResponsesStore(t *testing.T) {
 	cases := []struct {
 		name        string

@@ -157,6 +157,8 @@ func (info *RelayInfo) CanSendAgain() bool {
 
 func (d *Dispatch) capacityRefusal() bool {
 	switch d.HTTPStatus {
+	case http.StatusNotFound:
+		return d.Rejected && d.Dialect == "openrouter" && d.ErrorCode == types.ErrorCodeUpstreamOverloaded
 	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable:
 		return true
 	}

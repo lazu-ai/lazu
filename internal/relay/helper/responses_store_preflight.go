@@ -2,6 +2,8 @@ package helper
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/tidwall/gjson"
 
 	"github.com/lazu-ai/lazu/internal/common"
@@ -53,7 +55,7 @@ func ValidateOutboundResponsesStore(jsonData []byte) error {
 				"Either omit `store` (it defaults to true), or keep `store: false` and inline the item's content in `input` instead of referencing it",
 				itemID)
 		case "reasoning":
-			return fmt.Errorf("`input` contains reasoning item %q with no `encrypted_content`, which cannot be used together with `store: false`: "+
+			return fmt.Errorf("`input` contains reasoning item %q without inline reasoning text or `encrypted_content`, which cannot be used together with `store: false`: "+
 				"the upstream provider does not persist reasoning items when store is disabled. "+
 				"Either omit `store` (it defaults to true), or keep `store: false` and send `include: [\"reasoning.encrypted_content\"]` "+
 				"so the reasoning item can be echoed back with its `encrypted_content`",
@@ -105,26 +107,35 @@ func findUnresolvableInputItem(input []byte) (string, string) {
 	}
 	// `input` is either a plain string prompt or an array of items; only the
 	// array form can reference server-side state.
-	var items []map[string]any
-	if err := common.Unmarshal(input, &items); err != nil {
+	items := gjson.ParseBytes(input)
+	if !items.IsArray() {
 		return "", ""
 	}
-	for _, item := range items {
-		itemType, _ := item["type"].(string)
-		switch itemType {
+	for _, item := range items.Array() {
+		id := item.Get("id").Str
+		switch item.Get("type").Str {
 		case "item_reference":
-			id, _ := item["id"].(string)
 			return id, "item_reference"
 		case "reasoning":
-			id, _ := item["id"].(string)
-			if id == "" {
-				continue
+			if id != "" && item.Get("encrypted_content").Str == "" && !inlineReasoning(item.Get("content")) {
+				return id, "reasoning"
 			}
-			if encrypted, _ := item["encrypted_content"].(string); encrypted != "" {
-				continue
-			}
-			return id, "reasoning"
 		}
 	}
 	return "", ""
+}
+
+// Inline reasoning_text carries the prior turn itself. Summary text alone
+// cannot resolve a stored reasoning id.
+func inlineReasoning(content gjson.Result) bool {
+	if !content.IsArray() {
+		return false
+	}
+	parts := content.Array()
+	for _, part := range parts {
+		if part.Get("type").Str != "reasoning_text" || strings.TrimSpace(part.Get("text").Str) == "" {
+			return false
+		}
+	}
+	return len(parts) > 0
 }

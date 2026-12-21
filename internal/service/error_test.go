@@ -237,3 +237,25 @@ func TestProviderSharedLimitHints(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenRouterUnavailable(t *testing.T) {
+	const raw = `{"error":{"message":"No allowed providers are available for the selected model. Providers serving lab/text: beta","code":404,"metadata":{"requested_providers":["alpha/fp8"],"available_providers":["beta"],"failed_routing_step":"Filter by Allowed Providers","routing_funnel":[{"step":"Initial Endpoints","endpoint_count":1,"reason":"filtered"}]}}}`
+	if !openRouterUnavailable(raw, "alpha/fp8") || openRouterUnavailable(raw, "alpha") || openRouterUnavailable(raw, "beta/fp8") {
+		t.Fatal("endpoint binding")
+	}
+	for _, pair := range [][2]string{
+		{`"error":`, `"usage":{},"error":`},
+		{`"code":404`, `"code":404,"code":404`},
+		{`"metadata":`, `"id":"gen-1","metadata":`},
+		{`"requested_providers":`, `"provider_name":"beta","requested_providers":`},
+		{`["alpha/fp8"]`, `["alpha/fp8","beta"]`},
+		{`["beta"]`, `["alpha/fp8"]`},
+		{"Filter by Allowed Providers", "Filter by Image Support"},
+		{"No allowed providers", "Unknown model"},
+		{`"step":`, `"usage":{},"step":`},
+	} {
+		if openRouterUnavailable(strings.Replace(raw, pair[0], pair[1], 1), "alpha/fp8") {
+			t.Errorf("accepted %s", pair[1])
+		}
+	}
+}
