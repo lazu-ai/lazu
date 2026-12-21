@@ -88,12 +88,18 @@
   }
 }
 
-/* The shell sits on the model's name line. */
+/* The shell sits on the model's name line; on a phone it may drop below. */
 .fpc-name {
   align-items: center;
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 10px;
+}
+
+@media (max-width: 767px) {
+  .fpc-name {
+    flex-wrap: wrap;
+  }
 }
 
 /* ? */

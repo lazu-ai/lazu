@@ -390,7 +390,8 @@ function DetailBody({ detail }: { detail: FingerprintDetail }) {
               ))}
             </div>
             <div className='fpc-strip fpc-hist__axis fpc-mono'>
-              {runs.length > 1 ? (
+              {/* Under four runs the two dates would meet on a phone. */}
+              {runs.length >= 4 ? (
                 <span style={{ gridColumn: emptySlots + 1 }}>
                   {formatMoment(runs[0]?.checked_at).slice(0, 5)}
                 </span>
