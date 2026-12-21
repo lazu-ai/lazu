@@ -198,6 +198,8 @@ jobs:
           LAZU_CHECK_VERSION="$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' | sort -V | tail -n 1)"
           test -n "$LAZU_CHECK_VERSION"
           export LAZU_CHECK_VERSION
+          export FINGERPRINT_TEST_BANK_DIR="$RUNNER_TEMP/fingerprint-bank"
+          bash ops/scripts/fetch-fingerprint-bank.sh "$FINGERPRINT_TEST_BANK_DIR"
           go test -p 1 -count=1 -json ./... | tee "$RUNNER_TEMP/lazu-go-tests.jsonl"
           python3 ops/scripts/check-native-test-coverage.py "$RUNNER_TEMP/lazu-go-tests.jsonl"
 

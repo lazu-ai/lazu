@@ -241,6 +241,7 @@ telegram:
 #   # Empty disables fingerprint checks. Fetch with ops/scripts/fetch-fingerprint-bank.sh DIR
 #   # and mount the same local directory on the API and worker. Restart after changes.
 #   fingerprint_bank_dir: ""
+#   fingerprint_public: false  # keep results admin-only until explicitly published
 #   fingerprint_every_hours: 24
 #   fingerprint_max_per_sweep: 6
 #   fingerprint_max_output_tokens: 6000  # per prompt, three prompts per round

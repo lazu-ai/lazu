@@ -3,6 +3,7 @@ package controller
 import (
 	"time"
 
+	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/publicsite"
 )
@@ -66,6 +67,9 @@ func fingerprintHistory(routes []model.FingerprintRoute, days map[string]map[int
 // Called only while populating the minute-long public catalog snapshot.
 // Channel identities and received model names never enter the catalog.
 func addPublicFingerprints(catalog publicsite.Catalog, now time.Time) error {
+	if !common.AppConfig.SourceChecks.FingerprintPublic {
+		return nil
+	}
 	b, _ := configuredFingerprintBank()
 	if b == nil || !model.FingerprintTableReady() {
 		return nil

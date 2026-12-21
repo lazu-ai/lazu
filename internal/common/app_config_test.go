@@ -393,6 +393,7 @@ func TestLoadAppConfig_SourceChecks(t *testing.T) {
   long_context_tokens: 50000
   long_context_min_share: 0.5
   fingerprint_bank_dir: ./bank
+  fingerprint_public: true
   fingerprint_every_hours: 36
   fingerprint_max_per_sweep: 9
   fingerprint_max_output_tokens: 4096
@@ -400,7 +401,7 @@ func TestLoadAppConfig_SourceChecks(t *testing.T) {
   check_every_hours: 12
 `)
 		want := SourceChecksConfig{
-			FingerprintBankDir: "./bank", FingerprintEveryHours: 36, FingerprintMaxPerSweep: 9, FingerprintMaxOutputTokens: 4096, FingerprintMinMargin: 0.15,
+			FingerprintBankDir: "./bank", FingerprintPublic: true, FingerprintEveryHours: 36, FingerprintMaxPerSweep: 9, FingerprintMaxOutputTokens: 4096, FingerprintMinMargin: 0.15,
 			ObservationDays: 9, MinSamples: 30, MinSuccessRate: 0.9, MaxBillingRatio: 1.2,
 			BillingFramingTokens: 64, LongContextTokens: 50_000, LongContextMinShare: 0.5, CheckEveryHours: 12,
 		}

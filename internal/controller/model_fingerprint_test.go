@@ -207,6 +207,10 @@ func TestFingerprintHandlersAndHistory(t *testing.T) {
 		t.Fatal(out)
 	}
 	catalog := publicsite.Catalog{Models: []publicsite.Model{{ID: cell.ModelName, Lanes: []publicsite.Lane{{Key: cell.Lane}}}}}
+	if err := addPublicFingerprints(catalog, now.Add(time.Hour)); err != nil || catalog.Models[0].Fingerprint != nil {
+		t.Fatalf("private results leaked or failed: %v", err)
+	}
+	common.AppConfig.SourceChecks.FingerprintPublic = true
 	if err := addPublicFingerprints(catalog, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}

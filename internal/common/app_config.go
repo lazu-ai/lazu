@@ -152,6 +152,8 @@ type SourceChecksConfig struct {
 
 	// FingerprintBankDir selects the local reference library. Empty by default to disable checks.
 	FingerprintBankDir string `yaml:"fingerprint_bank_dir"`
+	// FingerprintPublic opts in to publishing results on public model pages and feeds.
+	FingerprintPublic bool `yaml:"fingerprint_public"`
 	// FingerprintEveryHours sets the interval between route checks (default 24 hours).
 	FingerprintEveryHours int `yaml:"fingerprint_every_hours"`
 	// FingerprintMaxPerSweep caps the number of routes checked per sweep (default 6).
@@ -841,6 +843,7 @@ func applySourceChecksSection(section map[string]any, cfg *SourceChecksConfig) {
 	if dir, ok := section["fingerprint_bank_dir"].(string); ok {
 		cfg.FingerprintBankDir = strings.TrimSpace(dir)
 	}
+	cfg.FingerprintPublic, _ = section["fingerprint_public"].(bool)
 	intKey("fingerprint_every_hours", 1, 24*90, &cfg.FingerprintEveryHours)
 	intKey("fingerprint_max_per_sweep", 1, 1000, &cfg.FingerprintMaxPerSweep)
 	intKey("fingerprint_max_output_tokens", 1, 1000000, &cfg.FingerprintMaxOutputTokens)
