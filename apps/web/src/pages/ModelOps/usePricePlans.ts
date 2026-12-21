@@ -100,12 +100,14 @@ export type StandardModel = {
 };
 
 export type StandardPrices = {
+  revision: string;
   lane: PriceLane;
   models: StandardModel[];
   ratio_pct: number;
 };
 
 export type StandardPayload = {
+  revision: string;
   exceptions: { model_name: string; ratio_pct: number }[];
   peaks: { hours_utc: string; model_name: string; multiplier: number }[];
   ratio_pct: number;

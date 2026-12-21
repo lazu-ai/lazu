@@ -32,10 +32,12 @@ func TestStandardPriceRules(t *testing.T) {
 		{ModelName: "gamma", ChannelGroup: "stable", PricingVersion: 3, RequestUSD: &input},
 		{ModelName: "alpha", ChannelGroup: "agent", PricingVersion: 4, InputPerMtok: &input},
 	}).Error)
+	revision := ""
 	call := func(lane, body string) *httptest.ResponseRecorder {
 		method, handler := "GET", GetStandardPrices
 		if body != "" {
 			method, handler = "PUT", SaveStandardPrices
+			body = strings.Replace(body, `{"ratio_pct"`, `{"revision":"`+revision+`","ratio_pct"`, 1)
 		}
 		return callModelsHandler(handler, handlerCall{method: method, target: "/api/price-plans/standard/" + lane, params: gin.Params{{Key: "lane", Value: lane}}, body: body})
 	}
@@ -50,6 +52,10 @@ func TestStandardPriceRules(t *testing.T) {
 		checkPriceError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		checkPriceValue(t, true, resp.Success)
 		checkPriceValue(t, 3, len(resp.Data.Models))
+		if resp.Data.Revision == "" {
+			t.Fatal("missing revision")
+		}
+		revision = resp.Data.Revision
 		return resp.Data
 	}
 	active := func(name string) model.ModelSellPrice {
@@ -91,6 +97,8 @@ func TestStandardPriceRules(t *testing.T) {
 	checkPriceValue(t, before, check(""))
 	checkPriceError(t, db.Exec("DROP TRIGGER fail_audit").Error)
 	saved := check(body)
+	revision = before.Revision
+	checkPriceValue(t, 409, call("stable", `{"ratio_pct":20,"exceptions":[],"peaks":[]}`).Code)
 	checkPriceValue(t, saved, check(""))
 	checkPriceValue(t, 80., saved.RatioPct)
 	a := saved.Models[1]

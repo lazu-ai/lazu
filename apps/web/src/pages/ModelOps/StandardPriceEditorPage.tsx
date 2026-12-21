@@ -35,6 +35,7 @@ const ns = 'page.console.modelOps.plans';
 /* Rates show to two decimals, but one nobody touched goes back exactly as
    it came (132.7434 stays 132.7434): `raw` holds what the server sent. */
 type Draft = {
+  revision: string;
   exceptions: { model_name: string; ratio: string; raw?: number }[];
   peaks: { hours: string; model_name: string; multiplier: string }[];
   ratio: string;
@@ -48,6 +49,7 @@ const sent = (text: string, raw: number | undefined) =>
   raw != null && text.trim() === shown(raw) ? raw : (ratioOf(text) ?? 0);
 
 const draftOf = (data: StandardPrices): Draft => ({
+  revision: data.revision,
   exceptions: data.models
     .filter((model) => model.mode === 'own' && model.ratio_pct != null)
     .map((model) => ({
@@ -118,6 +120,7 @@ const countChanges = (draft: Draft, initial: Draft) => {
 };
 
 const payloadOf = (draft: Draft): StandardPayload => ({
+  revision: draft.revision,
   exceptions: draft.exceptions.map((row) => ({
     model_name: row.model_name,
     ratio_pct: sent(row.ratio, row.raw),
@@ -226,7 +229,7 @@ export default function StandardPriceEditorPage() {
   const prices = useStandardPricesQuery(lane ?? 'stable', root && lane != null);
   const book = usePriceBookQuery(root);
   const save = useSaveStandardPrices(lane ?? 'stable');
-  const empty: Draft = { exceptions: [], peaks: [], ratio: '' };
+  const empty: Draft = { revision: '', exceptions: [], peaks: [], ratio: '' };
   const [draft, setDraft] = useState<Draft>(empty);
   const [initial, setInitial] = useState<Draft>(empty);
   const [showProblems, setShowProblems] = useState(false);

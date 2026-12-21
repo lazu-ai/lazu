@@ -1,6 +1,8 @@
 package model
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -19,6 +21,7 @@ type PriceAmounts struct {
 }
 
 type StandardPrices struct {
+	Revision string               `json:"revision"`
 	Lane     string               `json:"lane"`
 	RatioPct float64              `json:"ratio_pct"`
 	Models   []StandardModelPrice `json:"models"`
@@ -39,6 +42,7 @@ type StandardModelPrice struct {
 }
 
 type StandardPriceRules struct {
+	Revision   string   `json:"revision"`
 	RatioPct   *float64 `json:"ratio_pct"`
 	Exceptions []struct {
 		ModelName string  `json:"model_name"`
@@ -138,6 +142,11 @@ func (set standardPriceSet) view(lane string, ratio float64) StandardPrices {
 			item.RatioPct = &ratio
 		}
 		out.Models = append(out.Models, item)
+	}
+	// Bind a full replacement to the exact snapshot the editor opened.
+	raw, err := json.Marshal(out)
+	if err == nil {
+		out.Revision = fmt.Sprintf("%x", sha256.Sum256(raw))
 	}
 	return out
 }
@@ -247,6 +256,9 @@ func SaveStandardPrices(lane string, rules StandardPriceRules, audit func(*gorm.
 			return err
 		}
 		before := set.view(lane, current.PriceRatio)
+		if rules.Revision == "" || rules.Revision != before.Revision {
+			return types.Err(types.ErrorCodeVersionConflict)
+		}
 		if err := set.apply(tx, current.PriceRatio, saved.PriceRatio, rules); err != nil {
 			return err
 		}
