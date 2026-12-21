@@ -2318,6 +2318,25 @@
     flex-wrap: nowrap;
   }
 
+  /* A held request is the box's whole line: the input shrinks beside it
+     instead of wrapping to an empty second line. */
+  .logv2-search__box:has(.logv2-search__chip-id) {
+    flex-wrap: nowrap;
+  }
+
+  .logv2-search__box:has(.logv2-search__chip-id) .logv2-search__chip {
+    min-width: 0;
+  }
+
+  .logv2-search__box:has(.logv2-search__chip-id) .logv2-search__chip-id {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .logv2-search__box:has(.logv2-search__chip-id) .logv2-search__input {
+    min-width: 24px;
+  }
+
   .logv2-search[data-focused] .logv2-search__cancel {
     background: transparent;
     border: 0;
