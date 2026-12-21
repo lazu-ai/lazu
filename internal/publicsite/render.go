@@ -130,9 +130,21 @@ func RegisterBaseTemplates(names ...string) {
 func loadBase() (*template.Template, error) {
 	baseOnce.Do(func() {
 		base, baseErr = template.New("site").Funcs(template.FuncMap{
-			"t":      func(id string, args ...any) string { return id },
-			"docs":   func(slug string) string { return slug },
-			"ssi":    ssi,
+			"t":    func(id string, args ...any) string { return id },
+			"docs": func(slug string) string { return slug },
+			"ssi":  ssi,
+			"fpCell": func(state string) string {
+				switch state {
+				case "consistent":
+					return "ok"
+				case "inconsistent":
+					return "bad"
+				case "inconclusive":
+					return "unk"
+				default:
+					return ""
+				}
+			},
 			"barsOf": func(label string, bars []Bar) barsArg { return barsArg{Label: label, Bars: bars} },
 			"join":   strings.Join,
 			"base":   path.Base,

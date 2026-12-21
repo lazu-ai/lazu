@@ -1,8 +1,11 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/model"
@@ -44,4 +47,34 @@ func SendOpsMail(subject string, mail common.Mail) error {
 		return fmt.Errorf("render ops mail: %w", err)
 	}
 	return common.SendMail(common.MailMeta{Kind: common.MailKindOps, AlertText: text}, subject, receiver, body)
+}
+
+const JobLeasePrefix = "lazu:jobs:lease:"
+
+// ClaimJobLease persists cadence/cooldown state across short-lived
+// run-once containers. Jobs require Redis for this coordination; when
+// it is unavailable we fail closed instead of repeating provider calls or
+// operator notifications on every cron delivery.
+func ClaimJobLease(ctx context.Context, name string, ttl time.Duration) (bool, error) {
+	if !common.RedisEnabled || common.RDB == nil {
+		return false, errors.New("task coordination requires Redis")
+	}
+	return common.RDB.SetNX(
+		ctx,
+		JobLeasePrefix+name,
+		time.Now().UTC().Format(time.RFC3339Nano),
+		ttl,
+	).Result()
+}
+
+func SendLeasedOpsMail(ctx context.Context, lease string, ttl time.Duration, subject string, mail common.Mail) error {
+	acquired, err := ClaimJobLease(ctx, lease, ttl)
+	if err != nil || !acquired {
+		return err
+	}
+	if err := SendOpsMail(subject, mail); err != nil {
+		_ = common.RDB.Del(ctx, JobLeasePrefix+lease).Err()
+		return err
+	}
+	return nil
 }

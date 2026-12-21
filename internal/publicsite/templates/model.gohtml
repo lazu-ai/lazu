@@ -63,6 +63,7 @@
   <div class="lazu-detail__body">
     <nav class="lazu-detail__nav" aria-label="{{$m.Name}}" data-section-nav>
       <a href="#lanes">{{t "nav.lanes"}}</a>
+      {{- if $m.Fingerprint}}<a href="#fingerprint">{{t "fp.title"}}</a>{{end}}
       {{- if $m.Charts}}<a href="#performance">{{t "nav.perf"}}</a>{{end}}
       {{- if $m.Bench}}<a href="#benchmarks">{{t "nav.bench"}}</a>{{end}}
       {{- if $m.Capabilities}}<a href="#capabilities">{{t "nav.caps"}}</a>{{end}}
@@ -163,6 +164,46 @@
         {{if $m.VideoPriceRows}}<dl class="lazu-model__traits">{{range $m.VideoPriceRows}}<dt>{{.Label}}</dt><dd class="lazu-num">{{.Price}}</dd>{{end}}</dl>{{end}}
         <p class="lazu-model__stamp">{{$m.Updated}} · {{if not $m.SingleLane}}<a href="{{docs "pricing"}}">{{t "prices.howToChoose"}}</a> · {{end}}<a class="lazu-site-mono" href="{{$m.JSONHref}}">{{base $m.JSONHref}}</a> · <a class="lazu-site-mono" href="{{$m.MDHref}}">{{base $m.MDHref}}</a></p>
       </section>
+
+      {{- with $m.Fingerprint}}
+      <section class="lazu-detail__section" id="fingerprint">
+        <div class="lazu-detail__section-head">
+          <h2 class="lazu-fp-title">{{t "fp.title"}}<a class="lazu-help" href="{{docs "models/fingerprint"}}" aria-label="{{t "fp.help.title"}}">{{template "icon-help"}}<span class="lazu-help__tip" role="tooltip"><b>{{t "fp.help.title"}}</b><span>{{t "fp.help.body"}}</span></span></a></h2>
+          <span class="lazu-site-mono">{{t "fp.ref" .BankBuiltAt}}</span>
+        </div>
+        <div class="lazu-lanes">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" style="width:16%">{{t "fp.col.lane"}}</th>
+                <th scope="col" style="width:20%">{{t "fp.col.result"}}</th>
+                <th scope="col" style="width:22%">{{t "fp.col.closest"}}</th>
+                <th scope="col" style="width:22%">{{t "fp.col.last"}}</th>
+                <th scope="col" class="r" style="width:20%">{{t "fp.col.history"}}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{- range .Lanes}}
+              <tr>
+                <td><span class="lazu-lanes__name"><span class="lazu-chart__key" data-chart-lane="{{.Key}}" aria-hidden="true"></span><b>{{.Label}}</b></span></td>
+                <td>{{if eq .State "consistent"}}<span class="lazu-dot lazu-dot--success" aria-hidden="true"></span>{{t "fp.state.consistent"}}{{else if eq .State "inconsistent"}}<span class="lazu-dot lazu-dot--danger" aria-hidden="true"></span><span class="lazu-fp-bad">{{t "fp.state.inconsistent"}}</span>{{else}}<span class="lazu-dot lazu-dot--ring" aria-hidden="true"></span>{{t "fp.state.inconclusive"}}{{end}}</td>
+                <td>{{if .Closest}}<span class="lazu-site-mono">{{.Closest}}</span>{{else}}<span class="lazu-fp-faint">—</span>{{end}}</td>
+                <td><span class="lazu-site-mono">{{.CheckedAt}}</span></td>
+                <td class="lazu-num"><span class="lazu-fp-strip" role="img" aria-label="{{.Label}}">{{range .History}}<i class="{{fpCell .}}"></i>{{end}}</span></td>
+              </tr>
+              {{- end}}
+            </tbody>
+          </table>
+        </div>
+        <h3 class="lazu-detail__h3">{{t "fp.rerun"}}</h3>
+        <div class="lazu-code">
+          <div class="lazu-code__bar"><span class="lazu-code__label">Shell</span><span class="lazu-code__spacer"></span></div>
+          <button type="button" class="lazu-code__copy" data-copy-from="fp-cmd" data-copied-label="{{t "model.copied"}}">{{t "sample.copy"}}</button>
+          <pre><code id="fp-cmd">{{$m.FingerprintCommand}}</code></pre>
+        </div>
+        <p class="lazu-model__stamp"><a href="{{docs "models/fingerprint"}}">{{t "fp.method"}}</a> · <a class="lazu-site-mono" href="{{$m.JSONHref}}">{{base $m.JSONHref}}</a></p>
+      </section>
+      {{- end}}
 
       {{- if $m.Charts}}
       <section class="lazu-detail__section" id="performance" data-perf="p50">

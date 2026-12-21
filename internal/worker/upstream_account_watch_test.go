@@ -12,6 +12,7 @@ import (
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/internal/setting/email_setting"
 	"gorm.io/gorm"
 )
@@ -122,8 +123,8 @@ func TestUpstreamAccountWatchAlertsOncePerChannel(t *testing.T) {
 	common.RDB, common.RedisEnabled = client, true
 	t.Cleanup(func() { common.RDB, common.RedisEnabled = oldRDB, oldEnabled })
 	for _, lease := range []string{"upstream-account:计费失败:65", "upstream-account:鉴权失败:9"} {
-		_ = client.Del(context.Background(), hostedTaskLeasePrefix+lease).Err()
-		t.Cleanup(func() { _ = client.Del(context.Background(), hostedTaskLeasePrefix+lease).Err() })
+		_ = client.Del(context.Background(), service.JobLeasePrefix+lease).Err()
+		t.Cleanup(func() { _ = client.Del(context.Background(), service.JobLeasePrefix+lease).Err() })
 	}
 
 	db := upstreamWatchDB(t)

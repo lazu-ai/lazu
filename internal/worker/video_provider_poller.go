@@ -432,7 +432,7 @@ func alertVideoRequoteCapped(ctx context.Context, job model.MediaJob, result mod
 	}
 	// One mail per model every 6 hours: a misreporting channel repeats on
 	// every job, and the settlement log keeps each one.
-	if err := sendLeasedOpsMail(ctx, "video-requote-capped:"+job.ModelName, 6*time.Hour, "视频结算超出预扣上限", mail); err != nil {
+	if err := service.SendLeasedOpsMail(ctx, "video-requote-capped:"+job.ModelName, 6*time.Hour, "视频结算超出预扣上限", mail); err != nil {
 		common.SysLog("video requote cap alert for " + job.PublicID + ": " + err.Error())
 	}
 }
@@ -459,7 +459,7 @@ func alertVideoReferenceUnpriced(ctx context.Context, job model.MediaJob, result
 			}},
 		},
 	}
-	if err := sendLeasedOpsMail(ctx, "video-reference-unpriced:"+job.ModelName, 6*time.Hour, "参考视频没有计费回报", mail); err != nil {
+	if err := service.SendLeasedOpsMail(ctx, "video-reference-unpriced:"+job.ModelName, 6*time.Hour, "参考视频没有计费回报", mail); err != nil {
 		common.SysLog("video reference alert for " + job.PublicID + ": " + err.Error())
 	}
 }

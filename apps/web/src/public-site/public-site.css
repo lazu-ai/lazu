@@ -1328,6 +1328,161 @@ body.lazu-site {
   margin-left: 0;
 }
 
+/* Fingerprint check: the lane's verdict on the model page. A neutral table
+   with a status dot, the day record as a strip, and a ? that says on hover
+   what the verdict rests on. */
+.lazu-dot--ring {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--lazu-text-faint);
+}
+
+.lazu-fp-strip {
+  display: inline-grid;
+  gap: 1px;
+  grid-auto-columns: 3px;
+  grid-auto-flow: column;
+  vertical-align: middle;
+}
+
+.lazu-fp-strip > i {
+  background: var(--lazu-surface-selected);
+  border-radius: var(--lazu-radius-datamark, 1px);
+  height: 12px;
+}
+
+.lazu-fp-strip > .ok {
+  background: color-mix(in srgb, var(--lazu-success) 82%, transparent);
+}
+
+.lazu-fp-strip > .bad {
+  background: var(--lazu-danger);
+}
+
+.lazu-fp-strip > .unk {
+  background: var(--lazu-text-faint);
+  opacity: 0.55;
+}
+
+.lazu-fp-bad {
+  color: var(--lazu-danger);
+}
+
+.lazu-fp-faint {
+  color: var(--lazu-text-faint);
+}
+
+.lazu-detail__section-head h2.lazu-fp-title {
+  align-items: center;
+  display: inline-flex;
+}
+
+.lazu-help {
+  align-items: center;
+  border-radius: var(--lazu-radius-input);
+  color: var(--lazu-text-muted);
+  cursor: help;
+  display: inline-flex;
+  height: 24px;
+  justify-content: center;
+  margin-left: 4px;
+  position: relative;
+  width: 24px;
+}
+
+.lazu-help:focus-visible {
+  outline: 2px solid var(--lazu-focus);
+  outline-offset: 2px;
+}
+
+.lazu-help__tip {
+  background: var(--lazu-ink);
+  border-radius: 7px;
+  box-shadow: var(--lazu-shadow-overlay);
+  box-sizing: border-box;
+  color: var(--lazu-surface-solid);
+  display: none;
+  flex-direction: column;
+  font-size: 12px;
+  font-weight: 400;
+  gap: 4px;
+  left: 0;
+  letter-spacing: 0;
+  line-height: 1.5;
+  padding: 10px 12px;
+  position: absolute;
+  text-align: left;
+  bottom: calc(100% + 8px);
+  width: 264px;
+  z-index: 20;
+}
+
+.lazu-help__tip b {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lazu-help__tip span {
+  color: color-mix(in srgb, var(--lazu-surface-solid) 78%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lazu-help:hover {
+    background: var(--lazu-surface-muted);
+    color: var(--lazu-ink);
+  }
+
+  .lazu-help:hover .lazu-help__tip {
+    display: flex;
+  }
+}
+
+.lazu-help:focus-visible .lazu-help__tip {
+  display: flex;
+}
+
+@media (hover: none) {
+  .lazu-help {
+    height: 44px;
+    width: 44px;
+  }
+}
+
+#fingerprint .lazu-detail__h3 {
+  margin-top: 24px;
+}
+
+#fingerprint .lazu-model__stamp {
+  margin-top: 12px;
+}
+
+#fingerprint .lazu-code pre {
+  margin: 0;
+  overflow-x: auto;
+  padding: 16px 20px;
+}
+
+#fingerprint .lazu-code code {
+  font-family: var(--lazu-font-mono);
+  font-size: 13px;
+}
+
+.lazu-code__label {
+  color: #a4a4a7;
+  font-size: 13px;
+  padding: 4px 10px;
+}
+
+/* A phone keeps the lane, the verdict and its date. */
+@media (max-width: 640px) {
+  #fingerprint .lazu-lanes tr > :nth-child(3) {
+    display: none;
+  }
+
+  #fingerprint .lazu-lanes tr > :nth-child(4) {
+    display: table-cell;
+  }
+}
+
 /* Lane identity in every chart: Stable teal, Agent amber. */
 .lazu-chart__key {
   border-radius: 50%;

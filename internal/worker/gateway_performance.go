@@ -28,14 +28,14 @@ func (*GatewayPerformanceTask) Run(ctx context.Context) error {
 	lease := "gateway-performance:" + day
 	leased := common.RedisEnabled && common.RDB != nil
 	if leased {
-		acquired, err := claimHostedTaskLease(ctx, lease, 48*time.Hour)
+		acquired, err := service.ClaimJobLease(ctx, lease, 48*time.Hour)
 		if err != nil || !acquired {
 			return err
 		}
 	}
 	err := checkGatewayPreparation(ctx, today, day, leased)
 	if err != nil && leased {
-		_ = common.RDB.Del(ctx, hostedTaskLeasePrefix+lease).Err()
+		_ = common.RDB.Del(ctx, service.JobLeasePrefix+lease).Err()
 	}
 	return err
 }

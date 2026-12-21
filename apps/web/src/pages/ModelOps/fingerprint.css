@@ -1,0 +1,340 @@
+/* 指纹核对 — the status shell in a channel's model table and the dialog behind
+   it. Brand §3.3: a neutral micro-shell, the dot carries the state. */
+
+.fpc-mono {
+  font-family: var(--lazu-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.fpc-muted {
+  color: var(--lazu-text-muted);
+}
+
+.fpc-plain {
+  font-weight: 400;
+}
+
+.fpc-end {
+  text-align: right;
+}
+
+.fpc-shell {
+  align-items: center;
+  background: var(--lazu-surface-muted);
+  border: 0;
+  border-radius: var(--lazu-radius-badge);
+  color: var(--lazu-ink-body);
+  display: inline-flex;
+  font: inherit;
+  font-family: var(--lazu-font-sans);
+  font-size: 12px;
+  gap: 6px;
+  height: 20px;
+  line-height: 1;
+  padding: 0 7px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.fpc-shell i {
+  background: var(--lazu-text-faint);
+  border-radius: 50%;
+  flex: none;
+  height: 5.5px;
+  width: 5.5px;
+}
+
+.fpc-shell.is-ok i {
+  background: var(--lazu-ok-dot);
+}
+
+.fpc-shell.is-bad {
+  color: var(--lazu-danger);
+}
+
+.fpc-shell.is-bad i {
+  background: var(--lazu-danger);
+}
+
+.fpc-shell.is-unk i {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--lazu-text-faint);
+}
+
+.fpc-shell.is-none {
+  color: var(--lazu-text-muted);
+}
+
+.fpc-shell.is-none i {
+  display: none;
+}
+
+.fpc-shell:disabled {
+  cursor: default;
+}
+
+.fpc-shell.is-button {
+  cursor: pointer;
+}
+
+.fpc-shell.is-button:focus-visible {
+  outline: 2px solid var(--lazu-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fpc-shell.is-button:hover {
+    background: var(--lazu-surface-selected);
+  }
+}
+
+/* The shell sits on the model's name line. */
+.fpc-name {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ? */
+.fpc-help {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--lazu-radius-input);
+  color: var(--lazu-text-muted);
+  cursor: help;
+  display: inline-flex;
+  height: 24px;
+  justify-content: center;
+  margin-left: 4px;
+  padding: 0;
+  vertical-align: middle;
+  width: 24px;
+}
+
+.fpc-help:focus-visible {
+  outline: 2px solid var(--lazu-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fpc-help:hover {
+    background: var(--lazu-surface-muted);
+    color: var(--lazu-ink);
+  }
+}
+
+@media (hover: none) {
+  .fpc-help {
+    height: 44px;
+    width: 44px;
+  }
+}
+
+.fpc-th-help {
+  align-items: center;
+  display: inline-flex;
+}
+
+.fpc-th-help .fpc-help {
+  height: 18px;
+  width: 18px;
+}
+
+/* The dialog. Same selector shape as the other review dialogs so it outranks
+   the console's 600px default. */
+body:has(.console-review) .lazu-modal-content.fpc-dialog {
+  max-width: calc(100vw - 32px);
+  padding: 0;
+  width: min(780px, calc(100vw - 32px));
+}
+
+body:has(.console-review) .fpc-dialog .lazu-modal-header {
+  border-bottom: 0;
+  gap: 6px;
+  margin: 0;
+  padding: 20px 24px 14px;
+}
+
+body:has(.console-review) .fpc-dialog .lazu-modal-title {
+  font-size: 17px;
+}
+
+.fpc-title {
+  align-items: center;
+  display: inline-flex;
+}
+
+body:has(.console-review) .fpc-dialog .lazu-modal-description {
+  font-size: 12px;
+}
+
+body:has(.console-review) .fpc-dialog .lazu-modal-body {
+  padding: 2px 24px 24px;
+}
+
+body:has(.console-review) .fpc-dialog .lazu-modal-footer {
+  background: var(--lazu-page);
+  border-top: 1px solid var(--lazu-border);
+  justify-content: space-between;
+  margin: 0;
+  padding: 14px 24px;
+}
+
+.fpc-sections {
+  display: grid;
+  gap: 22px;
+}
+
+.fpc-sections h3 {
+  align-items: center;
+  color: var(--lazu-ink);
+  display: flex;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 10px;
+  justify-content: space-between;
+  margin: 0 0 8px;
+}
+
+.fpc-empty {
+  color: var(--lazu-text-muted);
+  font-size: 13px;
+  margin: 0;
+  padding: 36px 0;
+  text-align: center;
+}
+
+.fpc-table {
+  border: 1px solid var(--lazu-border-card);
+  border-collapse: separate;
+  border-radius: 12px;
+  border-spacing: 0;
+  font-size: 13px;
+  overflow: clip;
+  width: 100%;
+}
+
+.fpc-table th {
+  border-bottom: 1px solid var(--lazu-border);
+  color: var(--lazu-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 9px 14px;
+  text-align: left;
+}
+
+.fpc-table td {
+  border-bottom: 1px solid var(--lazu-border);
+  height: 40px;
+  padding: 0 14px;
+}
+
+.fpc-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.fpc-table th.fpc-end,
+.fpc-table td.fpc-end {
+  text-align: right;
+}
+
+.fpc-claimed {
+  background: var(--lazu-surface-muted);
+  border-radius: var(--lazu-radius-badge);
+  color: var(--lazu-ink-body);
+  display: inline-block;
+  font-family: var(--lazu-font-sans);
+  font-size: 12px;
+  line-height: 20px;
+  margin-left: 8px;
+  padding: 0 7px;
+}
+
+.fpc-bar {
+  background: var(--lazu-surface-muted);
+  border-radius: 2px;
+  display: block;
+  height: 6px;
+}
+
+.fpc-bar i {
+  background: var(--lazu-ink);
+  border-radius: 2px;
+  display: block;
+  height: 6px;
+}
+
+.fpc-dl {
+  margin: 0;
+}
+
+.fpc-dl > div {
+  align-items: center;
+  border-bottom: 1px solid var(--lazu-border);
+  display: flex;
+  font-size: 13px;
+  justify-content: space-between;
+  min-height: 44px;
+}
+
+.fpc-dl > div:last-child {
+  border-bottom: 0;
+}
+
+.fpc-dl dt {
+  color: var(--lazu-text-muted);
+}
+
+.fpc-dl dd {
+  margin: 0;
+}
+
+.fpc-strip {
+  display: grid;
+  gap: 3px;
+}
+
+.fpc-strip i {
+  background: var(--lazu-surface-selected);
+  border-radius: 2px;
+  height: 22px;
+}
+
+.fpc-strip i.ok {
+  background: color-mix(in srgb, var(--lazu-success) 82%, transparent);
+}
+
+.fpc-strip i.bad {
+  background: var(--lazu-danger);
+}
+
+.fpc-strip i.unk {
+  background: var(--lazu-text-faint);
+  opacity: 0.55;
+}
+
+.fpc-hist__axis {
+  color: var(--lazu-text-muted);
+  display: flex;
+  font-size: 11.5px;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+@media (max-width: 767px) {
+  .fpc-table th,
+  .fpc-table td {
+    padding-inline: 10px;
+  }
+}
+
+/* The tooltip lines read lighter than their title (the shared tooltip is 550). */
+.lazu-tooltip-content.fpc-tip .mo-ink-tip__body span {
+  font-weight: 400;
+}
+
+.lazu-tooltip-content.fpc-tip {
+  max-width: 264px;
+}

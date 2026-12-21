@@ -1,0 +1,52 @@
+---
+title: "Model fingerprint check: does the model behind a lane answer like the one it names?"
+description: "How Lazu checks every day that a lane answers like the model it names, how to read the result, what the check cannot tell you, and how to run it yourself."
+---
+
+# Model fingerprint check
+
+Lazu checks every day whether the model behind a lane answers like the model it names. The result is on each model page under "Fingerprint check", and in the model's JSON as `fingerprint`.
+
+## How it is checked
+
+1. Lazu prepares 3 prompts. Each asks the model to list about 300 integers from 1 to 355, picking whatever comes to mind. The prompt language varies.
+2. The prompts are sent to the lane as ordinary requests.
+3. The distribution of the numbers in the answers is compared with the reference fingerprints of every model in the public [dubias](https://github.com/Ikaleio/dubias) reference library (MIT licensed), and the models are ranked by similarity.
+
+The model page states the build date of the reference library that was used.
+
+## Reading the result
+
+| Shown | Meaning |
+| --- | --- |
+| Consistent with reference | The model named on the page ranks first. |
+| Inconsistent | Another model ranks first, and a second round run straight away agrees. |
+| Inconclusive | Fewer than 3 valid answers, the top two models are too close to separate, or the second round disagreed with the first. |
+| Not shown | The reference library does not include this model, or it is not a text model. |
+
+A lane shows the most cautious of the results behind it: if any check behind the lane is inconsistent, the lane reads Inconsistent, and the date shown is the oldest of the latest checks.
+
+## What it cannot tell you
+
+- It is a statistical comparison, not proof of identity. Models are ranked only against the reference library; a model missing from it can still appear as another one.
+- Closely related models have similar number distributions and can end up as inconclusive.
+- Prompts, reasoning settings and how a request is processed all shift the numbers, so a result only means something under the same conditions.
+- It does not show whether reasoning effort, context length or caching are what a page says they are.
+
+## Run your own check
+
+```bash
+npx lmfpd@latest -b https://api.lazu.ai/v1 -k "$LAZU_API_KEY" -m gpt-6.3-astra -a cc
+```
+
+One round is 3 requests, billed to your key at the normal rate. Results vary between rounds, so repeat it a few times (`-n 3`) before drawing a conclusion. `lmfpd` is the command line of dubias; see its [documentation](https://lm.ikale.io/docs/en/cli) for options.
+
+## Read the result as JSON
+
+```bash
+curl https://lazu.ai/models/openai/gpt-6.3-astra.json | jq '.fingerprint'
+```
+
+`fingerprint.lanes[]` has one entry per lane: `lane`, `state` (`consistent`, `inconsistent` or `inconclusive`), `closest` (the reference model that ranked first when the state is not `inconclusive`), `checked_at` and `history`, the last 30 days. Models without a result have no `fingerprint` field.
+
+[Pricing and lanes](/models/pricing)

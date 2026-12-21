@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	// Version 51 adds route_fingerprint_check to Core via AutoMigrate. No backfill.
 	// Version 50 appends nullable reasoning kinds to outcomes and probes.
 	// No prefill. NULL preserves historical speed samples.
 	// Version 49 stores measured probe spans and hourly output speed histograms,
@@ -92,7 +93,7 @@ const (
 	// Version 12 records the disputed and original charge amounts for proportional reversals.
 	// Version 11 adds payment reversal and dispute hold fields. Version 10
 	// retired startup seeders, so rollback across that floor remains unsafe.
-	SchemaVersionCurrent = 50
+	SchemaVersionCurrent = 51
 
 	schemaVersionPrimary = "primary"
 	schemaVersionLog     = "log"

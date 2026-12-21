@@ -28,18 +28,6 @@ const (
 	slowQueryReportEvery        = time.Hour
 )
 
-func sendLeasedOpsMail(ctx context.Context, lease string, ttl time.Duration, subject string, mail common.Mail) error {
-	acquired, err := claimHostedTaskLease(ctx, lease, ttl)
-	if err != nil || !acquired {
-		return err
-	}
-	if err := service.SendOpsMail(subject, mail); err != nil {
-		_ = common.RDB.Del(ctx, hostedTaskLeasePrefix+lease).Err()
-		return err
-	}
-	return nil
-}
-
 // taskFailures counts consecutive failed runs per task in this process.
 var taskFailures sync.Map // task name -> int
 
@@ -80,7 +68,7 @@ func noteTaskResult(ctx context.Context, task Task, err error) {
 			{Snippet: message},
 		},
 	}
-	if err := sendLeasedOpsMail(ctx, "task-failing:"+name, taskFailureAlertEvery, "后台任务 "+name+" 连续失败", mail); err != nil {
+	if err := service.SendLeasedOpsMail(ctx, "task-failing:"+name, taskFailureAlertEvery, "后台任务 "+name+" 连续失败", mail); err != nil {
 		common.SysLog("worker failure alert for " + name + ": " + err.Error())
 	}
 }
@@ -126,7 +114,7 @@ func (*RouteHealthRollupWatchTask) Run(ctx context.Context) error {
 			{Label: "下次提醒", Value: "仍未恢复时，至多每 6 小时一次"},
 		}}},
 	}
-	return sendLeasedOpsMail(ctx, "route-health-rollup-stale", snapshotStaleAlertEvery, "模型健康汇总没有更新", mail)
+	return service.SendLeasedOpsMail(ctx, "route-health-rollup-stale", snapshotStaleAlertEvery, "模型健康汇总没有更新", mail)
 }
 
 // RouteHealthRollupTask keeps the hourly route health rows current. It runs
@@ -244,5 +232,5 @@ func (t *SlowQueryReportTask) Run(ctx context.Context) error {
 		Lead:      "下面这些语句执行时间达到了慢查询阈值（SLOW_SQL_ALERT_MS，默认 1 秒）。一条逐渐变慢的查询会先出现在这里，然后才超时。",
 		Blocks:    []common.MailBlock{{Facts: facts}, {Snippet: snippet.String()}},
 	}
-	return sendLeasedOpsMail(ctx, "slow-sql:"+t.role, slowQueryReportEvery, "数据库出现慢查询（"+t.role+"）", mail)
+	return service.SendLeasedOpsMail(ctx, "slow-sql:"+t.role, slowQueryReportEvery, "数据库出现慢查询（"+t.role+"）", mail)
 }

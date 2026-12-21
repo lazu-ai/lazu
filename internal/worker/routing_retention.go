@@ -6,6 +6,7 @@ import (
 
 	"github.com/lazu-ai/lazu/internal/common"
 	"github.com/lazu-ai/lazu/internal/model"
+	"github.com/lazu-ai/lazu/internal/service"
 )
 
 type RoutingRetentionTask struct{}
@@ -40,7 +41,7 @@ func (t *RoutingRetentionTask) Run(ctx context.Context) error {
 }
 
 func runLeasedRoutingRetention(ctx context.Context) error {
-	key := hostedTaskLeasePrefix + "routing-retention"
+	key := service.JobLeasePrefix + "routing-retention"
 	token := time.Now().UTC().Format(time.RFC3339Nano)
 	ok, err := common.RDB.SetNX(ctx, key, token, 24*time.Hour).Result()
 	if err != nil || !ok {
