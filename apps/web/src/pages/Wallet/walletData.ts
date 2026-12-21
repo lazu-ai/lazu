@@ -87,7 +87,7 @@ export function useWalletSummary(projectId?: string): WalletSummary | null {
   }, [today]);
   const query = useLedger(range, projectId);
   return useMemo(() => {
-    if (!query.data) return null;
+    if (!query.data || query.data.truncated) return null;
     const rows = statementRows(query.data);
     const now = dayjs(today);
     const month = now.format('YYYY-MM-');
@@ -139,14 +139,19 @@ export function useStatementMonths(projectId?: string) {
   const query = useLedger(range, projectId);
   const months = useMemo(
     () =>
-      query.data
+      query.data && !query.data.truncated
         ? activeMonths(
             splitMonths(query.data, keys, dayjs(today).format('YYYY-MM')),
           )
         : null,
     [keys, query.data, today],
   );
-  return { error: query.error, months, refetch: query.refetch };
+  return {
+    truncated: query.data?.truncated,
+    error: query.error,
+    months,
+    refetch: query.refetch,
+  };
 }
 
 /** A span of whole days, [from 00:00, to 24:00), in the reader's zone. */
@@ -169,7 +174,8 @@ export function useStatementSpan(
   );
   const query = useLedger(range, projectId);
   const rows = useMemo<StatementRow[] | null>(
-    () => (query.data ? statementRows(query.data) : null),
+    () =>
+      query.data && !query.data.truncated ? statementRows(query.data) : null,
     [query.data],
   );
   return { error: query.error, ledger: query.data ?? null, rows };

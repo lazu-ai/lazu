@@ -186,7 +186,21 @@ export default function StatementsPage() {
     ) : null;
 
   let body;
-  if (statement.error)
+  if (statement.truncated)
+    body = (
+      <section className='wk-card'>
+        <div className='wk-empty wk-empty--flat' role='alert'>
+          {t(`${SNS}.truncated`)}{' '}
+          <Link
+            className='wk-link'
+            to='/console/wallet/print?range=d7&back=statements'
+          >
+            {t(`${NS}.print`)}
+          </Link>
+        </div>
+      </section>
+    );
+  else if (statement.error)
     body = (
       <section className='wk-card'>
         <div className='wk-empty wk-empty--flat'>

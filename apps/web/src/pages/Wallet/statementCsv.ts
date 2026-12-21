@@ -25,7 +25,7 @@ const downloadCsv = (name: string, body: string) => {
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
 
-const money = (value: number) => value.toFixed(2);
+const money = (value: number) => value.toFixed(6);
 
 export const statementCsv = (
   name: string,

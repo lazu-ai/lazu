@@ -152,7 +152,7 @@ export default function PrintPage() {
     from = dayjs.unix(now).subtract(29, 'day').format('YYYY-MM-DD');
     to = today;
   }
-  const error =
+  const rangeError =
     !ISO.test(from) || !ISO.test(to)
       ? t(`${SNS}.print.errorEmpty`)
       : from > to
@@ -161,10 +161,17 @@ export default function PrintPage() {
           ? t(`${SNS}.print.errorLong`)
           : '';
   const span = useMemo(
-    () => (isRecord || error ? null : { from, to }),
-    [error, from, isRecord, to],
+    () => (isRecord || rangeError ? null : { from, to }),
+    [rangeError, from, isRecord, to],
   );
   const statement = useStatementSpan(span, projectId);
+  const error =
+    rangeError ||
+    (statement.ledger?.truncated
+      ? t(`${SNS}.truncated`)
+      : statement.error
+        ? t('common.error')
+        : '');
   const live = to >= today;
 
   /* A movement printed alone: read its day to find it. */
@@ -265,7 +272,11 @@ export default function PrintPage() {
             CSV
           </Button>
         )}
-        <Button onClick={() => window.print()} variant='primary'>
+        <Button
+          disabled={isRecord ? !target : !!error || !statement.rows}
+          onClick={() => window.print()}
+          variant='primary'
+        >
           <Printer aria-hidden='true' size={15} />
           {t(`${NS}.print`)}
         </Button>
@@ -564,7 +575,7 @@ export default function PrintPage() {
           {error}
         </p>
       ) : null}
-      {paper}
+      {isRecord || (!error && statement.rows) ? paper : null}
     </div>,
     document.body,
   );

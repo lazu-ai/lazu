@@ -122,7 +122,7 @@ describe('wallet statement', () => {
     );
   });
 
-  it('skips usage under half a cent', () => {
+  it('preserves usage under half a cent', () => {
     const rows = statementRows(
       parseLedger({
         items: [
@@ -137,7 +137,37 @@ describe('wallet statement', () => {
       utcDay,
       utcTime,
     );
-    expect(rows).toEqual([]);
+    expect(rows[0].delta).toBe(-0.001);
+  });
+
+  it('preserves monthly microdollar totals and rejects incomplete history', () => {
+    const ledger = parseLedger({
+      opening_balance_microusd: 10 * M,
+      items: Array.from({ length: 30 }, (_, i) => ({
+        date: '2026-11-' + String(i + 1).padStart(2, '0'),
+        usage_microusd: 3000,
+        closing_balance_microusd: 10 * M - (i + 1) * 3000,
+      })),
+    });
+    expect(splitMonths(ledger, ['2026-11'], '2026-11')[0]).toMatchObject({
+      closing: 9.91,
+      usage: 0.09,
+      usageDays: 30,
+    });
+    expect(() => statementRows({ ...ledger, truncated: true })).toThrow();
+  });
+
+  it('preserves ledger order within the same second', () => {
+    const ledger = parseLedger({
+      events: ['z', 'a'].map((id, i) => ({
+        id,
+        kind: 'topup',
+        created_at: 1,
+        delta_microusd: M,
+        balance_after_microusd: (i + 1) * M,
+      })),
+    });
+    expect(statementRows(ledger).map((row) => row.key)).toEqual(['z', 'a']);
   });
 
   it('carries each month into the next and drops empty leading months', () => {

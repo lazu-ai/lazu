@@ -182,7 +182,8 @@ export const localTime = (unix: number) => {
 };
 
 /* Below a cent nothing is listed: a statement in cents has no row for it. */
-const HALF_CENT = 0.005;
+const MICRO = 1_000_000;
+const micros = (value: number) => Math.round(value * MICRO);
 
 /** The statement rows of one ledger, oldest first. `day` maps a movement's
  *  time to the ledger's day (the reader's zone by default). */
@@ -191,6 +192,7 @@ export const statementRows = (
   day: (unix: number) => string = localDay,
   time: (unix: number) => string = localTime,
 ): StatementRow[] => {
+  if (ledger.truncated) throw new Error('Incomplete wallet statement');
   const rows: StatementRow[] = [];
   const byDay = new Map<string, LedgerMovement[]>();
   for (const movement of ledger.movements) {
@@ -203,14 +205,12 @@ export const statementRows = (
   const closingOf = new Map(ledger.days.map((item) => [item.date, item]));
   let balance = ledger.opening;
   for (const date of dates) {
-    const moves = (byDay.get(date) ?? []).sort(
-      (a, b) => a.at - b.at || a.id.localeCompare(b.id),
-    );
+    const moves = (byDay.get(date) ?? []).sort((a, b) => a.at - b.at);
     const close =
       closingOf.get(date)?.closing ?? moves[moves.length - 1]?.after ?? balance;
     const usage = (to: number, part: StatementRow['part'], anchor: string) => {
-      const delta = to - balance;
-      if (Math.abs(delta) >= HALF_CENT)
+      const delta = (micros(to) - micros(balance)) / MICRO;
+      if (delta !== 0)
         rows.push({
           anchor,
           balance: to,
@@ -225,15 +225,12 @@ export const statementRows = (
       balance = to;
     };
     moves.forEach((movement, index) => {
-      usage(
-        movement.after - movement.delta,
-        index === 0 ? 'before' : 'between',
-        movement.id,
-      );
+      const before = (micros(movement.after) - micros(movement.delta)) / MICRO;
+      usage(before, index === 0 ? 'before' : 'between', movement.id);
       rows.push({
         anchor: movement.id,
         balance: movement.after,
-        before: movement.after - movement.delta,
+        before,
         day: date,
         delta: movement.delta,
         key: movement.id || `move:${rows.length}`,
@@ -267,7 +264,8 @@ export const isOtherKind = (kind: StatementKind) =>
 /** Totals over a slice of rows, for a print range cut inside a ledger. */
 export const summarizeRows = (rows: StatementRow[], opening: number) => {
   const sum = (pick: (row: StatementRow) => boolean) =>
-    rows.filter(pick).reduce((total, row) => total + row.delta, 0);
+    rows.filter(pick).reduce((total, row) => total + micros(row.delta), 0) /
+    MICRO;
   return {
     closing: rows[rows.length - 1]?.balance ?? opening,
     opening: rows[0]?.before ?? opening,
@@ -321,7 +319,7 @@ export const splitMonths = (
 /** Drops leading months in which nothing ever happened (a new account). */
 export const activeMonths = (months: StatementMonth[]) => {
   const first = months.findIndex(
-    (month) => month.rows.length > 0 || Math.abs(month.opening) >= HALF_CENT,
+    (month) => month.rows.length > 0 || month.opening !== 0,
   );
   return first < 0 ? [] : months.slice(first);
 };

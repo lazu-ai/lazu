@@ -30,7 +30,7 @@ const DEFAULT_AMOUNT = 20;
 
 export const usd = (value: number) =>
   `$${Math.abs(value).toLocaleString('en-US', {
-    maximumFractionDigits: 2,
+    maximumFractionDigits: value !== 0 && Math.abs(value) < 0.01 ? 6 : 2,
     minimumFractionDigits: 2,
   })}`;
 export const signed = (value: number) =>
