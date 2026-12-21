@@ -243,6 +243,7 @@ telegram:
 #   fingerprint_bank_dir: ""
 #   fingerprint_public: false  # keep results admin-only until explicitly published
 #   fingerprint_every_hours: 24
+#   fingerprint_daily_budget_usd: 8  # independent UTC day limit; omit to inherit CHANNEL_PROBE_DAILY_BUDGET_USD, 0 disables checks
 #   fingerprint_max_per_sweep: 6
 #   fingerprint_max_output_tokens: 6000  # per prompt, three prompts per round
 #   fingerprint_min_margin: 0.10  # minimum top-two calibrated gap within the bank (0..1)

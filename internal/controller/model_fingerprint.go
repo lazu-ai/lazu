@@ -181,6 +181,13 @@ func fingerprintRequest(name, endpoint, prompt string, limit uint) dto.Request {
 	return &dto.GeneralOpenAIRequest{Model: name, Messages: []dto.Message{{Role: "user", Content: prompt}}, MaxTokens: limit}
 }
 
+func fingerprintDailyBudgetUSD() float64 {
+	if limit := common.AppConfig.SourceChecks.FingerprintDailyBudgetUSD; limit != nil {
+		return *limit
+	}
+	return channelProbeDailyBudgetUSD()
+}
+
 // A round reserves three maximum-length completions and an allowance for
 // multilingual instructions. Charge only requests actually attempted.
 func fingerprintCost(cell model.RouteObservationCell) float64 {
@@ -215,7 +222,7 @@ func (b *fingerprintBank) round(ctx context.Context, target observationTarget, c
 	if err != nil {
 		return round, err
 	}
-	budget := channelProbeDailyBudgetUSD()
+	budget := fingerprintDailyBudgetUSD()
 	day := channelProbeUTCDate(time.Now())
 	if budget == 0 {
 		return round, errFingerprintBudget
@@ -409,7 +416,7 @@ func RunFingerprintSweep(ctx context.Context, now time.Time) (result ChannelProb
 	if b == nil || !model.FingerprintTableReady() {
 		return result, nil
 	}
-	if channelProbeDailyBudgetUSD() == 0 {
+	if fingerprintDailyBudgetUSD() == 0 {
 		result.BudgetHit = true
 		return result, nil
 	}
