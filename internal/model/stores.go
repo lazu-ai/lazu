@@ -91,7 +91,7 @@ func coreSchemaModels() []interface{} {
 		&ChannelProbeClaim{},
 		&RouteObservation{},
 		&RouteObservationCheck{},
-		&RouteFingerprintCheck{},
+		&RouteFingerprintCheck{}, &FingerprintBudget{},
 	}, append(RedisLedgerModels(), extensions.coreModels...)...)
 }
 

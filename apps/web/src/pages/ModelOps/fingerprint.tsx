@@ -16,7 +16,7 @@ import {
 import type { TFunction } from 'i18next';
 import './fingerprint.css';
 
-/* 指纹核对 — each day a live route is asked for three lists of random
+/* 指纹核对 — periodically a live route is asked for three lists of random
    integers; the lists are scored locally against a public reference bank and
    the claimed model either ranks first or it does not. The shell beside a
    model in a channel's model table says where that stands, and opens the last

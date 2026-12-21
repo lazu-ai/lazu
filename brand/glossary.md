@@ -16,7 +16,7 @@
 | ├ Stable tier | **稳定** | **穩定** | **Stable** | **安定** | 高可用商业或直连线路。 |
 | └ Agent tier | **Agent 专线** *(窄列 `Agent`)* | **Agent 專線** *(窄列 `Agent`)* | **Agent** | **Agent 専用** *(窄列 `Agent`)* | 高性价比编码 Agent 线路，不自动回切稳定线。 |
 | Custom discounts | **专属折扣** | **專屬折扣** | **Custom pricing** | **専用割引** | 优先级顺序：`模型 › 厂商 › 全场`（`Model › Author › All`）。 |
-| Fingerprint check | **指纹核对** | **指紋核對** | **Fingerprint check** | **フィンガープリント照合** | 每天让模型报一串随机整数，与公开参考库比对，对 `(Model, Lane)` 给出的统计结论；不是身份证明。控制台里状态胶囊写成 `指纹一致` 等，带 `指纹` 前缀。 |
+| Fingerprint check | **指纹核对** | **指紋核對** | **Fingerprint check** | **フィンガープリント照合** | 定期让模型报一串随机整数，与公开参考库比对，对 `(Model, Lane)` 给出的统计结论；不是身份证明。控制台里状态胶囊写成 `指纹一致` 等，带 `指纹` 前缀。 |
 | ├ Consistent | **与参考一致** | **與參考一致** | **Consistent with reference** | **参照データと一致** | 页面上的模型排第 1；写日期，不写概率。 |
 | ├ Inconsistent | **不一致** | **不一致** | **Inconsistent** | **不一致** | 排第 1 的是别的模型，且立刻复核一轮仍是。 |
 | ├ Inconclusive | **无法判定** | **無法判定** | **Inconclusive** | **判定不能** | 有效回答不足、前两名分不开，或复核结果不同。 |

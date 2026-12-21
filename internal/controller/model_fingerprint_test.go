@@ -28,6 +28,16 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestFingerprintWeeklyCadence(t *testing.T) {
+	useTestSourceChecks(t)
+	common.AppConfig.SourceChecks.FingerprintEveryHours = 168
+	at := time.Now().UTC()
+	r := model.FingerprintRoute{CheckedAt: &at}
+	if fingerprintDue(r, at.Add(168*time.Hour-time.Second)) || !fingerprintDue(r, at.Add(168*time.Hour)) {
+		t.Fatal("weekly boundary")
+	}
+}
+
 func TestFingerprintReferenceID(t *testing.T) {
 	b := fingerprintBank{ids: map[string]bool{"claude-opus-5.5": true, "gpt-6.2-sol": true, "qwen3.8-max-0902": true, "claude-haiku-4.5": true}}
 	shape := regexp.MustCompile(`^[a-z0-9]+([.-][a-z0-9]+)+$`)
@@ -110,7 +120,7 @@ func setupFingerprintTest(t *testing.T, dir, base string) (*gorm.DB, model.Route
 	common.AppConfig.SourceChecks = common.SourceChecksConfig{FingerprintBankDir: dir, FingerprintEveryHours: 24, FingerprintMaxPerSweep: 6, FingerprintMaxOutputTokens: 6000, FingerprintMinMargin: .1}
 	service.InitTokenEncoders()
 	db := setupMediaJobControllerTestDB(t)
-	if err := db.AutoMigrate(&model.RouteFingerprintCheck{}, &model.ChannelProbeBudget{}, &model.ChannelProbeClaim{}); err != nil {
+	if err := db.AutoMigrate(&model.RouteFingerprintCheck{}, &model.FingerprintBudget{}, &model.ChannelProbeBudget{}, &model.ChannelProbeClaim{}); err != nil {
 		t.Fatal(err)
 	}
 	cell := seedObservationUpstreamRoute(t, db, base)
@@ -414,7 +424,11 @@ func TestFingerprintConfirmationAlertAndSkippedBudget(t *testing.T) {
 	if err != nil || !skipped.Skipped || skipped.CostUSD != 0 {
 		t.Fatal(skipped, err)
 	}
-	var budget model.ChannelProbeBudget
+	var healthRows int64
+	if err := db.Model(&model.ChannelProbeBudget{}).Count(&healthRows).Error; err != nil || healthRows != 0 {
+		t.Fatal("fingerprint consumed health budget", healthRows, err)
+	}
+	var budget model.FingerprintBudget
 	if err = db.First(&budget).Error; err != nil || math.Abs(budget.ReservedUSD-12*price) > 1e-7 {
 		t.Fatal(budget, err)
 	}

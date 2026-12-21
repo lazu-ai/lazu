@@ -220,7 +220,7 @@ func (b *fingerprintBank) round(ctx context.Context, target observationTarget, c
 	if budget == 0 {
 		return round, errFingerprintBudget
 	}
-	reserved, err := model.ReserveChannelProbeBudget(day, budget, price*fingerprintPrompts)
+	reserved, err := model.ReserveFingerprintBudget(day, budget, price*fingerprintPrompts)
 	if err != nil {
 		return round, err
 	}
@@ -230,7 +230,7 @@ func (b *fingerprintBank) round(ctx context.Context, target observationTarget, c
 	unused := fingerprintPrompts
 	defer func() {
 		if unused > 0 && budget > 0 && price > 0 {
-			err = errors.Join(err, model.ReleaseChannelProbeBudget(day, float64(unused)*price))
+			err = errors.Join(err, model.ReleaseFingerprintBudget(day, float64(unused)*price))
 		}
 	}()
 	outputs := make([]lmfpd.Output, 0, fingerprintPrompts)

@@ -1,11 +1,11 @@
 ---
 title: "Fingerprint check: is the model on a lane the one it claims to be?"
-description: "How Lazu checks every day that each lane's text model answers like the model it claims to be, how to read the result, what the check cannot tell you, and how to run it yourself."
+description: "How Lazu checks every seven days that each lane's text model answers like the model it claims to be, how to read the result, what the check cannot tell you, and how to run it yourself."
 ---
 
 # Fingerprint check
 
-Every day Lazu checks the text model on each lane: the model lists a run of random integers, the distribution of the numbers is compared with a public reference library, and the check looks at whether the claimed model ranks first. The result is on each model page under "Fingerprint check", and in the model's JSON as `fingerprint`.
+Every seven days, Lazu checks each eligible text model on each lane: the model lists a run of random integers, the distribution of the numbers is compared with a public reference library, and the check looks at whether the claimed model ranks first. The result is on each model page under "Fingerprint check", and in the model's JSON as `fingerprint`.
 
 ## How it is checked
 

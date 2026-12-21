@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	// Version 51 adds route_fingerprint_check to Core via AutoMigrate. No backfill.
+	// Version 51 adds route_fingerprint_check and fingerprint_budget to Core via AutoMigrate. No backfill.
 	// Version 50 appends nullable reasoning kinds to outcomes and probes.
 	// No prefill. NULL preserves historical speed samples.
 	// Version 49 stores measured probe spans and hourly output speed histograms,
