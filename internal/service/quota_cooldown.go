@@ -10,7 +10,36 @@ import (
 
 	"github.com/go-redis/redis/v8"
 	"github.com/lazu-ai/lazu/internal/dto"
+	"github.com/lazu-ai/lazu/internal/model"
 )
+
+// Two confirmed capacity refusals within a minute give other channels a
+// one-minute preference. This is a local routing hint, separate from the
+// shared quota and health breaker. A late completion cannot end it early.
+func ObserveRouteLimit(name string, channelID int, refused bool, now time.Time) {
+	key := "refusal:" + model.RouteHealthCacheKey(name, model.ChannelLaneStable, channelID)
+	channelLimits.mu.Lock()
+	defer channelLimits.mu.Unlock()
+	state := channelLimits.scopes[key]
+	if state != nil && state.cooldownUntil > now.Unix() {
+		return
+	}
+	if !refused {
+		delete(channelLimits.scopes, key)
+		return
+	}
+	channelLimits.clean(now)
+	next := &localChannelLimit{updated: now}
+	if state != nil && state.cooldownUntil == 0 && now.Before(state.updated.Add(time.Minute)) {
+		next.cooldownUntil = now.Add(time.Minute).Unix()
+	}
+	channelLimits.scopes[key] = next
+}
+
+func RouteLimitCooling(name, lane string, channelID int, now time.Time) bool {
+	return lane == model.ChannelLaneStable &&
+		channelLimits.cooldown("refusal:"+model.RouteHealthCacheKey(name, lane, channelID), now) != nil
+}
 
 func quotaRetryAfter(raw string, now time.Time) time.Duration {
 	raw = strings.TrimSpace(raw)

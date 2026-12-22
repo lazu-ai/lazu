@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	gormsqlite "github.com/glebarez/sqlite"
@@ -10,6 +11,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/constant"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen"
+	"github.com/lazu-ai/lazu/internal/service"
 	"gorm.io/gorm"
 )
 
@@ -33,6 +35,41 @@ func setupRouterTestDB(t *testing.T) func() {
 		model.SetCoreDB(previousDB)
 		common.MemoryCacheEnabled = previousMemoryCacheEnabled
 	}
+}
+
+func TestRouteLimitSelection(t *testing.T) {
+	defer setupRouterTestDB(t)()
+	const name = "cooldown-fixture"
+	now := time.Now()
+	for id, role := range map[int]string{9311: model.AbilityRolePrimary, 9312: model.AbilityRoleBackup} {
+		ch := &model.Channel{Id: id, Type: constant.ChannelTypeOpenAI, Key: "test", Status: common.ChannelStatusEnabled, Group: "stable", Models: name}
+		if err := model.CoreDB().Create(ch).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := model.CoreDB().Create(&model.Ability{Group: ch.Group, Model: name, ChannelId: id, Enabled: true, Weight: 1, Role: role}).Error; err != nil {
+			t.Fatal(err)
+		}
+		defer service.ObserveRouteLimit(name, id, false, now.Add(time.Minute))
+	}
+	check := func(excluded map[int]struct{}, want int) {
+		t.Helper()
+		ch, _, err := SelectProtocolCompatibleChannel(nil, "stable", name, excluded)
+		if err != nil || ch == nil || ch.Id != want {
+			t.Fatalf("wanted %d, got %v (%v)", want, ch, err)
+		}
+	}
+	service.ObserveRouteLimit(name, 9311, true, now)
+	check(nil, 9311)
+	service.ObserveRouteLimit(name, 9311, true, now)
+	check(nil, 9312)
+	check(map[int]struct{}{9312: {}}, 9311)
+	req := &RequestContext{ResolvedModel: name, DefaultGroup: "stable"}
+	if d, reason := SelectByAffinity(req, AffinityRecord{ChannelID: 9311, Group: "stable"}); d != nil || reason != "channel_capacity" {
+		t.Fatalf("affinity overrode cooldown: %v %s", d, reason)
+	}
+	service.ObserveRouteLimit(name, 9312, true, now)
+	service.ObserveRouteLimit(name, 9312, true, now)
+	check(nil, 9311)
 }
 
 func TestProtocolRoutingPrefersNativeOverHigherPriorityBridge(t *testing.T) {

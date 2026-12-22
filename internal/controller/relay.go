@@ -398,6 +398,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 				capture.FailureEvidence((*dto.Dispatch)(relayInfo.LastDispatch()))
 			}
 			relayInfo.FinishDispatch(lazuErr)
+			if d := relayInfo.LastDispatch(); group == model.ChannelLaneStable && relayInfo.ProtocolPlan != nil && d != nil && d.ChannelID == channel.Id {
+				refused := d.HTTPStatus == http.StatusTooManyRequests && d.Rejected && d.CostState == "rejected"
+				service.ObserveRouteLimit(originalModel, channel.Id, refused, time.Now())
+			}
 			if d := relayInfo.LastDispatch(); d != nil && lazuErr != nil && d.Delivery == "" && c.Writer.Written() {
 				relayInfo.RecordDelivery(c, nil, lazuErr)
 			}
@@ -450,7 +454,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		plan := planRelayRetry(c, lazuErr, i, time.Since(relayStartedAt), channelSwitchesUsed)
 		if plan.Independent {
 			alternate = independentRetryChannel(c, group, originalModel, channel)
-			if alternate == nil && (relayInfo.ProtocolRequest != nil && len(relayInfo.ProtocolRequest.Tools) > 0 || providerLimit(relayInfo.LastDispatch(), channel) || len(relayInfo.Execution.Sends) >= 2) {
+			if alternate == nil && (lazuErr.GetErrorCode() == types.ErrorCodeUpstreamCapacity || relayInfo.ProtocolRequest != nil && len(relayInfo.ProtocolRequest.Tools) > 0 || providerLimit(relayInfo.LastDispatch(), channel) || len(relayInfo.Execution.Sends) >= 2) {
 				// No independent target. Never repeat the rejected call on the same provider.
 				plan = relayRetryPlan{Reason: "no independent upstream"}
 			} else if alternate == nil {

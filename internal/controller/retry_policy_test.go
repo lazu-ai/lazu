@@ -828,6 +828,7 @@ func TestIntermediateProviderRefusal(t *testing.T) {
 
 func TestGroupCapacityRefusalWithFunctionDefinitions(t *testing.T) {
 	const raw = `{"type":"api_limit","error":{"type":"system_error","message":"当前分组上游负载已饱和，请稍后再试 (request id: abc123)"}}`
+	const nested = `{"error":{"code":"api_limit","type":"system_error","message":"当前分组上游负载已饱和，请稍后再试 (request id: abc123)"}}`
 	for _, tc := range []struct {
 		tool   string
 		status int
@@ -835,6 +836,18 @@ func TestGroupCapacityRefusalWithFunctionDefinitions(t *testing.T) {
 		want   bool
 	}{
 		{"function", 429, raw, true},
+		{"function", 429, nested, true},
+		{"function", 429, strings.Replace(nested, "api_limit", "other", 1), false},
+		{"function", 429, strings.Replace(nested, "system_error", "other", 1), false},
+		{"function", 429, strings.Replace(nested, "上游", "其他", 1), false},
+		{"function", 429, strings.Replace(nested, `"code"`, `"code":"api_limit","code"`, 1), false},
+		{"function", 429, strings.Replace(nested, "{", `{"error":{},`, 1), false},
+		{"function", 429, strings.Replace(nested, "{", `{"output":[],`, 1), false},
+		{"function", 429, strings.Replace(nested, `"code"`, `"usage":{},"code"`, 1), false},
+		{"function", 429, strings.Replace(nested, "{", `{"type":"api_limit",`, 1), false},
+		{"function", 200, nested, false},
+		{"function", 503, nested, false},
+		{"web_search", 429, nested, false},
 		{"function", 429, strings.Replace(raw, "api_limit", "other", 1), false},
 		{"function", 429, strings.Replace(raw, "{", `{"type":"api_limit",`, 1), false},
 		{"function", 429, strings.Replace(raw, "system_error", "rate_limit_error", 1), false}, {"web_search", 429, raw, false}, {"function", 503, raw, false},

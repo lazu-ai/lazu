@@ -58,13 +58,15 @@ func ObserveUpstreamRejection(d *relaycommon.Dispatch, status int, raw, feature 
 	// Never extend this exception to a 200 stream that may have started.
 	overload := (status == http.StatusBadGateway || status == http.StatusServiceUnavailable) &&
 		obj.Get("error.code").Str == "server_is_overloaded" && obj.Get("error.type").Str == "service_unavailable_error"
-	// api_limit is a separate envelope. Never let another error inside
-	// it fall through to the general tag allowlist. Both objects must have
-	// exactly two distinct fields, with no usage or output alongside them.
-	if status == http.StatusTooManyRequests && obj.Get("type").Str == "api_limit" && obj.Get("error.type").Str == "system_error" && groupCapacityMessage.MatchString(obj.Get("error.message").Str) {
+	// The same saturation refusal puts api_limit in either type or
+	// error.code. Accept only those exact envelopes, without extra fields,
+	// duplicate keys, usage or output.
+	if status == http.StatusTooManyRequests && obj.Get("error.type").Str == "system_error" && groupCapacityMessage.MatchString(obj.Get("error.message").Str) {
 		outer, outerErr := textgen.RetainTopLevelFields([]byte(raw))
 		inner, innerErr := textgen.RetainTopLevelFields(outer["error"])
-		if outerErr == nil && innerErr == nil && len(outer) == 2 && len(inner) == 2 {
+		topLevel := len(outer) == 2 && len(inner) == 2 && obj.Get("type").Str == "api_limit"
+		nested := len(outer) == 1 && len(inner) == 3 && obj.Get("error.code").Str == "api_limit"
+		if outerErr == nil && innerErr == nil && (topLevel || nested) {
 			d.Rejected = true
 			return
 		}
