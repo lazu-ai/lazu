@@ -89,13 +89,15 @@ type bodyBuilder struct {
 	artifact, inBinary   bool
 }
 
+var errPackBuffer = fmt.Errorf("pack buffer: %w", ErrFull)
+
 func (r *recordBuilder) charge(n int) bool {
 	if r.err != nil {
 		return false
 	}
 	if r.p.resident.Add(int64(n)) > r.p.j.cfg.QueueBytes {
 		r.p.resident.Add(-int64(n))
-		r.err = ErrFull
+		r.err = errPackBuffer
 		return false
 	}
 	r.charged += int64(n)
@@ -261,7 +263,11 @@ func (r *recordBuilder) splitMedia(b *bodyBuilder, tag byte, data []byte, final 
 			if n%4 == 0 && !bytes.ContainsAny(encoded, "\r\n") {
 				binary, err := base64.StdEncoding.Strict().AppendDecode(nil, encoded)
 				if err == nil {
-					if b.media != nil || b.external && inputMedia(binary) {
+					if b.media == nil && b.external && !more && n == end && inputMedia(binary) {
+						if r.err = r.singleInput(b, binary); r.err != nil {
+							return nil
+						}
+					} else if b.media != nil || b.external && inputMedia(binary) {
 						if r.err = r.stageInput(b, binary); r.err != nil {
 							return nil
 						}
@@ -425,10 +431,14 @@ func (r *recordBuilder) ingest(piece piece) {
 			r.fragment(b)
 		}
 	}
-	// Keep parsing and hashing ordinary input away from first-token
-	// latency. Larger inputs still drain incrementally to bound memory.
-	if piece.finish && (b.response || b.artifact || b.fragmented || b.buffered > 2<<20) {
+	// Release completed media inputs while a long response is still
+	// streaming. Small ordinary bodies can wait until the session ends.
+	if piece.finish && (b.response || b.artifact || b.fragmented || b.buffered > 2<<20 ||
+		b.external && b.buffered >= chunkSize || r.p.resident.Load() >= r.p.j.cfg.QueueBytes/2) {
 		r.finishBody(b)
+		if r.p.resident.Load() >= r.p.j.cfg.QueueBytes/2 && r.pendingBytes >= chunkSize {
+			r.flush()
+		}
 	}
 }
 
@@ -541,6 +551,7 @@ func (s *Session) runPacked() {
 		r.uncharge(r.charged)
 		if r.err != nil {
 			common.IncrementOperationalCounter("capture.storage_failed")
+			reportPackFailure("write", r.err, s.ref.locator())
 			if errors.Is(r.err, ErrFull) {
 				common.IncrementOperationalCounter("capture.pack.pressure")
 			}

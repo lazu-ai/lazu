@@ -1164,3 +1164,188 @@ func TestExternalInputCorruptionStopsPublication(t *testing.T) {
 		t.Fatal("dangling input accepted")
 	}
 }
+
+func TestRepeatedInputDoesNotNeedCatalogWriter(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.ExternalInputs = true
+	j := packedJournal(t, cfg)
+	ref := testRef()
+	p := j.packs
+	r := recordBuilder{p: p, day: ref.name()[:10], scope: p.scope(ref)}
+	body := []byte(fmt.Sprintf("{\"image\":\"data:image/png;base64,%s\"}", base64.StdEncoding.EncodeToString(append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte("x"), 16000)...))))
+	build := func() recipe {
+		b := &bodyBuilder{external: true}
+		r.structure(b, body)
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		if !strings.Contains(strings.Join(b.recipe.Refs, ","), ",a") {
+			t.Fatal("missing external input")
+		}
+		return b.recipe
+	}
+	first := build()
+	tx, err := p.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err = p.db.Exec("PRAGMA busy_timeout=25"); err != nil {
+		t.Fatal(err)
+	}
+	for range 64 {
+		if !slices.Equal(build().Refs, first.Refs) {
+			t.Fatal("changed recipe")
+		}
+	}
+}
+
+type delayedInputRemote struct {
+	*packRemote
+	mu           sync.Mutex
+	active, peak int
+	blocked      string
+}
+
+func (d *delayedInputRemote) CreateArchive(ctx context.Context, key string, src io.ReadSeeker, size int64, sha, md string) error {
+	d.mu.Lock()
+	d.active++
+	d.peak = max(d.peak, d.active)
+	d.mu.Unlock()
+	defer func() { d.mu.Lock(); d.active--; d.mu.Unlock() }()
+	time.Sleep(10 * time.Millisecond)
+	if key == d.blocked {
+		return ErrUnavailable
+	}
+	return d.packRemote.CreateArchive(ctx, key, src, size, sha, md)
+}
+
+func TestInputFailureDoesNotBlockOtherUploads(t *testing.T) {
+	cfg := testConfig(t)
+	dst := &delayedInputRemote{packRemote: newPackRemote()}
+	cfg.Remote = dst
+	j := packedJournal(t, cfg)
+	p := j.packs
+	ref := testRef()
+	r := recordBuilder{p: p, day: ref.name()[:10], scope: p.scope(ref)}
+	for i := range 70 {
+		b := &bodyBuilder{}
+		if err := r.stageInput(b, []byte{byte(i)}); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.finishInput(b); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			dst.blocked = inputPrefix + inputName(r.day, b.recipe.Refs[0][1:])
+		}
+	}
+	start := time.Now()
+	if err := p.publishInputs(t.Context()); !errors.Is(err, ErrUnavailable) {
+		t.Fatal(err)
+	}
+	t.Logf("published=%d peak=%d elapsed=%s", len(dst.entries), dst.peak, time.Since(start))
+	if len(dst.entries) != 69 || dst.peak < 2 || dst.peak > 4 {
+		t.Fatal("unrelated inputs stalled or concurrency unbounded")
+	}
+	if _, err := os.Stat(p.path(strings.TrimPrefix(dst.blocked, inputPrefix))); err != nil {
+		t.Fatal(err)
+	}
+	dst.blocked = ""
+	if err := p.publishInputs(t.Context()); err != nil || len(dst.entries) != 70 || dst.puts != 70 {
+		t.Fatal("retry", err, len(dst.entries), dst.puts)
+	}
+}
+
+func TestFinishedMediaRequestsReleaseBufferBeforeResponse(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.QueueBytes = 1 << 20
+	cfg.ExternalInputs = true
+	j := packedJournal(t, cfg)
+	p := j.packs
+	raw := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte("x"), 260000)...)
+	data := []byte(fmt.Sprintf("{\"image\":\"data:image/png;base64,%s\"}", base64.StdEncoding.EncodeToString(raw)))
+	for i := range 12 {
+		ref := testRef()
+		r := &recordBuilder{p: p, day: ref.name()[:10], scope: p.scope(ref), streams: map[int]*bodyBuilder{}}
+		defer func() { r.uncharge(r.charged) }()
+		tag := bodyTag(1, ClientRequest, 0)
+		for off := 0; off < len(data); off += chunkSize {
+			r.ingest(piece{tag: tag, data: data[off:min(len(data), off+chunkSize)]})
+		}
+		r.ingest(piece{tag: tag, finish: true})
+		if r.err != nil {
+			t.Fatalf("request %d while awaiting responses: %v", i, r.err)
+		}
+	}
+	if n := p.resident.Load(); n >= cfg.QueueBytes/2 {
+		t.Fatalf("held %d bytes", n)
+	}
+}
+
+func TestPackBusyRetryOnlyBeforeMutation(t *testing.T) {
+	p := packedJournal(t, testConfig(t)).packs
+	tx, err := p.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err = p.db.Exec("PRAGMA busy_timeout=1"); err != nil {
+		t.Fatal(err)
+	}
+	before := common.SnapshotHotPathMetrics().Counters["capture.pack.busy_retry"]
+	if _, err = p.beginWrite(); packFailure(err) != "sqlite_busy" {
+		t.Fatal(err)
+	}
+	if n := common.SnapshotHotPathMetrics().Counters["capture.pack.busy_retry"] - before; n != 1 {
+		t.Fatal(n)
+	}
+	if err = tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	next, err := p.beginWrite()
+	if err != nil {
+		t.Fatal(err)
+	}
+	next.Rollback()
+	if packFailure(errPackBuffer) != "buffer" || !errors.Is(errPackBuffer, ErrFull) || packFailure(ErrFull) != "capacity" {
+		t.Fatal("buffer and disk failure classification")
+	}
+}
+
+func TestConcurrentRepeatedInputsRoundTrip(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.ExternalInputs = true
+	dst := newPackRemote()
+	cfg.Remote = dst
+	j := packedJournal(t, cfg)
+	raw := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte("x"), 16000)...)
+	url := "data:image/png;base64," + base64.StdEncoding.EncodeToString(raw)
+	body, err := json.Marshal(map[string][]string{"images": slices.Repeat([]string{url}, 18)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := make([]Ref, 24)
+
+	for i := range refs {
+		refs[i] = testRef()
+
+		packedFixture(t, j, refs[i], body, []byte("{}"), "")
+
+	}
+
+	drain(t, j)
+	if err := j.packs.publishInputs(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := dst.puts; n != 1 {
+		t.Fatal("unexpected uploads", n)
+	}
+	for _, ref := range refs {
+		for _, idx := range []int{0, 1} {
+			if !bytes.Equal(exportPacked(t, j, ref, idx), body) {
+				t.Fatal("input changed")
+			}
+		}
+	}
+}

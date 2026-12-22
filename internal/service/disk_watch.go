@@ -95,6 +95,9 @@ func (a *deliveryAlerts) check(now time.Time) {
 		return
 	}
 	title := fmt.Sprintf("%s 请求归档积压", common.NodeName)
+	if !stalled && uploads > a.uploads {
+		title = fmt.Sprintf("%s 请求归档扫描或上传失败", common.NodeName)
+	}
 	if lost > a.lost {
 		title = fmt.Sprintf("%s 请求归档不完整", common.NodeName)
 	}
@@ -104,6 +107,9 @@ func (a *deliveryAlerts) check(now time.Time) {
 			{Label: "新增缺失或写入异常", Value: fmt.Sprint(lost - a.lost)},
 			{Label: "进程累计准入失败", Value: fmt.Sprintf("并发 %d · 磁盘 %d · 存储 %d · 无效 %d · 过期或删除 %d · 正在关闭 %d", counts["capture.admission.slots"], counts["capture.admission.disk"], counts["capture.admission.storage"], counts["capture.admission.invalid"], counts["capture.admission.gone"], counts["capture.admission.closing"])},
 			{Label: "新增扫描或上传失败", Value: fmt.Sprint(uploads - a.uploads)},
+			{Label: "待上传分片或附件", Value: fmt.Sprint(gauges["backlog_files"])},
+			{Label: "打包缓冲", Value: fmt.Sprintf("%.1f / %.1f MiB · 等待提交 %d", float64(gauges["pack_buffer_bytes"])/(1<<20), float64(gauges["queue_limit_bytes"])/(1<<20), gauges["pack_committing"])},
+			{Label: "本进程累计归档异常", Value: fmt.Sprintf("缓冲耗尽 %d · 写锁超时 %d · 文件系统 %d · 远端响应异常 %d", counts["capture.pack.write.buffer"], counts["capture.pack.write.sqlite_busy"]+counts["capture.pack.maintenance.sqlite_busy"], counts["capture.pack.write.filesystem"]+counts["capture.pack.maintenance.filesystem"], counts["capture.pack.maintenance.remote"])},
 			{Label: "最早待上传分片或附件已等待", Value: (time.Duration(gauges["oldest_ready_seconds"]) * time.Second).String()},
 			{Label: "本地暂存", Value: fmt.Sprintf("%.1f / %.1f GiB", float64(used)/(1<<30), float64(limit)/(1<<30))},
 			{Label: "应急预留", Value: fmt.Sprintf("%.1f GiB", float64(gauges["reserve_bytes"])/(1<<30))},
