@@ -426,6 +426,9 @@ func pollManagedMedia(ctx context.Context, job model.MediaJob, op *model.MediaOp
 	if updated := job.OperationInfo(); updated != nil && updated.Phase == "stored" && len(updated.Files) > 0 {
 		return ProcessMediaJob(ctx, job)
 	}
+	if op.ImageProtocol == model.MediaImageNested || op.ImageProtocol == model.MediaImageFixed {
+		delay = min(delay, 5*time.Second)
+	}
 	return job.Reschedule(now.Add(delay))
 }
 

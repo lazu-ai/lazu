@@ -86,6 +86,9 @@ func (a *Adaptor) GetRequestURL(info *relaycommon.RelayInfo) (string, error) {
 		// a planned attempt goes to the endpoint its plan chose, a bridged
 		// Claude or Gemini client included (both are always planned)
 		requestPath := info.RequestURLPath
+		if info.NestedImage != nil {
+			requestPath = "/v1/images/generations"
+		}
 		if info.ProtocolPlan != nil {
 			switch info.ProtocolPlan.UpstreamProtocol.Family {
 			case textgen.ProtocolOpenAIResponses:
@@ -347,6 +350,20 @@ func (a *Adaptor) ConvertAudioRequest(c *gin.Context, info *relaycommon.RelayInf
 }
 
 func (a *Adaptor) ConvertImageRequest(c *gin.Context, info *relaycommon.RelayInfo, request dto.ImageRequest) (any, error) {
+	if info != nil && info.ChannelMeta != nil {
+		if rule := info.ChannelOtherSettings.NestedImage(info.OriginModelName); rule.ImageProfile != "" {
+			if len(info.ParamOverride) != 0 {
+				return nil, errors.New("image task overrides are not supported")
+			}
+			out, err := rule.ConvertNestedImage(request, c.Request.MultipartForm, info.RelayMode == relayconstant.RelayModeImagesEdits)
+			if err != nil {
+				return nil, err
+			}
+			info.NestedImage = &out
+			c.Request.Header.Set("Content-Type", "application/json")
+			return out, nil
+		}
+	}
 	if dto.IsSeedream(request.Model) {
 		if info.RelayMode == relayconstant.RelayModeImagesEdits {
 			return nil, errors.New("Seedream editing uses JSON image on /v1/images/generations")

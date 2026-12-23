@@ -28,17 +28,19 @@ type MediaRates struct {
 	Lane     string     `json:"lane"`
 }
 type mediaRate struct {
-	PerRequest bool                 `json:"per_request,omitempty"`
-	Version    int64                `json:"version"`
-	Request    *billing.MicroUSD    `json:"request,omitempty"`
-	Second     *billing.MicroUSD    `json:"second,omitempty"`
-	Input      *billing.MicroUSD    `json:"input,omitempty"`
-	Output     *billing.MicroUSD    `json:"output,omitempty"`
-	Images     *billing.ImagePrices `json:"images,omitempty"`
+	ImageInput  *billing.MicroUSD    `json:"image_input,omitempty"`
+	ImageOutput *billing.MicroUSD    `json:"image_output,omitempty"`
+	PerRequest  bool                 `json:"per_request,omitempty"`
+	Version     int64                `json:"version"`
+	Request     *billing.MicroUSD    `json:"request,omitempty"`
+	Second      *billing.MicroUSD    `json:"second,omitempty"`
+	Input       *billing.MicroUSD    `json:"input,omitempty"`
+	Output      *billing.MicroUSD    `json:"output,omitempty"`
+	Images      *billing.ImagePrices `json:"images,omitempty"`
 }
 
 func freezeMediaRate(sheet billing.PriceSheet) mediaRate {
-	return mediaRate{Version: sheet.PricingVersion, Request: sheet.RequestMicrousd, Second: sheet.SecondMicrousd, Input: sheet.InputPerMtokMicrousd, Output: sheet.OutputPerMtokMicrousd, Images: sheet.Images}
+	return mediaRate{ImageInput: sheet.ImageInputPerMtokMicrousd, ImageOutput: sheet.ImageOutputPerMtokMicrousd, Version: sheet.PricingVersion, Request: sheet.RequestMicrousd, Second: sheet.SecondMicrousd, Input: sheet.InputPerMtokMicrousd, Output: sheet.OutputPerMtokMicrousd, Images: sheet.Images}
 }
 func (rate mediaRate) quote(fact usagepkg.Fact) billing.QuoteResult {
 	u := billingUsageFromMediaFact(fact)
@@ -63,7 +65,7 @@ func (rate mediaRate) quote(fact usagepkg.Fact) billing.QuoteResult {
 	if rate.Output == nil {
 		u.OutputTokens = 0
 	}
-	return billing.Quote(u, billing.PriceSheet{ModelName: fact.ModelName, PricingVersion: rate.Version, RequestMicrousd: rate.Request, SecondMicrousd: rate.Second, InputPerMtokMicrousd: rate.Input, OutputPerMtokMicrousd: rate.Output, Images: rate.Images}, nil)
+	return billing.Quote(u, billing.PriceSheet{ImageInputPerMtokMicrousd: rate.ImageInput, ImageOutputPerMtokMicrousd: rate.ImageOutput, ModelName: fact.ModelName, PricingVersion: rate.Version, RequestMicrousd: rate.Request, SecondMicrousd: rate.Second, InputPerMtokMicrousd: rate.Input, OutputPerMtokMicrousd: rate.Output, Images: rate.Images}, nil)
 }
 
 type MediaJobBillingResult struct {
@@ -1093,6 +1095,14 @@ func (price ModelSellPrice) ValidateImagePricing(name string) error {
 }
 
 func mediaJobSellPriceSupportsJob(job MediaJob, price ModelSellPrice) bool {
+	if op := job.OperationInfo(); job.Kind == MediaJobKindImage && op != nil {
+		switch op.ImageProtocol {
+		case MediaImageNested:
+			return price.ImageOutputPerMtok != nil && *price.ImageOutputPerMtok > 0 && price.ImageInputPerMtok != nil && price.InputPerMtok != nil && price.OutputPerMtok != nil && price.RequestUSD == nil && price.ImagePricing == nil
+		case MediaImageFixed:
+			return price.RequestUSD != nil && *price.RequestUSD > 0 && price.ImagePricing == nil && op.RequestedCount == 1
+		}
+	}
 	switch job.Kind {
 	case MediaJobKindVideo:
 		return videoPriceModesOfSellPrice(price).any()
@@ -1199,6 +1209,28 @@ func mediaJobUsageFactFor(job MediaJob, channelID int, settle bool) usagepkg.Fac
 		ModelName:      job.ModelName,
 		ProviderFamily: strings.ToLower(strings.TrimSpace(job.Provider)),
 		MediaUnits:     &units,
+	}
+	if op := job.OperationInfo(); job.Kind == MediaJobKindImage && op != nil && op.ImageProtocol == MediaImageNested {
+		u := op.ImageUsage
+		if !settle || u == nil {
+			per := 1120
+			switch units.ResolutionTier {
+			case "0.5K":
+				per = 747
+			case "2K":
+				per = 1680
+			case "4K":
+				per = 2520
+			}
+			images := per * max(1, op.RequestedCount)
+			u = &dto.Usage{PromptTokens: op.InputTokens*max(1, op.RequestedCount) + 2240*op.ReferenceImages*max(1, op.RequestedCount), CompletionTokens: images + 2048}
+			u.PromptTokensDetails.ImageTokens = 2240 * op.ReferenceImages * max(1, op.RequestedCount)
+			u.CompletionTokenDetails.ImageTokens = images
+		}
+		summary := usagepkg.SummaryFromDTO(u)
+		fact.PromptTokens, fact.CompletionTokens = summary.PromptTokens, summary.CompletionTokens
+		fact.InputTokens, fact.OutputTokens = summary.InputTokens, summary.OutputTokens
+		fact.Dimensions = summary.Dimensions
 	}
 	if op := job.OperationInfo(); job.Kind == MediaJobKindImage && op != nil && op.Rates != nil && (op.Rates.Customer.Images != nil || (op.Rates.Provider != nil && op.Rates.Provider.Images != nil)) {
 		fact.ImageUsage = &billing.ImageUsage{InputImages: op.ReferenceImages}
@@ -1826,6 +1858,12 @@ func billingUsageFromMediaFact(fact usagepkg.Fact) billing.Usage {
 			continue
 		}
 		switch dimension.Name {
+		case usagepkg.DimensionImageInput:
+			out.ImageInputTokens += dimension.Quantity
+			out.InputTokens = max(0, out.InputTokens-dimension.Quantity)
+		case usagepkg.DimensionImageOutput:
+			out.ImageOutputTokens += dimension.Quantity
+			out.OutputTokens = max(0, out.OutputTokens-dimension.Quantity)
 		case usagepkg.DimensionRequest:
 			out.RequestCount += dimension.Quantity
 		case usagepkg.DimensionSecond:

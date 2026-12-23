@@ -407,7 +407,11 @@ func AcceptMediaResult(ctx context.Context, job *model.MediaJob, resp *http.Resp
 		binary = raw
 		result.Data = []mediaTaskOutput{{}}
 	} else {
-		if err := result.decode(raw, op); err != nil {
+		if op.ImageProtocol == model.MediaImageNested || op.ImageProtocol == model.MediaImageFixed {
+			if err := result.nested(raw, op.ImageProtocol == model.MediaImageFixed, submit); err != nil {
+				return err
+			}
+		} else if err := result.decode(raw, op); err != nil {
 			return err
 		}
 		if result.ID == "" {

@@ -21,6 +21,8 @@ import (
 )
 
 const (
+	MediaImageNested = "nested"
+	MediaImageFixed  = "nested-fixed"
 	MediaImageGemini = "gemini"
 	MediaImageImagen = "imagen"
 )
