@@ -64,6 +64,7 @@ type packStore struct {
 	growth, resident atomic.Int64
 	committing       atomic.Int64
 	pressure         atomic.Bool
+	resumeInput      int64  // next maintenance pass starts after a failed page
 	reconciledDay    string // accessed only by the maintenance owner
 }
 

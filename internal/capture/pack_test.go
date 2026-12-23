@@ -1205,6 +1205,7 @@ type delayedInputRemote struct {
 	mu           sync.Mutex
 	active, peak int
 	blocked      string
+	blockPage    map[string]bool
 }
 
 func (d *delayedInputRemote) CreateArchive(ctx context.Context, key string, src io.ReadSeeker, size int64, sha, md string) error {
@@ -1214,10 +1215,37 @@ func (d *delayedInputRemote) CreateArchive(ctx context.Context, key string, src 
 	d.mu.Unlock()
 	defer func() { d.mu.Lock(); d.active--; d.mu.Unlock() }()
 	time.Sleep(10 * time.Millisecond)
-	if key == d.blocked {
+	if key == d.blocked || d.blockPage[key] {
 		return ErrUnavailable
 	}
 	return d.packRemote.CreateArchive(ctx, key, src, size, sha, md)
+}
+
+func TestInputFailureResumesPastFailedPage(t *testing.T) {
+	cfg := testConfig(t)
+	dst := &delayedInputRemote{packRemote: newPackRemote(), blockPage: make(map[string]bool)}
+	cfg.Remote = dst
+	p := packedJournal(t, cfg).packs
+	ref := testRef()
+	r := recordBuilder{p: p, day: ref.name()[:10], scope: p.scope(ref)}
+	for i := range 65 {
+		b := &bodyBuilder{}
+		if err := r.singleInput(b, []byte{byte(i)}); err != nil {
+			t.Fatal(err)
+		}
+		if i < 64 {
+			dst.blockPage[inputPrefix+inputName(r.day, b.recipe.Refs[0][1:])] = true
+		}
+	}
+	for want := range 2 {
+		if err := p.publishInputs(t.Context()); !errors.Is(err, ErrUnavailable) || len(dst.entries) != want {
+			t.Fatalf("published=%d want=%d err=%v", len(dst.entries), want, err)
+		}
+	}
+	dst.blockPage = nil
+	if err := p.publishInputs(t.Context()); err != nil || dst.puts != 65 {
+		t.Fatal("retry", err, dst.puts)
+	}
 }
 
 func TestInputFailureDoesNotBlockOtherUploads(t *testing.T) {

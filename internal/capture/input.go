@@ -274,7 +274,14 @@ func (p *packStore) publishInputs(ctx context.Context) error {
 		size int64
 	}
 	var first error
-	for after < high {
+	// Rotate past an entirely failed page on the next attempt, but
+	// revisit the skipped prefix before allowing any pack to publish.
+	after = min(p.resumeInput, high)
+	wrap := after
+	for after < high || wrap > 0 {
+		if after >= high {
+			after, high, wrap = 0, wrap, 0
+		}
 		rows, err := p.db.QueryContext(ctx, "SELECT seq,name,bytes FROM inputs WHERE published=0 AND seq>? AND seq<=? ORDER BY seq LIMIT 64", after, high)
 		if err != nil {
 			return err
@@ -292,7 +299,8 @@ func (p *packStore) publishInputs(ctx context.Context) error {
 			return err
 		}
 		if len(page) == 0 {
-			break
+			after = high
+			continue
 		}
 		if !ok {
 			return ErrUnavailable
@@ -329,9 +337,11 @@ func (p *packStore) publishInputs(ctx context.Context) error {
 			}
 		}
 		if failed == len(page) {
-			break
+			p.resumeInput = after
+			return first
 		}
 	}
+	p.resumeInput = 0
 	return first
 }
 
