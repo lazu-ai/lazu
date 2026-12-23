@@ -207,6 +207,7 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 	var deferred, saturated *model.Channel
 	alternatives := len(nativeCompatible) + len(bridgedCompatible) + len(degradedCompatible)
 	for _, tier := range [][]model.RoutingCandidate{nativeCompatible, bridgedCompatible, degradedCompatible} {
+		var throttled *model.Channel
 		for len(tier) > 0 {
 			index := weightedCapacityCandidate(tier, preferredIntents)
 			if index >= 0 && !agentBackup {
@@ -230,8 +231,12 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 			candidate := tier[index]
 			tier = slices.Delete(tier, index, index+1)
 			ch := candidate.Channel
+			other := ch.GetOtherSettings()
+			if _, restricted := other.OutageOnly[modelName]; restricted && throttled != nil && excluded == nil {
+				continue
+			}
 			setting := ch.GetSetting()
-			share, err := service.CheckChannelCapacity(ctx, ch.Id, setting, ch.GetOtherSettings().QuotaPacing, estimate)
+			share, err := service.CheckChannelCapacity(ctx, ch.Id, setting, other.QuotaPacing, estimate)
 			var exhausted *service.ChannelCapacityError
 			if errors.As(err, &exhausted) {
 				if exhausted.Trigger == service.CapacityModelCooldown && (cooling == nil || exhausted.RetryAfter < cooling.RetryAfter) {
@@ -262,8 +267,20 @@ func selectCompatibleRoute(c *gin.Context, group, modelName string, excluded map
 			if deferred != nil && model.RouteIsRetreating(candidate.Model, selectedGroup, ch.Id, time.Now()) {
 				continue
 			}
+			// Only defer within the same compatibility tier. Keep the best
+			// eligible channel if every alternative is cooling or unavailable.
+			if !isDecision && (len(tier) > 0 || throttled != nil) && service.RouteLimitCooling(modelName, selectedGroup, ch.Id, time.Now()) {
+				if throttled == nil {
+					throttled = ch
+				}
+				continue
+			}
 			service.RecordQuotaFallbacks(skipped, modelName, selectedGroup, ch)
 			return ch, selectedGroup, nil
+		}
+		if throttled != nil {
+			service.RecordQuotaFallbacks(skipped, modelName, selectedGroup, throttled)
+			return throttled, selectedGroup, nil
 		}
 	}
 	if deferred != nil {

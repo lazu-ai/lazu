@@ -268,6 +268,9 @@ func SelectByAffinity(req *RequestContext, record AffinityRecord) (*Decision, st
 	if reason := affinityPlanRejection(req, candidate.Channel); reason != "" {
 		return nil, reason
 	}
+	if service.RouteLimitCooling(req.ResolvedModel, record.Group, candidate.Channel.Id, time.Now()) {
+		return nil, "channel_capacity"
+	}
 	if req.GinContext != nil && req.GinContext.Request != nil {
 		channel := candidate.Channel
 		share, err := service.CheckChannelCapacity(service.WithPoolModel(req.GinContext.Request.Context(), req.ResolvedModel, record.Group), channel.Id, channel.GetSetting(), channel.GetOtherSettings().QuotaPacing, service.ChannelInputTokenEstimate(req.GinContext))

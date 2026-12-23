@@ -22,6 +22,7 @@ import (
 	"github.com/lazu-ai/lazu/internal/middleware"
 	"github.com/lazu-ai/lazu/internal/model"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen/fixtures"
+	"github.com/lazu-ai/lazu/internal/service"
 	"github.com/lazu-ai/lazu/pkg/billing"
 	"github.com/tidwall/gjson"
 )
@@ -76,6 +77,9 @@ func deliveryFixtureFor(t *testing.T, name string, channelType int, settings str
 		url := upstream.URL
 		allowLocalRelayUpstream(t, url)
 		priority, noBan := int64(10-i*10), 0
+		// Independent fixtures reuse channel IDs. Expire their local limit
+		// hints just as the fixture database is discarded.
+		t.Cleanup(func() { service.ObserveRouteLimit(name, 991+i, false, time.Now().Add(time.Minute)) })
 		channel := model.Channel{Id: 991 + i, Type: channelType, Key: "local-upstream", Status: common.ChannelStatusEnabled, Name: fmt.Sprintf("stream-%d", i), Models: name, Group: model.ChannelLaneStable, BaseURL: &url, Priority: &priority, AutoBan: &noBan, OtherSettings: settings}
 		if err := model.CoreDB().Create(&channel).Error; err != nil {
 			t.Fatal(err)
@@ -238,6 +242,50 @@ func TestTwoChannelGenerationEvidence(t *testing.T) {
 			f.balance(t, 0, 1+extra)
 		})
 	}
+}
+
+const groupCapacityRefusal = `{"error":{"code":"api_limit","message":"当前分组上游负载已饱和，请稍后再试 (request id: abc123)","type":"system_error"}}`
+
+func TestGroupCapacityWithoutBackup(t *testing.T) {
+	f := newDeliveryFixture(t, constant.ChannelTypeOpenAI, deliveryChatSettings, false, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		io.WriteString(w, groupCapacityRefusal)
+	})
+	status, _, _ := f.call(t, "/v1/chat/completions", syncChatRequest)
+	if status != http.StatusTooManyRequests {
+		t.Fatalf("expected a single 429, got %d", status)
+	}
+	f.balance(t, 0, 1)
+}
+
+func TestResponsesGroupCapacityFailover(t *testing.T) {
+	const body = `{"model":"delivery-fixture","input":"hello","stream":true,"store":false,"max_output_tokens":100}`
+	var primary, backup atomic.Int32
+	f := newDeliveryFixture(t, constant.ChannelTypeOpenAI, `{"protocol_dialect":"openai"}`, false, func(w http.ResponseWriter, r *http.Request) {
+		primary.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Retry-After", "90")
+		w.WriteHeader(http.StatusTooManyRequests)
+		io.WriteString(w, groupCapacityRefusal)
+	}, func(w http.ResponseWriter, r *http.Request) {
+		backup.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_fixture\",\"status\":\"completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n")
+	})
+	if err := model.CoreDB().Model(&model.Ability{}).Where("channel_id = ?", 992).Update("role", model.AbilityRoleBackup).Error; err != nil {
+		t.Fatal(err)
+	}
+	for i := int32(1); i <= 3; i++ {
+		status, headers, raw := f.call(t, "/v1/responses", body)
+		if status != 200 || headers.Get("Retry-After") != "" || !bytes.Contains(raw, []byte("response.completed")) || bytes.Contains(raw, []byte("api_limit")) {
+			t.Fatalf("call %d: %d %s", i, status, raw)
+		}
+		if primary.Load() != min(i, 2) || backup.Load() != i {
+			t.Fatalf("call %d: primary %d backup %d", i, primary.Load(), backup.Load())
+		}
+	}
+	f.ledger(t, 180, 5, 6)
 }
 
 func TestSyncDeliveryAndSettlement(t *testing.T) {

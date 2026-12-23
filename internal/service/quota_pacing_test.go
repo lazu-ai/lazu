@@ -39,6 +39,37 @@ func TestQuotaRetryAfter(t *testing.T) {
 	}
 }
 
+func TestRouteLimitCooldown(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	id := int(now.UnixNano())
+	const name = "limit-test"
+	defer ObserveRouteLimit(name, id, false, now.Add(5*time.Minute))
+	observe := func(seconds int, refused bool) {
+		ObserveRouteLimit(name, id, refused, now.Add(time.Duration(seconds)*time.Second))
+	}
+	check := func(seconds int, want bool) {
+		t.Helper()
+		at := now.Add(time.Duration(seconds) * time.Second)
+		if RouteLimitCooling(name, "stable", id, at) != want || RouteLimitCooling(name, "agent", id, at) ||
+			RouteLimitCooling("other", "stable", id, at) || RouteLimitCooling(name, "stable", id+1, at) {
+			t.Fatalf("unexpected route cooldown at %ds", seconds)
+		}
+	}
+	observe(0, true)
+	observe(1, false)
+	observe(2, true)
+	check(2, false)
+	observe(62, true)
+	check(62, false)
+	observe(63, true)
+	check(63, true)
+	observe(64, false)
+	check(122, true)
+	check(123, false)
+	observe(124, true)
+	check(124, false)
+}
+
 func TestQuotaCooldownLocalAndHeaderObservation(t *testing.T) {
 	ctx := context.Background()
 	id := int(time.Now().UnixNano())
