@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -25,6 +26,7 @@ import (
 	_ "github.com/glebarez/go-sqlite"
 	"github.com/klauspost/compress/zstd"
 	"github.com/lazu-ai/lazu/internal/common"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -52,6 +54,8 @@ type packStore struct {
 	decoder          *zstd.Decoder
 	target           int64
 	age              time.Duration
+	inputs           singleflight.Group // one registration per scoped name in flight
+	writer           sync.Mutex         // serialize local input registrations with pack appends
 	writes           chan batch
 	stop             sync.Once
 	finished         chan struct{}
@@ -60,6 +64,7 @@ type packStore struct {
 	growth, resident atomic.Int64
 	committing       atomic.Int64
 	pressure         atomic.Bool
+	resumeInput      int64  // next maintenance pass starts after a failed page
 	reconciledDay    string // accessed only by the maintenance owner
 }
 
@@ -360,11 +365,68 @@ func (p *packStore) volume(tx *sql.Tx, day string) (packFile, *os.File, error) {
 	return v, f, nil
 }
 
+// Retry only the acquisition of an immediate transaction. Once a file
+// has moved or a commit has started, replay would be ambiguous.
+func (p *packStore) beginWrite() (*sql.Tx, error) {
+	tx, err := p.db.Begin()
+	if err != nil && packFailure(err) == "sqlite_busy" {
+		common.IncrementOperationalCounter("capture.pack.busy_retry")
+		time.Sleep(25 * time.Millisecond)
+		return p.db.Begin()
+	}
+	return tx, err
+}
+
+// Never include paths, object names, remote error text or request data.
+func packFailure(err error) string {
+	var code interface{ Code() int }
+	var status interface{ HTTPStatusCode() int }
+	var path *os.PathError
+	switch {
+	case errors.As(err, &code):
+		if code.Code()&255 == 5 {
+			return "sqlite_busy"
+		}
+		return "sqlite"
+	case errors.Is(err, errPackBuffer):
+		return "buffer"
+	case errors.Is(err, ErrFull):
+		return "capacity"
+	case errors.Is(err, ErrInvalid):
+		return "invalid"
+	case errors.As(err, &status):
+		return "remote"
+	case errors.As(err, &path):
+		return "filesystem"
+	case errors.Is(err, ErrUnavailable):
+		return "unavailable"
+	default:
+		return "other"
+	}
+}
+
+func reportPackFailure(stage string, err error, locator string) {
+	reason := packFailure(err)
+	common.IncrementOperationalCounter("capture.pack." + stage + "." + reason)
+	var status interface{ HTTPStatusCode() int }
+	var code interface{ Code() int }
+	detail := ""
+	if errors.As(err, &status) {
+		detail = fmt.Sprintf(" http=%d", status.HTTPStatusCode())
+	}
+	if errors.As(err, &code) {
+		detail = fmt.Sprintf(" sqlite=%d", code.Code())
+	}
+	common.SysError(fmt.Sprintf("capture %s failed reason=%s%s locator=%s", stage, reason, detail, locator))
+}
+
 func (p *packStore) append(day string, blocks []block) error {
 	if _, err := time.Parse(time.DateOnly, day); err != nil {
 		return ErrInvalid
 	}
-	tx, err := p.db.Begin()
+	p.writer.Lock()
+	defer p.writer.Unlock()
+	tx, err := p.beginWrite()
 	if err != nil {
 		return err
 	}

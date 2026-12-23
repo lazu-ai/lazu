@@ -446,12 +446,17 @@ func (p *packStore) run(ctx context.Context) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	retry := time.Time{}
+	delay := 5 * time.Second
 	for {
 		now := time.Now()
 		if now.After(retry) {
 			if err := p.maintain(ctx, now); err != nil && ctx.Err() == nil {
 				common.IncrementOperationalCounter("capture.upload_failed")
-				retry = time.Now().Add(time.Minute)
+				reportPackFailure("maintenance", err, "")
+				retry = time.Now().Add(delay)
+				delay = min(time.Minute, delay*2)
+			} else {
+				delay = 5 * time.Second
 			}
 		}
 		select {
