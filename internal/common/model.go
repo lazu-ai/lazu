@@ -102,7 +102,8 @@ func IsGeminiModel(modelName string) bool {
 func IsImageGenerationModel(modelName string) bool {
 	modelName = strings.ToLower(modelName)
 	if strings.HasPrefix(modelName, "gemini-") &&
-		(strings.HasSuffix(modelName, "-image") || strings.Contains(modelName, "-image-generation")) {
+		(strings.HasSuffix(modelName, "-image") || strings.HasSuffix(modelName, "-image-ext") ||
+			strings.Contains(modelName, "-image-generation")) {
 		return true
 	}
 	for _, m := range ImageGenerationModels {
