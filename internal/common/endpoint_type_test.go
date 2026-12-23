@@ -6,6 +6,43 @@ import (
 	"github.com/lazu-ai/lazu/internal/constant"
 )
 
+func TestRequestEndpointType(t *testing.T) {
+	paths := map[string]constant.EndpointType{
+		"/v1/chat/completions":            constant.EndpointTypeOpenAI,
+		"/v1/completions":                 constant.EndpointTypeOpenAI,
+		"/v1/responses":                   constant.EndpointTypeOpenAIResponse,
+		"/v1/messages":                    constant.EndpointTypeAnthropic,
+		"/v1/images/generations":          constant.EndpointTypeImageGeneration,
+		"/v1/images/edits":                constant.EndpointTypeImageGeneration,
+		"/v1/videos":                      constant.EndpointTypeVideoGeneration,
+		"/v1/decisions":                   constant.EndpointTypeDecisions,
+		"/v1/embeddings":                  constant.EndpointTypeEmbeddings,
+		"/v1/engines/vector/embeddings":   constant.EndpointTypeEmbeddings,
+		"/v1/rerank":                      constant.EndpointTypeJinaRerank,
+		"/v1/engines//embeddings":         "",
+		"/v1/engines/a/b/embeddings":      "",
+		"/other/embeddings":               "",
+		"/v1/realtime":                    "",
+		"/v1/videos/id":                   "",
+		"/v1/images/variations":           "",
+		"/v1/responses/id":                "",
+		"/v1beta/models/:generateContent": "",
+		"/v1beta/models/m:countTokens":    "",
+		"/v1/models/m:embedContentExtra":  "",
+	}
+	for _, prefix := range []string{"/v1/models/", "/v1beta/models/"} {
+		paths[prefix+"m:generateContent"] = constant.EndpointTypeGemini
+		paths[prefix+"m:streamGenerateContent"] = constant.EndpointTypeGemini
+		paths[prefix+"org/model:embedContent"] = constant.EndpointTypeEmbeddings
+		paths[prefix+"m:batchEmbedContents"] = constant.EndpointTypeEmbeddings
+	}
+	for path, want := range paths {
+		if got, ok := RequestEndpointType(path); got != want || ok != (want != "") {
+			t.Errorf("%s: got (%q, %v), want %q", path, got, ok, want)
+		}
+	}
+}
+
 func hasEndpoint(eps []constant.EndpointType, target constant.EndpointType) bool {
 	for _, ep := range eps {
 		if ep == target {

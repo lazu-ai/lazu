@@ -402,18 +402,28 @@ func updatePricingFromCore() error {
 		modelSupportEndpointsStr[modelName] = endpoints
 	}
 
-	// A model with a video capability row is served by /v1/videos only: the
-	// chat endpoints its channel type implies would be advertised (and shown
-	// as the default example) but cannot generate a clip. An endpoints
-	// override that declares embeddings says the same of /v1/embeddings, and
-	// is how an operator files a vector model whose name does not say so.
+	// A dedicated operation supersedes the channel's generic chat endpoints.
+	// Read raw outputs: derived tags cannot distinguish image-only models
+	// from text models that can also draw. An image override alone must
+	// never narrow an explicitly multimodal output.
 	for modelName, meta := range metaMap {
-		if meta.VideoCapabilities != nil {
-			modelSupportEndpointsStr[modelName] = []string{string(constant.EndpointTypeVideoGeneration)}
-			continue
+		overrides := modelEndpointInfoMap[modelName]
+		_, video := overrides[string(constant.EndpointTypeVideoGeneration)]
+		_, embeddings := overrides[string(constant.EndpointTypeEmbeddings)]
+		_, image := overrides[string(constant.EndpointTypeImageGeneration)]
+		var output string
+		if len(meta.Modalities.Output) == 1 {
+			output = strings.ToLower(strings.TrimSpace(meta.Modalities.Output[0]))
 		}
-		if _, declared := modelEndpointInfoMap[modelName][string(constant.EndpointTypeEmbeddings)]; declared {
+		switch {
+		case common.IsDecisionModel(modelName) || output == "decision":
+			modelSupportEndpointsStr[modelName] = []string{string(constant.EndpointTypeDecisions)}
+		case meta.VideoCapabilities != nil || video || output == "video":
+			modelSupportEndpointsStr[modelName] = []string{string(constant.EndpointTypeVideoGeneration)}
+		case embeddings || output == "embedding":
 			modelSupportEndpointsStr[modelName] = []string{string(constant.EndpointTypeEmbeddings)}
+		case output == "image" || (image && len(overrides) == 1 && len(meta.Modalities.Output) <= 1):
+			modelSupportEndpointsStr[modelName] = []string{string(constant.EndpointTypeImageGeneration)}
 		}
 	}
 

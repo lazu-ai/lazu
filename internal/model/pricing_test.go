@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -445,13 +446,27 @@ func TestRefreshPricing_VideoModelsAdvertiseOnlyTheVideoEndpoint(t *testing.T) {
 		coreDB = previousDB
 	}()
 
+	var models []string
 	for _, meta := range []*Model{
-		{Id: 1, ModelName: "seedance-test", VendorID: 1, Status: 1, VideoCapabilities: &dto.VideoCapabilities{MinSeconds: 4, MaxSeconds: 30}},
-		{Id: 2, ModelName: "chat-test", VendorID: 1, Status: 1},
+		{ModelName: "seedance-test", VideoCapabilities: &dto.VideoCapabilities{MinSeconds: 4, MaxSeconds: 30}},
+		{ModelName: "chat-test"},
 		// A vector model whose name does not say so, filed by its operator.
-		{Id: 3, ModelName: "vec-test", VendorID: 1, Status: 1, Endpoints: `{"embeddings": "/v1/embeddings"}`},
-		{Id: 4, ModelName: "BAAI/bge-m3", VendorID: 1, Status: 1},
+		{ModelName: "vec-test", Endpoints: `{"embeddings": "/v1/embeddings"}`},
+		{ModelName: "BAAI/bge-m3"},
+		{ModelName: "picture", Modalities: ModelModalities{Output: []string{" Image "}}},
+		{ModelName: "picture-override", Endpoints: `{"image-generation":"/draw"}`},
+		{ModelName: "gemini-mixed-image", Modalities: ModelModalities{Output: []string{"text", "image"}}},
+		{ModelName: "mixed-image-override", Modalities: ModelModalities{Output: []string{"text", "image"}}, Endpoints: `{"image-generation":"/draw"}`},
+		{ModelName: "mixed-override", Endpoints: `{"image-generation":"/draw","openai":"/chat"}`},
+		{ModelName: "tag-only", Tags: "image generation"},
+		{ModelName: "clip-override", Endpoints: `{"video-generation":"/generate"}`},
+		{ModelName: "clip", Modalities: ModelModalities{Output: []string{"VIDEO"}}},
+		{ModelName: "classify", Modalities: ModelModalities{Output: []string{"decision"}}},
+		{ModelName: "vector", Modalities: ModelModalities{Output: []string{" embedding "}}},
+		{ModelName: "clef", Endpoints: `{"openai":"/chat"}`},
 	} {
+		meta.VendorID, meta.Status = 1, 1
+		models = append(models, meta.ModelName)
 		if err := meta.Insert(); err != nil {
 			t.Fatalf("failed to insert model metadata: %v", err)
 		}
@@ -459,7 +474,6 @@ func TestRefreshPricing_VideoModelsAdvertiseOnlyTheVideoEndpoint(t *testing.T) {
 	if err := (&Vendor{Id: 1, Name: "Test Vendor", Status: 1}).Insert(); err != nil {
 		t.Fatalf("failed to insert vendor: %v", err)
 	}
-	models := []string{"seedance-test", "chat-test", "vec-test", "BAAI/bge-m3"}
 	if err := coreDB.Create(&Channel{Id: 21, Type: constant.ChannelTypeOpenAI, Key: "k", Status: common.ChannelStatusEnabled, Name: "aggregator", Models: strings.Join(models, ","), Group: "stable"}).Error; err != nil {
 		t.Fatalf("failed to insert channel: %v", err)
 	}
@@ -474,8 +488,20 @@ func TestRefreshPricing_VideoModelsAdvertiseOnlyTheVideoEndpoint(t *testing.T) {
 	if got := GetModelSupportEndpointTypes("seedance-test"); len(got) != 1 || got[0] != constant.EndpointTypeVideoGeneration {
 		t.Fatalf("a model with a video capability row is served by /v1/videos only, got %v", got)
 	}
-	if got := GetModelSupportEndpointTypes("chat-test"); len(got) == 0 || got[0] != constant.EndpointTypeOpenAI {
-		t.Fatalf("a chat model on the same channel keeps its chat endpoints, got %v", got)
+	for _, name := range []string{"chat-test", "gemini-mixed-image", "mixed-image-override", "mixed-override", "tag-only"} {
+		if got := GetModelSupportEndpointTypes(name); !slices.Contains(got, constant.EndpointTypeOpenAI) {
+			t.Errorf("%s lost chat endpoints: %v", name, got)
+		}
+	}
+	for name, want := range map[string]constant.EndpointType{
+		"picture": constant.EndpointTypeImageGeneration, "picture-override": constant.EndpointTypeImageGeneration,
+		"clip": constant.EndpointTypeVideoGeneration, "clip-override": constant.EndpointTypeVideoGeneration,
+		"classify": constant.EndpointTypeDecisions, "clef": constant.EndpointTypeDecisions,
+		"vector": constant.EndpointTypeEmbeddings,
+	} {
+		if got := GetModelSupportEndpointTypes(name); len(got) != 1 || got[0] != want {
+			t.Errorf("%s: got %v, want only %s", name, got, want)
+		}
 	}
 	// Embedding models, declared by the operator or by their name, are served
 	// by /v1/embeddings only: the chat endpoints the channel type implies

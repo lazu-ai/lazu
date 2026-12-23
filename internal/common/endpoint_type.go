@@ -1,8 +1,53 @@
 package common
 
 import (
+	"strings"
+
 	"github.com/lazu-ai/lazu/internal/constant"
 )
+
+// RequestEndpointType identifies a client operation, independent of the
+// protocol a channel might use upstream. Unknown actions stay unclassified.
+func RequestEndpointType(path string) (constant.EndpointType, bool) {
+	switch path {
+	case "/v1/chat/completions", "/v1/completions":
+		return constant.EndpointTypeOpenAI, true
+	case "/v1/responses":
+		return constant.EndpointTypeOpenAIResponse, true
+	case "/v1/messages":
+		return constant.EndpointTypeAnthropic, true
+	case "/v1/videos":
+		return constant.EndpointTypeVideoGeneration, true
+	case "/v1/decisions":
+		return constant.EndpointTypeDecisions, true
+	case "/v1/images/generations", "/v1/images/edits":
+		return constant.EndpointTypeImageGeneration, true
+	case "/v1/embeddings":
+		return constant.EndpointTypeEmbeddings, true
+	case "/v1/rerank":
+		return constant.EndpointTypeJinaRerank, true
+	}
+	if rest, ok := strings.CutPrefix(path, "/v1/engines/"); ok {
+		if name, action, found := strings.Cut(rest, "/"); found && name != "" && action == "embeddings" {
+			return constant.EndpointTypeEmbeddings, true
+		}
+	}
+	for _, prefix := range []string{"/v1/models/", "/v1beta/models/"} {
+		if rest, ok := strings.CutPrefix(path, prefix); ok {
+			name, action, found := strings.Cut(rest, ":")
+			if !found || name == "" {
+				break
+			}
+			switch action {
+			case "generateContent", "streamGenerateContent":
+				return constant.EndpointTypeGemini, true
+			case "embedContent", "batchEmbedContents":
+				return constant.EndpointTypeEmbeddings, true
+			}
+		}
+	}
+	return "", false
+}
 
 // GetEndpointTypesByChannelType 获取渠道支持的端点类型列表。
 //

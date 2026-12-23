@@ -166,7 +166,12 @@ func checkModelSpellings(t *testing.T, channelID int) {
 			if tc.limit == "fallback" {
 				body = `{"models":["anthropic/claude-sonnet-5.5","gpt-5.5"],` + body[1:]
 			}
-			c.Request = httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
+			path := "/v1/chat/completions"
+			if tc.want == "BAAI/bge-m3" {
+				path = "/v1/embeddings"
+				body = fmt.Sprintf(`{"model":%q,"input":"hi"}`, tc.requested)
+			}
+			c.Request = httptest.NewRequest("POST", path, strings.NewReader(body))
 			c.Request.Header.Set("Content-Type", "application/json")
 			peekRequestedModel(c)
 			common.SetContextKey(c, constant.ContextKeySuppressRelayTelemetry, true)

@@ -13,6 +13,7 @@
   "resource_not_found": "This item was not found. It may have been deleted; refresh and try again.",
   "version_conflict": "This record changed after you opened it. Refresh and make your change again.",
   "state_conflict": "This action does not apply in the current state. Refresh to see the latest state.",
+  "model_endpoint_not_supported": "This model cannot process requests at this endpoint. Use an endpoint listed in the model details.",
   "client_canceled": "The request was canceled.",
   "invalid_api_key": "The API key is invalid. Check that it was copied in full, or create a new key in the console.",
   "token_expired": "This API key has expired. Extend its expiry in the console or create a new key.",

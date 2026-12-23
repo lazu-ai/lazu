@@ -3,10 +3,28 @@ package openai_chat
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 
 	"github.com/lazu-ai/lazu/internal/dto"
 	"github.com/lazu-ai/lazu/internal/protocol/textgen/codec/assembly"
 )
+
+// Keep the original error text and sentinel. Only fixed codec labels may
+// reach operational counters, never provider fields or response content.
+type assemblyRejection struct {
+	error
+	reason string
+}
+
+func (e *assemblyRejection) Unwrap() error { return e.error }
+
+func AssemblyRejectionReason(err error) string {
+	var rejection *assemblyRejection
+	if errors.As(err, &rejection) {
+		return rejection.reason
+	}
+	return ""
+}
 
 // Assembler reconstructs a Chat response, including private wire extensions,
 // from a single invocation. A stop for one choice does not end the stream.
@@ -39,7 +57,7 @@ func newToolFragments() *assembledTool {
 func (t *assembledTool) addFunction(fn assembly.Object) error {
 	for _, f := range []string{"name", "arguments"} {
 		if err := t.fragments.Add(fn, f); err != nil {
-			return err
+			return &assemblyRejection{err, "invalid_fragment_type"}
 		}
 	}
 	t.function.Merge(fn)
@@ -89,13 +107,13 @@ func (c *assembledChoice) toolIndex(call assembly.Object) (int, error) {
 func (c *assembledChoice) addDelta(d assembly.Object) error {
 	for _, key := range []string{"content", "reasoning_content", "reasoning", "refusal"} {
 		if err := c.text.Add(d, key); err != nil {
-			return err
+			return &assemblyRejection{err, "invalid_fragment_type"}
 		}
 	}
 	if d.Has("function_call") {
 		fn, err := assembly.Decode(d["function_call"])
 		if err != nil {
-			return err
+			return &assemblyRejection{err, "invalid_function"}
 		}
 		if c.legacy == nil {
 			c.legacy = newToolFragments()
@@ -107,19 +125,19 @@ func (c *assembledChoice) addDelta(d assembly.Object) error {
 	if d.Has("annotations") {
 		var list []json.RawMessage
 		if json.Unmarshal(d["annotations"], &list) != nil {
-			return assembly.ErrInvalid
+			return &assemblyRejection{assembly.ErrInvalid, "invalid_annotations"}
 		}
 		c.annotations = append(c.annotations, list...)
 	}
 	if d.Has("tool_calls") {
 		var calls []assembly.Object
 		if json.Unmarshal(d["tool_calls"], &calls) != nil {
-			return assembly.ErrInvalid
+			return &assemblyRejection{assembly.ErrInvalid, "invalid_tool_calls"}
 		}
 		for _, call := range calls {
 			i, err := c.toolIndex(call)
 			if err != nil {
-				return assembly.ErrInvalid
+				return &assemblyRejection{err, "invalid_tool_index"}
 			}
 			t := c.tools[i]
 			if t == nil {
@@ -127,13 +145,13 @@ func (c *assembledChoice) addDelta(d assembly.Object) error {
 				c.tools[i] = t
 			}
 			if id := call.Text("id"); id != "" && t.meta.Has("id") && id != t.meta.Text("id") {
-				return assembly.ErrInvalid
+				return &assemblyRejection{assembly.ErrInvalid, "tool_id_changed"}
 			}
 			t.meta.Merge(call, "index", "function")
 			if call.Has("function") {
 				fn, err := assembly.Decode(call["function"])
 				if err != nil {
-					return err
+					return &assemblyRejection{err, "invalid_function"}
 				}
 				if err = t.addFunction(fn); err != nil {
 					return err
@@ -146,13 +164,10 @@ func (c *assembledChoice) addDelta(d assembly.Object) error {
 }
 
 func (c *assembledChoice) add(choice assembly.Object) error {
-	if c.meta.Has("finish_reason") {
-		return assembly.ErrInvalid
-	}
 	if choice.Has("delta") {
 		d, err := assembly.Decode(choice["delta"])
 		if err != nil {
-			return err
+			return &assemblyRejection{err, "invalid_delta"}
 		}
 		if err = c.addDelta(d); err != nil {
 			return err
@@ -161,7 +176,7 @@ func (c *assembledChoice) add(choice assembly.Object) error {
 	if choice.Has("logprobs") {
 		lp, err := assembly.Decode(choice["logprobs"])
 		if err != nil {
-			return err
+			return &assemblyRejection{err, "invalid_logprobs"}
 		}
 		for _, k := range []string{"content", "refusal"} {
 			if !lp.Has(k) {
@@ -169,7 +184,7 @@ func (c *assembledChoice) add(choice assembly.Object) error {
 			}
 			var items []json.RawMessage
 			if json.Unmarshal(lp[k], &items) != nil {
-				return assembly.ErrInvalid
+				return &assemblyRejection{assembly.ErrInvalid, "invalid_logprobs"}
 			}
 			c.logs[k] = append(c.logs[k], items...)
 		}
@@ -232,6 +247,12 @@ func IsUsageTrailer(data []byte, responseID, finish, nativeFinish string) bool {
 			if delta.Has(k) && string(v) != `""` {
 				return false
 			}
+		case "reasoning_details":
+			// Decode already validated the raw value. Only null and an
+			// empty array are inert, even when the array contains whitespace.
+			if delta.Has(k) && (v[0] != '[' || len(bytes.TrimSpace(v[1:len(v)-1])) != 0) {
+				return false
+			}
 		default:
 			return false
 		}
@@ -241,7 +262,7 @@ func IsUsageTrailer(data []byte, responseID, finish, nativeFinish string) bool {
 
 func (a *Assembler) Push(data []byte) (bool, error) {
 	if a.done {
-		return false, assembly.ErrInvalid
+		return false, &assemblyRejection{assembly.ErrInvalid, "after_done"}
 	}
 	if bytes.Equal(data, []byte("[DONE]")) {
 		a.done = true
@@ -249,14 +270,14 @@ func (a *Assembler) Push(data []byte) (bool, error) {
 	}
 	chunk, err := assembly.Decode(data)
 	if err != nil {
-		return false, err
+		return false, &assemblyRejection{err, "invalid_event"}
 	}
 	if a.envelope == nil {
 		a.envelope = assembly.Object{}
 		a.choices = make(map[int]*assembledChoice)
 	}
 	if id := chunk.Text("id"); id != "" && a.envelope.Has("id") && id != a.envelope.Text("id") {
-		return false, assembly.ErrInvalid
+		return false, &assemblyRejection{assembly.ErrInvalid, "response_id_changed"}
 	}
 	if c := a.choices[0]; c != nil && len(a.choices) == 1 && c.meta.Has("finish_reason") &&
 		!a.envelope.Has("usage") && chunk.Has("usage") &&
@@ -267,17 +288,22 @@ func (a *Assembler) Push(data []byte) (bool, error) {
 	a.envelope.Merge(chunk, "choices", "object")
 	var list []assembly.Object
 	if chunk.Has("choices") && json.Unmarshal(chunk["choices"], &list) != nil {
-		return false, assembly.ErrInvalid
+		return false, &assemblyRejection{assembly.ErrInvalid, "invalid_choices"}
 	}
 	for _, o := range list {
 		n, err := o.Index("index", 0, 128)
 		if err != nil || o == nil {
-			return false, assembly.ErrInvalid
+			return false, &assemblyRejection{assembly.ErrInvalid, "invalid_choice_index"}
 		}
 		c := a.choices[n]
 		if c == nil {
 			c = &assembledChoice{meta: assembly.Object{}, message: assembly.Object{}, logprobs: assembly.Object{}, text: assembly.Fragments{}, tools: map[int]*assembledTool{}, logs: map[string][]json.RawMessage{}}
 			a.choices[n] = c
+		} else if c.meta.Has("finish_reason") {
+			if chunk.Has("usage") {
+				return false, &assemblyRejection{assembly.ErrInvalid, "invalid_usage_trailer"}
+			}
+			return false, &assemblyRejection{assembly.ErrInvalid, "choice_after_finish"}
 		}
 		if err = c.add(o); err != nil {
 			return false, err
@@ -289,7 +315,7 @@ func (a *Assembler) Push(data []byte) (bool, error) {
 func (c *assembledChoice) result(partial bool) (assembly.Object, error) {
 	reason := c.meta.Text("finish_reason")
 	if !partial && reason == "" {
-		return nil, assembly.ErrIncomplete
+		return nil, &assemblyRejection{assembly.ErrIncomplete, "missing_finish"}
 	}
 	m := c.message
 	c.text.Apply(m)
@@ -299,13 +325,13 @@ func (c *assembledChoice) result(partial bool) (assembly.Object, error) {
 			ordered, err = assembly.Observed(c.tools), nil
 		}
 		if err != nil {
-			return nil, err
+			return nil, &assemblyRejection{err, "missing_tool_index"}
 		}
 		result := make([]assembly.Object, len(ordered))
 		for i, t := range ordered {
 			t.fragments.Apply(t.function)
 			if !partial && (t.meta.Text("id") == "" || t.function.Text("name") == "") {
-				return nil, assembly.ErrIncomplete
+				return nil, &assemblyRejection{assembly.ErrIncomplete, "incomplete_tool"}
 			}
 			t.meta["function"] = assembly.Raw(t.function)
 			result[i] = t.meta
@@ -328,10 +354,10 @@ func (c *assembledChoice) result(partial bool) (assembly.Object, error) {
 		c.meta["logprobs"] = assembly.Raw(c.logprobs)
 	}
 	if !partial && (reason == "tool_calls" && len(c.tools) == 0 || reason == "function_call" && c.legacy == nil) {
-		return nil, assembly.ErrIncomplete
+		return nil, &assemblyRejection{assembly.ErrIncomplete, "missing_tool"}
 	}
 	if !partial && reason == "stop" && m.Text("content") == "" && m.Text("refusal") == "" && m.Text("reasoning_content") == "" && m.Text("reasoning") == "" && len(c.tools) == 0 && c.legacy == nil {
-		return nil, assembly.ErrIncomplete
+		return nil, &assemblyRejection{assembly.ErrIncomplete, "empty_stop"}
 	}
 	if !partial && !m.Has("role") {
 		m["role"] = assembly.Raw("assistant")
@@ -348,15 +374,18 @@ func (a *Assembler) Result() ([]byte, error) {
 func (a *Assembler) Partial() ([]byte, error) { return a.render(true) }
 
 func (a *Assembler) render(partial bool) ([]byte, error) {
-	if a.envelope == nil || !partial && (!a.done || len(a.choices) == 0 || a.WantChoices > 0 && len(a.choices) != a.WantChoices) {
-		return nil, assembly.ErrIncomplete
+	if !partial && !a.done {
+		return nil, &assemblyRejection{assembly.ErrIncomplete, "missing_done"}
+	}
+	if a.envelope == nil || !partial && (len(a.choices) == 0 || a.WantChoices > 0 && len(a.choices) != a.WantChoices) {
+		return nil, &assemblyRejection{assembly.ErrIncomplete, "choice_count"}
 	}
 	choices, err := assembly.Ordered(a.choices)
 	if partial {
 		choices, err = assembly.Observed(a.choices), nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, &assemblyRejection{err, "missing_choice_index"}
 	}
 	list := make([]assembly.Object, len(choices))
 	for i, c := range choices {

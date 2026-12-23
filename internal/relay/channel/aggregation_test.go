@@ -101,6 +101,51 @@ func TestAggregateRecordings(t *testing.T) {
 	}
 }
 
+func TestAggregateChatTrailerAndRejectionCounters(t *testing.T) {
+	// Split the recording's terminal event into a stop and a metering echo.
+	events := fixtures.Data(t, "deepseek/chat_text.sse")
+	last := events[len(events)-2]
+	stop := strings.Replace(last, gjson.Get(last, "usage").Raw, "null", 1)
+	tail := strings.Replace(last, `"content":""`, `"reasoning_details":[]`, 1)
+	stream := func(suffix ...string) string {
+		var b strings.Builder
+		for _, data := range events[:len(events)-2] {
+			b.WriteString("data: " + data + "\n\n")
+		}
+		for _, data := range suffix {
+			b.WriteString("data: " + data + "\n\n")
+		}
+		return b.String()
+	}
+	for _, trailer := range []string{tail, strings.Replace(tail, "[]", "null", 1)} {
+		out, err := aggregateFixture(t, textgen.ProtocolOpenAIChat, stream(stop, trailer, "[DONE]"))
+		if err != nil || gjson.GetBytes(out, "choices.0.message.content").Str == "" ||
+			gjson.GetBytes(out, "usage.total_tokens").Int() != gjson.Get(last, "usage.total_tokens").Int() ||
+			bytes.Count(out, []byte(`"finish_reason":"stop"`)) != 1 {
+			t.Fatalf("lost output or metering: %v %s", err, out)
+		}
+	}
+	for reason, raw := range map[string]string{
+		"empty_stop":            "data: " + strings.Replace(last, `"content":""`, `"reasoning_details":[{"type":"reasoning.encrypted"}]`, 1) + "\n\ndata: [DONE]\n\n",
+		"invalid_fragment_type": stream(strings.Replace(last, `"content":""`, `"content":{}`, 1), "[DONE]"),
+		"invalid_usage_trailer": stream(stop, strings.Replace(tail, "[]", `[{"type":"reasoning.summary","summary":"late"}]`, 1), "[DONE]"),
+		"choice_after_finish":   stream(stop, stop, "[DONE]"),
+		"missing_done":          stream(stop, tail),
+		"missing_finish":        stream("[DONE]"),
+	} {
+		key := "aggregation.reject." + reason
+		before := common.SnapshotHotPathMetrics().Counters[key]
+		_, err := aggregateFixture(t, textgen.ProtocolOpenAIChat, raw)
+		relayErr, ok := err.(*types.LazuError)
+		if !ok || relayErr.GetErrorCode() != types.ErrorCodeBadResponseBody || !types.IsSkipRetryError(relayErr) || relayErr.StatusCode != http.StatusBadGateway {
+			t.Fatalf("%s changed failure behavior: %v", reason, err)
+		}
+		if delta := common.SnapshotHotPathMetrics().Counters[key] - before; delta != 1 {
+			t.Errorf("%s incremented %d times", key, delta)
+		}
+	}
+}
+
 func TestAggregateRejectsPartialAndMalformed(t *testing.T) {
 	for _, input := range []string{
 		"data: [DONE]\n\n",

@@ -97,6 +97,16 @@ func TestRenderTemplate(t *testing.T) {
 	}
 }
 
+func TestModelEndpointNotSupported(t *testing.T) {
+	const code = ErrorCodeModelEndpointNotSupported
+	w := RenderWire(code, D{"model": "clip", "path": "/v1/messages", "supported_endpoints": "/v1/videos"}, 0)
+	if w.Code != "model_endpoint_not_supported" || w.ID != "LZ-1015" || w.Status != http.StatusBadRequest ||
+		w.Type != ErrorTypeInvalidRequest || w.Audience != AudienceCustomer || ShouldRetry(code) || GetFallbackCategory(code) != FallbackNone ||
+		w.Message != "Model clip does not support /v1/messages. Use /v1/videos instead." {
+		t.Fatalf("unexpected endpoint rejection: %+v", w)
+	}
+}
+
 func TestRenderWireStatusRules(t *testing.T) {
 	t.Parallel()
 
