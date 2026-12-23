@@ -53,6 +53,9 @@ func PrepareImageRequest(c *gin.Context, info *relaycommon.RelayInfo) (channel.B
 	}
 	convertedRequest, err := imageConverter.ConvertImageRequest(c, info, *request)
 	if err != nil {
+		if info.ChannelOtherSettings.NestedImage(info.OriginModelName).ImageProfile != "" {
+			return nil, nil, types.NewErrorWithStatusCode(err, types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+		}
 		return nil, nil, types.NewError(err, types.ErrorCodeConvertRequestFailed)
 	}
 

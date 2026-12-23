@@ -64,8 +64,9 @@ type ChannelMeta struct {
 }
 
 type RelayInfo struct {
-	ParentMediaJobID          string `json:"-"`
-	MediaSubmissionKey        string `json:"-"`
+	NestedImage               *dto.NestedImageRequest `json:"-"`
+	ParentMediaJobID          string                  `json:"-"`
+	MediaSubmissionKey        string                  `json:"-"`
 	Execution                 *Execution
 	BufferedUpstream          bool // a completed JSON body framed for a streaming caller
 	AggregationDecision       string

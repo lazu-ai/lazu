@@ -133,6 +133,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	}
 	common.SetContextKey(c, constant.ContextKeyRelayInfo, relayInfo)
 	relayInfo.InitChannelMeta(c)
+	if relayInfo.ChannelOtherSettings.NestedImage(relayInfo.OriginModelName).ImageProfile != "" && relayInfo.RelayMode != relayconstant.RelayModeImagesGenerations && relayInfo.RelayMode != relayconstant.RelayModeImagesEdits {
+		lazuErr = types.NewErrorWithStatusCode(errors.New("image task requires the images endpoint"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+		return
+	}
 	if parsed, ok := common.GetContextKeyType[*textgen.ParsedRequest](c, constant.ContextKeyTextgenParsed); ok && parsed != nil {
 		relayInfo.ProtocolRequest = parsed.Semantic
 	}

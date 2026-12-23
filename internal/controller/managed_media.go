@@ -165,6 +165,22 @@ func submitManagedMedia(c *gin.Context, info *relaycommon.RelayInfo, rule dto.Me
 		writeControlPlaneAPIError(c, prepareErr)
 		return
 	}
+	if req := info.NestedImage; req != nil {
+		if rule.ImageProfile == "" || rule.StatusPath == "" {
+			writeControlPlaneReadError(c, types.ErrorCodeInvalidRequest)
+			return
+		}
+		op.ImageProtocol = model.MediaImageNested
+		if rule.FixedImage() {
+			op.ImageProtocol = model.MediaImageFixed
+		}
+		op.ReferenceImages = len(req.Images)
+		if req.Mask != "" {
+			op.ReferenceImages++
+		}
+		op.InputTokens = max(1, info.PromptTokens)
+		snapshot["resolution_tier"] = req.Resolution
+	}
 	if kind == model.MediaJobKindImage && info.ApiType == constant.APITypeGemini {
 		op.ImageProtocol = model.MediaImageImagen
 		if model_setting.IsGeminiModelSupportImagine(info.UpstreamModelName) {

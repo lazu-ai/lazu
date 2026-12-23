@@ -176,6 +176,7 @@ type ChannelOtherSettings struct {
 // provider task accepts Prefer: respond-async and a stable Idempotency-Key.
 // The status and optional receipt lookup are always same-origin GETs.
 type MediaTaskRule struct {
+	ImageProfile string `json:"image_profile,omitempty"`
 	// Optional exact paths to cumulative USD amounts in the provider's
 	// terminal response. A refund is never inferred from task failure.
 	DebitUSDPath  string `json:"debit_usd_path,omitempty"`
@@ -211,6 +212,9 @@ func (s ChannelOtherSettings) ValidateStreamSettings() error {
 		return fmt.Errorf("invalid video gateway cancellation path")
 	}
 	for _, r := range s.MediaTasks {
+		if !r.validImageProfile() {
+			return fmt.Errorf("invalid nested image profile or receipt path")
+		}
 		if (r.DebitUSDPath != "" || r.RefundUSDPath != "") && !ValidReceiptPaths(r.DebitUSDPath, r.RefundUSDPath) {
 			return fmt.Errorf("invalid media debit or refund path")
 		}

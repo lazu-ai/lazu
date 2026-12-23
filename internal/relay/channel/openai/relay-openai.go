@@ -1191,6 +1191,12 @@ func OpenaiHandlerWithUsage(c *gin.Context, info *relaycommon.RelayInfo, resp *h
 	}
 
 	request, _ := info.Request.(*dto.ImageRequest)
+	if info != nil && info.NestedImage != nil {
+		responseBody, err = service.WaitNestedImage(c.Request.Context(), strings.TrimRight(info.ChannelBaseUrl, "/"), info.ApiKey, info.ChannelOtherSettings.NestedImage(info.OriginModelName), responseBody)
+		if err != nil {
+			return nil, types.NewError(err, types.ErrorCodeBadResponseBody, types.ErrOptionWithSkipRetry())
+		}
+	}
 	responseBody, count := validatedImageReply(c.Request.Context(), responseBody, request)
 	if count == 0 {
 		return nil, invalidMediaResponse("provider returned no usable image set")
