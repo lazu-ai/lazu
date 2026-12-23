@@ -54,7 +54,7 @@ func Distribute() func(c *gin.Context) {
 		var pinnedDecision *relayrouter.Decision
 		credentialAuthorized := false
 		suppressRelayTelemetry := common.GetContextKeyBool(c, constant.ContextKeySuppressRelayTelemetry)
-		channelId, ok := common.GetContextKey(c, constant.ContextKeyTokenSpecificChannelId)
+		channelId, pinned := common.GetContextKey(c, constant.ContextKeyTokenSpecificChannelId)
 		modelRequest, shouldSelectChannel, err := getModelRequest(c)
 		if err != nil {
 			abortRequestBodyError(c, err)
@@ -71,15 +71,37 @@ func Distribute() func(c *gin.Context) {
 			requestable = model.IsModelRequestable(requested)
 		case !primaryAuto:
 			modelRequest.Model, requestable = model.ResolveRequestedModel(requested)
-			if common.IsDecisionModel(modelRequest.Model) {
-				abortWithCode(c, types.ErrorCodeUnsupportedDecisionParameter)
-				return
-			}
 		}
 		spellingResolved := requested != modelRequest.Model
 		common.SetContextKey(c, constant.ContextKeyResolvedModel, modelRequest.Model)
 		if !authorizeTokenModelAndVendor(c, modelRequest.Model) {
 			return
+		}
+		endpoint, knownEndpoint := common.RequestEndpointType(c.Request.URL.Path)
+		mismatch := func(name string) constant.EndpointType {
+			if knownEndpoint {
+				if only, exclusive := exclusiveModelEndpoint(name); exclusive && only != endpoint {
+					return only
+				}
+			}
+			return ""
+		}
+		// Only a mismatched primary needs routing hints before admission.
+		// A pinned key never follows the caller's fallback chain.
+		var earlyFeatures *relayrouter.Features
+		var primaryMismatch constant.EndpointType
+		if requestable && !primaryAuto {
+			primaryMismatch = mismatch(modelRequest.Model)
+			if primaryMismatch != "" {
+				if !pinned {
+					raw, _ := common.GetRequestBody(c)
+					earlyFeatures = routingFeatures(c, nil, raw)
+				}
+				if earlyFeatures == nil || len(earlyFeatures.ModelsFallback) == 0 {
+					abortModelEndpoint(c, modelRequest.Model, primaryMismatch)
+					return
+				}
+			}
 		}
 		// Gate before selecting a channel, recording a routing decision or
 		// reserving money. All upstream attempts share this one admission.
@@ -92,7 +114,7 @@ func Distribute() func(c *gin.Context) {
 			defer lease.Release()
 			common.SetContextKey(c, constant.ContextKeyTextLease, lease)
 		}
-		if ok {
+		if pinned {
 			id, err := strconv.Atoi(channelId.(string))
 			if err != nil {
 				abortWithCode(c, types.ErrorCodeInvalidChannelId)
@@ -184,7 +206,10 @@ func Distribute() func(c *gin.Context) {
 					CandidateGroups: groupCandidates,
 					DefaultGroup:    model.ChannelLaneStable,
 				}
-				reqCtx.Features = routingFeatures(c, reqCtx, rawBody)
+				reqCtx.Features = earlyFeatures
+				if reqCtx.Features == nil || common.GetContextKeyBool(c, constant.ContextKeyOSSURLApplied) {
+					reqCtx.Features = routingFeatures(c, reqCtx, rawBody)
+				}
 				populateRoutingAttribution(c, reqCtx)
 				selectedRouter := &relayrouter.PriorityRouter{}
 				// Keep the caller's order and resolve each fallback only if
@@ -213,13 +238,14 @@ func Distribute() func(c *gin.Context) {
 				var cooling time.Duration
 				var lastNoChan *relayrouter.NoChannelError
 				var lastUnsupported *textgen.UnsupportedFeatureError
+				var incompatibleModel string
+				var recommended constant.EndpointType
 				var winningDesiredLane string
 				var winningResolvedModel string
 
 				modelsTried := make([]string, 0, len(modelsToTry))
-				// Whether any candidate model is in the catalog at all. When
-				// none is, the caller asked for a model that does not exist;
-				// otherwise the model exists and no route could serve it.
+				// Listed but unavailable candidates take precedence over
+				// endpoint mismatches, which in turn outrank unknown names.
 				anyListed := false
 				tokenVendorGroups := getTokenVendorGroups(c)
 				tokenModelLanes := getTokenModelLanes(c)
@@ -234,17 +260,15 @@ func Distribute() func(c *gin.Context) {
 							if slices.Contains(modelsTried, resolvedModel) {
 								continue
 							}
-							if common.IsDecisionModel(resolvedModel) && resolvedModel != m {
-								abortWithCode(c, types.ErrorCodeUnsupportedDecisionParameter)
-								return
-							}
 						}
 						if !authorizeTokenModelAndVendor(c, resolvedModel) {
 							return
 						}
 					}
 					if auto {
-						resolvedModel, err = resolveAutoModel(c, groupCandidates, model.IsModelRequestable)
+						resolvedModel, err = resolveAutoModel(c, groupCandidates, func(candidate string) bool {
+							return model.IsModelRequestable(candidate) && mismatch(candidate) == ""
+						})
 						if err != nil {
 							if errors.As(err, &lastNoChan) {
 								// The auto alias exists; nothing could serve it.
@@ -268,6 +292,18 @@ func Distribute() func(c *gin.Context) {
 					}
 					if !available {
 						anyListed = anyListed || model.ModelInCatalog(resolvedModel)
+						continue
+					}
+					var only constant.EndpointType
+					if i == 0 {
+						only = primaryMismatch
+					} else if !auto {
+						only = mismatch(resolvedModel)
+					}
+					if only != "" {
+						if incompatibleModel == "" {
+							incompatibleModel, recommended = resolvedModel, only
+						}
 						continue
 					}
 					candidates, desiredLane, priceFallback := laneCandidatesForModel(resolvedModel, tokenModelLanes, tokenVendorGroups)
@@ -358,6 +394,10 @@ func Distribute() func(c *gin.Context) {
 					}
 					if lastUnsupported != nil {
 						abortProtocolUnsupported(c, lastUnsupported)
+						return
+					}
+					if !anyListed && incompatibleModel != "" {
+						abortModelEndpoint(c, incompatibleModel, recommended)
 						return
 					}
 					abortModelMiss(c, requested, anyListed)
@@ -525,6 +565,30 @@ func setStructuredInputTokenEstimate(c *gin.Context, reqCtx *relayrouter.Request
 	parsedCopy := *parsed
 	parsedCopy.InputTokens = estimate
 	common.SetContextKey(c, constant.ContextKeyTextgenParsed, &parsedCopy)
+}
+
+// Only a dedicated operation rules out other entry points. Text protocols
+// may still be bridged, and a missing catalog entry says nothing.
+func exclusiveModelEndpoint(modelName string) (constant.EndpointType, bool) {
+	if common.IsDecisionModel(modelName) {
+		return constant.EndpointTypeDecisions, true
+	}
+	endpoints := model.GetModelSupportEndpointTypes(modelName)
+	if len(endpoints) == 1 {
+		switch endpoints[0] {
+		case constant.EndpointTypeVideoGeneration, constant.EndpointTypeImageGeneration,
+			constant.EndpointTypeEmbeddings, constant.EndpointTypeDecisions:
+			return endpoints[0], true
+		}
+	}
+	return "", false
+}
+
+func abortModelEndpoint(c *gin.Context, name string, only constant.EndpointType) {
+	info, _ := common.GetDefaultEndpointInfo(only)
+	abortWithCode(c, types.ErrorCodeModelEndpointNotSupported, types.D{
+		"field": "model", "model": name, "path": c.Request.URL.Path, "supported_endpoints": info.Path,
+	})
 }
 
 func abortModelMiss(c *gin.Context, requested string, listed bool) {

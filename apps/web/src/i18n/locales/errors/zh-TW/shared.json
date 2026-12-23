@@ -13,6 +13,7 @@
   "resource_not_found": "找不到要操作的內容，它可能已被刪除。請重新整理後再試。",
   "version_conflict": "這筆記錄在你開啟後被修改過。請重新整理後重新操作。",
   "state_conflict": "目前狀態下無法執行這個操作。請重新整理查看最新狀態。",
+  "model_endpoint_not_supported": "這個模型無法透過目前的 API 端點處理請求。請改用模型詳細資訊中列出的端點。",
   "client_canceled": "請求已取消。",
   "invalid_api_key": "API Key 無效。請檢查 Key 是否複製完整，或在主控台新建一把。",
   "token_expired": "這把 API Key 已過期。請在主控台延長有效期限，或新建一把 Key。",

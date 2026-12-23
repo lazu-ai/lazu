@@ -422,6 +422,10 @@ var gatewayCatalog = map[ErrorCode]ErrorSpec{
 		ID: "LZ-1014", HTTPStatus: http.StatusConflict, Type: ErrorTypeConflict, Audience: AudienceCustomer,
 		Template: "This action does not apply to the record's current state.",
 	},
+	ErrorCodeModelEndpointNotSupported: {
+		ID: "LZ-1015", HTTPStatus: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Audience: AudienceCustomer,
+		Template: "Model {model|requested} does not support {path|this endpoint}. Use {supported_endpoints|a supported endpoint} instead.",
+	},
 	ErrorCodeClientCanceled: {
 		ID: "LZ-1901", HTTPStatus: StatusClientClosedRequest, Type: ErrorTypeAPIConnection, Audience: AudienceCustomer,
 		Template: "The request was canceled by the client.",

@@ -451,6 +451,11 @@ func matchTextResponse(c *gin.Context, info *relaycommon.RelayInfo, resp *http.R
 	}
 	idle := 90 * time.Second
 	result, err = readAggregate(c, info, resp.Body, watch, idle)
+	if err != nil {
+		if reason := openai_chat.AssemblyRejectionReason(err); reason != "" {
+			common.IncrementOperationalCounter("aggregation.reject." + reason)
+		}
+	}
 	return err
 }
 

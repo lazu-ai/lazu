@@ -69,6 +69,7 @@ const (
 	ErrorCodeResourceNotFound          ErrorCode = "resource_not_found"
 	ErrorCodeVersionConflict           ErrorCode = "version_conflict"
 	ErrorCodeStateConflict             ErrorCode = "state_conflict"
+	ErrorCodeModelEndpointNotSupported ErrorCode = "model_endpoint_not_supported"
 	ErrorCodeClientCanceled            ErrorCode = "client_canceled"
 	ErrorCodeDownstreamWriteFailed     ErrorCode = "downstream_write_failed"
 

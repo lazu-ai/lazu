@@ -183,6 +183,10 @@ func TestChatUsageTrailerRepeatingFinishedChoice(t *testing.T) {
 	}{
 		{"with usage", tail, true, true},
 		{"without usage", tail, false, true},
+		{"empty details", strings.Replace(tail, `"content":""`, `"reasoning_details":[]`, 1), true, true},
+		{"null details", strings.Replace(tail, `"content":""`, `"reasoning_details":null`, 1), false, true},
+		{"late details", strings.Replace(tail, `"content":""`, `"reasoning_details":[{"type":"reasoning.summary","summary":"late"}]`, 1), true, false},
+		{"late content with empty details", strings.Replace(tail, `"content":""`, `"reasoning_details":[],"content":"more"`, 1), true, false},
 		{"another reply", strings.Replace(tail, `"a"`, `"b"`, 1), true, false},
 		{"late content", strings.Replace(tail, `"content":""`, `"content":"more"`, 1), true, false},
 		{"late tool", strings.Replace(tail, `"content":""`, `"tool_calls":[{"index":0}]`, 1), true, false},
