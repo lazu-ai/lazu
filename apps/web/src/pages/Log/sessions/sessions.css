@@ -299,10 +299,9 @@
   column-gap: 18px;
   cursor: pointer;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 210px 56px var(
-      --ags-token,
-      70px
-    ) 76px;
+  grid-template-columns:
+    44px minmax(0, 1fr) 210px 56px var(--ags-token, 70px)
+    76px;
   height: 59px;
   line-height: 1.4;
   padding: 0 20px;
@@ -314,10 +313,9 @@
 }
 
 .ags-row[data-admin] {
-  grid-template-columns: 44px minmax(0, 1fr) 122px 200px 52px var(
-      --ags-token,
-      66px
-    ) 74px;
+  grid-template-columns:
+    44px minmax(0, 1fr) 122px 200px 52px var(--ags-token, 66px)
+    74px;
 }
 
 .ags-row[aria-hidden] {
@@ -505,10 +503,9 @@
   }
 
   .ags-row[data-admin] {
-    grid-template-columns: 44px minmax(0, 1fr) 110px 52px var(
-        --ags-token,
-        66px
-      ) 74px;
+    grid-template-columns:
+      44px minmax(0, 1fr) 110px 52px var(--ags-token, 66px)
+      74px;
   }
 
   .ags-row > .ags-work,
