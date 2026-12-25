@@ -19,7 +19,11 @@ test('overview low-balance task opens users with the matching server filter', as
       url.searchParams.get('filter') === 'low_balance_active'
     );
   });
-  await page.getByRole('link', { name: /低余额用户仍在消费/ }).click();
+  await page
+    .locator('.ov-v2-queue__row')
+    .filter({ hasText: '3 个低余额用户仍在消费' })
+    .getByRole('link')
+    .click();
   await request;
   await expect(page).toHaveURL(
     /console\/organizations\?filter=low_balance_active/,
@@ -34,7 +38,7 @@ for (const target of [
     content: '.chealth-table',
   },
   {
-    route: 'announcements',
+    route: 'ops/notices',
     api: '/api/admin/announcements',
     error: '公告读取失败',
     content: '.ann-list__item',
@@ -70,7 +74,7 @@ for (const target of [
     await page.goto(`/console/${target.route}`);
     const error = page.getByRole('alert').filter({ hasText: target.error });
     await expect(error).toBeVisible({ timeout: 15000 });
-    if (target.route === 'announcements')
+    if (target.route === 'ops/notices')
       await expect(page.getByText('没有匹配的公告')).toHaveCount(0);
     failed = false;
     await error.getByRole('button', { name: '重试', exact: true }).click();

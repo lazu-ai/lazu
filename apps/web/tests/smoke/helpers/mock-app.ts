@@ -1106,6 +1106,25 @@ function payloadFor(
       ],
     });
   }
+  if (pathname === '/api/usage/exports') return ok({ items: [] });
+  if (pathname === '/api/usage/exports/estimate')
+    return ok({
+      rows: 3,
+      rows_at_least: false,
+      bytes: 640,
+      earliest_rows_at: 0,
+      earliest_summary_at: 0,
+      max_rows: 1_000_000,
+    });
+  if (pathname === '/api/usage/export-schedule')
+    return ok({
+      enabled: false,
+      content: 'rows',
+      format: 'csv',
+      last_run_at: 0,
+      next_run_at: 0,
+      timezone: 'Asia/Shanghai',
+    });
   if (pathname.includes('/stat')) return ok({});
   if (pathname.startsWith('/api/log')) return page([usageLog]);
   if (pathname.startsWith('/api/option')) return ok({});

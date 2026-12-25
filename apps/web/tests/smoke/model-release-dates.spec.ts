@@ -22,9 +22,7 @@ test('missing release dates remain actionable without pending reviews', async ({
         : undefined,
   });
   await page.goto('/console/model-ops/updates');
-  await expect(
-    page.getByRole('heading', { name: '在售模型缺少发布日期' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: '缺发布日期' })).toBeVisible();
   await expect(page.getByText('gpt-6-astra', { exact: true })).toBeVisible();
   await expect(page.getByText('资料都是最新的，没有要处理的事。')).toHaveCount(
     0,

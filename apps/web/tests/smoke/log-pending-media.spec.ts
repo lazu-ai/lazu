@@ -46,7 +46,11 @@ test('a video job shows in the log as in progress from the moment it is accepted
   const row = page.locator('.logv2-desktop-master tbody tr').first();
   await expect(row).toContainText('执行中');
   await expect(row).toContainText('预扣 $1.155');
-  await expect(row).toContainText('已等');
+  // How long it has waited is in the detail; the 用时 column is off by default.
+  await row.click();
+  await expect(page.locator('.logv2-detail-row .logv2-d')).toContainText(
+    /已等 \d/,
+  );
   if (process.env.LOG_SCREENSHOT) {
     await page.screenshot({ path: process.env.LOG_SCREENSHOT });
   }

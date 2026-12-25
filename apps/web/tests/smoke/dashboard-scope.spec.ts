@@ -56,14 +56,17 @@ test('root opens the log platform-wide and 仅我自己 does not stick', async (
   ).toBeVisible();
 
   await page.locator('.sidebar-v2__item[href="/console/usage"]').click();
-  await expect(page.getByText('范围：仅我自己')).toHaveCount(0);
-  // The operator's scope switch lives in the 筛选 popover; a chip above the
-  // table names it while it is set to 仅我自己.
-  await page.getByRole('button', { name: /^筛选/ }).click();
-  await page.getByRole('button', { name: '仅我自己', exact: true }).click();
-  await page.keyboard.press('Escape');
+  // The operator's scope switch sits in the page head and names both sides.
+  const scope = page.getByRole('group', { name: '范围' });
+  const self = scope.getByRole('button', { name: '仅我自己', exact: true });
+  const platform = scope.getByRole('button', {
+    name: '平台全局',
+    exact: true,
+  });
+  await expect(platform).toHaveAttribute('aria-pressed', 'true');
+  await self.click();
   await expect(page).toHaveURL(/scope=self/);
-  await expect(page.getByText('范围：仅我自己')).toBeVisible();
+  await expect(self).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.sidebar-v2__item[href="/console"]').click();
   await expect(
     page.getByRole('heading', { name: '平台总览', exact: true }),
@@ -71,7 +74,7 @@ test('root opens the log platform-wide and 仅我自己 does not stick', async (
   await page.reload();
   await page.locator('.sidebar-v2__item[href="/console/usage"]').click();
   await expect(page.getByRole('columnheader', { name: '用户' })).toBeVisible();
-  await expect(page.getByText('范围：仅我自己')).toHaveCount(0);
+  await expect(platform).toHaveAttribute('aria-pressed', 'true');
   await app.expectNoUnexpectedErrors();
 });
 
@@ -108,7 +111,6 @@ test('platform user drilldowns carry their own scope without changing the saved 
     .getAttribute('href');
   expect(href).toContain('scope=platform');
   await page.goto(href!);
-  await page.getByRole('button', { name: /^筛选/ }).click();
   await expect(
     page.getByRole('button', { name: '平台全局', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
@@ -125,7 +127,9 @@ test('platform user drilldowns carry their own scope without changing the saved 
     false,
   );
   await page.getByRole('button', { name: '仅我自己', exact: true }).click();
-  await expect(page.getByText('范围：仅我自己')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '仅我自己', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await expect
     .poll(() => requests.some((url) => url.pathname === '/api/log/self/'))
     .toBe(true);

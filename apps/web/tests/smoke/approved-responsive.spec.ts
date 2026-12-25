@@ -11,7 +11,7 @@ const routes = {
   settings: 'setting',
   overview: '',
   personal: 'personal',
-  announcements: 'announcements',
+  announcements: 'ops/notices',
 };
 for (const [name, route] of Object.entries(routes)) {
   test(`${name} controls fit in dark desktop and mobile`, async ({ page }) => {

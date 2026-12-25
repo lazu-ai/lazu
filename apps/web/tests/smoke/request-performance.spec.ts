@@ -126,10 +126,10 @@ test('model metadata cannot save while its deferred options are unanswered', asy
       .filter({ hasText: 'gpt-4o-mini' })
       .first()
       .click();
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /模型资料/ })
-      .click();
+    // The information section opens with the dialog.
+    await expect(
+      page.getByRole('dialog').getByRole('button', { name: /模型资料/ }),
+    ).toHaveAttribute('aria-expanded', 'true');
     await page
       .getByRole('dialog')
       .getByRole('button', { name: '编辑资料', exact: true })
