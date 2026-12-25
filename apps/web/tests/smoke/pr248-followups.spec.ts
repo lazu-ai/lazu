@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { setupMockedApp } from './helpers/mock-app';
+import { setupMockedApp, openAccountMenu } from './helpers/mock-app';
 import {
   mockProjectsClient,
   mockSelfProjects,
@@ -146,7 +146,7 @@ test('desktop sign-out runs from the account menu after one confirmation', async
     },
   });
   await page.goto('/console/models');
-  await page.locator('.console-topbar__avatar').click();
+  await openAccountMenu(page);
   await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Sign out?' })

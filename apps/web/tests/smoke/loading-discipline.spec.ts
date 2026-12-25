@@ -39,13 +39,16 @@ const ROUTES: Route[] = [
     settled: /lazu|Lazu/,
   },
   {
-    path: '/models',
-    mocked: false,
+    // The public catalog is rendered by the API; the console's is the page.
+    path: '/console/models',
+    mocked: true,
     forbiddenWhileLoading: [
       // The plaza's own "there is nothing here" belongs to an answered query.
-      /No available models|当前没有可用模型/,
+      /还没有可用模型/,
+      // Nor is a count of none, which the page head states once it knows.
+      /(^|\D)0 个模型/,
     ],
-    settled: /Models|模型/,
+    settled: /GPT-4o Mini/,
   },
   {
     path: '/terms',

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { expect, test } from '@playwright/test';
-import { setupMockedApp } from './helpers/mock-app';
+import { setupMockedApp, openAccountMenu } from './helpers/mock-app';
 
 const RELEASE_VERSION = 'v0.7.2';
 // Ad-hoc deployments can still report a SHA, so the changelog row keeps an
@@ -101,7 +101,7 @@ const UPDATES = /最新动态|最新動態|What’s new|最新情報/;
 
 /* The account menu holds 最新动态 on a desktop; the account sheet on a phone. */
 const openWhatsNew = async (page) => {
-  await page.locator('.console-topbar__avatar').click();
+  await openAccountMenu(page);
   await page.getByRole('menuitem', { name: UPDATES }).click();
 };
 
@@ -241,7 +241,7 @@ test.describe('What’s New panel', () => {
       status: { version: '' },
     });
     await gotoConsole(page);
-    await page.locator('.console-topbar__avatar').click();
+    await openAccountMenu(page);
     await page.getByRole('menuitem', { name: '帮助与支持' }).click();
     await expect(page.locator('.help-sheet')).toBeVisible();
     await expect(page.locator('.help-sheet__version')).toHaveCount(0);
@@ -256,7 +256,7 @@ test.describe('What’s New panel', () => {
       status: { version: BUILD_SHA },
     });
     await gotoConsole(page);
-    await page.locator('.console-topbar__avatar').click();
+    await openAccountMenu(page);
     await page.getByRole('menuitem', { name: '帮助与支持' }).click();
     await expect(page.locator('.help-sheet__version')).toHaveText(SHORT_SHA);
     await app.expectNoUnexpectedErrors();

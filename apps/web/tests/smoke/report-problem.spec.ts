@@ -1,6 +1,10 @@
 // @ts-nocheck
 import { expect, test } from '@playwright/test';
-import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
+import {
+  expectRouteReady,
+  setupMockedApp,
+  openAccountMenu,
+} from './helpers/mock-app';
 
 test('报告问题 in the help dialog sends the reader’s words and the page', async ({
   page,
@@ -21,7 +25,7 @@ test('报告问题 in the help dialog sends the reader’s words and the page', 
   });
 
   await expectRouteReady(page, '/console/personal');
-  await page.locator('.console-topbar__avatar').click();
+  await openAccountMenu(page);
   await page.getByRole('menuitem', { name: '帮助与支持' }).click();
   await page
     .getByRole('dialog', { name: '帮助与支持' })

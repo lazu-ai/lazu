@@ -178,7 +178,7 @@ test('cookie locale takes precedence before hydration', async ({
     'true',
   );
   await expect(page.locator('.lazu-home__headline')).toContainText(
-    '开源模型网关，',
+    '一个账户，',
   );
 });
 
@@ -265,7 +265,7 @@ test('SPA fallback discards a marketing prerender for non-marketing routes', asy
   await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
 });
 
-test('non-matching locale holds geometry without flashing English before startup', async ({
+test('non-matching locale keeps the prerendered page in place until startup', async ({
   page,
   request,
 }) => {
@@ -291,14 +291,21 @@ test('non-matching locale holds geometry without flashing English before startup
   const navigation = page.goto('/', { waitUntil: 'commit' });
   await navigation;
   await expect(page.locator('#root')).toBeAttached();
-  await expect(page.locator('#root')).toHaveCSS('visibility', 'hidden');
+  // The prerendered layout stays on screen while the visitor's language
+  // loads (scripts/generate-static-pages.mjs), but is not hydrated as theirs.
+  await expect(page.locator('#root')).not.toHaveAttribute(
+    'data-hydrate',
+    'true',
+  );
+  const headline = page.locator('.lazu-home__headline');
+  await expect(headline).toBeVisible();
+  await expect(headline).not.toContainText('一个账户，');
   expect((await page.locator('#root').boundingBox())?.height).toBeGreaterThan(
     500,
   );
-  await expect(page.locator('.lazu-home__headline')).not.toBeVisible();
 
   releaseModule?.();
-  await expect(page.locator('.lazu-home__headline')).toBeVisible();
+  await expect(headline).toContainText('一个账户，');
 });
 
 test('locale-prefixed routes serve their own prerendered language', async ({
@@ -363,7 +370,7 @@ test('the URL locale outranks a stored English preference on /zh/', async ({
   await page.goto('/zh/');
   await expect(page.locator('#root')).toHaveAttribute('data-hydrate', 'true');
   await expect(page.locator('.lazu-home__headline')).toContainText(
-    '开源模型网关，',
+    '一个账户，',
   );
   await expect(page.locator('footer a[href="/zh/privacy"]')).toBeVisible();
   await expect(page.locator('footer a[href="/zh/terms"]')).toBeVisible();

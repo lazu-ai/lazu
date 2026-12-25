@@ -3,6 +3,7 @@ import {
   expectRouteReady,
   mockOverview,
   setupMockedApp,
+  openAccountMenu,
 } from './helpers/mock-app';
 
 test("platform user margin drills into that user's usage by identity", async ({
@@ -62,13 +63,13 @@ test('panel shadows retain their light and dark recipes after canonical token mi
   const panel = page.locator('#shadow-probe');
   await expect(panel).toHaveCSS(
     'box-shadow',
-    /rgba\(50, 56, 70, 0\.05\).*rgba\(50, 56, 70, 0\.08\)/,
+    'rgba(0, 0, 0, 0.04) 0px 1px 2px 0px',
   );
-  await page.getByRole('switch', { name: '切换到深色模式' }).click();
-  await expect(panel).toHaveCSS(
-    'box-shadow',
-    'rgba(0, 0, 0, 0.38) 0px 12px 30px 0px',
-  );
+  await openAccountMenu(page);
+  await page.getByRole('menuitem', { name: /主题/ }).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  // Dark cards are told apart by their surface and hairline, not a shadow.
+  await expect(panel).toHaveCSS('box-shadow', 'none');
 });
 
 for (const role of [10, 100]) {

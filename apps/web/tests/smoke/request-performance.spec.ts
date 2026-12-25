@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
+import {
+  expectRouteReady,
+  setupMockedApp,
+  openAccountMenu,
+} from './helpers/mock-app';
 
 for (const path of ['/console/personal', '/console/wallet']) {
   test(`${path} shares the shell account request`, async ({ page }) => {
@@ -126,10 +130,10 @@ test('model metadata cannot save while its deferred options are unanswered', asy
       .filter({ hasText: 'gpt-4o-mini' })
       .first()
       .click();
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /模型资料/ })
-      .click();
+    // The information section opens with the dialog.
+    await expect(
+      page.getByRole('dialog').getByRole('button', { name: /模型资料/ }),
+    ).toHaveAttribute('aria-expanded', 'true');
     await page
       .getByRole('dialog')
       .getByRole('button', { name: '编辑资料', exact: true })
@@ -232,7 +236,7 @@ test('same-account login after logout reads fresh session data immediately', asy
   });
   await expectRouteReady(page, '/console/personal');
   await expect.poll(() => selfReads).toBe(1);
-  await page.locator('.console-topbar__avatar').click();
+  await openAccountMenu(page);
   await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Sign out?' })

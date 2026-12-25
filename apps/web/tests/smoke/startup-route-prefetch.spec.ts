@@ -47,14 +47,14 @@ for (const [path, entry] of [
   });
 }
 
-const sessionExpired = (route) =>
+const refuseSession = (code: string) => (route) =>
   route.fulfill({
     status: 401,
     contentType: 'application/json',
     body: JSON.stringify({
       success: false,
       error: {
-        code: 'session_expired',
+        code,
         type: 'authentication_error',
         request_id: 'req_mock',
       },
@@ -67,6 +67,8 @@ for (const path of ['/console', '/console/models', '/console/token']) {
   }) => {
     await setupMockedApp(page, { language: 'zh' });
     await page.addInitScript(() => localStorage.removeItem('user'));
+    // Signed out for the server too: a user from /self would sign them in.
+    await page.route('**/api/user/self', refuseSession('session_required'));
     const consoleData = [];
     page.on('request', (request) => {
       const { pathname } = new URL(request.url());
@@ -94,7 +96,7 @@ test('an ended session signs out once, with one prompt', async ({ page }) => {
       url.pathname.startsWith('/api/') &&
       url.pathname !== '/api/status' &&
       !url.pathname.startsWith('/api/auth/'),
-    sessionExpired,
+    refuseSession('session_expired'),
   );
   await page.goto('/console/token');
   await expect(page).toHaveURL(/\/login\?expired=true$/);

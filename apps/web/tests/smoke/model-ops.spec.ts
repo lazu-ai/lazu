@@ -387,8 +387,18 @@ test('渠道 tab finds IDs in logs, groups on demand and opens a row to its mode
     page.locator('.sp-row').filter({ hasText: '类型未填' }),
   ).toHaveCount(0);
   await official.getByText('OpenAI smoke channel').click();
-  await expect(page.getByRole('button', { name: '全部测试' })).toBeVisible();
   await expect(page.locator('.sp-detail')).toContainText('gpt-4o-mini');
+  // Testing lives in the row's own dialog, where one choice covers them all.
+  await official.getByRole('button', { name: '测试' }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('combobox', { name: '模型' })
+    .click();
+  await expect(page.getByRole('option', { name: /全部测试/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await official.getByRole('button', { name: '编辑' }).click();
   await expect(page).toHaveURL(/\/console\/model-ops\/sources\/1$/);

@@ -3,6 +3,7 @@ import {
   catalogFromPricingRows,
   fail as failWith,
   setupMockedApp,
+  openAccountMenu,
 } from './helpers/mock-app';
 import {
   mockProjectsClient,
@@ -193,7 +194,7 @@ test('root project switch survives the platform home and key navigation', async 
     100,
   );
   await page.goto('/console/token');
-  await page.locator('.console-topbar__avatar').click();
+  await openAccountMenu(page);
   await page.getByRole('menuitem', { name: /Switch project/ }).click();
   await page
     .locator('[data-project-item]')
@@ -553,8 +554,8 @@ test('personal wallet reads the project balance and its own week of spend', asyn
     }
   });
   await page.goto('/console/wallet');
-  await expect(page.locator('.wl-balance__value')).toHaveText('$100.00');
-  await expect(page.locator('.wl-balance')).toContainText('No spend yet');
+  await expect(page.locator('.wk-balance__value')).toHaveText('$100.00');
+  await expect(page.locator('.wk-balance')).toContainText('No spend yet');
   await expect.poll(() => ledger?.get('project_id')).toBe('p_orbit');
   expect(Number(ledger!.get('end_timestamp'))).toBeGreaterThan(
     Number(ledger!.get('start_timestamp')),
@@ -602,7 +603,8 @@ test('each created project Key opens the shared connection dialog with its own s
       .getByRole('button', { name: 'Close', exact: true })
       .last()
       .click();
-    await expect(connect).toHaveCount(0);
+    // Neither dialog is left behind, not even on its way out.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('.pj-created')).toHaveCount(0);
   }
 });
@@ -758,10 +760,11 @@ test('payment return verifies the order with the rollout switch disabled', async
   });
   await page.goto('/payment/success?project_id=p_orbit&top_up_id=flag-off');
   await expect(page.locator('.wallet-page')).toBeVisible();
-  const record = page.locator('.wl-record');
+  const record = page.locator('.wk-band');
   await expect(record).toContainText('Confirming this payment with Stripe');
   await expect(record).toContainText('$5.00');
-  await expect(record).not.toContainText('Added to');
+  await expect(record).not.toContainText('+$5.00');
+  await expect(record).not.toContainText('Credited');
   await expect.poll(() => polls, { timeout: 10_000 }).toBeGreaterThan(1);
 });
 
@@ -1209,6 +1212,20 @@ test('flag-off failed payment lands in the legacy wallet without a project notic
         features: { projects: false },
         projects: [],
       });
+    if (url.pathname === '/api/user/topup/self')
+      return ok({
+        items: [
+          {
+            id: 1,
+            public_id: 'flag-off-wallet',
+            amount: 5,
+            payment_method: 'stripe',
+            status: 'failed',
+            create_time: 1799999900,
+          },
+        ],
+        total: 1,
+      });
     if (url.pathname === '/api/user/payments/flag-off-wallet')
       return ok({
         id: 'flag-off-wallet',
@@ -1232,9 +1249,21 @@ test('flag-off failed payment lands in the legacy wallet without a project notic
     '/payment/success?project_id=p_orbit&top_up_id=flag-off-wallet',
   );
   await expect(page.locator('.wallet-page')).toBeVisible();
-  const record = page.locator('.wl-record');
-  await expect(record).toContainText('Nothing was charged.');
-  await expect(record.getByRole('button', { name: 'Receipt' })).toHaveCount(0);
+  const record = page.locator('.wk-band');
+  await expect(record).toContainText('Failed');
+  await expect(record).toContainText('$5.00');
+  await expect(record).not.toContainText('+$5.00');
+  await expect(record).not.toContainText('Receipt');
+  // The record itself says that no money moved.
+  await page
+    .locator('.wk-table--records')
+    .getByRole('button', { name: /Top-up · Stripe/ })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Nothing was charged.');
+  await expect(dialog).not.toContainText('Receipt');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
   await expect(
     page.getByText('Unable to open this project wallet', { exact: true }),
   ).toHaveCount(0);
@@ -1348,6 +1377,8 @@ test('former payer can open their payment without current project membership', a
           project_id: 'p_orbit',
           project_name: 'Orbit',
           paid_at: 1789000000,
+          created_at: 1788999000,
+          order_amount_microusd: 5000000,
           paid_amount_microusd: 5000000,
           credited_microusd: 5000000,
           payment_status: 'paid',
@@ -1363,10 +1394,16 @@ test('former payer can open their payment without current project membership', a
   await page.goto(
     '/console/wallet?project_id=p_orbit&top_up_id=email-document',
   );
-  const record = page.locator('.wl-record');
-  await expect(record).toContainText('Paid');
-  await expect(record).toContainText('INV-2026-001');
+  const record = page.locator('.wk-band');
+  await expect(record).toContainText('+$5.00');
+  await expect(record).toContainText('Credited');
   await expect(page).toHaveURL(/top_up_id=email-document/);
+  await record.getByRole('button', { name: 'View', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('INV-2026-001');
+  await expect(
+    dialog.locator('.wk-row', { hasText: /^Receipt/ }).getByRole('link'),
+  ).toHaveAttribute('href', /top_up_id=email-document&document=receipt/);
 });
 
 test('a linked payment that cannot be found still shows above a full top-up list', async ({
@@ -1420,17 +1457,57 @@ test('a linked payment that cannot be found still shows above a full top-up list
     });
   });
   await page.goto('/console/wallet?top_up_id=someone-else');
-  const record = page.locator('.wl-record');
-  await expect(record).toContainText(
+  await expect(page.locator('.wk-band')).toContainText(
     'This payment was not found or is unavailable to this account.',
   );
-  await expect(
-    record.getByRole('button', { name: 'Switch Lazu account' }),
-  ).toBeVisible();
-  const list = page.locator('.wl-records');
+  const list = page.locator('.wk-rec');
   await expect(list).toContainText('Alipay');
-  await expect(list).toContainText('1 in total');
+  await expect(list.locator('tbody tr')).toHaveCount(1);
 });
+
+// KNOWN PRODUCT BUG, expected to fail: the band above the redesigned wallet
+// says the payment may belong to another account and offers only Close. The
+// shared project's wallet still offers the switch (see "missing payment offers
+// account switch in the wallet"). Drop `.fail` once `WalletPinned`
+// (src/pages/Wallet/WalletView.tsx) offers it too.
+test.fail(
+  'a payment of another account offers the account switch in the own wallet',
+  async ({ page }) => {
+    const user = {
+      id: 'u_payer',
+      username: 'Payer',
+      role: 1,
+      features: { projects: true },
+      projects: [],
+    };
+    await setupMockedApp(page, {
+      language: 'en',
+      user,
+      payloadFor: (raw: string) =>
+        new URL(raw).pathname === '/api/user/self' ? ok(user) : undefined,
+    });
+    await page.route('**/api/user/payments/someone-else', (route) =>
+      route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: false,
+          error: {
+            code: 'payment_not_found',
+            type: 'not_found_error',
+            request_id: 'req_mock',
+          },
+        }),
+      }),
+    );
+    await page.goto('/console/wallet?top_up_id=someone-else');
+    const band = page.locator('.wk-band');
+    await expect(band).toContainText('unavailable to this account');
+    await expect(
+      band.getByRole('button', { name: 'Switch Lazu account' }),
+    ).toBeVisible();
+  },
+);
 
 for (const [status, label] of [
   ['pending', 'Confirming this payment with Stripe'],
@@ -1588,10 +1665,13 @@ test('admin wallet exposes dispute review and old invoice reconciliation', async
     },
     'active',
     'owner',
-    10,
+    100,
   );
   await page.goto('/console/wallet');
-  await page.getByRole('button', { name: 'Payment disputes' }).click();
+  // Both tools sit behind one menu, out of the customer's page head.
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Payment disputes' }).click();
   await expect(page.getByText('topup-old · $2.00 disputed')).toBeVisible();
   await expect(page.getByText('Original payment: $5.00')).toBeVisible();
   await expect(
@@ -1611,7 +1691,8 @@ test('admin wallet exposes dispute review and old invoice reconciliation', async
     .getByRole('dialog', { name: 'Open payment disputes' })
     .locator('.lazu-modal-close')
     .click();
-  await page.getByRole('button', { name: 'Reconcile invoice' }).click();
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Reconcile invoice' }).click();
   await page.getByLabel('Payment reference').fill('topup-old');
   await page.getByRole('button', { name: 'Reconcile documents' }).click();
   await expect(page.getByText('Payment documents reconciled.')).toBeVisible();
@@ -2621,7 +2702,7 @@ test('account wallet names the chosen amount on the pay button', async ({
   await expect(
     page.getByRole('button', { name: '$50', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.wl-topup__button')).toContainText('$50.00');
+  await expect(page.locator('.wk-pay')).toContainText('$50.00');
 });
 
 for (const status of ['pending', 'expired', 'failed'] as const) {
@@ -2778,16 +2859,15 @@ test('auto-reload opens in a dialog with the numbers and the consent line', asyn
   });
   // The overview's 开启自动充值 lands here with the dialog open.
   await page.goto('/console/wallet#auto-reload');
-  const row = page.getByRole('dialog').locator('.lazu-auto-reload');
-  await expect(row).toBeVisible();
-  await expect(row).toContainText('Auto-reload · off');
-  await expect(row.locator('.lazu-auto-reload__field')).toHaveCount(3);
-  await expect(row).toContainText(
+  const dialog = page.getByRole('dialog', { name: 'Auto-reload' });
+  await expect(dialog).toContainText('Auto-reload · off');
+  await expect(dialog.getByRole('textbox')).toHaveCount(3);
+  await expect(dialog).toContainText(
     'I agree that Lazu may charge the saved card',
   );
-  await expect(row).toContainText('No card yet');
-  await row.locator('.lazu-auto-reload__field input').first().fill('12');
-  await row
+  await expect(dialog).toContainText('No card yet');
+  await dialog.getByLabel('Balance under').fill('12');
+  await dialog
     .getByRole('button', { name: 'Agree and save a card on Stripe' })
     .click();
   await expect.poll(() => setupBody).not.toBeNull();

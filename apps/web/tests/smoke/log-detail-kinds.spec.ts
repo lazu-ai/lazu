@@ -22,6 +22,8 @@ const rows = [
     is_stream: true,
     prompt_tokens: 104800,
     completion_tokens: 412,
+    ttft_ms: 2800,
+    output_tps: 55.3,
     amount_microusd: 20200,
     line_items: quote([
       {
@@ -69,6 +71,11 @@ const rows = [
     prompt_tokens: 3200,
     completion_tokens: 486,
     amount_microusd: 6100,
+    usage_fact: JSON.stringify({
+      provider_receipt: { provider: 'Example Provider', source: 'response' },
+      provider_cost_usd: 0.0024,
+      gross_margin_usd: 0.0037,
+    }),
     other: JSON.stringify({
       duration_ms: 4600,
       status_code: 200,
@@ -329,6 +336,57 @@ const rows = [
       upstream_ttfb_ms: 3010,
     }),
   },
+  {
+    id: 13,
+    type: 2,
+    created_at: now - 800,
+    username: 'ivy',
+    model_name: 'gpt-6.1-sol',
+    group: 'stable',
+    token_name: 'prod',
+    request_id: 'req_two_sends',
+    channel_name: 'Channel B',
+    channel_id: 93,
+    prompt_tokens: 900,
+    completion_tokens: 60,
+    amount_microusd: 1700,
+    other: JSON.stringify({
+      duration_ms: 5200,
+      status_code: 200,
+      request_path: '/v1/responses',
+      admin_info: {
+        use_channel: ['34', '93'],
+        dispatches: [
+          {
+            sequence: 1,
+            channel_id: 34,
+            model: 'chat-example',
+            planned_stream: true,
+            body_written: true,
+            http_status: 429,
+            error_code: 'upstream_rate_limited',
+            cost_state: 'none',
+            first_byte_us: 210000,
+            complete_ms: 300,
+          },
+          {
+            sequence: 2,
+            channel_id: 93,
+            model: 'chat-example',
+            planned_stream: true,
+            body_written: true,
+            http_status: 200,
+            delivery: 'written',
+            usage_source: { input: 'provider', output: 'provider' },
+            cost_state: 'reported',
+            first_byte_us: 620000,
+            first_output_ms: 1800,
+            complete_ms: 4900,
+          },
+        ],
+      },
+    }),
+  },
 ];
 
 const tasks = {
@@ -409,20 +467,44 @@ const open = async (page, index) => {
 
 test.use({ viewport: { width: 1600, height: 1400 } });
 
-test('the list merges usage, shows duration with speed and never shows a dash', async ({
+test('the list merges usage and gives TTFT, speed and time their own columns', async ({
   page,
 }) => {
   const app = await setup(page);
   await expectRouteReady(page, '/console/usage?tab=logs');
-  const table = page.locator('.logv2-desktop-master tbody');
-  await expect(table.locator('tr').first()).toContainText('104.8K → 412');
-  await expect(table.locator('tr').first()).toContainText('10.3s · 55 tok/s');
-  await expect(table.locator('tr').nth(1)).toContainText('4.6s');
-  await expect(table.locator('tr').nth(1)).not.toContainText('tok/s');
-  await expect(table.locator('tr').nth(2)).toContainText('82ms');
-  await expect(table.locator('tr').nth(8)).toContainText('429 Key 预算用完');
-  await expect(table.locator('tr').nth(8)).toContainText('未发出');
-  await expect(table.locator('tr').nth(9)).toContainText('≈152K');
+  // 用时 is off by default; the column menu brings it back.
+  const header = page.locator('.logv2-desktop-master thead');
+  await expect(header).toContainText('TTFT');
+  await expect(header).not.toContainText('用时');
+  await page.getByRole('button', { name: '列', exact: true }).click();
+  await page.getByRole('checkbox', { name: '用时' }).click();
+  await page.keyboard.press('Escape');
+  await expect(header).toContainText('用时');
+  const names = await header.locator('th').allTextContents();
+  const cell = (row, name) =>
+    page
+      .locator('.logv2-desktop-master tbody tr')
+      .nth(row)
+      .locator('td')
+      .nth(names.indexOf(name));
+  await expect(cell(0, '输入 → 输出')).toHaveText('104.8K → 412');
+  await expect(cell(0, 'TTFT')).toHaveText('2.8s');
+  await expect(cell(0, '输出速度')).toHaveText('55 tok/s');
+  await expect(cell(0, '用时')).toHaveText('10.3s');
+  // A figure the request does not have is a dash, never a number.
+  await expect(cell(1, 'TTFT')).toHaveText('—');
+  await expect(cell(1, '输出速度')).toHaveText('—');
+  await expect(cell(1, '用时')).toHaveText('4.6s');
+  await expect(cell(2, '用时')).toHaveText('82ms');
+  // An image request sent over the API keeps its token counts.
+  await expect(cell(7, '输入 → 输出')).toHaveText('1.1K → 439');
+  // Failures show the code, with the reason on hover, and claim no usage.
+  await expect(cell(8, '状态')).toHaveText('429');
+  await expect(cell(8, '状态').locator('.logv2-code')).toHaveAttribute(
+    'title',
+    '429 Key 预算用完',
+  );
+  await expect(cell(9, '输入 → 输出')).toHaveText('—');
   if (process.env.LOG_SCREENSHOT_DIR) {
     await page
       .locator('.logv2-desktop-master')
@@ -436,29 +518,35 @@ test('text requests show only the cards they have', async ({ page }) => {
   await expectRouteReady(page, '/console/usage?tab=logs');
 
   let { detail } = await open(page, 0);
-  await expect(detail.locator('.logv2-d__mini')).toHaveCount(6);
-  await expect(detail).toContainText('首字');
-  await expect(detail).toContainText('缓存读取 102.5K');
+  await expect(detail.locator('.logv2-d__mini')).toHaveCount(4);
+  const minis = detail.locator('.logv2-d__minis');
+  await expect(minis).toContainText('TTFT');
+  await expect(minis).toContainText('55 tok/s');
+  await expect(
+    detail.locator('.logv2-ledger__row', { hasText: '缓存读取' }),
+  ).toContainText('102,500');
   await expect(detail).toContainText('结束原因');
 
   ({ detail } = await open(page, 1));
-  await expect(detail.locator('.logv2-d__mini')).toHaveCount(4);
-  await expect(detail).toContainText('完整响应');
+  await expect(detail.locator('.logv2-d__mini')).toHaveCount(2);
+  await expect(detail).toContainText('用时4.6s');
   await expect(detail).not.toContainText('tok/s');
-  await expect(detail.getByText('首字', { exact: true })).toHaveCount(0);
+  await expect(detail.getByText('TTFT', { exact: true })).toHaveCount(0);
 
   ({ detail } = await open(page, 2));
-  await expect(detail.locator('.logv2-d__mini')).toHaveCount(4);
+  await expect(detail.locator('.logv2-d__mini')).toHaveCount(2);
   await expect(detail).not.toContainText('输出速度');
 
   ({ detail } = await open(page, 3));
-  await expect(detail.locator('.logv2-d__mini')).toHaveCount(4);
+  await expect(detail.locator('.logv2-d__mini')).toHaveCount(2);
   await expect(detail).not.toContainText('未命中缓存');
   await expect(detail).not.toContainText('→');
 
   ({ detail } = await open(page, 4));
-  await expect(detail).toContainText('第 2 次成功');
-  await expect(detail).toContainText('渠道 104');
+  const attempts = detail.locator('.logv2-d__attemptlist li');
+  await expect(attempts).toHaveCount(2);
+  await expect(attempts.nth(0)).toHaveText('第 1 次渠道 101失败');
+  await expect(attempts.nth(1)).toHaveText('第 2 次渠道 104成功');
   await app.expectNoUnexpectedErrors();
 });
 
@@ -480,7 +568,6 @@ test('generation tasks and failures show a summary and the next step', async ({
 
   ({ detail } = await open(page, 7));
   await expect(detail).toContainText('完成');
-  await expect(detail).toContainText('1.1K → 439');
   await expect(detail).not.toContainText('在生成任务里查看');
 
   ({ detail } = await open(page, 8));
@@ -491,7 +578,7 @@ test('generation tasks and failures show a summary and the next step', async ({
 
   ({ detail } = await open(page, 9));
   await expect(detail).toContainText('504');
-  await expect(detail).toContainText('本地估算');
+  await expect(detail).toContainText('≈152K估算');
 
   ({ detail } = await open(page, 10));
   await expect(detail).toContainText('2 次');
@@ -502,17 +589,49 @@ test('generation tasks and failures show a summary and the next step', async ({
   await expect(detail).toContainText('客户端已断开');
   await expect(detail).not.toContainText('未发出');
   await expect(detail.locator('[data-tone="bad"]')).toHaveCount(0);
-  const note = page
+  const code = page
     .locator('.logv2-desktop-master tbody tr:not(.logv2-detail-row)')
     .nth(11)
-    .locator('.logv2-modelcell__note');
-  await expect(note).toContainText('499 客户端已断开');
-  await expect(note).not.toHaveClass(/logv2-modelcell__note--bad/);
+    .locator('.logv2-code');
+  await expect(code).toHaveText('499');
+  await expect(code).toHaveAttribute('title', '499 客户端已断开');
+  await expect(code.locator('.logv2-code__n--bad')).toHaveCount(0);
+  await app.expectNoUnexpectedErrors();
+});
+
+test('a retried request lists every send, its timing and how it ended', async ({
+  page,
+}) => {
+  const app = await setup(page);
+  await expectRouteReady(page, '/console/usage?tab=logs');
+  const { detail, row } = await open(page, 12);
+  await expect(row.locator('.logv2-code__retry')).toHaveText('↻1');
+  await expect(detail).toContainText('发送记录');
+  const sends = detail.locator('.logv2-sends tbody tr');
+  await expect(sends).toHaveCount(2);
+  await expect(sends.nth(0).locator('td')).toHaveText([
+    '#1',
+    /^34/,
+    '429',
+    '0.21s',
+    '—',
+    '0.30s',
+    '模型限流',
+  ]);
+  await expect(sends.nth(1).locator('td')).toHaveText([
+    '#2',
+    '93 · Channel B',
+    '200',
+    '0.62s',
+    '1.8s',
+    '4.9s',
+    '成功',
+  ]);
   await app.expectNoUnexpectedErrors();
 });
 
 for (const mobile of [false, true]) {
-  test(`inspects sends and exports only on explicit request, ${mobile ? 'phone' : 'desktop'}`, async ({
+  test(`inspects a request and exports only on explicit request, ${mobile ? 'phone' : 'desktop'}`, async ({
     page,
   }) => {
     const app = await setup(page);
@@ -574,16 +693,18 @@ for (const mobile of [false, true]) {
     const panel = page.locator(
       mobile ? '.logv2-psheet .logv2-d' : '.logv2-detail-row .logv2-d',
     );
-    await panel.locator('summary').filter({ hasText: '实际发送' }).click();
-    await expect(panel).toContainText('chat-example');
+    // One clean send adds nothing; what it cost sits with the request.
+    await expect(panel.locator('.logv2-sends')).toHaveCount(0);
     for (const [label, amount] of [
-      ['上游扣款', '$0.0034'],
-      ['上游退款', '$0.001'],
-      ['采购净额', '$0.0024'],
+      ['实际上游', 'Example Provider'],
+      ['采购成本', '$0.0024'],
+      ['毛利', '$0.0037 · 60.7%'],
     ]) {
       const term = panel.getByText(label, { exact: true });
       await expect(term).toBeVisible();
-      await expect(term.locator('..')).toContainText(amount);
+      await expect(term.locator('xpath=following-sibling::*[1]')).toHaveText(
+        amount,
+      );
     }
     expect(operations).toEqual([]);
     await panel.getByRole('button', { name: '查看归档' }).click();

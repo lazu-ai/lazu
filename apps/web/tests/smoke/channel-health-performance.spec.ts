@@ -1,11 +1,20 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   expectRouteReady,
   expandHealthRows,
   setupMockedApp,
+  openAccountMenu,
 } from './helpers/mock-app';
 
 type FormatProbe = Window & { healthDateFormats: number };
+
+/** The stable lane of a model with a full history; which model leads the
+ *  board is the maker order's business, not these tests'. */
+const trackedLane = (page: Page) =>
+  page
+    .locator('.chealth-mcard', { hasText: 'claude-sonnet-5' })
+    .locator('.chealth-lane')
+    .first();
 
 test('inspecting a slice does not reformat historical labels across the board', async ({
   page,
@@ -47,7 +56,7 @@ test('inspecting a slice does not reformat historical labels across the board', 
   });
   await expectRouteReady(page, '/console/health');
   await expandHealthRows(page);
-  const row = page.locator('.chealth-lane').first();
+  const row = trackedLane(page);
   const bars = row.locator('button.chealth-bar');
   await expect(bars).toHaveCount(84);
   await expect
@@ -84,13 +93,9 @@ test('cached slice labels follow a language change without reloading the page', 
   await setupMockedApp(page, { consoleScope: 'platform:operations' });
   await expectRouteReady(page, '/console/health');
   await expandHealthRows(page);
-  const bar = page
-    .locator('.chealth-lane')
-    .first()
-    .locator('button.chealth-bar')
-    .nth(40);
+  const bar = trackedLane(page).locator('button.chealth-bar').nth(40);
   const before = await bar.getAttribute('aria-label');
-  await page.locator('.console-topbar__avatar').click();
+  await openAccountMenu(page);
   await page.getByRole('menuitem', { name: /语言/ }).press('ArrowRight');
   await page.getByRole('menuitem', { name: 'English' }).press('Enter');
   await expect(bar).not.toHaveAttribute('aria-label', before!);

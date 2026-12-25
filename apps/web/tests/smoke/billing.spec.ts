@@ -17,16 +17,18 @@ test('the wallet shows the balance, the top-up and the payments on one page', as
   const app = await setupMockedApp(page, { status: topupOn });
   await expectRouteReady(page, '/console/wallet');
 
-  await expect(page.locator('.wl-balance__value')).toHaveText('$5.00');
-  await expect(page.locator('.wl-balance')).toContainText('近 7 天每日消耗');
+  await expect(page.locator('.wk-balance__value')).toHaveText('$5.00');
+  await expect(
+    page.locator('.wk-balance').getByRole('group', { name: '近 7 天每日消耗' }),
+  ).toBeVisible();
   await expect(
     page.getByRole('button', { name: '$20', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.wl-topup__after')).toContainText('$25.00');
+  await expect(page.locator('.wk-after__v')).toHaveText('$25.00');
   await expect(
     page.getByRole('button', { name: '去支付 $20.00' }),
   ).toBeEnabled();
-  await expect(page.locator('.wl-records')).toBeVisible();
+  await expect(page.locator('.wk-rec')).toBeVisible();
 
   await app.expectNoUnexpectedErrors();
 });
@@ -37,7 +39,7 @@ test('wallet reflows on mobile without horizontal page overflow', async ({
   await page.setViewportSize({ width: 375, height: 812 });
   const app = await setupMockedApp(page);
   await expectRouteReady(page, '/console/wallet');
-  await expect(page.locator('.wl-balance')).toBeVisible();
+  await expect(page.locator('.wk-balance')).toBeVisible();
   await expect
     .poll(() =>
       page.evaluate(
@@ -102,21 +104,25 @@ test('a spent balance stops the page and an unpaid order is never credited', asy
   });
   await expectRouteReady(page, '/console/wallet');
 
-  await expect(page.locator('.wl-stop')).toContainText('余额已用完');
-  await expect(page.locator('.wl-balance__value')).toHaveAttribute(
-    'data-empty',
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'STOP' }),
+  ).toContainText('余额已用完');
+  await expect(page.locator('.wk-balance__value')).toHaveAttribute(
+    'data-spent',
     'true',
   );
-  await expect(page.locator('.wl-balance')).toContainText('已暂停扣费');
+  await expect(page.locator('.wk-balance')).toContainText('API 请求已暂停');
   await expect(page.getByRole('heading', { name: '立即充值' })).toBeVisible();
-  const expired = page.locator('.wl-table tbody tr', { hasText: '微信支付' });
+  const expired = page.locator('.wk-table--records tbody tr', {
+    hasText: '微信支付',
+  });
   await expect(expired).toContainText('已过期 · 未扣款');
   await expect(expired).not.toContainText('+$50.00');
-  const paid = page.locator('.wl-table tbody tr', {
+  const paid = page.locator('.wk-table--records tbody tr', {
     hasText: 'Visa •••• 4242',
   });
   await expect(paid).toContainText('+$10.00');
-  await expect(paid).toContainText('这笔没有 Invoice');
+  await expect(paid).toContainText('没有 Invoice');
   await app.expectNoUnexpectedErrors();
 });
 
@@ -129,6 +135,24 @@ test('wallet separates paid and credited amounts and links the documents', async
   const app = await setupMockedApp(page, {
     payloadFor: (url) => {
       const requestUrl = new URL(url);
+      if (requestUrl.pathname === '/api/user/payments/wallet-ledger-smoke')
+        return ok({
+          id: 'wallet-ledger-smoke',
+          project_id: 'p_own',
+          project_name: '',
+          project_shared: false,
+          paid_at: completedAt,
+          created_at: completedAt - 60,
+          order_amount_microusd: 100_000_000,
+          paid_amount_microusd: 100_000_000,
+          credited_microusd: 110_000_000,
+          payment_status: 'paid',
+          payment_method: 'stripe',
+          invoice_status: 'ready',
+          invoice_number: 'INV-SMOKE-1',
+          invoice_ready: true,
+          receipt_ready: true,
+        });
       if (
         requestUrl.pathname === '/api/user/topup/self' ||
         requestUrl.pathname === '/api/user/topup'
@@ -164,10 +188,10 @@ test('wallet separates paid and credited amounts and links the documents', async
   });
   await expectRouteReady(page, '/console/wallet');
 
-  const row = page.locator('.wl-table tbody tr').first();
-  await expect(row).toContainText('$100.00');
+  // The row says what reached the balance; its record says what was paid.
+  const row = page.locator('.wk-table--records tbody tr').first();
   await expect(row).toContainText('+$110.00');
-  await expect(row).toContainText('2026-08-02');
+  await expect(row).toContainText('08-02');
   await expect(row.getByRole('link', { name: /INV-SMOKE-1/ })).toHaveAttribute(
     'href',
     /\/payment\/document\?project_id=p_own&top_up_id=wallet-ledger-smoke&document=invoice_page/,
@@ -176,14 +200,18 @@ test('wallet separates paid and credited amounts and links the documents', async
     'href',
     /document=receipt/,
   );
-  await expect(page.locator('.wl-records')).toContainText('共 1 笔');
-
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: /导出对账单/ }).click();
-  await page.getByRole('menuitem').first().click();
-  expect((await download).suggestedFilename()).toMatch(
-    /^lazu-statement-\d{4}-\d{2}\.csv$/,
-  );
+  await expect(page.locator('.wk-table--records tbody tr')).toHaveCount(1);
+  await row.getByRole('button', { name: /充值 · Stripe/ }).click();
+  const record = page.getByRole('dialog', { name: '充值记录' });
+  await expect(record).toContainText('+$110.00');
+  await expect(
+    record.locator('.wk-row', { hasText: '付款金额' }),
+  ).toContainText('$100.00');
+  await expect(
+    record.locator('.wk-row', { hasText: '到账时间' }),
+  ).toContainText('2026-08-02');
+  await page.keyboard.press('Escape');
+  await expect(record).toHaveCount(0);
 
   await page.getByRole('button', { name: '历史记录' }).click();
   const historyDialog = page.getByRole('dialog', { name: '充值记录' });
@@ -191,6 +219,15 @@ test('wallet separates paid and credited amounts and links the documents', async
   await expect(historyDialog).toContainText('$100.00');
   await expect(historyDialog).toContainText('2026-08-02');
   await page.keyboard.press('Escape');
+
+  // The statement and its CSV are on their own page.
+  await page.getByRole('link', { name: '对账单' }).click();
+  await expect(page).toHaveURL(/\/console\/wallet\/statements/);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'CSV' }).click();
+  expect((await download).suggestedFilename()).toMatch(
+    /^lazu-statement-\d{4}-\d{2}\.csv$/,
+  );
   await app.expectNoUnexpectedErrors();
 });
 
@@ -273,18 +310,21 @@ test('wallet lists platform adjustments, bonuses and reversals beside payments',
   });
   await expectRouteReady(page, '/console/wallet');
 
-  const records = page.locator('.wl-records');
+  const records = page.locator('.wk-rec');
   await expect(
-    records.getByRole('heading', { name: '余额记录' }),
+    records.getByRole('heading', { name: '最近记录' }),
   ).toBeVisible();
-  await expect(records).toContainText('共 6 笔');
+  // Five rows at first, the rest on request.
   const rows = records.locator('tbody tr');
+  await expect(rows).toHaveCount(5);
+  await expect(records).toContainText('共 6 条');
+  await records.getByRole('button', { name: '显示全部 6 条' }).click();
   await expect(rows).toHaveCount(6);
   await expect(rows.nth(0)).toContainText('平台调整');
   await expect(rows.nth(0)).toContainText('+$50.00');
   await expect(rows.nth(0)).toContainText('补偿 12 月 3 日服务中断');
   await expect(rows.nth(1)).toContainText('充值 · Stripe');
-  await expect(rows.nth(1)).toContainText('付款 $50.00');
+  await expect(rows.nth(1)).toContainText('+$50.00');
   await expect(rows.nth(2)).toContainText('−$5.00');
   await expect(rows.nth(2)).toContainText('已扣除');
   await expect(rows.nth(3)).toContainText('充值 · 支付宝');
@@ -298,14 +338,14 @@ test('wallet lists platform adjustments, bonuses and reversals beside payments',
 
   await records.getByRole('button', { name: '平台调整与赠送' }).click();
   await expect(rows).toHaveCount(3);
-  await expect(records).toContainText('共 3 笔');
+  await expect(records).not.toContainText('充值 · Stripe');
   await records.getByRole('button', { name: '充值', exact: true }).click();
   await expect(rows).toHaveCount(3);
   await expect(records).not.toContainText('新用户注册赠送');
   await records.getByRole('button', { name: '全部' }).click();
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('.wl-pcard').first()).toContainText('平台调整');
+  await expect(page.locator('.wk-pcard').first()).toContainText('平台调整');
   await page.screenshot({
     fullPage: true,
     path: '.local-results/wallet-records/phone.png',

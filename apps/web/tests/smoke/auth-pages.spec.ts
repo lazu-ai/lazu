@@ -413,7 +413,7 @@ test('auth page keeps its column mark legible in both themes', async ({
   expect(primaryLogoBox?.width).toBeGreaterThanOrEqual(40);
   const primarySource = await primaryLogo.getAttribute('src');
   expect(decodeURIComponent(primarySource ?? '')).toContain(
-    'viewBox="0 0 1024 1024"',
+    'viewBox="-10 0 293 80"',
   );
 
   // The wordmark is the only logo on the page and must follow the theme.
@@ -423,7 +423,7 @@ test('auth page keeps its column mark legible in both themes', async ({
         element.getAttribute('src')?.replace(/^data:image\/svg\+xml,/, '') ??
           '',
       );
-      return source.match(/<circle[^>]+fill="(#[0-9a-f]+)"/i)?.[1] ?? null;
+      return source.match(/<rect[^>]+fill="(#[0-9a-f]+)"/i)?.[1] ?? null;
     });
   const lightFill = await getContainerFill();
   expect(lightFill).not.toBeNull();
@@ -494,11 +494,15 @@ test('disabled email-code auth falls back to password without exposing a dead fo
   });
 
   await page.goto('/login');
-  await expect(page.getByRole('textbox', { name: '邮箱' })).toHaveCount(0);
-  await expect(page.getByRole('tablist', { name: '登录方式' })).toHaveCount(0);
+  // Wait for the settled form first: until the status answers there is
+  // nothing on the page for the two absence checks to rule out.
   await expect(
     page.getByRole('textbox', { name: /邮箱或用户名/i }),
   ).toBeVisible();
+  await expect(
+    page.getByRole('textbox', { name: '邮箱', exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: '登录方式' })).toHaveCount(0);
   await expect(page.getByLabel('密码', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
 });

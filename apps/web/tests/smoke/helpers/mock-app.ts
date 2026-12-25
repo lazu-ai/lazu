@@ -1106,6 +1106,25 @@ function payloadFor(
       ],
     });
   }
+  if (pathname === '/api/usage/exports') return ok({ items: [] });
+  if (pathname === '/api/usage/exports/estimate')
+    return ok({
+      rows: 3,
+      rows_at_least: false,
+      bytes: 640,
+      earliest_rows_at: 0,
+      earliest_summary_at: 0,
+      max_rows: 1_000_000,
+    });
+  if (pathname === '/api/usage/export-schedule')
+    return ok({
+      enabled: false,
+      content: 'rows',
+      format: 'csv',
+      last_run_at: 0,
+      next_run_at: 0,
+      timezone: 'Asia/Shanghai',
+    });
   if (pathname.includes('/stat')) return ok({});
   if (pathname.startsWith('/api/log')) return page([usageLog]);
   if (pathname.startsWith('/api/option')) return ok({});
@@ -1298,6 +1317,25 @@ export async function expectRouteReady(page, routePath) {
     .catch(() => {});
   await expect(page).toHaveURL(new RegExp(routePath.replace(/[/?]/g, '\\$&')));
   await expect(page.locator('#root')).toContainText(/\S/);
+}
+
+/** Opens the account menu and waits until it is in place. Under load the popup
+ *  is first drawn at another spot; a click aimed there lands on the language
+ *  row, whose submenu then keeps the pointer from every other row. */
+export async function openAccountMenu(page) {
+  const trigger = page.locator('.console-topbar__avatar');
+  await trigger.click();
+  const menu = page.locator('.shell-menu').first();
+  await expect
+    .poll(async () => {
+      const anchor = await trigger.boundingBox();
+      const popup = await menu.boundingBox();
+      return Boolean(anchor && popup && popup.y >= anchor.y + anchor.height);
+    })
+    .toBe(true);
+  await menu.evaluate((element) =>
+    Promise.all(element.getAnimations().map((motion) => motion.finished)),
+  );
 }
 
 /** A /api/user/models/catalog response built from fixtures written as

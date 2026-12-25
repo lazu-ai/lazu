@@ -1,9 +1,58 @@
 import { expect, test } from '@playwright/test';
-import { expectRouteReady, setupMockedApp, fail } from './helpers/mock-app';
+import {
+  expectRouteReady,
+  setupMockedApp,
+  fail,
+  openAccountMenu,
+} from './helpers/mock-app';
+import { reviewPayload } from './helpers/review-fixtures';
 
-test('inline key reveal keeps the table stable and opens no dialog', async ({
+test('copying a key fetches it on demand and never puts it on the page', async ({
+  context,
   page,
 }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  let reveals = 0;
+  await setupMockedApp(page, {
+    payloadFor: (url: string) => {
+      if (url.endsWith('/api/token/1/reveal')) {
+        reveals++;
+        return {
+          success: true,
+          data: { key: 'sk-lazu-review-fixture-1234567890' },
+        };
+      }
+      return undefined;
+    },
+  });
+  await expectRouteReady(page, '/console/token');
+  const secret = page.locator('.tok-key').first();
+  await expect(secret).toBeVisible();
+  expect(reveals).toBe(0);
+  const before = await secret.boundingBox();
+  await secret.getByRole('button', { name: /^复制 / }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe('sk-lazu-review-fixture-1234567890');
+  expect(reveals).toBe(1);
+  expect(await secret.boundingBox()).toEqual(before);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(
+    'sk-lazu-review-fixture-1234567890',
+  );
+});
+
+test('a refused clipboard reveals the key in its own cell, then hides it again', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    });
+    document.execCommand = () => false;
+  });
   await setupMockedApp(page, {
     payloadFor: (url: string) => {
       if (url.endsWith('/api/token/1/reveal'))
@@ -11,23 +60,41 @@ test('inline key reveal keeps the table stable and opens no dialog', async ({
           success: true,
           data: { key: 'sk-lazu-review-fixture-1234567890' },
         };
+      // The list masks a key as its prefix and last four characters.
+      if (new URL(url).pathname === '/api/token/') {
+        const list = reviewPayload(url);
+        for (const item of list?.data.items ?? [])
+          item.masked_key = 'sk-lazu-972y...XlMg';
+        return list;
+      }
       return undefined;
     },
   });
+  await page.setViewportSize({ width: 1440, height: 960 });
   await expectRouteReady(page, '/console/token');
-  const secret = page.locator('.lazu-inline-secret').first();
+  const secret = page.locator('.tok-key').first();
   await expect(secret).toBeVisible();
-  const before = await secret.boundingBox();
-  await secret.getByRole('button', { name: '显示', exact: true }).click();
-  await expect(secret.locator('input')).toHaveValue(
-    'sk-lazu-review-fixture-1234567890',
+  const row = page.locator('tbody tr').first();
+  const cells = () =>
+    row
+      .locator('td')
+      .evaluateAll((all) =>
+        all.map((cell) => Math.round(cell.getBoundingClientRect().left)),
+      );
+  const before = await cells();
+  const size = await row.boundingBox();
+  const value = secret.locator('.tok-key__value');
+  await secret.getByRole('button', { name: /^复制 / }).click();
+  await expect(value).toHaveText('sk-lazu-review-fixture-1234567890');
+  // The value scrolls inside its cell: no column moves and no row grows.
+  expect(await cells()).toEqual(before);
+  expect(await row.boundingBox()).toEqual(size);
+  expect(await value.evaluate((el) => el.clientWidth < el.scrollWidth)).toBe(
+    true,
   );
-  expect(await secret.boundingBox()).toEqual(before);
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await secret.getByRole('button', { name: '隐藏', exact: true }).click();
-  await expect(secret.locator('input')).not.toHaveValue(
-    'sk-lazu-review-fixture-1234567890',
-  );
+  await page.clock.fastForward(61_000);
+  await expect(value).not.toHaveText('sk-lazu-review-fixture-1234567890');
 });
 
 test('logout asks once, then signs out', async ({ page }) => {
@@ -42,7 +109,7 @@ test('logout asks once, then signs out', async ({ page }) => {
     },
   });
   await expectRouteReady(page, '/console/token');
-  await page.locator('.console-topbar__avatar').click();
+  await openAccountMenu(page);
   await page.getByRole('menuitem', { name: '退出', exact: true }).click();
   expect(logouts).toBe(0);
   await page
@@ -63,7 +130,7 @@ for (const [name, route] of Object.entries({
   settings: 'setting',
   overview: '',
   personal: 'personal',
-  announcements: 'announcements',
+  announcements: 'ops/notices',
 })) {
   test(`capture approved ${name} layout`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 960 });
@@ -192,7 +259,7 @@ test('announcement publication needs explicit confirmation and retains a rejecte
       return undefined;
     },
   });
-  await expectRouteReady(page, '/console/announcements');
+  await expectRouteReady(page, '/console/ops/notices');
   await page.getByPlaceholder('一句话说明这次更新').fill('模型更新审核');
   await page.locator('.ann-md__input').fill('测试公告内容');
   await page.getByRole('button', { name: '发布', exact: true }).click();
@@ -211,17 +278,20 @@ test('announcement publication needs explicit confirmation and retains a rejecte
   );
 });
 
-test('editing a key reveals it in the existing dialog without submitting edits', async ({
+test('editing a key opens one dialog that neither shows the key nor writes', async ({
   page,
 }) => {
+  let reveals = 0;
   let writes = 0;
   await setupMockedApp(page, {
     payloadFor: (url: string, request: import('@playwright/test').Request) => {
-      if (url.endsWith('/api/token/1/reveal'))
+      if (url.endsWith('/api/token/1/reveal')) {
+        reveals++;
         return {
           success: true,
           data: { key: 'sk-example-edit-dialog-fixture-1234567890' },
         };
+      }
       if (
         new URL(url).pathname === '/api/token/1' &&
         request.method() === 'GET'
@@ -243,25 +313,15 @@ test('editing a key reveals it in the existing dialog without submitting edits',
   });
   await expectRouteReady(page, '/console/token');
   await page
-    .locator('tbody tr')
+    .getByRole('button', { name: / 的更多操作$/ })
     .first()
-    .getByRole('button', { name: '编辑', exact: true })
     .click();
+  await page.getByRole('menuitem', { name: '编辑', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveCount(1);
-  const field = dialog.locator('.lazu-inline-secret');
-  await expect(field).toBeVisible();
-  await field
-    .getByRole('button', { name: '显示', exact: true })
-    .click({ trial: true });
-  const before = await field.boundingBox();
-  await field.getByRole('button', { name: '显示', exact: true }).click();
-  await expect(field.locator('input')).toHaveValue(
-    'sk-example-edit-dialog-fixture-1234567890',
-  );
-  expect(await field.boundingBox()).toEqual(before);
-  await expect(dialog).toHaveCount(1);
-  expect(writes).toBe(0);
+  await expect(dialog.locator('input').first()).toHaveValue('Review API Key');
+  await expect(dialog).not.toContainText('sk-example-edit-dialog-fixture');
+  expect(reveals).toBe(0);
   await expect(dialog.locator('.lazu-modal-header')).toBeInViewport({
     ratio: 1,
   });

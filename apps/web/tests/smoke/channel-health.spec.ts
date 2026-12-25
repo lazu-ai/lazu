@@ -226,10 +226,10 @@ test('families keep a fixed order and every model is on the page', async ({
   );
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0).locator('.chealth-table__model')).toContainText(
-    'Anthropic',
+    'Google',
   );
   await expect(rows.nth(1).locator('.chealth-table__model')).toContainText(
-    'Google',
+    'Anthropic',
   );
   await expect(rows.nth(2).locator('.chealth-table__model')).toContainText(
     'DeepSeek',
@@ -370,7 +370,7 @@ test('each lane states its own figures on its own line', async ({ page }) => {
   // 0.4% of streams cut off is below notice, so the stable lane names no
   // rate at all rather than a reassuring zero-ish figure.
   await expect(stable.locator('.chealth-lane__figures')).toHaveText(
-    '首字 420ms · p95 1.10s · 42 tok/s',
+    'TTFT 420ms · p95 1.10s · 42 tok/s',
   );
   await expect(agentRow.locator('.chealth-lane__status')).toHaveText('降级');
   await expect(agentRow.locator('.chealth-lane__uptime')).toHaveText('97.8%');
@@ -396,7 +396,7 @@ test('a lane nobody called still reports what its probes measured', async ({
 
   const probed = laneRow(page, 'deepseek-v4-pro', 'Agent');
   await expect(probed.locator('.chealth-lane__figures')).toContainText(
-    '首字 640ms · p95 1.30s · 55 tok/s',
+    'TTFT 640ms · p95 1.30s · 55 tok/s',
   );
 
   await app.expectNoUnexpectedErrors();
