@@ -512,9 +512,10 @@ for (const [format, expected] of [
 
 // KNOWN PRODUCT BUG, expected to fail: a list opened from a member, a Key or
 // a rejection count is narrowed by the address, and the export job drops all
-// four conditions, so the file holds more requests than the list. The dialog
-// says 全部请求 and the job's filters have no field for them
-// (internal/model/usage_export.go). Drop `.fail` once the export carries them.
+// four conditions for a customer, so the file holds more requests than the
+// list. The dialog says 全部请求, and `ExportFilters` has no field for the Key
+// or the rejection (internal/model/usage_export.go). Drop `.fail` once the
+// export carries them.
 test.fail(
   'an export keeps the member, Key and rejection the list was opened with',
   async ({ page }) => {
