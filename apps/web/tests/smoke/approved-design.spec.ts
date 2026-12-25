@@ -5,6 +5,7 @@ import {
   fail,
   openAccountMenu,
 } from './helpers/mock-app';
+import { reviewPayload } from './helpers/review-fixtures';
 
 test('copying a key fetches it on demand and never puts it on the page', async ({
   context,
@@ -59,6 +60,13 @@ test('a refused clipboard reveals the key in its own cell, then hides it again',
           success: true,
           data: { key: 'sk-lazu-review-fixture-1234567890' },
         };
+      // The list masks a key as its prefix and last four characters.
+      if (new URL(url).pathname === '/api/token/') {
+        const list = reviewPayload(url);
+        for (const item of list.data.items)
+          item.masked_key = 'sk-lazu-972y...XlMg';
+        return list;
+      }
       return undefined;
     },
   });
@@ -67,12 +75,20 @@ test('a refused clipboard reveals the key in its own cell, then hides it again',
   const secret = page.locator('.tok-key').first();
   await expect(secret).toBeVisible();
   const row = page.locator('tbody tr').first();
-  const before = await row.boundingBox();
+  const cells = () =>
+    row
+      .locator('td')
+      .evaluateAll((all) =>
+        all.map((cell) => Math.round(cell.getBoundingClientRect().left)),
+      );
+  const before = await cells();
+  const size = await row.boundingBox();
   const value = secret.locator('.tok-key__value');
   await secret.getByRole('button', { name: /^复制 / }).click();
   await expect(value).toHaveText('sk-lazu-review-fixture-1234567890');
-  // The value scrolls inside its cell: the row and the page keep their size.
-  expect(await row.boundingBox()).toEqual(before);
+  // The value scrolls inside its cell: no column moves and no row grows.
+  expect(await cells()).toEqual(before);
+  expect(await row.boundingBox()).toEqual(size);
   expect(await value.evaluate((el) => el.clientWidth < el.scrollWidth)).toBe(
     true,
   );

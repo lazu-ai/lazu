@@ -45,7 +45,8 @@ const ROUTES: Route[] = [
     forbiddenWhileLoading: [
       // The plaza's own "there is nothing here" belongs to an answered query.
       /还没有可用模型/,
-      /共 0 个/,
+      // Nor is a count of none, which the page head states once it knows.
+      /(^|\D)0 个模型/,
     ],
     settled: /GPT-4o Mini/,
   },
