@@ -1,17 +1,18 @@
-/* The session a request belongs to: a cell in the 请求 table and a block in
- * the expanded receipt. */
+/* The session a request belongs to: a cell in the API 调用 table and a block
+ * in the opened receipt. */
 import { useNavigate } from 'react-router-dom';
 import {
   SK,
   isUngrouped,
+  kindName,
   requestKind,
+  sessionNames,
   sessionSourceLabel,
-  shortSessionId,
-  shortThreadId,
+  threadLabel,
+  wholeText,
 } from './session-format';
-import { sessionDetailHref } from './SessionsView';
-import { AgentBadge } from '../../../components/ui/agent-badge';
-import { PendingValue } from '../../../components/ui/pending';
+import { Bar, SessionBadge, ShortId, sessionDetailHref } from './SessionParts';
+import { agentName, isKnownAgent } from '../../../components/ui/agent-badge';
 import { useDelayedReveal } from '../../../hooks/common/useDelayedReveal';
 import {
   useAgentSessionDetailQuery,
@@ -32,32 +33,20 @@ type SessionFields = {
   user_id?: number | string;
 };
 
-/** 请求 table cell: badge + short id + kind, or a ghost "未带编号". */
-export function SessionLogCell({
-  record,
-  t,
-}: {
-  record: SessionFields;
-  t: TFunction;
-}) {
-  if (!record.session_id) return <span className='logv2-faint'>—</span>;
+/** API 调用 table cell: which agent, which session, and what kind of call
+ *  when it was not the main thread's. */
+export function SessionLogCell({ record }: { record: SessionFields }) {
   // Requests grouped by Key carried no session id: they belong to no agent
   // session.
-  if (isUngrouped(record.session_source))
+  if (!record.session_id || isUngrouped(record.session_source))
     return <span className='logv2-faint'>—</span>;
-  const kind = requestKind(record);
+  const client = record.client_framework || '';
+  const kind = kindName(requestKind(record));
   return (
-    <span className='ses-logcell'>
-      <AgentBadge client={record.client_framework} size='sm' />
-      <span className='ses-logcell__id' title={record.session_id}>
-        {shortSessionId(record.session_id)}
-      </span>
-      <span
-        className='lz-kind-tag'
-        data-fill={kind === 'compact' ? '' : undefined}
-      >
-        {kind}
-      </span>
+    <span className='ags-logcell'>
+      <SessionBadge client={isKnownAgent(client) ? client : ''} />
+      <ShortId id={record.session_id} />
+      {kind ? <span>{kind}</span> : null}
     </span>
   );
 }
@@ -92,7 +81,6 @@ export function SessionReceiptBlock({
   const revealed = useDelayedReveal(waiting);
   if (!sessionId || isUngrouped(record.session_source)) return null;
 
-  const kind = requestKind(record);
   const position = (() => {
     if (!detail.data || !record.request_id) return null;
     const index = detail.data.requests.findIndex(
@@ -100,106 +88,68 @@ export function SessionReceiptBlock({
     );
     return index < 0 ? null : index + 1;
   })();
-  const showPosition =
-    Boolean(record.request_id) &&
-    (lookup.isPending ||
-      (Boolean(session) && detail.isPending) ||
-      position !== null);
-  const openable = Boolean(session?.id);
+  const positioning =
+    lookup.isPending || (Boolean(session) && detail.isPending);
+  const client = record.client_framework || '';
+  const agent = isKnownAgent(client) ? client : '';
+  const name = session
+    ? sessionNames({ ...session, title: '' }, t, false).title
+    : agentName(client);
 
   return (
-    <div
-      className='ses-receipt'
-      data-hold={waiting && !revealed ? '' : undefined}
-    >
-      <span className='ses-receipt__head'>
-        <strong>
-          {t(`${SK}.receipt.title`, { defaultValue: 'Agent 会话' })}
-        </strong>
-        <span style={{ display: 'inline-flex', gap: 8 }}>
-          <button
-            data-owns-chrome
-            className='ses-btn ses-btn--sm'
-            disabled={!openable}
-            onClick={(event) => {
-              event.stopPropagation();
-              if (session)
-                navigate(
-                  `${sessionDetailHref(session.id, isAdminUser)}#requests`,
-                );
-            }}
-            type='button'
-          >
-            {t(`${SK}.receipt.onlyThis`, { defaultValue: '只看这个会话' })}
-          </button>
-          <button
-            data-owns-chrome
-            className='ses-btn ses-btn--sm'
-            disabled={!openable}
-            onClick={(event) => {
-              event.stopPropagation();
-              if (session) navigate(sessionDetailHref(session.id, isAdminUser));
-            }}
-            type='button'
-          >
-            {t(`${SK}.receipt.open`, { defaultValue: '打开会话 →' })}
-          </button>
+    <div className='ags-rcpt' data-hold={waiting && !revealed ? '' : undefined}>
+      <div className='ags-rcpt__head'>
+        <strong>{t(`${SK}.tabs.sessions`)}</strong>
+        <button
+          className='ags-btn'
+          data-owns-chrome
+          disabled={!session}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (session) navigate(sessionDetailHref(session.id, isAdminUser));
+          }}
+          type='button'
+        >
+          {t(`${SK}.receipt.open`)}
+        </button>
+      </div>
+      <div className='ags-rcpt__fact'>
+        <span>{t(`${SK}.kpi.count`)}</span>
+        <span className='ags-rcpt__who'>
+          <SessionBadge client={agent} />
+          <b className='ags-clip'>{name}</b>
+          <ShortId id={sessionId} />
         </span>
-      </span>
-      <span className='ses-receipt__fact'>
-        <span className='ses-note'>
-          {t(`${SK}.receipt.session`, { defaultValue: '所属会话' })}
-        </span>
-        <span>
-          <AgentBadge client={record.client_framework} size='sm' />
-          <span className='ses-mono' title={sessionId}>
-            {shortSessionId(sessionId)}
+      </div>
+      {record.thread_id ? (
+        <div className='ags-rcpt__fact'>
+          <span>{t(`${SK}.detail.col.thread`)}</span>
+          <span title={record.thread_id}>
+            {threadLabel(record.thread_id, t)}
           </span>
-        </span>
-      </span>
-      <span className='ses-receipt__fact'>
-        <span className='ses-note'>
-          {t(`${SK}.receipt.threadKind`, { defaultValue: '线程 · 类型' })}
-        </span>
-        <span>
-          <span
-            className='lz-kind-tag'
-            data-fill={record.thread_id ? undefined : ''}
-            title={record.thread_id || undefined}
-          >
-            {record.thread_id ? shortThreadId(record.thread_id) : 'main'}
-          </span>
-          {kind !== 'main' || record.thread_id ? (
-            <span className='lz-kind-tag'>{kind}</span>
-          ) : null}
-        </span>
-      </span>
-      {showPosition ? (
-        <span className='ses-receipt__fact'>
-          <span className='ses-note'>
-            {t(`${SK}.receipt.position`, { defaultValue: '在会话里的位置' })}
-          </span>
-          <span className='ses-num'>
+        </div>
+      ) : null}
+      {record.request_id && (positioning || position !== null) ? (
+        <div className='ags-rcpt__fact'>
+          <span>{t(`${SK}.receipt.position`)}</span>
+          <span>
             {position === null || !session ? (
-              <PendingValue chars={10} />
+              <Bar width={80} />
             ) : (
               t(`${SK}.receipt.positionValue`, {
-                defaultValue: '第 {{n}} / {{total}} 次',
-                n: position,
-                total: session.request_count,
+                n: wholeText(position),
+                total: wholeText(session.request_count),
               })
             )}
           </span>
-        </span>
+        </div>
       ) : null}
-      <span className='ses-receipt__fact'>
-        <span className='ses-note'>
-          {t(`${SK}.receipt.source`, { defaultValue: '编号来源' })}
-        </span>
-        <span className='ses-mono' style={{ fontSize: 11.5 }}>
+      <div className='ags-rcpt__fact'>
+        <span>{t(`${SK}.receipt.source`)}</span>
+        <span className='ags-mono'>
           {sessionSourceLabel(record.session_source, t)}
         </span>
-      </span>
+      </div>
     </div>
   );
 }

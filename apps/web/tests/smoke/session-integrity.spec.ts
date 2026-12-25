@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
-import type { AgentSessionDetail } from '../../src/hooks/usage-logs/useAgentSessions';
+import type {
+  AgentSessionDetail,
+  AgentSessionFacets,
+} from '../../src/hooks/usage-logs/useAgentSessions';
 
 const detail: AgentSessionDetail = {
   first_message: '',
@@ -35,6 +38,12 @@ const detail: AgentSessionDetail = {
     subagent_requests: 0,
   },
 };
+const facets: AgentSessionFacets = {
+  clients: { items: [{ count: 1, name: 'codex' }], total: 1 },
+  keys: { items: [{ count: 1, name: 'test' }], total: 1 },
+  results: { failed: 0, last_failed: 0, ok: 1, total: 1 },
+  users: { items: [], total: 0 },
+};
 const request = (id: string, at: number) => ({
   request_id: id,
   created_at: at,
@@ -61,6 +70,8 @@ for (const role of [100, 1]) {
         const url = new URL(raw);
         if (!url.pathname.includes('/sessions')) return undefined;
         paths.push(url.pathname);
+        if (url.pathname.endsWith('/sessions/facets'))
+          return { success: true, data: facets };
         if (url.pathname.endsWith('/sessions/ses_integrity'))
           return { success: true, data: detail };
         if (url.pathname.endsWith('/sessions'))
@@ -97,7 +108,7 @@ for (const role of [100, 1]) {
       },
     });
     await page.goto('/console/usage?scope=platform&view=sessions');
-    await page.locator('.sv-time').first().click();
+    await page.locator('.ags-time').first().click();
     await page.getByRole('link', { name: /打开完整会话/ }).click();
     await expect(page).toHaveURL(
       new RegExp(
@@ -116,13 +127,13 @@ for (const role of [100, 1]) {
       ),
     ).toBe(false);
     await page
-      .locator('.ses-crumbs')
+      .locator('.ags-crumbs')
       .getByRole('link', { name: 'Agent 会话', exact: true })
       .click();
     await expect(page).toHaveURL(
       new RegExp(`scope=${role === 100 ? 'platform' : 'self'}&view=sessions`),
     );
-    await expect(page.locator('.sv-time').first()).toBeVisible();
+    await expect(page.locator('.ags-time').first()).toBeVisible();
     await app.expectNoUnexpectedErrors();
   });
 }
@@ -151,11 +162,10 @@ test('session details keep coverage visible until all request pages arrive', asy
       exact: false,
     }),
   ).toBeVisible();
-  await expect(page.locator('.sa-grid')).toHaveCount(0);
+  await expect(page.locator('.ags-chart')).toHaveCount(0);
   await page.getByRole('button', { name: '加载更多', exact: true }).click();
-  await expect(
-    page.getByText('缺失或未加载的明细不用于全程分析。', { exact: false }),
-  ).toHaveCount(0);
+  await expect(page.locator('.ags-coverage')).toHaveCount(0);
+  await expect(page.locator('.ags-chart')).toBeVisible();
   await expect(page.locator('#requests')).toContainText('2');
   await app.expectNoUnexpectedErrors();
 });
@@ -186,7 +196,7 @@ test('retained subset never becomes a complete-session analysis', async ({
   await expect(
     page.getByRole('button', { name: '加载更多', exact: true }),
   ).toHaveCount(0);
-  await expect(page.locator('.sa-grid')).toHaveCount(0);
+  await expect(page.locator('.ags-chart')).toHaveCount(0);
 });
 
 test('phone session cards keep a pager past the first page', async ({
@@ -228,7 +238,7 @@ test('phone session cards keep a pager past the first page', async ({
     },
   });
   await expectRouteReady(page, '/console/usage?tab=logs&view=sessions');
-  const pager = page.locator('.sv-pcards__pager');
+  const pager = page.locator('.ags-pager');
   await expect(pager).toBeVisible();
   await pager.locator('.lazu-pagination-button').last().click();
   await expect.poll(() => pages.includes('2')).toBe(true);

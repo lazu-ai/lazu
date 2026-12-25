@@ -69,7 +69,6 @@
   "projects.common.never_mind": "やめる",
   "projects.common.noForecast": "今月まだ消費がないため予測できません",
   "projects.detail.backToList": "← 一覧へ戻る",
-  "projects.detail.loadFailed": "このメンバーを読み込めませんでした。更新してください",
   "projects.detail.rejectedToday": "拒否 {{count}} 件",
   "projects.empty.title": "いまはあなた一人です",
   "projects.empty.cta": "最初のメンバーを招待",

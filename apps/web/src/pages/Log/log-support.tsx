@@ -632,7 +632,7 @@ export function renderLogCell(
     );
   }
   if (columnId === LOG_COLUMN_KEYS.SESSION) {
-    return <SessionLogCell record={record} t={t} />;
+    return <SessionLogCell record={record} />;
   }
   if (columnId === LOG_COLUMN_KEYS.TYPE) {
     return <LogCode admin={isAdminUser} record={record} t={t} />;

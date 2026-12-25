@@ -33,6 +33,7 @@ import {
 } from './log-support';
 import { LogToolbar, REQUEST_PARAM } from './LogToolbar';
 import { SK } from './sessions/session-format';
+import { SESSION_PARAMS } from './sessions/session-params';
 import SessionsView from './sessions/SessionsView';
 import { FilteredEmpty, LogsOnboarding } from './usage-empty';
 import { UsageExport } from './UsageExportDialog';
@@ -188,6 +189,14 @@ const Token = () => {
     const next = new URLSearchParams(searchParams);
     if (plane === 'self') next.set('scope', 'self');
     else next.delete('scope');
+    /* A user, a page and an open session belong to the scope they were
+       picked in. */
+    for (const key of [
+      SESSION_PARAMS.user,
+      SESSION_PARAMS.page,
+      SESSION_PARAMS.open,
+    ])
+      next.delete(key);
     if (next.has('project_id')) {
       for (const key of [
         'project_id',
@@ -715,7 +724,14 @@ const Token = () => {
   );
 
   if (showingSessions) {
-    return <SessionsView admin={logs.isAdminUser} t={t} />;
+    return (
+      <SessionsView
+        admin={logs.isAdminUser}
+        onScope={selectLogScope}
+        scopeChoice={Boolean(platformScope && customerScope)}
+        t={t}
+      />
+    );
   }
 
   return (

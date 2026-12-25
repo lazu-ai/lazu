@@ -69,7 +69,6 @@
   "projects.common.never_mind": "算了",
   "projects.common.noForecast": "本月還沒消費，估不出",
   "projects.detail.backToList": "← 返回列表",
-  "projects.detail.loadFailed": "沒加载出這位成員，重新整理再试",
   "projects.detail.rejectedToday": "被拒 {{count}} 次",
   "projects.empty.title": "現在只有你一個人",
   "projects.empty.cta": "邀請第一位成員",

@@ -18,22 +18,35 @@ import (
 // and can narrow to one account with ?user_id=.
 
 func GetAllLogSessions(c *gin.Context) {
-	query := agentSessionQuery(c)
-	query.UserID, _ = strconv.Atoi(c.Query("user_id"))
-	listAgentSessions(c, query)
+	listAgentSessions(c, agentSessionQuery(c, false))
 }
 
 func GetUserLogSessions(c *gin.Context) {
-	query := agentSessionQuery(c)
-	query.UserID = c.GetInt("id")
-	listAgentSessions(c, query)
+	listAgentSessions(c, agentSessionQuery(c, true))
+}
+
+func GetLogSessionFacets(c *gin.Context) {
+	logSessionFacets(c, agentSessionQuery(c, false))
+}
+
+func GetSelfLogSessionFacets(c *gin.Context) {
+	logSessionFacets(c, agentSessionQuery(c, true))
+}
+
+func logSessionFacets(c *gin.Context, query model.AgentSessionQuery) {
+	facets, err := query.Facets(c.Request.Context())
+	if err != nil {
+		logFailure(c, err)
+		return
+	}
+	common.ApiSuccess(c, facets)
 }
 
 func listAgentSessions(c *gin.Context, query model.AgentSessionQuery) {
 	pageInfo := common.GetPageQuery(c)
 	query.StartIdx = pageInfo.GetStartIdx()
 	query.Num = pageInfo.GetPageSize()
-	items, total, summary, err := model.ListAgentSessions(query)
+	items, total, summary, err := model.ListAgentSessions(c.Request.Context(), query)
 	if err != nil {
 		logFailure(c, err)
 		return
@@ -94,9 +107,13 @@ func agentSessionDetail(c *gin.Context, userID int) {
 	common.ApiSuccess(c, detail)
 }
 
-// agentSessionQuery reads the list filters. range is 24h / 7d / 30d; an
-// explicit start_timestamp / end_timestamp wins.
-func agentSessionQuery(c *gin.Context) model.AgentSessionQuery {
+// agentSessionQuery reads both list and facet filters. An explicit start
+// takes precedence over the range preset.
+func agentSessionQuery(c *gin.Context, self bool) model.AgentSessionQuery {
+	userID := c.GetInt("id")
+	if !self {
+		userID, _ = strconv.Atoi(c.Query("user_id"))
+	}
 	start, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	end, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
 	if start == 0 {
@@ -113,6 +130,8 @@ func agentSessionQuery(c *gin.Context) model.AgentSessionQuery {
 		}
 	}
 	return model.AgentSessionQuery{
+		Self:       self,
+		UserID:     userID,
 		Start:      start,
 		End:        end,
 		Client:     c.Query("client"),

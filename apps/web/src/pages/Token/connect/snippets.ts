@@ -38,7 +38,7 @@ const MODEL_PLACEHOLDER = 'MODEL_ID';
 /** Stands in for the Key wherever the snippet is a command a shell would
  *  record in its history. The dialog copies the real value on its own
  *  button, so it never has to travel through a command line. */
-const KEY_PLACEHOLDER = 'YOUR_LAZU_KEY';
+export const KEY_PLACEHOLDER = 'YOUR_LAZU_KEY';
 
 /** True when the copied block is something the user runs rather than a file
  *  they paste into — those blocks get the placeholder, not the Key.

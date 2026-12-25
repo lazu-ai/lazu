@@ -144,15 +144,17 @@ export type AgentSessionDetail = {
   username?: string;
 };
 
-export type AgentSessionListParams = {
+/** The `client` filter's word for sessions whose client is not known. */
+export const NO_CLIENT = 'none';
+
+type AgentSessionFilters = {
   admin: boolean;
   client?: string;
+  /** Sessions whose latest request failed. */
   failed?: boolean;
   /** Sessions with (failed) or without (ok) any failed request. */
   result?: 'failed' | 'ok';
   keyword?: string;
-  page: number;
-  pageSize: number;
   range: AgentSessionRange;
   /** Explicit window (unix s); wins over range. */
   endTimestamp?: number;
@@ -160,6 +162,22 @@ export type AgentSessionListParams = {
   tokenName?: string;
   /** Operator only: narrow to one account (internal id). */
   userId?: number | string;
+};
+
+export type AgentSessionListParams = AgentSessionFilters & {
+  page: number;
+  pageSize: number;
+};
+
+type FacetItem = { count: number; name: string };
+
+/** What the filters can narrow to. Each group counts the sessions under
+ *  every filter but its own; `total` is the group left unset. */
+export type AgentSessionFacets = {
+  clients: { items: FacetItem[]; total: number };
+  keys: { items: FacetItem[]; total: number };
+  results: { failed: number; last_failed: number; ok: number; total: number };
+  users: { items: (FacetItem & { id: number })[]; total: number };
 };
 
 const EMPTY_SUMMARY: AgentSessionListSummary = {
@@ -182,22 +200,26 @@ const EMPTY_SUMMARY: AgentSessionListSummary = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
+const filterQuery = (params: AgentSessionFilters) => ({
+  client: params.client,
+  end_timestamp: params.endTimestamp,
+  failed: params.failed ? '1' : undefined,
+  keyword: params.keyword,
+  range: params.range,
+  result: params.result,
+  start_timestamp: params.startTimestamp,
+  token_name: params.tokenName,
+  user_id: params.admin ? params.userId : undefined,
+});
+
 async function fetchAgentSessions(
   params: AgentSessionListParams,
 ): Promise<AgentSessionList> {
   const base = params.admin ? '/api/log/sessions' : '/api/log/self/sessions';
   const query = createSearchParams({
-    client: params.client,
-    failed: params.failed ? '1' : undefined,
-    keyword: params.keyword,
-    result: params.result,
+    ...filterQuery(params),
     p: params.page,
     page_size: params.pageSize,
-    end_timestamp: params.endTimestamp,
-    range: params.range,
-    start_timestamp: params.startTimestamp,
-    token_name: params.tokenName,
-    user_id: params.admin ? params.userId : undefined,
   });
   const data = unwrap<unknown>(await API.get(`${base}?${query}`));
   const page = isRecord(data) && isRecord(data.page) ? data.page : {};
@@ -262,6 +284,27 @@ export function useAgentSessionsQuery(
   });
 }
 
+/** The filter menus' choices, read when someone reaches for a menu. */
+export function useAgentSessionFacetsQuery(
+  params: AgentSessionFilters & { enabled?: boolean },
+) {
+  const { enabled = true, ...filters } = params;
+  const path = filters.admin
+    ? '/api/log/sessions/facets'
+    : '/api/log/self/sessions/facets';
+  return useQuery({
+    enabled,
+    queryKey: queryKeys.console.table('agentSessionFacets', filters),
+    queryFn: async () =>
+      unwrap<AgentSessionFacets>(
+        await API.get(`${path}?${createSearchParams(filterQuery(filters))}`, {
+          skipErrorHandler: true,
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  });
+}
+
 export function useAgentSessionDetailQuery({
   admin,
   enabled = true,
@@ -277,6 +320,10 @@ export function useAgentSessionDetailQuery({
     initialPageParam: '',
     queryFn: ({ pageParam }) => fetchAgentSessionDetail(admin, id, pageParam),
     getNextPageParam: (last) => last.next_request_cursor || undefined,
+    /* An operator's read of someone's session is audited: opening it once
+       is one read, whatever the window's focus does. */
+    refetchOnReconnect: false,
+    staleTime: 60_000,
   });
   const pages = query.data?.pages;
   const first = pages?.[0];

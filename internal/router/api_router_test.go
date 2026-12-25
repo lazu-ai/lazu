@@ -648,3 +648,84 @@ func TestModelOpsQuotaRoutesRequireRootAuth(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentSessionFacetRouteAuthAndScope(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	t.Cleanup(setupModelCatalogRouteTestDB(t))
+	db := model.CoreDB()
+	old := model.ConfiguredTelemetryDB()
+	model.SetTelemetryDB(db)
+	t.Cleanup(func() { model.SetTelemetryDB(old) })
+	if err := db.AutoMigrate(&model.AgentSession{}); err != nil {
+		t.Fatal(err)
+	}
+	users := []model.User{
+		{Id: 31, Username: "viewer", Role: common.RoleCommonUser, Status: common.UserStatusEnabled},
+		{Id: 32, Username: "operator", Role: common.RoleRootUser, Status: common.UserStatusEnabled},
+	}
+	if err := db.Create(&users).Error; err != nil {
+		t.Fatal(err)
+	}
+	rows := []model.AgentSession{
+		{UserID: 31, SessionID: "match-a", TokenName: "dev", StartedAt: 100, LastAt: 110},
+		{UserID: 32, SessionID: "match-b", TokenName: "other", Client: "codex", StartedAt: 100, LastAt: 110},
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	engine := gin.New()
+	engine.Use(sessions.Sessions("session-facets", cookie.NewStore([]byte("test-secret"))))
+	var viewer *model.User
+	engine.Use(func(c *gin.Context) {
+		if viewer != nil {
+			session := sessions.Default(c)
+			session.Set("username", viewer.Username)
+			session.Set("role", viewer.Role)
+			session.Set("id", viewer.Id)
+			session.Set("status", viewer.Status)
+			session.Set("session_version", viewer.SessionVersion)
+		}
+		c.Next()
+	})
+	SetApiRouter(engine)
+	const root = "/api/log/sessions/facets"
+	const self = "/api/log/self/sessions/facets"
+	request := func(path string, user *model.User, status int) model.AgentSessionFacets {
+		t.Helper()
+		viewer = user
+		req := httptest.NewRequest(http.MethodGet, path+"?user_id=32&start_timestamp=100&end_timestamp=120&keyword=match", nil)
+		if user != nil {
+			req.Header.Set("X-Lazu-User", user.PublicID)
+		}
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, req)
+		if w.Code != status {
+			t.Fatalf("%s: got %d, want %d: %s", path, w.Code, status, w.Body)
+		}
+		var payload struct {
+			Data model.AgentSessionFacets `json:"data"`
+		}
+		if status == http.StatusOK {
+			if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return payload.Data
+	}
+	request(root, nil, http.StatusUnauthorized)
+	request(self, nil, http.StatusUnauthorized)
+	request(root, &users[0], http.StatusForbidden)
+	got := request(self, &users[0], http.StatusOK)
+	if got.Users.Total != 1 || got.Users.Items == nil || len(got.Users.Items) != 0 ||
+		got.Clients.Total != 1 || len(got.Clients.Items) != 1 || got.Clients.Items[0].Name != "" ||
+		got.Keys.Total != 1 || len(got.Keys.Items) != 1 || got.Keys.Items[0].Name != "dev" || got.Results.OK != 1 {
+		t.Fatalf("self scope should ignore user_id: %+v", got)
+	}
+	got = request(root, &users[1], http.StatusOK)
+	if got.Users.Total != 2 || len(got.Users.Items) != 2 || got.Users.Items[0].ID != 31 ||
+		got.Clients.Total != 1 || len(got.Clients.Items) != 1 || got.Clients.Items[0].Name != "codex" ||
+		len(got.Keys.Items) != 1 || got.Keys.Items[0].Name != "other" || got.Results.OK != 1 {
+		t.Fatalf("root filter should affect all but the users menu: %+v", got)
+	}
+}

@@ -66,23 +66,6 @@
   cursor: pointer;
 }
 
-/* The jump link AccountSessions puts beside its heading. */
-.acc-sec__jump {
-  color: var(--lazu-evidence);
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  margin-left: auto;
-  text-transform: none;
-}
-
-.acc-empty {
-  color: var(--lazu-text-faint);
-  font-size: 12px;
-  padding: 6px 0;
-}
-
 .users-page--compact .users-filter-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

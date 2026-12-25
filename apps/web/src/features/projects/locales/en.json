@@ -69,7 +69,6 @@
   "projects.common.never_mind": "Never mind",
   "projects.common.noForecast": "nothing spent this month, so no forecast",
   "projects.detail.backToList": "← Back to list",
-  "projects.detail.loadFailed": "Could not load this member; refresh and try again",
   "projects.detail.rejectedToday": "{{count}} rejected",
   "projects.empty.title": "Right now it is only you",
   "projects.empty.cta": "Invite your first member",
