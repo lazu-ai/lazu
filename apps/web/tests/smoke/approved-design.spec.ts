@@ -63,7 +63,7 @@ test('a refused clipboard reveals the key in its own cell, then hides it again',
       // The list masks a key as its prefix and last four characters.
       if (new URL(url).pathname === '/api/token/') {
         const list = reviewPayload(url);
-        for (const item of list.data.items)
+        for (const item of list?.data.items ?? [])
           item.masked_key = 'sk-lazu-972y...XlMg';
         return list;
       }
