@@ -1015,6 +1015,7 @@
     "page.console.log.phone.open": "詳細 ›",
     "page.console.log.retryTimes": "{{count}} 回",
     "page.console.log.scope.clearAll": "すべて解除",
+    "page.console.log.scope.effortLowered": "上限まで引き下げ",
     "page.console.log.scope.filtering": "絞り込み中",
     "page.console.log.scope.key": "Key · {{name}}",
     "page.console.log.scope.label": "範囲",

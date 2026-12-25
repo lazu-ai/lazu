@@ -83,6 +83,21 @@ export const rejectionLabelKey = (code: string): string =>
     ? `projects.reason.${code}.label`
     : 'projects.reason.unknown.label';
 
+/** Why a request was refused, in words. A project rule has its own copy; any
+ *  other reason uses the request log's. `t` falls back across namespaces. */
+export const usageReasonLabel = (
+  code: string,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string => {
+  const label = t(rejectionLabelKey(code));
+  return isProjectRejection(code)
+    ? label
+    : t(`page.console.log.fail.${code}`, {
+        defaultValue: label,
+        nsSeparator: false,
+      });
+};
+
 export const rejectionEffectKey = (code: string): string =>
   isProjectRejection(code)
     ? `projects.reason.${code}.effect`

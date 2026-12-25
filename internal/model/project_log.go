@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -25,6 +26,50 @@ func NewProjectLogAccess(project Project, viewer ProjectMember) (ProjectLogAcces
 	}
 	return access, nil
 }
+
+// Narrow limits the access to one member and one Key, given by public id,
+// and refuses either when the viewer may not read it.
+func (access *ProjectLogAccess) Narrow(ctx context.Context, userID, tokenID string) error {
+	db := CoreDB().WithContext(ctx)
+	viewer := access.Viewer
+	if userID != "" {
+		var target User
+		var member ProjectMember
+		err := db.Select("id").Where("public_id = ?", userID).First(&target).Error
+		if err == nil {
+			err = db.Where("project_id = ? AND user_id = ?", access.Project.ID, target.Id).First(&member).Error
+		}
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			err = types.Err(types.ErrorCodeProjectMemberNotFound)
+		}
+		if err != nil {
+			return err
+		}
+		if target.Id != viewer.UserID && !viewer.IsManager() {
+			return ErrProjectForbidden
+		}
+		access.ActorID = &target.Id
+	}
+	if tokenID != "" {
+		var token Token
+		if err := db.Where("public_id = ? AND project_id = ?", tokenID, access.Project.ID).First(&token).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				err = types.Err(types.ErrorCodeKeyNotFound)
+			}
+			return err
+		}
+		if viewer.Status == ProjectMemberSuspended {
+			if token.UserId != viewer.UserID {
+				return ErrProjectForbidden
+			}
+		} else if _, err := CheckProjectTokenAction(db, access.Project.ID, viewer.UserID, token.Id, ProjectReadPersonalResource); err != nil {
+			return err
+		}
+		access.TokenID = token.Id
+	}
+	return nil
+}
+
 func ApplyProjectLogAccess(tx *gorm.DB, access ProjectLogAccess) *gorm.DB {
 	if access.Project.ID <= 0 || access.Viewer.UserID <= 0 || access.Viewer.ProjectID != access.Project.ID {
 		return tx.Where("1 = 0")

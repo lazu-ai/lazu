@@ -1015,6 +1015,7 @@
     "page.console.log.phone.open": "展开详情 ›",
     "page.console.log.retryTimes": "{{count}} 次",
     "page.console.log.scope.clearAll": "清除全部",
+    "page.console.log.scope.effortLowered": "已按上限降低",
     "page.console.log.scope.filtering": "正在筛选",
     "page.console.log.scope.key": "Key · {{name}}",
     "page.console.log.scope.label": "范围",

@@ -44,22 +44,14 @@ test('wallet amount choices keep their surface and selected border after the glo
   );
 });
 
-// KNOWN PRODUCT BUG, expected to fail: the overview's own charts replaced the
-// shared ComboChart, and its screen-reader list of values went with it. The
-// chart is one `img` holding a button per bucket that names only the time
-// (src/pages/Dashboard/overview/ModelDistributionCharts.tsx). Drop `.fail`
-// once the values can be read again.
-test.fail(
-  'overview charts expose every bucket and its values',
-  async ({ page }) => {
-    await setupMockedApp(page, { consoleScope: 'platform:operations' });
-    await expectRouteReady(page, '/console');
-    const chart = page.locator('.ovm-chart').first();
-    await expect(chart).toBeVisible();
-    // One entry per bucket, named by its time and what it holds.
-    const values = chart.locator('button, [role="listitem"], li');
-    expect(await values.count()).toBeGreaterThan(1);
-    await expect(chart).not.toHaveAttribute('role', 'img');
-    await expect(values.first()).toHaveAccessibleName(/\d.*\$\d/);
-  },
-);
+test('overview charts expose every bucket and its values', async ({ page }) => {
+  await setupMockedApp(page, { consoleScope: 'platform:operations' });
+  await expectRouteReady(page, '/console');
+  const chart = page.locator('.ovm-chart').first();
+  await expect(chart).toBeVisible();
+  // One entry per bucket, named by its time and what it holds.
+  const values = chart.locator('button, [role="listitem"], li');
+  expect(await values.count()).toBeGreaterThan(1);
+  await expect(chart).not.toHaveAttribute('role', 'img');
+  await expect(values.first()).toHaveAccessibleName(/\d.*\$\d/);
+});

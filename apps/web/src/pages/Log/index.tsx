@@ -54,12 +54,10 @@ import {
   useColumnVisibility,
 } from '../../components/ui/table-tools';
 import { useConsoleScope } from '../../context/ConsoleScope';
-import {
-  isProjectRejection,
-  rejectionLabelKey,
-} from '../../features/projects/rejections';
+import { usageReasonLabel } from '../../features/projects/rejections';
 import { asMicroUSD, formatMoney } from '../../helpers/money';
 import { useIsMobile } from '../../hooks/common/useIsMobile';
+import { usageScopeNames } from '../../hooks/usage-logs/usageProjectScope';
 import {
   type UsageRangePreset,
   useUsageRange,
@@ -91,17 +89,15 @@ type ScopeParam = 'result' | 'reason' | 'token_id' | 'user_id';
    project, result, reason and Key. Say so, and let each filter be dropped —
    silently filtered rows read as "the project barely gets any traffic". */
 function ProjectScopeChips({
+  names,
   onClear,
   projectName,
   scope,
-  tokenName,
-  userName,
 }: {
+  names: ReturnType<typeof usageScopeNames>;
   onClear: (param: ScopeParam | 'all') => void;
   projectName: string;
   scope?: UsageProjectScope;
-  tokenName?: string;
-  userName?: string;
 }) {
   /* Project rules have their own copy. Other reasons use the request log. */
   const { t } = useTranslation(['projects', 'translation'], {
@@ -115,26 +111,21 @@ function ProjectScopeChips({
     chips.push({
       key: 'reason',
       label: t('page.console.log.scope.reason', {
-        reason: isProjectRejection(scope.reason)
-          ? t(rejectionLabelKey(scope.reason))
-          : t(`page.console.log.fail.${scope.reason}`, {
-              defaultValue: t(rejectionLabelKey(scope.reason)),
-              nsSeparator: false,
-            }),
+        reason: usageReasonLabel(scope.reason, t),
       }),
     });
   if (scope.user_id)
     chips.push({
       key: 'user_id',
       label: t('page.console.log.scope.member', {
-        name: userName || scope.user_id,
+        name: names.member,
       }),
     });
   if (scope.token_id)
     chips.push({
       key: 'token_id',
       label: t('page.console.log.scope.key', {
-        name: tokenName || scope.token_id,
+        name: names.key,
       }),
     });
   if (!chips.length) return null;
@@ -465,21 +456,9 @@ const Token = () => {
   const showingBudgets = viewMode === 'budgets';
   const budgetQuery = useSpendBudgetsQuery(logs.isAdminUser && showingBudgets);
 
-  /* Name the member and the Key in the chips from the rows already loaded;
-     fall back to the opaque id rather than fetching just for a label. */
-  const scopeUserName = useMemo(
-    () =>
-      logs.usageLogs.find(
-        (row: LogRecord) => String(row.user_id ?? '') === logs.project?.user_id,
-      )?.username,
-    [logs.project?.user_id, logs.usageLogs],
-  );
-  const scopeTokenName = useMemo(
-    () =>
-      logs.usageLogs.find(
-        (row: LogRecord) => Boolean(logs.project?.token_id) && row.token_name,
-      )?.token_name,
-    [logs.project?.token_id, logs.usageLogs],
+  const scopeNames = useMemo(
+    () => usageScopeNames(logs.project, logs.usageLogs),
+    [logs.project, logs.usageLogs],
   );
 
   const columnMeta = useMemo<ConsoleColumnMeta[]>(() => {
@@ -795,6 +774,7 @@ const Token = () => {
                 scopeChoice={Boolean(platformScope && customerScope)}
               />
               <ProjectScopeChips
+                names={scopeNames}
                 onClear={clearScopeParam}
                 projectName={
                   availableScopes.find(
@@ -804,8 +784,6 @@ const Token = () => {
                   ''
                 }
                 scope={logs.project}
-                tokenName={scopeTokenName}
-                userName={scopeUserName}
               />
             </>
           )

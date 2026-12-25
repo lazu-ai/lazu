@@ -60,12 +60,18 @@ func exportRequest(c *gin.Context, estimate bool) {
 		httperr.Invalid(c, "filters")
 		return
 	}
+	f.Team = false
 	if p.Scope == "self" {
+		if f.Result != "" && f.Result != "rejected" {
+			httperr.Invalid(c, "filters")
+			return
+		}
 		f.Channel = ""
-		f.UserID = ""
 		f.ChannelMatch = ""
 		f.UserMatch = ""
 		f.Username = ""
+	} else {
+		f.TokenID, f.Result, f.Reason, f.EffortClamped = "", "", "", false
 	}
 	if !service.NormalizeExportColumns(&p) {
 		httperr.Invalid(c, "columns")
@@ -77,7 +83,12 @@ func exportRequest(c *gin.Context, estimate bool) {
 		if !ok {
 			return
 		}
-		if _, err := model.NewProjectLogAccess(pc.Project, pc.Member); err != nil {
+		access, err := model.NewProjectLogAccess(pc.Project, pc.Member)
+		if err == nil && p.Scope == "self" {
+			err = access.Narrow(c.Request.Context(), string(f.UserID), f.TokenID)
+			j.Filters.Team = pc.Member.IsManager()
+		}
+		if err != nil {
 			projectFailure(c, err)
 			return
 		}
@@ -103,7 +114,7 @@ func exportRequest(c *gin.Context, estimate bool) {
 		return
 	}
 	earliest := stats.EarliestRowsAt
-	if p.Content != "rows" {
+	if !j.NeedsDetails() {
 		earliest = stats.EarliestSummaryAt
 	}
 	if p.StartAt < earliest {
@@ -231,7 +242,7 @@ func DownloadUsageExport(c *gin.Context) {
 		if !ok {
 			return
 		}
-		if pc.Project.ID != j.ProjectID {
+		if pc.Project.ID != j.ProjectID || j.Filters.Team && !pc.Member.IsManager() {
 			projectFailure(c, model.ErrProjectForbidden)
 			return
 		}

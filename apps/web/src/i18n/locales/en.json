@@ -1015,6 +1015,7 @@
     "page.console.log.phone.open": "Details ›",
     "page.console.log.retryTimes": "{{count}}×",
     "page.console.log.scope.clearAll": "Clear all",
+    "page.console.log.scope.effortLowered": "Lowered to the cap",
     "page.console.log.scope.filtering": "Filtering by",
     "page.console.log.scope.key": "Key · {{name}}",
     "page.console.log.scope.label": "Scope",
