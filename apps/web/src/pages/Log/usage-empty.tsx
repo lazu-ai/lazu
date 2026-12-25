@@ -168,7 +168,8 @@ export function SessionsOnboarding() {
       format,
       {
         baseURL: apiBase(),
-        key: KEY,
+        /* Only a shell reads the variable; a config file gets a stand-in. */
+        key: format === 'env' ? KEY : KEY_PLACEHOLDER,
         light: model ? defaultLightModel(picker, model) : '',
         model,
         ...(model ? defaultAliasModels(picker, model) : {}),
@@ -209,7 +210,7 @@ export function SessionsOnboarding() {
         className='usage-onb__code usage-onb__code--agents'
         code={code}
         onTab={(key) => setTool(key as ConnectToolId)}
-        secret={KEY}
+        secret={code.includes(KEY) ? KEY : KEY_PLACEHOLDER}
         tabs={AGENTS.map((id) => ({ key: id, label: name(id) }))}
       />
     </Shell>

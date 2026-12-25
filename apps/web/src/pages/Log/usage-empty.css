@@ -32,10 +32,18 @@
   background: var(--lazu-surface-muted);
   border-radius: 8px;
   gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
   padding: 2px;
+  scrollbar-width: none;
+}
+
+.usage-onb__code--agents .lz-code__meta {
+  flex: none;
 }
 
 .usage-onb__code--agents .lz-code__tab {
+  flex: none;
   border: 0;
   border-radius: 6px;
   font-size: 12px;

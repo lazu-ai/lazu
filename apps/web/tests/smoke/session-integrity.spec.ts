@@ -162,11 +162,10 @@ test('session details keep coverage visible until all request pages arrive', asy
       exact: false,
     }),
   ).toBeVisible();
-  await expect(page.locator('.sa-grid')).toHaveCount(0);
+  await expect(page.locator('.ags-chart')).toHaveCount(0);
   await page.getByRole('button', { name: '加载更多', exact: true }).click();
-  await expect(
-    page.getByText('缺失或未加载的明细不用于全程分析。', { exact: false }),
-  ).toHaveCount(0);
+  await expect(page.locator('.ags-coverage')).toHaveCount(0);
+  await expect(page.locator('.ags-chart')).toBeVisible();
   await expect(page.locator('#requests')).toContainText('2');
   await app.expectNoUnexpectedErrors();
 });
@@ -197,7 +196,7 @@ test('retained subset never becomes a complete-session analysis', async ({
   await expect(
     page.getByRole('button', { name: '加载更多', exact: true }),
   ).toHaveCount(0);
-  await expect(page.locator('.sa-grid')).toHaveCount(0);
+  await expect(page.locator('.ags-chart')).toHaveCount(0);
 });
 
 test('phone session cards keep a pager past the first page', async ({
