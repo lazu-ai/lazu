@@ -603,7 +603,8 @@ test('each created project Key opens the shared connection dialog with its own s
       .getByRole('button', { name: 'Close', exact: true })
       .last()
       .click();
-    await expect(connect).toHaveCount(0);
+    // Neither dialog is left behind, not even on its way out.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('.pj-created')).toHaveCount(0);
   }
 });

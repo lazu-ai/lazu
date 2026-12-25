@@ -15,8 +15,13 @@ test('home keeps its sections, all in the page', async ({ page }) => {
   // Every ledger panel is in the HTML; one shows at a time.
   await expect(page.locator('.lazu-home__deck-panel')).toHaveCount(3);
   await expect(page.locator('.lazu-home__deck-panel:visible')).toHaveCount(1);
-  await page.locator('.lazu-home__deck-tab').nth(1).click();
-  await expect(page.locator('#lazu-home-deck-1')).toBeVisible();
+  // The tabs are prerendered: a click before hydration has no effect yet.
+  await expect(async () => {
+    await page.locator('.lazu-home__deck-tab').nth(1).click();
+    await expect(page.locator('#lazu-home-deck-1')).toBeVisible({
+      timeout: 500,
+    });
+  }).toPass({ timeout: 10_000 });
   await expect(page.locator('#lazu-home-deck-0')).toBeHidden();
 
   await expect(page.locator('.lazu-home__tool')).toHaveCount(8);
