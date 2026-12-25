@@ -404,15 +404,16 @@ func attachAgentSessionSegments(ctx context.Context, items []AgentSessionListIte
 	if len(pending) == 0 || TelemetryDB() == nil {
 		return nil
 	}
+	var busiest key
 	for range 2 {
-		pairs := make([][]any, 0, len(pending))
+		userIDs, sessionIDs := make([]int, 0, len(pending)), make([]string, 0, len(pending))
 		var from, to int64
 		for k, item := range pending {
-			if len(pairs) == 0 || item.StartedAt < from {
+			if len(userIDs) == 0 || item.StartedAt < from {
 				from = item.StartedAt
 			}
 			to = max(to, item.LastAt)
-			pairs = append(pairs, []any{k.user, k.session})
+			userIDs, sessionIDs = append(userIDs, k.user), append(sessionIDs, k.session)
 		}
 		var rows []struct {
 			UserID    int
@@ -420,9 +421,14 @@ func attachAgentSessionSegments(ctx context.Context, items []AgentSessionListIte
 			CreatedAt int64
 			UseTime   int64
 		}
-		if err := TelemetryDB().WithContext(ctx).Model(&Log{}).Select("user_id, session_id, created_at, use_time").
-			Where("(user_id, session_id) IN ? AND type IN ? AND created_at >= ? AND created_at <= ?", pairs, []int{LogTypeConsume, LogTypeError}, from, to).
-			Order("created_at ASC").Limit(agentSessionSegmentScan + 1).Scan(&rows).Error; err != nil {
+		// Two lists use one index scan each; pairs would scan once per pair.
+		// They also match a listed id under another listed account.
+		tx := TelemetryDB().WithContext(ctx).Model(&Log{}).Select("user_id, session_id, created_at, use_time").
+			Where("user_id IN ? AND session_id IN ? AND type IN ? AND created_at >= ? AND created_at <= ?", userIDs, sessionIDs, []int{LogTypeConsume, LogTypeError}, from, to)
+		if busiest != (key{}) {
+			tx = tx.Where("NOT (user_id = ? AND session_id = ?)", busiest.user, busiest.session)
+		}
+		if err := tx.Order("created_at ASC").Limit(agentSessionSegmentScan + 1).Scan(&rows).Error; err != nil {
 			return err
 		}
 
@@ -430,7 +436,6 @@ func attachAgentSessionSegments(ctx context.Context, items []AgentSessionListIte
 		// unread second might have more rows tied at that timestamp.
 		overflow := len(rows) > agentSessionSegmentScan
 		var cutoff int64
-		var busiest key
 		var counts map[key]int
 		if overflow {
 			cutoff = rows[agentSessionSegmentScan].CreatedAt
@@ -439,15 +444,15 @@ func attachAgentSessionSegments(ctx context.Context, items []AgentSessionListIte
 		}
 		for _, row := range rows {
 			k := key{row.UserID, row.SessionID}
-			item := pending[k]
 			if overflow {
 				counts[k]++
 				if counts[k] > counts[busiest] {
 					busiest = k
 				}
-				if item.LastAt >= cutoff {
-					continue
-				}
+			}
+			item := pending[k]
+			if item == nil || overflow && item.LastAt >= cutoff {
+				continue
 			}
 			// Log timestamps mark completion, so subtract the request duration.
 			start, end := row.CreatedAt-max(0, row.UseTime), row.CreatedAt
