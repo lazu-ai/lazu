@@ -3,6 +3,7 @@ import {
   expectRouteReady,
   mockOverview,
   setupMockedApp,
+  openAccountMenu,
 } from './helpers/mock-app';
 
 test("platform user margin drills into that user's usage by identity", async ({
@@ -64,7 +65,7 @@ test('panel shadows retain their light and dark recipes after canonical token mi
     'box-shadow',
     'rgba(0, 0, 0, 0.04) 0px 1px 2px 0px',
   );
-  await page.locator('.console-topbar__avatar').click();
+  await openAccountMenu(page);
   await page.getByRole('menuitem', { name: /主题/ }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   // Dark cards are told apart by their surface and hairline, not a shadow.

@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { expectRouteReady, setupMockedApp, fail } from './helpers/mock-app';
+import {
+  expectRouteReady,
+  setupMockedApp,
+  fail,
+  openAccountMenu,
+} from './helpers/mock-app';
 
 test('copying a key fetches it on demand and never puts it on the page', async ({
   context,
@@ -88,7 +93,7 @@ test('logout asks once, then signs out', async ({ page }) => {
     },
   });
   await expectRouteReady(page, '/console/token');
-  await page.locator('.console-topbar__avatar').click();
+  await openAccountMenu(page);
   await page.getByRole('menuitem', { name: '退出', exact: true }).click();
   expect(logouts).toBe(0);
   await page

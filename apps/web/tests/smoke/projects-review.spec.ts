@@ -3,6 +3,7 @@ import {
   catalogFromPricingRows,
   fail as failWith,
   setupMockedApp,
+  openAccountMenu,
 } from './helpers/mock-app';
 import {
   mockProjectsClient,
@@ -193,7 +194,7 @@ test('root project switch survives the platform home and key navigation', async 
     100,
   );
   await page.goto('/console/token');
-  await page.locator('.console-topbar__avatar').click();
+  await openAccountMenu(page);
   await page.getByRole('menuitem', { name: /Switch project/ }).click();
   await page
     .locator('[data-project-item]')

@@ -3,6 +3,7 @@ import {
   expectRouteReady,
   expandHealthRows,
   setupMockedApp,
+  openAccountMenu,
 } from './helpers/mock-app';
 
 type FormatProbe = Window & { healthDateFormats: number };
@@ -94,7 +95,7 @@ test('cached slice labels follow a language change without reloading the page', 
   await expandHealthRows(page);
   const bar = trackedLane(page).locator('button.chealth-bar').nth(40);
   const before = await bar.getAttribute('aria-label');
-  await page.locator('.console-topbar__avatar').click();
+  await openAccountMenu(page);
   await page.getByRole('menuitem', { name: /语言/ }).press('ArrowRight');
   await page.getByRole('menuitem', { name: 'English' }).press('Enter');
   await expect(bar).not.toHaveAttribute('aria-label', before!);

@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { expectRouteReady, setupMockedApp } from './helpers/mock-app';
+import {
+  expectRouteReady,
+  setupMockedApp,
+  openAccountMenu,
+} from './helpers/mock-app';
 
 for (const path of ['/console/personal', '/console/wallet']) {
   test(`${path} shares the shell account request`, async ({ page }) => {
@@ -232,7 +236,7 @@ test('same-account login after logout reads fresh session data immediately', asy
   });
   await expectRouteReady(page, '/console/personal');
   await expect.poll(() => selfReads).toBe(1);
-  await page.locator('.console-topbar__avatar').click();
+  await openAccountMenu(page);
   await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Sign out?' })

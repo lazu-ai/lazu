@@ -1319,6 +1319,25 @@ export async function expectRouteReady(page, routePath) {
   await expect(page.locator('#root')).toContainText(/\S/);
 }
 
+/** Opens the account menu and waits until it is in place. Under load the popup
+ *  is first drawn at another spot; a click aimed there lands on the language
+ *  row, whose submenu then keeps the pointer from every other row. */
+export async function openAccountMenu(page) {
+  const trigger = page.locator('.console-topbar__avatar');
+  await trigger.click();
+  const menu = page.locator('.shell-menu').first();
+  await expect
+    .poll(async () => {
+      const anchor = await trigger.boundingBox();
+      const popup = await menu.boundingBox();
+      return Boolean(anchor && popup && popup.y >= anchor.y + anchor.height);
+    })
+    .toBe(true);
+  await menu.evaluate((element) =>
+    Promise.all(element.getAnimations().map((motion) => motion.finished)),
+  );
+}
+
 /** A /api/user/models/catalog response built from fixtures written as
  *  /api/pricing rows, so a spec can keep its compact row fixtures. */
 export const catalogFromPricingRows = (
