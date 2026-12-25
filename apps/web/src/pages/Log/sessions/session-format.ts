@@ -1,47 +1,43 @@
 /* Shared wording and arithmetic for the session list, the session detail and
  * the session block in a request receipt. */
-import { isKnownAgent } from '../../../components/ui/agent-badge';
-import { splitDuration } from '../../../components/ui/metric-format';
+import { agentName, isKnownAgent } from '../../../components/ui/agent-badge';
 import type { AgentSessionRange } from '../../../hooks/usage-logs/useAgentSessions';
 import type { TFunction } from 'i18next';
 
-/** i18n key prefix every new session string lives under. The older
- *  `page.console.log.session.*` leaves belong to the retired session view. */
+/** i18n key prefix every session string lives under. */
 export const SK = 'page.console.log.session';
 
 export const isUngrouped = (source?: string | null) => source === 'token';
 
 /** The agent to draw a badge for: the User-Agent's client, or the id's source
  *  when that names an agent we know. */
-export const sessionClient = (session: {
+const sessionClient = (session: {
   client?: string | null;
   source?: string | null;
 }) =>
   session.client ||
   (session.source && isKnownAgent(session.source) ? session.source : '');
 
-/** "3f2a9c1e-7d40-…" → "3f2a9c"; "ses_7Kq2…" → "ses_7Kq2". */
-export const shortSessionId = (id?: string | null) => {
-  const value = (id || '').trim();
-  if (!value) return '';
-  if (/^[a-z]{2,5}_/i.test(value)) return value.slice(0, 8);
-  return value.slice(0, 6);
-};
+/** The last six characters: ids that open with a timestamp or a prefix
+ *  share their first ones. "3f2a9c1e-…-7d62e6b4" → "62e6b4". */
+export const shortSessionId = (id?: string | null) =>
+  (id || '').trim().slice(-6);
 
-export const shortThreadId = (id?: string | null) => {
-  const value = (id || '').trim();
-  if (!value) return '';
-  if (value.length <= 10) return value;
-  if (/^[a-z]{2,6}[_-]/i.test(value) && value.length > 10)
-    return value.slice(0, 10);
-  return value.slice(0, 6);
-};
+const shortThreadId = (id?: string | null) => (id || '').trim().slice(-4);
+
+/** "Sub e97a", or the main thread's name. */
+export const threadLabel = (id: string | null | undefined, t: TFunction) =>
+  id ? `Sub ${shortThreadId(id)}` : t(`${SK}.activity.main`);
 
 /** A request's kind: the recorded one, else main / subagent by its thread. */
 export const requestKind = (record: {
   request_kind?: string | null;
   thread_id?: string | null;
 }) => record.request_kind || (record.thread_id ? 'subagent' : 'main');
+
+/** Subagent / Compact / Review; the main thread's calls need no word. */
+export const kindName = (kind: string) =>
+  kind && kind !== 'main' ? kind.charAt(0).toUpperCase() + kind.slice(1) : '';
 
 /** Header or field the session id was read from. */
 export const sessionSourceLabel = (
@@ -76,29 +72,40 @@ export const sessionSourceLabel = (
 };
 
 export const rangeLabel = (range: AgentSessionRange, t: TFunction) =>
-  range === '7d'
-    ? t(`${SK}.range.7d`, { defaultValue: '7 天' })
-    : range === '30d'
-      ? t(`${SK}.range.30d`, { defaultValue: '30 天' })
-      : range === '90d'
-        ? t(`${SK}.range.90d`, { defaultValue: '90 天' })
-        : t(`${SK}.range.24h`, { defaultValue: '24 小时' });
+  t(`${SK}.range.${range}`);
 
-/** 46 分钟 / 2 小时 5 分钟 / 不到 1 分钟. */
+/** 1 秒内 / 24 秒 / 46 分钟 / 1 小时 31 分 / 19 天 15 小时. */
 export const durationText = (seconds: number, t: TFunction) => {
-  const { hours, minutes } = splitDuration(seconds);
-  if (hours > 0 && minutes > 0)
-    return t(`${SK}.duration.hm`, {
-      defaultValue: '{{hours}} 小时 {{minutes}} 分钟',
-      hours,
-      minutes,
-    });
+  if (seconds < 1) return t(`${SK}.duration.lt1s`);
+  if (seconds < 59.5) return t(`${SK}.duration.s`, { n: Math.round(seconds) });
+  const total = Math.max(1, Math.round(seconds / 60));
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (hours >= 48) {
+    const days = Math.floor(hours / 24);
+    return hours % 24
+      ? t(`${SK}.duration.dh`, { days, hours: hours % 24 })
+      : t(`${SK}.duration.d`, { days });
+  }
   if (hours > 0)
-    return t(`${SK}.duration.h`, { defaultValue: '{{hours}} 小时', hours });
-  if (minutes > 0)
-    return t(`${SK}.duration.m`, { defaultValue: '{{minutes}} 分钟', minutes });
-  return t(`${SK}.duration.lt1m`, { defaultValue: '不到 1 分钟' });
+    return minutes
+      ? t(`${SK}.duration.hm`, { hours, minutes })
+      : t(`${SK}.duration.h`, { hours });
+  return t(`${SK}.duration.m`, { minutes });
 };
+
+/** 879 / 14.2K / 9.4M / 243M: one decimal until it stops helping. */
+export const tokenText = (value: number) => {
+  const unit = (n: number, suffix: string, fixed: boolean) =>
+    `${n >= 99.95 ? Math.round(n) : fixed ? n.toFixed(1) : n.toFixed(1).replace(/\.0$/, '')}${suffix}`;
+  if (value >= 999_500_000) return unit(value / 1e9, 'B', true);
+  if (value >= 999_500) return unit(value / 1e6, 'M', true);
+  if (value >= 1_000) return unit(value / 1e3, 'K', false);
+  return String(Math.round(value));
+};
+
+export const wholeText = (value: number) =>
+  Math.round(value).toLocaleString('en-US');
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
@@ -110,53 +117,43 @@ export const clockText = (unix: number) => {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-export const clockSecondsText = (unix: number) => {
+const clockSecondsText = (unix: number) => {
   const date = new Date(unix * 1000);
   return `${clockText(unix)}:${pad(date.getSeconds())}`;
 };
 
-/** 今天 / 昨天 / 9月28日 — the day part of a timestamp. */
+const daysAgo = (date: Date) =>
+  Math.round((dayStart(new Date()) - dayStart(date)) / 86_400_000);
+
+const monthDay = (date: Date) =>
+  `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+/** 今天 / 昨天 / 12-22: the list's day groups. */
 export const dayText = (unix: number, t: TFunction) => {
   const date = new Date(unix * 1000);
-  const diff = Math.round((dayStart(new Date()) - dayStart(date)) / 86_400_000);
-  if (diff === 0) return t(`${SK}.day.today`, { defaultValue: '今天' });
-  if (diff === 1) return t(`${SK}.day.yesterday`, { defaultValue: '昨天' });
-  return t(`${SK}.day.date`, {
-    defaultValue: '{{month}}月{{day}}日',
-    day: date.getDate(),
-    month: date.getMonth() + 1,
-  });
+  const diff = daysAgo(date);
+  if (diff === 0) return t(`${SK}.day.today`);
+  if (diff === 1) return t(`${SK}.day.yesterday`);
+  return monthDay(date);
 };
 
-/** 今天 16:40 / 昨天 21:30 / 9月28日. */
-export const whenText = (unix: number, t: TFunction) => {
+/** "11:05" today, "12-23 20:55" before that. */
+export const whenText = (unix: number) => {
   const date = new Date(unix * 1000);
-  const diff = Math.round((dayStart(new Date()) - dayStart(date)) / 86_400_000);
-  return diff <= 1
-    ? `${dayText(unix, t)} ${clockText(unix)}`
-    : dayText(unix, t);
+  return daysAgo(date) === 0
+    ? clockText(unix)
+    : `${monthDay(date)} ${clockText(unix)}`;
 };
 
-/**
- * "14:02 – 14:48" inside today, "昨天 23:10 – 今天 14:55" across days,
- * "9月28日 14:02 – 14:48" on an earlier day. `withToday` prefixes 今天 on a
- * same-day range too (the detail header reads "今天 14:02 – 14:48").
- */
-export const timeRangeText = (
-  start: number,
-  end: number,
-  t: TFunction,
-  withToday = false,
-) => {
-  const sameDay =
-    dayStart(new Date(start * 1000)) === dayStart(new Date(end * 1000));
-  const isToday = dayStart(new Date(start * 1000)) === dayStart(new Date());
-  if (sameDay) {
-    const range = `${clockText(start)} – ${clockText(end)}`;
-    return isToday && !withToday ? range : `${dayText(start, t)} ${range}`;
-  }
-  return `${dayText(start, t)} ${clockText(start)} – ${dayText(end, t)} ${clockText(end)}`;
-};
+/** A call's time inside its session: with seconds, or with the date when
+ *  the session ran over several days. */
+export const callTimeText = (unix: number, dated: boolean) =>
+  dated
+    ? `${monthDay(new Date(unix * 1000))} ${clockText(unix)}`
+    : clockSecondsText(unix);
+
+export const sameDay = (a: number, b: number) =>
+  dayStart(new Date(a * 1000)) === dayStart(new Date(b * 1000));
 
 const ratio = (part: number, whole: number) =>
   whole > 0 ? part / whole : null;
@@ -177,22 +174,20 @@ export const pct = (value: number | null) =>
 export const spanText = (start: number, end: number) => {
   const a = new Date(start * 1000);
   const b = new Date(end * 1000);
-  const date = (d: Date) => `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const sameDay = dayStart(a) === dayStart(b);
-  return `${date(a)} ${clockText(start)} → ${sameDay ? '' : `${date(b)} `}${clockText(end)}`;
+  return `${monthDay(a)} ${clockText(start)} → ${sameDay(start, end) ? '' : `${monthDay(b)} `}${clockText(end)}`;
 };
 
-export type SessionState = 'ok' | 'retried' | 'failed';
-
-/** 成功: nothing failed. 重试过: something failed and later requests went
- *  through. 失败: the session's last request failed. */
+/** all: every call failed. last: the latest one did. some: calls failed and
+ *  later ones went through. */
 export const sessionState = (session: {
   error_count: number;
   last_at: number;
   last_error_at?: number;
-}): SessionState => {
+  request_count: number;
+}): 'ok' | 'some' | 'last' | 'all' => {
   if (session.error_count <= 0) return 'ok';
-  return (session.last_error_at ?? 0) >= session.last_at ? 'failed' : 'retried';
+  if (session.error_count >= session.request_count) return 'all';
+  return (session.last_error_at ?? 0) >= session.last_at ? 'last' : 'some';
 };
 
 /** What the requests that carried a fair list price would have cost at it,
@@ -212,96 +207,92 @@ export const officialSaving = (figures: {
 
 export type SessionLane = 'stable' | 'agent' | 'fallback';
 
-/** How many of a session's requests ran on each lane, across its models. */
-export const sessionLanes = (
-  models: {
-    agent_requests?: number;
-    fallback_requests?: number;
-    stable_requests?: number;
-  }[],
-) => {
-  const counts = { agent: 0, fallback: 0, stable: 0 };
-  for (const model of models) {
-    counts.stable += Number(model.stable_requests) || 0;
-    counts.agent += Number(model.agent_requests) || 0;
-    counts.fallback += Number(model.fallback_requests) || 0;
-  }
-  return (['stable', 'agent', 'fallback'] as SessionLane[])
-    .filter((lane) => counts[lane] > 0)
-    .map((lane) => ({ count: counts[lane], lane }));
+type Named = {
+  client?: string | null;
+  compact_count?: number;
+  models: { model_name: string }[];
+  session_id: string;
+  source?: string | null;
+  subagent_count?: number;
+  title?: string;
+  token_name?: string;
 };
 
-/** "09:12" today, "昨天 23:05", then "11-01 20:30": where a session
- *  starts, in the list's 开始 column. */
-export const startText = (unix: number, t: TFunction) => {
-  const date = new Date(unix * 1000);
-  const diff = Math.round((dayStart(new Date()) - dayStart(date)) / 86_400_000);
-  if (diff === 0) return clockText(unix);
-  if (diff === 1) return `${dayText(unix, t)} ${clockText(unix)}`;
-  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clockText(unix)}`;
-};
-
-/** Work time: seconds under a minute, minutes and hours above. */
-const workText = (seconds: number, t: TFunction) =>
-  seconds < 60
-    ? t(`${SK}.duration.s`, { n: Math.max(1, Math.round(seconds)) })
-    : durationText(seconds, t);
-
-/** A length in the list caption, kept short so it fits its column: as
- *  work time under an hour, then hours (one decimal under ten); a span or a
- *  stop turns to days past two. The cell's title carries the exact figures. */
-const shortText = (seconds: number, t: TFunction, days = false) => {
-  if (seconds < 3_600) return workText(seconds, t);
-  if (days && seconds >= 2 * 86_400)
-    return t(`${SK}.duration.d`, { days: Math.round(seconds / 86_400) });
-  const hours = seconds / 3_600;
-  return t(`${SK}.duration.h`, {
-    hours: hours < 10 ? Math.round(hours * 10) / 10 : Math.round(hours),
-  });
-};
-
-/** The list's mini timeline (canvas 3B): each stretch of work as a share of
- *  the session's span, and a caption that says how long it worked and how
- *  long it stopped, so a session left overnight does not read as 23 hours
- *  of work. */
-export const sessionTimeline = (
-  session: {
-    last_at: number;
-    segments?: { end: number; start: number }[];
-    started_at: number;
-  },
+/** What a session is called and what the line under it says. The heading is
+ *  the first of: its first message, the agent, the model, the library that
+ *  sent it, its id. Whatever the heading leaves over goes under it, the id
+ *  always. */
+export const sessionNames = (
+  session: Named,
   t: TFunction,
+  withKey: boolean,
 ) => {
-  const segments = session.segments?.length
-    ? session.segments
-    : [{ end: session.last_at, start: session.started_at }];
-  const first = segments[0].start;
-  const span = Math.max(segments[segments.length - 1].end - first, 1);
-  const bars = segments.map((segment) => {
-    const width = Math.max(((segment.end - segment.start) / span) * 100, 3);
-    const left = Math.min(((segment.start - first) / span) * 100, 100 - width);
-    return { left, width };
-  });
-  const worked = segments.reduce(
-    (sum, segment) => sum + (segment.end - segment.start),
+  const client = sessionClient(session);
+  const agent = client && isKnownAgent(client) ? client : '';
+  const library = client && !agent ? agentName(client) : '';
+  const models = session.models
+    .map((model) => model.model_name)
+    .filter(Boolean);
+  const model = models.length
+    ? `${models[0]}${models.length > 1 ? ` +${models.length - 1}` : ''}`
+    : '';
+  const id = shortSessionId(session.session_id);
+  const key = withKey ? session.token_name || '' : '';
+  const heading = (session.title || '').trim();
+  let title: string;
+  let facts: string[];
+  if (heading) {
+    title = heading;
+    facts = [agent ? agentName(agent) : '', model, key, library, id];
+  } else if (agent) {
+    title = agentName(agent);
+    facts = [model, key, id];
+  } else if (model) {
+    title = model;
+    facts = [key, library, id];
+  } else if (library) {
+    title = library;
+    facts = [key, id];
+  } else {
+    title = t(`${SK}.list.untitled`, { id });
+    facts = [key];
+  }
+  if (session.subagent_count) facts.push(`Subagent ${session.subagent_count}`);
+  if (session.compact_count) facts.push(`Compact ${session.compact_count}`);
+  return { agent, facts: facts.filter(Boolean), title };
+};
+
+/** An hour of work fills the bar. */
+const FULL_BAR = 3_600;
+const BAR_PARTS = 6;
+
+/** How long the session really worked, against how long it was open. A
+ *  session whose calls can no longer be read has no segments: only the span
+ *  is known. */
+export const sessionWork = (session: {
+  last_at: number;
+  segments?: { end: number; start: number }[];
+  started_at: number;
+}) => {
+  const segments = session.segments ?? [];
+  const span = Math.max(
     0,
+    session.last_at - (segments[0]?.start ?? session.started_at),
   );
-  const count = segments.length;
-  const describe = (length: (seconds: number, gap?: boolean) => string) =>
-    count === 1
-      ? t(`${SK}.timeline.one`, { work: length(worked) })
-      : count === 2
-        ? t(`${SK}.timeline.stopped`, {
-            count,
-            stop: length(segments[1].start - segments[0].end, true),
-            work: length(worked),
-          })
-        : t(`${SK}.timeline.across`, {
-            count,
-            span: length(span, true),
-            work: length(worked),
-          });
-  const caption = describe((seconds, gap) => shortText(seconds, t, gap));
-  const detail = describe((seconds) => workText(seconds, t));
-  return { bars, caption, detail };
+  if (segments.length === 0)
+    return { count: 0, parts: [], span, width: 0, work: null };
+  const lengths = segments.map((part) => Math.max(0, part.end - part.start));
+  const work = lengths.reduce((sum, length) => sum + length, 0);
+  /* Past six stretches each part stands for a few of them. */
+  const parts = new Array<number>(Math.min(lengths.length, BAR_PARTS)).fill(0);
+  lengths.forEach((length, index) => {
+    parts[Math.floor((index * parts.length) / lengths.length)] += length;
+  });
+  return {
+    count: segments.length,
+    parts,
+    span,
+    width: Math.min(1, work / FULL_BAR) * 100,
+    work,
+  };
 };

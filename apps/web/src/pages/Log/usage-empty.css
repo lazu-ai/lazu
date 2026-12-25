@@ -22,45 +22,84 @@
   width: min(480px, 100%);
 }
 
-.usage-onb__file {
-  color: var(--lazu-text-muted);
-  font-family: var(--lazu-font-mono);
-  font-weight: 400;
+/* The agents sit in the code card's head as segments. */
+.usage-onb__code--agents {
+  width: min(520px, 100%);
 }
 
-.usage-onb__agents {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
+.usage-onb__code--agents .lz-code__tabs {
+  align-self: center;
+  background: var(--lazu-surface-muted);
+  border-radius: 8px;
+  gap: 2px;
+  padding: 2px;
 }
 
-.usage-onb__agent {
-  align-items: center;
+.usage-onb__code--agents .lz-code__tab {
+  border: 0;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  height: 26px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.usage-onb__code--agents .lz-code__tab[aria-selected='true'] {
   background: var(--lazu-surface);
-  border: 1px solid var(--lazu-border-card);
-  border-radius: var(--lazu-radius-control);
-  color: var(--lazu-ink);
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  font-size: 12.5px;
-  gap: 8px;
+  box-shadow: var(--lazu-shadow-panel);
+}
+
+.usage-onb__code--agents .lz-code__head {
+  min-height: 48px;
+  padding: 0 10px;
+}
+
+/* The copy button is its icon; its word stays for screen readers. */
+.usage-onb__code--agents .lz-code__copy {
+  border: 0;
+  font-size: 0;
+  gap: 0;
   height: 32px;
-  padding: 0 12px 0 8px;
+  justify-content: center;
+  padding: 0;
+  width: 32px;
 }
 
-.usage-onb__agent[aria-pressed='true'] {
-  border-color: var(--lazu-ink);
-  font-weight: 600;
+.usage-onb__code--agents .lz-code__copy > svg {
+  height: 15px;
+  width: 15px;
 }
 
-.usage-onb__agent .lz-agent-badge {
-  border-radius: 4px;
-  font-size: 8px;
-  height: 16px;
-  min-width: 16px;
-  padding: 0 2px;
+.usage-onb__code--agents .lz-code__ln {
+  display: none;
+}
+
+.usage-onb__code--agents .lz-code__body {
+  padding: 14px 18px;
+}
+
+.lazu-empty.usage-onb[data-plain] .lazu-empty__slot {
+  background-image: none;
+  border-color: var(--lazu-border-card);
+  gap: 16px;
+  padding: 34px 24px;
+}
+
+.usage-onb[data-plain] .lazu-empty__crest {
+  background: transparent;
+  border: 0;
+  height: 28px;
+  margin: 0;
+  width: 28px;
+}
+
+.lazu-empty.usage-onb[data-plain] .lazu-state-title {
+  font-size: 16px;
+}
+
+.lazu-empty.usage-onb[data-plain] .lazu-state-actions {
+  margin-top: 0;
 }
 
 .lazu-empty.usage-onb {

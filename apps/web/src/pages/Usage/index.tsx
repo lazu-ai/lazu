@@ -2,21 +2,19 @@ import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { UsageHeadSlotContext } from './headSlot';
-import { UsageRangeSeg } from './UsageRangeSeg';
 import ConsolePage from '../../components/ui/console-page';
 import { LoadingState } from '../../components/ui/loading-state';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
-import { useIsMobile } from '../../hooks/common/useIsMobile';
 import { useSidebar } from '../../hooks/common/useSidebar';
+import { SESSION_PARAMS } from '../Log/sessions/session-params';
 import './usage-page.css';
 
 const Log = lazy(() => import('../Log'));
 
 /* The page's peer views, on the head's underline strip: the request log and
    its Agent sessions. Media tasks moved to their own page (/console/tasks);
-   the old ?tab=tasks and ?tab=files land there with their task and kind. The
-   time range sits in the page head and both views share it; on phones each
-   view's filter sheet carries it instead. */
+   the old ?tab=tasks and ?tab=files land there with their task and kind. Both
+   views share the time range and carry its control in their filter row. */
 const views = [
   {
     value: 'requests',
@@ -35,7 +33,6 @@ const views = [
 export default function UsagePage() {
   const { t } = useTranslation();
   const { isModuleVisible } = useSidebar();
-  const narrow = useIsMobile();
   const [params, setParams] = useSearchParams();
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   const activeTab = params.get('tab') || 'logs';
@@ -90,6 +87,7 @@ export default function UsagePage() {
         'q',
         'kind',
         'model',
+        ...Object.values(SESSION_PARAMS),
       ]) {
         next.delete(key);
       }
@@ -105,13 +103,6 @@ export default function UsagePage() {
         actions={
           <div className='usage-head-tools'>
             <div className='usage-head-tools__slot' ref={setHeadSlot} />
-            {/* 调用 carries its time control in the table's toolbar. */}
-            {activeView === 'requests' ? null : (
-              <UsageRangeSeg
-                className='usage-seg usage-range--head'
-                compact={narrow}
-              />
-            )}
           </div>
         }
         tabs={

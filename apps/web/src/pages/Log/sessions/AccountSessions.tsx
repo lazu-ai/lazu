@@ -1,20 +1,31 @@
 /* 平台管理 · 客户账户 → 会话: what this customer's agents have been doing,
  * so a complaint can be read against the actual tasks. Operator view. */
 import { Link } from 'react-router-dom';
-import { SK, sessionClient, whenText } from './session-format';
-import { sessionDetailHref, sessionStatus, sessionTitle } from './SessionsView';
-import { AgentBadge, agentName } from '../../../components/ui/agent-badge';
 import {
-  formatCount,
-  formatMicroUsd,
-} from '../../../components/ui/metric-format';
-import { PendingValue } from '../../../components/ui/pending';
+  SK,
+  rangeLabel,
+  sessionNames,
+  tokenText,
+  whenText,
+  wholeText,
+} from './session-format';
+import {
+  Bar,
+  Cost,
+  LoadFailed,
+  SessionBadge,
+  SessionStatus,
+  sessionDetailHref,
+} from './SessionParts';
+import { agentName } from '../../../components/ui/agent-badge';
+import { formatMicroUsd } from '../../../components/ui/metric-format';
 import { useDelayedReveal } from '../../../hooks/common/useDelayedReveal';
 import { useAgentSessionsQuery } from '../../../hooks/usage-logs/useAgentSessions';
 import './sessions.css';
 import type { TFunction } from 'i18next';
 
 const ROWS = 8;
+const RANGE = '7d';
 
 type Props = {
   clientBreakdown?: { count: number; framework: string }[];
@@ -29,137 +40,107 @@ export default function AccountSessions({ clientBreakdown, t, userId }: Props) {
     enabled: Boolean(userId),
     page: 1,
     pageSize: ROWS,
-    range: '7d',
+    range: RANGE,
     userId,
   });
   const pending = query.isPending;
   const revealed = useDelayedReveal(pending);
   const summary = query.data?.summary;
   const items = query.data?.items ?? [];
-
-  const clientTotal = (clientBreakdown ?? []).reduce(
-    (sum, entry) => sum + (entry.count || 0),
-    0,
-  );
-  const clients = [...(clientBreakdown ?? [])]
-    .filter((entry) => entry.framework && entry.count > 0)
+  const known = (clientBreakdown ?? []).filter((entry) => entry.count > 0);
+  const calls = known.reduce((sum, entry) => sum + entry.count, 0);
+  const clients = known
+    .filter((entry) => entry.framework)
     .sort((a, b) => b.count - a.count)
     .slice(0, 3);
 
   return (
-    <div className='acc-ses' data-hold={pending && !revealed ? '' : undefined}>
-      <div className='acc-ses__clients'>
-        <span className='ses-note'>
-          {t(`${SK}.account.clients`, { defaultValue: '常用客户端' })}
-        </span>
+    <div className='ags-acct' data-hold={pending && !revealed ? '' : undefined}>
+      <div className='ags-acct__head'>
         {clients.length ? (
-          clients.map((entry) => (
-            <span className='lz-kind-tag' key={entry.framework}>
-              {agentName(entry.framework)}{' '}
-              {clientTotal > 0
-                ? `${Math.round((entry.count / clientTotal) * 100)}%`
-                : ''}
-            </span>
-          ))
-        ) : (
-          <span className='ses-note'>—</span>
-        )}
-        <span className='ses-note'>
-          {pending || !summary ? (
-            <PendingValue chars={30} />
-          ) : (
-            t(`${SK}.account.summary`, {
-              amount: formatMicroUsd(summary.amount_microusd),
-              defaultValue:
-                '最近 7 天 · {{sessions}} 个会话 · {{tokens}} tokens · {{amount}}',
-              sessions: summary.sessions,
-              tokens: formatCount(summary.tokens),
-            })
-          )}
+          <>
+            <span className='ags-none'>{t(`${SK}.account.clients`)}</span>
+            {clients.map((entry) => (
+              <span key={entry.framework}>
+                {`${agentName(entry.framework)} ${Math.round((entry.count / calls) * 100)}%`}
+              </span>
+            ))}
+          </>
+        ) : null}
+        <span className='ags-acct__sum'>
+          {summary ? (
+            [
+              rangeLabel(RANGE, t),
+              t(`${SK}.account.count`, { n: wholeText(summary.sessions) }),
+              tokenText(summary.tokens),
+              formatMicroUsd(summary.amount_microusd),
+            ].join(' · ')
+          ) : pending ? (
+            <Bar width={200} />
+          ) : null}
         </span>
       </div>
-      <div className='acc-ses__list'>
-        {pending ? (
-          Array.from({ length: 4 }, (_, index) => (
-            <div aria-hidden='true' className='acc-ses__row' key={index}>
-              <span className='lz-agent-badge' data-ghost>
-                &nbsp;
-              </span>
-              <span className='ses-stack'>
-                <PendingValue chars={24} />
-                <PendingValue chars={10} />
-              </span>
-              <PendingValue chars={8} />
-              <PendingValue chars={10} />
-              <PendingValue chars={5} />
-              <PendingValue chars={5} />
-            </div>
-          ))
-        ) : query.isError ? (
-          <div className='acc-empty'>
-            {t(`${SK}.account.failed`, { defaultValue: '会话加载失败' })} ·{' '}
-            <button
-              data-owns-chrome
-              className='acc-sec__jump'
-              onClick={() => query.refetch()}
-              style={{ marginLeft: 0 }}
-              type='button'
+      {pending ? (
+        Array.from({ length: 4 }, (_, index) => (
+          <div aria-hidden='true' className='ags-acct__row' key={index}>
+            <span className='ags-two ags-two--wait'>
+              <Bar width={150} />
+              <Bar height={8} width={220} />
+            </span>
+            <Bar width={70} />
+            <Bar width={90} />
+            <Bar width={50} />
+          </div>
+        ))
+      ) : !query.data ? (
+        <LoadFailed
+          className='ags-failed'
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          t={t}
+          title={t(`${SK}.account.failed`)}
+        />
+      ) : items.length === 0 ? (
+        <p className='ags-expired'>
+          {t(`${SK}.list.noneInRange`, { range: rangeLabel(RANGE, t) })}
+        </p>
+      ) : (
+        items.map((session) => {
+          const { agent, facts, title } = sessionNames(session, t, true);
+          return (
+            <Link
+              className='ags-acct__row'
+              key={session.id}
+              to={sessionDetailHref(session.id, true)}
             >
-              {t(`${SK}.retry`, { defaultValue: '重试' })}
-            </button>
-          </div>
-        ) : items.length === 0 ? (
-          <div className='acc-empty'>
-            {t(`${SK}.account.empty`, { defaultValue: '最近 7 天没有会话' })}
-          </div>
-        ) : (
-          items.map((session) => {
-            const status = sessionStatus(session, t);
-            return (
-              <div className='acc-ses__row' key={session.id}>
-                <AgentBadge client={sessionClient(session)} />
-                <span className='ses-stack' style={{ gap: 2 }}>
-                  <Link
-                    className='ses-rowlink'
-                    style={{ fontSize: 13 }}
-                    title={sessionTitle(session, t)}
-                    to={sessionDetailHref(session.id, true)}
-                  >
-                    {sessionTitle(session, t)}
-                  </Link>
-                  <span className='ses-note ses-ellipsis'>
-                    {session.token_name || '—'}
-                  </span>
+              <span className='ags-two'>
+                <span className='ags-name'>
+                  <SessionBadge client={agent} />
+                  <b className='ags-clip' title={title}>
+                    {title}
+                  </b>
+                  <SessionStatus session={session} t={t} />
                 </span>
-                <span className='ses-num ses-dim'>
-                  {whenText(session.last_at, t)}
-                </span>
-                <span className='ses-num'>
-                  <strong style={{ fontWeight: 600 }}>
-                    {formatCount(session.tokens)}
-                  </strong>
-                  {' · '}
-                  {t(`${SK}.kpi.times`, {
-                    defaultValue: '{{value}} 次',
-                    value: formatCount(session.request_count),
-                  })}
-                </span>
-                <span className='ses-cost' style={{ fontSize: 12.5 }}>
-                  {formatMicroUsd(session.amount_microusd)}
-                </span>
-                <span className='ses-status' data-tone={status.tone}>
-                  {status.label}
-                </span>
-              </div>
-            );
-          })
-        )}
-      </div>
-      <span className='ses-note'>
-        {t(`${SK}.account.auditNote`, {
-          defaultValue: '管理员能看到首条消息；打开会话详情会写一条访问审计。',
-        })}
-      </span>
+                <span className='ags-sub'>{facts.join(' · ')}</span>
+              </span>
+              <span className='ags-mono'>{whenText(session.last_at)}</span>
+              <span>
+                {[
+                  session.tokens > 0 ? tokenText(session.tokens) : '—',
+                  t(`${SK}.kpi.times`, {
+                    value: wholeText(session.request_count),
+                  }),
+                ].join(' · ')}
+              </span>
+              <Cost
+                failed={session.error_count >= session.request_count}
+                microUsd={session.amount_microusd}
+                t={t}
+              />
+            </Link>
+          );
+        })
+      )}
     </div>
   );
 }

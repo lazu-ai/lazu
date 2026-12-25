@@ -1,6 +1,4 @@
-/* 用量与日志: the time range sits in the page head and the three views share
-   it; each view's row below the tabs is its status, a search box that takes
-   the rest of the line, and 筛选. */
+/* 用量与日志's page head, and the range control 生成任务 keeps in its own. */
 
 .usage-page--log-first .usage-head-tools {
   align-self: flex-end;
@@ -38,25 +36,10 @@
   color: var(--lazu-evidence);
 }
 
-.usage-page--log-first .ses-filters,
 .usage-page--log-first .tasks-filters {
   align-items: center;
   flex-wrap: nowrap;
   gap: 10px;
-}
-
-.usage-page--log-first .ses-search {
-  border-color: color-mix(in srgb, var(--lazu-ink) 12%, transparent);
-  border-radius: 10px;
-  flex: 1 1 auto;
-  height: 36px;
-  max-width: none;
-  min-width: 0;
-}
-
-/* Agent 会话 keeps its search at the row's right end, after the menus. */
-.usage-page--log-first .ses-filters__gap + .ses-search {
-  flex: 0 1 300px;
 }
 
 .usage-filter-button.lazu-button {
@@ -72,14 +55,8 @@
 }
 
 @media (max-width: 767px) {
-  .usage-page--log-first .ses-filters,
   .usage-page--log-first .tasks-filters {
     flex-wrap: wrap;
-  }
-
-  .usage-page--log-first .ses-search {
-    flex-basis: 100%;
-    order: 1;
   }
 
   .usage-page--log-first .usage-filter-button.lazu-button {

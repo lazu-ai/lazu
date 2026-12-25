@@ -9,7 +9,6 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { LazuMark } from '../../brand/LazuMark';
 import { useConsoleNav } from '../../components/layout/useConsoleNav';
-import { AgentBadge } from '../../components/ui/agent-badge';
 import { Button, buttonVariants } from '../../components/ui/button';
 import { CodeCard } from '../../components/ui/code-card';
 import { getExternalAPIBaseURL } from '../../helpers/apiUrl';
@@ -21,7 +20,7 @@ import {
   defaultLightModel,
   defaultModel,
 } from '../Token/connect/modelPicker';
-import { buildSnippet } from '../Token/connect/snippets';
+import { KEY_PLACEHOLDER, buildSnippet } from '../Token/connect/snippets';
 import { CONNECT_TOOLS, type ConnectToolId } from '../Token/connect/tools';
 import type { ReactNode } from 'react';
 import './usage-empty.css';
@@ -61,17 +60,20 @@ type RequestLang = keyof ReturnType<typeof requestSnippets>;
 function Shell({
   actions,
   children,
+  plain = false,
   title,
 }: {
   actions: ReactNode;
   children: ReactNode;
+  /** A plain card with the mark on it, no dot grid and no crest. */
+  plain?: boolean;
   title: string;
 }) {
   return (
-    <div className='lazu-empty usage-onb'>
+    <div className='lazu-empty usage-onb' data-plain={plain || undefined}>
       <div className='lazu-empty__slot'>
         <span className='lazu-empty__crest' aria-hidden='true'>
-          <LazuMark size={18} />
+          <LazuMark size={plain ? 28 : 18} />
         </span>
         <div className='lazu-state-title'>{title}</div>
         {children}
@@ -132,15 +134,7 @@ const AGENTS: ConnectToolId[] = [
 const AGENT_NAMES: Partial<Record<ConnectToolId, string>> = {
   codex: 'Codex',
 };
-/* The client id AgentBadge knows each tool by. */
-const AGENT_CLIENTS: Partial<Record<ConnectToolId, string>> = {
-  'claude-code': 'claude-code',
-  codex: 'codex',
-  'gemini-cli': 'gemini-cli',
-  opencode: 'opencode',
-};
-
-/** Agent 会话 with no session yet: the config file each agent reads. */
+/** Agent 会话 with no session yet: how to point each agent here. */
 export function SessionsOnboarding() {
   const { t } = useTranslation();
   const { docsHref } = useConsoleNav();
@@ -153,9 +147,11 @@ export function SessionsOnboarding() {
     queryFn: fetchTokenVendorOptions,
     staleTime: 5 * 60 * 1000,
   });
-  const { code, file } = useMemo(() => {
-    if (!picked) return { code: '', file: '' };
-    const format = picked.formats[picked.formats.length - 1];
+  const code = useMemo(() => {
+    if (!picked) return '';
+    const format = picked.formats.includes('env')
+      ? 'env'
+      : picked.formats[picked.formats.length - 1];
     const picker = buildPicker({
       facts: catalog.data?.models ?? [],
       toolId: picked.id,
@@ -167,7 +163,7 @@ export function SessionsOnboarding() {
       ),
     });
     const model = defaultModel(picker);
-    const lines = buildSnippet(
+    const snippet = buildSnippet(
       picked,
       format,
       {
@@ -178,12 +174,10 @@ export function SessionsOnboarding() {
         ...(model ? defaultAliasModels(picker, model) : {}),
       },
       t,
-    ).split('\n');
-    /* The snippet opens with a comment naming its file; the head says it. */
-    const head = /^(?:\/\/|#)\s*(\S+)/.exec(lines[0] ?? '');
-    return head
-      ? { code: lines.slice(1).join('\n'), file: head[1] }
-      : { code: lines.join('\n'), file: '' };
+    ).replaceAll(`'${KEY_PLACEHOLDER}'`, KEY);
+    /* A config file opens with a comment naming where it goes. Exports need
+       no file, and theirs is a paragraph. */
+    return format === 'env' ? snippet.replace(/^#.*\n/, '') : snippet;
   }, [catalog.data, picked, t]);
   const name = (id: ConnectToolId) =>
     AGENT_NAMES[id] || CONNECT_TOOLS.find((item) => item.id === id)?.name || id;
@@ -207,33 +201,16 @@ export function SessionsOnboarding() {
           </a>
         </>
       }
+      plain
       title={t(`${ns}.sessionsTitle`, { defaultValue: '还没有 Agent 会话' })}
     >
-      <div className='usage-onb__agents' role='group'>
-        {AGENTS.map((id) => (
-          <button
-            aria-pressed={tool === id}
-            className='usage-onb__agent'
-            data-owns-chrome
-            key={id}
-            onClick={() => setTool(id)}
-            type='button'
-          >
-            <AgentBadge client={AGENT_CLIENTS[id] || id} size='sm' />
-            {name(id)}
-          </button>
-        ))}
-      </div>
       <CodeCard
-        className='usage-onb__code'
+        activeTab={tool}
+        className='usage-onb__code usage-onb__code--agents'
         code={code}
+        onTab={(key) => setTool(key as ConnectToolId)}
         secret={KEY}
-        title={
-          <span>
-            <b>{name(tool)}</b>
-            {file ? <span className='usage-onb__file'> · {file}</span> : null}
-          </span>
-        }
+        tabs={AGENTS.map((id) => ({ key: id, label: name(id) }))}
       />
     </Shell>
   );

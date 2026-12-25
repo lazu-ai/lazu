@@ -2594,18 +2594,34 @@
 }
 
 .logv3-pillmenu__find {
+  align-items: center;
   background: var(--lazu-surface);
   border: 1px solid var(--lazu-border-control);
   border-radius: 6px;
   box-sizing: border-box;
-  color: var(--lazu-ink);
-  font: inherit;
-  font-size: 13px;
+  color: var(--lazu-text-muted);
+  display: flex;
+  gap: 8px;
   height: 32px;
   margin-bottom: 4px;
-  outline: 0;
   padding: 0 10px;
   width: 100%;
+}
+
+.logv3-pillmenu__find > svg {
+  flex: none;
+}
+
+.logv3-pillmenu__find > input {
+  background: transparent;
+  border: 0;
+  color: var(--lazu-ink);
+  flex: 1;
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+  outline: 0;
+  padding: 0;
 }
 
 .logv3-pillmenu__list {

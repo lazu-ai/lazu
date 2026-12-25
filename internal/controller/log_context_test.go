@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lazu-ai/lazu/internal/model"
@@ -53,5 +54,50 @@ func TestProjectLogControllersPassRequestContextToReads(t *testing.T) {
 				t.Fatalf("log read ignored canceled request context: seen=%t status=%d", seen, recorder.Code)
 			}
 		})
+	}
+}
+
+func TestAgentSessionFacetRequestContextAndReadBudget(t *testing.T) {
+	db := setupMediaJobControllerTestDB(t)
+	if err := db.AutoMigrate(&model.AgentSession{}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	if err := db.Create(&model.AgentSession{UserID: 7, SessionID: "sample", StartedAt: now - 2*86400, LastAt: now - 2*86400}).Error; err != nil {
+		t.Fatal(err)
+	}
+	type contextKey struct{}
+	ctx := context.WithValue(t.Context(), contextKey{}, true)
+	var reads int
+	record := func(tx *gorm.DB) {
+		reads++
+		if tx.Statement.Context.Value(contextKey{}) != true {
+			t.Errorf("%s read lost the request context", tx.Statement.Table)
+		}
+	}
+	if err := db.Callback().Row().Before("gorm:row").Register("test:facet-aggregates", record); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Callback().Query().Before("gorm:query").Register("test:facet-queries", record); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		handler   gin.HandlerFunc
+		window    string
+		wantReads int
+	}{
+		{GetLogSessionFacets, "7d", 5},  // Four groups and one account lookup.
+		{GetLogSessionFacets, "24h", 4}, // No accounts to look up.
+		{GetSelfLogSessionFacets, "7d", 3},
+	} {
+		reads = 0
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequestWithContext(ctx, http.MethodGet, "/?range="+tc.window+"&keyword=sample&client=none&result=ok", nil)
+		c.Set("id", 7)
+		tc.handler(c)
+		if w.Code != http.StatusOK || reads != tc.wantReads {
+			t.Fatalf("range=%s reads=%d want=%d status=%d body=%s", tc.window, reads, tc.wantReads, w.Code, w.Body)
+		}
 	}
 }

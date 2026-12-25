@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -199,6 +200,8 @@ func greaterExpr(table string, column string, value int64) clause.Expr {
 // AgentSessionQuery filters the session list. UserID 0 lists every user
 // (admins only); a positive UserID lists one account.
 type AgentSessionQuery struct {
+	// On self reads UserID is an ownership boundary, never a removable filter.
+	Self       bool
 	UserID     int
 	Start      int64
 	End        int64
@@ -220,8 +223,8 @@ type AgentSessionListItem struct {
 	Username string              `json:"username,omitempty"`
 	Models   []AgentSessionModel `json:"models"`
 	Tokens   int64               `json:"tokens"`
-	// Segments are the stretches of work, split wherever the agent sent
-	// nothing for more than two minutes (the session page's rule).
+	// Segments come from request logs, split at gaps over two minutes.
+	// An empty array means only the session span is known.
 	Segments []AgentSessionSegment `json:"segments"`
 }
 
@@ -250,9 +253,30 @@ type AgentSessionListSummary struct {
 	MedianRequests   *int64 `json:"median_requests"`
 }
 
-func agentSessionBaseQuery(q AgentSessionQuery) *gorm.DB {
-	tx := TelemetryDB().Model(&AgentSession{}).Where("agent_sessions.source <> ?", "token")
-	if q.UserID > 0 {
+const (
+	AgentSessionClientNone = "none"
+	sessionFailedSQL       = "agent_sessions.error_count > 0"
+	sessionLastFailedSQL   = sessionFailedSQL + " AND agent_sessions.last_error_at >= agent_sessions.last_at"
+	sessionOKSQL           = "agent_sessions.error_count = 0"
+)
+
+func (q AgentSessionQuery) resultPredicate() string {
+	var predicates []string
+	if q.OnlyFailed {
+		predicates = append(predicates, sessionLastFailedSQL)
+	}
+	switch q.Result {
+	case "ok":
+		predicates = append(predicates, sessionOKSQL)
+	case "failed":
+		predicates = append(predicates, sessionFailedSQL)
+	}
+	return strings.Join(predicates, " AND ")
+}
+
+func agentSessionBaseQuery(ctx context.Context, q AgentSessionQuery) *gorm.DB {
+	tx := TelemetryDB().WithContext(ctx).Model(&AgentSession{}).Where("agent_sessions.source <> ?", "token")
+	if q.Self || q.UserID > 0 {
 		tx = tx.Where("agent_sessions.user_id = ?", q.UserID)
 	}
 	if q.Start > 0 {
@@ -262,19 +286,16 @@ func agentSessionBaseQuery(q AgentSessionQuery) *gorm.DB {
 		tx = tx.Where("agent_sessions.started_at < ?", q.End)
 	}
 	if client := strings.TrimSpace(q.Client); client != "" {
+		if client == AgentSessionClientNone {
+			client = ""
+		}
 		tx = tx.Where("agent_sessions.client = ?", client)
 	}
 	if token := strings.TrimSpace(q.TokenName); token != "" {
 		tx = tx.Where("agent_sessions.token_name = ?", token)
 	}
-	if q.OnlyFailed {
-		tx = tx.Where("agent_sessions.error_count > 0 AND agent_sessions.last_error_at >= agent_sessions.last_at")
-	}
-	switch q.Result {
-	case "ok":
-		tx = tx.Where("agent_sessions.error_count = 0")
-	case "failed":
-		tx = tx.Where("agent_sessions.error_count > 0")
+	if predicate := q.resultPredicate(); predicate != "" {
+		tx = tx.Where(predicate)
 	}
 	if keyword := strings.TrimSpace(q.Keyword); keyword != "" {
 		like := "%" + strings.ReplaceAll(strings.ReplaceAll(keyword, "%", "\\%"), "_", "\\_") + "%"
@@ -285,25 +306,25 @@ func agentSessionBaseQuery(q AgentSessionQuery) *gorm.DB {
 
 // ListAgentSessions returns one page of sessions, newest activity first,
 // plus the summary of everything matching the filter.
-func ListAgentSessions(q AgentSessionQuery) ([]AgentSessionListItem, int64, AgentSessionListSummary, error) {
+func ListAgentSessions(ctx context.Context, q AgentSessionQuery) ([]AgentSessionListItem, int64, AgentSessionListSummary, error) {
 	var summary AgentSessionListSummary
 	var total int64
-	if err := agentSessionBaseQuery(q).Count(&total).Error; err != nil {
+	if err := agentSessionBaseQuery(ctx, q).Count(&total).Error; err != nil {
 		return nil, 0, summary, err
 	}
 	var rows []AgentSession
-	if err := agentSessionBaseQuery(q).Order("agent_sessions.last_at DESC").
+	if err := agentSessionBaseQuery(ctx, q).Order("agent_sessions.last_at DESC").
 		Offset(q.StartIdx).Limit(q.Num).Find(&rows).Error; err != nil {
 		return nil, 0, summary, err
 	}
 
 	// Aggregate in the database; never materialize every matching session.
 	columns := []string{"prompt_tokens", "completion_tokens", "cached_tokens", "request_count", "amount_microusd", "official_microusd", "compared_microusd"}
-	sums := []string{"COUNT(*) AS sessions", "COALESCE(SUM(thread_count),0) AS subagents", "COALESCE(SUM(CASE WHEN error_count > 0 AND last_error_at >= last_at THEN 1 ELSE 0 END),0) AS failed_sessions"}
+	sums := []string{"COUNT(*) AS sessions", "COALESCE(SUM(thread_count),0) AS subagents", "COUNT(*) FILTER (WHERE " + sessionLastFailedSQL + ") AS failed_sessions"}
 	for _, column := range columns {
 		sums = append(sums, "COALESCE(SUM("+column+"),0) AS "+column)
 	}
-	if err := agentSessionBaseQuery(q).Select(strings.Join(sums, ", ")).Scan(&summary).Error; err != nil {
+	if err := agentSessionBaseQuery(ctx, q).Select(strings.Join(sums, ", ")).Scan(&summary).Error; err != nil {
 		return nil, 0, summary, err
 	}
 	summary.Tokens = summary.PromptTokens + summary.CompletionTokens
@@ -311,7 +332,7 @@ func ListAgentSessions(q AgentSessionQuery) ([]AgentSessionListItem, int64, Agen
 		targets := []**int64{&summary.MedianAmount, &summary.MedianDuration, &summary.MedianRequests}
 		for i, expression := range []string{"amount_microusd", "last_at - started_at", "request_count"} {
 			var values []struct{ Value int64 }
-			if err := agentSessionBaseQuery(q).Select(expression + " AS value").Order(expression + " ASC").Offset(int((total - 1) / 2)).Limit(int(2 - total%2)).Scan(&values).Error; err != nil {
+			if err := agentSessionBaseQuery(ctx, q).Select(expression + " AS value").Order(expression + " ASC").Offset(int((total - 1) / 2)).Limit(int(2 - total%2)).Scan(&values).Error; err != nil {
 				return nil, 0, summary, err
 			}
 			numbers := make([]int64, len(values))
@@ -329,13 +350,13 @@ func ListAgentSessions(q AgentSessionQuery) ([]AgentSessionListItem, int64, Agen
 	ids := make([]uint, len(rows))
 	userIDs := make([]int, 0, len(rows))
 	for i, row := range rows {
-		items[i] = AgentSessionListItem{AgentSession: row, Tokens: row.PromptTokens + row.CompletionTokens, Models: []AgentSessionModel{}, Segments: []AgentSessionSegment{}}
+		items[i] = AgentSessionListItem{AgentSession: row, Tokens: row.PromptTokens + row.CompletionTokens, Models: []AgentSessionModel{}}
 		ids[i] = row.ID
 		userIDs = append(userIDs, row.UserID)
 	}
 	if len(ids) > 0 {
 		var models []AgentSessionModel
-		if err := TelemetryDB().Where("session_pk IN ?", ids).Order("request_count DESC").Find(&models).Error; err != nil {
+		if err := TelemetryDB().WithContext(ctx).Where("session_pk IN ?", ids).Order("request_count DESC").Find(&models).Error; err != nil {
 			return nil, 0, summary, err
 		}
 		byPK := map[uint][]AgentSessionModel{}
@@ -345,16 +366,11 @@ func ListAgentSessions(q AgentSessionQuery) ([]AgentSessionListItem, int64, Agen
 		for i := range items {
 			items[i].Models = append(items[i].Models, byPK[items[i].ID]...)
 		}
-		if err := attachAgentSessionSegments(items); err != nil {
+		if err := attachAgentSessionSegments(ctx, items); err != nil {
 			return nil, 0, summary, err
 		}
-		if q.UserID == 0 {
-			var users []User
-			if err := CoreDB().Unscoped().Select("id", "username").Where("id IN ?", userIDs).Find(&users).Error; err == nil {
-				names := map[int]string{}
-				for _, u := range users {
-					names[u.Id] = u.Username
-				}
+		if !q.Self {
+			if names, err := agentSessionUsernames(ctx, userIDs); err == nil {
 				for i := range items {
 					items[i].UserID = items[i].AgentSession.UserID
 					items[i].Username = names[items[i].AgentSession.UserID]
@@ -369,61 +385,93 @@ func ListAgentSessions(q AgentSessionQuery) ([]AgentSessionListItem, int64, Agen
 // stretch of work; the session page splits on the same two minutes.
 const agentSessionSegmentGap = 120
 
-// agentSessionSegmentScan bounds the log rows one list page reads for its
-// segments; past it a page's sessions show one segment each.
+// Each segment scan reads at most this many log rows plus one lookahead.
 const agentSessionSegmentScan = 20000
 
-// attachAgentSessionSegments reads one page's request times in one query.
-// A request runs from created_at - use_time to created_at (logs are written
-// when a request completes).
-func attachAgentSessionSegments(items []AgentSessionListItem) error {
-	if len(items) == 0 || TelemetryDB() == nil {
-		return nil
-	}
-	userIDs, sessionIDs := make([]int, 0, len(items)), make([]string, 0, len(items))
-	from, to := items[0].StartedAt, items[0].LastAt
-	for _, item := range items {
-		userIDs = append(userIDs, item.AgentSession.UserID)
-		sessionIDs = append(sessionIDs, item.SessionID)
-		from, to = min(from, item.StartedAt), max(to, item.LastAt)
-	}
-	var rows []struct {
-		UserID    int
-		SessionID string
-		CreatedAt int64
-		UseTime   int64
-	}
-	if err := TelemetryDB().Model(&Log{}).Select("user_id, session_id, created_at, use_time").
-		Where("user_id IN ? AND session_id IN ? AND type IN ? AND created_at >= ? AND created_at <= ?", userIDs, sessionIDs, []int{LogTypeConsume, LogTypeError}, from, to).
-		Order("created_at ASC").Limit(agentSessionSegmentScan + 1).Scan(&rows).Error; err != nil {
-		return err
-	}
+// attachAgentSessionSegments reads the page in one scan and retries at most
+// once if a busy session crowds out others. Never turn a span into work time.
+func attachAgentSessionSegments(ctx context.Context, items []AgentSessionListItem) error {
 	type key struct {
 		user    int
 		session string
 	}
-	segments := map[key][]AgentSessionSegment{}
-	if len(rows) <= agentSessionSegmentScan {
+	pending := make(map[key]*AgentSessionListItem, len(items))
+	for i := range items {
+		item := &items[i]
+		item.Segments = []AgentSessionSegment{}
+		pending[key{item.AgentSession.UserID, item.SessionID}] = item
+	}
+	if len(pending) == 0 || TelemetryDB() == nil {
+		return nil
+	}
+	for range 2 {
+		pairs := make([][]any, 0, len(pending))
+		var from, to int64
+		for k, item := range pending {
+			if len(pairs) == 0 || item.StartedAt < from {
+				from = item.StartedAt
+			}
+			to = max(to, item.LastAt)
+			pairs = append(pairs, []any{k.user, k.session})
+		}
+		var rows []struct {
+			UserID    int
+			SessionID string
+			CreatedAt int64
+			UseTime   int64
+		}
+		if err := TelemetryDB().WithContext(ctx).Model(&Log{}).Select("user_id, session_id, created_at, use_time").
+			Where("(user_id, session_id) IN ? AND type IN ? AND created_at >= ? AND created_at <= ?", pairs, []int{LogTypeConsume, LogTypeError}, from, to).
+			Order("created_at ASC").Limit(agentSessionSegmentScan + 1).Scan(&rows).Error; err != nil {
+			return err
+		}
+
+		// Rows interleave across sessions. A session ending in the first
+		// unread second might have more rows tied at that timestamp.
+		overflow := len(rows) > agentSessionSegmentScan
+		var cutoff int64
+		var busiest key
+		var counts map[key]int
+		if overflow {
+			cutoff = rows[agentSessionSegmentScan].CreatedAt
+			rows = rows[:agentSessionSegmentScan]
+			counts = make(map[key]int, len(pending))
+		}
 		for _, row := range rows {
 			k := key{row.UserID, row.SessionID}
+			item := pending[k]
+			if overflow {
+				counts[k]++
+				if counts[k] > counts[busiest] {
+					busiest = k
+				}
+				if item.LastAt >= cutoff {
+					continue
+				}
+			}
+			// Log timestamps mark completion, so subtract the request duration.
 			start, end := row.CreatedAt-max(0, row.UseTime), row.CreatedAt
-			list := segments[k]
+			list := item.Segments
 			if n := len(list); n > 0 && start-list[n-1].End <= agentSessionSegmentGap {
 				list[n-1].End = max(list[n-1].End, end)
 				list[n-1].Start = min(list[n-1].Start, start)
 			} else {
-				list = append(list, AgentSessionSegment{Start: start, End: end})
+				item.Segments = append(list, AgentSessionSegment{Start: start, End: end})
 			}
-			segments[k] = list
 		}
-	}
-	for i := range items {
-		item := &items[i]
-		list := segments[key{item.AgentSession.UserID, item.SessionID}]
-		if len(list) == 0 {
-			list = []AgentSessionSegment{{Start: item.StartedAt, End: item.LastAt}}
+		if !overflow {
+			break
 		}
-		item.Segments = list
+		// Retry uncertain sessions from scratch, excluding the pair that
+		// used the most rows. A second overflow leaves uncertain rows empty.
+		for k, item := range pending {
+			if item.LastAt < cutoff || k == busiest {
+				delete(pending, k)
+			}
+		}
+		if len(pending) == 0 {
+			break
+		}
 	}
 	return nil
 }

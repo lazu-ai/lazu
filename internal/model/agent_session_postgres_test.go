@@ -53,7 +53,7 @@ func TestAgentSessionPostgresIntegrity(t *testing.T) {
 	if err := db.Create(&message).Error; err != nil {
 		t.Fatal(err)
 	}
-	_, total, summary, err := ListAgentSessions(AgentSessionQuery{UserID: 42, Num: 1})
+	_, total, summary, err := ListAgentSessions(t.Context(), AgentSessionQuery{UserID: 42, Num: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,5 +74,37 @@ func TestAgentSessionPostgresIntegrity(t *testing.T) {
 	}
 	if row.FirstMessagePreview != "" || row.AmountMicrousd != 100 {
 		t.Fatal("retention did not preserve only accounting")
+	}
+}
+
+func TestPostgresAgentSessionFacets(t *testing.T) {
+	core, db := postgresTelemetryFixture(t)
+	checkAgentSessionFacets(t, core, db)
+
+	// Keep most sessions outside the window and on a different account.
+	if err := db.Exec(`INSERT INTO agent_sessions (public_id, user_id, session_id, source, started_at, last_at)
+		SELECT 'history-' || i, 10, 'history-' || i, 'agent', 1, 2 FROM generate_series(1, 20000) i`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ANALYZE agent_sessions").Error; err != nil {
+		t.Fatal(err)
+	}
+	var statements []string
+	if err := db.Callback().Row().After("gorm:row").Register("test:session-facet-plans", func(tx *gorm.DB) {
+		statements = append(statements, tx.Dialector.Explain(tx.Statement.SQL.String(), tx.Statement.Vars...))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	q := AgentSessionQuery{UserID: 4, Start: 100, End: 200, Keyword: "find"}
+	got, err := q.Facets(t.Context())
+	if err != nil || got.Results.Total != 7 || len(statements) != 4 {
+		t.Fatalf("results=%+v aggregate reads=%d err=%v", got.Results, len(statements), err)
+	}
+	for _, statement := range statements {
+		var plan []string
+		if err := db.Raw("EXPLAIN (ANALYZE, BUFFERS) " + statement).Scan(&plan).Error; err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("%s\n%s", statement, strings.Join(plan, "\n"))
 	}
 }
