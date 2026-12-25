@@ -30,6 +30,45 @@ type ExportReader struct {
 	channel        int
 	actor          int
 	kind           int
+	access         *ProjectLogAccess
+}
+
+// projectAccess is what a customer's export may read: the rows its owner's
+// log shows. A manager's role is read again here, because it can change
+// between the click and the run.
+func (j UsageExport) projectAccess(ctx context.Context) (*ProjectLogAccess, error) {
+	f := j.Filters
+	viewer := ProjectMember{ProjectID: j.ProjectID, UserID: j.UserID, Role: ProjectRoleMember, Status: ProjectMemberActive}
+	if f.Team || f.UserID != "" || f.TokenID != "" {
+		viewer = ProjectMember{}
+		if err := CoreDB().WithContext(ctx).Where("project_id = ? AND user_id = ?", j.ProjectID, j.UserID).Take(&viewer).Error; err != nil {
+			return nil, err
+		}
+		if f.Team && !viewer.IsManager() {
+			return nil, ErrProjectForbidden
+		}
+	}
+	access, err := NewProjectLogAccess(Project{ID: j.ProjectID}, viewer)
+	if err != nil {
+		return nil, err
+	}
+	if !f.Team && f.UserID == "" {
+		access.ActorID = &j.UserID
+	}
+	return &access, access.Narrow(ctx, string(f.UserID), f.TokenID)
+}
+
+// rowsOnly reports a filter that hourly slices do not record, so every
+// figure must come from the requests themselves.
+func (r *ExportReader) rowsOnly() bool {
+	f := r.job.Filters
+	return r.db.Dialector.Name() == "sqlite" || f.Result != "" || f.Reason != "" || f.EffortClamped
+}
+
+// NeedsDetails reports whether the export reads individual requests for its
+// whole range, and so cannot reach past their retention.
+func (j UsageExport) NeedsDetails() bool {
+	return j.Content == "rows" || j.Filters.Result != "" || j.Filters.Reason != "" || j.Filters.EffortClamped
 }
 
 func (j UsageExport) Reader(ctx context.Context) (*ExportReader, error) {
@@ -64,6 +103,12 @@ func (j UsageExport) Reader(ctx context.Context) (*ExportReader, error) {
 	} else {
 		pattern.Channel = ""
 		pattern.User = ""
+		if j.ProjectID != 0 {
+			var err error
+			if r.access, err = j.projectAccess(ctx); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if pattern.Empty() {
 		return r, nil
@@ -76,7 +121,7 @@ func (j UsageExport) Reader(ctx context.Context) (*ExportReader, error) {
 	// Match names against the same dimensions as the log list, without
 	// counting raw requests to build the project's search suggestions.
 	q := r.slices(dashboardRollupHour(j.StartAt), j.EndAt)
-	if r.db.Dialector.Name() == "sqlite" {
+	if r.rowsOnly() {
 		q = r.raw(j.StartAt, j.EndAt)
 	}
 	var c logMatchCandidates
@@ -103,6 +148,9 @@ func (j UsageExport) Reader(ctx context.Context) (*ExportReader, error) {
 }
 
 func (r *ExportReader) scope(q *gorm.DB) *gorm.DB {
+	if r.access != nil {
+		return ApplyProjectLogAccess(q, *r.access)
+	}
 	if r.job.ProjectID != 0 {
 		q = q.Where("logs.project_id = ?", r.job.ProjectID)
 	}
@@ -116,6 +164,13 @@ func (r *ExportReader) scope(q *gorm.DB) *gorm.DB {
 
 func (r *ExportReader) raw(from, to int64) *gorm.DB {
 	f := r.job.Filters
+	if r.access != nil {
+		// The project log's own query, so the file and the list agree.
+		return ProjectLogsQuery(*r.access, ProjectLogFilter{
+			Type: r.kind, Start: from, End: to - 1, Model: f.Model, TokenName: f.Token, Group: f.Group,
+			Reason: f.Reason, Client: f.Client, Rejected: f.Result == "rejected", EffortClamped: f.EffortClamped, Match: r.match,
+		}).WithContext(r.db.Statement.Context).Where(exportableLogSQL)
+	}
 	q := allLogsQuery(r.kind, from, to-1, f.Model, f.Username, 0, f.Token, r.channel, f.Group, r.match).WithContext(r.db.Statement.Context)
 	q = filterLogClient(q, f.Client, false)
 	return r.scope(q.Where(exportableLogSQL))
@@ -124,6 +179,9 @@ func (r *ExportReader) raw(from, to int64) *gorm.DB {
 func (r *ExportReader) slices(from, to int64) *gorm.DB {
 	f := r.job.Filters
 	q := r.scope(r.db.Table("dashboard_usage_hourly_slices AS logs").Where("bucket_hour >= ? AND bucket_hour < ?", from, to))
+	if f.Result == "rejected" {
+		q = q.Where("log_type = ?", LogTypeError)
+	}
 	return AdminLogFilter{Type: r.kind, Client: f.Client, ModelName: f.Model, Username: f.Username, TokenName: f.Token, Channel: r.channel, Group: f.Group, Match: r.match}.applySlices(q)
 }
 
@@ -195,13 +253,17 @@ func (r *ExportReader) Estimate() (ExportEstimate, error) {
 		return e, err
 	}
 	q := r.slices(dashboardRollupHour(j.StartAt), j.EndAt)
-	// SQLite has no telemetry slice writer. Keep its local preview bounded
-	// even when testing an export much larger than the old synchronous cap.
+	if r.rowsOnly() {
+		// Without slices there is no summary older than the requests.
+		e.EarliestSummaryAt = max(e.EarliestSummaryAt, e.EarliestRowsAt)
+	}
+	// SQLite has no telemetry slice writer, and slices do not record why a
+	// request was refused. Keep the preview of the requests bounded.
 	const previewLimit = 2000
 	switch {
 	case j.Content == "day":
 		e.Rows = days
-	case r.db.Dialector.Name() == "sqlite":
+	case r.rowsOnly():
 		sample := newestLogPage(r.raw(j.StartAt, j.EndAt), 0, previewLimit).Select("model_name")
 		fields := "COUNT(*) AS sampled"
 		if j.Content == "day_model" {
@@ -301,7 +363,7 @@ type ExportTotals struct {
 // from individual requests, including when local midnight splits a UTC hour.
 func (r *ExportReader) Summary(from, to int64, add func(ExportTotals), raw func([]Log) error) error {
 	first, last := dashboardRollupHour(from+3599), dashboardRollupHour(to)
-	if first >= last || r.db.Dialector.Name() == "sqlite" {
+	if first >= last || r.rowsOnly() {
 		return r.Pages(from, to, raw)
 	}
 	if from < first {

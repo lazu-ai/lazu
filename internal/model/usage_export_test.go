@@ -161,6 +161,45 @@ func TestPostgresUsageExport(t *testing.T) {
 	if len(groups) != 1 || groups[0].Failed != 2 || groups[0].Requests != 2 || groups[0].Model != "m" {
 		t.Fatalf("failed groups %+v", groups)
 	}
+	// Slices do not say why a request was refused, so a rejection is counted
+	// from the requests, for every content.
+	j.Filters = ExportFilters{Result: "rejected", Reason: "unknown"}
+	rejected, err := j.Reader(t.Context())
+	must(err)
+	stats, err = rejected.Estimate()
+	must(err)
+	if stats.Rows != 1 || stats.EarliestSummaryAt != stats.EarliestRowsAt {
+		t.Fatalf("rejected estimate %+v", stats)
+	}
+	count = 0
+	must(rejected.Summary(start, end, func(ExportTotals) { t.Fatal("unexpected slice") }, func(rows []Log) error { count += len(rows); return nil }))
+	if count != 1 {
+		t.Fatalf("rejected rows %d", count)
+	}
+	// A manager's export covers the team, in the requests and in the slices.
+	must(core.AutoMigrate(&ProjectMember{}))
+	must(core.Where("project_id = ?", 43).Delete(&ProjectMember{}).Error)
+	must(core.Create(&ProjectMember{ProjectID: 43, UserID: 1, Role: ProjectRoleAdmin, Status: ProjectMemberActive}).Error)
+	team := j
+	team.ProjectID, team.Content, team.Filters = 43, "rows", ExportFilters{Team: true}
+	teamReader, err := team.Reader(t.Context())
+	must(err)
+	stats, err = teamReader.Estimate()
+	must(err)
+	if stats.Rows != 59900 {
+		t.Fatalf("team estimate %+v", stats)
+	}
+	count = 0
+	must(teamReader.Pages(start, end, func(rows []Log) error { count += len(rows); return nil }))
+	if count != 59900 {
+		t.Fatalf("team rows %d", count)
+	}
+	measureLogQuery(t, db, "rejected", newestLogPage(rejected.raw(start, end), 0, 2000).Select(exportLogColumns), 1)
+	team.Filters.Result, team.Filters.Reason = "rejected", "rate_limit"
+	teamReader, err = team.Reader(t.Context())
+	must(err)
+	measureLogQuery(t, db, "team rejected", newestLogPage(teamReader.raw(start, end), 0, 2000).Select(exportLogColumns), 0)
+
 	// Rewritten and missing hours must be visible to a rerun.
 	must(db.Model(&DashboardUsageHourlySlice{}).Where("bucket_hour = ? AND user_id = ? AND log_type = 2", start, 1).Update("amount_microusd", 30).Error)
 	var cost int64
