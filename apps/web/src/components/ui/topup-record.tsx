@@ -21,12 +21,11 @@ import { useTranslation } from 'react-i18next';
 import { Button } from './button';
 import { InlineNotice } from './inline-notice';
 import { PendingValue } from './pending';
-import { useSession } from '../../context/User';
 import { accountPaymentQueryOptions } from '../../features/projects/paymentRecord';
-import { API } from '../../helpers/api';
 import { useDelayedReveal } from '../../hooks/common/useDelayedReveal';
 import { cn } from '../../lib/cn';
 import { queryKeys } from '../../lib/query-keys';
+import { useSwitchAccount } from '../layout/useSignOut';
 import type { TopupRecordData } from '../../features/projects/paymentRecord';
 
 export type { TopupRecordData } from '../../features/projects/paymentRecord';
@@ -130,12 +129,11 @@ function TopupRecordContent({
   variant = 'card',
 }: TopupRecordProps) {
   const { t, i18n } = useTranslation();
-  const userSession = useSession();
+  const { switchAccount, switching } = useSwitchAccount();
   const queryClient = useQueryClient();
   const refreshedPayment = useRef<string | null>(null);
   const [startedAt] = useState(() => Date.now());
   const [elapsed, setElapsed] = useState(0);
-  const [switching, setSwitching] = useState(false);
 
   const payment = useQuery({
     ...accountPaymentQueryOptions(topupId),
@@ -189,20 +187,6 @@ function TopupRecordContent({
     );
     return () => window.clearInterval(timer);
   }, [record, exhausted, payment.error, startedAt]);
-
-  async function switchAccount() {
-    if (switching) return;
-    setSwitching(true);
-    try {
-      await API.get('/api/user/logout');
-    } catch {
-      // The browser session must still be cleared when the server session expired.
-    }
-    const next = `${window.location.pathname}${window.location.search}`;
-    userSession.signOut();
-    localStorage.removeItem('user');
-    window.location.replace(`/login?next=${encodeURIComponent(next)}`);
-  }
 
   const closeButton = onClose ? (
     <button

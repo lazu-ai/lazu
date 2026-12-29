@@ -510,39 +510,43 @@ for (const [format, expected] of [
   });
 }
 
-// KNOWN PRODUCT BUG, expected to fail: a list opened from a member, a Key or
-// a rejection count is narrowed by the address, and the export job drops all
-// four conditions for a customer, so the file holds more requests than the
-// list. The dialog says 全部请求, and `ExportFilters` has no field for the Key
-// or the rejection (internal/model/usage_export.go). Drop `.fail` once the
-// export carries them.
-test.fail(
-  'an export keeps the member, Key and rejection the list was opened with',
-  async ({ page }) => {
-    await setupMockedApp(page, {
-      user: { id: 7, username: 'member', role: 1 },
-    });
-    const now = Math.floor(Date.now() / 1000);
-    const filters = new URLSearchParams({
-      project_id: 'proj_sample',
-      user_id: 'usr_sample',
-      token_id: 'key_sample',
-      result: 'rejected',
-      reason: 'rate_limit',
-      start_timestamp: String(now - 90_000),
-      end_timestamp: String(now - 86_400),
-    });
-    const { job, list } = await exportFrom(page, filters, 'CSV');
-    for (const [key, value] of filters) expect(list.get(key)).toBe(value);
-    expect(job.filters).toMatchObject({
-      project_id: 'proj_sample',
-      user_id: 'usr_sample',
-      token_id: 'key_sample',
-      result: 'rejected',
-      reason: 'rate_limit',
-    });
-  },
-);
+test('an export keeps the member, Key and rejection the list was opened with', async ({
+  page,
+}) => {
+  await setupMockedApp(page, {
+    user: { id: 7, username: 'member', role: 1 },
+  });
+  const now = Math.floor(Date.now() / 1000);
+  const filters = new URLSearchParams({
+    project_id: 'proj_sample',
+    user_id: 'usr_sample',
+    token_id: 'key_sample',
+    result: 'rejected',
+    reason: 'rate_limit',
+    start_timestamp: String(now - 90_000),
+    end_timestamp: String(now - 86_400),
+  });
+  const { job, list } = await exportFrom(page, filters, 'CSV');
+  for (const [key, value] of filters) expect(list.get(key)).toBe(value);
+  expect(job.filters).toMatchObject({
+    project_id: 'proj_sample',
+    user_id: 'usr_sample',
+    token_id: 'key_sample',
+    result: 'rejected',
+    reason: 'rate_limit',
+  });
+  // The dialog names each of them, and none of them is 全部请求.
+  const chips = page.getByRole('dialog').locator('.logv3-chip');
+  await expect(chips).toHaveCount(4);
+  await expect(chips.first()).toContainText('usr_sample');
+  // The opening motion once left the time and the filters above the screen.
+  await page
+    .getByRole('dialog')
+    .evaluate((node) =>
+      Promise.all(node.getAnimations().map((motion) => motion.finished)),
+    );
+  await expect(chips.first()).toBeInViewport();
+});
 
 test('an operator opens on the platform log until the address asks for self', async ({
   page,

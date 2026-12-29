@@ -1465,49 +1465,45 @@ test('a linked payment that cannot be found still shows above a full top-up list
   await expect(list.locator('tbody tr')).toHaveCount(1);
 });
 
-// KNOWN PRODUCT BUG, expected to fail: the band above the redesigned wallet
-// says the payment may belong to another account and offers only Close. The
-// shared project's wallet still offers the switch (see "missing payment offers
-// account switch in the wallet"). Drop `.fail` once `WalletPinned`
-// (src/pages/Wallet/WalletView.tsx) offers it too.
-test.fail(
-  'a payment of another account offers the account switch in the own wallet',
-  async ({ page }) => {
-    const user = {
-      id: 'u_payer',
-      username: 'Payer',
-      role: 1,
-      features: { projects: true },
-      projects: [],
-    };
-    await setupMockedApp(page, {
-      language: 'en',
-      user,
-      payloadFor: (raw: string) =>
-        new URL(raw).pathname === '/api/user/self' ? ok(user) : undefined,
-    });
-    await page.route('**/api/user/payments/someone-else', (route) =>
-      route.fulfill({
-        status: 404,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          success: false,
-          error: {
-            code: 'payment_not_found',
-            type: 'not_found_error',
-            request_id: 'req_mock',
-          },
-        }),
+test('a payment of another account offers the account switch in the own wallet', async ({
+  page,
+}) => {
+  const user = {
+    id: 'u_payer',
+    username: 'Payer',
+    role: 1,
+    features: { projects: true },
+    projects: [],
+  };
+  await setupMockedApp(page, {
+    language: 'en',
+    user,
+    payloadFor: (raw: string) =>
+      new URL(raw).pathname === '/api/user/self' ? ok(user) : undefined,
+  });
+  await page.route('**/api/user/payments/someone-else', (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: false,
+        error: {
+          code: 'payment_not_found',
+          type: 'not_found_error',
+          request_id: 'req_mock',
+        },
       }),
-    );
-    await page.goto('/console/wallet?top_up_id=someone-else');
-    const band = page.locator('.wk-band');
-    await expect(band).toContainText('unavailable to this account');
-    await expect(
-      band.getByRole('button', { name: 'Switch Lazu account' }),
-    ).toBeVisible();
-  },
-);
+    }),
+  );
+  await page.goto('/console/wallet?top_up_id=someone-else');
+  const band = page.locator('.wk-band');
+  await expect(band).toContainText('unavailable to this account');
+  await band.getByRole('button', { name: 'Switch Lazu account' }).click();
+  // Signing in with the other account comes back to the same payment.
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get('next'))
+    .toBe('/console/wallet?top_up_id=someone-else');
+});
 
 for (const [status, label] of [
   ['pending', 'Confirming this payment with Stripe'],

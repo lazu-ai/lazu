@@ -10,6 +10,24 @@ export type UsageProjectScope = {
   user_id?: string;
 };
 
+/** Names the member and the Key from the rows already loaded; the opaque id
+ *  stands in rather than a request made just for a label. */
+export const usageScopeNames = (
+  scope: UsageProjectScope | undefined,
+  rows: Array<{ token_name?: string; user_id?: unknown; username?: string }>,
+) => ({
+  key:
+    (scope?.token_id && rows.find((row) => row.token_name)?.token_name) ||
+    scope?.token_id ||
+    '',
+  member:
+    (scope?.user_id &&
+      rows.find((row) => String(row.user_id ?? '') === scope.user_id)
+        ?.username) ||
+    scope?.user_id ||
+    '',
+});
+
 export const getUsageProjectScope = (
   search: string,
   activeProjectId?: string,

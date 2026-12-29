@@ -72,6 +72,16 @@ type ExportFilters struct {
 	ModelMatch   string         `json:"model_match,omitempty"`
 	TokenMatch   string         `json:"token_match,omitempty"`
 	ChannelMatch string         `json:"channel_match,omitempty"`
+	// A project log opened from a Key, a rejection count or an effort notice
+	// is narrowed by these. They apply to scope "self" only.
+	TokenID       string `json:"token_id,omitempty"`
+	Result        string `json:"result,omitempty"`
+	Reason        string `json:"reason,omitempty"`
+	EffortClamped bool   `json:"effort_clamped,omitempty"`
+	// Team is set by the server when a project manager starts the export: it
+	// then covers every member, as the manager's log does. Without it the
+	// export holds only its owner's requests.
+	Team bool `json:"team,omitempty"`
 }
 
 type ExportParams struct {

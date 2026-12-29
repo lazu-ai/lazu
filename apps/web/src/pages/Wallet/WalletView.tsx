@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useMovementBalance, zoneLabel } from './walletData';
 import { localDay, localTime, type Ledger } from './walletStatement';
+import { useSwitchAccount } from '../../components/layout/useSignOut';
 import { Button } from '../../components/ui/button';
 import { Modal } from '../../components/ui/modal';
 import { PendingValue } from '../../components/ui/pending';
@@ -887,6 +888,7 @@ export function WalletPinned({
 }) {
   const { t } = useTranslation();
   const [startedAt] = useState(() => Date.now());
+  const { switchAccount, switching } = useSwitchAccount();
   const payment = useQuery({
     ...accountPaymentQueryOptions(topupId),
     refetchInterval: (query) => {
@@ -924,7 +926,20 @@ export function WalletPinned({
           )}
         </div>
         <div className='wk-acts'>
-          {missing ? null : (
+          {missing ? (
+            <Button
+              disabled={switching}
+              onClick={() => void switchAccount()}
+              size='sm'
+              variant='secondary'
+            >
+              {t(
+                switching
+                  ? 'page.console.wallet.record.switching'
+                  : 'page.console.wallet.record.switchAccount',
+              )}
+            </Button>
+          ) : (
             <Button
               onClick={() => void payment.refetch()}
               size='sm'

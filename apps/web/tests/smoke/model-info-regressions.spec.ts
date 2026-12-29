@@ -183,41 +183,34 @@ test('the review count claims nothing while pending and opens in place', async (
   expect(scripts).toEqual([]);
 });
 
-// KNOWN PRODUCT BUG, expected to fail: the count used to keep its final box
-// while it was pending. It is now a button that is added once the answer is
-// in, and it pushes the search box about 100px to the right
-// (src/pages/ModelOps/index.tsx). Drop `.fail` once the row holds still.
-test.fail(
-  'the review count moves nothing when it arrives',
-  async ({ page }) => {
-    await setupMockedApp(page, { consoleScope: 'platform:operations' });
-    let release: (() => void) | undefined;
-    const responseGate = new Promise<void>((resolve) => {
-      release = resolve;
+test('the review count moves nothing when it arrives', async ({ page }) => {
+  await setupMockedApp(page, { consoleScope: 'platform:operations' });
+  let release: (() => void) | undefined;
+  const responseGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/model_info/reviews', async (route) => {
+    await responseGate;
+    await route.fulfill({
+      json: {
+        success: true,
+        data: { items: [], last_run_at: 0, pending_count: 17 },
+      },
     });
-    await page.route('**/api/model_info/reviews', async (route) => {
-      await responseGate;
-      await route.fulfill({
-        json: {
-          success: true,
-          data: { items: [], last_run_at: 0, pending_count: 17 },
-        },
-      });
-    });
-    await page.goto('/console/model-ops');
-    const views = page.getByRole('group', { name: '视图' });
-    await expect(
-      views.getByRole('button', { name: /^需要处理 \d/ }),
-    ).toBeVisible();
-    const search = page.getByRole('searchbox', { name: '搜索模型' });
-    const before = await search.boundingBox();
-    release?.();
-    await expect(views.getByRole('button', { name: /资料待处理/ })).toHaveText(
-      '资料待处理 17',
-    );
-    expect(await search.boundingBox()).toEqual(before);
-  },
-);
+  });
+  await page.goto('/console/model-ops');
+  const views = page.getByRole('group', { name: '视图' });
+  await expect(
+    views.getByRole('button', { name: /^需要处理 \d/ }),
+  ).toBeVisible();
+  const search = page.getByRole('searchbox', { name: '搜索模型' });
+  const before = await search.boundingBox();
+  release?.();
+  await expect(views.getByRole('button', { name: /资料待处理/ })).toHaveText(
+    '资料待处理 17',
+  );
+  expect(await search.boundingBox()).toEqual(before);
+});
 
 test('long-context cache writes can be edited and cleared', async ({
   page,

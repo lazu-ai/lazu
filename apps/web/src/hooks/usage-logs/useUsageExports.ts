@@ -21,12 +21,18 @@ export type UsageExportFilters = {
   channel?: string;
   channel_match?: string;
   client?: string;
+  effort_clamped?: boolean;
   group?: string;
   model_match?: string;
   model_name?: string;
   project_id?: string;
   q?: string;
+  reason?: string;
+  result?: string;
   status?: 'failed' | 'success';
+  /** Answered by the server on a project manager's export. */
+  team?: boolean;
+  token_id?: string;
   token_match?: string;
   token_name?: string;
   user_id?: string;

@@ -9,6 +9,27 @@ import { API } from '../../helpers/api';
 import { Button } from '../ui/button';
 import { Modal } from '../ui/modal';
 
+/** Leaves this account and returns to the same address after signing in with
+ *  another one, for a link that belongs to a different account. */
+export function useSwitchAccount() {
+  const userSession = useSession();
+  const [switching, setSwitching] = useState(false);
+  const switchAccount = async () => {
+    if (switching) return;
+    setSwitching(true);
+    try {
+      await API.get('/api/user/logout');
+    } catch {
+      // The browser session must still be cleared when the server session expired.
+    }
+    const next = `${window.location.pathname}${window.location.search}`;
+    userSession.signOut();
+    localStorage.removeItem('user');
+    window.location.replace(`/login?next=${encodeURIComponent(next)}`);
+  };
+  return { switchAccount, switching };
+}
+
 export function useSignOut() {
   const { t } = useTranslation();
   const navigate = useNavigate();

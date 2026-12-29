@@ -272,6 +272,20 @@ export function ModelStackedChart({
       .sort((a, b) => b.value - a.value);
   }, [hover, count, totals, visibleSeries]);
 
+  /* The tooltip is drawn for the eye only. Each bucket's own name carries the
+     same figures: its time, its total and what each model holds of it. */
+  const bucketName = (i: number) => {
+    const total = formatTipTotal(totals[i] ?? 0);
+    return [
+      titles[i] || labels[i],
+      metric === 'amount' ? total : `${metricLabels.requests} ${total}`,
+      ...visibleSeries
+        .filter((s) => visibleSeries.length > 1 && (s.values[i] ?? 0) > 0)
+        .sort((a, b) => (b.values[i] ?? 0) - (a.values[i] ?? 0))
+        .map((s) => `${s.label} ${formatTip(s.values[i] ?? 0)}`),
+    ].join(', ');
+  };
+
   const wideGap = count <= 8 ? 'wide' : count <= 16 ? 'medium' : 'dense';
 
   return (
@@ -329,7 +343,7 @@ export function ModelStackedChart({
       {allSeries.length === 0 ? (
         <p className='ov-empty-line'>{emptyLabel}</p>
       ) : (
-        <div className='ovm-chart' role='img' aria-label={title}>
+        <div className='ovm-chart' role='group' aria-label={title}>
           <div className='ovm-plot' style={{ height }}>
             <div className='ovm-y' aria-hidden='true'>
               {ticks.map((tick, idx) => (
@@ -371,7 +385,7 @@ export function ModelStackedChart({
                         type='button'
                         data-owns-chrome
                         className='ovm-hit'
-                        aria-label={titles[i] || labels[i]}
+                        aria-label={bucketName(i)}
                         data-active={hover === i ? '' : undefined}
                         onMouseEnter={() => setHover(i)}
                         onFocus={() => setHover(i)}
@@ -392,7 +406,7 @@ export function ModelStackedChart({
                         type='button'
                         data-owns-chrome
                         className='ovm-col'
-                        aria-label={titles[i] || labels[i]}
+                        aria-label={bucketName(i)}
                         data-active={hover === i ? '' : undefined}
                         data-dim={
                           hover !== null && hover !== i ? '' : undefined

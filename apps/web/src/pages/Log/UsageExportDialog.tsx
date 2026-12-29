@@ -4,6 +4,7 @@
  * with the dialog closed, and the monthly automatic export. */
 import { Calendar, ChevronDown, Download, MoreHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { agentName } from '../../components/ui/agent-badge';
 import { Modal } from '../../components/ui/modal';
@@ -13,7 +14,9 @@ import {
   PopoverTrigger,
 } from '../../components/ui/popover';
 import { notify } from '../../components/ui/toast';
+import { usageReasonLabel } from '../../features/projects/rejections';
 import { showError } from '../../helpers/utils';
+import { usageScopeNames } from '../../hooks/usage-logs/usageProjectScope';
 import { useUsageRange } from '../../hooks/usage-logs/usageRange';
 import {
   downloadUsageExport,
@@ -98,9 +101,13 @@ type FieldsMode = 'all' | 'common' | 'custom';
 const CHIP_FIELDS: Record<string, (keyof UsageExportFilters)[]> = {
   channel: ['channel'],
   client: ['client'],
+  effort: ['effort_clamped'],
   key: ['token_name'],
+  key_id: ['token_id'],
   lane: ['group'],
   model: ['model_name'],
+  reason: ['reason'],
+  result: ['result'],
   search: ['q', 'model_match', 'user_match', 'token_match', 'channel_match'],
   status: ['status'],
   user: ['user_id', 'username'],
@@ -201,9 +208,56 @@ function spanText(start: number, end: number, t: T) {
   return t('page.console.usage.range.spanHours', { hours: Math.max(1, hours) });
 }
 
+/* The conditions a member, Key or rejection link puts in the address. They
+   narrow a customer's log, so its export and its chips carry them as well. */
+function scopeFilters(logs: Logs): UsageExportFilters {
+  const scope = logs.isAdminUser ? undefined : logs.project;
+  const out: UsageExportFilters = {};
+  if (scope?.project_id && scope.user_id) out.user_id = scope.user_id;
+  if (scope?.token_id) out.token_id = scope.token_id;
+  if (scope?.result) out.result = scope.result;
+  if (scope?.reason) out.reason = scope.reason;
+  if (scope?.effort_clamped) out.effort_clamped = true;
+  return out;
+}
+
+/** Those conditions as label and value, for the chips and the job list. */
+function scopeChips(
+  f: UsageExportFilters,
+  names: Record<string, string>,
+  t: T,
+): Chip[] {
+  const chips: Chip[] = [];
+  const add = (key: string, label: string, value: string) =>
+    chips.push({ key, label: t(label), value });
+  if (f.user_id)
+    add('user', 'page.console.log.pill.user', names[f.user_id] || f.user_id);
+  if (f.token_id)
+    add('key_id', 'page.console.log.pill.key', names[f.token_id] || f.token_id);
+  if (f.result)
+    add(
+      'result',
+      'page.console.log.column.status',
+      t('page.console.log.status.failed'),
+    );
+  if (f.reason)
+    add(
+      'reason',
+      'page.console.log.column.reason',
+      usageReasonLabel(f.reason, t),
+    );
+  if (f.effort_clamped)
+    add(
+      'effort',
+      `${X}.col.reasoning_effort`,
+      t('page.console.log.scope.effortLowered'),
+    );
+  return chips;
+}
+
 /** What the page is filtered by, one chip per dimension. */
-function pageChips(logs: Logs): Chip[] {
-  const { filters: f, t } = logs;
+function pageChips(logs: Logs, names: Record<string, string>, t: T): Chip[] {
+  const { filters: f } = logs;
   const chips: Chip[] = [];
   const add = (key: string, value: string) =>
     value &&
@@ -248,6 +302,7 @@ function pageChips(logs: Logs): Chip[] {
       label: t(`${X}.search`),
       value: typed.join(' '),
     });
+  chips.push(...scopeChips(scopeFilters(logs), names, t));
   return chips;
 }
 
@@ -274,17 +329,27 @@ function exportFilters(logs: Logs, off: string[]): UsageExportFilters {
     if (logs.isAdminUser && f.channel_match)
       out.channel_match = f.channel_match;
   }
+  const scope = scopeFilters(logs);
+  if (on('user') && scope.user_id) out.user_id = scope.user_id;
+  if (on('key_id') && scope.token_id) out.token_id = scope.token_id;
+  if (on('result') && scope.result) out.result = scope.result;
+  if (on('reason') && scope.reason) out.reason = scope.reason;
+  if (on('effort') && scope.effort_clamped) out.effort_clamped = true;
   if (logs.project?.project_id) out.project_id = logs.project.project_id;
   return out;
 }
 
 /** A job's filters, read back as "模型 gpt-6.3-astra，状态 失败". */
-function filterSummary(filters: UsageExportFilters, t: T) {
+function filterSummary(
+  filters: UsageExportFilters,
+  names: Record<string, string>,
+  t: T,
+) {
   const parts: string[] = [];
   const add = (key: string, value?: string) =>
     value && parts.push(`${t(`page.console.log.pill.${key}`)} ${value}`);
   add('model', filters.model_name);
-  add('user', filters.username || filters.user_id);
+  add('user', filters.username);
   add('key', filters.token_name);
   add('channel', filters.channel ? `#${filters.channel}` : '');
   add(
@@ -315,6 +380,13 @@ function filterSummary(filters: UsageExportFilters, t: T) {
     filters.channel_match,
   ].filter(Boolean);
   if (typed.length) parts.push(`${t(`${X}.search`)} ${typed.join(' ')}`);
+  parts.push(
+    ...scopeChips(
+      filters.username ? { ...filters, user_id: undefined } : filters,
+      names,
+      t,
+    ).map((chip) => `${chip.label} ${chip.value}`),
+  );
   return parts.join(t(`${X}.listSep`)) || t(`${X}.all`);
 }
 
@@ -325,7 +397,10 @@ const keyOf = (p: UsageExportParams) =>
     p.content,
     p.format,
     [...p.columns].sort(),
-    p.filters,
+    // The server answers in its own order and says whether it is a team's.
+    Object.entries(p.filters || {})
+      .filter(([name]) => name !== 'team')
+      .sort(([a], [b]) => a.localeCompare(b)),
     p.scope,
   ]);
 
@@ -362,11 +437,13 @@ function Seg<V extends string>({
 function JobRow({
   fresh,
   job,
+  names,
   onReuse,
   t,
 }: {
   fresh: boolean;
   job: UsageExportJob;
+  names: Record<string, string>;
   onReuse: (job: UsageExportJob) => void;
   t: T;
 }) {
@@ -394,7 +471,7 @@ function JobRow({
       ? t(`${X}.leftDays`, { count: Math.floor(left / DAY) })
       : t(`${X}.leftHours`, { count: Math.max(1, Math.ceil(left / HOUR)) });
   const active = isActiveExport(job);
-  const filters = filterSummary(job.filters || {}, t);
+  const filters = filterSummary(job.filters || {}, names, t);
   return (
     <tr data-fresh={fresh || undefined}>
       <td className='logv3-xt__mono logv3-xt__muted'>{mdhm(job.created_at)}</td>
@@ -743,7 +820,16 @@ function ExportBody({
   logs: Logs;
   onCreated: (job: UsageExportJob) => void;
 }) {
-  const { t } = logs;
+  // A project rule's reason is worded in the projects copy.
+  const { t } = useTranslation(['projects', 'translation'], {
+    nsMode: 'fallback',
+  });
+  const scope = logs.project;
+  const scopeNames = usageScopeNames(scope, logs.usageLogs);
+  const names = {
+    [scope?.token_id || '']: scopeNames.key,
+    [scope?.user_id || '']: scopeNames.member,
+  };
   const { range: pageRange } = useUsageRange();
   const { create } = useUsageExportActions();
   const [now] = useState(() => Math.floor(Date.now() / 1000));
@@ -758,7 +844,7 @@ function ExportBody({
           start: pageRange.start,
         };
   });
-  const chips = pageChips(logs);
+  const chips = pageChips(logs, names, t);
   const [off, setOff] = useState<string[]>([]);
   const live = chips.filter((chip) => !off.includes(chip.key));
   const [content, setContent] = useState<UsageExportContent>('rows');
@@ -1127,6 +1213,7 @@ function ExportBody({
                   <JobRow
                     fresh={fresh.has(job.id)}
                     job={job}
+                    names={names}
                     key={job.id}
                     onReuse={reuse}
                     t={t}

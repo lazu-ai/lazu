@@ -3334,8 +3334,8 @@ button.logv3-rank:hover,
   .lazu-modal-content.lazu-modal-content--stack.logv3-exportmodal {
     max-height: calc(100dvh - 120px);
     max-width: min(96vw, 960px);
+    --lazu-modal-shift: 0px;
     top: 80px;
-    transform: translateX(-50%);
   }
 }
 

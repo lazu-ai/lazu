@@ -136,7 +136,7 @@ func generateExport(ctx context.Context, db *gorm.DB, j *model.UsageExport, owne
 	if err != nil {
 		return err
 	}
-	if j.Content == "rows" {
+	if j.NeedsDetails() {
 		if err = r.CheckDetails(j.StartAt, j.EndAt, estimate.EarliestRowsAt); err != nil {
 			return err
 		}

@@ -501,6 +501,33 @@ export default function ModelOpsPage() {
       </div>
 
       <div className='mo-filterbar'>
+        {/* First, as on 渠道: the counts beside it arrive later and grow. */}
+        <span className='lazu-input-affix mo-filterbar__search'>
+          <span className='lazu-input-affix__prefix'>
+            <Search aria-hidden='true' size={14} />
+          </span>
+          <Input
+            aria-label={t(`${ns}.models.searchLabel`, {
+              defaultValue: '搜索模型',
+            })}
+            disabled={pendingView}
+            placeholder={t(`${ns}.models.searchLabel`, {
+              defaultValue: '搜索模型',
+            })}
+            type='search'
+            value={models.draftFilters.keyword}
+            onChange={(event) =>
+              models.setDraftFilters((current: Record<string, string>) => ({
+                ...current,
+                keyword: event.target.value,
+              }))
+            }
+            onBlur={() => models.submitFilters()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') models.submitFilters();
+            }}
+          />
+        </span>
         <div
           aria-label={t(`${ns}.models.view`, { defaultValue: '视图' })}
           className='mo-seg'
@@ -549,32 +576,6 @@ export default function ModelOpsPage() {
             </button>
           ))}
         </div>
-        <span className='lazu-input-affix mo-filterbar__search'>
-          <span className='lazu-input-affix__prefix'>
-            <Search aria-hidden='true' size={14} />
-          </span>
-          <Input
-            aria-label={t(`${ns}.models.searchLabel`, {
-              defaultValue: '搜索模型',
-            })}
-            disabled={pendingView}
-            placeholder={t(`${ns}.models.searchLabel`, {
-              defaultValue: '搜索模型',
-            })}
-            type='search'
-            value={models.draftFilters.keyword}
-            onChange={(event) =>
-              models.setDraftFilters((current: Record<string, string>) => ({
-                ...current,
-                keyword: event.target.value,
-              }))
-            }
-            onBlur={() => models.submitFilters()}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') models.submitFilters();
-            }}
-          />
-        </span>
         <span className='sp-grow' />
         <span className='mo-filterbar__hint'>
           {t(`${ns}.supply.legend`, {
