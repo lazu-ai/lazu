@@ -81,9 +81,10 @@ Lazu 是自带账本与单卡视频推理加速的开源 AI 网关。一把 API 
 | --- | --- | --- |
 | **Claude Code** | 原生 Anthropic Messages（`https://api.lazu.ai`） | [Claude Code 指南](https://lazu.ai/docs/zh/integrations/claude-code) |
 | **Codex CLI** | 原生 OpenAI Responses（`wire_api = "responses"`） | [Codex CLI 指南](https://lazu.ai/docs/zh/integrations/codex) |
+| **Cline** | OpenAI Compatible（`https://api.lazu.ai/v1`）或 Anthropic 自定义地址 | [Cline 指南](https://lazu.ai/docs/zh/integrations/cline) |
 | **OpenCode** | OpenAI 兼容（`https://api.lazu.ai/v1`） | [OpenCode 指南](https://lazu.ai/docs/zh/integrations/opencode) |
 | **Goose** | 自定义 Provider JSON | [Goose 指南](https://lazu.ai/docs/zh/integrations/goose) |
-| **Cursor、Cline、Cherry Studio、Chatbox、SDK** | OpenAI 兼容 + 公开 `GET /v1/models` | [接入总览](https://lazu.ai/docs/zh/integrations/overview) |
+| **Cursor、Cherry Studio、Chatbox、SDK** | OpenAI 兼容 + 公开 `GET /v1/models` | [接入总览](https://lazu.ai/docs/zh/integrations/overview) |
 
 > **客户端或模型目录维护者**：`GET https://api.lazu.ai/v1/models` 与 `GET https://lazu.ai/api/pricing` 均公开免 Key，可直接用于实时模型与能力发现。官方 SVG/PNG 图标位于 [`brand/assets/logo/current/`](./brand/assets/logo/current/)。
 

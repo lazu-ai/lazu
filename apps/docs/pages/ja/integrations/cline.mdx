@@ -1,0 +1,37 @@
+---
+title: "Cline で Lazu を使う"
+description: "VS Code・JetBrains・CLI・デスクトップ版 Cline を OpenAI Compatible または Anthropic カスタムベース URL で Lazu に接続し、予算上限付きで Claude・GPT・Gemini・DeepSeek を利用する手順。"
+---
+
+# Cline
+
+[コンソール](https://lazu.ai/console/token)で作成した 1 つの API キーで、[Cline](https://github.com/cline/cline)（VS Code 拡張機能・JetBrains プラグイン・CLI・デスクトップアプリ）を Lazu に接続できます。**2027 年 1 月 15 日**の Cline credits / ClinePass 終了に向けてプロバイダーを切り替えても、ローカルのタスク履歴やワークスペース設定はそのまま引き継がれます。
+
+## 方法 1：OpenAI Compatible（全モデル共通）
+
+Claude・GPT・Gemini・DeepSeek・Kimi を 1 つの設定で使い分けたい場合におすすめです。
+
+1. **Cline → Settings → API Provider** を開き、**OpenAI Compatible** を選択します。
+2. 次の項目を入力します：
+
+| 項目 | 設定値 |
+| --- | --- |
+| **Base URL** | `https://api.lazu.ai/v1` |
+| **API Key** | [lazu.ai/console/token](https://lazu.ai/console/token) で発行したキー |
+| **Model ID** | 例：`claude-opus-5-6`、`claude-sonnet-5-5`、`gpt-6.3-astra`、`deepseek-flash`、`kimi-k3.1-pro` |
+
+3. 利用可能なモデル ID とコンテキスト長は[モデルカタログ](/ja/models/catalog)または公開エンドポイント `GET https://api.lazu.ai/v1/models` で確認できます。
+
+## 方法 2：Anthropic カスタムベース URL（ネイティブ Messages）
+
+Cline で主に Claude を使い、ネイティブの Anthropic Messages（`/v1/messages`）と明示的なプロンプトキャッシュを利用したい場合：
+
+1. **API Provider** で **Anthropic** を選択します。
+2. **Use custom base URL** を有効にし、`https://api.lazu.ai` を入力します（`/v1` は付けないでください。Anthropic SDK が自動で `/v1/messages` を付与します）。
+3. Lazu の API キーを設定し、`claude-opus-5-6` や `claude-sonnet-5-5` などを選びます。
+
+## キー単位の予算上限とセッション費用照合
+
+- **ハード予算上限**：[コンソール → API Keys](https://lazu.ai/console/token) で Cline 専用キーを作成し、利用上限とモデル許可リストを設定できます。上限到達時は自動リトライされない終端エラー（Messages は `402`、OpenAI 互換は `429` と `x-should-retry: false`）を返します。
+- **リクエスト単位の内訳**：各ターンの入力・出力・キャッシュ読み書きトークンと請求明細は、**コンソール → 利用明細** および **Agent セッション** で確認できます。
+- **セルフホスト環境**：`https://api.lazu.ai` をご自身のゲートウェイ URL（例：`http://localhost:3001`）に置き換えてください。
