@@ -1,0 +1,88 @@
+---
+title: "在 Vercel AI SDK 中使用 Lazu"
+description: "安装官方 lazu-ai Provider 接入 AI SDK 7，通过 Lazu 调用 Chat Completions、Responses、Embedding 和图片模型，内置防重复扣费重试护栏。"
+---
+
+# Vercel AI SDK
+
+使用官方 npm 包 [`lazu-ai`](https://www.npmjs.com/package/lazu-ai)（[GitHub 仓库](https://github.com/lazu-ai/ai-sdk-provider)）在服务端 JavaScript / TypeScript 应用中通过 **AI SDK 7** 调用 Lazu。
+
+包内覆盖 Chat Completions、Responses、Embedding、图片生成与编辑，并在 API 失败时将错误标记为不可自动重试，避免收到 `429` 或 `x-should-retry: false` 时被 SDK 静默重发。
+
+## 1. 安装与配置
+
+需要 Node.js 22+（或支持 Web `fetch` / `btoa` 的 Edge / Workers 服务端环境）、ESM 以及 AI SDK 7（`>=7.1.22 <8`）。
+
+```bash
+npm install lazu-ai ai@^7.1.22
+```
+
+在服务端环境变量中配置从[控制台](https://lazu.ai/console/token)创建的 `LAZU_API_KEY`。请勿将密钥写入浏览器端产物或 `NEXT_PUBLIC_` 变量。
+
+## 2. 文本生成与流式输出
+
+```ts
+import { generateText, streamText } from "ai";
+import { lazu } from "lazu-ai";
+
+const answer = await generateText({
+  model: lazu("deepseek-flash"),
+  prompt: "用一句话解释 Prompt Cache 的作用。",
+});
+console.log(answer.text);
+console.log(answer.response.headers?.["x-request-id"]);
+
+const stream = streamText({
+  model: lazu("deepseek-flash"),
+  prompt: "列出三个按请求记录 API 费用的好处。",
+});
+for await (const chunk of stream.textStream) {
+  process.stdout.write(chunk);
+}
+console.log((await stream.response).headers?.["x-request-id"]);
+```
+
+`lazu(id)`、`lazu.chat(id)` 与 `lazu.languageModel(id)` 均走 `/v1/chat/completions`。可用模型 ID 请查看[模型目录](/zh/models/catalog)或公开接口 `GET https://api.lazu.ai/v1/models`。
+
+## 3. Responses、向量与图片
+
+```ts
+import { embedMany, generateImage, generateText } from "ai";
+import { lazu } from "lazu-ai";
+
+// Responses 接口（默认发送 store: false）
+const res = await generateText({
+  model: lazu.responses("gpt-6.3-astra"),
+  prompt: "概括为什么网关需要结构化错误码。",
+});
+
+// 向量 Embedding
+const { embeddings } = await embedMany({
+  model: lazu.embedding("BAAI/bge-m3"),
+  values: ["morning", "evening"],
+});
+
+// 图片生成
+const { image } = await generateImage({
+  model: lazu.image("seedream-5.0-flash"),
+  prompt: "A matte ceramic cup on a pale stone desk, natural studio light",
+  size: "1024x1024",
+});
+```
+
+## 4. 自托管与多租户隔离
+
+使用 `createLazu` 为多租户分配独立实例或连接自托管的 Lazu 网关。自定义地址必须显式传入 `apiKey` 且使用 HTTPS（本地回环地址允许 HTTP）。
+
+```ts
+import { createLazu } from "lazu-ai";
+
+const selfHosted = createLazu({
+  baseURL: "http://127.0.0.1:3001/v1",
+  apiKey: process.env.LOCAL_LAZU_KEY,
+});
+```
+
+## 5. 失败处理与请求核对
+
+请求失败时，`lazu-ai` 会抛出 `isRetryable: false` 的 `APICallError`，并在 `responseHeaders` 中保留 `x-request-id`、`x-lazu-error`、`x-lazu-action`、`retry-after` 和 `x-should-retry`。对长耗时或计费请求重试前，建议先通过 [`GET /api/usage/requests/{request_id}`](/zh/endpoints/usage-requests) 核对原请求状态。

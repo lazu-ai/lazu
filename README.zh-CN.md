@@ -68,6 +68,7 @@ Lazu 是自带账本与单卡视频推理加速的开源 AI 网关。一把 API 
 
 | 项目 | 使用方式 | 接入指南 |
 | --- | --- | --- |
+| **[Vercel AI SDK（`lazu-ai`）](https://www.npmjs.com/package/lazu-ai)** | 官方 AI SDK 7 Provider（[仓库](https://github.com/lazu-ai/ai-sdk-provider)），支持 Chat、Responses、向量与图片 | [Vercel AI SDK 指南](https://lazu.ai/docs/zh/integrations/vercel-ai-sdk) |
 | **[cc-connect](https://github.com/chenhg5/cc-connect)** | 已内置 Lazu 预设（覆盖 Claude Code、Codex `wire_api: "responses"`、OpenCode），运行 `cc-connect provider presets` 即可选用 | [cc-connect 指南](https://lazu.ai/docs/zh/integrations/cc-connect) |
 | **[llama.vscode](https://github.com/ggml-org/llama.vscode)** | 已内置在 OpenAI 兼容服务商选择器中（`https://api.lazu.ai`），选定并填入 Key 即可拉取模型 | [llama.vscode 指南](https://lazu.ai/docs/zh/integrations/llama-vscode) |
 | **[cockpit-tools](https://github.com/jlcodes99/cockpit-tools)** | 已内置 Claude Code、Claude Desktop 与 Codex（原生 Responses API）的 Lazu 预设 | [cockpit-tools 指南](https://lazu.ai/docs/zh/integrations/cockpit-tools) |

@@ -273,6 +273,10 @@ var clientPatterns = []clientPattern{
 	{re: regexp.MustCompile(`(?i)\bsemantic-kernel(?:-python)?/([\d.]+)`), framework: "semantic-kernel", language: "python", library: true},
 	{re: regexp.MustCompile(`(?i)^Semantic-Kernel\b`), framework: "semantic-kernel", language: "dotnet", library: true},
 	{re: regexp.MustCompile(`(?i)^spring-ai\b`), framework: "spring-ai", language: "java", library: true},
+	// Official Lazu provider for Vercel AI SDK appends `lazu-ai/<ver>` to the
+	// underlying ai-sdk transport string; match it before generic `ai-sdk`
+	// while keeping named agents above unaffected.
+	{re: regexp.MustCompile(`(?i)(?:^|\s)lazu-ai/([\d.]+)`), framework: "lazu-ai-sdk", language: "node", library: true},
 	// Vercel AI SDK: `ai-sdk/openai-compatible/2.0.72 ai-sdk/provider-utils/… runtime/node.js/22`
 	// (v5/v6) or `ai-sdk-openai/4.0.104 ai-sdk-provider-utils/… node.js/22` (v7).
 	{re: regexp.MustCompile(`(?i)(?:^|\s)ai-sdk[/-][\w-]+/([\d.]+)`), framework: "ai-sdk", language: "node", library: true},
@@ -446,6 +450,7 @@ var clientDisplayNames = map[string]string{
 	"pydantic-ai":          "PydanticAI",
 	"semantic-kernel":      "Semantic Kernel",
 	"spring-ai":            "Spring AI",
+	"lazu-ai-sdk":          "Lazu AI SDK Provider",
 	"ai-sdk":               "Vercel AI SDK",
 	"electron":             "Electron app",
 	"browser-chrome":       "Chrome",

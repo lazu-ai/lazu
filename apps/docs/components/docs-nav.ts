@@ -245,6 +245,7 @@ function createSidebar(prefix: string, copy: SidebarCopy) {
       collapsed: false,
       items: [
         { link: link("/integrations/overview"), text: p[29] },
+        { link: link("/integrations/vercel-ai-sdk"), text: "Vercel AI SDK" },
         { link: link("/integrations/cc-connect"), text: "cc-connect" },
         { link: link("/integrations/llama-vscode"), text: "llama.vscode" },
         { link: link("/integrations/cockpit-tools"), text: "cockpit-tools" },
