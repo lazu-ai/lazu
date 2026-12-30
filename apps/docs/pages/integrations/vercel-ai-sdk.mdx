@@ -1,0 +1,88 @@
+---
+title: "Use Lazu with the Vercel AI SDK"
+description: "Install the official lazu-ai provider for AI SDK 7 to call Chat Completions, Responses, embeddings, and image models through Lazu with safe non-retry defaults."
+---
+
+# Vercel AI SDK
+
+Use the official [`lazu-ai`](https://www.npmjs.com/package/lazu-ai) provider ([GitHub](https://github.com/lazu-ai/ai-sdk-provider)) to call Lazu from server-side JavaScript applications built with **AI SDK 7**.
+
+It covers Chat Completions, Responses, embeddings, image generation, and image editing, and marks failed API calls as non-retryable so the SDK does not silently replay requests after a `429` or `x-should-retry: false`.
+
+## 1. Install
+
+Requires Node.js 22+ (or an Edge / Workers runtime with Web `fetch` and `btoa`), ESM, and AI SDK 7 (`>=7.1.22 <8`).
+
+```bash
+npm install lazu-ai ai@^7.1.22
+```
+
+Set `LAZU_API_KEY` in your server environment using a key from the [console](https://lazu.ai/console/token). Never expose your key in browser bundles or `NEXT_PUBLIC_` variables.
+
+## 2. Generate and stream text
+
+```ts
+import { generateText, streamText } from "ai";
+import { lazu } from "lazu-ai";
+
+const answer = await generateText({
+  model: lazu("deepseek-flash"),
+  prompt: "Explain prompt caching in one sentence.",
+});
+console.log(answer.text);
+console.log(answer.response.headers?.["x-request-id"]);
+
+const stream = streamText({
+  model: lazu("deepseek-flash"),
+  prompt: "List three reasons to track per-request API costs.",
+});
+for await (const chunk of stream.textStream) {
+  process.stdout.write(chunk);
+}
+console.log((await stream.response).headers?.["x-request-id"]);
+```
+
+`lazu(id)`, `lazu.chat(id)`, and `lazu.languageModel(id)` all target `/v1/chat/completions`. Check [available models](/models/catalog) or `GET https://api.lazu.ai/v1/models` for active model IDs.
+
+## 3. Responses, embeddings, and images
+
+```ts
+import { embedMany, generateImage, generateText } from "ai";
+import { lazu } from "lazu-ai";
+
+// Responses API (sends store: false by default)
+const res = await generateText({
+  model: lazu.responses("gpt-6.3-astra"),
+  prompt: "Summarize why structured errors matter for gateways.",
+});
+
+// Embeddings
+const { embeddings } = await embedMany({
+  model: lazu.embedding("BAAI/bge-m3"),
+  values: ["morning", "evening"],
+});
+
+// Image generation
+const { image } = await generateImage({
+  model: lazu.image("seedream-5.0-flash"),
+  prompt: "A matte ceramic cup on a pale stone desk, natural studio light",
+  size: "1024x1024",
+});
+```
+
+## 4. Self-hosted and multi-tenant instances
+
+Use `createLazu` to isolate per-tenant keys or point to a self-hosted Lazu deployment. Custom roots require an explicit `apiKey` and HTTPS (HTTP is allowed only on loopback).
+
+```ts
+import { createLazu } from "lazu-ai";
+
+const selfHosted = createLazu({
+  baseURL: "http://127.0.0.1:3001/v1",
+  apiKey: process.env.LOCAL_LAZU_KEY,
+});
+```
+
+## 5. Failure handling and diagnostics
+
+On failed calls, `lazu-ai` returns an `APICallError` with `isRetryable: false` and exposes safe diagnostic headers (`x-request-id`, `x-lazu-error`, `x-lazu-action`, `retry-after`, `x-should-retry`). Always inspect `x-request-id` via [`GET /api/usage/requests/{request_id}`](/endpoints/usage-requests) before retrying paid or long-running calls.

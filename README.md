@@ -68,6 +68,7 @@ Use the hosted service at [lazu.ai](https://lazu.ai), or run the same code yours
 
 | Project | How to use | Guide |
 | --- | --- | --- |
+| **[Vercel AI SDK (`lazu-ai`)](https://www.npmjs.com/package/lazu-ai)** | Official AI SDK 7 provider ([repo](https://github.com/lazu-ai/ai-sdk-provider)) for Chat, Responses, embeddings, and images | [Vercel AI SDK guide](https://lazu.ai/docs/integrations/vercel-ai-sdk) |
 | **[cc-connect](https://github.com/chenhg5/cc-connect)** | Built-in provider preset for Claude Code, Codex (`wire_api: "responses"`), and OpenCode via `cc-connect provider presets` | [cc-connect guide](https://lazu.ai/docs/integrations/cc-connect) |
 | **[llama.vscode](https://github.com/ggml-org/llama.vscode)** | Built-in **Lazu** entry in the OpenAI-compatible provider picker (`https://api.lazu.ai`) | [llama.vscode guide](https://lazu.ai/docs/integrations/llama-vscode) |
 | **[cockpit-tools](https://github.com/jlcodes99/cockpit-tools)** | Built-in **Lazu** presets for Claude Code, Claude Desktop, and Codex (native Responses API) | [cockpit-tools guide](https://lazu.ai/docs/integrations/cockpit-tools) |

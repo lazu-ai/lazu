@@ -1,0 +1,88 @@
+---
+title: "Vercel AI SDK で Lazu を使う"
+description: "公式の lazu-ai プロバイダーを AI SDK 7 に導入し、Chat Completions・Responses・埋め込み・画像モデルを安全に呼び出す手順。"
+---
+
+# Vercel AI SDK
+
+公式 npm パッケージ [`lazu-ai`](https://www.npmjs.com/package/lazu-ai)（[GitHub](https://github.com/lazu-ai/ai-sdk-provider)）を使うと、**AI SDK 7** を利用するサーバーサイド JavaScript / TypeScript アプリから Lazu を直接呼び出せます。
+
+Chat Completions、Responses、埋め込み（Embeddings）、画像生成・編集に対応しており、API エラー時は自動的に `isRetryable: false` を設定するため、`429` や `x-should-retry: false` 応答後に SDK が意図せず再送するのを防ぎます。
+
+## 1. インストールと設定
+
+Node.js 22 以上（または Web `fetch` と `btoa` を備えた Edge / Workers 環境）、ESM、AI SDK 7（`>=7.1.22 <8`）が必要です。
+
+```bash
+npm install lazu-ai ai@^7.1.22
+```
+
+[コンソール](https://lazu.ai/console/token)で作成したキーをサーバー側の環境変数 `LAZU_API_KEY` に設定してください。ブラウザ用バンドルや `NEXT_PUBLIC_` 変数には含めないでください。
+
+## 2. テキスト生成とストリーミング
+
+```ts
+import { generateText, streamText } from "ai";
+import { lazu } from "lazu-ai";
+
+const answer = await generateText({
+  model: lazu("deepseek-flash"),
+  prompt: "プロンプトキャッシュの利点を一文で説明してください。",
+});
+console.log(answer.text);
+console.log(answer.response.headers?.["x-request-id"]);
+
+const stream = streamText({
+  model: lazu("deepseek-flash"),
+  prompt: "リクエスト単位で API コストを記録する理由を 3 つ挙げてください。",
+});
+for await (const chunk of stream.textStream) {
+  process.stdout.write(chunk);
+}
+console.log((await stream.response).headers?.["x-request-id"]);
+```
+
+`lazu(id)`、`lazu.chat(id)`、`lazu.languageModel(id)` はいずれも `/v1/chat/completions` を使用します。利用可能なモデル ID は[モデルカタログ](/ja/models/catalog)または `GET https://api.lazu.ai/v1/models` で確認できます。
+
+## 3. Responses・埋め込み・画像生成
+
+```ts
+import { embedMany, generateImage, generateText } from "ai";
+import { lazu } from "lazu-ai";
+
+// Responses API（デフォルトで store: false を送信）
+const res = await generateText({
+  model: lazu.responses("gpt-6.3-astra"),
+  prompt: "ゲートウェイで構造化エラーが重要な理由を要約してください。",
+});
+
+// 埋め込み
+const { embeddings } = await embedMany({
+  model: lazu.embedding("BAAI/bge-m3"),
+  values: ["morning", "evening"],
+});
+
+// 画像生成
+const { image } = await generateImage({
+  model: lazu.image("seedream-5.0-flash"),
+  prompt: "A matte ceramic cup on a pale stone desk, natural studio light",
+  size: "1024x1024",
+});
+```
+
+## 4. セルフホストとマルチテナント構成
+
+`createLazu` を使うと、テナントごとにキーを分離したり、セルフホストの Lazu エンドポイントへ接続したりできます。カスタム URL では明示的な `apiKey` と HTTPS が必須です（ループバックのみ HTTP 可）。
+
+```ts
+import { createLazu } from "lazu-ai";
+
+const selfHosted = createLazu({
+  baseURL: "http://127.0.0.1:3001/v1",
+  apiKey: process.env.LOCAL_LAZU_KEY,
+});
+```
+
+## 5. エラーハンドリングと利用照合
+
+失敗時は `isRetryable: false` の `APICallError` が返り、`responseHeaders` から `x-request-id`、`x-lazu-error`、`x-lazu-action`、`retry-after`、`x-should-retry` を参照できます。課金対象や長時間処理を再実行する前に、[`GET /api/usage/requests/{request_id}`](/ja/endpoints/usage-requests) で元のリクエスト結果を確認してください。

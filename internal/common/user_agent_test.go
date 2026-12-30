@@ -91,6 +91,8 @@ func TestParseClient(t *testing.T) {
 		{"spring ai", "spring-ai-openai", "spring-ai", "", "java"},
 		{"vercel ai sdk v6", "ai-sdk/openai-compatible/2.0.72 ai-sdk/provider-utils/4.0.58 runtime/node.js/22", "ai-sdk", "2.0.72", "node"},
 		{"vercel ai sdk v7", "ai-sdk-openai/4.0.104 ai-sdk-provider-utils/5.0.2 node.js/22", "ai-sdk", "4.0.104", "node"},
+		{"lazu ai sdk provider", "ai-sdk/openai-compatible/3.0.112 ai-sdk/provider-utils/5.0.2 runtime/node.js/22 lazu-ai/0.1.1", "lazu-ai-sdk", "0.1.1", "node"},
+		{"named agent still wins over lazu ai sdk", "mastra/0.14.0 ai-sdk/openai-compatible/3.0.112 lazu-ai/0.1.1", "mastra", "0.14.0", "node"},
 
 		// HTTP tooling.
 		{"curl", "curl/8.4.0", "curl", "8.4.0", "shell"},
@@ -212,7 +214,7 @@ func TestClientClassification(t *testing.T) {
 			t.Errorf("%s should be a named agent", tag)
 		}
 	}
-	for _, tag := range []string{"openai-python", "anthropic-typescript", "ai-sdk", "curl", "browser-chrome", "electron", "stainless-js"} {
+	for _, tag := range []string{"openai-python", "anthropic-typescript", "lazu-ai-sdk", "ai-sdk", "curl", "browser-chrome", "electron", "stainless-js"} {
 		if !IsLibraryClient(tag) || IsNamedClient(tag) || IsAgentClient(tag) {
 			t.Errorf("%s should be a library", tag)
 		}
