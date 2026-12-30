@@ -81,9 +81,10 @@ Use the hosted service at [lazu.ai](https://lazu.ai), or run the same code yours
 | --- | --- | --- |
 | **Claude Code** | Native Anthropic Messages (`https://api.lazu.ai`) | [Claude Code guide](https://lazu.ai/docs/integrations/claude-code) |
 | **Codex CLI** | Native OpenAI Responses (`wire_api = "responses"`) | [Codex CLI guide](https://lazu.ai/docs/integrations/codex) |
+| **Cline** | OpenAI Compatible (`https://api.lazu.ai/v1`) or Anthropic custom URL | [Cline guide](https://lazu.ai/docs/integrations/cline) |
 | **OpenCode** | OpenAI-compatible (`https://api.lazu.ai/v1`) | [OpenCode guide](https://lazu.ai/docs/integrations/opencode) |
 | **Goose** | Provider-maintained custom provider JSON | [Goose guide](https://lazu.ai/docs/integrations/goose) |
-| **Cursor, Cline, Cherry Studio, Chatbox, SDKs** | OpenAI-compatible + public `GET /v1/models` | [All integrations](https://lazu.ai/docs/integrations/overview) |
+| **Cursor, Cherry Studio, Chatbox, SDKs** | OpenAI-compatible + public `GET /v1/models` | [All integrations](https://lazu.ai/docs/integrations/overview) |
 
 > **Building a client or model catalog?** `GET https://api.lazu.ai/v1/models` and `GET https://lazu.ai/api/pricing` are public (no API key required) for live model and capability discovery. Official SVG/PNG icons live under [`brand/assets/logo/current/`](./brand/assets/logo/current/).
 

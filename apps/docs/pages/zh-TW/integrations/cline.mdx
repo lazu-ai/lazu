@@ -1,0 +1,37 @@
+---
+title: "在 Cline 中使用 Lazu"
+description: "將 Cline（VS Code、JetBrains、CLI 或桌面版）透過 OpenAI Compatible 或 Anthropic 自訂位址接入 Lazu，以單一金鑰呼叫 Claude、GPT、Gemini 與 DeepSeek 並設定預算上限。"
+---
+
+# Cline
+
+只需在[控制台](https://lazu.ai/console/token)建立一把 API 金鑰，即可將 [Cline](https://github.com/cline/cline)（VS Code 擴充套件、JetBrains 外掛、CLI 或桌面版）接入 Lazu。若你準備在 **2027 年 1 月 15 日** Cline credits 與 ClinePass 終止前改用其他供應商，切換 API Provider 不會影響本機任務、對話紀錄與工作區設定。
+
+## 方式一：OpenAI Compatible（涵蓋全部模型）
+
+適合在單一設定中自由切換 Claude、GPT、Gemini、DeepSeek 與 Kimi 模型。
+
+1. 開啟 **Cline → Settings → API Provider**，選擇 **OpenAI Compatible**。
+2. 填入以下連線設定：
+
+| 欄位 | 設定值 |
+| --- | --- |
+| **Base URL** | `https://api.lazu.ai/v1` |
+| **API Key** | 於 [lazu.ai/console/token](https://lazu.ai/console/token) 建立的金鑰 |
+| **Model ID** | 例如 `claude-opus-5-6`、`claude-sonnet-5-5`、`gpt-6.3-astra`、`deepseek-flash`、`kimi-k3.1-pro` |
+
+3. 可用模型 ID 與上下文視窗請見[模型目錄](/zh-TW/models/catalog)或公開端點 `GET https://api.lazu.ai/v1/models`。
+
+## 方式二：Anthropic 自訂位址（原生 Claude Messages）
+
+若你在 Cline 中主要使用 Claude 模型，並希望透過原生 Anthropic Messages（`/v1/messages`）保留明確的 Prompt Cache 斷點：
+
+1. 將 **API Provider** 選為 **Anthropic**。
+2. 啟用 **Use custom base URL**，填入 `https://api.lazu.ai`（不要加 `/v1`，Anthropic SDK 會自動附加 `/v1/messages`）。
+3. 貼上 Lazu API 金鑰並選用 `claude-opus-5-6` 或 `claude-sonnet-5-5` 等模型。
+
+## 預算上限與工作階段對帳
+
+- **單一金鑰硬預算**：建議於[控制台 → API Keys](https://lazu.ai/console/token)為 Cline 建立專屬金鑰並設定消費上限與模型白名單。達到上限時閘道會回傳不可自動重試的終態錯誤（Messages 回傳 `402`，OpenAI 相容端點回傳 `429` 與 `x-should-retry: false`）。
+- **逐筆明細與快取分項**：每輪呼叫皆記錄於 **控制台 → 使用明細** 與 **Agent 工作階段**，可檢視輸入、輸出與快取讀寫成本。
+- **自架部署**：將上述 `https://api.lazu.ai` 改為你的自架閘道位址（例如 `http://localhost:3001`）。

@@ -1,0 +1,37 @@
+---
+title: "Use Lazu with Cline"
+description: "Connect Cline (VS Code, JetBrains, CLI, or Desktop) to Lazu using OpenAI Compatible or Anthropic custom base URL to keep running Claude, GPT, Gemini, and DeepSeek with per-key budgets."
+---
+
+# Cline
+
+Connect [Cline](https://github.com/cline/cline) (VS Code extension, JetBrains plugin, CLI, or Desktop app) to Lazu with a single API key from the [console](https://lazu.ai/console/token). If you are migrating off **Cline credits** or **ClinePass** (ending January 15, 2027), your existing tasks, history, and workspace settings stay intact when you switch providers.
+
+## Option 1: OpenAI Compatible (all Lazu models)
+
+Use this option to switch across Claude, GPT, Gemini, DeepSeek, and Kimi models from one profile.
+
+1. Open **Cline → Settings → API Provider** and select **OpenAI Compatible**.
+2. Fill in the connection settings:
+
+| Field | Value |
+| --- | --- |
+| **Base URL** | `https://api.lazu.ai/v1` |
+| **API Key** | Your key from [lazu.ai/console/token](https://lazu.ai/console/token) |
+| **Model ID** | e.g. `claude-opus-5-6`, `claude-sonnet-5-5`, `gpt-6.3-astra`, `deepseek-flash`, `kimi-k3.1-pro` |
+
+3. Check live model IDs and context windows at [Models](/models/catalog) or `GET https://api.lazu.ai/v1/models`.
+
+## Option 2: Anthropic custom base URL (native Claude Messages)
+
+If you use Claude models exclusively in Cline and want native Anthropic Messages (`/v1/messages`) with explicit prompt-cache breakpoints:
+
+1. Select **Anthropic** as the API Provider.
+2. Enable **Use custom base URL** and set it to `https://api.lazu.ai` (no `/v1` suffix — the Anthropic SDK appends `/v1/messages`).
+3. Paste your Lazu API key and pick a Claude model such as `claude-opus-5-6` or `claude-sonnet-5-5`.
+
+## Budget caps & session cost tracking
+
+- **Hard per-key budgets:** Create a dedicated Cline key in [Console → API Keys](https://lazu.ai/console/token) with a spend limit and model allowlist. When a key hits its cap, Lazu returns a final non-retryable billing status (`402` on Messages, `429` with `x-should-retry: false` on OpenAI-compatible routes).
+- **Per-call receipts:** Every Cline turn appears under **Console → Usage** and **Agent sessions** with input, output, and prompt-cache read/write breakdowns.
+- **Self-hosted Lazu:** Replace `https://api.lazu.ai` with your own gateway origin (e.g. `http://localhost:3001`).

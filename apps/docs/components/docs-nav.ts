@@ -252,6 +252,7 @@ function createSidebar(prefix: string, copy: SidebarCopy) {
         { link: link("/integrations/deepchat"), text: "DeepChat" },
         { link: link("/integrations/claude-code"), text: "Claude Code" },
         { link: link("/integrations/codex"), text: "Codex CLI" },
+        { link: link("/integrations/cline"), text: "Cline" },
         { link: link("/integrations/opencode"), text: "OpenCode" },
         { link: link("/integrations/goose"), text: "Goose" },
       ],
